@@ -1,6 +1,13 @@
+import {
+  mkdirFusePath,
+  readFuseFile,
+  statFusePath,
+  symlinkFusePath,
+  writeFuseFile
+} from "@poe-code/safe-fs/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { TaskListFs } from "../types.js";
-import { createFs } from "./test-helpers.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { createFs, entryPath } from "./test-helpers.js";
 import {
   applyOrder,
   compareCreated,
@@ -60,17 +67,20 @@ describe("backend utilities", () => {
       ["whole seconds", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00.1Z", -1],
       ["equivalent offsets", "2026-01-01T12:00:00Z", "2026-01-01T07:00:00-05:00", 0],
       ["equivalent fractions", "2026-01-01T00:00:00.1Z", "2026-01-01T00:00:00.100Z", 0]
-    ] as const)("compares %s by instant with stable ties", (_name, leftCreated, rightCreated, sign) => {
-      const left = orderedEntry("planning/zulu", leftCreated);
-      const right = orderedEntry("planning/alpha", rightCreated);
+    ] as const)(
+      "compares %s by instant with stable ties",
+      (_name, leftCreated, rightCreated, sign) => {
+        const left = orderedEntry("planning/zulu", leftCreated);
+        const right = orderedEntry("planning/alpha", rightCreated);
 
-      expect(Math.sign(compareCreated(left, right))).toBe(sign);
-      expect(Math.sign(compareCreated(right, left)) + sign).toBe(0);
-      expect(applyOrder([left, right], "created")).toEqual([left.task, right.task]);
-      expect(applyOrder([right, left], "created")).toEqual(
-        sign === 0 ? [right.task, left.task] : [left.task, right.task]
-      );
-    });
+        expect(Math.sign(compareCreated(left, right))).toBe(sign);
+        expect(Math.sign(compareCreated(right, left)) + sign).toBe(0);
+        expect(applyOrder([left, right], "created")).toEqual([left.task, right.task]);
+        expect(applyOrder([right, left], "created")).toEqual(
+          sign === 0 ? [right.task, left.task] : [left.task, right.task]
+        );
+      }
+    );
 
     it("orders valid, invalid, and missing categories transitively", () => {
       const entries = [
@@ -95,7 +105,9 @@ describe("backend utilities", () => {
         }
       }
       expect(compareCreated(entries[3], orderedEntry("planning/other", "!invalid"))).toBe(0);
-      expect(applyOrder([...entries].reverse(), "created")).toEqual(entries.map((entry) => entry.task));
+      expect(applyOrder([...entries].reverse(), "created")).toEqual(
+        entries.map((entry) => entry.task)
+      );
     });
 
     it("leaves default, priority, and alphabetical ordering unchanged", () => {
@@ -120,13 +132,13 @@ describe("backend utilities", () => {
   });
 
   it("does not hide stat errors with inherited missing-file codes", async () => {
-    const { rawFs } = createFs({});
+    const rawFs = await createFs({});
     const fs = {
       ...rawFs,
-      stat: vi.fn(async () => {
+      lookup: vi.fn(async () => {
         throw new Error("task stat denied");
       })
-    } as TaskListFs;
+    } as FuseFileSystem;
 
     await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
       await expect(statIfExists(fs, "/repo/tasks.yaml")).rejects.toThrow("task stat denied");
@@ -134,128 +146,144 @@ describe("backend utilities", () => {
   });
 
   it("does not remove a colliding atomic write temp symlink", async () => {
-    const { rawFs, volume } = createFs({
+    const rawFs = await createFs({
       "/outside.tmp": "outside-state\n"
     });
     let tempPath: string | undefined;
     const fs = {
       ...rawFs,
-      async writeFile(
-        filePath: Parameters<typeof rawFs.writeFile>[0],
-        data: Parameters<typeof rawFs.writeFile>[1],
-        options?: Parameters<typeof rawFs.writeFile>[2]
-      ) {
-        const pathText = String(filePath);
+      async create(parent, name, options) {
+        const pathText = await entryPath(rawFs, parent, name);
         if (pathText.startsWith("/repo/tasks.yaml.") && pathText.endsWith(".tmp")) {
           tempPath = pathText;
-          volume.symlinkSync("/outside.tmp", pathText);
-          expect(options).toEqual({ encoding: "utf8", flag: "wx" });
+          await symlinkFusePath(rawFs, "/outside.tmp", pathText);
+          expect(options.flag).toBe("wx");
         }
-
-        return rawFs.writeFile(filePath, data, options);
+        return rawFs.create!(parent, name, options);
       }
-    } as TaskListFs;
+    } as FuseFileSystem;
 
     await expect(writeAtomically(fs, "/repo/tasks.yaml", "new state\n")).rejects.toThrow();
 
     expect(tempPath).toBeDefined();
-    expect(volume.readFileSync("/outside.tmp", "utf8")).toBe("outside-state\n");
-    expect(volume.lstatSync(tempPath as string).isSymbolicLink()).toBe(true);
-    await expect(rawFs.readFile("/repo/tasks.yaml", "utf8")).rejects.toThrow();
+    expect(
+      new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+        await readFuseFile(rawFs, "/outside.tmp")
+      )
+    ).toBe("outside-state\n");
+    expect(
+      (await statFusePath(rawFs, tempPath as string, { followFinal: false })).type === "symlink"
+    ).toBe(true);
+    await expect(
+      readFuseFile(rawFs, "/repo/tasks.yaml").then((bytes) =>
+        new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+      )
+    ).rejects.toThrow();
   });
 
   it("removes a partial atomic write temp file when the temp write fails", async () => {
-    const { rawFs } = createFs({
+    const rawFs = await createFs({
       "/repo/tasks.yaml": "old state\n"
     });
     let tempPath: string | undefined;
     const fs = {
       ...rawFs,
-      async writeFile(
-        filePath: Parameters<typeof rawFs.writeFile>[0],
-        data: Parameters<typeof rawFs.writeFile>[1],
-        options?: Parameters<typeof rawFs.writeFile>[2]
-      ) {
-        const pathText = String(filePath);
-        if (pathText.startsWith("/repo/tasks.yaml.") && pathText.endsWith(".tmp")) {
-          tempPath = pathText;
-          await rawFs.writeFile(filePath, "partial\n", options);
-          throw new Error("task list disk full");
-        }
-
-        return rawFs.writeFile(filePath, data, options);
+      async create(parent, name, options) {
+        tempPath = await entryPath(rawFs, parent, name);
+        return rawFs.create!(parent, name, options);
+      },
+      async write(ino, fh, offset) {
+        await rawFs.write!(ino, fh, offset, new TextEncoder().encode("partial\n"));
+        throw new Error("task list disk full");
       }
-    } as TaskListFs;
+    } as FuseFileSystem;
 
     await expect(writeAtomically(fs, "/repo/tasks.yaml", "new state\n")).rejects.toThrow(
       "task list disk full"
     );
 
     expect(tempPath).toBeDefined();
-    await expect(rawFs.readFile(tempPath as string, "utf8")).rejects.toMatchObject({
+    await expect(
+      readFuseFile(rawFs, tempPath as string).then((bytes) =>
+        new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+      )
+    ).rejects.toMatchObject({
       code: "ENOENT"
     });
-    await expect(rawFs.readFile("/repo/tasks.yaml", "utf8")).resolves.toBe("old state\n");
+    await expect(
+      readFuseFile(rawFs, "/repo/tasks.yaml").then((bytes) =>
+        new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+      )
+    ).resolves.toBe("old state\n");
   });
 
-  it.each(["EACCES", "ENOSPC", undefined])("preserves a foreign lock when acquisition fails with %s", async (code) => {
-    const { rawFs } = createFs({});
-    const lockPath = "/repo/tasks.yaml.lock";
-    const failure = Object.assign(new Error("lock creation failed"), { code });
-    const operation = vi.fn();
-    const fs = {
-      ...rawFs,
-      async mkdir(filePath: string, options?: { recursive?: boolean }) {
-        if (filePath === lockPath) {
-          await rawFs.mkdir(lockPath);
-          await rawFs.writeFile(`${lockPath}/foreign`, "owner");
-          throw failure;
+  it.each(["EACCES", "ENOSPC", undefined])(
+    "preserves a foreign lock when acquisition fails with %s",
+    async (code) => {
+      const rawFs = await createFs({});
+      const lockPath = "/repo/tasks.yaml.lock";
+      const failure = Object.assign(new Error("lock creation failed"), { code });
+      const operation = vi.fn();
+      const fs = {
+        ...rawFs,
+        async mkdir(parent, name, mode, options) {
+          if ((await entryPath(rawFs, parent, name)) === lockPath) {
+            const entry = await rawFs.mkdir!(parent, name, mode, options);
+            await rawFs.forget(entry.ino, 1);
+            await writeFuseFile(rawFs, `${lockPath}/foreign`, new TextEncoder().encode("owner"));
+            throw failure;
+          }
+          return rawFs.mkdir!(parent, name, mode, options);
         }
-        return rawFs.mkdir(filePath, options);
-      },
-      async writeFile(
-        filePath: Parameters<typeof rawFs.writeFile>[0],
-        data: Parameters<typeof rawFs.writeFile>[1],
-        options?: Parameters<typeof rawFs.writeFile>[2]
-      ) {
-        if (String(filePath) === lockPath) {
-          await rawFs.writeFile(filePath, "foreign owner", options);
-          throw failure;
-        }
+      } as FuseFileSystem;
 
-        return rawFs.writeFile(filePath, data, options);
-      }
-    } as TaskListFs;
+      await expect(withFileLock(fs, lockPath, operation)).rejects.toBe(failure);
+      expect(operation).not.toHaveBeenCalled();
+      expect((await statFusePath(rawFs, lockPath)).type === "directory").toBe(true);
+      await expect(
+        readFuseFile(rawFs, `${lockPath}/foreign`).then((bytes) =>
+          new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+        )
+      ).resolves.toBe("owner");
+    }
+  );
 
-    await expect(withFileLock(fs, lockPath, operation)).rejects.toBe(failure);
-    expect(operation).not.toHaveBeenCalled();
-    expect((await rawFs.stat(lockPath)).isDirectory()).toBe(true);
-    await expect(rawFs.readFile(`${lockPath}/foreign`, "utf8")).resolves.toBe("owner");
-  });
-
-  it.each(["", "not-a-pid", "2147483647", String(process.pid)])("fails closed on legacy lock content %j with actionable recovery", async (content) => {
-    vi.useFakeTimers();
-    const kill = vi.spyOn(process, "kill").mockImplementation(() => {
-      throw Object.assign(new Error("not running"), { code: "ESRCH" });
-    });
-    const lockPath = "/repo/tasks.yaml.lock";
-    const { fs, rawFs } = createFs({ [lockPath]: content });
-    const operation = vi.fn();
-    const result = withFileLock(fs, lockPath, operation).catch((error: unknown) => error);
-    await vi.advanceTimersByTimeAsync(30_000);
-    expect(await result).toEqual(expect.objectContaining({
-      message: expect.stringContaining(`Timed out waiting for task-list lock: ${lockPath}`)
-    }));
-    expect((await result as Error).message).toContain("only be removed after confirming all task-list operations have stopped");
-    expect(operation).not.toHaveBeenCalled();
-    expect(kill).not.toHaveBeenCalled();
-    await expect(rawFs.readFile(lockPath, "utf8")).resolves.toBe(content);
-  });
+  it.each(["", "not-a-pid", "2147483647", String(process.pid)])(
+    "fails closed on legacy lock content %j with actionable recovery",
+    async (content) => {
+      vi.useFakeTimers();
+      const kill = vi.spyOn(process, "kill").mockImplementation(() => {
+        throw Object.assign(new Error("not running"), { code: "ESRCH" });
+      });
+      const lockPath = "/repo/tasks.yaml.lock";
+      const fs = await createFs({ [lockPath]: content });
+      const operation = vi.fn();
+      const result = withFileLock(fs, lockPath, operation).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await result).toEqual(
+        expect.objectContaining({
+          message: expect.stringContaining(`Timed out waiting for task-list lock: ${lockPath}`)
+        })
+      );
+      expect(((await result) as Error).message).toContain(
+        "only be removed after confirming all task-list operations have stopped"
+      );
+      expect(operation).not.toHaveBeenCalled();
+      expect(kill).not.toHaveBeenCalled();
+      await expect(
+        readFuseFile(fs, lockPath).then((bytes) =>
+          new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+        )
+      ).resolves.toBe(content);
+    }
+  );
 });
 
 it("checks relative path symlinks against the host working directory", async () => {
-  const { fs, rawFs } = createFs({ "/outside/task.md": "external" });
-  await rawFs.mkdir(process.cwd(), { recursive: true });
-  await rawFs.symlink("/outside", `${process.cwd()}/tasks-link`);
-  await expect(rejectSymbolicLinkComponents(fs, "tasks-link/task.md")).rejects.toThrow("symbolic link");
+  const fs = await createFs({ "/outside/task.md": "external" });
+  await mkdirFusePath(fs, process.cwd(), { recursive: true });
+  await symlinkFusePath(fs, "/outside", `${process.cwd()}/tasks-link`);
+  await expect(rejectSymbolicLinkComponents(fs, "tasks-link/task.md")).rejects.toThrow(
+    "symbolic link"
+  );
 });

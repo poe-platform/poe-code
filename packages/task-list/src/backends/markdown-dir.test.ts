@@ -1,10 +1,18 @@
+import type { FuseFileSystem, FuseInode } from "@poe-code/safe-fs/contracts";
+import {
+  mkdirFusePath,
+  readFuseDirectory,
+  readFuseFile,
+  statFusePath,
+  symlinkFusePath
+} from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import { parseDocument } from "yaml";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openTaskList } from "../open.js";
 import { MalformedTaskError } from "../types.js";
 import { markdownDirBackend } from "./markdown-dir.js";
-import { createDeferred, createFs, waitForCondition } from "./test-helpers.js";
+import { createDeferred, createFs, entryPath, waitForCondition } from "./test-helpers.js";
 
 const PIPELINE_SCHEMA_ID =
   "https://poe-platform.github.io/poe-code/schemas/plans/pipeline.schema.json";
@@ -22,8 +30,10 @@ function parseFrontmatter(content: string): Record<string, unknown> {
   return document.toJS() as Record<string, unknown>;
 }
 
-async function readSortedDirectory(rawFs: ReturnType<typeof createFs>["rawFs"], directory: string) {
-  return (await rawFs.readdir(directory)).sort();
+async function readSortedDirectory(rawFs: Awaited<ReturnType<typeof createFs>>, directory: string) {
+  return (await readFuseDirectory(rawFs, directory))
+    .map((entry) => new TextDecoder().decode(entry.name))
+    .sort();
 }
 
 function ownProtoMetadata(): Record<string, unknown> {
@@ -44,13 +54,13 @@ describe("markdownDirBackend", () => {
   });
 
   it("creates the root directory only when create is true", async () => {
-    const missingRoot = createFs();
+    const missingRoot = await createFs();
 
     await expect(
       openTaskList({
         type: "markdown-dir",
         path: "/repo/tasks",
-        fs: missingRoot.fs
+        fs: missingRoot
       })
     ).rejects.toMatchObject({
       code: "ENOENT"
@@ -61,18 +71,18 @@ describe("markdownDirBackend", () => {
         type: "markdown-dir",
         path: "/repo/tasks",
         create: true,
-        fs: missingRoot.fs
+        fs: missingRoot
       })
     ).resolves.toBeDefined();
-    await expect(missingRoot.rawFs.stat("/repo/tasks")).resolves.toMatchObject({
-      isDirectory: expect.any(Function)
+    await expect(statFusePath(missingRoot, "/repo/tasks")).resolves.toMatchObject({
+      type: "directory"
     });
   });
 
   it("opens macOS-style /tmp symlink paths", async () => {
-    const { fs, rawFs, volume } = createFs();
-    await rawFs.mkdir("/private/tmp", { recursive: true });
-    volume.symlinkSync("/private/tmp", "/tmp");
+    const fs = await createFs();
+    await mkdirFusePath(fs, "/private/tmp", { recursive: true });
+    await symlinkFusePath(fs, "/private/tmp", "/tmp");
 
     const taskList = await openTaskList({
       type: "markdown-dir",
@@ -82,16 +92,17 @@ describe("markdownDirBackend", () => {
     });
 
     await expect(taskList.lists()).resolves.toEqual([]);
-    await expect(rawFs.stat("/private/tmp/poe-tasks")).resolves.toMatchObject({
-      isDirectory: expect.any(Function)
+    await expect(statFusePath(fs, "/private/tmp/poe-tasks")).resolves.toMatchObject({
+      type: "directory"
     });
   });
 
   it("keeps list directories lazy until the first create", async () => {
-    const { fs, rawFs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/.keep": ""
     });
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       defaults: {
         metadata: {}
@@ -102,7 +113,7 @@ describe("markdownDirBackend", () => {
 
     taskList.list("planning");
 
-    await expect(rawFs.stat("/repo/tasks/planning")).rejects.toMatchObject({
+    await expect(statFusePath(fs, "/repo/tasks/planning")).rejects.toMatchObject({
       code: "ENOENT"
     });
 
@@ -111,13 +122,13 @@ describe("markdownDirBackend", () => {
       name: "Lazy create"
     });
 
-    await expect(rawFs.stat("/repo/tasks/planning")).resolves.toMatchObject({
-      isDirectory: expect.any(Function)
+    await expect(statFusePath(fs, "/repo/tasks/planning")).resolves.toMatchObject({
+      type: "directory"
     });
   });
 
   it("preserves unknown frontmatter keys during updates", async () => {
-    const { fs, rawFs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/planning/custom.md": `---
 $schema: https://poe-platform.github.io/poe-code/schemas/task-list/task.schema.json
 kind: task
@@ -131,6 +142,7 @@ estimate: 3
 Initial body`
     });
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       defaults: {
         metadata: {}
@@ -146,7 +158,9 @@ Initial body`
       }
     });
 
-    const content = await rawFs.readFile("/repo/tasks/planning/custom.md", "utf8");
+    const content = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+      await readFuseFile(fs, "/repo/tasks/planning/custom.md")
+    );
 
     expect(parseFrontmatter(content)).toMatchObject({
       owner: "pm",
@@ -155,7 +169,7 @@ Initial body`
   });
 
   it("sets an absolute sourcePath when reading tasks", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/planning/01-source-path.md": `---
 name: Source path
 state: draft
@@ -164,6 +178,7 @@ state: draft
 Body`
     });
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       defaults: {
         metadata: {}
@@ -181,7 +196,7 @@ Body`
   });
 
   it("preserves proto-named frontmatter as own task metadata", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/planning/proto.md": `---
 name: Prototype task
 state: draft
@@ -192,6 +207,7 @@ __proto__:
 Body`
     });
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       defaults: { metadata: {} },
       create: false,
@@ -206,7 +222,7 @@ Body`
   });
 
   it("does not accept inherited task state fields", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/planning/inherited.md": `---
 name: Inherited
 ---
@@ -220,6 +236,7 @@ Body`
     });
     try {
       const taskList = await markdownDirBackend({
+        frontmatterMode: "strict",
         path: "/repo/tasks",
         defaults: { metadata: {} },
         create: false,
@@ -237,7 +254,7 @@ Body`
   });
 
   it("preserves proto-named metadata through create, update, and fire", async () => {
-    const { fs } = createFs();
+    const fs = await createFs();
     const taskList = await openTaskList({
       type: "markdown-dir",
       path: "/repo/tasks",
@@ -260,7 +277,7 @@ Body`
   });
 
   it("rejects task operations through a symlinked list directory", async () => {
-    const { fs, rawFs, volume } = createFs({
+    const fs = await createFs({
       "/outside/01-external.md": `---
 name: External
 state: draft
@@ -268,9 +285,10 @@ state: draft
 
 Outside`
     });
-    volume.mkdirSync("/repo/tasks", { recursive: true });
-    volume.symlinkSync("/outside", "/repo/tasks/planning");
+    await mkdirFusePath(fs, "/repo/tasks", { recursive: true });
+    await symlinkFusePath(fs, "/outside", "/repo/tasks/planning");
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       defaults: { metadata: {} },
       create: false,
@@ -281,11 +299,15 @@ Outside`
     await expect(tasks.get("external")).rejects.toThrow("symbolic link");
     await expect(tasks.create({ id: "local", name: "Local" })).rejects.toThrow("symbolic link");
     await expect(tasks.delete("external")).rejects.toThrow("symbolic link");
-    await expect(rawFs.readdir("/outside")).resolves.toEqual(["01-external.md"]);
+    await expect(
+      readFuseDirectory(fs, "/outside").then((entries) =>
+        entries.map((entry) => new TextDecoder().decode(entry.name))
+      )
+    ).resolves.toEqual(["01-external.md"]);
   });
 
   it("rejects archived task operations through a symlinked archive directory", async () => {
-    const { fs, rawFs, volume } = createFs({
+    const fs = await createFs({
       "/repo/tasks/planning/01-active.md": `---
 name: Active
 state: draft
@@ -299,8 +321,9 @@ state: archived
 
 Outside`
     });
-    volume.symlinkSync("/outside", "/repo/tasks/planning/archive");
+    await symlinkFusePath(fs, "/outside", "/repo/tasks/planning/archive");
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       defaults: { metadata: {} },
       create: false,
@@ -311,11 +334,15 @@ Outside`
     await expect(tasks.get("external")).rejects.toThrow("symbolic link");
     await expect(tasks.fire("active", "archive")).rejects.toThrow("symbolic link");
     await expect(tasks.delete("external")).rejects.toThrow("symbolic link");
-    await expect(rawFs.readdir("/outside")).resolves.toEqual(["external.md"]);
+    await expect(
+      readFuseDirectory(fs, "/outside").then((entries) =>
+        entries.map((entry) => new TextDecoder().decode(entry.name))
+      )
+    ).resolves.toEqual(["external.md"]);
   });
 
   it("rejects reading a symlinked markdown task file", async () => {
-    const { fs, volume } = createFs({
+    const fs = await createFs({
       "/outside/external.md": `---
 name: External
 state: draft
@@ -323,9 +350,10 @@ state: draft
 
 Outside`
     });
-    volume.mkdirSync("/repo/tasks/planning", { recursive: true });
-    volume.symlinkSync("/outside/external.md", "/repo/tasks/planning/01-linked.md");
+    await mkdirFusePath(fs, "/repo/tasks/planning", { recursive: true });
+    await symlinkFusePath(fs, "/outside/external.md", "/repo/tasks/planning/01-linked.md");
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       defaults: { metadata: {} },
       create: false,
@@ -337,7 +365,7 @@ Outside`
   });
 
   it("throws MalformedTaskError with the file path and field name", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/planning/bad.md": `---
 name: Bad task
 state: not-a-real-state
@@ -346,6 +374,7 @@ state: not-a-real-state
 Broken`
     });
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       defaults: {
         metadata: {}
@@ -365,7 +394,7 @@ Broken`
   });
 
   it("rejects non-task frontmatter in strict mode", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/planning/pipeline.md": `---
 kind: pipeline
 version: 1
@@ -375,6 +404,7 @@ state: draft
 `
     });
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       defaults: {
         metadata: {}
@@ -390,7 +420,7 @@ state: draft
   });
 
   it("ignores hidden entries and the reserved archive directory at the root", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/alpha/one.md": `---
 name: One
 state: draft
@@ -409,6 +439,7 @@ state: draft
       "/repo/tasks/readme.txt": "not a list"
     });
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       defaults: {
         metadata: {}
@@ -421,7 +452,7 @@ state: draft
   });
 
   it("reads the root directory as the only list in single-list mode", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/foo.md": `---
 name: Foo
 state: draft
@@ -434,6 +465,7 @@ state: draft
 `
     });
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       singleList: "plans",
       defaults: {
@@ -459,7 +491,7 @@ state: draft
   });
 
   it("reads non-task frontmatter as metadata in single-list passthrough mode", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/foo.md": `---
 $schema: ${PIPELINE_SCHEMA_ID}
 kind: pipeline
@@ -492,7 +524,7 @@ version: 1
   });
 
   it("synthesizes passthrough task fields from numbered filenames and the state machine", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/07-foo.md": `---
 $schema: ${PIPELINE_SCHEMA_ID}
 kind: pipeline
@@ -532,7 +564,7 @@ Body description`
   });
 
   it("reads empty frontmatter with passthrough defaults", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/foo.md": `---
 ---
 `
@@ -558,7 +590,7 @@ Body description`
   });
 
   it("reads a file with no frontmatter block as a passthrough task with empty metadata", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/foo.md": `# Heading
 
 Body paragraph.
@@ -585,7 +617,7 @@ Body paragraph.
   });
 
   it("preserves non-task frontmatter keys when firing passthrough tasks", async () => {
-    const { fs, rawFs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/foo.md": `---
 $schema: ${PIPELINE_SCHEMA_ID}
 kind: pipeline
@@ -606,7 +638,9 @@ version: 1
 
     await taskList.list("plans").fire("foo", "plan");
 
-    const content = await rawFs.readFile("/repo/tasks/foo.md", "utf8");
+    const content = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+      await readFuseFile(fs, "/repo/tasks/foo.md")
+    );
     expect(parseFrontmatter(content)).toMatchObject({
       $schema: PIPELINE_SCHEMA_ID,
       kind: "pipeline",
@@ -617,7 +651,7 @@ version: 1
   });
 
   it("applies passthrough metadata patches without injecting task envelope keys", async () => {
-    const { fs, rawFs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/foo.md": `---
 $schema: ${PIPELINE_SCHEMA_ID}
 kind: pipeline
@@ -646,7 +680,11 @@ version: 1
       }
     });
 
-    const frontmatter = parseFrontmatter(await rawFs.readFile("/repo/tasks/foo.md", "utf8"));
+    const frontmatter = parseFrontmatter(
+      new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+        await readFuseFile(fs, "/repo/tasks/foo.md")
+      )
+    );
 
     expect(frontmatter).toMatchObject({
       $schema: "https://example.test/custom.schema.json",
@@ -663,10 +701,11 @@ version: 1
   });
 
   it("rejects other list names in single-list mode", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/.keep": ""
     });
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       singleList: "plans",
       defaults: {
@@ -680,7 +719,7 @@ version: 1
   });
 
   it("does not move between lists in single-list mode", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/foo.md": `---
 name: Foo
 state: draft
@@ -688,6 +727,7 @@ state: draft
 `
     });
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       singleList: "plans",
       defaults: {
@@ -706,7 +746,7 @@ state: draft
   });
 
   it("ignores root subdirectories when reading active tasks in single-list mode", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/foo.md": `---
 name: Foo
 state: draft
@@ -719,6 +759,7 @@ state: draft
 `
     });
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       singleList: "plans",
       defaults: {
@@ -738,7 +779,7 @@ state: draft
   });
 
   it("keeps numeric filename prefixes in passthrough documents without task fields", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/2026-roadmap.md": `---
 title: Roadmap
 ---
@@ -773,7 +814,7 @@ Roadmap body
   });
 
   it("keeps task-list numeric filename prefixes in passthrough documents with task fields", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/01-roadmap.md": `---
 name: Roadmap
 state: draft
@@ -806,10 +847,11 @@ Roadmap body
   });
 
   it("creates and archives tasks at the root in single-list mode", async () => {
-    const { fs, rawFs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/.keep": ""
     });
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       singleList: "plans",
       defaults: {
@@ -824,21 +866,25 @@ Roadmap body
       name: "Root task"
     });
 
-    await expect(rawFs.readFile("/repo/tasks/01-root-task.md", "utf8")).resolves.toContain(
-      "name: Root task"
-    );
-    await expect(rawFs.stat("/repo/tasks/plans")).rejects.toMatchObject({
+    await expect(
+      readFuseFile(fs, "/repo/tasks/01-root-task.md").then((bytes) =>
+        new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+      )
+    ).resolves.toContain("name: Root task");
+    await expect(statFusePath(fs, "/repo/tasks/plans")).rejects.toMatchObject({
       code: "ENOENT"
     });
 
     await taskList.list("plans").fire("root-task", "archive");
 
-    await expect(rawFs.stat("/repo/tasks/01-root-task.md")).rejects.toMatchObject({
+    await expect(statFusePath(fs, "/repo/tasks/01-root-task.md")).rejects.toMatchObject({
       code: "ENOENT"
     });
-    await expect(rawFs.readFile("/repo/tasks/archive/root-task.md", "utf8")).resolves.toContain(
-      "state: archived"
-    );
+    await expect(
+      readFuseFile(fs, "/repo/tasks/archive/root-task.md").then((bytes) =>
+        new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+      )
+    ).resolves.toContain("state: archived");
     await expect(taskList.list("plans").all({ includeArchived: true })).resolves.toMatchObject([
       {
         id: "root-task",
@@ -849,10 +895,11 @@ Roadmap body
   });
 
   it('rejects the reserved "archive" list name', async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/.keep": ""
     });
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       defaults: {
         metadata: {}
@@ -865,10 +912,11 @@ Roadmap body
   });
 
   it("moves archived tasks into the archive directory", async () => {
-    const { fs, rawFs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/.keep": ""
     });
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       defaults: {
         metadata: {}
@@ -883,16 +931,18 @@ Roadmap body
     });
     await taskList.list("planning").fire("archive-me", "archive");
 
-    await expect(rawFs.stat("/repo/tasks/planning/archive-me.md")).rejects.toMatchObject({
+    await expect(statFusePath(fs, "/repo/tasks/planning/archive-me.md")).rejects.toMatchObject({
       code: "ENOENT"
     });
     await expect(
-      rawFs.readFile("/repo/tasks/planning/archive/archive-me.md", "utf8")
+      readFuseFile(fs, "/repo/tasks/planning/archive/archive-me.md").then((bytes) =>
+        new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+      )
     ).resolves.toContain("state: archived");
   });
 
   it("preserves active prefixes after archiving a task in multi-list mode", async () => {
-    const { fs, rawFs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/planning/01-foo.md": `---
 name: Foo
 state: draft
@@ -910,6 +960,7 @@ state: draft
 `
     });
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       defaults: {
         metadata: {}
@@ -920,18 +971,18 @@ state: draft
 
     await taskList.list("planning").fire("bar", "archive");
 
-    await expect(readSortedDirectory(rawFs, "/repo/tasks/planning")).resolves.toEqual([
+    await expect(readSortedDirectory(fs, "/repo/tasks/planning")).resolves.toEqual([
       "01-foo.md",
       "03-baz.md",
       "archive"
     ]);
-    await expect(readSortedDirectory(rawFs, "/repo/tasks/planning/archive")).resolves.toEqual([
+    await expect(readSortedDirectory(fs, "/repo/tasks/planning/archive")).resolves.toEqual([
       "bar.md"
     ]);
   });
 
   it("preserves root prefixes after archiving a task in single-list passthrough mode", async () => {
-    const { fs, rawFs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/01-foo.md": `---
 $schema: ${PIPELINE_SCHEMA_ID}
 kind: pipeline
@@ -964,16 +1015,16 @@ version: 1
 
     await taskList.list("plans").fire("bar", "archive");
 
-    await expect(readSortedDirectory(rawFs, "/repo/tasks")).resolves.toEqual([
+    await expect(readSortedDirectory(fs, "/repo/tasks")).resolves.toEqual([
       "01-foo.md",
       "03-baz.md",
       "archive"
     ]);
-    await expect(readSortedDirectory(rawFs, "/repo/tasks/archive")).resolves.toEqual(["bar.md"]);
+    await expect(readSortedDirectory(fs, "/repo/tasks/archive")).resolves.toEqual(["bar.md"]);
   });
 
   it("assigns the next prefix after the highest active prefix when archiving leaves a gap", async () => {
-    const { fs, rawFs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/planning/01-foo.md": `---
 name: Foo
 state: draft
@@ -991,6 +1042,7 @@ state: draft
 `
     });
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       defaults: {
         metadata: {}
@@ -1002,7 +1054,7 @@ state: draft
     await taskList.list("planning").fire("bar", "archive");
     await taskList.list("planning").create({ id: "qux", name: "Qux" });
 
-    await expect(readSortedDirectory(rawFs, "/repo/tasks/planning")).resolves.toEqual([
+    await expect(readSortedDirectory(fs, "/repo/tasks/planning")).resolves.toEqual([
       "01-foo.md",
       "03-baz.md",
       "04-qux.md",
@@ -1011,7 +1063,7 @@ state: draft
   });
 
   it("renumbers only the moved task when moving it after a prefix gap", async () => {
-    const { fs, rawFs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/planning/01-alpha.md": `---
 name: Alpha
 state: draft
@@ -1029,6 +1081,7 @@ state: draft
 `
     });
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       defaults: {
         metadata: {}
@@ -1040,7 +1093,7 @@ state: draft
     await taskList.list("planning").fire("bravo", "archive");
     await taskList.list("planning").move("alpha", { position: "bottom" });
 
-    await expect(readSortedDirectory(rawFs, "/repo/tasks/planning")).resolves.toEqual([
+    await expect(readSortedDirectory(fs, "/repo/tasks/planning")).resolves.toEqual([
       "03-charlie.md",
       "04-alpha.md",
       "archive"
@@ -1048,7 +1101,7 @@ state: draft
   });
 
   it("archives the only task without leaving active markdown files", async () => {
-    const { fs, rawFs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/planning/01-only.md": `---
 name: Only
 state: draft
@@ -1056,6 +1109,7 @@ state: draft
 `
     });
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       defaults: {
         metadata: {}
@@ -1066,14 +1120,14 @@ state: draft
 
     await taskList.list("planning").fire("only", "archive");
 
-    await expect(readSortedDirectory(rawFs, "/repo/tasks/planning")).resolves.toEqual(["archive"]);
-    await expect(readSortedDirectory(rawFs, "/repo/tasks/planning/archive")).resolves.toEqual([
+    await expect(readSortedDirectory(fs, "/repo/tasks/planning")).resolves.toEqual(["archive"]);
+    await expect(readSortedDirectory(fs, "/repo/tasks/planning/archive")).resolves.toEqual([
       "only.md"
     ]);
   });
 
   it("archives the only root task in single-list mode without leaving root markdown files", async () => {
-    const { fs, rawFs } = createFs({
+    const fs = await createFs({
       "/repo/tasks/01-only.md": `---
 $schema: ${PIPELINE_SCHEMA_ID}
 kind: pipeline
@@ -1094,22 +1148,24 @@ version: 1
 
     await taskList.list("plans").fire("only", "archive");
 
-    await expect(readSortedDirectory(rawFs, "/repo/tasks")).resolves.toEqual(["archive"]);
-    await expect(readSortedDirectory(rawFs, "/repo/tasks/archive")).resolves.toEqual(["only.md"]);
+    await expect(readSortedDirectory(fs, "/repo/tasks")).resolves.toEqual(["archive"]);
+    await expect(readSortedDirectory(fs, "/repo/tasks/archive")).resolves.toEqual(["only.md"]);
   });
 
   it("does not commit archived state when archive relocation fails", async () => {
-    const storage = createFs({ "/repo/tasks/.keep": "" });
-    const fs: TaskListFs = {
-      ...storage.fs,
-      rename: async (fromPath, toPath) => {
+    const storage = await createFs({ "/repo/tasks/.keep": "" });
+    const fs: FuseFileSystem = {
+      ...storage,
+      rename: async (parent, name, target, targetName, options) => {
+        const toPath = await entryPath(storage, target, targetName);
         if (toPath === "/repo/tasks/planning/archive/ship.md") {
           throw new Error("archive relocation failed");
         }
-        await storage.fs.rename(fromPath, toPath);
+        return storage.rename!(parent, name, target, targetName, options);
       }
     };
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       defaults: { metadata: {} },
       create: false,
@@ -1121,30 +1177,35 @@ version: 1
     await expect(tasks.fire("ship", "archive")).rejects.toThrow("archive relocation failed");
     await expect(tasks.get("ship")).resolves.toMatchObject({ state: "draft" });
     await expect(
-      storage.rawFs.readFile("/repo/tasks/planning/01-ship.md", "utf8")
+      readFuseFile(storage, "/repo/tasks/planning/01-ship.md").then((bytes) =>
+        new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+      )
     ).resolves.toContain("state: draft");
   });
 
   it("restores active task files when a reorder final rename fails", async () => {
-    const storage = createFs({
+    const storage = await createFs({
       "/repo/tasks/planning/01-alpha.md": `---\nname: Alpha\nstate: draft\n---\n`,
       "/repo/tasks/planning/02-bravo.md": `---\nname: Bravo\nstate: draft\n---\n`,
       "/repo/tasks/planning/03-charlie.md": `---\nname: Charlie\nstate: draft\n---\n`
     });
     let finalized = 0;
-    const fs: TaskListFs = {
-      ...storage.fs,
-      rename: async (fromPath, toPath) => {
+    const fs: FuseFileSystem = {
+      ...storage,
+      rename: async (parent, name, target, targetName, options) => {
+        const fromPath = await entryPath(storage, parent, name);
+        const toPath = await entryPath(storage, target, targetName);
         if (fromPath.includes(".staging-") && !toPath.includes(".staging-")) {
           finalized += 1;
           if (finalized === 2) {
             throw new Error("simulated rename failure");
           }
         }
-        await storage.fs.rename(fromPath, toPath);
+        return storage.rename!(parent, name, target, targetName, options);
       }
     };
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       defaults: { metadata: {} },
       create: false,
@@ -1159,7 +1220,7 @@ version: 1
       { id: "bravo" },
       { id: "charlie" }
     ]);
-    await expect(readSortedDirectory(storage.rawFs, "/repo/tasks/planning")).resolves.toEqual([
+    await expect(readSortedDirectory(storage, "/repo/tasks/planning")).resolves.toEqual([
       "01-alpha.md",
       "02-bravo.md",
       "03-charlie.md"
@@ -1167,7 +1228,7 @@ version: 1
   });
 
   it("does not contend for updates to different task paths", async () => {
-    const baseFs = createFs({
+    const baseFs = await createFs({
       "/repo/tasks/.keep": ""
     });
     const blockedPaths = new Map([
@@ -1175,19 +1236,26 @@ version: 1
       ["/repo/tasks/beta/01-two.md", createDeferred()]
     ]);
     const startedPaths: string[] = [];
-    const fs: TaskListFs = {
-      ...baseFs.fs,
-      readFile: async (path, encoding) => {
+    const filePaths = new Map<FuseInode, string>();
+    const fs: FuseFileSystem = {
+      ...baseFs,
+      async lookup(parent, name, options) {
+        const entry = await baseFs.lookup(parent, name, options);
+        filePaths.set(entry.ino, await entryPath(baseFs, parent, name));
+        return entry;
+      },
+      async open(ino, options) {
+        const path = filePaths.get(ino)!;
         const blocker = blockedPaths.get(path);
         if (blocker) {
           startedPaths.push(path);
           await blocker.promise;
         }
-
-        return baseFs.rawFs.readFile(path, encoding);
+        return baseFs.open(ino, options);
       }
     };
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       defaults: {
         metadata: {}
@@ -1230,7 +1298,7 @@ version: 1
   });
 
   it("does not reject a committed cross-list move due to a target read failure", async () => {
-    const storage = createFs({
+    const storage = await createFs({
       "/repo/tasks/planning/01-shared.md": `---
 name: Shared
 state: draft
@@ -1244,22 +1312,29 @@ state: draft
 `
     });
     let moved = false;
-    const fs: TaskListFs = {
-      ...storage.fs,
-      rename: async (fromPath, toPath) => {
-        await storage.fs.rename(fromPath, toPath);
+    const filePaths = new Map<FuseInode, string>();
+    const fs: FuseFileSystem = {
+      ...storage,
+      rename: async (parent, name, target, targetName, options) => {
+        const fromPath = await entryPath(storage, parent, name);
+        await storage.rename!(parent, name, target, targetName, options);
         if (fromPath === "/repo/tasks/planning/01-shared.md") {
           moved = true;
         }
       },
-      readFile: async (filePath, encoding) => {
-        if (moved && filePath === "/repo/tasks/doing/02-shared.md") {
+      async lookup(parent, name, options) {
+        const entry = await storage.lookup(parent, name, options);
+        filePaths.set(entry.ino, await entryPath(storage, parent, name));
+        return entry;
+      },
+      async open(ino, options) {
+        if (moved && filePaths.get(ino) === "/repo/tasks/doing/02-shared.md")
           throw new Error("simulated target read failure");
-        }
-        return storage.fs.readFile(filePath, encoding);
+        return storage.open(ino, options);
       }
     };
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       defaults: { metadata: {} },
       create: false,
@@ -1274,22 +1349,24 @@ state: draft
   });
 
   it("rejects a same-id create that races a committed cross-list move", async () => {
-    const storage = createFs({ "/repo/tasks/.keep": "" });
+    const storage = await createFs({ "/repo/tasks/.keep": "" });
     const moveAtRename = createDeferred();
     const releaseMove = createDeferred();
     let createOutcome = "pending";
     let holdMove = false;
-    const fs: TaskListFs = {
-      ...storage.fs,
-      rename: async (fromPath, toPath) => {
+    const fs: FuseFileSystem = {
+      ...storage,
+      rename: async (parent, name, target, targetName, options) => {
+        const fromPath = await entryPath(storage, parent, name);
         if (holdMove && fromPath === "/repo/tasks/planning/01-shared.md") {
           moveAtRename.resolve();
           await releaseMove.promise;
         }
-        await storage.fs.rename(fromPath, toPath);
+        return storage.rename!(parent, name, target, targetName, options);
       }
     };
     const taskList = await markdownDirBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks",
       defaults: { metadata: {} },
       create: false,

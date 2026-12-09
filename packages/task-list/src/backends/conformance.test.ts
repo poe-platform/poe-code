@@ -1,4 +1,5 @@
-import type { Volume } from "memfs";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stringify } from "yaml";
 import { openTaskList } from "../index.js";
@@ -13,7 +14,6 @@ import {
   type BackendDeps,
   type TaskCreate,
   type TaskList,
-  type TaskListFs,
   type Tasks,
   type TaskState
 } from "../types.js";
@@ -21,13 +21,13 @@ import { markdownDirBackend } from "./markdown-dir.js";
 import { yamlFileBackend } from "./yaml-file.js";
 import { createFs } from "./test-helpers.js";
 
-type BackendFactoryUnderTest = (deps: BackendDeps) => Promise<TaskList>;
+type BackendFactoryUnderTest = (deps: BackendDeps) => Promise<Omit<TaskList, "close">>;
 type BackendPaths = {
   taskPath: string;
 };
 const TASK_EVENTS: TaskEvent[] = ["plan", "start", "complete", "archive"];
 
-type TestFs = ReturnType<typeof createFs>["rawFs"];
+type TestFs = Awaited<ReturnType<typeof createFs>>;
 
 const EVENTS_TO_REACH_STATE: Record<TaskState, readonly TaskEvent[]> = {
   draft: [],
@@ -55,10 +55,10 @@ function allowedEvents(from: TaskState): readonly TaskEvent[] {
 }
 
 async function createTaskInState(tasks: Tasks, input: TaskCreate, state: TaskState): Promise<void> {
-  await tasks.create(input);
+  const created = await tasks.create(input);
 
   for (const eventName of EVENTS_TO_REACH_STATE[state]) {
-    await tasks.fire(input.id, eventName);
+    await tasks.fire(created.id, eventName);
   }
 }
 
@@ -68,17 +68,16 @@ async function openBackend(
     create?: boolean;
     defaults?: BackendDeps["defaults"];
     files?: Record<string, string>;
-    fs?: TaskListFs;
+    fs?: FuseFileSystem;
     path?: string;
   } = {}
 ): Promise<{
-  fs: TaskListFs;
+  fs: FuseFileSystem;
   rawFs: TestFs;
-  taskList: TaskList;
-  volume: Volume;
+  taskList: Omit<TaskList, "close">;
 }> {
-  const baseFs = createFs(options.files);
-  const fs = options.fs ?? baseFs.fs;
+  const baseFs = await createFs(options.files);
+  const fs = options.fs ?? baseFs;
   const taskList = await factory({
     path: options.path ?? "/repo/tasks",
     defaults: {
@@ -91,9 +90,8 @@ async function openBackend(
 
   return {
     fs,
-    rawFs: baseFs.rawFs,
-    taskList,
-    volume: baseFs.volume
+    rawFs: baseFs,
+    taskList
   };
 }
 
@@ -137,7 +135,11 @@ function describeBackendConformance(
         },
         sourcePath: persistedPaths.taskPath
       });
-      await expect(rawFs.readFile(persistedPaths.taskPath, "utf8")).resolves.toContain("Ship it");
+      await expect(
+        readFuseFile(rawFs, persistedPaths.taskPath).then((bytes) =>
+          new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+        )
+      ).resolves.toContain("Ship it");
       await expect(tasks.get("ship-it")).resolves.toEqual(created);
       await expect(taskList.get("planning/ship-it")).resolves.toEqual(created);
     });
@@ -252,10 +254,10 @@ function describeBackendConformance(
     });
 
     it("rejects state at the type boundary", () => {
-      // @ts-expect-error create does not accept state
       const createInput: TaskCreate = {
         id: "typed-create",
         name: "Typed create",
+        // @ts-expect-error create does not accept state
         state: "planned"
       };
 
@@ -402,6 +404,7 @@ function describeBackendConformance(
       });
 
       const reopened = await factory({
+        frontmatterMode: "strict",
         path: rootPath,
         defaults: {
           metadata: {}
@@ -800,21 +803,25 @@ describe.each(["yaml-file", "markdown-dir"] as const)("%s persisted created orde
       }
     }));
     const path = type === "yaml-file" ? "/repo/tasks.yaml" : "/repo/tasks";
-    const files = type === "yaml-file"
-      ? {
-          [path]: stringify({
-            $schema: STORE_SCHEMA_ID,
-            kind: "task-store",
-            version: 1,
-            lists: { planning: Object.fromEntries(records.map(({ id, raw }) => [id, raw])) }
-          })
-        }
-      : Object.fromEntries(records.map(({ id, raw }, index) => [
-          `${path}/planning/${String(index + 1).padStart(2, "0")}-${id}.md`,
-          `---\n${stringify(raw)}---\n`
-        ]));
-    const { fs, volume } = createFs(files);
-    const before = volume.toJSON();
+    const files =
+      type === "yaml-file"
+        ? {
+            [path]: stringify({
+              $schema: STORE_SCHEMA_ID,
+              kind: "task-store",
+              version: 1,
+              lists: { planning: Object.fromEntries(records.map(({ id, raw }) => [id, raw])) }
+            })
+          }
+        : Object.fromEntries(
+            records.map(({ id, raw }, index) => [
+              `${path}/planning/${String(index + 1).padStart(2, "0")}-${id}.md`,
+              `---\n${stringify(raw)}---\n`
+            ])
+          );
+    const fs = await createFs(files);
+    const mutations = ["write", "create", "rename", "mkdir", "unlink", "rmdir", "setattr"] as const;
+    const writes = mutations.map((method) => vi.spyOn(fs, method));
     const taskList = await openTaskList({
       type,
       path,
@@ -833,6 +840,8 @@ describe.each(["yaml-file", "markdown-dir"] as const)("%s persisted created orde
       expected.map((index) => records[index].id)
     );
     expect((await tasks.all()).map((task) => task.id)).toEqual(priority);
-    expect(volume.toJSON()).toEqual(before);
+    for (const mutation of writes) expect(mutation).not.toHaveBeenCalled();
+    for (const [file, content] of Object.entries(files))
+      expect(new TextDecoder().decode(await readFuseFile(fs, file))).toBe(content);
   });
 });

@@ -1,12 +1,10 @@
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StateMachineDef } from "./state-machine.js";
 import { openTaskList } from "./open.js";
-import {
-  createDeferred,
-  createFs,
-  waitForCondition
-} from "./backends/test-helpers.js";
-import { InvalidTransitionError, type OpenTaskListOptions, type TaskListFs, type TaskState } from "./types.js";
+import { createDeferred, createFs, entryPath, waitForCondition } from "./backends/test-helpers.js";
+import { InvalidTransitionError, type OpenTaskListOptions, type TaskState } from "./types.js";
 
 const BACKENDS = [
   {
@@ -58,11 +56,8 @@ function createApprovalMachine(
   };
 }
 
-async function openTasks(
-  backend: (typeof BACKENDS)[number],
-  stateMachine: StateMachineDef
-) {
-  const { fs } = createFs();
+async function openTasks(backend: (typeof BACKENDS)[number], stateMachine: StateMachineDef) {
+  const fs = await createFs();
   const taskList = await openTaskList({
     type: backend.type,
     path: backend.path,
@@ -162,7 +157,7 @@ describe("Tasks.fire", () => {
         const kill = vi.spyOn(process, "kill").mockImplementation(() => {
           throw Object.assign(new Error("not running"), { code: "ESRCH" });
         });
-        const { fs, rawFs } = createFs();
+        const fs = await createFs();
         const taskList = await openTaskList({
           type: backend.type,
           path: backend.path,
@@ -171,20 +166,27 @@ describe("Tasks.fire", () => {
           stateMachine: createApprovalMachine()
         });
         const tasks = taskList.list("planning");
-        const lockPath = backend.type === "yaml-file"
-          ? `${backend.path}.lock`
-          : `${backend.path}/planning/.transition.lock`;
+        const lockPath =
+          backend.type === "yaml-file"
+            ? `${backend.path}.lock`
+            : `${backend.path}/planning/.transition.lock`;
         await tasks.create({ id: "approval", name: "Approval" });
-        await rawFs.writeFile(lockPath, "2147483647", { encoding: "utf8" });
+        await writeFuseFile(fs, lockPath, new TextEncoder().encode("2147483647"));
 
         const result = tasks.fire("approval", "approve").catch((error: unknown) => error);
         await vi.advanceTimersByTimeAsync(30_000);
-        expect(await result).toEqual(expect.objectContaining({
-          message: expect.stringContaining(`Timed out waiting for task-list lock: ${lockPath}`)
-        }));
+        expect(await result).toEqual(
+          expect.objectContaining({
+            message: expect.stringContaining(`Timed out waiting for task-list lock: ${lockPath}`)
+          })
+        );
         expect(kill).not.toHaveBeenCalled();
         await expect(tasks.get("approval")).resolves.toMatchObject({ state: "pending" });
-        await expect(rawFs.readFile(lockPath, "utf8")).resolves.toBe("2147483647");
+        await expect(
+          readFuseFile(fs, lockPath).then((bytes) =>
+            new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+          )
+        ).resolves.toBe("2147483647");
       });
 
       it("serializes two public transitions across distinct wrappers during empty lock initialization", async () => {
@@ -192,33 +194,27 @@ describe("Tasks.fire", () => {
         vi.spyOn(process, "kill").mockImplementation(() => {
           throw Object.assign(new Error("not running"), { code: "ESRCH" });
         });
-        const { fs, rawFs } = createFs();
+        const fs = await createFs();
         const initialized = createDeferred();
         const initialize = createDeferred();
         const exit = createDeferred();
         const states: string[] = [];
         const metadata: Record<string, unknown>[] = [];
-        const lockPath = backend.type === "yaml-file"
-          ? `${backend.path}.lock`
-          : `${backend.path}/planning/.transition.lock`;
+        const lockPath =
+          backend.type === "yaml-file"
+            ? `${backend.path}.lock`
+            : `${backend.path}/planning/.transition.lock`;
         let pauseInitialization = false;
-        const firstFs: TaskListFs = {
+        const firstFs: FuseFileSystem = {
           ...fs,
-          async mkdir(target, options) {
-            await fs.mkdir(target, options);
+          async mkdir(parent, name, mode, options) {
+            const target = await entryPath(fs, parent, name);
+            const entry = await fs.mkdir!(parent, name, mode, options);
             if (pauseInitialization && target === lockPath) {
               initialized.resolve();
               await initialize.promise;
             }
-          },
-          async writeFile(target, data, options) {
-            if (pauseInitialization && target === lockPath) {
-              await fs.writeFile(target, "", options);
-              initialized.resolve();
-              await initialize.promise;
-              return fs.writeFile(target, data);
-            }
-            return fs.writeFile(target, data, options);
+            return entry;
           }
         };
         const onExit = async (task: { state: string; metadata: Record<string, unknown> }) => {
@@ -251,8 +247,16 @@ describe("Tasks.fire", () => {
         await vi.advanceTimersByTimeAsync(20);
 
         expect(await results).toEqual([
-          { status: "fulfilled", value: expect.objectContaining({ metadata: { original: true, first: true } }) },
-          { status: "fulfilled", value: expect.objectContaining({ metadata: { original: true, first: true, second: true } }) }
+          {
+            status: "fulfilled",
+            value: expect.objectContaining({ metadata: { original: true, first: true } })
+          },
+          {
+            status: "fulfilled",
+            value: expect.objectContaining({
+              metadata: { original: true, first: true, second: true }
+            })
+          }
         ]);
         expect(exitsDuringInitialization).toBe(0);
         expect(exitsBeforeCommit).toBe(1);
@@ -262,7 +266,9 @@ describe("Tasks.fire", () => {
           state: "done",
           metadata: { original: true, first: true, second: true }
         });
-        await expect(rawFs.lstat(lockPath)).rejects.toMatchObject({ code: "ENOENT" });
+        await expect(statFusePath(fs, lockPath, { followFinal: false })).rejects.toMatchObject({
+          code: "ENOENT"
+        });
       });
 
       it("turns guard decline reasons into InvalidTransitionError", async () => {
@@ -470,7 +476,7 @@ describe("Tasks.fire", () => {
         await createTaskAndFire(tasks, "blocked", "Blocked", ["plan"]);
         await tasks.create({
           id: "drafted",
-          name: "Drafted",
+          name: "Drafted"
         });
 
         await expect(tasks.canFire("allowed", "complete")).resolves.toBe(true);
@@ -505,7 +511,7 @@ describe("Tasks.fire", () => {
 
         await tasks.create({
           id: "drafted",
-          name: "Drafted",
+          name: "Drafted"
         });
         await createTaskAndFire(tasks, "planned", "Planned", ["plan"]);
         await createTaskAndFire(tasks, "archived", "Archived", ["archive"]);

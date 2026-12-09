@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseFile, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import { parseDocument } from "yaml";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -46,13 +47,13 @@ describe("yamlFileBackend", () => {
   });
 
   it("initializes the store file only when create is true", async () => {
-    const missingStore = createFs();
+    const missingStore = await createFs();
 
     await expect(
       openTaskList({
         type: "yaml-file",
         path: "/repo/tasks.yaml",
-        fs: missingStore.fs
+        fs: missingStore
       })
     ).rejects.toMatchObject({
       code: "ENOENT"
@@ -63,14 +64,22 @@ describe("yamlFileBackend", () => {
         type: "yaml-file",
         path: "/repo/tasks.yaml",
         create: true,
-        fs: missingStore.fs
+        fs: missingStore
       })
     ).resolves.toBeDefined();
 
-    await expect(missingStore.rawFs.readFile("/repo/tasks.yaml", "utf8")).resolves.toContain(
-      "kind: task-store"
-    );
-    expect(parseYaml(await missingStore.rawFs.readFile("/repo/tasks.yaml", "utf8"))).toEqual({
+    await expect(
+      readFuseFile(missingStore, "/repo/tasks.yaml").then((bytes) =>
+        new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+      )
+    ).resolves.toContain("kind: task-store");
+    expect(
+      parseYaml(
+        new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+          await readFuseFile(missingStore, "/repo/tasks.yaml")
+        )
+      )
+    ).toEqual({
       $schema: "https://poe-platform.github.io/poe-code/schemas/task-list/store.schema.json",
       kind: "task-store",
       version: 1,
@@ -79,7 +88,7 @@ describe("yamlFileBackend", () => {
   });
 
   it("does not overwrite an existing store when create is true", async () => {
-    const existingStore = createFs({
+    const existingStore = await createFs({
       "/repo/tasks.yaml": [
         "$schema: https://poe-platform.github.io/poe-code/schemas/task-list/store.schema.json",
         "kind: task-store",
@@ -91,22 +100,28 @@ describe("yamlFileBackend", () => {
         ""
       ].join("\n")
     });
-    const before = await existingStore.rawFs.readFile("/repo/tasks.yaml", "utf8");
+    const before = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+      await readFuseFile(existingStore, "/repo/tasks.yaml")
+    );
 
     await expect(
       openTaskList({
         type: "yaml-file",
         path: "/repo/tasks.yaml",
         create: true,
-        fs: existingStore.fs
+        fs: existingStore
       })
     ).resolves.toBeDefined();
 
-    await expect(existingStore.rawFs.readFile("/repo/tasks.yaml", "utf8")).resolves.toBe(before);
+    await expect(
+      readFuseFile(existingStore, "/repo/tasks.yaml").then((bytes) =>
+        new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+      )
+    ).resolves.toBe(before);
   });
 
   it("rejects stores that only inherit required top-level fields", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks.yaml": "{}\n"
     });
 
@@ -119,6 +134,7 @@ describe("yamlFileBackend", () => {
       },
       async () => {
         const taskList = await yamlFileBackend({
+          frontmatterMode: "strict",
           path: "/repo/tasks.yaml",
           defaults: { metadata: {} },
           create: false,
@@ -131,7 +147,7 @@ describe("yamlFileBackend", () => {
   });
 
   it("ignores inherited list records", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks.yaml": [
         "$schema: https://poe-platform.github.io/poe-code/schemas/task-list/store.schema.json",
         "kind: task-store",
@@ -152,6 +168,7 @@ describe("yamlFileBackend", () => {
       },
       async () => {
         const taskList = await yamlFileBackend({
+          frontmatterMode: "strict",
           path: "/repo/tasks.yaml",
           defaults: { metadata: {} },
           create: false,
@@ -167,7 +184,7 @@ describe("yamlFileBackend", () => {
   });
 
   it("ignores inherited optional task descriptions", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks.yaml": [
         "$schema: https://poe-platform.github.io/poe-code/schemas/task-list/store.schema.json",
         "kind: task-store",
@@ -183,6 +200,7 @@ describe("yamlFileBackend", () => {
 
     await withObjectPrototypeProperties({ description: "Polluted description" }, async () => {
       const taskList = await yamlFileBackend({
+        frontmatterMode: "strict",
         path: "/repo/tasks.yaml",
         defaults: { metadata: {} },
         create: false,
@@ -196,7 +214,7 @@ describe("yamlFileBackend", () => {
   });
 
   it("preserves unknown top-level keys during updates", async () => {
-    const { fs, rawFs } = createFs({
+    const fs = await createFs({
       "/repo/tasks.yaml": [
         "$schema: https://poe-platform.github.io/poe-code/schemas/task-list/store.schema.json",
         "kind: task-store",
@@ -214,6 +232,7 @@ describe("yamlFileBackend", () => {
       ].join("\n")
     });
     const taskList = await yamlFileBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks.yaml",
       defaults: {
         metadata: {}
@@ -229,7 +248,13 @@ describe("yamlFileBackend", () => {
       }
     });
 
-    expect(parseYaml(await rawFs.readFile("/repo/tasks.yaml", "utf8"))).toMatchObject({
+    expect(
+      parseYaml(
+        new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+          await readFuseFile(fs, "/repo/tasks.yaml")
+        )
+      )
+    ).toMatchObject({
       commentary: {
         owner: "kj"
       },
@@ -246,7 +271,7 @@ describe("yamlFileBackend", () => {
   });
 
   it("does not resolve inherited task IDs from list records", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks.yaml": [
         "$schema: https://poe-platform.github.io/poe-code/schemas/task-list/store.schema.json",
         "kind: task-store",
@@ -257,6 +282,7 @@ describe("yamlFileBackend", () => {
       ].join("\n")
     });
     const taskList = await yamlFileBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks.yaml",
       defaults: { metadata: {} },
       create: false,
@@ -271,7 +297,7 @@ describe("yamlFileBackend", () => {
   });
 
   it("preserves proto-named metadata as own task metadata values", async () => {
-    const { fs, rawFs } = createFs({
+    const fs = await createFs({
       "/repo/tasks.yaml": [
         "$schema: https://poe-platform.github.io/poe-code/schemas/task-list/store.schema.json",
         "kind: task-store",
@@ -287,6 +313,7 @@ describe("yamlFileBackend", () => {
       ].join("\n")
     });
     const taskList = await yamlFileBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks.yaml",
       defaults: { metadata: {} },
       create: false,
@@ -305,11 +332,15 @@ describe("yamlFileBackend", () => {
       expect(task.metadata.__proto__).toEqual({ reviewer: "security" });
       expect(Object.getPrototypeOf(task.metadata)).toBeNull();
     }
-    await expect(rawFs.readFile("/repo/tasks.yaml", "utf8")).resolves.toContain("__proto__:");
+    await expect(
+      readFuseFile(fs, "/repo/tasks.yaml").then((bytes) =>
+        new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+      )
+    ).resolves.toContain("__proto__:");
   });
 
   it("does not accept inherited task state fields", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks.yaml": [
         "$schema: https://poe-platform.github.io/poe-code/schemas/task-list/store.schema.json",
         "kind: task-store",
@@ -328,6 +359,7 @@ describe("yamlFileBackend", () => {
     });
     try {
       const taskList = await yamlFileBackend({
+        frontmatterMode: "strict",
         path: "/repo/tasks.yaml",
         defaults: { metadata: {} },
         create: false,
@@ -343,7 +375,7 @@ describe("yamlFileBackend", () => {
   });
 
   it("sets an absolute sourcePath when reading tasks", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks.yaml": [
         "$schema: https://poe-platform.github.io/poe-code/schemas/task-list/store.schema.json",
         "kind: task-store",
@@ -358,6 +390,7 @@ describe("yamlFileBackend", () => {
       ].join("\n")
     });
     const taskList = await yamlFileBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks.yaml",
       defaults: {
         metadata: {}
@@ -375,7 +408,7 @@ describe("yamlFileBackend", () => {
   });
 
   it("rejects reads and writes through a symlinked yaml store path", async () => {
-    const { fs, rawFs, volume } = createFs({
+    const fs = await createFs({
       "/outside/tasks.yaml": [
         "$schema: https://poe-platform.github.io/poe-code/schemas/task-list/store.schema.json",
         "kind: task-store",
@@ -388,23 +421,26 @@ describe("yamlFileBackend", () => {
         ""
       ].join("\n")
     });
-    volume.mkdirSync("/repo", { recursive: true });
-    volume.symlinkSync("/outside/tasks.yaml", "/repo/tasks.yaml");
+    await mkdirFusePath(fs, "/repo", { recursive: true });
+    await symlinkFusePath(fs, "/outside/tasks.yaml", "/repo/tasks.yaml");
     await expect(
       yamlFileBackend({
+        frontmatterMode: "strict",
         path: "/repo/tasks.yaml",
         defaults: { metadata: {} },
         create: false,
         fs
       })
-    ).rejects.toThrow(
-      "symbolic link"
-    );
-    await expect(rawFs.readFile("/outside/tasks.yaml", "utf8")).resolves.not.toContain("local:");
+    ).rejects.toThrow("symbolic link");
+    await expect(
+      readFuseFile(fs, "/outside/tasks.yaml").then((bytes) =>
+        new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+      )
+    ).resolves.not.toContain("local:");
   });
 
   it("throws MalformedTaskError naming the invalid list and id", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks.yaml": [
         "$schema: https://poe-platform.github.io/poe-code/schemas/task-list/store.schema.json",
         "kind: task-store",
@@ -419,6 +455,7 @@ describe("yamlFileBackend", () => {
       ].join("\n")
     });
     const taskList = await yamlFileBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks.yaml",
       defaults: {
         metadata: {}
@@ -438,7 +475,7 @@ describe("yamlFileBackend", () => {
   });
 
   it("throws MalformedTaskError for an invalid store envelope", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/tasks.yaml": [
         "$schema: https://poe-platform.github.io/poe-code/schemas/task-list/store.schema.json",
         "kind: task-store",
@@ -448,6 +485,7 @@ describe("yamlFileBackend", () => {
       ].join("\n")
     });
     const taskList = await yamlFileBackend({
+      frontmatterMode: "strict",
       path: "/repo/tasks.yaml",
       defaults: {
         metadata: {}

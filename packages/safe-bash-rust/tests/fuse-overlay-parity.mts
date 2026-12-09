@@ -278,3 +278,30 @@ test("overlay lookup during upper commit returns retry without splitting identit
     await fs.release(first.ino, fh); await fs.forget(first.ino, 2);
   } finally { upper.publish = publish; await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+test("overlay checks every copy-up parent before acquiring the source", async () => {
+  for (const denyGrandparent of [false, true]) {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    const a = await lower.mkdir!(lower.root, bytes("a"), 0o755);
+    const b = await lower.mkdir!(a.ino, bytes("b"), 0o755);
+    await writeFuseFile(lower, "/a/b/file", bytes("original"));
+    await lower.setattr!(denyGrandparent ? a.ino : b.ino, { mode: 0o555 });
+    await lower.forget(a.ino, 1); await lower.forget(b.ino, 1);
+    const fs = createOverlayFuseFileSystem({ lower, upper });
+    const open = lower.open;
+    let acquisitions = 0;
+    lower.open = async (...args) => { acquisitions++; return open(...args); };
+    try {
+      const first = await fs.lookup(fs.root, bytes("a"));
+      const second = await fs.lookup(first.ino, bytes("b"));
+      const file = await fs.lookup(second.ino, bytes("file"));
+      const admission = await fs.access(file.ino, 2).then(() => undefined, (error: unknown) => error);
+      await assert.rejects(fs.open(file.ino, { access: "write", writeOperation: "write" }), { code: "EACCES" });
+      assert.equal(acquisitions, 0);
+      await assert.rejects(upper.lookup(upper.root, bytes("a")), { code: "ENOENT" });
+      assert.equal((admission as { code?: string } | undefined)?.code, "EACCES");
+      await fs.access(file.ino, 4);
+      await fs.forget(file.ino, 1); await fs.forget(second.ino, 1); await fs.forget(first.ino, 1);
+    } finally { lower.open = open; await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+  }
+});

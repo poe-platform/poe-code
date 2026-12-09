@@ -959,3 +959,68 @@ fn overlay_lookup_during_upper_commit_returns_retry_without_splitting_identity()
     fs.forget(first.ino, 2).unwrap();
     block_on(fs.destroy()).unwrap();
 }
+
+#[test]
+fn overlay_checks_every_copy_up_parent_before_acquiring_the_source() {
+    for deny_grandparent in [false, true] {
+        let inner = MemoryVfs::new().fuse();
+        let first = block_on(inner.mkdir(inner.root(), b"a", 0o755, &Default::default())).unwrap();
+        let second =
+            block_on(inner.mkdir(first.entry.ino, b"b", 0o755, &Default::default())).unwrap();
+        seed(&inner, b"/a/b/file", b"original");
+        let denied = if deny_grandparent {
+            first.entry.ino
+        } else {
+            second.entry.ino
+        };
+        block_on(inner.setattr(
+            denied,
+            &FuseAttributes {
+                mode: Some(0o555),
+                ..Default::default()
+            },
+            None,
+            &Default::default(),
+        ))
+        .unwrap();
+        inner.forget(first.entry.ino, 1).unwrap();
+        inner.forget(second.entry.ino, 1).unwrap();
+        let lower = Arc::new(GatedFs {
+            inner,
+            gate: safe_bash_rust::CancellationToken::new(),
+        });
+        let upper = Arc::new(MemoryVfs::new().fuse());
+        let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
+        let a = fs.lookup(fs.root(), b"a", &Default::default()).unwrap();
+        let b = fs.lookup(a.ino, b"b", &Default::default()).unwrap();
+        let file = fs.lookup(b.ino, b"file", &Default::default()).unwrap();
+        let admission = fs.access(file.ino, 2, &Default::default());
+        let options = FuseOptions::default();
+        let mode = FuseOpenOptions {
+            access: FuseAccess::Write,
+            synchronization: None,
+            write_operation: Some(FuseWriteOperation::Write),
+            special: None,
+        };
+        let mut opening = fs.open(file.ino, &mode, &options);
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        let result = opening.as_mut().poll(&mut cx);
+        assert!(
+            matches!(result, std::task::Poll::Ready(Err(ref reason)) if reason.starts_with("EACCES:")),
+            "grandparent={deny_grandparent}: {result:?}"
+        );
+        assert!(admission.unwrap_err().starts_with("EACCES:"));
+        drop(opening);
+        fs.access(file.ino, 4, &Default::default()).unwrap();
+        assert!(
+            upper
+                .lookup(upper.root(), b"a", &Default::default())
+                .unwrap_err()
+                .starts_with("ENOENT:")
+        );
+        for entry in [file, b, a] {
+            fs.forget(entry.ino, 1).unwrap();
+        }
+        block_on(fs.destroy()).unwrap();
+    }
+}

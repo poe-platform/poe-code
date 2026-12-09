@@ -204,11 +204,72 @@ fn publication_pulls_chunks_and_cleans_unsettled_owned_tree() {
         [1, 2, 0, 255]
     );
     fs.release(inode, handle, &Default::default()).unwrap();
-    fs.forget(inode, 1).unwrap();
-    run_fuse_future(resources.into_inner().unwrap().destroy()).unwrap();
+    run_fuse_future(resources.into_inner().unwrap().destroy(&fs)).unwrap();
     assert!(
         fs.lookup(fs.root(), b"result", &Default::default())
             .unwrap_err()
             .starts_with("ENOENT:")
     );
+}
+
+#[test]
+fn borrowed_crash_cleanup_releases_only_its_lookup_and_handles() {
+    let memory = MemoryVfs::new();
+    let fs = memory.fuse();
+    let made = run_fuse_future(fs.create(fs.root(), b"file", &Default::default())).unwrap();
+    fs.release(made.entry.ino, made.fh, &Default::default())
+        .unwrap();
+    let held = Mutex::default();
+    let other = Mutex::default();
+    let token = CancellationToken::new();
+    let request = |resources: &Mutex<Resources>, op: &str, build: &dyn Fn(&mut Output)| {
+        let mut frame = Output::default();
+        frame.bytes(op.as_bytes()).unwrap();
+        build(&mut frame);
+        dispatch(&fs, resources, &frame.0, &token, |_| unreachable!())
+    };
+    let lookup = |f: &mut Output| {
+        f.ino(fs.root());
+        f.bytes(b"file").unwrap();
+    };
+    let inode = Input(&request(&held, "lookup", &lookup).unwrap())
+        .ino()
+        .unwrap();
+    request(&other, "lookup", &lookup).unwrap();
+    let handle = Input(
+        &request(&held, "open", &|f| {
+            f.ino(inode);
+            f.byte(0);
+            f.byte(0);
+            f.byte(0);
+            f.byte(0);
+            f.u32(0);
+            f.u32(0)
+        })
+        .unwrap(),
+    )
+    .fh()
+    .unwrap();
+    let directory = Input(&request(&held, "opendir", &|f| f.ino(fs.root())).unwrap())
+        .dh()
+        .unwrap();
+    assert!(
+        request(&other, "release", &|f| {
+            f.ino(inode);
+            f.fh(handle);
+            f.flag(false)
+        })
+        .unwrap_err()
+        .starts_with("EBADF:")
+    );
+    run_fuse_future(held.into_inner().unwrap().destroy(&fs)).unwrap();
+    assert!(fs.file_info(inode, handle, &Default::default()).is_err());
+    assert!(
+        fs.readdir(fs.root(), directory, 0, 1, &Default::default())
+            .is_err()
+    );
+    assert!(fs.getattr(inode, None, &Default::default()).is_ok());
+    run_fuse_future(other.into_inner().unwrap().destroy(&fs)).unwrap();
+    fs.forget(made.entry.ino, 1).unwrap();
+    assert!(fs.getattr(inode, None, &Default::default()).is_err());
 }

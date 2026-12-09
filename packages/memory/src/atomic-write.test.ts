@@ -1,13 +1,7 @@
-import { vol } from "memfs";
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { fs, resetFs, seedFs, readText, directoryNames } from "../testing/filesystem.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
-
 const { writeFileAtomically } = await import("./atomic-write.js");
-
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
   callback: () => Promise<T> | T
@@ -21,7 +15,6 @@ async function withObjectPrototypeProperties<T>(
       writable: true
     });
   }
-
   try {
     return await callback();
   } finally {
@@ -34,112 +27,102 @@ async function withObjectPrototypeProperties<T>(
     }
   }
 }
-
 describe("writeFileAtomically", () => {
-  beforeEach(() => {
-    vol.reset();
+  beforeEach(async () => {
+    await resetFs();
     vi.restoreAllMocks();
   });
-
   it("does not remove a colliding temporary symlink", async () => {
     const filePath = "/repo/.poe-code/memory/pages/page.md";
     const outsidePath = "/outside.tmp";
-    vol.fromJSON({
+    await seedFs({
       [filePath]: "# Existing\n",
       [outsidePath]: "outside-state\n"
     });
-
     let tempPath: string | undefined;
-    const writeFile = vol.promises.writeFile.bind(vol.promises);
-    vi.spyOn(vol.promises, "writeFile").mockImplementation(async (targetPath, data, options) => {
-      const pathText = String(targetPath);
-      if (
-        tempPath === undefined &&
-        pathText.startsWith(`${filePath}.`) &&
-        pathText.endsWith(".tmp")
-      ) {
-        tempPath = pathText;
-        vol.symlinkSync(outsidePath, pathText);
-        expect(options).toMatchObject({ flag: "wx" });
-        expect(data).toBeInstanceOf(Uint8Array);
+    const create = fs.create!;
+    vi.spyOn(fs, "create").mockImplementation(async (...args) => {
+      const name = new TextDecoder().decode(args[1]);
+      if (tempPath === undefined && name.startsWith("page.md.") && name.endsWith(".tmp")) {
+        tempPath = "/repo/.poe-code/memory/pages/" + name;
+        await fs.symlink!(args[0], args[1], new TextEncoder().encode(outsidePath));
+        expect(args[2].flag).toBe("wx");
       }
-
-      await writeFile(targetPath, data, options);
+      return create(...args);
     });
-
-    await expect(writeFileAtomically(filePath, "# Updated\n")).rejects.toThrow();
-
+    await expect(writeFileAtomically(filePath, "# Updated\n", { fs })).rejects.toThrow();
     expect(tempPath).toBeDefined();
-    expect(vol.readFileSync(outsidePath, "utf8")).toBe("outside-state\n");
-    expect(vol.lstatSync(tempPath as string).isSymbolicLink()).toBe(true);
-    await expect(vol.promises.readFile(filePath, "utf8")).resolves.toBe("# Existing\n");
+    expect(await readText(outsidePath)).toBe("outside-state\n");
+    expect(
+      (await statFusePath(fs, tempPath as string, { followFinal: false })).type === "symlink"
+    ).toBe(true);
+    await expect(readText(filePath)).resolves.toBe("# Existing\n");
   });
-
   it("removes a partial temporary file when the temp write fails", async () => {
     const filePath = "/repo/.poe-code/memory/pages/page.md";
-    vol.fromJSON({
+    await seedFs({
       [filePath]: "# Existing\n"
     });
-
     let tempPath: string | undefined;
-    const writeFile = vol.promises.writeFile.bind(vol.promises);
-    vi.spyOn(vol.promises, "writeFile").mockImplementation(async (targetPath, data, options) => {
-      const pathText = String(targetPath);
-      if (
-        tempPath === undefined &&
-        pathText.startsWith(`${filePath}.`) &&
-        pathText.endsWith(".tmp")
-      ) {
-        tempPath = pathText;
-        await writeFile(targetPath, "partial\n", options);
+    const create = fs.create!;
+    let doomed: import("@poe-code/safe-fs/contracts").FuseInode | undefined;
+    vi.spyOn(fs, "create").mockImplementation(async (...args) => {
+      const entry = await create(...args);
+      tempPath = "/repo/.poe-code/memory/pages/" + new TextDecoder().decode(args[1]);
+      doomed = entry.ino;
+      return entry;
+    });
+    const write = fs.write!;
+    vi.spyOn(fs, "write").mockImplementation(async (...args) => {
+      if (args[0] === doomed) {
+        await write(args[0], args[1], args[2], new TextEncoder().encode("partial\n"), args[4]);
         throw new Error("disk full");
       }
-
-      await writeFile(targetPath, data, options);
+      return write(...args);
     });
-
-    await expect(writeFileAtomically(filePath, "# Updated\n")).rejects.toThrow("disk full");
-
+    await expect(writeFileAtomically(filePath, "# Updated\n", { fs })).rejects.toThrow("disk full");
     expect(tempPath).toBeDefined();
-    await expect(vol.promises.readFile(tempPath as string, "utf8")).rejects.toMatchObject({
+    await expect(readText(tempPath as string)).rejects.toMatchObject({
       code: "ENOENT"
     });
-    await expect(vol.promises.readFile(filePath, "utf8")).resolves.toBe("# Existing\n");
+    await expect(readText(filePath)).resolves.toBe("# Existing\n");
   });
-
   it("removes a partial temporary file when the write error only inherits an existing-path code", async () => {
     const filePath = "/repo/.poe-code/memory/pages/page.md";
-    vol.fromJSON({
+    await seedFs({
       [filePath]: "# Existing\n"
     });
-
     let tempPath: string | undefined;
-    const writeFile = vol.promises.writeFile.bind(vol.promises);
-    vi.spyOn(vol.promises, "writeFile").mockImplementation(async (targetPath, data, options) => {
-      const pathText = String(targetPath);
-      if (
-        tempPath === undefined &&
-        pathText.startsWith(`${filePath}.`) &&
-        pathText.endsWith(".tmp")
-      ) {
-        tempPath = pathText;
-        await writeFile(targetPath, "partial\n", options);
-        throw new Error("temp write denied");
-      }
-
-      await writeFile(targetPath, data, options);
+    vi.spyOn(fs, "create").mockImplementation(async (...args) => {
+      tempPath = "/repo/.poe-code/memory/pages/" + new TextDecoder().decode(args[1]);
+      throw new Error("temp write denied");
     });
-
     await withObjectPrototypeProperties({ code: "EEXIST" }, async () => {
-      await expect(writeFileAtomically(filePath, "# Updated\n")).rejects.toThrow(
+      await expect(writeFileAtomically(filePath, "# Updated\n", { fs })).rejects.toThrow(
         "temp write denied"
       );
     });
-
     expect(tempPath).toBeDefined();
-    await expect(vol.promises.readFile(tempPath as string, "utf8")).rejects.toMatchObject({
+    await expect(readText(tempPath as string)).rejects.toMatchObject({
       code: "ENOENT"
     });
-    await expect(vol.promises.readFile(filePath, "utf8")).resolves.toBe("# Existing\n");
+    await expect(readText(filePath)).resolves.toBe("# Existing\n");
   });
+});
+
+it("removes an unpublished temporary file after cancellation", async () => {
+  await resetFs();
+  const filePath = "/repo/page.md";
+  await seedFs({ [filePath]: "original" });
+  const controller = new AbortController();
+  const failure = new Error("cancel publication");
+  vi.spyOn(fs, "rename").mockImplementation(async () => {
+    controller.abort(failure);
+    throw failure;
+  });
+  await expect(
+    writeFileAtomically(filePath, "replacement", { fs, signal: controller.signal })
+  ).rejects.toBe(failure);
+  expect(await directoryNames("/repo")).toEqual(["page.md"]);
+  expect(await readText(filePath)).toBe("original");
 });

@@ -248,7 +248,7 @@ async function runResolvedPipeline(
         options.cwd,
         async (filePath: string) =>
           new TextDecoder("utf-8", { ignoreBOM: true }).decode(
-            await readFuseFile(fs, filePath, { noFollow: true })
+            await readFuseFile(fs, filePath)
           )
       );
       result = await runAgent({
@@ -331,7 +331,7 @@ async function runResolvedPipeline(
     options.cwd,
     async (filePath: string) =>
       new TextDecoder("utf-8", { ignoreBOM: true }).decode(
-        await readFuseFile(fs, filePath, { noFollow: true })
+        await readFuseFile(fs, filePath)
       ),
     { deferFileIncludes: true }
   );
@@ -407,7 +407,7 @@ async function runResolvedPipeline(
         options.cwd,
         async (filePath: string) =>
           new TextDecoder("utf-8", { ignoreBOM: true }).decode(
-            await readFuseFile(fs, filePath, { noFollow: true })
+            await readFuseFile(fs, filePath)
           ),
         { deferFileIncludes: true }
       );
@@ -525,7 +525,7 @@ async function runResolvedPipeline(
         options.cwd,
         async (filePath: string) =>
           new TextDecoder("utf-8", { ignoreBOM: true }).decode(
-            await readFuseFile(fs, filePath, { noFollow: true })
+            await readFuseFile(fs, filePath)
           )
       );
       const mode = resolveMode(selection.stepName, stepsConfig.steps);

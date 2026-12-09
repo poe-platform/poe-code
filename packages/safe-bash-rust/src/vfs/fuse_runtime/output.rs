@@ -44,15 +44,16 @@ pub fn open_fuse_output<'a>(
         return Err("EINVAL: invalid output acquisition options".into());
     }
     let resolution = ResolveFusePathOptions {
-        operation: FuseOptions {
-            cancel: controls.cancel,
-        },
+        operation: controls.clone(),
         follow_final: !exclusive && options.resolution.follow_final,
         max_symlinks: options.resolution.max_symlinks,
         path_limits: options.resolution.path_limits,
         root: options.resolution.root,
     };
-    let target = match walk_fuse_path(fs, path, &resolution, true)? {
+    let target = match walk_fuse_path(fs, path, &resolution, WalkMode::Target)
+        .map_err(|error| controls.check().err().unwrap_or(error))?
+    {
+        Resolution::Missing(_) => unreachable!(),
         Resolution::Target(target) => target,
         Resolution::Path(mut path) => {
             if exclusive {
@@ -115,9 +116,7 @@ pub fn open_fuse_output<'a>(
                     Some(file.fh),
                     &FuseSetattrOptions {
                         mutation: FuseMutationOptions {
-                            operation: FuseOptions {
-                                cancel: controls.cancel,
-                            },
+                            operation: controls.clone(),
                             ..Default::default()
                         },
                         ..Default::default()
@@ -142,9 +141,7 @@ pub fn open_fuse_output<'a>(
         &name,
         &FuseCreateOptions {
             mutation: FuseMutationOptions {
-                operation: FuseOptions {
-                    cancel: controls.cancel,
-                },
+                operation: controls.clone(),
                 ..Default::default()
             },
             flag: options.flag,

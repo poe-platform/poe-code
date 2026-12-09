@@ -8029,6 +8029,9 @@ fn render_find_printf(
             }
             VfsEntryKind::Directory => "d",
             VfsEntryKind::Symlink => "l",
+            VfsEntryKind::Character => "c",
+            VfsEntryKind::Fifo => "p",
+            VfsEntryKind::Socket => "s",
         })
         .unwrap_or("?");
 

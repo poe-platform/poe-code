@@ -1,17 +1,16 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
-import type { GaslightFileSystem } from "./types.js";
-
 const VARIABLE_NAME = "[a-zA-Z_][a-zA-Z0-9_]*(?:\\.[a-zA-Z_][a-zA-Z0-9_]*)*";
 const PLACEHOLDER = new RegExp(
   `\\\\(\\{\\{\\s*${VARIABLE_NAME}\\s*\\}\\})|\\{\\{\\s*(${VARIABLE_NAME})\\s*\\}\\}`,
   "g"
 );
 const FILE_INCLUDE = /\{\{file\s+['"]([^'"]+)['"]\s*\}\}/g;
-
 async function resolveFileIncludes(
   value: string,
   cwd: string,
-  fs: GaslightFileSystem
+  fs: FuseFileSystem
 ): Promise<string> {
   const matches = [...value.matchAll(FILE_INCLUDE)];
   let resolved = value;
@@ -26,16 +25,17 @@ async function resolveFileIncludes(
     ) {
       throw new Error(`Gaslight file include resolves outside the project root: ${includedPath}`);
     }
-    const content = await fs.readFile(absolutePath, "utf8");
+    const content = await readFuseFile(fs, absolutePath).then((bytes) =>
+      new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+    );
     resolved = resolved.replace(match[0], content);
   }
   return resolved;
 }
-
 export async function resolveGaslightVars(
   vars: Record<string, string>,
   cwd: string,
-  fs: GaslightFileSystem
+  fs: FuseFileSystem
 ): Promise<Record<string, string>> {
   return Object.fromEntries(
     await Promise.all(
@@ -46,7 +46,6 @@ export async function resolveGaslightVars(
     )
   );
 }
-
 export function interpolateGaslightVars(
   prompt: string,
   vars: Record<string, string>,

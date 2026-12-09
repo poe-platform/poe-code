@@ -1,3 +1,4 @@
+import "./special-metadata.test.mjs";
 import "./awk-fieldwidths.wasm.test.mjs";
 import "./truncate-sizes.wasm.test.mjs";
 import "./awk-startup.wasm.test.mjs";

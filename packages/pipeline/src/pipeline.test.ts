@@ -78,6 +78,51 @@ afterEach(() => {
   vi.mocked(setTerminalTabName).mockClear();
 });
 describe("runPipeline terminal name", () => {
+  it("follows content symlinks in phase includes and file-backed task variables", async () => {
+    const fs = await createFs({
+      "/repo/plan.md": [
+        "---",
+        "kind: pipeline",
+        "version: 1",
+        "vars:",
+        "  context_doc: docs/shared.md",
+        "setup:",
+        "  mode: yolo",
+        "  prompt: \"{{file 'docs/shared.md'}}\"",
+        "teardown:",
+        "  mode: yolo",
+        "  prompt: \"{{file 'docs/shared.md'}}\"",
+        "tasks:",
+        "  - id: task",
+        "    title: Task",
+        "    prompt: \"{{context_doc}} {{file 'docs/shared.md'}}\"",
+        "    status: open",
+        "---",
+        ""
+      ].join("\n"),
+      "/repo/docs/content.md": "Shared context"
+    });
+    await symlinkFusePath(fs, "content.md", "/repo/docs/shared.md");
+    const runAgent = vi.fn(async (_input: AgentRunInput) => ({
+      stdout: "done",
+      stderr: "",
+      exitCode: 0
+    }));
+    const result = await runPipeline({
+      cwd: "/repo",
+      homeDir: "/home/test",
+      agent: "codex",
+      plan: "plan.md",
+      fs,
+      runAgent
+    });
+    expect(result.stopReason).toBe("completed");
+    expect(runAgent.mock.calls.map(([input]) => input.prompt)).toEqual([
+      "Shared context",
+      "Shared context Shared context",
+      "Shared context"
+    ]);
+  });
   it.each([
     ["name: Fix login\n", "Fix login"],
     ["", "login-plan"],

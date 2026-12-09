@@ -1,13 +1,7 @@
+import { statFusePath, symlinkFusePath, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { vol } from "memfs";
-
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
-
+import { fs, resetFs, seedFs, readText, directoryNames } from "../testing/filesystem.js";
 const { appendToPage, clearMemory, writePage } = await import("./write.js");
-
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
   callback: () => Promise<T> | T
@@ -21,7 +15,6 @@ async function withObjectPrototypeProperties<T>(
       writable: true
     });
   }
-
   try {
     return await callback();
   } finally {
@@ -34,20 +27,17 @@ async function withObjectPrototypeProperties<T>(
     }
   }
 }
-
 describe("clearMemory", () => {
-  beforeEach(() => {
-    vol.reset();
+  beforeEach(async () => {
+    await resetFs();
     vi.clearAllMocks();
   });
-
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
-
   it("wipes pages and cache content, then regenerates empty index and log files", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/INDEX.md": "# Existing index\n",
       "/repo/.poe-code/memory/LOG.md": "- old entry\n",
       "/repo/.poe-code/memory/pages/architecture.md": "# Architecture\n",
@@ -55,89 +45,75 @@ describe("clearMemory", () => {
       "/repo/.poe-code/memory/.cache/ingest/source.json": '{"cached":true}\n',
       "/repo/.poe-code/memory/notes.md": "# stray\n"
     });
-
-    await clearMemory("/repo/.poe-code/memory");
-
-    await expect(vol.promises.readdir("/repo/.poe-code/memory/pages")).resolves.toEqual([]);
-    await expect(vol.promises.stat("/repo/.poe-code/memory/.cache")).rejects.toMatchObject({
+    await clearMemory("/repo/.poe-code/memory", { fs });
+    await expect(directoryNames("/repo/.poe-code/memory/pages")).resolves.toEqual([]);
+    await expect(statFusePath(fs, "/repo/.poe-code/memory/.cache")).rejects.toMatchObject({
       code: "ENOENT"
     });
-    await expect(vol.promises.readFile("/repo/.poe-code/memory/INDEX.md", "utf8")).resolves.toBe(
-      "# Memory index\n"
-    );
-    await expect(vol.promises.readFile("/repo/.poe-code/memory/LOG.md", "utf8")).resolves.toBe("");
-    await expect(vol.promises.stat("/repo/.poe-code/memory/notes.md")).rejects.toMatchObject({
+    await expect(readText("/repo/.poe-code/memory/INDEX.md")).resolves.toBe("# Memory index\n");
+    await expect(readText("/repo/.poe-code/memory/LOG.md")).resolves.toBe("");
+    await expect(statFusePath(fs, "/repo/.poe-code/memory/notes.md")).rejects.toMatchObject({
       code: "ENOENT"
     });
   });
-
   it("rejects a symlinked memory root without deleting external content", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/.keep": "",
       "/outside/pages/remove.md": "preserve me\n",
       "/outside/INDEX.md": "# external index\n",
       "/outside/LOG.md": "external log\n"
     });
-    await vol.promises.symlink("/outside", "/repo/.poe-code/memory");
-
-    await expect(clearMemory("/repo/.poe-code/memory")).rejects.toThrow(/symbolic link/i);
-    await expect(vol.promises.readFile("/outside/pages/remove.md", "utf8")).resolves.toBe("preserve me\n");
-    await expect(vol.promises.readFile("/outside/INDEX.md", "utf8")).resolves.toBe("# external index\n");
+    await symlinkFusePath(fs, "/outside", "/repo/.poe-code/memory");
+    await expect(clearMemory("/repo/.poe-code/memory", { fs })).rejects.toThrow(/symbolic link/i);
+    await expect(readText("/outside/pages/remove.md")).resolves.toBe("preserve me\n");
+    await expect(readText("/outside/INDEX.md")).resolves.toBe("# external index\n");
   });
-
   it("preserves existing memory when replacement scaffold initialization fails", async () => {
     const root = "/repo/.poe-code/memory";
-    vol.fromJSON({
+    await seedFs({
       [`${root}/INDEX.md`]: "# Existing index\n",
       [`${root}/LOG.md`]: "- existing audit\n",
       [`${root}/pages/page.md`]: "# Existing page\n"
     });
-    vi.spyOn(vol.promises, "writeFile").mockImplementation(async (filePath, data, options) => {
-      if (String(filePath).includes(".clear-") && String(filePath).endsWith("/INDEX.md")) {
+    const create = fs.create!;
+    vi.spyOn(fs, "create").mockImplementation(async (...args) => {
+      if (new TextDecoder().decode(args[1]).startsWith("INDEX.md")) {
         throw new Error("injected index recreate failure");
       }
-
-      vol.writeFileSync(String(filePath), data as string, options as never);
+      return create(...args);
     });
-
-    await expect(clearMemory(root)).rejects.toThrow("injected index recreate failure");
-    await expect(vol.promises.readFile(`${root}/pages/page.md`, "utf8")).resolves.toBe("# Existing page\n");
-    await expect(vol.promises.readFile(`${root}/LOG.md`, "utf8")).resolves.toBe("- existing audit\n");
-    await expect(vol.promises.readFile(`${root}/INDEX.md`, "utf8")).resolves.toBe("# Existing index\n");
+    await expect(clearMemory(root, { fs })).rejects.toThrow("injected index recreate failure");
+    await expect(readText(`${root}/pages/page.md`)).resolves.toBe("# Existing page\n");
+    await expect(readText(`${root}/LOG.md`)).resolves.toBe("- existing audit\n");
+    await expect(readText(`${root}/INDEX.md`)).resolves.toBe("# Existing index\n");
   });
-
   it("clears memory without traversing a symlinked child directory", async () => {
     const root = "/repo/.poe-code/memory";
-    vol.fromJSON({
+    await seedFs({
       [`${root}/INDEX.md`]: "# Existing index\n",
       [`${root}/LOG.md`]: "- existing audit\n",
       "/outside/secret.md": "preserve outside\n"
     });
-    await vol.promises.mkdir(`${root}/pages`, { recursive: true });
-    await vol.promises.symlink("/outside", `${root}/pages/linked`);
-
-    await expect(clearMemory(root)).resolves.toBeUndefined();
-    await expect(vol.promises.readFile("/outside/secret.md", "utf8")).resolves.toBe("preserve outside\n");
-    await expect(vol.promises.readdir(`${root}/pages`)).resolves.toEqual([]);
+    await mkdirFusePath(fs, `${root}/pages`, { recursive: true });
+    await symlinkFusePath(fs, "/outside", `${root}/pages/linked`);
+    await expect(clearMemory(root, { fs })).resolves.toBeUndefined();
+    await expect(readText("/outside/secret.md")).resolves.toBe("preserve outside\n");
+    await expect(directoryNames(`${root}/pages`)).resolves.toEqual([]);
   });
 });
-
 describe("writePage", () => {
-  beforeEach(() => {
-    vol.reset();
+  beforeEach(async () => {
+    await resetFs();
     vi.clearAllMocks();
     vi.setSystemTime(new Date("2026-04-19T16:12:13.000Z"));
   });
-
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
-
   it("writes a page, then reconciles index, log, and frontmatter", async () => {
     const root = "/repo/.poe-code/memory";
-
-    vol.fromJSON({
+    await seedFs({
       [`${root}/INDEX.md`]: "# stale index\n",
       [`${root}/LOG.md`]:
         "- 2026-04-18T10:00:00.000Z  **update** `pages/architecture.md` — old reason\n",
@@ -149,7 +125,6 @@ describe("writePage", () => {
         ""
       ].join("\n")
     });
-
     await expect(
       writePage(
         root,
@@ -161,17 +136,15 @@ describe("writePage", () => {
             description: "Loop harness"
           },
           reason: "captured checkpoint rules"
-        }
+        },
+        { fs }
       )
     ).resolves.toEqual({
       created: ["pages/packages/superintendent.md"],
       deleted: [],
       updated: []
     });
-
-    await expect(
-      vol.promises.readFile(`${root}/pages/packages/superintendent.md`, "utf8")
-    ).resolves.toBe(
+    await expect(readText(`${root}/pages/packages/superintendent.md`)).resolves.toBe(
       [
         "---",
         "name: superintendent",
@@ -184,8 +157,7 @@ describe("writePage", () => {
         ""
       ].join("\n")
     );
-
-    await expect(vol.promises.readFile(`${root}/INDEX.md`, "utf8")).resolves.toBe(
+    await expect(readText(`${root}/INDEX.md`)).resolves.toBe(
       [
         "# Memory index",
         "",
@@ -194,8 +166,7 @@ describe("writePage", () => {
         ""
       ].join("\n")
     );
-
-    await expect(vol.promises.readFile(`${root}/LOG.md`, "utf8")).resolves.toBe(
+    await expect(readText(`${root}/LOG.md`)).resolves.toBe(
       [
         "- 2026-04-18T10:00:00.000Z  **update** `pages/architecture.md` — old reason",
         "- 2026-04-19T16:12:13.000Z  **create** `pages/packages/superintendent.md` — captured checkpoint rules",
@@ -203,121 +174,102 @@ describe("writePage", () => {
       ].join("\n")
     );
   });
-
   it("removes a newly written page when index publication fails", async () => {
     const root = "/repo/.poe-code/memory";
-    vol.fromJSON({
+    await seedFs({
       [`${root}/INDEX.md`]: "# Memory index\n",
       [`${root}/LOG.md`]: ""
     });
-    vi.spyOn(vol.promises, "writeFile").mockImplementation(async (filePath, data, options) => {
-      if (String(filePath).startsWith(`${root}/INDEX.md.`)) {
+    const create = fs.create!;
+    vi.spyOn(fs, "create").mockImplementation(async (...args) => {
+      if (new TextDecoder().decode(args[1]).startsWith("INDEX.md.")) {
         throw new Error("index offline");
       }
-
-      vol.writeFileSync(String(filePath), data as string, options as never);
+      return create(...args);
     });
-
     await expect(
-      writePage(root, "pages/new.md", "# New memory\n", { reason: "write" })
+      writePage(root, "pages/new.md", "# New memory\n", { reason: "write" }, { fs })
     ).rejects.toThrow("index offline");
-    await expect(vol.promises.stat(`${root}/pages/new.md`)).rejects.toMatchObject({ code: "ENOENT" });
-    await expect(vol.promises.readFile(`${root}/INDEX.md`, "utf8")).resolves.toBe("# Memory index\n");
+    await expect(statFusePath(fs, `${root}/pages/new.md`)).rejects.toMatchObject({
+      code: "ENOENT"
+    });
+    await expect(readText(`${root}/INDEX.md`)).resolves.toBe("# Memory index\n");
   });
-
   it("rejects writes through symlinked page directories", async () => {
     const root = "/repo/.poe-code/memory";
-    vol.fromJSON({
+    await seedFs({
       [`${root}/INDEX.md`]: "# Memory index\n",
       [`${root}/LOG.md`]: "",
       "/outside/.keep": ""
     });
-    await vol.promises.mkdir(`${root}/pages`, { recursive: true });
-    await vol.promises.symlink("/outside", `${root}/pages/linked`);
-
+    await mkdirFusePath(fs, `${root}/pages`, { recursive: true });
+    await symlinkFusePath(fs, "/outside", `${root}/pages/linked`);
     await expect(
-      writePage(root, "pages/linked/new.md", "# New outside\n", { reason: "write" })
+      writePage(root, "pages/linked/new.md", "# New outside\n", { reason: "write" }, { fs })
     ).rejects.toThrow(/symbolic link/i);
-    await expect(vol.promises.stat("/outside/new.md")).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(statFusePath(fs, "/outside/new.md")).rejects.toMatchObject({ code: "ENOENT" });
   });
-
   it("does not treat inherited not-found codes as a missing original page", async () => {
     const root = "/repo/.poe-code/memory";
-    const pagePath = `${root}/pages/new.md`;
-    vol.fromJSON({
+    await seedFs({
       [`${root}/INDEX.md`]: "# Memory index\n",
       [`${root}/LOG.md`]: ""
     });
-
     let deniedInitialRead = false;
-    const readFile = vol.promises.readFile.bind(vol.promises);
-    vi.spyOn(vol.promises, "readFile").mockImplementation(async (...args) => {
-      if (!deniedInitialRead && String(args[0]) === pagePath) {
+    const lookup = fs.lookup;
+    vi.spyOn(fs, "lookup").mockImplementation(async (...args) => {
+      if (new TextDecoder().decode(args[1]) === "new.md") {
         deniedInitialRead = true;
         throw new Error("page read denied");
       }
-
-      return readFile(...args);
+      return lookup(...args);
     });
-
     await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
       await expect(
-        writePage(root, "pages/new.md", "# New memory\n", { reason: "write" })
+        writePage(root, "pages/new.md", "# New memory\n", { reason: "write" }, { fs })
       ).rejects.toThrow("page read denied");
     });
-
     expect(deniedInitialRead).toBe(true);
   });
 });
-
 describe("appendToPage", () => {
-  beforeEach(() => {
-    vol.reset();
+  beforeEach(async () => {
+    await resetFs();
     vi.clearAllMocks();
     vi.setSystemTime(new Date("2026-04-19T16:12:13.000Z"));
   });
-
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
-
   it("appends to pages with malformed frontmatter using the same tolerant body as readPage", async () => {
     const root = "/repo/.poe-code/memory";
     const original = ["---", "description: [broken", "---", "# Broken", "", "body", ""].join("\n");
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    vol.fromJSON({
+    await seedFs({
       [`${root}/INDEX.md`]: "# Memory index\n",
       [`${root}/LOG.md`]: "",
       [`${root}/pages/broken.md`]: original
     });
-
     await expect(
-      appendToPage(root, "pages/broken.md", "\nappend\n", { reason: "append" })
+      appendToPage(root, "pages/broken.md", "\nappend\n", { reason: "append" }, { fs })
     ).resolves.toEqual({ created: [], updated: ["pages/broken.md"], deleted: [] });
-
-    await expect(vol.promises.readFile(`${root}/pages/broken.md`, "utf8")).resolves.toContain(
-      `${original}\nappend\n`
-    );
+    await expect(readText(`${root}/pages/broken.md`)).resolves.toContain(`${original}\nappend\n`);
   });
 });
-
 describe("appendToPage", () => {
-  beforeEach(() => {
-    vol.reset();
+  beforeEach(async () => {
+    await resetFs();
     vi.clearAllMocks();
     vi.setSystemTime(new Date("2026-04-19T17:18:19.000Z"));
   });
-
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
-
   it("preserves frontmatter, appends only to the body, and logs an update", async () => {
     const root = "/repo/.poe-code/memory";
-
-    vol.fromJSON({
+    await seedFs({
       [`${root}/INDEX.md`]: "# stale index\n",
       [`${root}/LOG.md`]: "",
       [`${root}/pages/architecture.md`]: [
@@ -331,18 +283,22 @@ describe("appendToPage", () => {
         ""
       ].join("\n")
     });
-
     await expect(
-      appendToPage(root, "pages/architecture.md", "\nNew detail.\n", {
-        reason: "captured follow-up"
-      })
+      appendToPage(
+        root,
+        "pages/architecture.md",
+        "\nNew detail.\n",
+        {
+          reason: "captured follow-up"
+        },
+        { fs }
+      )
     ).resolves.toEqual({
       created: [],
       deleted: [],
       updated: ["pages/architecture.md"]
     });
-
-    await expect(vol.promises.readFile(`${root}/pages/architecture.md`, "utf8")).resolves.toBe(
+    await expect(readText(`${root}/pages/architecture.md`)).resolves.toBe(
       [
         "---",
         "name: architecture",
@@ -357,52 +313,63 @@ describe("appendToPage", () => {
         ""
       ].join("\n")
     );
-
-    await expect(vol.promises.readFile(`${root}/LOG.md`, "utf8")).resolves.toBe(
+    await expect(readText(`${root}/LOG.md`)).resolves.toBe(
       [
         "- 2026-04-19T17:18:19.000Z  **update** `pages/architecture.md` — captured follow-up",
         ""
       ].join("\n")
     );
   });
-
   it("rejects appends through symlinked page directories", async () => {
     const root = "/repo/.poe-code/memory";
-    vol.fromJSON({
+    await seedFs({
       [`${root}/INDEX.md`]: "# Memory index\n",
       [`${root}/LOG.md`]: "",
       "/outside/existing.md": "# Outside\n"
     });
-    await vol.promises.mkdir(`${root}/pages`, { recursive: true });
-    await vol.promises.symlink("/outside", `${root}/pages/linked`);
-
+    await mkdirFusePath(fs, `${root}/pages`, { recursive: true });
+    await symlinkFusePath(fs, "/outside", `${root}/pages/linked`);
     await expect(
-      appendToPage(root, "pages/linked/existing.md", "appended outside\n", { reason: "append" })
+      appendToPage(
+        root,
+        "pages/linked/existing.md",
+        "appended outside\n",
+        { reason: "append" },
+        { fs }
+      )
     ).rejects.toThrow(/symbolic link/i);
-    await expect(vol.promises.readFile("/outside/existing.md", "utf8")).resolves.toBe("# Outside\n");
+    await expect(readText("/outside/existing.md")).resolves.toBe("# Outside\n");
   });
-
   it("preserves existing authored content when append persistence fails", async () => {
     const root = "/repo/.poe-code/memory";
     const pagePath = `${root}/pages/architecture.md`;
     const originalContent = "---\nname: architecture\n---\n# Existing memory\n";
-    vol.fromJSON({
+    await seedFs({
       [pagePath]: originalContent,
       [`${root}/INDEX.md`]: "# Memory index\n",
       [`${root}/LOG.md`]: ""
     });
-    vi.spyOn(vol.promises, "writeFile").mockImplementation(async (filePath, data, options) => {
-      if (String(filePath).startsWith(pagePath)) {
-        vol.writeFileSync(String(filePath), "---\nname:");
+    const create = fs.create!;
+    let doomed: import("@poe-code/safe-fs/contracts").FuseInode | undefined;
+    const write = fs.write!;
+    vi.spyOn(fs, "create").mockImplementation(async (...args) => {
+      if (new TextDecoder().decode(args[1]).startsWith("architecture.md.")) {
+        const entry = await create(...args);
+        doomed = entry.ino;
+        return entry;
+      }
+      return create(...args);
+    });
+    vi.spyOn(fs, "write").mockImplementation(async (...args) => {
+      if (args[0] === doomed) {
+        await write(args[0], args[1], args[2], new TextEncoder().encode("---\nname:"), args[4]);
         throw new Error("page disk full");
       }
-
-      vol.writeFileSync(String(filePath), data as string, options as never);
+      return write(...args);
     });
-
     await expect(
-      appendToPage(root, "pages/architecture.md", "\nNew detail.\n", { reason: "probe" })
+      appendToPage(root, "pages/architecture.md", "\nNew detail.\n", { reason: "probe" }, { fs })
     ).rejects.toThrow("page disk full");
-    await expect(vol.promises.readFile(pagePath, "utf8")).resolves.toBe(originalContent);
+    await expect(readText(pagePath)).resolves.toBe(originalContent);
   });
 });

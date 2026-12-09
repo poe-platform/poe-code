@@ -54,7 +54,7 @@ export interface WasmFileStat {
   readonly ino?: number;
   readonly nlink?: number;
   readonly identityScope?: symbol;
-  readonly type: "file" | "directory" | "symlink" | "character";
+  readonly type: "file" | "directory" | "symlink" | "character" | "fifo" | "socket";
   readonly size: number;
   readonly mode: number;
   readonly mtime: Date;

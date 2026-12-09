@@ -1,13 +1,8 @@
+import { setattrFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { vol } from "memfs";
-
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
-
+import { fs, resetFs, seedFs } from "../testing/filesystem.js";
 const { statusOf } = await import("./status.js");
-
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
   callback: () => Promise<T> | T
@@ -21,7 +16,6 @@ async function withObjectPrototypeProperties<T>(
       writable: true
     });
   }
-
   try {
     return await callback();
   } finally {
@@ -34,56 +28,47 @@ async function withObjectPrototypeProperties<T>(
     }
   }
 }
-
 describe("statusOf", () => {
-  beforeEach(() => {
-    vol.reset();
+  beforeEach(async () => {
+    await resetFs();
   });
-
   afterEach(() => {
     vi.restoreAllMocks();
   });
-
   it("reports an uninitialized memory root when the directory is missing", async () => {
-    await expect(statusOf("/repo/.poe-code/memory")).resolves.toEqual({
+    await expect(statusOf("/repo/.poe-code/memory", { fs })).resolves.toEqual({
       pageCount: 0,
       totalBytes: 0,
       lastWriteAt: null,
       initialized: false
     });
   });
-
   it("reports an empty memory directory as uninitialized", async () => {
-    vol.mkdirSync("/repo/.poe-code/memory", { recursive: true });
-
-    await expect(statusOf("/repo/.poe-code/memory")).resolves.toEqual({
+    await mkdirFusePath(fs, "/repo/.poe-code/memory", { recursive: true });
+    await expect(statusOf("/repo/.poe-code/memory", { fs })).resolves.toEqual({
       pageCount: 0,
       totalBytes: 0,
       lastWriteAt: null,
       initialized: false
     });
   });
-
   it("does not report uninitialized status for stat errors with inherited missing codes", async () => {
     const root = "/repo/.poe-code/memory";
-    const stat = vol.promises.stat.bind(vol.promises);
-    vi.spyOn(vol.promises, "stat").mockImplementation(async (...args) => {
-      if (String(args[0]) === root) {
+    await seedFs({ [root + "/.keep"]: "" });
+    const lookup = fs.lookup;
+    vi.spyOn(fs, "lookup").mockImplementation(async (...args) => {
+      if (new TextDecoder().decode(args[1]) === "memory") {
         throw new Error("status stat denied");
       }
-
-      return stat(...args);
+      return lookup(...args);
     });
-
     await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
-      await expect(statusOf(root)).rejects.toThrow("status stat denied");
+      await expect(statusOf(root, { fs })).rejects.toThrow("status stat denied");
     });
   });
-
   it("counts pages, totals markdown bytes, and reports the newest markdown mtime", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/INDEX.md": "# Index\n",
       "/repo/.poe-code/memory/LOG.md": "- log\n",
       "/repo/.poe-code/memory/pages/architecture.md": "# Architecture\n",
@@ -91,29 +76,23 @@ describe("statusOf", () => {
       "/repo/.poe-code/memory/.cache/ingest/a.json": '{"ignored":true}',
       "/repo/.poe-code/memory/pages/notes.txt": "ignore me"
     });
-
-    vol.utimesSync(
-      "/repo/.poe-code/memory/INDEX.md",
-      new Date("2026-04-18T10:00:00.000Z"),
-      new Date("2026-04-18T10:00:00.000Z")
-    );
-    vol.utimesSync(
-      "/repo/.poe-code/memory/LOG.md",
-      new Date("2026-04-18T11:00:00.000Z"),
-      new Date("2026-04-18T11:00:00.000Z")
-    );
-    vol.utimesSync(
-      "/repo/.poe-code/memory/pages/architecture.md",
-      new Date("2026-04-18T12:00:00.000Z"),
-      new Date("2026-04-18T12:00:00.000Z")
-    );
-    vol.utimesSync(
-      "/repo/.poe-code/memory/pages/packages/superintendent.md",
-      new Date("2026-04-18T13:00:00.000Z"),
-      new Date("2026-04-18T13:00:00.000Z")
-    );
-
-    await expect(statusOf("/repo/.poe-code/memory")).resolves.toEqual({
+    await setattrFusePath(fs, "/repo/.poe-code/memory/INDEX.md", {
+      atimeNs: BigInt(new Date("2026-04-18T10:00:00.000Z").getTime()) * 1000000n,
+      mtimeNs: BigInt(new Date("2026-04-18T10:00:00.000Z").getTime()) * 1000000n
+    });
+    await setattrFusePath(fs, "/repo/.poe-code/memory/LOG.md", {
+      atimeNs: BigInt(new Date("2026-04-18T11:00:00.000Z").getTime()) * 1000000n,
+      mtimeNs: BigInt(new Date("2026-04-18T11:00:00.000Z").getTime()) * 1000000n
+    });
+    await setattrFusePath(fs, "/repo/.poe-code/memory/pages/architecture.md", {
+      atimeNs: BigInt(new Date("2026-04-18T12:00:00.000Z").getTime()) * 1000000n,
+      mtimeNs: BigInt(new Date("2026-04-18T12:00:00.000Z").getTime()) * 1000000n
+    });
+    await setattrFusePath(fs, "/repo/.poe-code/memory/pages/packages/superintendent.md", {
+      atimeNs: BigInt(new Date("2026-04-18T13:00:00.000Z").getTime()) * 1000000n,
+      mtimeNs: BigInt(new Date("2026-04-18T13:00:00.000Z").getTime()) * 1000000n
+    });
+    await expect(statusOf("/repo/.poe-code/memory", { fs })).resolves.toEqual({
       pageCount: 2,
       totalBytes:
         Buffer.byteLength("# Index\n") +
@@ -124,27 +103,23 @@ describe("statusOf", () => {
       initialized: true
     });
   });
-
   it("rejects a symlinked initialized memory root", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/outside/memory/INDEX.md": "# Index\n",
       "/outside/memory/LOG.md": "- log\n",
       "/outside/memory/pages/secret.md": "# Outside\n"
     });
-    vol.mkdirSync("/repo/.poe-code", { recursive: true });
-    await vol.promises.symlink("/outside/memory", "/repo/.poe-code/memory");
-
-    await expect(statusOf("/repo/.poe-code/memory")).rejects.toThrow(/symbolic link/i);
+    await mkdirFusePath(fs, "/repo/.poe-code", { recursive: true });
+    await symlinkFusePath(fs, "/outside/memory", "/repo/.poe-code/memory");
+    await expect(statusOf("/repo/.poe-code/memory", { fs })).rejects.toThrow(/symbolic link/i);
   });
-
   it("rejects a symlinked pages directory before counting pages", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/INDEX.md": "# Index\n",
       "/repo/.poe-code/memory/LOG.md": "- log\n",
       "/outside/pages/secret.md": "# Outside\n"
     });
-    await vol.promises.symlink("/outside/pages", "/repo/.poe-code/memory/pages");
-
-    await expect(statusOf("/repo/.poe-code/memory")).rejects.toThrow(/symbolic link/i);
+    await symlinkFusePath(fs, "/outside/pages", "/repo/.poe-code/memory/pages");
+    await expect(statusOf("/repo/.poe-code/memory", { fs })).rejects.toThrow(/symbolic link/i);
   });
 });

@@ -112,6 +112,7 @@ fn cancellation_wakes_pending_source_and_destruction_drains_it() {
             mutation: FuseMutationOptions {
                 operation: FuseOptions {
                     cancel: Some(&cancel),
+                    ..Default::default()
                 },
                 ..Default::default()
             },
@@ -728,6 +729,7 @@ fn cancellation_during_pending_close_retires_source_without_waiting_on_producer(
         mutation: FuseMutationOptions {
             operation: FuseOptions {
                 cancel: Some(&cancel),
+                ..Default::default()
             },
             ..Default::default()
         },

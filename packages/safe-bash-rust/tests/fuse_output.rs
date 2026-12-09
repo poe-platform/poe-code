@@ -242,10 +242,8 @@ impl FuseFileSystem for PartialFs {
         self.inner.destroy()
     }
     delegate! {
-        lookup(parent: FuseInode, name: &[u8], options: &FuseOptions<'_>) -> Result<FuseEntry, String>;
         forget(ino: FuseInode, count: u64) -> Result<(), String>;
         access(ino: FuseInode, mask: u32, options: &FuseOptions<'_>) -> Result<(), String>;
-        getattr(ino: FuseInode, fh: Option<FuseFileHandle>, options: &FuseOptions<'_>) -> Result<FuseStat, String>;
         open(ino: FuseInode, open: &FuseOpenOptions, options: &FuseOptions<'_>) -> Result<FuseFileHandle, String>;
         unlink(parent: FuseInode, name: &[u8], options: &FuseRemoveOptions<'_>) -> Result<Option<FuseRemovalReceipt>, String>;
         file_info(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseFileInfo, String>;
@@ -256,6 +254,30 @@ impl FuseFileSystem for PartialFs {
         opendir(ino: FuseInode, options: &FuseOptions<'_>) -> Result<FuseDirectoryHandle, String>;
         readdir(ino: FuseInode, dh: FuseDirectoryHandle, offset: u64, max_entries: usize, options: &FuseOptions<'_>) -> Result<FuseDirectoryPage, String>;
         releasedir(ino: FuseInode, dh: FuseDirectoryHandle) -> Result<(), String>;
+    }
+    fn lookup(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseEntry, String> {
+        if let Some(("lookup", token)) = &self.cancel_mutation {
+            token.cancel();
+            return Err("EIO: lookup failed".into());
+        }
+        self.inner.lookup(parent, name, options)
+    }
+    fn getattr(
+        &self,
+        ino: FuseInode,
+        fh: Option<FuseFileHandle>,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseStat, String> {
+        if let Some(("getattr", token)) = &self.cancel_mutation {
+            token.cancel();
+            return Err("EIO: root getattr failed".into());
+        }
+        self.inner.getattr(ino, fh, options)
     }
     fn create(
         &self,
@@ -476,6 +498,7 @@ fn stream_output_consumes_incrementally_and_cancels_a_pending_source() {
             resolution: ResolveFusePathOptions {
                 operation: FuseOptions {
                     cancel: Some(&cancel),
+                    ..Default::default()
                 },
                 ..Default::default()
             },
@@ -580,6 +603,7 @@ fn pending_output_close_is_cancellable_and_owned_creation_is_removed() {
         resolution: ResolveFusePathOptions {
             operation: FuseOptions {
                 cancel: Some(&cancel),
+                ..Default::default()
             },
             ..Default::default()
         },
@@ -681,8 +705,8 @@ fn ordinary_create_follows_retained_parent_through_ancestor_rename() {
 }
 
 #[test]
-fn output_create_and_truncate_failure_yield_to_concurrent_cancellation() {
-    for operation in ["create", "setattr"] {
+fn output_acquisition_failures_yield_to_concurrent_cancellation() {
+    for operation in ["create", "setattr", "lookup", "getattr"] {
         let storage = MemoryVfs::new();
         if operation == "setattr" {
             storage.write_file("/file", b"old").unwrap();
@@ -698,6 +722,7 @@ fn output_create_and_truncate_failure_yield_to_concurrent_cancellation() {
                 resolution: ResolveFusePathOptions {
                     operation: FuseOptions {
                         cancel: Some(&cancel),
+                        ..Default::default()
                     },
                     ..Default::default()
                 },

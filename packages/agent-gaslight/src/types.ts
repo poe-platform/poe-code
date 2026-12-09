@@ -1,20 +1,11 @@
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { SpawnMode, SpawnOptions, SpawnResult, SpawnUsage } from "@poe-code/agent-spawn";
 import type { RunQueue, RunQueueSnapshot } from "@poe-code/agent-harness-tools";
 import type {
-  AgentTraceFileSystem,
   AgentTraceSource,
   CollectHumanPromptsOptions,
   CollectHumanPromptsResult
 } from "@poe-code/agent-traces";
-
-export type GaslightFileSystem = AgentTraceFileSystem;
-
-export type GaslightArchiveFileSystem = GaslightFileSystem & {
-  lstat?(path: string): Promise<{ isSymbolicLink(): boolean }>;
-  rename?(oldPath: string, newPath: string): Promise<void>;
-  rmdir?(path: string): Promise<void>;
-};
 
 export type GaslightSpawn = (agent: string, options: SpawnOptions) => Promise<SpawnResult>;
 
@@ -82,7 +73,7 @@ export interface GaslightOptions {
   vars?: Record<string, string>;
   onEvent?: (event: GaslightEvent) => void;
   signal?: AbortSignal;
-  fs?: GaslightFileSystem | FileSystem;
+  fs?: FuseFileSystem;
   spawn?: GaslightSpawn;
 }
 
@@ -120,7 +111,7 @@ export interface GaslightIngestOptions {
   keepDataPath?: string;
   dryRun?: boolean;
   onEvent?: (event: GaslightIngestEvent) => void;
-  fs?: GaslightFileSystem | FileSystem;
+  fs?: FuseFileSystem;
   spawn?: GaslightSpawn;
   collectHumanPrompts?: GaslightCollectHumanPrompts;
 }

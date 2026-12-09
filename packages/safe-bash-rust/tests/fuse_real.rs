@@ -1,0 +1,862 @@
+#![cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+use safe_bash_rust::vfs::fuse::*;
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::vfs::real::RealFuse;
+use std::os::unix::{ffi::OsStringExt, fs::symlink};
+use std::path::PathBuf;
+#[path = "support/fuse_async.rs"]
+mod fuse_async;
+
+struct Tree(PathBuf);
+impl Tree {
+    fn new() -> Self {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../out/fuse-real-tests")
+            .join(format!(
+                "{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            ));
+        std::fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+}
+impl Drop for Tree {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).unwrap();
+    }
+}
+
+#[test]
+fn real_root_and_files_retain_authority_across_namespace_replacement() {
+    let tree = Tree::new();
+    let root = tree.0.join("root");
+    std::fs::create_dir(&root).unwrap();
+    std::fs::write(root.join("file"), b"original").unwrap();
+    let fs = RealFuse::open(&root, &Default::default()).unwrap();
+    let entry = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    std::fs::rename(&root, tree.0.join("moved")).unwrap();
+    std::fs::create_dir(&root).unwrap();
+    std::fs::write(root.join("file"), b"replacement").unwrap();
+    assert_eq!(
+        read_fuse_file(&fs, b"/file", &Default::default()).unwrap(),
+        b"original"
+    );
+    std::fs::remove_file(tree.0.join("moved/file")).unwrap();
+    let handle = fs
+        .open(
+            entry.ino,
+            &FuseOpenOptions {
+                access: FuseAccess::ReadWrite,
+                special: None,
+            },
+            &Default::default(),
+        )
+        .unwrap();
+    fs.forget(entry.ino, 1).unwrap();
+    assert_eq!(
+        fs.read(entry.ino, handle, 0, 8, &Default::default())
+            .unwrap(),
+        b"original"
+    );
+    fs.write(entry.ino, handle, 0, b"retained", &Default::default())
+        .unwrap();
+    let appended = fs
+        .append(entry.ino, handle, b"!", &Default::default())
+        .unwrap();
+    assert_eq!(appended.count, 1);
+    assert_eq!(appended.position, Some(9));
+    assert_eq!(
+        fs.read(entry.ino, handle, 0, 20, &Default::default())
+            .unwrap(),
+        b"retained!"
+    );
+    fs.fsync(entry.ino, handle, false, &Default::default())
+        .unwrap();
+    assert_eq!(std::fs::read(root.join("file")).unwrap(), b"replacement");
+    fs.release(entry.ino, handle).unwrap();
+    assert!(
+        fs.getattr(entry.ino, None, &Default::default())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+    fuse_async::block_on(fs.destroy()).unwrap();
+    assert!(
+        fs.getattr(fs.root(), None, &Default::default())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+    fuse_async::block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn real_symlink_targets_and_byte_names_are_retained_and_confined() {
+    let tree = Tree::new();
+    std::fs::write(tree.0.join("file"), b"inside").unwrap();
+    symlink("file", tree.0.join("link")).unwrap();
+    symlink("../../outside", tree.0.join("escape")).unwrap();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let link = fs.lookup(fs.root(), b"link", &Default::default()).unwrap();
+    std::fs::remove_file(tree.0.join("link")).unwrap();
+    symlink("escape", tree.0.join("link")).unwrap();
+    assert_eq!(fs.readlink(link.ino, &Default::default()).unwrap(), b"file");
+    let directory_error = fs.opendir(link.ino, &Default::default()).unwrap_err();
+    assert!(directory_error.starts_with("ENOTDIR:"), "{directory_error}");
+    assert!(
+        read_fuse_file(
+            &fs,
+            b"/escape",
+            &FuseReadOptions {
+                resolution: ResolveFusePathOptions {
+                    root: Some(fs.root()),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }
+        )
+        .unwrap_err()
+        .starts_with("EACCES:")
+    );
+    let raw = std::ffi::OsString::from_vec(vec![0xff]);
+    std::fs::write(tree.0.join(raw), b"raw").unwrap();
+    assert_eq!(
+        read_fuse_file(&fs, b"/\xff", &Default::default()).unwrap(),
+        b"raw"
+    );
+    assert!(
+        fs.open(
+            link.ino,
+            &FuseOpenOptions {
+                access: FuseAccess::Read,
+                special: None
+            },
+            &Default::default()
+        )
+        .unwrap_err()
+        .starts_with("ELOOP:")
+    );
+    fs.forget(link.ino, 1).unwrap();
+}
+
+#[test]
+fn real_directory_pages_keep_retained_authority_and_replay_cookies() {
+    let tree = Tree::new();
+    let root = tree.0.join("root");
+    std::fs::create_dir(&root).unwrap();
+    for name in ["a", "b", "c"] {
+        std::fs::write(root.join(name), b"x").unwrap();
+    }
+    let fs = RealFuse::open(&root, &Default::default()).unwrap();
+    let dh = fs.opendir(fs.root(), &Default::default()).unwrap();
+    std::fs::rename(&root, tree.0.join("moved")).unwrap();
+    std::fs::create_dir(&root).unwrap();
+    std::fs::write(root.join("foreign"), b"x").unwrap();
+    let first = fs
+        .readdir(fs.root(), dh, 0, 1, &Default::default())
+        .unwrap();
+    assert_eq!(first.entries.len(), 1);
+    let cookie = first.entries[0].cookie;
+    let second = fs
+        .readdir(fs.root(), dh, cookie, 1, &Default::default())
+        .unwrap();
+    let replay = fs
+        .readdir(fs.root(), dh, cookie, 1, &Default::default())
+        .unwrap();
+    assert_eq!(second.entries[0].name, replay.entries[0].name);
+    assert_ne!(first.entries[0].name, second.entries[0].name);
+    let names = read_fuse_directory(&fs, b"/", &Default::default())
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.name)
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(names, [b"a".to_vec(), b"b".to_vec(), b"c".to_vec()].into());
+    assert!(
+        !fs.readdir(fs.root(), dh, 0, 0, &Default::default())
+            .unwrap()
+            .eof
+    );
+    for index in 0..300 {
+        std::fs::write(tree.0.join(format!("moved/extra-{index}")), b"x").unwrap();
+    }
+    assert_eq!(
+        fs.readdir(fs.root(), dh, 0, usize::MAX, &Default::default())
+            .unwrap()
+            .entries
+            .len(),
+        256
+    );
+    fs.releasedir(fs.root(), dh).unwrap();
+    assert!(
+        fs.readdir(fs.root(), dh, 0, 1, &Default::default())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+}
+
+#[test]
+fn real_handles_reject_foreign_authority_access_and_cancellation() {
+    let tree = Tree::new();
+    std::fs::write(tree.0.join("file"), b"one").unwrap();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let other = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let entry = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    assert!(
+        other
+            .getattr(entry.ino, None, &Default::default())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+    assert!(fs.forget(entry.ino, 2).unwrap_err().starts_with("EINVAL:"));
+    let handle = fs
+        .open(
+            entry.ino,
+            &FuseOpenOptions {
+                access: FuseAccess::Read,
+                special: None,
+            },
+            &Default::default(),
+        )
+        .unwrap();
+    assert!(
+        fs.write(entry.ino, handle, 0, b"two", &Default::default())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+    let before = fs
+        .getattr(entry.ino, Some(handle), &Default::default())
+        .unwrap()
+        .revision;
+    std::fs::write(tree.0.join("file"), b"changed").unwrap();
+    assert_ne!(
+        fs.getattr(entry.ino, Some(handle), &Default::default())
+            .unwrap()
+            .revision,
+        before
+    );
+    let cancel = safe_bash_rust::CancellationToken::new();
+    cancel.cancel();
+    assert!(
+        fs.read(
+            entry.ino,
+            handle,
+            0,
+            3,
+            &FuseOptions {
+                cancel: Some(&cancel),
+                ..Default::default()
+            }
+        )
+        .unwrap_err()
+        .starts_with("ECANCELED:")
+    );
+    fs.flush(entry.ino, handle, &Default::default()).unwrap();
+    fs.release(entry.ino, handle).unwrap();
+    assert!(
+        fs.flush(entry.ino, handle, &Default::default())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+    fs.forget(entry.ino, 1).unwrap();
+}
+
+#[test]
+fn real_namespace_mutations_use_retained_parents_and_preserve_handles() {
+    let tree = Tree::new();
+    std::fs::create_dir(tree.0.join("dir")).unwrap();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let parent = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+    std::fs::rename(tree.0.join("dir"), tree.0.join("moved")).unwrap();
+    std::fs::create_dir(tree.0.join("dir")).unwrap();
+    let created = fs
+        .create(
+            parent.ino,
+            b"file",
+            &FuseCreateOptions {
+                access: FuseAccess::ReadWrite,
+                flag: FuseCreateFlag::WriteExclusive,
+                mode: 0o640,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    fs.write(
+        created.entry.ino,
+        created.fh,
+        0,
+        b"abc",
+        &Default::default(),
+    )
+    .unwrap();
+    assert_eq!(created.creation, FuseCreation::Created);
+    assert!(
+        fs.create(
+            parent.ino,
+            b"file",
+            &FuseCreateOptions {
+                flag: FuseCreateFlag::WriteExclusive,
+                ..Default::default()
+            }
+        )
+        .unwrap_err()
+        .starts_with("EEXIST:")
+    );
+    fs.rename(
+        parent.ino,
+        b"file",
+        parent.ino,
+        b"renamed",
+        &Default::default(),
+    )
+    .unwrap();
+    let linked = fs
+        .link(created.entry.ino, parent.ino, b"hard", &Default::default())
+        .unwrap();
+    assert_eq!(linked.ino, created.entry.ino);
+    fs.unlink(parent.ino, b"renamed", &Default::default())
+        .unwrap();
+    assert_eq!(
+        fs.read(created.entry.ino, created.fh, 0, 3, &Default::default())
+            .unwrap(),
+        b"abc"
+    );
+    let stat = fs
+        .setattr(
+            created.entry.ino,
+            &FuseAttributes {
+                size: Some(2),
+                mode: Some(0o600),
+                mtime_ns: Some(1_000_000_000),
+                ..Default::default()
+            },
+            Some(created.fh),
+            &Default::default(),
+        )
+        .unwrap();
+    assert_eq!(stat.metadata.size, 2);
+    assert_eq!(stat.metadata.mode & 0o7777, 0o600);
+    assert_eq!(stat.metadata.mtime_ms, 1000.0);
+    assert_eq!(std::fs::read(tree.0.join("moved/hard")).unwrap(), b"ab");
+    assert!(!tree.0.join("dir/file").exists());
+    fs.release(created.entry.ino, created.fh).unwrap();
+    fs.forget(created.entry.ino, 2).unwrap();
+    let dir = fs
+        .mkdir(parent.ino, b"empty", 0o700, &Default::default())
+        .unwrap();
+    fs.forget(dir.entry.ino, 1).unwrap();
+    fs.rmdir(parent.ino, b"empty", &Default::default()).unwrap();
+    let link = fs
+        .symlink(parent.ino, b"link", b"hard", &Default::default())
+        .unwrap();
+    assert_eq!(fs.readlink(link.ino, &Default::default()).unwrap(), b"hard");
+    fs.forget(link.ino, 1).unwrap();
+    fs.forget(parent.ino, 1).unwrap();
+    remove_fuse_path(
+        &fs,
+        b"/moved",
+        &FuseRemovePathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(!tree.0.join("moved").exists());
+}
+
+#[test]
+fn real_create_flags_and_anonymous_files_keep_their_inode_authority() {
+    let tree = Tree::new();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    write_fuse_file(&fs, b"/file", b"old", &Default::default()).unwrap();
+    let appended = fs
+        .create(
+            fs.root(),
+            b"file",
+            &FuseCreateOptions {
+                flag: FuseCreateFlag::Append,
+                access: FuseAccess::ReadWrite,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(appended.creation, FuseCreation::Opened);
+    fs.append(appended.entry.ino, appended.fh, b"!", &Default::default())
+        .unwrap();
+    fs.release(appended.entry.ino, appended.fh).unwrap();
+    fs.forget(appended.entry.ino, 1).unwrap();
+    assert_eq!(
+        read_fuse_file(&fs, b"/file", &Default::default()).unwrap(),
+        b"old!"
+    );
+    let truncated = fs
+        .create(
+            fs.root(),
+            b"file",
+            &FuseCreateOptions {
+                flag: FuseCreateFlag::Write,
+                access: FuseAccess::Read,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(truncated.creation, FuseCreation::Truncated);
+    assert!(
+        fs.read(truncated.entry.ino, truncated.fh, 0, 3, &Default::default())
+            .unwrap()
+            .is_empty()
+    );
+    fs.release(truncated.entry.ino, truncated.fh).unwrap();
+    fs.forget(truncated.entry.ino, 1).unwrap();
+    let anonymous = fs
+        .create_anonymous(fs.root(), 0o600, &Default::default())
+        .unwrap();
+    fs.write(
+        anonymous.entry.ino,
+        anonymous.fh,
+        0,
+        b"private",
+        &Default::default(),
+    )
+    .unwrap();
+    let linked = fs
+        .link(
+            anonymous.entry.ino,
+            fs.root(),
+            b"published",
+            &Default::default(),
+        )
+        .unwrap();
+    assert_eq!(linked.ino, anonymous.entry.ino);
+    assert_eq!(
+        read_fuse_file(&fs, b"/published", &Default::default()).unwrap(),
+        b"private"
+    );
+    fs.release(anonymous.entry.ino, anonymous.fh).unwrap();
+    fs.forget(anonymous.entry.ino, 2).unwrap();
+}
+
+#[test]
+fn real_namespace_refusals_happen_before_effects() {
+    let tree = Tree::new();
+    std::fs::write(tree.0.join("file"), b"keep").unwrap();
+    std::fs::write(tree.0.join("other"), b"other").unwrap();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let entry = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    let expected = entry.stat.revision.clone();
+    assert!(
+        fs.unlink(
+            fs.root(),
+            b"file",
+            &FuseRemoveOptions {
+                expected: expected.clone(),
+                ..Default::default()
+            }
+        )
+        .unwrap_err()
+        .starts_with("ENOTSUP:")
+    );
+    assert!(
+        fs.rename(
+            fs.root(),
+            b"file",
+            fs.root(),
+            b"other",
+            &FuseRenameOptions {
+                no_replace: true,
+                ..Default::default()
+            }
+        )
+        .unwrap_err()
+        .starts_with("EEXIST:")
+    );
+    assert!(
+        fs.create(
+            fs.root(),
+            b"file",
+            &FuseCreateOptions {
+                own_cleanup: true,
+                ..Default::default()
+            }
+        )
+        .unwrap_err()
+        .starts_with("ENOTSUP:")
+    );
+    assert!(
+        fs.setattr(
+            entry.ino,
+            &FuseAttributes {
+                size: Some(0),
+                mode: Some(0o10000),
+                ..Default::default()
+            },
+            None,
+            &Default::default()
+        )
+        .unwrap_err()
+        .starts_with("EINVAL:")
+    );
+    let bindings = [FuseAncestorBinding {
+        parent: fs.root(),
+        name: b"file".to_vec(),
+        ino: entry.ino,
+    }];
+    assert!(
+        fs.symlink(
+            fs.root(),
+            b"new",
+            b"file",
+            &FuseMutationOptions {
+                ancestors: &bindings,
+                ..Default::default()
+            }
+        )
+        .unwrap_err()
+        .starts_with("ENOTSUP:")
+    );
+    assert_eq!(std::fs::read(tree.0.join("file")).unwrap(), b"keep");
+    assert_eq!(std::fs::read(tree.0.join("other")).unwrap(), b"other");
+    assert!(!tree.0.join("new").exists());
+    fs.forget(entry.ino, 1).unwrap();
+}
+
+#[test]
+fn real_revision_receipts_do_not_recur_after_lookup_retirement() {
+    let tree = Tree::new();
+    std::fs::write(tree.0.join("file"), b"old").unwrap();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let first = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    fs.forget(first.ino, 1).unwrap();
+    std::fs::write(tree.0.join("file"), b"new").unwrap();
+    let second = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    assert_ne!(first.stat.revision, second.stat.revision);
+    fs.forget(second.ino, 1).unwrap();
+}
+
+#[test]
+fn real_directory_modes_restore_retained_inodes_and_refuse_foreign_changes() {
+    use std::os::unix::fs::PermissionsExt;
+    let tree = Tree::new();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let created = fs
+        .mkdir(
+            fs.root(),
+            b"dir",
+            0o700,
+            &FuseMkdirOptions {
+                restore_mode: Some(0o500),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let restore = created.mode_restore.unwrap();
+    fs.forget(created.entry.ino, 1).unwrap();
+    std::fs::rename(tree.0.join("dir"), tree.0.join("moved")).unwrap();
+    std::fs::create_dir(tree.0.join("dir")).unwrap();
+    assert_eq!(
+        fs.getattr(created.entry.ino, None, &Default::default())
+            .unwrap()
+            .metadata
+            .mode
+            & 0o7777,
+        0o700
+    );
+    restore.restore().unwrap();
+    restore.restore().unwrap();
+    assert_eq!(
+        std::fs::metadata(tree.0.join("moved"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o7777,
+        0o500
+    );
+    assert!(
+        fs.getattr(created.entry.ino, None, &Default::default())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+    let changed = fs
+        .mkdir(
+            fs.root(),
+            b"changed",
+            0o700,
+            &FuseMkdirOptions {
+                restore_mode: Some(0o500),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let rejected = changed.mode_restore.unwrap();
+    std::fs::set_permissions(
+        tree.0.join("changed"),
+        std::fs::Permissions::from_mode(0o750),
+    )
+    .unwrap();
+    let error = rejected.restore().unwrap_err();
+    assert!(error.starts_with("EAGAIN:"));
+    assert_eq!(rejected.restore().unwrap_err(), error);
+    assert_eq!(
+        std::fs::metadata(tree.0.join("changed"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o7777,
+        0o750
+    );
+    fs.forget(changed.entry.ino, 1).unwrap();
+}
+
+#[test]
+fn real_destroy_settles_all_mode_restores_and_caches_failure() {
+    use std::os::unix::fs::PermissionsExt;
+    let tree = Tree::new();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let bad = fs
+        .mkdir(
+            fs.root(),
+            b"bad",
+            0o700,
+            &FuseMkdirOptions {
+                restore_mode: Some(0o500),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let good = fs
+        .mkdir(
+            fs.root(),
+            b"good",
+            0o700,
+            &FuseMkdirOptions {
+                restore_mode: Some(0o500),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    std::fs::set_permissions(tree.0.join("bad"), std::fs::Permissions::from_mode(0o750)).unwrap();
+    let error = fuse_async::block_on(fs.destroy()).unwrap_err();
+    assert!(error.starts_with("EAGAIN:"));
+    assert_eq!(fuse_async::block_on(fs.destroy()).unwrap_err(), error);
+    assert_eq!(
+        std::fs::metadata(tree.0.join("good"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o7777,
+        0o500
+    );
+    good.mode_restore.unwrap().restore().unwrap();
+    assert_eq!(bad.mode_restore.unwrap().restore().unwrap_err(), error);
+}
+
+#[test]
+fn real_missing_procfs_never_reports_existing_entries_as_absent() {
+    if std::env::var_os("FUSE_NO_PROC_CHILD").is_none() {
+        let fixture = Tree::new();
+        let library = fixture.0.join("no-proc.so");
+        let compile = std::process::Command::new("cc")
+            .args(["-shared", "-fPIC", "-Wall", "-Wextra", "-Werror"])
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/support/fuse_no_proc.c"
+            ))
+            .args(["-ldl", "-o"])
+            .arg(&library)
+            .output()
+            .unwrap();
+        assert!(
+            compile.status.success(),
+            "{}",
+            String::from_utf8_lossy(&compile.stderr)
+        );
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "real_missing_procfs_never_reports_existing_entries_as_absent",
+                "--nocapture",
+            ])
+            .env("FUSE_NO_PROC_CHILD", "1")
+            .env("LD_PRELOAD", library)
+            .output()
+            .unwrap();
+        assert!(
+            child.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&child.stdout),
+            String::from_utf8_lossy(&child.stderr)
+        );
+        return;
+    }
+    assert!(std::env::var_os("LD_PRELOAD").is_some());
+    let tree = Tree::new();
+    std::fs::create_dir(tree.0.join("dir")).unwrap();
+    std::fs::write(tree.0.join("dir/file"), b"old").unwrap();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+    let file = fs.lookup(dir.ino, b"file", &Default::default()).unwrap();
+    assert!(
+        fs.open(
+            file.ino,
+            &FuseOpenOptions {
+                access: FuseAccess::Read,
+                special: None
+            },
+            &Default::default()
+        )
+        .unwrap_err()
+        .starts_with("ENOTSUP:")
+    );
+    assert!(
+        fs.setattr(
+            file.ino,
+            &FuseAttributes {
+                mode: Some(0o600),
+                ..Default::default()
+            },
+            None,
+            &Default::default()
+        )
+        .unwrap_err()
+        .starts_with("ENOTSUP:")
+    );
+    assert!(
+        fs.setattr(
+            file.ino,
+            &FuseAttributes {
+                mtime_ns: Some(0),
+                ..Default::default()
+            },
+            None,
+            &Default::default()
+        )
+        .unwrap_err()
+        .starts_with("ENOTSUP:")
+    );
+    assert!(
+        fs.opendir(dir.ino, &Default::default())
+            .unwrap_err()
+            .starts_with("ENOTSUP:")
+    );
+    fs.forget(file.ino, 1).unwrap();
+    fs.forget(dir.ino, 1).unwrap();
+    assert!(
+        remove_fuse_path(
+            &fs,
+            b"/dir",
+            &FuseRemovePathOptions {
+                recursive: true,
+                force: true,
+                ..Default::default()
+            }
+        )
+        .unwrap_err()
+        .starts_with("ENOTSUP:")
+    );
+    assert!(tree.0.join("dir/file").exists());
+}
+
+#[test]
+fn real_readlink_requires_a_symlink_inode() {
+    let tree = Tree::new();
+    std::fs::write(tree.0.join("file"), b"inside").unwrap();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    let error = fs.readlink(file.ino, &Default::default()).unwrap_err();
+    assert!(error.starts_with("EINVAL:"), "{error}");
+    fs.forget(file.ino, 1).unwrap();
+}
+
+#[test]
+fn real_special_metadata_and_directory_entries_do_not_open_devices() {
+    use std::os::unix::ffi::OsStrExt;
+    unsafe extern "C" {
+        fn mkfifo(path: *const std::ffi::c_char, mode: u32) -> i32;
+    }
+    let tree = Tree::new();
+    let fifo = std::ffi::CString::new(tree.0.join("fifo").as_os_str().as_bytes()).unwrap();
+    assert_eq!(unsafe { mkfifo(fifo.as_ptr(), 0o600) }, 0);
+    use std::os::fd::AsRawFd;
+    let directory = std::fs::File::open(&tree.0).unwrap();
+    let _socket = std::os::unix::net::UnixListener::bind(format!(
+        "/proc/self/fd/{}/socket",
+        directory.as_raw_fd()
+    ))
+    .unwrap();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    for (name, kind) in [
+        (b"fifo".as_slice(), 0o010000),
+        (b"socket".as_slice(), 0o140000),
+    ] {
+        let entry = fs.lookup(fs.root(), name, &Default::default()).unwrap();
+        assert_eq!(entry.stat.metadata.mode & 0o170000, kind);
+        let error = fs
+            .setattr(
+                entry.ino,
+                &FuseAttributes {
+                    size: Some(0),
+                    ..Default::default()
+                },
+                None,
+                &Default::default(),
+            )
+            .unwrap_err();
+        assert!(error.starts_with("ENOTSUP:"), "{error}");
+        assert!(
+            fs.open(
+                entry.ino,
+                &FuseOpenOptions {
+                    access: FuseAccess::Read,
+                    special: None
+                },
+                &Default::default()
+            )
+            .unwrap_err()
+            .starts_with("ENOTSUP:")
+        );
+        fs.forget(entry.ino, 1).unwrap();
+    }
+    assert_eq!(
+        read_fuse_directory(&fs, b"/", &Default::default())
+            .unwrap()
+            .len(),
+        2
+    );
+    remove_fuse_path(&fs, b"/fifo", &Default::default()).unwrap();
+    remove_fuse_path(&fs, b"/socket", &Default::default()).unwrap();
+    let devices = RealFuse::open("/dev", &Default::default()).unwrap();
+    let null = devices
+        .lookup(devices.root(), b"null", &Default::default())
+        .unwrap();
+    assert_eq!(null.stat.metadata.mode & 0o170000, 0o020000);
+    let error = devices
+        .setattr(
+            null.ino,
+            &FuseAttributes {
+                size: Some(0),
+                ..Default::default()
+            },
+            None,
+            &Default::default(),
+        )
+        .unwrap_err();
+    assert!(error.starts_with("ENOTSUP:"), "{error}");
+    assert!(
+        devices
+            .open(
+                null.ino,
+                &FuseOpenOptions {
+                    access: FuseAccess::Read,
+                    special: None
+                },
+                &Default::default()
+            )
+            .unwrap_err()
+            .starts_with("ENOTSUP:")
+    );
+    devices.forget(null.ino, 1).unwrap();
+    fuse_async::block_on(fs.destroy()).unwrap();
+    fuse_async::block_on(devices.destroy()).unwrap();
+}

@@ -5589,6 +5589,7 @@ fn visit_archive_sources(
             Directory => b'5',
             Symlink => b'2',
             File => b'0',
+            _ => return Err("ENOTSUP: special inode archiving unavailable".into()),
         },
         mode: st.mode & 0o7777,
         mtime: st.mtime_ms / 1000.,

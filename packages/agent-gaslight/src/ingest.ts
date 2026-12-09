@@ -1,35 +1,45 @@
-import { hostCwd, hostEnvironment, defaultSpawn, collectHumanPromptsWithStats } from "#gaslight-platform";
-import { gaslightFileSystem } from "./filesystem.js";
+import { isFsError } from "@poe-code/safe-fs/contracts";
+import {
+  statFusePath,
+  mkdirFusePath,
+  writeFuseFile,
+  removeFusePath,
+  renameFusePath
+} from "@poe-code/safe-fs/runtime-core";
+import { createFsBridge } from "@poe-code/safe-fs/bridge";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import {
+  hostCwd,
+  hostEnvironment,
+  defaultSpawn,
+  collectHumanPromptsWithStats
+} from "#gaslight-platform";
+import { openDefaultFileSystem } from "#gaslight-platform";
 import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
 import parseDuration from "parse-duration";
 import { parseGaslightConfig } from "./config.js";
 import type { HumanPromptRecord } from "@poe-code/agent-traces";
 import type {
   GaslightCollectHumanPrompts,
-  GaslightFileSystem,
   GaslightIngestOptions,
   GaslightIngestResult,
   GaslightSpawn
 } from "./types.js";
-
-type WritableGaslightFileSystem = GaslightFileSystem & {
-  lstat?(path: string): Promise<{ isSymbolicLink(): boolean }>;
-  unlink?(path: string): Promise<void>;
-  rename?(oldPath: string, newPath: string): Promise<void>;
-};
-
 function isMissingFile(error: unknown): boolean {
   return (
     typeof error === "object" &&
     error !== null &&
     "code" in error &&
-    (error as { code?: unknown }).code === "ENOENT"
+    (
+      error as {
+        code?: unknown;
+      }
+    ).code === "ENOENT"
   );
 }
-
-async function exists(fs: Pick<GaslightFileSystem, "stat">, filePath: string): Promise<boolean> {
+async function exists(fs: FuseFileSystem, filePath: string): Promise<boolean> {
   try {
-    return (await fs.stat(filePath)).isFile();
+    return (await statFusePath(fs, filePath)).type === "file";
   } catch (error) {
     if (isMissingFile(error)) {
       return false;
@@ -37,7 +47,6 @@ async function exists(fs: Pick<GaslightFileSystem, "stat">, filePath: string): P
     throw error;
   }
 }
-
 function sanitizeAgentForFileName(agent: string): string {
   const parts: string[] = [];
   let previousWasDash = false;
@@ -63,11 +72,9 @@ function sanitizeAgentForFileName(agent: string): string {
   }
   return parts.join("") || "agent";
 }
-
 function resolvePath(cwd: string, filePath: string): string {
   return path.isAbsolute(filePath) ? filePath : path.join(cwd, filePath);
 }
-
 function requireNonEmptyString(value: string, label: string): string {
   const trimmed = value.trim();
   if (trimmed.length === 0) {
@@ -75,7 +82,6 @@ function requireNonEmptyString(value: string, label: string): string {
   }
   return trimmed;
 }
-
 function resolveOptionalNonEmptyString(
   value: string | undefined,
   label: string
@@ -89,25 +95,25 @@ function resolveOptionalNonEmptyString(
   }
   return trimmed;
 }
-
 async function resolveOutputPath(
-  fs: GaslightFileSystem,
+  fs: FuseFileSystem,
   cwd: string,
   analysisAgent: string,
   outputPath?: string
-): Promise<{ absolutePath: string; resultPath: string }> {
+): Promise<{
+  absolutePath: string;
+  resultPath: string;
+}> {
   const normalizedOutputPath = resolveOptionalNonEmptyString(outputPath, "outputPath");
   if (normalizedOutputPath) {
     const absolutePath = resolvePath(cwd, normalizedOutputPath);
     return { absolutePath, resultPath: normalizedOutputPath };
   }
-
   const configDirectory = path.join(cwd, ".poe-code");
   const defaultPath = path.join(configDirectory, "gaslight.yaml");
   if (!(await exists(fs, defaultPath))) {
     return { absolutePath: defaultPath, resultPath: ".poe-code/gaslight.yaml" };
   }
-
   const prefix = sanitizeAgentForFileName(analysisAgent);
   let index = 1;
   while (true) {
@@ -119,7 +125,6 @@ async function resolveOutputPath(
     index += 1;
   }
 }
-
 function resolveSince(value: string | Date | undefined): Date | undefined {
   if (value === undefined) {
     const milliseconds = parseDuration("30d");
@@ -137,23 +142,20 @@ function resolveSince(value: string | Date | undefined): Date | undefined {
   }
   return new Date(Date.now() - milliseconds);
 }
-
 async function resolveDataPath(
   cwd: string,
   keepDataPath: string | undefined
-): Promise<{ absolutePath: string; resultPath: string }> {
+): Promise<{
+  absolutePath: string;
+  resultPath: string;
+}> {
   if (keepDataPath) {
     const absolutePath = resolvePath(cwd, keepDataPath);
     return { absolutePath, resultPath: keepDataPath };
   }
-  const resultPath = path.join(
-    ".poe-code",
-    "ingest",
-    `human-prompts-${crypto.randomUUID()}.md`
-  );
+  const resultPath = path.join(".poe-code", "ingest", `human-prompts-${crypto.randomUUID()}.md`);
   return { absolutePath: path.join(cwd, resultPath), resultPath };
 }
-
 function resolveLimit(value: number | undefined): number {
   const limit = value ?? 200;
   if (!Number.isInteger(limit) || limit <= 0) {
@@ -161,7 +163,6 @@ function resolveLimit(value: number | undefined): number {
   }
   return limit;
 }
-
 function buildAnalysisPrompt(dataPath: string): string {
   return [
     "Read this curated Markdown file of human prompts from coding-agent traces:",
@@ -187,14 +188,12 @@ function buildAnalysisPrompt(dataPath: string): string {
     "- Use 3 to 8 followups."
   ].join("\n");
 }
-
 function replaceEvery(value: string, search: string, replacement: string): string {
   if (search.length === 0) {
     return value;
   }
   return value.split(search).join(replacement);
 }
-
 function redactKnownPaths(value: string, cwd: string, homeDir: string): string {
   const replacements = [
     { value: cwd, label: "<workspace>" },
@@ -206,7 +205,6 @@ function redactKnownPaths(value: string, cwd: string, homeDir: string): string {
   }
   return redacted;
 }
-
 function stripIdeSelection(value: string): string {
   let stripped = value;
   const openTag = "<ide_selection>";
@@ -223,7 +221,6 @@ function stripIdeSelection(value: string): string {
     stripped = stripped.slice(0, startIndex) + stripped.slice(endIndex + closeTag.length);
   }
 }
-
 function normalizePromptText(value: string, cwd: string, homeDir: string): string {
   const normalizedLineEndings = stripIdeSelection(value)
     .split("\r\n")
@@ -246,7 +243,6 @@ function normalizePromptText(value: string, cwd: string, homeDir: string): strin
   }
   return redactKnownPaths(lines.join("\n").trim(), cwd, homeDir);
 }
-
 function truncateForAnalysis(value: string, maxLength: number): string {
   if (value.length <= maxLength) {
     return value;
@@ -256,25 +252,21 @@ function truncateForAnalysis(value: string, maxLength: number): string {
   const cutIndex = preferredCut >= minimumUsefulCut ? preferredCut : maxLength;
   return `${value.slice(0, cutIndex).trimEnd()}\n[truncated]`;
 }
-
 function markdownBlock(value: string): string {
   return value
     .split("\n")
     .map((line) => `    ${line}`)
     .join("\n");
 }
-
 function markdownInline(value: string): string {
   return value.split("\n").join(" ").split("`").join("'");
 }
-
 interface TracePromptGroup {
   traceId: string;
   source: string;
   title?: string;
   prompts: HumanPromptRecord[];
 }
-
 function groupPromptsByTrace(records: HumanPromptRecord[]): TracePromptGroup[] {
   const groups = new Map<string, TracePromptGroup>();
   for (const record of records) {
@@ -296,7 +288,6 @@ function groupPromptsByTrace(records: HumanPromptRecord[]): TracePromptGroup[] {
   }
   return [...groups.values()];
 }
-
 function shortPromptKey(
   record: HumanPromptRecord,
   cwd: string,
@@ -308,7 +299,6 @@ function shortPromptKey(
   }
   return text.toLowerCase();
 }
-
 function buildRepeatedShortPromptSection(
   records: HumanPromptRecord[],
   cwd: string,
@@ -338,7 +328,6 @@ function buildRepeatedShortPromptSection(
     ""
   ];
 }
-
 function buildAnalysisInput(records: HumanPromptRecord[], cwd: string, homeDir: string): string {
   const groups = groupPromptsByTrace(records);
   const lines = [
@@ -356,7 +345,6 @@ function buildAnalysisInput(records: HumanPromptRecord[], cwd: string, homeDir: 
     "## Prompt evidence",
     ""
   ];
-
   groups.forEach((group, groupIndex) => {
     const title = group.title
       ? truncateForAnalysis(markdownInline(normalizePromptText(group.title, cwd, homeDir)), 90)
@@ -378,30 +366,25 @@ function buildAnalysisInput(records: HumanPromptRecord[], cwd: string, homeDir: 
       lines.push("");
     });
   });
-
   return `${lines.join("\n").trimEnd()}\n`;
 }
-
 async function writeAnalysisInput(
-  fs: GaslightFileSystem,
+  fs: FuseFileSystem,
   records: HumanPromptRecord[],
   filePath: string,
   cwd: string,
   homeDir: string
 ): Promise<void> {
-  await fs.mkdir(path.dirname(filePath), { recursive: true });
-  await fs.writeFile(filePath, buildAnalysisInput(records, cwd, homeDir), { encoding: "utf8" });
+  await mkdirFusePath(fs, path.dirname(filePath), { recursive: true });
+  await writeFuseFile(
+    fs,
+    filePath,
+    new TextEncoder().encode(buildAnalysisInput(records, cwd, homeDir))
+  );
 }
-
-async function removeAnalysisInput(
-  fs: WritableGaslightFileSystem,
-  filePath: string
-): Promise<void> {
-  if (!fs.unlink) {
-    return;
-  }
+async function removeAnalysisInput(fs: FuseFileSystem, filePath: string): Promise<void> {
   try {
-    await fs.unlink(filePath);
+    await removeFusePath(fs, filePath);
   } catch (error) {
     if (isMissingFile(error)) {
       return;
@@ -409,7 +392,6 @@ async function removeAnalysisInput(
     throw error;
   }
 }
-
 function stripMarkdownFence(value: string): string {
   const lines = value.trim().split("\n");
   if (
@@ -421,19 +403,16 @@ function stripMarkdownFence(value: string): string {
   }
   return value.trim();
 }
-
 function extractFencedYaml(value: string): string | undefined {
   const match = value.match(/```(?:yaml|yml)?\s*\n([\s\S]*?)\n```/i);
   return match?.[1]?.trim();
 }
-
 function extractPromptSection(value: string): string | undefined {
   const lines = value.trim().split("\n");
   const startIndex = lines.findIndex((line) => /^\s*prompt\s*:/.test(line));
   if (startIndex === -1) {
     return undefined;
   }
-
   const selected: string[] = [];
   let sawFollowups = false;
   for (const line of lines.slice(startIndex)) {
@@ -453,22 +432,18 @@ function extractPromptSection(value: string): string | undefined {
     }
     selected.push(line);
   }
-
   return selected.join("\n").trim();
 }
-
 function extractYamlCandidate(value: string): string {
   const trimmed = value.trim();
   return extractFencedYaml(trimmed) ?? extractPromptSection(trimmed) ?? stripMarkdownFence(trimmed);
 }
-
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return undefined;
   }
   return value as Record<string, unknown>;
 }
-
 function extractTextBlocks(value: unknown): string[] {
   if (typeof value === "string") {
     return [value];
@@ -493,7 +468,6 @@ function extractTextBlocks(value: unknown): string[] {
   }
   return blocks;
 }
-
 function extractAgentMessagesFromJsonl(value: string): string | undefined {
   const messages: string[] = [];
   for (const rawLine of value.split("\n")) {
@@ -518,7 +492,6 @@ function extractAgentMessagesFromJsonl(value: string): string | undefined {
       messages.push(item.text.trim());
       continue;
     }
-
     const message = asRecord(record?.message);
     if (record?.type === "assistant" && message) {
       for (const text of extractTextBlocks(message.content)) {
@@ -530,13 +503,11 @@ function extractAgentMessagesFromJsonl(value: string): string | undefined {
   }
   return messages.length === 0 ? undefined : messages.join("\n");
 }
-
 function extractGeneratedConfigContent(stdout: string): string {
   return extractAgentMessagesFromJsonl(stdout) ?? stdout;
 }
-
 async function writeGeneratedConfig(
-  fs: WritableGaslightFileSystem,
+  fs: FuseFileSystem,
   content: string,
   absoluteOutputPath: string
 ): Promise<void> {
@@ -544,28 +515,28 @@ async function writeGeneratedConfig(
   parseGaslightConfig(yaml, "generated gaslight config", { rejectExtraKeys: true });
   const outputDirectory = path.dirname(absoluteOutputPath);
   await assertNotSymlink(fs, outputDirectory, "Output directory");
-  await fs.mkdir(outputDirectory, { recursive: true });
+  await mkdirFusePath(fs, outputDirectory, { recursive: true });
   await assertNotSymlink(fs, outputDirectory, "Output directory");
   const temporaryPath = `${absoluteOutputPath}.tmp-${crypto.randomUUID()}`;
-  await fs.writeFile(temporaryPath, `${yaml}\n`, { encoding: "utf8" });
-  if (fs.rename) {
-    await fs.rename(temporaryPath, absoluteOutputPath);
-    return;
+  let temporaryCreated = false;
+  try {
+    await writeFuseFile(fs, temporaryPath, new TextEncoder().encode(`${yaml}\n`), { flag: "wx" });
+    temporaryCreated = true;
+    await renameFusePath(fs, temporaryPath, absoluteOutputPath);
+  } catch (error) {
+    if (temporaryCreated || !isFsError(error) || error.code !== "EEXIST")
+      await removeFusePath(fs, temporaryPath, { force: true }).catch(() => undefined);
+    throw error;
   }
-  await fs.writeFile(absoluteOutputPath, `${yaml}\n`, { encoding: "utf8" });
 }
-
 async function assertNotSymlink(
-  fs: WritableGaslightFileSystem,
+  fs: FuseFileSystem,
   targetPath: string,
   label: string
 ): Promise<void> {
-  if (!fs.lstat) {
-    return;
-  }
   try {
-    const stats = await fs.lstat(targetPath);
-    if (stats.isSymbolicLink()) {
+    const stats = await statFusePath(fs, targetPath, { followFinal: false });
+    if (stats.type === "symlink") {
       throw new Error(`${label} cannot be a symbolic link: ${targetPath}`);
     }
   } catch (error) {
@@ -575,88 +546,104 @@ async function assertNotSymlink(
     throw error;
   }
 }
-
 export async function ingestGaslight(
   options: GaslightIngestOptions
 ): Promise<GaslightIngestResult> {
   const cwd = options.cwd ?? hostCwd();
   const homeDir = options.homeDir ?? hostEnvironment.homedir();
-  const fs = gaslightFileSystem(options.fs) as WritableGaslightFileSystem;
-  const spawn: GaslightSpawn = options.spawn ?? defaultSpawn;
-  const collectHumanPrompts: GaslightCollectHumanPrompts =
-    options.collectHumanPrompts ?? collectHumanPromptsWithStats;
-  const analysisAgent = requireNonEmptyString(options.analysisAgent, "analysisAgent");
-  const model = resolveOptionalNonEmptyString(options.model, "model");
-  const limit = resolveLimit(options.limit);
-  const outputPathOption = resolveOptionalNonEmptyString(options.outputPath, "outputPath");
-  const since = resolveSince(options.since);
-
-  const collection = await collectHumanPrompts({
-    sources: options.sources,
-    cwd,
-    homeDir,
-    since,
-    limit,
-    allWorkspaces: options.allWorkspaces,
-    fs
-  });
-  options.onEvent?.({ type: "traces.discovered", count: collection.traceCount });
-  options.onEvent?.({
-    type: "prompts.extracted",
-    traces: collection.traceCount,
-    prompts: collection.records.length
-  });
-
-  if (collection.records.length === 0) {
-    throw new Error("No human prompts found in selected traces.");
-  }
-
-  const dataPath = await resolveDataPath(cwd, options.keepDataPath);
-
-  if (options.dryRun === true) {
-    const previewOutputPath = await resolveOutputPath(fs, cwd, analysisAgent, outputPathOption);
-    return {
-      outputPath: previewOutputPath.resultPath,
-      dataPath: dataPath.resultPath,
-      promptCount: collection.records.length,
-      traceCount: collection.traceCount
-    };
-  }
-
-  await writeAnalysisInput(fs, collection.records, dataPath.absolutePath, cwd, homeDir);
-  const shouldRemoveAnalysisInput = options.keepDataPath === undefined;
-
+  const fs = options.fs ?? (await openDefaultFileSystem("/"));
+  let failed = false;
   try {
-    options.onEvent?.({
-      type: "analysis.started",
-      agent: analysisAgent,
-      dataPath: dataPath.absolutePath
-    });
-    const result = await spawn(analysisAgent, {
-      prompt: buildAnalysisPrompt(dataPath.absolutePath),
+    const spawn: GaslightSpawn = options.spawn ?? defaultSpawn;
+    const collectHumanPrompts: GaslightCollectHumanPrompts =
+      options.collectHumanPrompts ?? collectHumanPromptsWithStats;
+    const analysisAgent = requireNonEmptyString(options.analysisAgent, "analysisAgent");
+    const model = resolveOptionalNonEmptyString(options.model, "model");
+    const limit = resolveLimit(options.limit);
+    const outputPathOption = resolveOptionalNonEmptyString(options.outputPath, "outputPath");
+    const since = resolveSince(options.since);
+    const collection = await collectHumanPrompts({
+      sources: options.sources,
       cwd,
-      mode: "read",
-      ...(model ? { model } : {})
+      homeDir,
+      since,
+      limit,
+      allWorkspaces: options.allWorkspaces,
+      fs: createFsBridge(fs, {
+        cwd,
+        root: "/",
+        codec: {
+          isEncoding: (encoding) => encoding === "utf8" || encoding === "utf-8",
+          encode: (text) => new TextEncoder().encode(text),
+          decode: (bytes) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+        }
+      })
     });
-    if (result.exitCode !== 0) {
-      const message =
-        result.stderr.trim() || result.stdout.trim() || `exit code ${result.exitCode}`;
-      throw new Error(`Gaslight ingest analysis failed: ${message}`);
+    options.onEvent?.({ type: "traces.discovered", count: collection.traceCount });
+    options.onEvent?.({
+      type: "prompts.extracted",
+      traces: collection.traceCount,
+      prompts: collection.records.length
+    });
+    if (collection.records.length === 0) {
+      throw new Error("No human prompts found in selected traces.");
     }
-
-    const outputPath = await resolveOutputPath(fs, cwd, analysisAgent, outputPathOption);
-    await writeGeneratedConfig(fs, result.stdout, outputPath.absolutePath);
-    options.onEvent?.({ type: "config.written", path: outputPath.resultPath });
-
-    return {
-      outputPath: outputPath.resultPath,
-      dataPath: dataPath.resultPath,
-      promptCount: collection.records.length,
-      traceCount: collection.traceCount
-    };
+    const dataPath = await resolveDataPath(cwd, options.keepDataPath);
+    if (options.dryRun === true) {
+      const previewOutputPath = await resolveOutputPath(fs, cwd, analysisAgent, outputPathOption);
+      return {
+        outputPath: previewOutputPath.resultPath,
+        dataPath: dataPath.resultPath,
+        promptCount: collection.records.length,
+        traceCount: collection.traceCount
+      };
+    }
+    const shouldRemoveAnalysisInput = options.keepDataPath === undefined;
+    let analysisFailed = false;
+    try {
+      await writeAnalysisInput(fs, collection.records, dataPath.absolutePath, cwd, homeDir);
+      options.onEvent?.({
+        type: "analysis.started",
+        agent: analysisAgent,
+        dataPath: dataPath.absolutePath
+      });
+      const result = await spawn(analysisAgent, {
+        prompt: buildAnalysisPrompt(dataPath.absolutePath),
+        cwd,
+        mode: "read",
+        ...(model ? { model } : {})
+      });
+      if (result.exitCode !== 0) {
+        const message =
+          result.stderr.trim() || result.stdout.trim() || `exit code ${result.exitCode}`;
+        throw new Error(`Gaslight ingest analysis failed: ${message}`);
+      }
+      const outputPath = await resolveOutputPath(fs, cwd, analysisAgent, outputPathOption);
+      await writeGeneratedConfig(fs, result.stdout, outputPath.absolutePath);
+      options.onEvent?.({ type: "config.written", path: outputPath.resultPath });
+      return {
+        outputPath: outputPath.resultPath,
+        dataPath: dataPath.resultPath,
+        promptCount: collection.records.length,
+        traceCount: collection.traceCount
+      };
+    } catch (error) {
+      analysisFailed = true;
+      throw error;
+    } finally {
+      if (shouldRemoveAnalysisInput) {
+        await removeAnalysisInput(fs, dataPath.absolutePath).catch((error) => {
+          if (!analysisFailed) throw error;
+        });
+      }
+    }
+  } catch (error) {
+    failed = true;
+    throw error;
   } finally {
-    if (shouldRemoveAnalysisInput) {
-      await removeAnalysisInput(fs, dataPath.absolutePath);
-    }
+    if (!options.fs)
+      await fs.destroy().catch((error) => {
+        if (!failed) throw error;
+      });
   }
 }

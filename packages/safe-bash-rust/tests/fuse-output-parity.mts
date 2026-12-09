@@ -153,12 +153,20 @@ test("ordinary create retains parent authority through ancestor rename", async (
   await raw.destroy();
 });
 
-for (const operation of ["create", "setattr"] as const) test(`output ${operation} failure yields to concurrent cancellation`, async () => {
+for (const operation of ["create", "setattr", "lookup", "getattr"] as const) test(`output ${operation} failure yields to concurrent cancellation`, async () => {
   const raw = createMemoryFuseFileSystem();
   if (operation === "setattr") await writeFuseFile(raw, "/file", bytes("old"));
   const cancel = new AbortController();
   let releases = 0;
   const fs = { ...raw,
+    async lookup(...args: Parameters<typeof raw.lookup>) {
+      if (operation === "lookup") { cancel.abort(); throw new FsError("EIO"); }
+      return raw.lookup(...args);
+    },
+    async getattr(...args: Parameters<typeof raw.getattr>) {
+      if (operation === "getattr") { cancel.abort(); throw new FsError("EIO"); }
+      return raw.getattr(...args);
+    },
     async create(...args: Parameters<NonNullable<typeof raw.create>>) {
       if (operation === "create") { cancel.abort(); throw new FsError("EIO"); }
       return raw.create!(...args);

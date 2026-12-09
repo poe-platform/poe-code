@@ -1,23 +1,13 @@
+import { symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { vol } from "memfs";
-
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
-
+import { fs, resetFs, seedFs } from "../testing/filesystem.js";
 vi.mock("tokenfill", () => ({
   countTokens: (input: string) => {
     let count = 0;
     let inToken = false;
     for (const ch of input) {
       const isWhitespace =
-        ch === " " ||
-        ch === "\n" ||
-        ch === "\r" ||
-        ch === "\t" ||
-        ch === "\f" ||
-        ch === "\v";
+        ch === " " || ch === "\n" || ch === "\r" || ch === "\t" || ch === "\f" || ch === "\v";
       if (isWhitespace) {
         inToken = false;
         continue;
@@ -30,9 +20,7 @@ vi.mock("tokenfill", () => ({
     return count;
   }
 }));
-
 const { computeTokenStats } = await import("./tokens.js");
-
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
   callback: () => Promise<T> | T
@@ -46,7 +34,6 @@ async function withObjectPrototypeProperties<T>(
       writable: true
     });
   }
-
   try {
     return await callback();
   } finally {
@@ -59,18 +46,15 @@ async function withObjectPrototypeProperties<T>(
     }
   }
 }
-
 describe("computeTokenStats", () => {
-  beforeEach(() => {
-    vol.reset();
+  beforeEach(async () => {
+    await resetFs();
   });
-
   afterEach(() => {
     vi.restoreAllMocks();
   });
-
   it("counts memory tokens from page bodies and source tokens from unique frontmatter sources", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/packages/a.ts": "export const a = 1;\n",
       "/repo/packages/b.ts": "export const b = 2;\nexport const c = 3;\n",
       "/repo/.poe-code/memory/INDEX.md": "# Memory index\n",
@@ -94,9 +78,7 @@ describe("computeTokenStats", () => {
         "Hello"
       ].join("\n")
     });
-
-    const stats = await computeTokenStats("/repo/.poe-code/memory");
-
+    const stats = await computeTokenStats("/repo/.poe-code/memory", { fs });
     expect(stats).toEqual({
       memoryTokens: 3,
       sourceTokens: 15,
@@ -104,10 +86,8 @@ describe("computeTokenStats", () => {
       missingSources: ["packages/missing.ts"]
     });
   });
-
   it("handles empty/uninitialized memory", async () => {
-    const stats = await computeTokenStats("/repo/.poe-code/memory");
-
+    const stats = await computeTokenStats("/repo/.poe-code/memory", { fs });
     expect(stats).toEqual({
       memoryTokens: 0,
       sourceTokens: 0,
@@ -115,26 +95,23 @@ describe("computeTokenStats", () => {
       missingSources: []
     });
   });
-
   it("does not treat inherited stat error codes as missing memory roots", async () => {
-    const stat = vol.promises.stat.bind(vol.promises);
-    vi.spyOn(vol.promises, "stat").mockImplementation(async (targetPath) => {
-      if (String(targetPath) === "/repo/.poe-code/memory") {
+    await seedFs({ "/repo/.poe-code/memory/.keep": "" });
+    const lookup = fs.lookup;
+    vi.spyOn(fs, "lookup").mockImplementation(async (...args) => {
+      if (new TextDecoder().decode(args[1]) === "memory") {
         throw new Error("memory stat denied");
       }
-
-      return stat(targetPath);
+      return lookup(...args);
     });
-
     await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
-      await expect(computeTokenStats("/repo/.poe-code/memory")).rejects.toThrow(
+      await expect(computeTokenStats("/repo/.poe-code/memory", { fs })).rejects.toThrow(
         "memory stat denied"
       );
     });
   });
-
   it("does not read absolute source paths outside the repository", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/outside/private.txt": "hidden external token material",
       "/repo/.poe-code/memory/INDEX.md": "# Memory index\n",
       "/repo/.poe-code/memory/LOG.md": "",
@@ -146,15 +123,13 @@ describe("computeTokenStats", () => {
         "memory"
       ].join("\n")
     });
-
-    await expect(computeTokenStats("/repo/.poe-code/memory")).resolves.toMatchObject({
+    await expect(computeTokenStats("/repo/.poe-code/memory", { fs })).resolves.toMatchObject({
       sourceTokens: 0,
       missingSources: ["/outside/private.txt"]
     });
   });
-
   it("does not report URL sources as missing local files", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/INDEX.md": "# Memory index\n",
       "/repo/.poe-code/memory/LOG.md": "",
       "/repo/.poe-code/memory/pages/one.md": [
@@ -165,15 +140,13 @@ describe("computeTokenStats", () => {
         "memory"
       ].join("\n")
     });
-
-    await expect(computeTokenStats("/repo/.poe-code/memory")).resolves.toMatchObject({
+    await expect(computeTokenStats("/repo/.poe-code/memory", { fs })).resolves.toMatchObject({
       sourceTokens: 0,
       missingSources: []
     });
   });
-
   it("does not count source files reached through repository symlinks", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/outside/private.md": "external secret material\n",
       "/repo/docs/.keep": "",
       "/repo/.poe-code/memory/pages/one.md": [
@@ -184,9 +157,8 @@ describe("computeTokenStats", () => {
         "memory"
       ].join("\n")
     });
-    await vol.promises.symlink("/outside/private.md", "/repo/docs/linked.md");
-
-    await expect(computeTokenStats("/repo/.poe-code/memory")).resolves.toMatchObject({
+    await symlinkFusePath(fs, "/outside/private.md", "/repo/docs/linked.md");
+    await expect(computeTokenStats("/repo/.poe-code/memory", { fs })).resolves.toMatchObject({
       sourceTokens: 0,
       missingSources: ["docs/linked.md"]
     });

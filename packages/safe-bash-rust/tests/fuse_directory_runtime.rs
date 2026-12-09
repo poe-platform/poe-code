@@ -250,6 +250,7 @@ fn cancellation_close_drop_and_errors_retire_both_acquisitions() {
         resolution: ResolveFusePathOptions {
             operation: FuseOptions {
                 cancel: Some(&cancel),
+                ..Default::default()
             },
             ..Default::default()
         },

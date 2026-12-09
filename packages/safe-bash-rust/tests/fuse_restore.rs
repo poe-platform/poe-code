@@ -18,6 +18,7 @@ fn mode_restoration_survives_creation_cancellation_and_preserves_directory_cooki
                 mutation: FuseMutationOptions {
                     operation: FuseOptions {
                         cancel: Some(&cancel),
+                        ..Default::default()
                     },
                     ..Default::default()
                 },

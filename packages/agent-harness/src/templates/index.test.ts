@@ -58,13 +58,15 @@ describe("builtin harness templates", () => {
       });
 
       const flow: string[] = [];
-      const spawn = vi.fn(async (ignoredAgent: string, ignoredOptions: { prompt: string; check?: boolean }) => ({
-        durationMs: 1,
-        exitCode: 0,
-        stderr: "",
-        stdout: "",
-        summary: `stub summary ${spawn.mock.calls.length}`
-      }));
+      const spawn = vi.fn(
+        async (_agent: string, _options: { prompt: string; check?: boolean }) => ({
+          durationMs: 1,
+          exitCode: 0,
+          stderr: "",
+          stdout: "",
+          summary: `stub summary ${spawn.mock.calls.length}`
+        })
+      );
       const event = vi.fn((name: string, payload: Record<string, unknown>) => {
         flow.push(
           `${name}:${String(payload.id ?? payload.attempt ?? payload.iteration ?? payload.round)}`

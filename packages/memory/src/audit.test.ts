@@ -1,13 +1,7 @@
+import { symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { vol } from "memfs";
-
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
-
+import { fs, resetFs, seedFs } from "../testing/filesystem.js";
 const { auditClaims } = await import("./audit.js");
-
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
   callback: () => Promise<T> | T
@@ -21,7 +15,6 @@ async function withObjectPrototypeProperties<T>(
       writable: true
     });
   }
-
   try {
     return await callback();
   } finally {
@@ -34,15 +27,13 @@ async function withObjectPrototypeProperties<T>(
     }
   }
 }
-
 describe("auditClaims", () => {
-  beforeEach(() => {
-    vol.reset();
+  beforeEach(async () => {
+    await resetFs();
     vi.restoreAllMocks();
   });
-
   it("flags stale extracted sources and missing files", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/docs/spec.md": "line 1\nline 2\nline 3\n",
       "/repo/.poe-code/memory/pages/architecture.md": [
         "<!-- memory:extracted source=docs/spec.md#L2-L5 -->",
@@ -53,25 +44,22 @@ describe("auditClaims", () => {
         ""
       ].join("\n")
     });
-
-    const audit = await auditClaims("/repo/.poe-code/memory", "/repo");
-
+    const audit = await auditClaims("/repo/.poe-code/memory", "/repo", undefined, { fs });
     expect(audit).toHaveLength(1);
     expect(audit[0]).toMatchObject({ page: "pages/architecture.md" });
     expect(audit[0]?.issues).toEqual(
       expect.arrayContaining([
-        expect.stringContaining('docs/spec.md#L2-L5'),
+        expect.stringContaining("docs/spec.md#L2-L5"),
         expect.stringContaining("EOF 3"),
-        expect.stringContaining('docs/missing.md#L1'),
+        expect.stringContaining("docs/missing.md#L1"),
         expect.stringContaining("file does not exist"),
         expect.stringContaining('frontmatter sources are missing "docs/spec.md#L2-L5"'),
         expect.stringContaining('frontmatter sources are missing "docs/missing.md#L1"')
       ])
     );
   });
-
   it("does not treat inherited source error codes as missing files", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/docs/spec.md": "line 1\n",
       "/repo/.poe-code/memory/pages/architecture.md": [
         "<!-- memory:extracted source=docs/spec.md#L1 -->",
@@ -79,35 +67,35 @@ describe("auditClaims", () => {
         ""
       ].join("\n")
     });
-    const realpath = vol.promises.realpath.bind(vol.promises);
-    vi.spyOn(vol.promises, "realpath").mockImplementation(async (targetPath, options) => {
-      if (String(targetPath) === "/repo/docs/spec.md") {
+    const lookup = fs.lookup;
+    vi.spyOn(fs, "lookup").mockImplementation(async (...args) => {
+      if (new TextDecoder().decode(args[1]) === "spec.md") {
         throw new Error("source realpath denied");
       }
-
-      return realpath(targetPath, options);
+      return lookup(...args);
     });
-
     await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
-      await expect(auditClaims("/repo/.poe-code/memory", "/repo")).rejects.toThrow(
-        "source realpath denied"
-      );
+      await expect(
+        auditClaims("/repo/.poe-code/memory", "/repo", undefined, { fs })
+      ).rejects.toThrow("source realpath denied");
     });
   });
-
   it("flags inferred claims below the minimum confidence threshold", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/pages/packages/superintendent.md": [
-        "<!-- memory:inferred confidence=0.2 note=\"weak signal\" -->",
+        '<!-- memory:inferred confidence=0.2 note="weak signal" -->',
         "The superintendent probably wants this branch to stay green after each step.",
         ""
       ].join("\n")
     });
-
-    const audit = await auditClaims("/repo/.poe-code/memory", "/repo", {
-      minInferredConfidence: 0.3
-    });
-
+    const audit = await auditClaims(
+      "/repo/.poe-code/memory",
+      "/repo",
+      {
+        minInferredConfidence: 0.3
+      },
+      { fs }
+    );
     expect(audit).toHaveLength(1);
     expect(audit[0]).toMatchObject({ page: "pages/packages/superintendent.md" });
     expect(audit[0]?.issues).toEqual(
@@ -117,9 +105,8 @@ describe("auditClaims", () => {
       ])
     );
   });
-
   it("reports malformed confidence tags as page issues", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/pages/incidents/bad-tags.md": [
         "<!-- memory:ambiguous -->",
         "We need more evidence before trusting this note.",
@@ -129,27 +116,28 @@ describe("auditClaims", () => {
         ""
       ].join("\n")
     });
-
-    const audit = await auditClaims("/repo/.poe-code/memory", "/repo");
-
+    const audit = await auditClaims("/repo/.poe-code/memory", "/repo", undefined, { fs });
     expect(audit).toHaveLength(1);
     expect(audit[0]).toMatchObject({ page: "pages/incidents/bad-tags.md" });
     expect(audit[0]?.issues).toEqual(
       expect.arrayContaining([expect.stringContaining('non-empty "reason"')])
     );
   });
-
   it("flags long untagged pages only when rejectUntagged is enabled", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/pages/notes.md": `${"A".repeat(220)}\n${"B".repeat(30)}`
     });
-
-    await expect(auditClaims("/repo/.poe-code/memory", "/repo")).resolves.toEqual([]);
-
-    const audit = await auditClaims("/repo/.poe-code/memory", "/repo", {
-      rejectUntagged: true
-    });
-
+    await expect(
+      auditClaims("/repo/.poe-code/memory", "/repo", undefined, { fs })
+    ).resolves.toEqual([]);
+    const audit = await auditClaims(
+      "/repo/.poe-code/memory",
+      "/repo",
+      {
+        rejectUntagged: true
+      },
+      { fs }
+    );
     expect(audit).toHaveLength(1);
     expect(audit[0]).toMatchObject({ page: "pages/notes.md" });
     expect(audit[0]?.issues).toEqual(
@@ -159,9 +147,8 @@ describe("auditClaims", () => {
       ])
     );
   });
-
   it("flags frontmatter sources that drift from inline claim sources", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/docs/spec.md": "line 1\n",
       "/repo/.poe-code/memory/pages/architecture.md": [
         "---",
@@ -173,9 +160,7 @@ describe("auditClaims", () => {
         ""
       ].join("\n")
     });
-
-    const audit = await auditClaims("/repo/.poe-code/memory", "/repo");
-
+    const audit = await auditClaims("/repo/.poe-code/memory", "/repo", undefined, { fs });
     expect(audit).toHaveLength(1);
     expect(audit[0]).toMatchObject({ page: "pages/architecture.md" });
     expect(audit[0]?.issues).toEqual(
@@ -185,9 +170,8 @@ describe("auditClaims", () => {
       ])
     );
   });
-
   it("flags claim sources reached through repository symlinks", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/outside/private.md": "external secret material\n",
       "/repo/docs/.keep": "",
       "/repo/.poe-code/memory/pages/note.md": [
@@ -200,9 +184,10 @@ describe("auditClaims", () => {
         ""
       ].join("\n")
     });
-    await vol.promises.symlink("/outside/private.md", "/repo/docs/linked.md");
-
-    await expect(auditClaims("/repo/.poe-code/memory", "/repo")).resolves.toEqual([
+    await symlinkFusePath(fs, "/outside/private.md", "/repo/docs/linked.md");
+    await expect(
+      auditClaims("/repo/.poe-code/memory", "/repo", undefined, { fs })
+    ).resolves.toEqual([
       {
         page: "pages/note.md",
         issues: [expect.stringContaining("symbolic link")]

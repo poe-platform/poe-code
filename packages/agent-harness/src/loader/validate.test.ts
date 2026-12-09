@@ -22,10 +22,7 @@ describe("validateFrontmatter", () => {
       title: "Build",
       retries: 2
     });
-    expectTypeOf(result).toMatchTypeOf<{
-      title: string;
-      retries?: number;
-    }>();
+    expectTypeOf(result).toEqualTypeOf<{ title: string } & { retries?: number }>();
   });
 
   it("throws a formatted error for a single issue", () => {

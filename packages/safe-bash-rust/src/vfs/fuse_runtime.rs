@@ -1,6 +1,7 @@
 //! Path traversal over retained FUSE authority, shared by filesystem consumers.
 mod directory;
 mod io;
+mod mutations;
 mod output;
 pub use directory::{
     FuseDirectoryStream, FuseReadDirectoryOptions, iterate_fuse_directory, read_fuse_directory,
@@ -8,6 +9,11 @@ pub use directory::{
 pub use io::{
     FuseReadOptions, FuseReadStream, OpenedFuseFile, open_fuse_file, read_fuse_file,
     read_fuse_file_stream,
+};
+pub use mutations::{
+    FuseMkdirPathOptions, FuseRemovePathOptions, ResolvedFuseParent, link_fuse_path,
+    mkdir_fuse_path, remove_fuse_path, rename_fuse_path, resolve_fuse_parent, rmdir_fuse_path,
+    setattr_fuse_path, symlink_fuse_path,
 };
 pub use output::{
     OpenFuseOutputOptions, open_fuse_output, write_fuse_file, write_fuse_file_stream,
@@ -75,7 +81,15 @@ impl FusePublicationTarget<'_> {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WalkMode {
+    Path,
+    Target,
+    OptionalPath,
+}
+
 enum Resolution<'a> {
+    Missing(String),
     Path(ResolvedFusePath<'a>),
     Target(FusePublicationTarget<'a>),
 }
@@ -145,7 +159,7 @@ pub fn resolve_fuse_path<'a>(
     path: &[u8],
     options: &ResolveFusePathOptions<'_>,
 ) -> Result<ResolvedFusePath<'a>, String> {
-    let result = walk_fuse_path(fs, path, options, false).map_err(|error| {
+    let result = walk_fuse_path(fs, path, options, WalkMode::Path).map_err(|error| {
         // The walk has already preserved cleanup failures for cancellation
         // observed after lookup. Also cover failures during root admission.
         if error.starts_with("ECANCELED:") {
@@ -156,7 +170,7 @@ pub fn resolve_fuse_path<'a>(
     })?;
     match result {
         Resolution::Path(path) => Ok(path),
-        Resolution::Target(_) => unreachable!(),
+        Resolution::Target(_) | Resolution::Missing(_) => unreachable!(),
     }
 }
 
@@ -165,7 +179,8 @@ pub fn resolve_fuse_publication_target<'a>(
     path: &[u8],
     options: &ResolveFusePathOptions<'_>,
 ) -> Result<FusePublicationTarget<'a>, String> {
-    match walk_fuse_path(fs, path, options, true)? {
+    match walk_fuse_path(fs, path, options, WalkMode::Target)? {
+        Resolution::Missing(_) => unreachable!(),
         Resolution::Target(target) => Ok(target),
         Resolution::Path(mut path) => match path.forget() {
             Ok(()) => Err("EBUSY: publication target is the root".into()),
@@ -180,8 +195,9 @@ fn walk_fuse_path<'a>(
     fs: &'a dyn FuseFileSystem,
     path: &[u8],
     options: &ResolveFusePathOptions<'_>,
-    target: bool,
+    mode: WalkMode,
 ) -> Result<Resolution<'a>, String> {
+    let target = mode == WalkMode::Target;
     let controls = &options.operation;
     controls.check()?;
     if path.is_empty() {
@@ -204,7 +220,20 @@ fn walk_fuse_path<'a>(
     let root = options.root.unwrap_or_else(|| fs.root());
     let root_entry = FuseEntry {
         ino: root,
-        stat: fs.getattr(root, None, controls)?,
+        stat: match fs.getattr(root, None, controls) {
+            Ok(stat) => stat,
+            Err(error) if mode == WalkMode::OptionalPath && error.starts_with("ENOENT:") => {
+                controls.check()?;
+                return Ok(Resolution::Missing(error));
+            }
+            Err(error) => {
+                return Err(if target {
+                    error
+                } else {
+                    controls.check().err().unwrap_or(error)
+                });
+            }
+        },
         boundary: None,
     };
     controls.check()?;
@@ -340,6 +369,12 @@ fn walk_fuse_path<'a>(
         } else {
             controls.check().err().unwrap_or(error)
         };
+        if mode == WalkMode::OptionalPath && primary.starts_with("ENOENT:") {
+            // Expected absence is settled before cleanup. A cleanup ENOENT is
+            // still a failure, distinguishable from a missing pathname.
+            references.forget()?;
+            return Ok(Resolution::Missing(primary));
+        }
         return match references.forget() {
             Ok(()) => Err(primary),
             Err(cleanup) => Err(format!("{primary}; lookup cleanup also failed: {cleanup}")),

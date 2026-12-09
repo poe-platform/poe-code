@@ -1,5 +1,5 @@
-import type { FileSystem as SafeFileSystem } from "@poe-code/safe-fs/contracts";
-import { memoryFileSystem } from "./filesystem.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { createFsBridge } from "@poe-code/safe-fs/bridge";
 import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
 import { installSkill } from "@poe-code/agent-skill-config/runtime";
 import { configure, resolveAgentSupport } from "@poe-code/agent-mcp-config";
@@ -10,7 +10,7 @@ import type { MemoryInstallResult } from "./types.js";
 export type MemoryInstallOptions = {
   agent: string;
   skillContent: string;
-  fs: FileSystem | SafeFileSystem;
+  fs: FuseFileSystem;
   cwd: string;
   homeDir: string;
   platform: McpApplyOptions["platform"];
@@ -26,10 +26,16 @@ export type MemoryInstallOptions = {
 
 const SKILL_NAME = "poe-code-memory";
 
-export async function installMemory(
-  options: MemoryInstallOptions
-): Promise<MemoryInstallResult> {
-  const fs = "capabilities" in options.fs ? memoryFileSystem({ fs: options.fs }) : options.fs;
+export async function installMemory(options: MemoryInstallOptions): Promise<MemoryInstallResult> {
+  const fs = createFsBridge(options.fs, {
+    cwd: options.cwd,
+    root: "/",
+    codec: {
+      isEncoding: (encoding) => encoding === "utf8" || encoding === "utf-8",
+      encode: (text) => new TextEncoder().encode(text),
+      decode: (bytes) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+    }
+  });
   if (options.skillOnly && options.mcpOnly) {
     throw new Error("--skill-only and --mcp-only cannot be combined.");
   }

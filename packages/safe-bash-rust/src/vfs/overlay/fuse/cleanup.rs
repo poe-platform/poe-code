@@ -103,7 +103,7 @@ impl Cleanup {
                 .as_ref()
                 .map(|fs| {
                     let state = fs.shared.state.lock().unwrap();
-                    let owner = &state.nodes[&self.parent.id];
+                    let owner = state.nodes.get(&self.parent.id).ok_or("EAGAIN: overlay cleanup parent changed")?;
                     if owner.children.get(&self.name) != Some(&self.ino.id) {
                         return Err("EAGAIN: overlay cleanup binding changed".into());
                     }

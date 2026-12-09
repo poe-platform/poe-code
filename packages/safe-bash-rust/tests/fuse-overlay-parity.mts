@@ -1081,3 +1081,16 @@ test("overlay owned cleanup removes upper entries and hides borrowed lower trees
     } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
   }
 });
+
+test("overlay cleanup refuses a renamed entry after its old parent is forgotten", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem(), fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const parent = await fs.mkdir!(fs.root, bytes("work"), 0o755);
+    const file = await fs.create!(parent.ino, bytes("file"), { flag: "w", access: "write", ownCleanup: true });
+    await fs.write!(file.ino, file.fh, 0n, bytes("owned")); await fs.release(file.ino, file.fh); await fs.forget(file.ino, 1);
+    await fs.rename!(parent.ino, bytes("file"), fs.root, bytes("moved")); await fs.forget(parent.ino, 1);
+    await assert.rejects(file.cleanup!.remove(), { code: "EAGAIN" });
+    assert.deepEqual(await readFuseFile(fs, "/moved"), bytes("owned"));
+    const link = await fs.symlink!(fs.root, bytes("after"), bytes("missing")); await fs.forget(link.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});

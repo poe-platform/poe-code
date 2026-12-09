@@ -8,7 +8,7 @@ mod namespace;
 use crate::CancellationToken;
 use crate::vfs::fuse::*;
 use crate::vfs::{EntryIdentity, VfsEntryKind};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -102,7 +102,7 @@ struct Borrow {
 struct State {
     next: u64,
     generation: u64,
-    whiteouts: HashSet<Vec<Vec<u8>>>,
+    whiteouts: HashMap<Vec<Vec<u8>>, usize>,
     whiteout_bytes: usize,
     removing: Option<Vec<Vec<u8>>>,
     nodes: HashMap<u64, Node>,
@@ -793,6 +793,8 @@ impl FuseFileSystem for OverlayFuse {
                     None
                 } else {
                     state.destroying = true;
+                    state.whiteouts = HashMap::new();
+                    state.whiteout_bytes = 0;
                     Some((
                         std::mem::take(&mut state.files),
                         std::mem::take(&mut state.directories),
@@ -1028,7 +1030,15 @@ impl FuseFileSystem for OverlayFuse {
         name: &'a [u8],
         options: &'a FuseRemoveOptions<'a>,
     ) -> FuseFuture<'a, Option<FuseRemovalReceipt>> {
-        Box::pin(self.remove_file(parent, name, options))
+        Box::pin(self.remove_entry(parent, name, options, false))
+    }
+    fn rmdir<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &'a [u8],
+        options: &'a FuseRemoveOptions<'a>,
+    ) -> FuseFuture<'a, Option<FuseRemovalReceipt>> {
+        Box::pin(self.remove_entry(parent, name, options, true))
     }
     fn link<'a>(
         &'a self,

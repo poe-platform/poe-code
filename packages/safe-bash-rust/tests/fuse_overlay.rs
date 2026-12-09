@@ -322,6 +322,18 @@ impl FuseFileSystem for GatedFs {
             self.inner.open(ino, open, options).await
         })
     }
+    fn rmdir<'a>(&'a self, parent: FuseInode, name: &'a [u8], options: &'a FuseRemoveOptions<'a>) -> FuseFuture<'a, Option<FuseRemovalReceipt>> {
+        Box::pin(async move {
+            use std::future::Future;
+            let mut ready = Box::pin(self.gate.cancelled());
+            let mut cancel = options.mutation.operation.cancel.map(|token| Box::pin(token.cancelled()));
+            std::future::poll_fn(|cx| {
+                if cancel.as_mut().is_some_and(|cancel| cancel.as_mut().poll(cx).is_ready()) { return std::task::Poll::Ready(options.mutation.operation.check()); }
+                ready.as_mut().poll(cx).map(|_| Ok(()))
+            }).await?;
+            self.inner.rmdir(parent, name, options).await
+        })
+    }
     fn unlink<'a>(&'a self, parent: FuseInode, name: &'a [u8], options: &'a FuseRemoveOptions<'a>) -> FuseFuture<'a, Option<FuseRemovalReceipt>> {
         Box::pin(async move {
             use std::future::Future;
@@ -2261,4 +2273,62 @@ fn overlay_directory_metadata_maps_qualified_receipts_and_refuses_foreign_views(
     let updated = block_on(first.setattr(dir.ino, &mode, None, &FuseSetattrOptions { expected: dir.stat.revision.clone(), ..Default::default() })).unwrap(); assert_ne!(updated.revision, dir.stat.revision);
     assert!(block_on(first.setattr(dir.ino, &mode, None, &FuseSetattrOptions { expected: dir.stat.revision, ..Default::default() })).unwrap_err().starts_with("EAGAIN:"));
     first.forget(dir.ino, 1).unwrap(); second.forget(foreign.ino, 1).unwrap(); block_on(first.destroy()).unwrap(); block_on(second.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_rmdir_removes_merged_empty_directory_and_recreation_is_opaque() {
+    for in_upper in [false, true] {
+        let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+        let low_dir = block_on(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default())).unwrap(); lower.forget(low_dir.entry.ino, 1).unwrap();
+        if in_upper { let high_dir = block_on(upper.mkdir(upper.root(), b"dir", 0o755, &Default::default())).unwrap(); upper.forget(high_dir.entry.ino, 1).unwrap(); }
+        let fs = OverlayFuse::new(lower.clone(), upper).unwrap(); let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+        let receipt = block_on(fs.rmdir(fs.root(), b"dir", &FuseRemoveOptions { expected: dir.stat.revision, return_receipt: true, ..Default::default() })).unwrap().unwrap();
+        assert_eq!(receipt.entry.metadata.nlink, Some(0)); assert_eq!(receipt.parent.revision, fs.getattr(fs.root(), None, &Default::default()).unwrap().revision);
+        assert!(fs.lookup(fs.root(), b"dir", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+        seed(lower.as_ref(), b"/dir/later", b"hidden");
+        let recreated = block_on(fs.mkdir(fs.root(), b"dir", 0o700, &Default::default())).unwrap();
+        let dh = fs.opendir(recreated.entry.ino, &Default::default()).unwrap(); assert!(fs.readdir(recreated.entry.ino, dh, 0, 10, &Default::default()).unwrap().entries.is_empty()); fs.releasedir(recreated.entry.ino, dh).unwrap();
+        assert!(fs.lookup(recreated.entry.ino, b"later", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+        fs.forget(dir.ino, 1).unwrap(); fs.forget(recreated.entry.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn overlay_rmdir_checks_merged_emptiness_and_ignores_whiteouted_children() {
+    let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+    let dir = block_on(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap(); seed(lower.as_ref(), b"/dir/file", b"data");
+    let fs = OverlayFuse::new(lower, upper.clone()).unwrap(); let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+    assert!(block_on(fs.rmdir(fs.root(), b"dir", &Default::default())).unwrap_err().starts_with("ENOTEMPTY:"));
+    assert!(upper.lookup(upper.root(), b"dir", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    block_on(fs.unlink(dir.ino, b"file", &Default::default())).unwrap();
+    assert!(block_on(fs.rmdir(fs.root(), b"dir", &FuseRemoveOptions { expected: dir.stat.revision, ..Default::default() })).unwrap_err().starts_with("EAGAIN:"));
+    let current = fs.getattr(dir.ino, None, &Default::default()).unwrap();
+    block_on(fs.rmdir(fs.root(), b"dir", &FuseRemoveOptions { expected: current.revision, ..Default::default() })).unwrap();
+    assert!(fs.lookup(fs.root(), b"dir", &Default::default()).unwrap_err().starts_with("ENOENT:")); fs.forget(dir.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_rmdir_checks_lower_children_at_upper_commit_and_cancels_without_hiding() {
+    for action in ["success", "race", "cancel"] {
+        let lower = Arc::new(MemoryVfs::new().fuse());
+        let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
+        for layer in [lower.as_ref(), &upper.inner] {
+            let dir = block_on(layer.mkdir(layer.root(), b"dir", 0o755, &Default::default())).unwrap(); layer.forget(dir.entry.ino, 1).unwrap();
+        }
+        let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap(); let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+        let cancel = safe_bash_rust::CancellationToken::new();
+        let options = FuseRemoveOptions { mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&cancel), ..Default::default() }, ..Default::default() }, expected: dir.stat.revision, ..Default::default() };
+        let mut pending = fs.rmdir(fs.root(), b"dir", &options); let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        assert!(pending.as_mut().poll(&mut cx).is_pending()); fs.forget(dir.ino, 1).unwrap();
+        if action == "race" { seed(lower.as_ref(), b"/dir/new", b"concurrent"); }
+        if action == "cancel" { cancel.cancel(); } upper.gate.cancel();
+        let result = block_on(pending);
+        if action == "success" { result.unwrap(); assert!(fs.lookup(fs.root(), b"dir", &Default::default()).unwrap_err().starts_with("ENOENT:")); }
+        else {
+            assert!(result.unwrap_err().starts_with(if action == "race" { "EAGAIN:" } else { "ECANCELED:" }));
+            let current = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap(); fs.forget(current.ino, 1).unwrap();
+            if action == "race" { assert_eq!(block_on(read_fuse_file(&fs, b"/dir/new", &Default::default())).unwrap(), b"concurrent"); }
+        }
+        block_on(fs.destroy()).unwrap();
+    }
 }

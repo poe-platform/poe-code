@@ -2034,6 +2034,7 @@ mod tests {
             .open(
                 device.ino,
                 &FuseOpenOptions {
+                    sync: false,
                     access: FuseAccess::ReadWrite,
                     write_operation: None,
                     special: Some(FuseSpecialType::Character),
@@ -2056,6 +2057,7 @@ mod tests {
             fs.open(
                 fs.root(),
                 &FuseOpenOptions {
+                    sync: false,
                     access: FuseAccess::Read,
                     write_operation: None,
                     special: None

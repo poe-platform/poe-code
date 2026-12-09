@@ -820,6 +820,9 @@ impl FuseFileSystem for MountFuse {
             .ok_or_else(|| error("EISDIR", "synthetic directory"))?;
         let id = state.allocate()?;
         let core = &self.mounts[node.mount].core;
+        if open.sync && !core.supports_fsync() {
+            return Err(error("ENOTSUP", "synchronization unavailable"));
+        }
         let handle = core.open(backing, open, options)?;
         if let Err(reason) = options.check() {
             if let Err(cleanup) = core.release(backing, handle) {
@@ -1201,6 +1204,7 @@ impl FuseFileSystem for MountFuse {
         let node = self.mutation_parent(&state, parent, name)?;
         let (entries, ancestors) = self.guards(&state, node.mount, &options.mutation)?;
         let mapped = FuseCreateOptions {
+            sync: options.sync,
             mutation: FuseMutationOptions {
                 operation: options.mutation.operation.clone(),
                 entries: &entries,
@@ -1215,6 +1219,9 @@ impl FuseFileSystem for MountFuse {
         };
         let id = state.allocate()?;
         let core = &self.mounts[node.mount].core;
+        if options.sync && !core.supports_fsync() {
+            return Err(error("ENOTSUP", "synchronization unavailable"));
+        }
         let created = core.create(node.backing.unwrap(), name, &mapped)?;
         let backing = created.entry.ino;
         match self.acquired(&mut state, &node, created.entry) {
@@ -1500,7 +1507,7 @@ impl FuseFileSystem for MountFuse {
             .flush(node.backing.unwrap(), file.backing, options)
     }
     fn supports_fsync(&self) -> bool {
-        self.mounts.iter().all(|mount| mount.core.supports_fsync())
+        self.mounts.iter().any(|mount| mount.core.supports_fsync())
     }
     fn fsync(
         &self,

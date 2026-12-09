@@ -54,6 +54,7 @@ fn preserve_identity_publication_at_full_logical_file_byte_capacity() {
         .open(
             original.ino,
             &FuseOpenOptions {
+                sync: false,
                 access: FuseAccess::Read,
                 write_operation: None,
                 special: None,

@@ -51,6 +51,7 @@ fn real_root_and_files_retain_authority_across_namespace_replacement() {
         .open(
             entry.ino,
             &FuseOpenOptions {
+                sync: false,
                 access: FuseAccess::ReadWrite,
                 write_operation: None,
                 special: None,
@@ -132,6 +133,7 @@ fn real_symlink_targets_and_byte_names_are_retained_and_confined() {
         fs.open(
             link.ino,
             &FuseOpenOptions {
+                sync: false,
                 access: FuseAccess::Read,
                 write_operation: None,
                 special: None
@@ -217,6 +219,7 @@ fn real_handles_reject_foreign_authority_access_and_cancellation() {
         .open(
             entry.ino,
             &FuseOpenOptions {
+                sync: false,
                 access: FuseAccess::Read,
                 write_operation: None,
                 special: None,
@@ -704,6 +707,7 @@ fn real_missing_procfs_never_reports_existing_entries_as_absent() {
         fs.open(
             file.ino,
             &FuseOpenOptions {
+                sync: false,
                 access: FuseAccess::Read,
                 write_operation: None,
                 special: None
@@ -812,6 +816,7 @@ fn real_special_metadata_and_directory_entries_do_not_open_devices() {
             fs.open(
                 entry.ino,
                 &FuseOpenOptions {
+                    sync: false,
                     access: FuseAccess::Read,
                     write_operation: None,
                     special: None
@@ -853,6 +858,7 @@ fn real_special_metadata_and_directory_entries_do_not_open_devices() {
             .open(
                 null.ino,
                 &FuseOpenOptions {
+                    sync: false,
                     access: FuseAccess::Read,
                     write_operation: None,
                     special: None

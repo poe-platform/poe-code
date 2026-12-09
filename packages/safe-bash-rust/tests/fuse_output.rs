@@ -262,6 +262,9 @@ impl FuseFileSystem for PartialFs {
         open: &FuseOpenOptions,
         options: &FuseOptions<'_>,
     ) -> Result<FuseFileHandle, String> {
+        if open.sync && !self.sync_supported {
+            return Err("ENOTSUP: synchronization unavailable".into());
+        }
         if open.write_operation.is_some() && open.write_operation == self.refuse_payload {
             return Err("ENOTSUP: requested payload operation unavailable".into());
         }
@@ -297,6 +300,9 @@ impl FuseFileSystem for PartialFs {
         name: &[u8],
         options: &FuseCreateOptions<'_>,
     ) -> Result<FuseCreatedEntry, String> {
+        if options.sync && !self.sync_supported {
+            return Err("ENOTSUP: synchronization unavailable".into());
+        }
         if options.write_operation.is_some() && options.write_operation == self.refuse_payload {
             return Err("ENOTSUP: requested payload operation unavailable".into());
         }
@@ -798,6 +804,155 @@ fn output_requests_payload_support_before_create_or_truncate() {
                 }
                 assert_eq!(fs.releases.load(std::sync::atomic::Ordering::Relaxed), 0);
             }
+        }
+    }
+}
+
+#[test]
+fn mixed_mount_sync_checks_the_destination_before_effects() {
+    use safe_bash_rust::vfs::mount::{FuseMount, MountFuse};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    struct Source {
+        data: Option<Vec<u8>>,
+        pulls: Arc<AtomicUsize>,
+        closes: Arc<AtomicUsize>,
+    }
+    impl FuseByteSource for Source {
+        fn poll_next(
+            &mut self,
+            _: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<Option<Result<Vec<u8>, String>>> {
+            self.pulls.fetch_add(1, Ordering::Relaxed);
+            std::task::Poll::Ready(self.data.take().map(Ok))
+        }
+        fn poll_close(
+            &mut self,
+            _: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<Result<(), String>> {
+            self.closes.fetch_add(1, Ordering::Relaxed);
+            std::task::Poll::Ready(Ok(()))
+        }
+    }
+    for nested in [false, true] {
+        for existing in [false, true] {
+            let root = MemoryVfs::new();
+            let unsupported = MemoryVfs::new();
+            if existing {
+                for path in ["/file", "/stream"] {
+                    root.write_file(path, b"old").unwrap();
+                    unsupported.write_file(path, b"old").unwrap();
+                }
+            }
+            let supported = Arc::new(PartialFs::new(&root));
+            let mut unavailable = PartialFs::new(&unsupported);
+            unavailable.sync_supported = false;
+            let unavailable = Arc::new(unavailable);
+            let inner = Arc::new(
+                MountFuse::new(vec![
+                    FuseMount {
+                        path: "/".into(),
+                        core: supported.clone(),
+                        read_only: false,
+                    },
+                    FuseMount {
+                        path: "/no-sync".into(),
+                        core: unavailable.clone(),
+                        read_only: false,
+                    },
+                ])
+                .unwrap(),
+            );
+            let fs: Arc<dyn FuseFileSystem> = if nested {
+                Arc::new(
+                    MountFuse::new(vec![
+                        FuseMount {
+                            path: "/".into(),
+                            core: Arc::new(MemoryVfs::new().fuse()),
+                            read_only: false,
+                        },
+                        FuseMount {
+                            path: "/outer".into(),
+                            core: inner.clone(),
+                            read_only: false,
+                        },
+                    ])
+                    .unwrap(),
+                )
+            } else {
+                inner.clone()
+            };
+            let prefix = if nested { "/outer" } else { "" };
+            let options = OpenFuseOutputOptions {
+                sync: true,
+                ..Default::default()
+            };
+            assert!(
+                write_fuse_file(
+                    fs.as_ref(),
+                    format!("{prefix}/no-sync/file").as_bytes(),
+                    b"new",
+                    &options
+                )
+                .unwrap_err()
+                .starts_with("ENOTSUP:")
+            );
+            if existing {
+                assert_eq!(unsupported.read_file("/file").unwrap(), b"old");
+            } else {
+                assert!(!unsupported.exists("/file"));
+            }
+            let pulls = Arc::new(AtomicUsize::new(0));
+            let closes = Arc::new(AtomicUsize::new(0));
+            let source = || {
+                Box::new(Source {
+                    data: Some(b"new".to_vec()),
+                    pulls: pulls.clone(),
+                    closes: closes.clone(),
+                })
+            };
+            assert!(
+                fuse_async::block_on(write_fuse_file_stream(
+                    fs.as_ref(),
+                    format!("{prefix}/no-sync/stream").as_bytes(),
+                    source(),
+                    &options
+                ))
+                .unwrap_err()
+                .starts_with("ENOTSUP:")
+            );
+            if existing {
+                assert_eq!(unsupported.read_file("/stream").unwrap(), b"old");
+            } else {
+                assert!(!unsupported.exists("/stream"));
+            }
+            assert_eq!(pulls.load(Ordering::Relaxed), 0);
+            assert_eq!(closes.load(Ordering::Relaxed), 0);
+            assert!(unavailable.writes.lock().unwrap().is_empty());
+            assert_eq!(unavailable.releases.load(Ordering::Relaxed), 0);
+            write_fuse_file(
+                fs.as_ref(),
+                format!("{prefix}/file").as_bytes(),
+                b"new",
+                &options,
+            )
+            .unwrap();
+            fuse_async::block_on(write_fuse_file_stream(
+                fs.as_ref(),
+                format!("{prefix}/stream").as_bytes(),
+                source(),
+                &options,
+            ))
+            .unwrap();
+            assert_eq!(root.read_file("/file").unwrap(), b"new");
+            assert_eq!(root.read_file("/stream").unwrap(), b"new");
+            assert_eq!(pulls.load(Ordering::Relaxed), 2);
+            assert_eq!(closes.load(Ordering::Relaxed), 1);
+            assert_eq!(supported.syncs.load(Ordering::Relaxed), 2);
+            fuse_async::block_on(fs.destroy()).unwrap();
+            fuse_async::block_on(inner.destroy()).unwrap();
         }
     }
 }

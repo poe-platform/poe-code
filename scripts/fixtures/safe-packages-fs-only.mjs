@@ -21,4 +21,4 @@ try {
   assert.ok((await readFuseFile(real, "/package.json")).length > 0);
   await assert.rejects(readFuseFile(real, "/missing"), error => error instanceof FsError && error.code === "ENOENT");
 } finally { await real.destroy(); }
-console.log("Standalone SafeFS: memory, Node adapter, error identity and no CLI/interpreter dependency passed");
+console.log("Standalone SafeFS: memory, Node adapter, typed errors and no CLI/interpreter dependency passed");

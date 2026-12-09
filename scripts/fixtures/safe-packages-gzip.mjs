@@ -1,5 +1,6 @@
+import { writeFuseFile, readFuseFile } from '@poe-platform/safe-fs/core';
 import {
-  Shell, CommandRegistry, createMemoryFileSystem, createReadOnlyFileSystem,
+  Shell, CommandRegistry, createMemoryFuseFileSystem, createReadOnlyFuseFileSystem,
   createStandardCommands, createByteCommands, FsError, getCommandArguments,
   commandRuntimeIdentity,
 } from '@poe-platform/safe-bash';
@@ -35,20 +36,20 @@ export const verification = (async () => {
       return command.execute(context);
     } });
   }
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse, commands });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, commands });
   const payload = Uint8Array.of(0, 10, 127, 128, 255, 239, 187, 191, 65);
   try {
     const result = await shell.exec('gzip -c | zcat', { stdin: payload });
     equal(result.exitCode, 0);
     equal([...result.stdoutBytes], [...payload]);
-    await fs.writeFile('/bytes', payload);
-    await fs.writeFile('/script.sh', new TextEncoder().encode('gzip -k /bytes\ngunzip -c /bytes.gz'));
+    await writeFuseFile(fs, '/bytes', payload);
+    await writeFuseFile(fs, '/script.sh', new TextEncoder().encode('gzip -k /bytes\ngunzip -c /bytes.gz'));
     const script = await shell.exec('sh /script.sh');
     equal(script.exitCode, 0);
     equal([...script.stdoutBytes], [...payload]);
-    equal([...await fs.readFile('/bytes')], [...payload]);
-    const member = await fs.readFile('/bytes.gz');
+    equal([...await readFuseFile(fs, '/bytes')], [...payload]);
+    const member = await readFuseFile(fs, '/bytes.gz');
     const corrupt = member.slice();
     corrupt[corrupt.length - 8] ^= 1;
     const damaged = await shell.exec('gunzip -t', { stdin: corrupt });
@@ -71,9 +72,9 @@ export const verification = (async () => {
     equal((await shell.exec('zcat /bytes.gz')).exitCode, 1);
     for (const command of createGzipCommands()) commands.register(command, { replace: true });
     equal((await shell.exec('zcat /bytes.gz')).exitCode, 0);
-    equal([...await fs.readFile('/bytes')], [...payload]);
+    equal([...await readFuseFile(fs, '/bytes')], [...payload]);
   } finally { await shell.dispose(); }
-  const denied = new Shell({ fs: createReadOnlyFileSystem(fs).fuse, commands: new CommandRegistry(createGzipCommands()) });
+  const denied = new Shell({ fs: createReadOnlyFuseFileSystem(fs), commands: new CommandRegistry(createGzipCommands()) });
   try {
     equal((await denied.exec('gzip /bytes')).exitCode, 1);
     equal((await denied.exec('gzip -c /bytes')).exitCode, 0);
@@ -85,7 +86,7 @@ export const verification = (async () => {
   let failure;
   try {
     await createGzipCommands()[0].execute({
-      command: 'gzip', args: values.args, argumentValues: values, cwd: '/', env: {}, fs: fs.fuse,
+      command: 'gzip', args: values.args, argumentValues: values, cwd: '/', env: {}, fs: fs,
       signal: controller.signal,
       stdin: (async function* () {
         try { yield payload; controller.abort(reason); controller.signal.throwIfAborted(); }

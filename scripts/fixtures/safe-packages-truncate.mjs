@@ -48,7 +48,7 @@ try {
   await mkdirFusePath(backing, "/reference");
   const measured = await shell.exec("truncate -r /reference /measured");
   assert.equal(measured.exitCode, 0, measured.stderr);
-  assert.equal((await statFusePath(backing, "/measured")).size, 3);
+  assert.equal((await statFusePath(backing, "/measured")).size, 3n);
   const reason = new Error("packed truncate cancellation");
   const values = createCommandArguments(["-s0", "/target"]);
   await assert.rejects(createTruncateCommand().execute({
@@ -56,5 +56,5 @@ try {
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} },
     signal: AbortSignal.abort(reason),
   }), error => error === reason);
-  assert.equal((await statFusePath(backing, "/target")).size, 16);
+  assert.equal((await statFusePath(backing, "/target")).size, 16n);
 } finally { await shell.dispose(); }

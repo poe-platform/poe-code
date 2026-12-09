@@ -1,3 +1,4 @@
+import { writeFuseFile, readFuseFile } from '@poe-platform/safe-fs/core';
 import assert from 'node:assert/strict';
 import { parseHtml, serializeHtml, serializeHtmlBytes, htmlText, inclusiveHtmlDescendants, detachHtmlNode, HtmlError, htmlqBaseline } from '@poe-platform/safe-bash/commands/htmlq';
 const options={signal:new AbortController().signal,limits:{inputBytes:10000,decodedBytes:20000,retainedBytes:100000,nodes:1000,attributes:1000,depth:100,tokenBytes:10000,work:1000000,outputBytes:10000}};
@@ -12,7 +13,7 @@ assert.throws(()=>serializeHtml(document,options,'original'),error=>error instan
 assert.equal(htmlqBaseline.version,'0.5.0');
 console.log('Installed htmlq engine: runtime, bytes, recovery and ownership passed');
 
-const { Shell, createMemoryFileSystem } = await import('@poe-platform/safe-bash');
+const { Shell, createMemoryFuseFileSystem } = await import('@poe-platform/safe-bash');
 const contracts = await import('@poe-platform/safe-bash/contracts');
 const { htmlqCommands, createHtmlqCommand, htmlq, htmlqBytes, selectHtml } = await import('@poe-platform/safe-bash/commands/htmlq');
 assert.equal(createHtmlqCommand().runtimeIdentity, contracts.commandRuntimeIdentity);
@@ -20,9 +21,9 @@ assert.equal([...selectHtml(document, 'td:first-child', options)].length, 0); //
 let projected = '';
 for await (const bytes of htmlqBytes((async function* () { yield new TextEncoder().encode('<p>A<b>B</b></p>'); })(), ['p', '-t'], options)) projected += new TextDecoder().decode(bytes);
 assert.equal(projected, 'AB\n');
-const fs = createMemoryFileSystem();
-await fs.writeFile('/input', new TextEncoder().encode('<div id="a"><span>1</span><span>2</span></div><div id="b"><span>3</span></div>'));
-const shell = new Shell({ fs: fs.fuse });
+const fs = createMemoryFuseFileSystem();
+await writeFuseFile(fs, '/input', new TextEncoder().encode('<div id="a"><span>1</span><span>2</span></div><div id="b"><span>3</span></div>'));
+const shell = new Shell({ fs: fs });
 try {
   assert.equal((await shell.exec('htmlq div -f /input')).exitCode, 127);
   shell.use(htmlqCommands());
@@ -35,7 +36,7 @@ try {
   assert.equal((await shell.exec('htmlq -ti -f/input span')).stdout, '1\n\n2\n\n3\n\n');
   const same = await shell.exec('htmlq span -t -f /input -o /input');
   assert.equal(same.exitCode, 0); assert.equal(same.stdout, '');
-  assert.equal(new TextDecoder().decode(await fs.readFile('/input')), '1\n2\n3\n');
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/input')), '1\n2\n3\n');
   const attribute = await shell.exec('htmlq --attribute id', { stdin: '<html id="root"></html>' });
   assert.equal(attribute.exitCode, 0);
   assert.equal(attribute.stdout, 'root\n');
@@ -51,7 +52,7 @@ try {
   assert.equal(missingValue.exitCode, 2);
   assert.equal(missingValue.stdout, '');
   assert.equal(missingValue.stderr, 'htmlq: E_ARGUMENT\n');
-  await fs.writeFile('/-input', new TextEncoder().encode('<p>literal</p>'));
+  await writeFuseFile(fs, '/-input', new TextEncoder().encode('<p>literal</p>'));
   shell.use({ name: 'htmlq-literal-sdk', setup(host) {
     host.commands.register({ name: 'literal-sdk', runtimeIdentity: contracts.commandRuntimeIdentity, execute(context) { return htmlq(context, { selector: 'p', filename: '-input', text: true }); } });
   } });

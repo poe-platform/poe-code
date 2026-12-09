@@ -1,3 +1,5 @@
+import { mkdirFusePath } from '@poe-platform/safe-fs/core';
+import { writeFuseFile, readFuseFile } from '@poe-platform/safe-fs/core';
 import { verification as docxVerification } from "./safe-packages-docx.mjs";
 await docxVerification;
 import { verification as fileVerification } from "./safe-packages-file.mjs";
@@ -89,12 +91,12 @@ import { Budget, run, admitNativePromiseProperties } from "@poe-platform/safe-js
 import { admitNativePromiseProperties as admitCoreProperties } from "@poe-platform/safe-js/core";
 import { createNodeFsBridge } from "@poe-platform/safe-fs/node/filesystem";
 import { createNodeFsBridge as legacyNodeBridge } from "@poe-platform/safe-fs/node";
-import { FsError, createDeviceFileSystem, createMemoryFileSystem, createReadOnlyFileSystem } from "@poe-platform/safe-fs";
+import { FsError, createDeviceFuseFileSystem, createMemoryFuseFileSystem, createReadOnlyFuseFileSystem } from "@poe-platform/safe-fs";
 import { posixPath as corePosixPath } from "@poe-platform/safe-fs/core";
 import { FsError as CompatibilityFsError } from "@poe-platform/safe-js/fs";
 import { FsError as CoreFsError } from "@poe-platform/safe-js/fs/core";
 import { FsError as NodeFsError } from "@poe-platform/safe-js/fs/node";
-import { Shell, agentCommands, createAgentCommands, FsError as ShellFsError, createMountFileSystem, posixPath, createBoundedRegexProvider } from "@poe-platform/safe-bash";
+import { Shell, agentCommands, createAgentCommands, FsError as ShellFsError, createMountFuseFileSystem, posixPath, createBoundedRegexProvider } from "@poe-platform/safe-bash";
 
 assert.equal(FsError, ShellFsError);
 assert.equal(createGitCommand().name, "git");
@@ -114,7 +116,7 @@ admitNativePromiseProperties(importedPromise, [promiseKey]);
 const promiseResult = await run("const keys = Object.getOwnPropertySymbols(input); return [keys.length, input[keys[0]] === keys[0], await input === keys[0]]", { bindings: { input: importedPromise } });
 assert.equal(promiseResult.ok, true);
 assert.deepEqual(promiseResult.returnValue, [1, true, true]);
-await verifyNullDeviceView({ createMemoryFileSystem, createDeviceFileSystem });
+await verifyNullDeviceView({ createMemoryFuseFileSystem, createDeviceFuseFileSystem });
 for (const paths of [posixPath, nodeEntry.posixPath, contractPath, indexedPath, directPath]) {
   assert.equal(paths, corePosixPath);
   assert.equal(paths.join("/a", "..", "b"), "/b");
@@ -140,7 +142,7 @@ for (const [entry, options] of [[defaultEntry, {}], [nodeEntry, { regexExecutor:
 assert.equal(Object.getPrototypeOf(nodeEntry.Shell.prototype), defaultEntry.Shell.prototype);
 assert.equal(defaultEntry.ShellLimitError, nodeEntry.ShellLimitError);
 assert.equal(defaultEntry.FsError, nodeEntry.FsError);
-assert.equal(defaultEntry.MemoryFileSystem, nodeEntry.MemoryFileSystem);
+assert.equal(defaultEntry.createMemoryFuseFileSystem, nodeEntry.createMemoryFuseFileSystem);
 assert.equal(defaultEntry.createCommandArguments, nodeEntry.createCommandArguments);
 const carrier = defaultEntry.createCommandArguments(["nested"]);
 assert.equal(nodeEntry.getCommandArguments({ args: carrier.args, argumentValues: carrier }), carrier);
@@ -149,10 +151,10 @@ assert.throws(() => nodeEntry.getCommandArguments({ args: [...carrier.args], arg
 const bytes = carrier.withValues([new Uint8Array([255, 0])]);
 assert.deepEqual(Array.from(nodeEntry.createCommandArguments(bytes.values).bytes(0)), [255, 0]);
 for (const provider of [undefined, createNodeRegexProvider()]) {
-  const fs = new defaultEntry.MemoryFileSystem();
-  await fs.mkdir("/notes");
-  await fs.writeFile("/notes/report.txt", new TextEncoder().encode("report\n"));
-  const shell = new defaultEntry.Shell({ fs: fs.fuse }).use(nodeEntry.agentCommands({ regexExecutor: provider }));
+  const fs = defaultEntry.createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/notes");
+  await writeFuseFile(fs, "/notes/report.txt", new TextEncoder().encode("report\n"));
+  const shell = new defaultEntry.Shell({ fs: fs }).use(nodeEntry.agentCommands({ regexExecutor: provider }));
   try {
     const report = await shell.exec("printf /notes/report.txt | xargs cat");
     assert.equal(report.exitCode, 0, report.stderr);
@@ -203,7 +205,7 @@ await verifyHexdumpCommands(nodeEntry);
 await verifyMdqCommands(defaultEntry);
 await verifyMdqCommands(nodeEntry);
 assert.deepEqual(createAgentCommands().map(command => command.name).sort(), expectedAgentCommandNames);
-const boundedShell = new Shell({ fs: createMemoryFileSystem().fuse }).use(
+const boundedShell = new Shell({ fs: createMemoryFuseFileSystem() }).use(
   agentCommands({ regexExecutor: createBoundedRegexProvider() }),
 );
 try {
@@ -224,15 +226,12 @@ for (const entry of ["@poe-platform/safe-bash", "@poe-platform/safe-bash/node"])
   const { Shell: EntryShell, agentCommands: commands } = await import(entry);
   for (const boxed of [false, true]) {
     for (const chunkSize of [1, 3, 65_536]) {
-      const memory = createMemoryFileSystem();
-      await memory.writeFile("/note", new TextEncoder().encode("hello\n"));
-      const read = memory.fuse.read.bind(memory.fuse);
-      memory.fuse.read = (ino, fh, offset, size, options) => read(ino, fh, offset, Math.min(size, chunkSize), options);
-      const fs = createMountFileSystem({ root: createReadOnlyFileSystem(createMemoryFileSystem()), mounts: {
-        "/data": boxed ? createReadOnlyFileSystem(memory) : memory,
-        "/scratch": createMemoryFileSystem(),
-      } });
-      const shell = new EntryShell({ fs: fs.fuse }).use(commands());
+      const memory = createMemoryFuseFileSystem();
+      await writeFuseFile(memory, "/note", new TextEncoder().encode("hello\n"));
+      const read = memory.read.bind(memory);
+      memory.read = (ino, fh, offset, size, options) => read(ino, fh, offset, Math.min(size, chunkSize), options);
+      const fs = createMountFuseFileSystem([{path: '/', core: createReadOnlyFileSystem(createMemoryFuseFileSystem()), readOnly: false}, {path: "/data", core: boxed ? createReadOnlyFileSystem(memory) : memory, readOnly: false}, {path: "/scratch", core: createMemoryFuseFileSystem(), readOnly: false}]);
+      const shell = new EntryShell({ fs: fs }).use(commands());
       try {
         for (const [script, expected] of [
           ["cat /data/note", "hello\n"], ["cat < /data/note", "hello\n"],
@@ -282,28 +281,33 @@ for (const entry of ["@poe-platform/safe-js", "@poe-platform/safe-js/core"]) {
   assert.deepEqual(functionResult.returnValue, ["counter", 7, true, true, true, true, 9, "arrow", true, true, true, 0], entry);
 }
 for (const chunkSize of [4096, 65_536]) {
-  const fs = createMemoryFileSystem();
-  const read = fs.fuse.read.bind(fs.fuse);
-  fs.fuse.read = (ino, fh, offset, size, options) => read(ino, fh, offset, Math.min(size, chunkSize), options);
-  await fs.writeFile("/large", new Uint8Array(65_537));
-  const shell = new Shell({ fs: fs.fuse, limits: { maxInputBytes: 65_537, maxOutputBytes: 65_536 } }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  const read = fs.read.bind(fs);
+  fs.read = (ino, fh, offset, size, options) => read(ino, fh, offset, Math.min(size, chunkSize), options);
+  await writeFuseFile(fs, "/large", new Uint8Array(65_537));
+  const shell = new Shell({ fs: fs, limits: { maxInputBytes: 65_537, maxOutputBytes: 65_536 } }).use(agentCommands());
   try {
     const output = await shell.exec("wc -c < /large");
     assert.equal(output.exitCode, 0, output.stderr);
     assert.equal(output.stdout.trim(), "65537");
   } finally { await shell.dispose(); }
 }
-const source = createMemoryFileSystem();
-const target = createMemoryFileSystem();
-await source.writeFile("/input", new Uint8Array([42]));
-const write = target.writeStream.bind(target);
-target.writeStream = async (path, bytes, options) => {
-  assert.ok(!Object.hasOwn(options, "exclusive"));
-  await write(path, bytes, options);
+const source = createMemoryFuseFileSystem();
+const target = createMemoryFuseFileSystem();
+await writeFuseFile(source, "/input", new Uint8Array([42]));
+const create = target.create.bind(target);
+let creations = 0;
+target.create = async (parent, name, options) => {
+  assert.equal(options.flag, "wx");
+  creations++;
+  return create(parent, name, options);
 };
-const mounted = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/source": source, "/target": target } });
-await mounted.copyFile("/source/input", "/target/copy", { exclusive: true });
-assert.deepEqual(await target.readFile("/copy"), new Uint8Array([42]));
+const mounted = createMountFuseFileSystem([{path: '/', core: createMemoryFuseFileSystem(), readOnly: false}, {path: "/source", core: source, readOnly: false}, {path: "/target", core: target, readOnly: false}]);
+const copyBridge = createNodeFsBridge(mounted);
+await copyBridge.copyFile("/source/input", "/target/copy", 1);
+assert.equal(creations, 1);
+await assert.rejects(copyBridge.copyFile("/source/input", "/target/copy", 1), { code: "EEXIST" });
+assert.deepEqual(await readFuseFile(target, "/copy"), new Uint8Array([42]));
 console.log("Scoped SafeJS, shell, canonical filesystem, copy options and input limits passed");
 
 import { verifyIconvCommands } from "./safe-packages-iconv.mjs";

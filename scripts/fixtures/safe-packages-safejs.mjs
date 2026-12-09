@@ -1,12 +1,13 @@
+import { writeFuseFile, readFuseFile } from '@poe-platform/safe-fs/core';
 import assert from 'node:assert/strict';
-import { Shell, MemoryFileSystem, standardCommands, FsError } from '@poe-platform/safe-bash';
+import { Shell, createMemoryFuseFileSystem, standardCommands, FsError } from '@poe-platform/safe-bash';
 import { nodeCommands, createNodeCommand } from '@poe-platform/safe-bash/commands/node';
 
 const calls = [];
 let retainedWrite;
 const runtime = {
   createBudget: options => options,
-  makeFsModule: ({ adapter }) => ({ readFile: path => adapter.readFile(path) }),
+  makeFsModule: ({ adapter }) => ({ readFile: path => readFuseFile(adapter, path) }),
   declareHostOperation: operation => operation,
   async run(source, options) {
     calls.push(options);
@@ -21,10 +22,10 @@ const runtime = {
     return { ok: true };
   },
 };
-const fs = new MemoryFileSystem();
-await fs.writeFile('/guest.js', new TextEncoder().encode('guest'));
-await fs.writeFile('/run.sh', new TextEncoder().encode('node /guest.js argument | cat'));
-const shell = new Shell({ fs: fs.fuse }).use(standardCommands()).use(nodeCommands({ runtime }));
+const fs = createMemoryFuseFileSystem();
+await writeFuseFile(fs, '/guest.js', new TextEncoder().encode('guest'));
+await writeFuseFile(fs, '/run.sh', new TextEncoder().encode('node /guest.js argument | cat'));
+const shell = new Shell({ fs: fs }).use(standardCommands()).use(nodeCommands({ runtime }));
 try {
   const result = await shell.exec('sh /run.sh');
   assert.equal(result.exitCode, 0, result.stderr);
@@ -44,7 +45,7 @@ let entered;
 const started = new Promise(resolve => { entered = resolve; });
 const cancel = new AbortController();
 const reason = new Error('packed bridge cancellation');
-const cancellation = new Shell({ fs: fs.fuse }).use(nodeCommands({ runtime: {
+const cancellation = new Shell({ fs: fs }).use(nodeCommands({ runtime: {
   ...runtime,
   async run(_source, options) {
     entered();

@@ -1,5 +1,6 @@
+import { writeFuseFile } from '@poe-platform/safe-fs/core';
 import * as root from "@poe-platform/safe-bash";
-import { MemoryFileSystem, FsError } from "@poe-platform/safe-fs/core";
+import { createMemoryFuseFileSystem, FsError } from "@poe-platform/safe-fs/core";
 import { createCommandArguments, getCommandArguments } from "@poe-platform/safe-bash/contracts/command";
 import { shellValueFromBytes } from "@poe-platform/safe-bash/contracts/value";
 import { createDiffCommand, createDiffCommands, diffCommands } from "@poe-platform/safe-bash/commands/diff";
@@ -11,10 +12,10 @@ export const verification = (async () => {
   check(root.FsError === FsError, "diff filesystem error identity");
   check(JSON.stringify(createDiffCommands().map(command => command.name)) === '["diff"]', "diff inventory");
   check(JSON.stringify(createDiffPatchCommands().map(command => command.name)) === '["diff","patch"]', "diff/patch compatibility inventory");
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/old", Uint8Array.of(255, 10));
-  await fs.writeFile("/new", Uint8Array.of(254, 10));
-  const shell = new root.Shell({ fs: fs.fuse }).use(diffCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/old", Uint8Array.of(255, 10));
+  await writeFuseFile(fs, "/new", Uint8Array.of(254, 10));
+  const shell = new root.Shell({ fs: fs }).use(diffCommands());
   try {
     check((await shell.exec("diff /old /old")).exitCode === 0, "diff initial registration");
     const original = shell.commands.get("diff");
@@ -28,7 +29,7 @@ export const verification = (async () => {
       for await (const chunk of context.stdin) await context.stdout.write(chunk);
       return { exitCode: 0 };
     } });
-    await fs.writeFile("/compare.sh", new TextEncoder().encode('diff -a /old /new | relay\n'));
+    await writeFuseFile(fs, "/compare.sh", new TextEncoder().encode('diff -a /old /new | relay\n'));
     const expected = [49, 99, 49, 10, 60, 32, 255, 10, 45, 45, 45, 10, 62, 32, 254, 10];
     const direct = await shell.exec("diff -a /old /new");
     check(direct.exitCode === 1 && direct.stderr === "" && JSON.stringify([...direct.stdoutBytes]) === JSON.stringify(expected), "diff raw byte output and status");
@@ -42,13 +43,13 @@ export const verification = (async () => {
       return createDiffCommand().execute({ ...context, args: carrier.args, argumentValues: carrier });
     } });
     check((await shell.exec("argv $'\\xff' $'\\xfe'")).exitCode === 1, "diff canonical argv execution");
-    const limited = new root.Shell({ fs: fs.fuse }).use(diffCommands({ maxInputBytes: 1 }));
+    const limited = new root.Shell({ fs: fs }).use(diffCommands({ maxInputBytes: 1 }));
     try { check((await limited.exec("diff /old /new")).exitCode === 2, "diff explicit input limit"); }
     finally { await limited.dispose(); }
   } finally { await shell.dispose(); }
   const carrier = createCommandArguments(["-a", shellValueFromBytes(new TextEncoder().encode("/old")), "/new"]);
   const sink = { async write() {} };
-  const context = { command: "diff", args: carrier.args, argumentValues: carrier, fs: fs.fuse, cwd: "/", env: {}, stdin: root.toByteSource(""), stdout: sink, stderr: sink, signal: new AbortController().signal };
+  const context = { command: "diff", args: carrier.args, argumentValues: carrier, fs: fs, cwd: "/", env: {}, stdin: root.toByteSource(""), stdout: sink, stderr: sink, signal: new AbortController().signal };
   check((await createDiffCommand().execute(context)).exitCode === 1, "diff accepts canonical carrier");
   const reason = new FsError("EIO", "/old", "packed diff cancellation");
   const controller = new AbortController(); controller.abort(reason);

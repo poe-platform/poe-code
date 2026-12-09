@@ -1,5 +1,6 @@
+import { mkdirFusePath, writeFuseFile } from '@poe-platform/safe-fs/core';
 import assert from "node:assert/strict";
-import { Shell, baseAgentCommands, createMemoryFileSystem, createRgCommand as rootFactory, FsError, createCommandArguments, getCommandArguments, toByteSource } from "@poe-platform/safe-bash";
+import { Shell, baseAgentCommands, createMemoryFuseFileSystem, createRgCommand as rootFactory, FsError, createCommandArguments, getCommandArguments, toByteSource } from "@poe-platform/safe-bash";
 import { createNodeRegexProvider } from "@poe-platform/safe-bash/node";
 import { createRgCommand, rgCommands } from "@poe-platform/safe-bash/commands/rg";
 import { FsError as contractError, createCommandArguments as contractArguments } from "@poe-platform/safe-bash/contracts";
@@ -7,12 +8,12 @@ import { FsError as contractError, createCommandArguments as contractArguments }
 assert.equal(rootFactory, createRgCommand);
 assert.equal(FsError, contractError);
 assert.equal(createCommandArguments, contractArguments);
-const fs = createMemoryFileSystem();
-await fs.mkdir("/src");
-await fs.writeFile("/src/a.ts", new TextEncoder().encode("needle\nother\n"));
-await fs.writeFile("/src/b.js", new TextEncoder().encode("needle\n"));
-await fs.writeFile("/run.sh", new TextEncoder().encode("rg -t ts -n needle /src | cat\n"));
-const shell = new Shell({ fs: fs.fuse }).use(baseAgentCommands());
+const fs = createMemoryFuseFileSystem();
+await mkdirFusePath(fs, "/src");
+await writeFuseFile(fs, "/src/a.ts", new TextEncoder().encode("needle\nother\n"));
+await writeFuseFile(fs, "/src/b.js", new TextEncoder().encode("needle\n"));
+await writeFuseFile(fs, "/run.sh", new TextEncoder().encode("rg -t ts -n needle /src | cat\n"));
+const shell = new Shell({ fs: fs }).use(baseAgentCommands());
 try {
   await shell.exec("true");
   assert.ok(shell.commands.has("rg"));
@@ -41,7 +42,7 @@ const reason = new Error("cancel packed rg");
 const controller = new AbortController();
 controller.abort(reason);
 const context = {
-  command: "rg", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse,
+  command: "rg", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs,
   stdin: toByteSource("needle\n"), signal: controller.signal,
   stdout: { async write() {} }, stderr: { async write() {} },
 };
@@ -54,7 +55,7 @@ const limited = await createRgCommand({ maxOutputBytes: 1 }).execute({
 assert.equal(limited.exitCode, 2);
 assert.match(diagnostic, /limit/);
 
-const nativeShell = new Shell({ fs: fs.fuse }).use(baseAgentCommands({ regexExecutor: createNodeRegexProvider() }));
+const nativeShell = new Shell({ fs: fs }).use(baseAgentCommands({ regexExecutor: createNodeRegexProvider() }));
 try {
   const result = await nativeShell.exec("rg -t ts needle /src");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -62,7 +63,7 @@ try {
 } finally { await nativeShell.dispose(); }
 
 const denied = new FsError("EACCES", { path: "/src/a.ts" });
-const failingFs = new Proxy(fs.fuse, {
+const failingFs = new Proxy(fs, {
   get(target, key) {
     if (key === "read") return async () => { throw denied; };
     const value = Reflect.get(target, key);

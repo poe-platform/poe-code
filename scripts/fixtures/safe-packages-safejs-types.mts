@@ -1,4 +1,4 @@
-import { Shell, MemoryFileSystem } from '@poe-platform/safe-bash';
+import { Shell, createMemoryFuseFileSystem } from '@poe-platform/safe-bash';
 import { nodeCommands, type NodeSafeJsCommandOptions } from '@poe-platform/safe-bash/commands/node';
 const options: NodeSafeJsCommandOptions<object> = {
   runtime: {
@@ -12,4 +12,4 @@ const options: NodeSafeJsCommandOptions<object> = {
   },
   limits: { maxSourceBytes: 1024, maxOutputBytes: 1024 },
 };
-new Shell({ fs: new MemoryFileSystem().fuse! }).use(nodeCommands(options));
+new Shell({ fs: createMemoryFuseFileSystem() }).use(nodeCommands(options));

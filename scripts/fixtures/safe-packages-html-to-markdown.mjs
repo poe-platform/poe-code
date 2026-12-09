@@ -1,5 +1,6 @@
+import { writeFuseFile } from '@poe-platform/safe-fs/core';
 import { Shell } from "@poe-platform/safe-bash";
-import { MemoryFileSystem } from "@poe-platform/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
 import { createCommandArguments, getCommandArguments, commandRuntimeIdentity } from "@poe-platform/safe-bash/contracts/command";
 import { FsError } from "@poe-platform/safe-bash/contracts/errors";
 import { createHtmlToMarkdownCommand, htmlToMarkdownCommands } from "@poe-platform/safe-bash/commands/html-to-markdown";
@@ -9,8 +10,8 @@ function assert(condition, message) {
 }
 
 export const verification = (async () => {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs });
   const command = createHtmlToMarkdownCommand();
   const encoder = new TextEncoder();
   try {
@@ -23,14 +24,14 @@ export const verification = (async () => {
     assert(collision, "duplicate registration accepted");
     shell.use(htmlToMarkdownCommands({ replace: true }));
     const input = encoder.encode('<h1>Title</h1><p><a href="https://example.com">link</a></p><script>hidden</script>');
-    await fs.writeFile("/input.html", input);
+    await writeFuseFile(fs, "/input.html", input);
     shell.use({ name: "html-source", setup(host) {
       host.commands.register({ name: "html-source", async execute(context) {
         await context.stdout.write(input);
         return { exitCode: 0 };
       } });
     } });
-    await fs.writeFile("/convert.sh", encoder.encode("html-source | html-to-markdown"));
+    await writeFuseFile(fs, "/convert.sh", encoder.encode("html-source | html-to-markdown"));
     const result = await shell.exec("sh /convert.sh");
     assert(result.exitCode === 0 && result.stdout === "# Title\n\n[link](<https://example.com>)\n" && result.stderr === "", "VFS script/pipeline conversion differs: " + JSON.stringify(result));
     shell.use({ name: "html-argv-witness", setup(host) {
@@ -45,7 +46,7 @@ export const verification = (async () => {
     const reason = new FsError("EIO");
     const carrier = createCommandArguments([]);
     const context = { command: "html-to-markdown", args: carrier.args, argumentValues: carrier,
-      fs: fs.fuse, cwd: "/", env: {}, signal: controller.signal,
+      fs: fs, cwd: "/", env: {}, signal: controller.signal,
       stdin: (async function* () { controller.abort(reason); yield encoder.encode("<p>x</p>"); })(),
       stdout: { async write() { throw new Error("cancelled conversion wrote output"); } },
       stderr: { async write() { throw new Error("cancellation became a diagnostic"); } } };

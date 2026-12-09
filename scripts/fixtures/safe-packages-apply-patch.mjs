@@ -1,13 +1,14 @@
+import { readFuseFile, writeFuseFile } from '@poe-platform/safe-fs/core';
 import assert from "node:assert/strict";
-import { Shell, createMemoryFileSystem, createApplyPatchCommand as rootFactory, FsError } from "@poe-platform/safe-bash";
+import { Shell, createMemoryFuseFileSystem, createApplyPatchCommand as rootFactory, FsError } from "@poe-platform/safe-bash";
 import { createApplyPatchCommand, createApplyPatchCommands, applyPatchCommands } from "@poe-platform/safe-bash/commands/apply-patch";
 import { CommandRegistry, commandRuntimeIdentity, getCommandArguments, FsError as ContractFsError } from "@poe-platform/safe-bash/contracts";
 
 assert.equal(FsError, ContractFsError);
 assert.equal(rootFactory, createApplyPatchCommand);
 assert.deepEqual(createApplyPatchCommands().map(command => command.name), ["apply_patch"]);
-const fs = createMemoryFileSystem();
-const shell = new Shell({ fs: fs.fuse }).use(applyPatchCommands());
+const fs = createMemoryFuseFileSystem();
+const shell = new Shell({ fs: fs }).use(applyPatchCommands());
 const patch = "*** Begin Patch\n*** Add File: /hello\n+hello\n*** End Patch\n";
 try {
   const commands = new CommandRegistry();
@@ -22,14 +23,14 @@ try {
   } });
   const piped = await shell.exec("patch-source | apply_patch");
   assert.equal(piped.exitCode, 0, piped.stderr);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/hello")), "hello\n");
-  await fs.writeFile("/change.sh", new TextEncoder().encode("apply_patch <<'PATCH'\n*** Begin Patch\n*** Update File: /hello\n@@\n-hello\n+updated\n*** End Patch\nPATCH\n"));
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/hello")), "hello\n");
+  await writeFuseFile(fs, "/change.sh", new TextEncoder().encode("apply_patch <<'PATCH'\n*** Begin Patch\n*** Update File: /hello\n@@\n-hello\n+updated\n*** End Patch\nPATCH\n"));
   const script = await shell.exec("sh /change.sh");
   assert.equal(script.exitCode, 0, script.stderr);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/hello")), "updated\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/hello")), "updated\n");
   const failed = await shell.exec("apply_patch '*** Begin Patch\n*** Add File: /staged\n+staged\n*** Update File: /absent\n@@\n-old\n+new\n*** End Patch'");
   assert.notEqual(failed.exitCode, 0);
-  await assert.rejects(fs.readFile("/staged"), error => error instanceof FsError && error.code === "ENOENT");
+  await assert.rejects(readFuseFile(fs, "/staged"), error => error instanceof FsError && error.code === "ENOENT");
   let bytes;
   const command = createApplyPatchCommand();
   shell.register({ name: "witness", runtimeIdentity: commandRuntimeIdentity, async execute(context) {
@@ -53,7 +54,7 @@ try {
   const reason = new Error("cancel patch");
   controller.abort(reason);
   await assert.rejects(shell.exec("apply_patch '*** Begin Patch\n*** Add File: /cancelled\n+x\n*** End Patch'", { signal: controller.signal }), error => error === reason);
-  await assert.rejects(fs.readFile("/cancelled"), error => error instanceof FsError && error.code === "ENOENT");
+  await assert.rejects(readFuseFile(fs, "/cancelled"), error => error instanceof FsError && error.code === "ENOENT");
 } finally {
   await shell.dispose();
 }

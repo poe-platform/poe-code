@@ -1,16 +1,17 @@
+import { mkdirFusePath, writeFuseFile } from '@poe-code/safe-fs/core';
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { Shell, agentCommands, pythonCommands } from "../../index.js";
 
 test("defaultPythonCommands executes CPython 3.12 WASI scripts, stdin piping, and VFS writes", async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" });
-  await fs.mkdir("/work/src", { recursive: true });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, cwd: "/work" });
+  await mkdirFusePath(fs, "/work/src", { recursive: true });
   await shell.use(agentCommands({ replace: true }));
   await shell.use(pythonCommands());
 
-  await fs.writeFile(
+  await writeFuseFile(fs, 
     "/work/src/analyzer.py",
     new TextEncoder().encode(`import sys, csv
 reader = csv.DictReader(sys.stdin)
@@ -39,8 +40,8 @@ with open("summary.txt", "w") as f:
 
 test("defaultPythonCommands resolves WASI dependencies independent of process.cwd()", async () => {
   const prevCwd = process.cwd();
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, cwd: "/work" });
   await shell.use(pythonCommands());
   process.chdir(new URL("../../../../", import.meta.url).pathname);
   try {

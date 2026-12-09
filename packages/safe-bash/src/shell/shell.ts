@@ -857,7 +857,7 @@ export class Shell implements PluginHost {
           runtimeFs = this.#defaultRuntimeFs;
         } else {
           runtimeFs = this._options.deviceView === "provided" ? filesystem : createDeviceFuseFileSystem(filesystem);
-          const native = this._options.deviceView === "provided" ? undefined : runtimeFs;
+          const native = runtimeFs === filesystem ? undefined : runtimeFs;
           if (native) scope.registerFinalizer(() => native.destroy());
         }
         runtime = new Runtime(
@@ -1093,7 +1093,7 @@ export class Shell implements PluginHost {
       try { await plugin.dispose?.(); } catch (error) { failures.push(error); }
     }
     const cleanupFailures = active.flatMap(({ scope }) => scope.failures);
-    const native = this._options.deviceView === "provided" ? undefined : this.#defaultRuntimeFs;
+    const native = this.#defaultRuntimeFs === this._options.fs ? undefined : this.#defaultRuntimeFs;
     this.#defaultRuntimeFs = undefined;
     try { await native?.destroy(); } catch (error) { cleanupFailures.push(error); }
     for (const result of drained) {

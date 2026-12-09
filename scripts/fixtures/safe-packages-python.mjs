@@ -1,6 +1,7 @@
+import { writeFuseFile } from '@poe-platform/safe-fs/core';
 import assert from 'node:assert/strict';
 import { Shell, FsError, pythonExecutorCommands as rootPython } from '@poe-platform/safe-bash';
-import { MemoryFileSystem } from '@poe-platform/safe-fs/core';
+import { createMemoryFuseFileSystem } from '@poe-platform/safe-fs/core';
 import { FsError as ContractError } from '@poe-platform/safe-bash/contracts';
 import { pythonExecutorCommands, PythonFailure } from '@poe-platform/safe-bash/commands/python/executor';
 import { PythonFailure as EntryFailure } from '@poe-platform/safe-bash/commands/python';
@@ -31,9 +32,9 @@ try {
   assert.equal(message.type, 'error');
   assert.match(message.message, /packed-runtime-reached/);
 } finally { clearTimeout(deadline); unsubscribe?.(); await worker.terminate(); }
-const fs = new MemoryFileSystem();
-await fs.writeFile('/input', new Uint8Array([0, 255, 42]));
-await fs.writeFile('/run.sh', new TextEncoder().encode('python3 -c pass "two words" | python -c copy'));
+const fs = createMemoryFuseFileSystem();
+await writeFuseFile(fs, '/input', new Uint8Array([0, 255, 42]));
+await writeFuseFile(fs, '/run.sh', new TextEncoder().encode('python3 -c pass "two words" | python -c copy'));
 let retired = 0;
 const starts = [];
 let binaryArguments = false;
@@ -64,7 +65,7 @@ const options = { createCapabilities(context) {
   },
   terminate() { retired++; },
 }) };
-const shell = new Shell({ fs: fs.fuse }).use(pythonExecutorCommands(options));
+const shell = new Shell({ fs: fs }).use(pythonExecutorCommands(options));
 try {
   const result = await shell.exec('sh /run.sh');
   assert.equal(result.exitCode, 0, result.stderr);
@@ -80,7 +81,7 @@ try {
 let entered;
 const started = new Promise(resolve => { entered = resolve; });
 let cancelled = false;
-const cancelling = new Shell({ fs: fs.fuse }).use(pythonExecutorCommands({ createExecutor: () => ({
+const cancelling = new Shell({ fs: fs }).use(pythonExecutorCommands({ createExecutor: () => ({
   async run(start) {
     start.onReady();
     entered();

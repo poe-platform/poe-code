@@ -1,0 +1,559 @@
+#[path = "support/fuse_async.rs"]
+mod fuse_async;
+use safe_bash_rust::vfs::fuse::*;
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::vfs::{MemoryVfs, SafeBashFs};
+
+#[test]
+fn output_flags_create_truncate_append_and_refuse_exclusive_replacement() {
+    let storage = MemoryVfs::new();
+    let fs = storage.fuse();
+    write_fuse_file(&fs, b"/file", b"original", &Default::default()).unwrap();
+    write_fuse_file(&fs, b"/file", b"new", &Default::default()).unwrap();
+    write_fuse_file(
+        &fs,
+        b"/file",
+        b"+",
+        &OpenFuseOutputOptions {
+            flag: FuseCreateFlag::Append,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(storage.read_file("/file").unwrap(), b"new+");
+    for flag in [
+        FuseCreateFlag::WriteExclusive,
+        FuseCreateFlag::AppendExclusive,
+    ] {
+        assert!(
+            write_fuse_file(
+                &fs,
+                b"/file",
+                b"bad",
+                &OpenFuseOutputOptions {
+                    flag,
+                    ..Default::default()
+                }
+            )
+            .unwrap_err()
+            .starts_with("EEXIST:")
+        );
+    }
+    assert_eq!(storage.read_file("/file").unwrap(), b"new+");
+}
+
+#[test]
+fn output_resolution_follows_missing_symlink_targets_and_keeps_opened_authority() {
+    let storage = MemoryVfs::new();
+    storage.mkdir_all("/dir").unwrap();
+    storage.symlink("dir/file", "/link").unwrap();
+    let fs = storage.fuse();
+    write_fuse_file(
+        &fs,
+        b"/link",
+        b"old",
+        &OpenFuseOutputOptions {
+            mode: 0o600,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(storage.read_file("/dir/file").unwrap(), b"old");
+    assert_eq!(storage.stat("/dir/file").unwrap().mode, 0o100600);
+    let mut opened = open_fuse_output(
+        &fs,
+        b"/link",
+        &OpenFuseOutputOptions {
+            flag: FuseCreateFlag::Append,
+            access: FuseAccess::ReadWrite,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(opened.path.canonical_path, b"/dir/file");
+    storage.rename("/dir/file", "/moved", false).unwrap();
+    storage.write_file("/dir/file", b"replacement").unwrap();
+    fs.append(opened.path.entry.ino, opened.fh, b"+", &Default::default())
+        .unwrap();
+    opened.release().unwrap();
+    assert_eq!(storage.read_file("/moved").unwrap(), b"old+");
+    assert_eq!(storage.read_file("/dir/file").unwrap(), b"replacement");
+    assert!(
+        open_fuse_output(
+            &fs,
+            b"/link",
+            &OpenFuseOutputOptions {
+                flag: FuseCreateFlag::WriteExclusive,
+                ..Default::default()
+            }
+        )
+        .err()
+        .unwrap()
+        .starts_with("EEXIST:")
+    );
+    assert!(
+        open_fuse_output(
+            &fs,
+            b"/link",
+            &OpenFuseOutputOptions {
+                resolution: ResolveFusePathOptions {
+                    follow_final: false,
+                    ..Default::default()
+                },
+                ..Default::default()
+            }
+        )
+        .err()
+        .unwrap()
+        .starts_with("ELOOP:")
+    );
+}
+
+#[test]
+fn output_cleanup_owns_only_exclusive_creation_and_settles_after_writes() {
+    let storage = MemoryVfs::new();
+    storage.set_max_total_bytes(3);
+    let fs = storage.fuse();
+    let options = OpenFuseOutputOptions {
+        flag: FuseCreateFlag::WriteExclusive,
+        own_cleanup: true,
+        ..Default::default()
+    };
+    assert!(
+        write_fuse_file(&fs, b"/file", b"oversize", &options)
+            .unwrap_err()
+            .starts_with("ENOSPC:")
+    );
+    assert!(storage.lstat("/file").is_err());
+    write_fuse_file(&fs, b"/file", b"abc", &options).unwrap();
+    assert!(
+        open_fuse_output(
+            &fs,
+            b"/file",
+            &OpenFuseOutputOptions {
+                own_cleanup: true,
+                ..Default::default()
+            }
+        )
+        .err()
+        .unwrap()
+        .starts_with("EINVAL:")
+    );
+    assert_eq!(storage.read_file("/file").unwrap(), b"abc");
+}
+
+#[test]
+fn root_output_errors_follow_open_semantics_after_symlinks_and_dotdot() {
+    let storage = MemoryVfs::new();
+    storage.mkdir_all("/dir").unwrap();
+    storage.symlink("/", "/root").unwrap();
+    let fs = storage.fuse();
+    for path in [b"/".as_slice(), b"/.", b"/dir/..", b"/root"] {
+        assert!(
+            open_fuse_output(&fs, path, &Default::default())
+                .err()
+                .unwrap()
+                .starts_with("EISDIR:"),
+            "{}",
+            String::from_utf8_lossy(path)
+        );
+        assert!(
+            open_fuse_output(
+                &fs,
+                path,
+                &OpenFuseOutputOptions {
+                    flag: FuseCreateFlag::WriteExclusive,
+                    ..Default::default()
+                }
+            )
+            .err()
+            .unwrap()
+            .starts_with("EEXIST:")
+        );
+    }
+}
+
+#[test]
+fn refused_first_write_removes_only_new_empty_files_and_owned_success_survives_destroy() {
+    let storage = MemoryVfs::new();
+    storage.set_max_total_bytes(3);
+    let fs = storage.fuse();
+    assert!(
+        write_fuse_file(&fs, b"/file", b"oversize", &Default::default())
+            .unwrap_err()
+            .starts_with("ENOSPC:")
+    );
+    assert!(storage.lstat("/file").is_err());
+    write_fuse_file(
+        &fs,
+        b"/file",
+        b"abc",
+        &OpenFuseOutputOptions {
+            flag: FuseCreateFlag::WriteExclusive,
+            own_cleanup: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    fuse_async::block_on(fs.destroy()).unwrap();
+    assert_eq!(storage.read_file("/file").unwrap(), b"abc");
+}
+
+struct PartialFs {
+    storage: MemoryVfs,
+    inner: safe_bash_rust::vfs::memory::MemoryFuse,
+    maximum: usize,
+    invalid_count: bool,
+    foreign_before_error: bool,
+    writes: std::sync::Mutex<Vec<usize>>,
+    releases: std::sync::atomic::AtomicUsize,
+    syncs: std::sync::atomic::AtomicUsize,
+}
+impl PartialFs {
+    fn new(storage: &MemoryVfs) -> Self {
+        Self {
+            storage: storage.clone(),
+            inner: storage.fuse(),
+            maximum: 257,
+            invalid_count: false,
+            foreign_before_error: false,
+            writes: Default::default(),
+            releases: 0.into(),
+            syncs: 0.into(),
+        }
+    }
+}
+macro_rules! delegate {
+    ($($name:ident($($arg:ident: $ty:ty),*) -> $ret:ty;)*) => {$(
+        fn $name(&self, $($arg: $ty),*) -> $ret { self.inner.$name($($arg),*) }
+    )*};
+}
+impl FuseFileSystem for PartialFs {
+    fn root(&self) -> FuseInode {
+        self.inner.root()
+    }
+    fn destroy(&self) -> FuseFuture<'_, ()> {
+        self.inner.destroy()
+    }
+    delegate! {
+        lookup(parent: FuseInode, name: &[u8], options: &FuseOptions<'_>) -> Result<FuseEntry, String>;
+        forget(ino: FuseInode, count: u64) -> Result<(), String>;
+        access(ino: FuseInode, mask: u32, options: &FuseOptions<'_>) -> Result<(), String>;
+        getattr(ino: FuseInode, fh: Option<FuseFileHandle>, options: &FuseOptions<'_>) -> Result<FuseStat, String>;
+        open(ino: FuseInode, open: &FuseOpenOptions, options: &FuseOptions<'_>) -> Result<FuseFileHandle, String>;
+        create(parent: FuseInode, name: &[u8], options: &FuseCreateOptions<'_>) -> Result<FuseCreatedEntry, String>;
+        unlink(parent: FuseInode, name: &[u8], options: &FuseRemoveOptions<'_>) -> Result<Option<FuseRemovalReceipt>, String>;
+        setattr(ino: FuseInode, changes: &FuseAttributes, fh: Option<FuseFileHandle>, options: &FuseSetattrOptions<'_>) -> Result<FuseStat, String>;
+        file_info(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseFileInfo, String>;
+        seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;
+        probe_read(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseReadiness, String>;
+        read(ino: FuseInode, fh: FuseFileHandle, offset: u64, size: usize, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
+        readlink(ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
+        opendir(ino: FuseInode, options: &FuseOptions<'_>) -> Result<FuseDirectoryHandle, String>;
+        readdir(ino: FuseInode, dh: FuseDirectoryHandle, offset: u64, max_entries: usize, options: &FuseOptions<'_>) -> Result<FuseDirectoryPage, String>;
+        releasedir(ino: FuseInode, dh: FuseDirectoryHandle) -> Result<(), String>;
+        flush(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<(), String>;
+    }
+    fn write(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        offset: u64,
+        bytes: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<usize, String> {
+        self.writes.lock().unwrap().push(bytes.len());
+        if self.foreign_before_error {
+            self.storage.write_file("/file", b"foreign").unwrap();
+            return Err("ENOSPC: refused write".into());
+        }
+        if self.invalid_count {
+            return Ok(bytes.len() + 1);
+        }
+        self.inner.write(
+            ino,
+            fh,
+            offset,
+            &bytes[..bytes.len().min(self.maximum)],
+            options,
+        )
+    }
+    fn append(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        bytes: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseAppendResult, String> {
+        self.writes.lock().unwrap().push(bytes.len());
+        self.inner
+            .append(ino, fh, &bytes[..bytes.len().min(self.maximum)], options)
+    }
+    fn fsync(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        data_only: bool,
+        options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        self.syncs
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.inner.fsync(ino, fh, data_only, options)
+    }
+    fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String> {
+        self.releases
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.inner.release(ino, fh)
+    }
+}
+
+#[test]
+fn bounded_output_handles_short_writes_and_atomic_append_counts() {
+    for flag in [FuseCreateFlag::Write, FuseCreateFlag::Append] {
+        let storage = MemoryVfs::new();
+        storage.write_file("/file", b"prefix").unwrap();
+        let fs = PartialFs::new(&storage);
+        let bytes: Vec<u8> = (0..70000).map(|n| n as u8).collect();
+        write_fuse_file(
+            &fs,
+            b"/file",
+            &bytes,
+            &OpenFuseOutputOptions {
+                flag,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let expected = if flag == FuseCreateFlag::Append {
+            [b"prefix".as_slice(), &bytes].concat()
+        } else {
+            bytes
+        };
+        assert_eq!(storage.read_file("/file").unwrap(), expected);
+        let writes = fs.writes.lock().unwrap();
+        assert!(writes.len() > 2);
+        assert_eq!(writes[0], 65536);
+        assert!(writes.iter().all(|size| *size <= 65536));
+        assert_eq!(fs.releases.load(std::sync::atomic::Ordering::Relaxed), 1);
+    }
+}
+
+#[test]
+fn invalid_counts_stop_output_and_failed_first_write_preserves_foreign_content() {
+    for foreign in [false, true] {
+        let storage = MemoryVfs::new();
+        let mut fs = PartialFs::new(&storage);
+        fs.invalid_count = !foreign;
+        fs.foreign_before_error = foreign;
+        assert!(
+            write_fuse_file(&fs, b"/file", b"data", &Default::default())
+                .unwrap_err()
+                .starts_with(if foreign { "ENOSPC:" } else { "EIO:" })
+        );
+        assert_eq!(fs.writes.lock().unwrap().len(), 1);
+        assert_eq!(fs.releases.load(std::sync::atomic::Ordering::Relaxed), 1);
+        if foreign {
+            assert_eq!(storage.read_file("/file").unwrap(), b"foreign");
+        }
+    }
+}
+
+#[test]
+fn shared_output_flag_fixtures() {
+    for row in include_str!("fixtures/fuse-output.tsv").lines() {
+        let values: Vec<_> = row.split('\t').collect();
+        let [initial, flag, data, outcome, expected] = values.as_slice() else {
+            panic!("{row}")
+        };
+        let storage = MemoryVfs::new();
+        if *initial != "-" {
+            storage.write_file("/file", initial.as_bytes()).unwrap();
+        }
+        let fs = storage.fuse();
+        let flag = match *flag {
+            "w" => FuseCreateFlag::Write,
+            "wx" => FuseCreateFlag::WriteExclusive,
+            "a" => FuseCreateFlag::Append,
+            "ax" => FuseCreateFlag::AppendExclusive,
+            _ => unreachable!(),
+        };
+        let result = write_fuse_file(
+            &fs,
+            b"/file",
+            if *data == "-" { b"" } else { data.as_bytes() },
+            &OpenFuseOutputOptions {
+                flag,
+                ..Default::default()
+            },
+        );
+        if *outcome == "OK" {
+            result.unwrap();
+        } else {
+            assert!(
+                result.unwrap_err().starts_with(&format!("{outcome}:")),
+                "{row}"
+            );
+        }
+        assert_eq!(
+            storage.read_file("/file").unwrap(),
+            if *expected == "-" {
+                b"".as_slice()
+            } else {
+                expected.as_bytes()
+            },
+            "{row}"
+        );
+    }
+}
+
+#[test]
+fn stream_output_consumes_incrementally_and_cancels_a_pending_source() {
+    use std::task::{Context, Poll};
+    struct Source {
+        first: bool,
+        closes: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+    impl FuseByteSource for Source {
+        fn poll_next(&mut self, _: &mut Context<'_>) -> Poll<Option<Result<Vec<u8>, String>>> {
+            if self.first {
+                self.first = false;
+                Poll::Ready(Some(Ok(b"abc".to_vec())))
+            } else {
+                Poll::Pending
+            }
+        }
+        fn poll_close(&mut self, _: &mut Context<'_>) -> Poll<Result<(), String>> {
+            self.closes
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Poll::Ready(Ok(()))
+        }
+    }
+    for owned in [false, true] {
+        let storage = MemoryVfs::new();
+        let fs = storage.fuse();
+        let cancel = safe_bash_rust::CancellationToken::new();
+        let options = OpenFuseOutputOptions {
+            flag: FuseCreateFlag::WriteExclusive,
+            own_cleanup: owned,
+            resolution: ResolveFusePathOptions {
+                operation: FuseOptions {
+                    cancel: Some(&cancel),
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let closes = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let mut writing = write_fuse_file_stream(
+            &fs,
+            b"/file",
+            Box::new(Source {
+                first: true,
+                closes: closes.clone(),
+            }),
+            &options,
+        );
+        let mut cx = Context::from_waker(std::task::Waker::noop());
+        assert!(writing.as_mut().poll(&mut cx).is_pending());
+        assert_eq!(storage.read_file("/file").unwrap(), b"abc");
+        cancel.cancel();
+        let Poll::Ready(result) = writing.as_mut().poll(&mut cx) else {
+            panic!("pending producer ignored cancellation")
+        };
+        assert!(result.unwrap_err().starts_with("ECANCELED:"));
+        assert_eq!(closes.load(std::sync::atomic::Ordering::Relaxed), 1);
+        if owned {
+            assert!(storage.lstat("/file").is_err());
+        } else {
+            assert_eq!(storage.read_file("/file").unwrap(), b"abc");
+        }
+    }
+}
+
+#[test]
+fn explicit_synchronization_precedes_release() {
+    let storage = MemoryVfs::new();
+    let fs = PartialFs::new(&storage);
+    write_fuse_file(
+        &fs,
+        b"/file",
+        b"data",
+        &OpenFuseOutputOptions {
+            sync: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(fs.syncs.load(std::sync::atomic::Ordering::Relaxed), 1);
+    assert_eq!(fs.releases.load(std::sync::atomic::Ordering::Relaxed), 1);
+    assert_eq!(storage.read_file("/file").unwrap(), b"data");
+}
+
+#[test]
+fn complete_stream_output_appends_chunks_then_flushes_and_synchronizes() {
+    use std::task::{Context, Poll};
+    struct Chunks(std::collections::VecDeque<Vec<u8>>);
+    impl FuseByteSource for Chunks {
+        fn poll_next(&mut self, _: &mut Context<'_>) -> Poll<Option<Result<Vec<u8>, String>>> {
+            Poll::Ready(self.0.pop_front().map(Ok))
+        }
+        fn poll_close(&mut self, _: &mut Context<'_>) -> Poll<Result<(), String>> {
+            Poll::Ready(Ok(()))
+        }
+    }
+    let storage = MemoryVfs::new();
+    storage.write_file("/file", b"prefix").unwrap();
+    let fs = PartialFs::new(&storage);
+    let source = Chunks([b"abc".to_vec(), b"+".to_vec()].into());
+    fuse_async::block_on(write_fuse_file_stream(
+        &fs,
+        b"/file",
+        Box::new(source),
+        &OpenFuseOutputOptions {
+            flag: FuseCreateFlag::Append,
+            sync: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    assert_eq!(storage.read_file("/file").unwrap(), b"prefixabc+");
+    assert_eq!(fs.syncs.load(std::sync::atomic::Ordering::Relaxed), 1);
+    assert_eq!(fs.releases.load(std::sync::atomic::Ordering::Relaxed), 1);
+}
+
+#[test]
+fn pending_output_close_is_cancellable_and_owned_creation_is_removed() {
+    use std::task::{Context, Poll};
+    struct PendingClose;
+    impl FuseByteSource for PendingClose {
+        fn poll_next(&mut self, _: &mut Context<'_>) -> Poll<Option<Result<Vec<u8>, String>>> {
+            Poll::Ready(None)
+        }
+        fn poll_close(&mut self, _: &mut Context<'_>) -> Poll<Result<(), String>> {
+            Poll::Pending
+        }
+    }
+    let storage = MemoryVfs::new();
+    let fs = storage.fuse();
+    let cancel = safe_bash_rust::CancellationToken::new();
+    let options = OpenFuseOutputOptions {
+        flag: FuseCreateFlag::WriteExclusive,
+        own_cleanup: true,
+        resolution: ResolveFusePathOptions {
+            operation: FuseOptions {
+                cancel: Some(&cancel),
+            },
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut writing = write_fuse_file_stream(&fs, b"/file", Box::new(PendingClose), &options);
+    let mut cx = Context::from_waker(std::task::Waker::noop());
+    assert!(writing.as_mut().poll(&mut cx).is_pending());
+    cancel.cancel();
+    let Poll::Ready(result) = writing.as_mut().poll(&mut cx) else {
+        panic!("pending close ignored cancellation")
+    };
+    assert!(result.unwrap_err().starts_with("ECANCELED:"));
+    assert!(storage.lstat("/file").is_err());
+}

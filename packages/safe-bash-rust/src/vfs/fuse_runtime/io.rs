@@ -7,8 +7,10 @@ use crate::CancellationToken;
 pub struct OpenedFuseFile<'a> {
     pub path: ResolvedFusePath<'a>,
     pub fh: FuseFileHandle,
-    fs: &'a dyn FuseFileSystem,
-    completion: Option<Result<(), String>>,
+    pub creation: FuseCreation,
+    pub cleanup: Option<std::sync::Arc<dyn FuseTreeCleanup>>,
+    pub(super) fs: &'a dyn FuseFileSystem,
+    pub(super) completion: Option<Result<(), String>>,
 }
 
 impl OpenedFuseFile<'_> {
@@ -32,7 +34,10 @@ impl Drop for OpenedFuseFile<'_> {
     }
 }
 
-fn combine_cleanup<T>(result: Result<T, String>, cleanup: Result<(), String>) -> Result<T, String> {
+pub(super) fn combine_cleanup<T>(
+    result: Result<T, String>,
+    cleanup: Result<(), String>,
+) -> Result<T, String> {
     match (result, cleanup) {
         (Ok(value), Ok(())) => Ok(value),
         (Ok(_), Err(error)) | (Err(error), Ok(())) => Err(error),
@@ -48,8 +53,16 @@ pub fn open_fuse_file<'a>(
     open: &FuseOpenOptions,
     options: &ResolveFusePathOptions<'_>,
 ) -> Result<OpenedFuseFile<'a>, String> {
-    let mut path = resolve_fuse_path(fs, path, options)?;
-    let controls = &options.operation;
+    let path = resolve_fuse_path(fs, path, options)?;
+    open_resolved(fs, path, open, &options.operation)
+}
+
+pub(super) fn open_resolved<'a>(
+    fs: &'a dyn FuseFileSystem,
+    mut path: ResolvedFusePath<'a>,
+    open: &FuseOpenOptions,
+    controls: &FuseOptions<'_>,
+) -> Result<OpenedFuseFile<'a>, String> {
     let open = FuseOpenOptions {
         access: open.access,
         special: open.special.or_else(|| {
@@ -73,6 +86,8 @@ pub fn open_fuse_file<'a>(
     let mut file = OpenedFuseFile {
         path,
         fh,
+        creation: FuseCreation::Opened,
+        cleanup: None,
         fs,
         completion: None,
     };
@@ -91,6 +106,8 @@ pub fn open_fuse_file<'a>(
 
 pub struct FuseReadOptions<'a> {
     pub resolution: ResolveFusePathOptions<'a>,
+    /// Positioned range for incremental reads and collection. A range does not
+    /// replace max_bytes when collecting an unknown or device stream.
     pub start: u64,
     pub end_exclusive: Option<u64>,
     pub chunk_size: usize,

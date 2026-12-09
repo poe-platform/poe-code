@@ -1,0 +1,335 @@
+use super::io::{combine_cleanup, open_resolved};
+use super::*;
+
+pub struct OpenFuseOutputOptions<'a> {
+    pub resolution: ResolveFusePathOptions<'a>,
+    pub flag: FuseCreateFlag,
+    pub access: FuseAccess,
+    pub mode: u32,
+    /// Runtime output cleanup is restricted to exclusive creation.
+    pub own_cleanup: bool,
+    /// Synchronize data and metadata after the ordinary output flush.
+    pub sync: bool,
+}
+
+impl Default for OpenFuseOutputOptions<'_> {
+    fn default() -> Self {
+        Self {
+            resolution: ResolveFusePathOptions::default(),
+            flag: FuseCreateFlag::Write,
+            access: FuseAccess::Write,
+            mode: 0o666,
+            own_cleanup: false,
+            sync: false,
+        }
+    }
+}
+
+/// Resolve once, creating a missing final component or opening the retained
+/// existing inode. Exclusive opens never follow the final symlink.
+pub fn open_fuse_output<'a>(
+    fs: &'a dyn FuseFileSystem,
+    path: &[u8],
+    options: &OpenFuseOutputOptions<'_>,
+) -> Result<OpenedFuseFile<'a>, String> {
+    let controls = &options.resolution.operation;
+    controls.check()?;
+    let exclusive = matches!(
+        options.flag,
+        FuseCreateFlag::WriteExclusive | FuseCreateFlag::AppendExclusive
+    );
+    if options.own_cleanup && !exclusive
+        || options.flag == FuseCreateFlag::Write && options.access == FuseAccess::Read
+    {
+        return Err("EINVAL: invalid output acquisition options".into());
+    }
+    let resolution = ResolveFusePathOptions {
+        operation: FuseOptions {
+            cancel: controls.cancel,
+        },
+        follow_final: !exclusive && options.resolution.follow_final,
+        max_symlinks: options.resolution.max_symlinks,
+        path_limits: options.resolution.path_limits,
+        root: options.resolution.root,
+    };
+    let target = match walk_fuse_path(fs, path, &resolution, true)? {
+        Resolution::Target(target) => target,
+        Resolution::Path(mut path) => {
+            if exclusive {
+                return combine_cleanup(Err("EEXIST: output entry exists".into()), path.forget());
+            }
+            return open_resolved(
+                fs,
+                path,
+                &FuseOpenOptions {
+                    access: options.access,
+                    special: None,
+                },
+                controls,
+            );
+        }
+    };
+    let FusePublicationTarget {
+        parent,
+        name,
+        canonical_path,
+        entry,
+        mut ancestors,
+        mut references,
+    } = target;
+    if let Some(entry) = entry {
+        if exclusive {
+            return combine_cleanup(
+                Err("EEXIST: output entry exists".into()),
+                references.forget(),
+            );
+        }
+        let path = ResolvedFusePath {
+            entry,
+            canonical_path,
+            ancestors,
+            references,
+        };
+        let mut file = open_resolved(
+            fs,
+            path,
+            &FuseOpenOptions {
+                access: options.access,
+                special: None,
+            },
+            controls,
+        )?;
+        if options.flag == FuseCreateFlag::Write
+            && file.path.entry.stat.metadata.mode & 0o170000 == 0o100000
+        {
+            let truncating = (|| {
+                controls.check()?;
+                fs.setattr(
+                    file.path.entry.ino,
+                    &FuseAttributes {
+                        size: Some(0),
+                        ..Default::default()
+                    },
+                    Some(file.fh),
+                    &FuseSetattrOptions {
+                        mutation: FuseMutationOptions {
+                            operation: FuseOptions {
+                                cancel: controls.cancel,
+                            },
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    },
+                )
+            })();
+            match truncating {
+                Ok(stat) => {
+                    file.path.entry.stat = stat;
+                    file.creation = FuseCreation::Truncated;
+                }
+                Err(error) => return combine_cleanup(Err(error), file.release()),
+            }
+        }
+        return Ok(file);
+    }
+    let creating = fs.create(
+        parent,
+        &name,
+        &FuseCreateOptions {
+            mutation: FuseMutationOptions {
+                operation: FuseOptions {
+                    cancel: controls.cancel,
+                },
+                ancestors: &ancestors,
+                entries: &[],
+            },
+            flag: options.flag,
+            access: options.access,
+            mode: options.mode,
+            own_cleanup: options.own_cleanup,
+            ..Default::default()
+        },
+    );
+    let created = match creating {
+        Ok(created) => created,
+        Err(error) => return combine_cleanup(Err(error), references.forget()),
+    };
+    references.owned.push(created.entry.ino);
+    ancestors.push(FuseAncestorBinding {
+        parent,
+        name,
+        ino: created.entry.ino,
+    });
+    Ok(OpenedFuseFile {
+        path: ResolvedFusePath {
+            entry: created.entry,
+            canonical_path,
+            ancestors,
+            references,
+        },
+        fh: created.fh,
+        creation: created.creation,
+        cleanup: created.cleanup,
+        fs,
+        completion: None,
+    })
+}
+
+/// Non-atomic file writes may expose settled prefixes. Conditional all-or-nothing
+/// replacement belongs to publish. Each provider write is bounded to 64 KiB.
+pub fn write_fuse_file(
+    fs: &dyn FuseFileSystem,
+    path: &[u8],
+    bytes: &[u8],
+    options: &OpenFuseOutputOptions<'_>,
+) -> Result<(), String> {
+    if options.access == FuseAccess::Read {
+        return Err("EINVAL: output requires write access".into());
+    }
+    let mut file = open_fuse_output(fs, path, options)?;
+    let mut offset = 0;
+    let result = write_output_chunk(&file, bytes, &mut offset, options);
+    finish_output(&mut file, offset, result, options)
+}
+
+fn write_output_chunk(
+    file: &OpenedFuseFile<'_>,
+    bytes: &[u8],
+    offset: &mut u64,
+    options: &OpenFuseOutputOptions<'_>,
+) -> Result<(), String> {
+    let controls = &options.resolution.operation;
+    let append = matches!(
+        options.flag,
+        FuseCreateFlag::Append | FuseCreateFlag::AppendExclusive
+    );
+    let mut position = 0usize;
+    while position < bytes.len() {
+        controls.check()?;
+        let chunk = &bytes[position..bytes.len().min(position.saturating_add(65536))];
+        let count = if append {
+            file.fs
+                .append(file.path.entry.ino, file.fh, chunk, controls)?
+                .count
+        } else {
+            file.fs
+                .write(file.path.entry.ino, file.fh, *offset, chunk, controls)?
+        };
+        if count == 0 || count > chunk.len() {
+            return Err("EIO: invalid output write count".into());
+        }
+        *offset = offset
+            .checked_add(count as u64)
+            .ok_or("EFBIG: output offset overflow")?;
+        position += count;
+    }
+    Ok(())
+}
+
+fn finish_output(
+    file: &mut OpenedFuseFile<'_>,
+    offset: u64,
+    result: Result<(), String>,
+    options: &OpenFuseOutputOptions<'_>,
+) -> Result<(), String> {
+    let fs = file.fs;
+    let controls = &options.resolution.operation;
+    let result = result.and_then(|()| {
+        controls.check()?;
+        fs.flush(file.path.entry.ino, file.fh, controls)?;
+        if options.sync {
+            fs.fsync(file.path.entry.ino, file.fh, false, controls)?;
+        }
+        Ok(())
+    });
+    if file.cleanup.is_none()
+        && offset == 0
+        && file.creation == FuseCreation::Created
+        && result
+            .as_ref()
+            .is_err_and(|error| error.starts_with("ENOSPC:"))
+        && let Some(expected) = &file.path.entry.stat.revision
+        && let Some(binding) = file.path.ancestors.last()
+    {
+        // A failed first write owns only the unchanged empty creation. Foreign
+        // content or replacement invalidates this receipt and must survive.
+        let _ = fs.unlink(
+            binding.parent,
+            &binding.name,
+            &FuseRemoveOptions {
+                expected: Some(expected.clone()),
+                ..Default::default()
+            },
+        );
+    }
+    let result = if let Some(cleanup) = &file.cleanup {
+        let retiring = if result.is_ok() {
+            cleanup.close()
+        } else {
+            cleanup.remove(&Default::default())
+        };
+        combine_cleanup(result, retiring)
+    } else {
+        result
+    };
+    combine_cleanup(result, file.release())
+}
+
+/// Ordinary streaming output applies backpressure per chunk and retains the
+/// original file through every write. Cancellation stops a pending producer;
+/// prefixes already written remain unless this operation owns exclusive cleanup.
+pub fn write_fuse_file_stream<'a>(
+    fs: &'a dyn FuseFileSystem,
+    path: &'a [u8],
+    source: Box<dyn FuseByteSource + 'a>,
+    options: &'a OpenFuseOutputOptions<'a>,
+) -> FuseFuture<'a, ()> {
+    Box::pin(async move {
+        if options.access == FuseAccess::Read {
+            return Err("EINVAL: output requires write access".into());
+        }
+        let mut file = open_fuse_output(fs, path, options)?;
+        // Retire source resources before the handle if this future is dropped.
+        let mut source = source;
+        let mut cancel = options
+            .resolution
+            .operation
+            .cancel
+            .map(|token| Box::pin(token.cancelled()));
+        let mut offset = 0;
+        let result: Result<(), String> = async {
+            loop {
+                let chunk = std::future::poll_fn(|cx| {
+                    if cancel
+                        .as_mut()
+                        .is_some_and(|future| future.as_mut().poll(cx).is_ready())
+                    {
+                        return std::task::Poll::Ready(Err(String::from(
+                            "ECANCELED: output cancelled",
+                        )));
+                    }
+                    source.poll_next(cx).map(Ok)
+                })
+                .await?;
+                let Some(chunk) = chunk else { break };
+                write_output_chunk(&file, &chunk?, &mut offset, options)?;
+            }
+            Ok(())
+        }
+        .await;
+        let cleanup = std::future::poll_fn(|cx| {
+            let closing = source.poll_close(cx);
+            if cancel
+                .as_mut()
+                .is_some_and(|future| future.as_mut().poll(cx).is_ready())
+            {
+                return std::task::Poll::Ready(Err("ECANCELED: output cancelled".into()));
+            }
+            closing
+        })
+        .await;
+        let result = result.and(cleanup);
+        drop(source);
+        finish_output(&mut file, offset, result, options)
+    })
+}

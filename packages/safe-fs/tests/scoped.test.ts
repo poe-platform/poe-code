@@ -257,3 +257,14 @@ for (const first of ["caller", "scope"] as const) for (const reason of [false, n
     } finally { payload.resolve(Uint8Array.of(7)); await file.release(); }
   });
 }
+
+test("scoped mkdir masks the default mode and preserves explicit directory modes", async () => {
+  const memory = own(createMemoryFuseFileSystem());
+  const scoped = own(scopeFuseFileSystem(memory, () => {}, new AbortController().signal, { creationMask: 0o077 }));
+  for (const mode of [0o755, 0o777]) {
+    await mkdirFusePath(scoped, `/explicit-${mode}`, { mode });
+    assert.equal((await statFusePath(memory, `/explicit-${mode}`)).mode! & 0o777, mode);
+  }
+  await mkdirFusePath(scoped, "/directory");
+  assert.equal((await statFusePath(memory, "/directory")).mode! & 0o777, 0o700);
+});

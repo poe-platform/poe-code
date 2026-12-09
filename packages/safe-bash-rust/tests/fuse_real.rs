@@ -1016,6 +1016,9 @@ fn provider_pins_survive_caller_forget_without_opening_directory_contents() {
     let other = RealFuse::open(&tree.0, &Default::default()).unwrap();
     let entry = fs.lookup(fs.root(), b"directory", &Default::default()).unwrap();
     std::fs::set_permissions(tree.0.join("directory"), std::fs::Permissions::from_mode(0o300)).unwrap();
+    assert!(fs.owns_revision(entry.stat.revision.as_ref().unwrap()));
+    let foreign = other.getattr(other.root(), None, &Default::default()).unwrap();
+    assert!(!fs.owns_revision(foreign.revision.as_ref().unwrap()));
     fs.retain_inode(entry.ino, &Default::default()).unwrap();
     fs.forget(entry.ino, 1).unwrap();
     assert!(fs.getattr(entry.ino, None, &Default::default()).is_ok());

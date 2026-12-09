@@ -1,3 +1,6 @@
+#[path = "support/fuse_async.rs"]
+mod fuse_async;
+use fuse_async::block_on;
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::{MemoryVfs, MemoryVfsLimits, SafeBashFs};
 
@@ -119,7 +122,7 @@ fn owned_output_refuses_external_writes_and_replaced_bindings_without_effects() 
         if replacement {
             assert_eq!(storage.read_file("/moved").unwrap(), b"original");
         }
-        fs.destroy().unwrap();
+        block_on(fs.destroy()).unwrap();
     }
 }
 
@@ -176,7 +179,7 @@ fn owned_output_close_keeps_content_and_destroy_removes_active_outputs() {
     )
     .unwrap();
     keep.cleanup.unwrap().close().unwrap();
-    fs.destroy().unwrap();
+    block_on(fs.destroy()).unwrap();
     assert_eq!(storage.read_file("/keep").unwrap(), b"kept");
     assert!(storage.lstat("/remove").is_err());
     remove.cleanup.unwrap().remove(&Default::default()).unwrap();

@@ -79,7 +79,7 @@ impl FuseOptions<'_> {
 /// A backend-qualified comparison receipt, never inode or pathname authority.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FuseRevision {
-    scope: u64,
+    pub(crate) scope: u64,
     identity: EntryIdentity,
     version: u64,
 }
@@ -242,6 +242,31 @@ pub struct FusePublicationOptions<'a> {
     pub preserve_identity: bool,
 }
 
+/// Publication polls one chunk at a time; implementations must never block a
+/// poll. The first poll acquires the producer, after argument validation. Close
+/// retires it once, including after a read failure or cancellation. Drop must
+/// release resources synchronously when the owning publication future is dropped
+/// or cancellation interrupts a pending close. Sources may borrow the runtime's thread-local command streams.
+pub trait FuseByteSource {
+    fn poll_next(
+        &mut self,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<Vec<u8>, String>>>;
+    fn poll_close(
+        &mut self,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), String>>;
+}
+
+pub type FuseFuture<'a, T> =
+    std::pin::Pin<Box<dyn std::future::Future<Output = Result<T, String>> + 'a>>;
+
+#[derive(Clone, Debug)]
+pub struct FusePublishedEntry {
+    pub entry: FuseEntry,
+    pub cleanup: Option<std::sync::Arc<dyn FuseTreeCleanup>>,
+}
+
 #[derive(Default)]
 pub struct FuseRenameOptions<'a> {
     pub mutation: FuseMutationOptions<'a>,
@@ -366,7 +391,8 @@ pub struct FuseAncestorBinding {
     pub ino: FuseInode,
 }
 
-/// Synchronous provider operations. Closing rejects new admissions before draining
+/// Provider operations. Publication and destruction may suspend. Closing rejects
+/// new admissions before draining
 /// existing operations. Cleanup transfers ownership once, including on failure.
 /// Unsupported operations return ENOTSUP; consumers must not retry by pathname.
 pub trait FuseFileSystem: Send + Sync {
@@ -374,7 +400,9 @@ pub trait FuseFileSystem: Send + Sync {
     fn path_limits(&self) -> Option<FusePathLimits> {
         None
     }
-    fn destroy(&self) -> Result<(), String>;
+    /// Cancel and drain admitted operations, then retire retained references.
+    /// Drive or drop outstanding publication futures while awaiting destruction.
+    fn destroy(&self) -> FuseFuture<'_, ()>;
     fn lookup(
         &self,
         parent: FuseInode,
@@ -506,6 +534,18 @@ pub trait FuseFileSystem: Send + Sync {
         _options: &FuseMutationOptions<'_>,
     ) -> Result<FuseEntry, String> {
         Err("ENOTSUP: symlink creation unavailable".into())
+    }
+    /// Consume privately with backpressure, then compare and publish atomically.
+    /// Source callbacks run without filesystem locks. Pending reads are cancelled
+    /// by the invocation signal or destruction; destruction drains source cleanup.
+    fn publish<'a>(
+        &'a self,
+        _parent: FuseInode,
+        _name: &'a [u8],
+        _source: Box<dyn FuseByteSource + 'a>,
+        _options: &'a FusePublicationOptions<'a>,
+    ) -> FuseFuture<'a, FusePublishedEntry> {
+        Box::pin(async { Err("ENOTSUP: file publication unavailable".into()) })
     }
     /// Atomically replace the observed entry with a symlink without following it.
     fn publish_symlink(

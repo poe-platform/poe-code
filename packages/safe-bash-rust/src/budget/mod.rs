@@ -66,24 +66,55 @@ impl Default for ShellLimits {
     }
 }
 
+#[derive(Default)]
+struct CancellationState {
+    cancelled: AtomicBool,
+    waiters: Mutex<Vec<std::sync::Weak<Mutex<Option<std::task::Waker>>>>>,
+}
+
 #[derive(Clone, Default)]
 pub struct CancellationToken {
-    cancelled: Arc<AtomicBool>,
+    state: Arc<CancellationState>,
 }
 
 impl CancellationToken {
     pub fn new() -> Self {
-        Self {
-            cancelled: Arc::new(AtomicBool::new(false)),
-        }
+        Self::default()
     }
 
     pub fn cancel(&self) {
-        self.cancelled.store(true, Ordering::SeqCst);
+        self.state.cancelled.store(true, Ordering::SeqCst);
+        let waiters = std::mem::take(&mut *self.state.waiters.lock().unwrap());
+        for waiter in waiters.into_iter().filter_map(|waiter| waiter.upgrade()) {
+            let waker = waiter.lock().unwrap().take();
+            if let Some(waker) = waker {
+                waker.wake();
+            }
+        }
     }
 
     pub fn is_cancelled(&self) -> bool {
-        self.cancelled.load(Ordering::Relaxed)
+        self.state.cancelled.load(Ordering::Acquire)
+    }
+
+    /// A pending operation can subscribe without polling or a timer. Dropping
+    /// the future retires its waker; cancellation never calls it under a lock.
+    pub fn cancelled(&self) -> impl std::future::Future<Output = ()> + Send + use<> {
+        let state = self.state.clone();
+        let waiter = Arc::new(Mutex::new(None::<std::task::Waker>));
+        {
+            let mut waiters = state.waiters.lock().unwrap();
+            waiters.retain(|waiter| waiter.strong_count() != 0);
+            waiters.push(Arc::downgrade(&waiter));
+        }
+        std::future::poll_fn(move |cx| {
+            *waiter.lock().unwrap() = Some(cx.waker().clone());
+            if state.cancelled.load(Ordering::Acquire) {
+                std::task::Poll::Ready(())
+            } else {
+                std::task::Poll::Pending
+            }
+        })
     }
 }
 

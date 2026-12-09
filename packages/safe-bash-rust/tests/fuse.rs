@@ -1,3 +1,6 @@
+#[path = "support/fuse_async.rs"]
+mod fuse_async;
+use fuse_async::block_on;
 use safe_bash_rust::vfs::fuse::{
     FuseAccess, FuseFileSystem, FuseOpenOptions, FuseOptions, FuseReadiness, FuseSpecialType,
 };
@@ -210,8 +213,8 @@ fn fuse_cancelled_admission_and_destroy_do_not_leak_pins() {
         )
         .unwrap();
     storage.remove_path("/file").unwrap();
-    fs.destroy().unwrap();
-    fs.destroy().unwrap();
+    block_on(fs.destroy()).unwrap();
+    block_on(fs.destroy()).unwrap();
     assert!(fs.release(entry.ino, fh).unwrap_err().starts_with("EBADF:"));
     assert!(
         fs.lookup(fs.root(), b"file", &FuseOptions::default())
@@ -469,7 +472,7 @@ fn fuse_shared_retained_inode_fixtures() {
                 .unwrap_err()
                 .starts_with("EBADF:")
         );
-        fs.destroy().unwrap();
+        block_on(fs.destroy()).unwrap();
     }
 }
 

@@ -1,3 +1,6 @@
+#[path = "support/fuse_async.rs"]
+mod fuse_async;
+use fuse_async::block_on;
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::{MemoryVfs, MemoryVfsLimits, SafeBashFs};
 
@@ -117,7 +120,7 @@ fn anonymous_storage_charges_cross_sessions_and_destroy_reclaims_it() {
             .unwrap_err()
             .starts_with("EBADF:")
     );
-    a.destroy().unwrap();
+    block_on(a.destroy()).unwrap();
     let private = b
         .create_anonymous(b.root(), 0o600, &Default::default())
         .unwrap();

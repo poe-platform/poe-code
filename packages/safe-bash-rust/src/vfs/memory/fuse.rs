@@ -1,3 +1,4 @@
+mod publication;
 mod restore;
 use restore::{
     MemoryModeRestore, RestoreAuthority, RestoreBinding, RestoreParent, RestoreRegistry,
@@ -53,6 +54,7 @@ struct Session {
     identities: BTreeMap<EntryIdentity, u64>,
     files: HashMap<u64, FileHandle>,
     directories: HashMap<u64, DirectoryHandle>,
+    publications: BTreeMap<u64, crate::CancellationToken>,
 }
 
 /// One FUSE admission/lifetime domain borrowing a MemoryVfs storage core.
@@ -63,6 +65,7 @@ pub struct MemoryFuse {
     storage: MemoryVfs,
     scope: u64,
     closing: AtomicBool,
+    publication_abort: crate::CancellationToken,
     session: Mutex<Session>,
     cleanups: Arc<CleanupRegistry>,
     restores: Arc<RestoreRegistry>,
@@ -74,6 +77,7 @@ impl MemoryVfs {
             storage: self.clone(),
             scope: next_fuse_scope(),
             closing: AtomicBool::new(false),
+            publication_abort: crate::CancellationToken::new(),
             session: Mutex::new(Session::default()),
             cleanups: Arc::default(),
             restores: Arc::default(),
@@ -564,48 +568,63 @@ impl FuseFileSystem for MemoryFuse {
         }
     }
 
-    fn destroy(&self) -> Result<(), String> {
-        self.closing.store(true, Ordering::Release);
-        let mut session = self
-            .session
-            .lock()
-            .map_err(|_| "EIO: FUSE session lock poisoned")?;
-        if let Some(result) = &session.destruction {
-            return result.clone();
-        }
-        let cleanups = std::mem::take(
-            &mut *self
-                .cleanups
+    fn destroy(&self) -> FuseFuture<'_, ()> {
+        Box::pin(async move {
+            self.closing.store(true, Ordering::Release);
+            self.publication_abort.cancel();
+            let pending: Vec<_> = self
+                .session
                 .lock()
-                .map_err(|_| "EIO: cleanup registry poisoned")?,
-        );
-        let restores = std::mem::take(
-            &mut *self
-                .restores
+                .map_err(|_| "EIO: session lock poisoned")?
+                .publications
+                .values()
+                .cloned()
+                .collect();
+            for done in pending {
+                done.cancelled().await;
+            }
+
+            let mut session = self
+                .session
                 .lock()
-                .map_err(|_| "EIO: mode restoration registry poisoned")?,
-        );
-        let mut result = Ok(());
-        for restore in restores.values() {
-            if let Err(error) = restore.retire(true) {
-                if result.is_ok() {
-                    result = Err(error);
+                .map_err(|_| "EIO: FUSE session lock poisoned")?;
+            if let Some(result) = &session.destruction {
+                return result.clone();
+            }
+            let cleanups = std::mem::take(
+                &mut *self
+                    .cleanups
+                    .lock()
+                    .map_err(|_| "EIO: cleanup registry poisoned")?,
+            );
+            let restores = std::mem::take(
+                &mut *self
+                    .restores
+                    .lock()
+                    .map_err(|_| "EIO: mode restoration registry poisoned")?,
+            );
+            let mut result = Ok(());
+            for restore in restores.values() {
+                if let Err(error) = restore.retire(true) {
+                    if result.is_ok() {
+                        result = Err(error);
+                    }
                 }
             }
-        }
-        for cleanup in cleanups.values() {
-            if let Err(error) = cleanup.retire(true, &FuseOptions::default(), true) {
-                if result.is_ok() {
-                    result = Err(error);
+            for cleanup in cleanups.values() {
+                if let Err(error) = cleanup.retire(true, &FuseOptions::default(), true) {
+                    if result.is_ok() {
+                        result = Err(error);
+                    }
                 }
             }
-        }
-        session.files.clear();
-        session.directories.clear();
-        session.inodes.clear();
-        session.identities.clear();
-        session.destruction = Some(result.clone());
-        result
+            session.files.clear();
+            session.directories.clear();
+            session.inodes.clear();
+            session.identities.clear();
+            session.destruction = Some(result.clone());
+            result
+        })
     }
 
     fn lookup(
@@ -1260,6 +1279,16 @@ impl FuseFileSystem for MemoryFuse {
         storage.insert_symlink(path.clone(), target);
         self.storage.bump_generation();
         self.retain(&mut session, &mut storage, &path)
+    }
+
+    fn publish<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &'a [u8],
+        source: Box<dyn FuseByteSource + 'a>,
+        options: &'a FusePublicationOptions<'a>,
+    ) -> FuseFuture<'a, FusePublishedEntry> {
+        Box::pin(self.publish_file(parent, name, source, options))
     }
 
     fn publish_symlink(

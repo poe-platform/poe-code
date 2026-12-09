@@ -130,6 +130,15 @@ macro_rules! unexpected {
 }
 
 impl FuseFileSystem for ObservedFs {
+    fn open<'a>(
+        &'a self,
+        _ino: FuseInode,
+        _open: &'a FuseOpenOptions,
+        _options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, FuseFileHandle> {
+        Box::pin(async move { panic!("unexpected open") })
+    }
+
     fn root(&self) -> FuseInode {
         self.inner.root()
     }
@@ -175,7 +184,12 @@ impl FuseFileSystem for ObservedFs {
         }
         Ok(())
     }
-    fn access(&self, ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String> {
+    fn access(
+        &self,
+        ino: FuseInode,
+        mask: u32,
+        options: &FuseAccessOptions<'_>,
+    ) -> Result<(), String> {
         self.inner.access(ino, mask, options)
     }
     fn getattr(
@@ -194,7 +208,6 @@ impl FuseFileSystem for ObservedFs {
         self.inner.readlink(ino, options)
     }
     unexpected! {
-        open(ino: FuseInode, open: &FuseOpenOptions, options: &FuseOptions<'_>) -> Result<FuseFileHandle, String>;
         file_info(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseFileInfo, String>;
         seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;
         probe_read(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseReadiness, String>;
@@ -417,7 +430,8 @@ fn memory_fuse_preserves_its_configured_symlink_hop_limit() {
     let storage = MemoryVfs::with_limits(safe_bash_rust::vfs::MemoryVfsLimits {
         max_symlink_hops: 2,
         ..Default::default()
-    }).unwrap();
+    })
+    .unwrap();
     storage.write_file("/file", b"data").unwrap();
     storage.symlink("file", "/one").unwrap();
     storage.symlink("one", "/two").unwrap();

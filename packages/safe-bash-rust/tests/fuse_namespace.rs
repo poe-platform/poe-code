@@ -1,3 +1,5 @@
+#[path = "support/fuse_async.rs"]
+mod fuse_async;
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::{MemoryVfs, SafeBashFs};
 
@@ -14,27 +16,26 @@ fn rename_moves_retained_directory_authority_without_retargeting_replaced_handle
     let old = fs
         .lookup(fs.root(), b"destination", &Default::default())
         .unwrap();
-    let old_fh = fs
-        .open(
-            old.ino,
-            &FuseOpenOptions {
-                synchronization: None,
-                access: FuseAccess::Read,
-                write_operation: None,
-                special: None,
-            },
-            &Default::default(),
-        )
+    let old_fh = fuse_async::block_on(fs.open(
+        old.ino,
+        &FuseOpenOptions {
+            synchronization: None,
+            access: FuseAccess::Read,
+            write_operation: None,
+            special: None,
+        },
+        &Default::default(),
+    ))
+    .unwrap();
+    fuse_async::block_on(fs.rename(fs.root(), b"from", fs.root(), b"moved", &Default::default()))
         .unwrap();
-    fs.rename(fs.root(), b"from", fs.root(), b"moved", &Default::default())
-        .unwrap();
-    fs.rename(
+    fuse_async::block_on(fs.rename(
         sub.ino,
         b"file",
         fs.root(),
         b"destination",
         &Default::default(),
-    )
+    ))
     .unwrap();
     assert_eq!(
         fs.lookup(fs.root(), b"destination", &Default::default())
@@ -67,22 +68,22 @@ fn rename_guards_types_and_cycles_are_checked_before_effects() {
     let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
     let sub = fs.lookup(dir.ino, b"sub", &Default::default()).unwrap();
     assert!(
-        fs.rename(fs.root(), b"dir", sub.ino, b"cycle", &Default::default())
+        fuse_async::block_on(fs.rename(fs.root(), b"dir", sub.ino, b"cycle", &Default::default()))
             .unwrap_err()
             .starts_with("EINVAL:")
     );
     assert!(
-        fs.rename(fs.root(), b"file", fs.root(), b"dir", &Default::default())
+        fuse_async::block_on(fs.rename(fs.root(), b"file", fs.root(), b"dir", &Default::default()))
             .unwrap_err()
             .starts_with("EISDIR:")
     );
     assert!(
-        fs.rename(fs.root(), b"dir", fs.root(), b"file", &Default::default())
+        fuse_async::block_on(fs.rename(fs.root(), b"dir", fs.root(), b"file", &Default::default()))
             .unwrap_err()
             .starts_with("ENOTDIR:")
     );
     assert!(
-        fs.rename(
+        fuse_async::block_on(fs.rename(
             fs.root(),
             b"file",
             fs.root(),
@@ -91,11 +92,11 @@ fn rename_guards_types_and_cycles_are_checked_before_effects() {
                 no_replace: true,
                 ..Default::default()
             }
-        )
+        ))
         .unwrap_err()
         .starts_with("EEXIST:")
     );
-    fs.rename(fs.root(), b"file", fs.root(), b"file", &Default::default())
+    fuse_async::block_on(fs.rename(fs.root(), b"file", fs.root(), b"file", &Default::default()))
         .unwrap();
     let guards = [FuseEntryBinding {
         parent: fs.root(),
@@ -103,7 +104,7 @@ fn rename_guards_types_and_cycles_are_checked_before_effects() {
         expected: None,
     }];
     assert!(
-        fs.rename(
+        fuse_async::block_on(fs.rename(
             fs.root(),
             b"dir",
             fs.root(),
@@ -115,7 +116,7 @@ fn rename_guards_types_and_cycles_are_checked_before_effects() {
                 },
                 ..Default::default()
             }
-        )
+        ))
         .unwrap_err()
         .starts_with("EAGAIN:")
     );
@@ -129,15 +130,14 @@ fn hardlinks_share_retained_inodes_and_never_resurrect_unlinked_entries() {
     storage.write_file("/file", b"original").unwrap();
     let fs = storage.fuse();
     let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
-    let alias = fs
-        .link(file.ino, fs.root(), b"alias", &Default::default())
-        .unwrap();
+    let alias =
+        fuse_async::block_on(fs.link(file.ino, fs.root(), b"alias", &Default::default())).unwrap();
     assert_eq!(alias.ino, file.ino);
     assert_eq!(alias.stat.metadata.nlink, Some(2));
-    fs.unlink(fs.root(), b"file", &Default::default()).unwrap();
-    fs.unlink(fs.root(), b"alias", &Default::default()).unwrap();
+    fuse_async::block_on(fs.unlink(fs.root(), b"file", &Default::default())).unwrap();
+    fuse_async::block_on(fs.unlink(fs.root(), b"alias", &Default::default())).unwrap();
     assert!(
-        fs.link(file.ino, fs.root(), b"resurrect", &Default::default())
+        fuse_async::block_on(fs.link(file.ino, fs.root(), b"resurrect", &Default::default()))
             .unwrap_err()
             .starts_with("ENOENT:")
     );
@@ -164,7 +164,7 @@ fn conditional_link_replacement_is_atomic_at_entry_limits() {
         expected: FuseExpected::Revision(target.stat.revision.unwrap()),
         ..Default::default()
     };
-    let alias = fs.link(source.ino, fs.root(), b"target", &options).unwrap();
+    let alias = fuse_async::block_on(fs.link(source.ino, fs.root(), b"target", &options)).unwrap();
     assert_eq!(alias.ino, source.ino);
     assert_eq!(storage.read_file("/target").unwrap(), b"source");
     let current = fs
@@ -172,7 +172,7 @@ fn conditional_link_replacement_is_atomic_at_entry_limits() {
         .unwrap();
     storage.set_max_entries(3);
     assert!(
-        fs.link(
+        fuse_async::block_on(fs.link(
             third.ino,
             fs.root(),
             b"source",
@@ -180,7 +180,7 @@ fn conditional_link_replacement_is_atomic_at_entry_limits() {
                 expected: FuseExpected::Revision(current.stat.revision.unwrap()),
                 ..Default::default()
             }
-        )
+        ))
         .unwrap_err()
         .starts_with("ENOSPC:")
     );
@@ -192,7 +192,8 @@ fn namespace_moves_and_links_validate_every_derived_key_before_effects() {
     let storage = MemoryVfs::with_limits(safe_bash_rust::vfs::MemoryVfsLimits {
         max_path_components: 4,
         ..Default::default()
-    }).unwrap();
+    })
+    .unwrap();
     storage.mkdir_all("/source/sub").unwrap();
     storage.write_file("/source/sub/file", b"data").unwrap();
     storage.mkdir_all("/a/b/c/d").unwrap();
@@ -207,12 +208,12 @@ fn namespace_moves_and_links_validate_every_derived_key_before_effects() {
     let sub = fs.lookup(source.ino, b"sub", &Default::default()).unwrap();
     let file = fs.lookup(sub.ino, b"file", &Default::default()).unwrap();
     assert!(
-        fs.rename(fs.root(), b"source", b.ino, b"moved", &Default::default())
+        fuse_async::block_on(fs.rename(fs.root(), b"source", b.ino, b"moved", &Default::default()))
             .unwrap_err()
             .starts_with("ENAMETOOLONG:")
     );
     assert!(
-        fs.link(file.ino, d.ino, b"alias", &Default::default())
+        fuse_async::block_on(fs.link(file.ino, d.ino, b"alias", &Default::default()))
             .unwrap_err()
             .starts_with("ENAMETOOLONG:")
     );
@@ -245,13 +246,13 @@ fn shared_rename_fixtures_preserve_entry_identity_and_type_rules() {
             no_replace: fields[3] == "true",
             ..Default::default()
         };
-        match fs.rename(
+        match fuse_async::block_on(fs.rename(
             fs.root(),
             fields[0].as_bytes(),
             parent,
             fields[2].as_bytes(),
             &options,
-        ) {
+        )) {
             Ok(()) => {
                 assert_eq!(fields[4], "ok", "{fixture}");
                 assert_eq!(

@@ -49,7 +49,8 @@ fn mounts_route_nested_and_synthetic_directories_and_borrow_backing_cores() {
         ("/missing/deep/nested-file", b"deep".as_slice()),
     ] {
         assert_eq!(
-            read_fuse_file(&fs, path.as_bytes(), &Default::default()).unwrap(),
+            fuse_async::block_on(read_fuse_file(&fs, path.as_bytes(), &Default::default()))
+                .unwrap(),
             expected
         );
     }
@@ -100,11 +101,21 @@ fn mounts_route_nested_and_synthetic_directories_and_borrow_backing_cores() {
             .starts_with("EBADF:")
     );
     assert_eq!(
-        read_fuse_file(root_core.as_ref(), b"/root-file", &Default::default()).unwrap(),
+        fuse_async::block_on(read_fuse_file(
+            root_core.as_ref(),
+            b"/root-file",
+            &Default::default()
+        ))
+        .unwrap(),
         b"root"
     );
     assert_eq!(
-        read_fuse_file(mounted_core.as_ref(), b"/file", &Default::default()).unwrap(),
+        fuse_async::block_on(read_fuse_file(
+            mounted_core.as_ref(),
+            b"/file",
+            &Default::default()
+        ))
+        .unwrap(),
         b"mounted"
     );
 }
@@ -127,9 +138,8 @@ fn mount_aliases_share_identity_but_separate_mounts_reject_foreign_handles() {
     let mut b = resolve_fuse_path(&fs, b"/b/file", &Default::default()).unwrap();
     assert_eq!(a.entry.ino, alias.entry.ino);
     assert_ne!(a.entry.ino, b.entry.ino);
-    let fh = fs
-        .open(a.entry.ino, &read_options(), &Default::default())
-        .unwrap();
+    let fh =
+        fuse_async::block_on(fs.open(a.entry.ino, &read_options(), &Default::default())).unwrap();
     assert!(
         fs.read(b.entry.ino, fh, 0, 1, &Default::default())
             .unwrap_err()
@@ -185,9 +195,8 @@ fn mounted_directory_retains_routing_after_ancestor_replacement() {
         [b"old".as_slice()]
     );
     let child = fs.lookup(ino, b"old", &Default::default()).unwrap();
-    let fh = fs
-        .open(child.ino, &read_options(), &Default::default())
-        .unwrap();
+    let fh =
+        fuse_async::block_on(fs.open(child.ino, &read_options(), &Default::default())).unwrap();
     assert_eq!(
         fs.read(child.ino, fh, 0, 20, &Default::default()).unwrap(),
         b"retained"
@@ -217,11 +226,11 @@ fn mounted_symlinks_stay_in_their_domain_and_read_only_mounts_refuse_writes() {
     ])
     .unwrap();
     assert_eq!(
-        read_fuse_file(&fs, b"/mnt/absolute", &Default::default()).unwrap(),
+        fuse_async::block_on(read_fuse_file(&fs, b"/mnt/absolute", &Default::default())).unwrap(),
         b"inside"
     );
     assert!(
-        read_fuse_file(&fs, b"/mnt/escape", &Default::default())
+        fuse_async::block_on(read_fuse_file(&fs, b"/mnt/escape", &Default::default()))
             .unwrap_err()
             .starts_with("EACCES:")
     );
@@ -233,13 +242,13 @@ fn mounted_symlinks_stay_in_their_domain_and_read_only_mounts_refuse_writes() {
         special: None,
     };
     assert!(
-        fs.open(entry.entry.ino, &write, &Default::default())
+        fuse_async::block_on(fs.open(entry.entry.ino, &write, &Default::default()))
             .unwrap_err()
             .starts_with("EROFS:")
     );
     let parent = resolve_fuse_path(&fs, b"/mnt", &Default::default()).unwrap();
     assert!(
-        fs.create(parent.entry.ino, b"new", &Default::default())
+        fuse_async::block_on(fs.create(parent.entry.ino, b"new", &Default::default()))
             .unwrap_err()
             .starts_with("EROFS:")
     );
@@ -262,18 +271,17 @@ fn mount_mutations_use_retained_parents_and_preserve_conditional_guards() {
     let parent = resolve_fuse_path(&fs, b"/mnt/dir", &Default::default()).unwrap();
     storage.rename("/dir", "/moved", false).unwrap();
     storage.mkdir_all("/dir").unwrap();
-    let file = fs
-        .create(
-            parent.entry.ino,
-            b"file",
-            &FuseCreateOptions {
-                access: FuseAccess::ReadWrite,
-                flag: FuseCreateFlag::WriteExclusive,
-                write_operation: Some(FuseWriteOperation::Write),
-                ..Default::default()
-            },
-        )
-        .unwrap();
+    let file = fuse_async::block_on(fs.create(
+        parent.entry.ino,
+        b"file",
+        &FuseCreateOptions {
+            access: FuseAccess::ReadWrite,
+            flag: FuseCreateFlag::WriteExclusive,
+            write_operation: Some(FuseWriteOperation::Write),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     assert_eq!(
         fs.write(file.entry.ino, file.fh, 0, b"old", &Default::default())
             .unwrap(),
@@ -288,39 +296,36 @@ fn mount_mutations_use_retained_parents_and_preserve_conditional_guards() {
     let before = fs
         .getattr(file.entry.ino, Some(file.fh), &Default::default())
         .unwrap();
-    let alias = fs
-        .link(
-            file.entry.ino,
-            parent.entry.ino,
-            b"alias",
-            &Default::default(),
-        )
-        .unwrap();
+    let alias = fuse_async::block_on(fs.link(
+        file.entry.ino,
+        parent.entry.ino,
+        b"alias",
+        &Default::default(),
+    ))
+    .unwrap();
     assert_eq!(alias.ino, file.entry.ino);
-    fs.rename(
+    fuse_async::block_on(fs.rename(
         parent.entry.ino,
         b"file",
         parent.entry.ino,
         b"renamed",
         &Default::default(),
-    )
+    ))
     .unwrap();
     assert!(
-        fs.unlink(
+        fuse_async::block_on(fs.unlink(
             parent.entry.ino,
             b"renamed",
             &FuseRemoveOptions {
                 expected: before.revision,
                 ..Default::default()
             }
-        )
+        ))
         .unwrap_err()
         .starts_with("EAGAIN:")
     );
-    fs.unlink(parent.entry.ino, b"renamed", &Default::default())
-        .unwrap();
-    fs.unlink(parent.entry.ino, b"alias", &Default::default())
-        .unwrap();
+    fuse_async::block_on(fs.unlink(parent.entry.ino, b"renamed", &Default::default())).unwrap();
+    fuse_async::block_on(fs.unlink(parent.entry.ino, b"alias", &Default::default())).unwrap();
     assert_eq!(
         fs.read(file.entry.ino, file.fh, 0, 10, &Default::default())
             .unwrap(),
@@ -371,9 +376,8 @@ fn mount_publication_preserves_identity_and_does_not_lock_out_producers() {
     storage.write_file("/file", b"old").unwrap();
     let fs = MountFuse::new(vec![mount("/", Arc::new(storage.fuse()), false)]).unwrap();
     let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
-    let handle = fs
-        .open(file.ino, &read_options(), &Default::default())
-        .unwrap();
+    let handle =
+        fuse_async::block_on(fs.open(file.ino, &read_options(), &Default::default())).unwrap();
     let closed = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let source = Box::new(Source {
         fs: &fs,
@@ -462,7 +466,12 @@ fn nested_mount_boundaries_survive_parent_forget_and_clamp_absolute_links() {
     ])
     .unwrap();
     assert_eq!(
-        read_fuse_file(&fs, b"/outer/nested/link", &Default::default()).unwrap(),
+        fuse_async::block_on(read_fuse_file(
+            &fs,
+            b"/outer/nested/link",
+            &Default::default()
+        ))
+        .unwrap(),
         b"inside"
     );
     let mut parent = resolve_fuse_path(&fs, b"/outer/nested", &Default::default()).unwrap();
@@ -520,9 +529,8 @@ fn dropping_mount_releases_borrowed_references_and_unlinked_file_capacity() {
     let core = Arc::new(storage.fuse());
     let fs = MountFuse::new(vec![mount("/", core.clone(), false)]).unwrap();
     let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
-    let _handle = fs
-        .open(file.ino, &read_options(), &Default::default())
-        .unwrap();
+    let _handle =
+        fuse_async::block_on(fs.open(file.ino, &read_options(), &Default::default())).unwrap();
     storage.remove_path("/file").unwrap();
     assert!(
         storage
@@ -591,30 +599,30 @@ fn mount_routes_and_cross_mount_mutations_refuse_without_effects() {
     ])
     .unwrap();
     assert!(
-        read_fuse_file(&fs, b"/into-mount", &Default::default())
+        fuse_async::block_on(read_fuse_file(&fs, b"/into-mount", &Default::default()))
             .unwrap_err()
             .starts_with("EACCES:")
     );
     let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
     let mounted = fs.lookup(fs.root(), b"mnt", &Default::default()).unwrap();
     assert!(
-        fs.unlink(fs.root(), b"mnt", &Default::default())
+        fuse_async::block_on(fs.unlink(fs.root(), b"mnt", &Default::default()))
             .unwrap_err()
             .starts_with("EBUSY:")
     );
     assert!(
-        fs.rename(
+        fuse_async::block_on(fs.rename(
             fs.root(),
             b"file",
             mounted.ino,
             b"renamed",
             &Default::default()
-        )
+        ))
         .unwrap_err()
         .starts_with("EXDEV:")
     );
     assert!(
-        fs.link(file.ino, mounted.ino, b"linked", &Default::default())
+        fuse_async::block_on(fs.link(file.ino, mounted.ino, b"linked", &Default::default()))
             .unwrap_err()
             .starts_with("EXDEV:")
     );
@@ -632,17 +640,16 @@ fn mount_cleanup_lease_retains_backing_ownership_after_view_destruction() {
     let storage = MemoryVfs::new();
     let core = Arc::new(storage.fuse());
     let fs = MountFuse::new(vec![mount("/", core.clone(), false)]).unwrap();
-    let file = fs
-        .create(
-            fs.root(),
-            b"owned",
-            &FuseCreateOptions {
-                flag: FuseCreateFlag::WriteExclusive,
-                own_cleanup: true,
-                ..Default::default()
-            },
-        )
-        .unwrap();
+    let file = fuse_async::block_on(fs.create(
+        fs.root(),
+        b"owned",
+        &FuseCreateOptions {
+            flag: FuseCreateFlag::WriteExclusive,
+            own_cleanup: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     let lease = file.cleanup.unwrap();
     fuse_async::block_on(fs.destroy()).unwrap();
     assert!(storage.stat("/owned").is_ok());

@@ -1,3 +1,5 @@
+#[path = "support/fuse_async.rs"]
+mod fuse_async;
 use safe_bash_rust::CancellationToken;
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::fuse_runtime::*;
@@ -8,14 +10,14 @@ fn stream_reads_retained_inode_incrementally_after_replacement() {
     let storage = MemoryVfs::new();
     storage.write_file("/file", b"original").unwrap();
     let fs = storage.fuse();
-    let mut stream = read_fuse_file_stream(
+    let mut stream = fuse_async::block_on(read_fuse_file_stream(
         &fs,
         b"/file",
         &FuseReadOptions {
             chunk_size: 3,
             ..Default::default()
         },
-    )
+    ))
     .unwrap();
     assert_eq!(stream.next().unwrap().unwrap(), b"ori");
     storage.remove_path("/file").unwrap();
@@ -25,7 +27,7 @@ fn stream_reads_retained_inode_incrementally_after_replacement() {
     assert!(stream.next().is_none());
     stream.close().unwrap();
     assert_eq!(
-        read_fuse_file(&fs, b"/file", &Default::default()).unwrap(),
+        fuse_async::block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(),
         b"replacement"
     );
 }
@@ -35,7 +37,7 @@ fn explicit_open_owns_handle_and_lookup_until_released() {
     let storage = MemoryVfs::new();
     storage.write_file("/file", b"old").unwrap();
     let fs = storage.fuse();
-    let mut opened = open_fuse_file(
+    let mut opened = fuse_async::block_on(open_fuse_file(
         &fs,
         b"/file",
         &FuseOpenOptions {
@@ -45,7 +47,7 @@ fn explicit_open_owns_handle_and_lookup_until_released() {
             special: None,
         },
         &Default::default(),
-    )
+    ))
     .unwrap();
     let ino = opened.path.entry.ino;
     storage.rename("/file", "/moved", false).unwrap();
@@ -68,31 +70,31 @@ fn bounded_collection_and_device_streams_preserve_existing_semantics() {
     storage.write_file("/file", b"abcdef").unwrap();
     let fs = storage.fuse();
     assert!(
-        read_fuse_file(
+        fuse_async::block_on(read_fuse_file(
             &fs,
             b"/file",
             &FuseReadOptions {
                 max_bytes: Some(5),
                 ..Default::default()
             }
-        )
+        ))
         .unwrap_err()
         .starts_with("EFBIG:")
     );
     assert_eq!(
-        read_fuse_file(
+        fuse_async::block_on(read_fuse_file(
             &fs,
             b"/file",
             &FuseReadOptions {
                 max_bytes: Some(6),
                 ..Default::default()
             }
-        )
+        ))
         .unwrap(),
         b"abcdef"
     );
     assert_eq!(
-        read_fuse_file_stream(
+        fuse_async::block_on(read_fuse_file_stream(
             &fs,
             b"/file",
             &FuseReadOptions {
@@ -101,30 +103,30 @@ fn bounded_collection_and_device_streams_preserve_existing_semantics() {
                 chunk_size: 2,
                 ..Default::default()
             }
-        )
+        ))
         .unwrap()
         .collect::<Result<Vec<_>, _>>()
         .unwrap(),
         vec![b"bc".to_vec(), b"d".to_vec()]
     );
     assert!(
-        read_fuse_file(&fs, b"/dev/zero", &Default::default())
+        fuse_async::block_on(read_fuse_file(&fs, b"/dev/zero", &Default::default()))
             .unwrap_err()
             .starts_with("EFBIG:")
     );
     assert!(
-        read_fuse_file(&fs, b"/dev/null", &Default::default())
+        fuse_async::block_on(read_fuse_file(&fs, b"/dev/null", &Default::default()))
             .unwrap()
             .is_empty()
     );
-    let mut stream = read_fuse_file_stream(
+    let mut stream = fuse_async::block_on(read_fuse_file_stream(
         &fs,
         b"/dev/zero",
         &FuseReadOptions {
             chunk_size: 3,
             ..Default::default()
         },
-    )
+    ))
     .unwrap();
     assert_eq!(stream.next().unwrap().unwrap(), vec![0; 3]);
     assert_eq!(stream.next().unwrap().unwrap(), vec![0; 3]);
@@ -150,7 +152,7 @@ fn cancellation_and_early_drop_retire_stream_acquisitions() {
         chunk_size: 2,
         ..Default::default()
     };
-    let mut stream = read_fuse_file_stream(&fs, b"/file", &options).unwrap();
+    let mut stream = fuse_async::block_on(read_fuse_file_stream(&fs, b"/file", &options)).unwrap();
     assert_eq!(stream.next().unwrap().unwrap(), b"ab");
     storage.remove_path("/file").unwrap();
     assert!(storage.write_file("/reuse", b"123456").is_err());
@@ -164,7 +166,8 @@ fn cancellation_and_early_drop_retire_stream_acquisitions() {
     );
     assert!(stream.next().is_none());
     storage.write_file("/reuse", b"123456").unwrap();
-    let mut stream = read_fuse_file_stream(&fs, b"/reuse", &Default::default()).unwrap();
+    let mut stream =
+        fuse_async::block_on(read_fuse_file_stream(&fs, b"/reuse", &Default::default())).unwrap();
     stream.next().unwrap().unwrap();
     storage.remove_path("/reuse").unwrap();
     drop(stream);
@@ -231,7 +234,12 @@ impl FuseFileSystem for IoFs {
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.inner.forget(ino, count)
     }
-    fn access(&self, ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String> {
+    fn access(
+        &self,
+        ino: FuseInode,
+        mask: u32,
+        options: &FuseAccessOptions<'_>,
+    ) -> Result<(), String> {
         self.inner.access(ino, mask, options)
     }
     fn getattr(
@@ -248,21 +256,23 @@ impl FuseFileSystem for IoFs {
         }
         self.inner.getattr(ino, fh, options)
     }
-    fn open(
-        &self,
+    fn open<'a>(
+        &'a self,
         ino: FuseInode,
-        open: &FuseOpenOptions,
-        options: &FuseOptions<'_>,
-    ) -> Result<FuseFileHandle, String> {
-        if let Some(("open", token)) = &self.fail_admission {
-            token.cancel();
-            return Err("EIO: admission failed".into());
-        }
-        let fh = self.inner.open(ino, open, options)?;
-        if let Some(cancel) = &self.cancel_after_open {
-            cancel.cancel();
-        }
-        Ok(fh)
+        open: &'a FuseOpenOptions,
+        options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, FuseFileHandle> {
+        Box::pin(async move {
+            if let Some(("open", token)) = &self.fail_admission {
+                token.cancel();
+                return Err("EIO: admission failed".into());
+            }
+            let fh = self.inner.open(ino, open, options).await?;
+            if let Some(cancel) = &self.cancel_after_open {
+                cancel.cancel();
+            }
+            Ok(fh)
+        })
     }
     fn file_info(
         &self,
@@ -319,31 +329,31 @@ fn sequential_whole_file_capability_allows_collection_but_never_seeking_or_cap_b
     storage.write_file("/file", b"abcdef").unwrap();
     let fs = IoFs::new(&storage, true);
     assert_eq!(
-        read_fuse_file(&fs, b"/file", &Default::default()).unwrap(),
+        fuse_async::block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(),
         b"abcdef"
     );
     assert!(
-        read_fuse_file(
+        fuse_async::block_on(read_fuse_file(
             &fs,
             b"/file",
             &FuseReadOptions {
                 max_bytes: Some(5),
                 ..Default::default()
             }
-        )
+        ))
         .unwrap_err()
         .starts_with("EFBIG:")
     );
     let reads = fs.reads.load(std::sync::atomic::Ordering::Relaxed);
     assert!(
-        read_fuse_file_stream(
+        fuse_async::block_on(read_fuse_file_stream(
             &fs,
             b"/file",
             &FuseReadOptions {
                 start: 1,
                 ..Default::default()
             }
-        )
+        ))
         .err()
         .unwrap()
         .starts_with("ESPIPE:")
@@ -353,20 +363,20 @@ fn sequential_whole_file_capability_allows_collection_but_never_seeking_or_cap_b
     assert_eq!(fs.forgets.load(std::sync::atomic::Ordering::Relaxed), 3);
     let unknown = IoFs::new(&storage, false);
     assert!(
-        read_fuse_file(&unknown, b"/file", &Default::default())
+        fuse_async::block_on(read_fuse_file(&unknown, b"/file", &Default::default()))
             .unwrap_err()
             .starts_with("EFBIG:")
     );
     assert_eq!(unknown.reads.load(std::sync::atomic::Ordering::Relaxed), 1);
     assert_eq!(
-        read_fuse_file(
+        fuse_async::block_on(read_fuse_file(
             &unknown,
             b"/file",
             &FuseReadOptions {
                 max_bytes: Some(6),
                 ..Default::default()
             }
-        )
+        ))
         .unwrap(),
         b"abcdef"
     );
@@ -393,7 +403,7 @@ fn cleanup_attempts_both_acquisitions_and_preserves_read_error() {
             },
             ..Default::default()
         };
-        let error = read_fuse_file(&fs, b"/file", &options).unwrap_err();
+        let error = fuse_async::block_on(read_fuse_file(&fs, b"/file", &options)).unwrap_err();
         assert!(
             error.starts_with(match failure {
                 "read" => "EIO: read failed",
@@ -441,9 +451,9 @@ fn shared_stream_and_collection_fixtures() {
             ..Default::default()
         };
         let result = if *operation == "collect" {
-            read_fuse_file(&fs, path, &options)
+            fuse_async::block_on(read_fuse_file(&fs, path, &options))
         } else {
-            read_fuse_file_stream(&fs, path, &options)
+            fuse_async::block_on(read_fuse_file_stream(&fs, path, &options))
                 .and_then(|stream| stream.collect::<Result<Vec<_>, _>>())
                 .map(|chunks| chunks.concat())
         };
@@ -464,7 +474,7 @@ fn shared_stream_and_collection_fixtures() {
 fn runtime_open_admits_character_devices_from_retained_metadata() {
     let storage = MemoryVfs::new();
     let fs = storage.fuse();
-    let mut opened = open_fuse_file(
+    let mut opened = fuse_async::block_on(open_fuse_file(
         &fs,
         b"/dev/zero",
         &FuseOpenOptions {
@@ -474,7 +484,7 @@ fn runtime_open_admits_character_devices_from_retained_metadata() {
             special: None,
         },
         &Default::default(),
-    )
+    ))
     .unwrap();
     assert_eq!(
         fs.read(opened.path.entry.ino, opened.fh, 0, 3, &Default::default())
@@ -490,7 +500,7 @@ fn completed_range_finishes_before_late_cancellation() {
     storage.write_file("/file", b"abc").unwrap();
     let fs = IoFs::new(&storage, true);
     let cancel = CancellationToken::new();
-    let mut stream = read_fuse_file_stream(
+    let mut stream = fuse_async::block_on(read_fuse_file_stream(
         &fs,
         b"/file",
         &FuseReadOptions {
@@ -504,7 +514,7 @@ fn completed_range_finishes_before_late_cancellation() {
             end_exclusive: Some(3),
             ..Default::default()
         },
-    )
+    ))
     .unwrap();
     assert_eq!(stream.next().unwrap().unwrap(), b"abc");
     cancel.cancel();
@@ -520,7 +530,7 @@ fn stream_admission_failure_remains_primary_over_concurrent_cancellation() {
         let mut fs = IoFs::new(&storage, true);
         let cancel = CancellationToken::new();
         fs.fail_admission = Some((operation, cancel.clone()));
-        let error = read_fuse_file_stream(
+        let error = fuse_async::block_on(read_fuse_file_stream(
             &fs,
             b"/file",
             &FuseReadOptions {
@@ -533,7 +543,7 @@ fn stream_admission_failure_remains_primary_over_concurrent_cancellation() {
                 },
                 ..Default::default()
             },
-        )
+        ))
         .err()
         .unwrap();
         assert!(error.starts_with("EIO:"), "{operation}: {error}");
@@ -564,28 +574,28 @@ fn read_helpers_honor_retained_root_and_final_symlink_refusal() {
         ..Default::default()
     };
     assert_eq!(
-        read_fuse_file(&fs, b"/link", &options).unwrap(),
+        fuse_async::block_on(read_fuse_file(&fs, b"/link", &options)).unwrap(),
         b"original"
     );
-    let chunks = read_fuse_file_stream(&fs, b"/file", &options)
+    let chunks = fuse_async::block_on(read_fuse_file_stream(&fs, b"/file", &options))
         .unwrap()
         .collect::<Result<Vec<_>, _>>()
         .unwrap();
     assert_eq!(chunks.concat(), b"original");
     options.resolution.follow_final = false;
     assert!(
-        read_fuse_file(&fs, b"/link", &options)
+        fuse_async::block_on(read_fuse_file(&fs, b"/link", &options))
             .unwrap_err()
             .starts_with("ELOOP:")
     );
     assert!(
-        read_fuse_file_stream(&fs, b"/link", &options)
+        fuse_async::block_on(read_fuse_file_stream(&fs, b"/link", &options))
             .err()
             .unwrap()
             .starts_with("ELOOP:")
     );
     assert!(
-        read_fuse_file(&fs, b"/../file", &options)
+        fuse_async::block_on(read_fuse_file(&fs, b"/../file", &options))
             .unwrap_err()
             .starts_with("EACCES:")
     );

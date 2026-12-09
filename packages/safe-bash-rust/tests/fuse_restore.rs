@@ -62,7 +62,7 @@ fn restoration_follows_its_inode_after_detachment_without_mutating_replacements(
         .opendir(directory.entry.ino, &Default::default())
         .unwrap();
     fs.forget(directory.entry.ino, 1).unwrap();
-    fs.rmdir(fs.root(), b"dir", &Default::default()).unwrap();
+    fuse_async::block_on(fs.rmdir(fs.root(), b"dir", &Default::default())).unwrap();
     storage.mkdir_one("/dir", 0o777).unwrap();
     fuse_async::block_on(directory.mode_restore.unwrap().restore()).unwrap();
     assert_eq!(

@@ -47,7 +47,7 @@ pub(super) fn combine_cleanup<T>(
 
 /// Open existing inode authority. Namespace creation is a separate create or
 /// publication operation; this function never re-resolves a displayed path.
-pub fn open_fuse_file<'a>(
+pub async fn open_fuse_file<'a>(
     fs: &'a dyn FuseFileSystem,
     path: &[u8],
     open: &FuseOpenOptions,
@@ -55,10 +55,11 @@ pub fn open_fuse_file<'a>(
 ) -> Result<OpenedFuseFile<'a>, String> {
     let path = resolve_fuse_path(fs, path, options)?;
     open_resolved(fs, path, open, &options.operation)
+        .await
         .map_err(|error| options.operation.check().err().unwrap_or(error))
 }
 
-pub(super) fn open_resolved<'a>(
+pub(super) async fn open_resolved<'a>(
     fs: &'a dyn FuseFileSystem,
     mut path: ResolvedFusePath<'a>,
     open: &FuseOpenOptions,
@@ -73,7 +74,7 @@ pub(super) fn open_resolved<'a>(
                 .then_some(FuseSpecialType::Character)
         }),
     };
-    let opening = (|| {
+    let opening = (async {
         controls.check()?;
         if path.entry.stat.metadata.kind == VfsEntryKind::Symlink {
             return Err("ELOOP: cannot open an unfollowed symlink".into());
@@ -81,8 +82,9 @@ pub(super) fn open_resolved<'a>(
         if open.synchronization.is_some() && !fs.supports_fsync() {
             return Err("ENOTSUP: synchronization unavailable".into());
         }
-        fs.open(path.entry.ino, &open, controls)
-    })();
+        fs.open(path.entry.ino, &open, controls).await
+    })
+    .await;
     let fh = match opening {
         Ok(fh) => fh,
         Err(error) => {
@@ -211,7 +213,7 @@ impl Iterator for FuseReadStream<'_> {
     }
 }
 
-fn read_chunks<'a>(
+async fn read_chunks<'a>(
     fs: &'a dyn FuseFileSystem,
     path: &[u8],
     options: &FuseReadOptions<'_>,
@@ -236,7 +238,8 @@ fn read_chunks<'a>(
             special: None,
         },
         controls,
-    )?;
+    )
+    .await?;
     let admission = (|| {
         controls.check()?;
         let info = match fs.file_info(file.path.entry.ino, file.fh, controls) {
@@ -281,20 +284,20 @@ fn read_chunks<'a>(
     })
 }
 
-pub fn read_fuse_file_stream<'a>(
+pub async fn read_fuse_file_stream<'a>(
     fs: &'a dyn FuseFileSystem,
     path: &[u8],
     options: &FuseReadOptions<'_>,
 ) -> Result<FuseReadStream<'a>, String> {
-    read_chunks(fs, path, options, false)
+    read_chunks(fs, path, options, false).await
 }
 
-pub fn read_fuse_file(
+pub async fn read_fuse_file(
     fs: &dyn FuseFileSystem,
     path: &[u8],
     options: &FuseReadOptions<'_>,
 ) -> Result<Vec<u8>, String> {
-    let stream = read_chunks(fs, path, options, true)?;
+    let stream = read_chunks(fs, path, options, true).await?;
     let mut data = Vec::new();
     for chunk in stream {
         let chunk = chunk?;

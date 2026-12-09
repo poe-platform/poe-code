@@ -37,6 +37,15 @@ macro_rules! unexpected {
     )*};
 }
 impl FuseFileSystem for DirectoryFs {
+    fn open<'a>(
+        &'a self,
+        _ino: FuseInode,
+        _open: &'a FuseOpenOptions,
+        _options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, FuseFileHandle> {
+        Box::pin(async move { panic!("unexpected open") })
+    }
+
     fn root(&self) -> FuseInode {
         self.inner.root()
     }
@@ -51,7 +60,12 @@ impl FuseFileSystem for DirectoryFs {
     ) -> Result<FuseEntry, String> {
         self.inner.lookup(ino, name, options)
     }
-    fn access(&self, ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String> {
+    fn access(
+        &self,
+        ino: FuseInode,
+        mask: u32,
+        options: &FuseAccessOptions<'_>,
+    ) -> Result<(), String> {
         self.inner.access(ino, mask, options)
     }
     fn getattr(
@@ -102,7 +116,6 @@ impl FuseFileSystem for DirectoryFs {
         Ok(())
     }
     unexpected! {
-        open(ino: FuseInode, open: &FuseOpenOptions, options: &FuseOptions<'_>) -> Result<FuseFileHandle, String>;
         file_info(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseFileInfo, String>;
         seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;
         probe_read(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseReadiness, String>;

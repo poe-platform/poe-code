@@ -10689,9 +10689,7 @@ where
                     exit_code: 1,
                 };
             }
-            let mut pos = source.position.get();
-            pos.consume(0);
-            source.position.set(pos);
+            source.position.borrow_mut().consume(0);
             source.unread.borrow_mut().clear();
         }
         std::mem::take(stdin)

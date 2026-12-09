@@ -1,11 +1,13 @@
 //! Path traversal over retained FUSE authority, shared by filesystem consumers.
 mod directory;
+mod driver;
 mod io;
 mod mutations;
 mod output;
 pub use directory::{
     FuseDirectoryStream, FuseReadDirectoryOptions, iterate_fuse_directory, read_fuse_directory,
 };
+pub use driver::run_fuse_future;
 pub use io::{
     FuseReadOptions, FuseReadStream, OpenedFuseFile, open_fuse_file, read_fuse_file,
     read_fuse_file_stream,

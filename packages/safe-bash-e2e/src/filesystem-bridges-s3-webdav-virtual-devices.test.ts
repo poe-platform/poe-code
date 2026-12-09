@@ -3,7 +3,14 @@ import { createHash } from "node:crypto";
 import type { ClientRequest, IncomingMessage, RequestOptions } from "node:http";
 import { PassThrough } from "node:stream";
 import test from "node:test";
-import { sb, withE2EHarness } from "./harness.js";
+import { withE2EHarness } from "./harness.js";
+import {
+  createMemoryFuseFileSystem, createMountFuseFileSystem, createOverlayFuseFileSystem,
+  createReadOnlyFuseFileSystem, createS3FuseFileSystem, createS3HttpTransport, createS3Transport,
+  createWebDavFuseFileSystem, FsError, mkdirFusePath, MockS3Client, readFuseFile, renameFusePath,
+  S3ServiceError, statFusePath, writeFuseFile, type S3HttpRequestFactory, type WebDavFetch,
+} from "@poe-code/safe-fs/core";
+import { dfCommands } from "@poe-platform/safe-bash/commands/df";
 
 const utf8Encoder = new TextEncoder();
 const utf8Decoder = new TextDecoder();
@@ -75,7 +82,7 @@ class InMemoryWebDavServer {
     return `${this.basePath}/${encoded}${isDir ? "/" : ""}`;
   }
 
-  createFetch(): sb.WebDavFetch {
+  createFetch(): WebDavFetch {
     return async (url, init) => {
       const method = (init?.method ?? "GET").toUpperCase();
       const headers = new Headers(init?.headers);
@@ -289,17 +296,17 @@ class InMemoryWebDavServer {
 
 // 1. S3FileSystem + MockS3Client with small pageSize pagination
 test("S3FileSystem + MockS3Client supports shell redirections, mkdir, ls, find, wc, sha256sum, and jq across paginated keys", async () => {
-  const transport = new sb.MockS3Client({ buckets: ["datalake"], pageSize: 2 });
-  const s3Fs = new sb.S3FileSystem({
+  const transport = new MockS3Client({ buckets: ["datalake"], pageSize: 2 });
+  const s3Fs = createS3FuseFileSystem({
     transport,
     bucket: "datalake",
     pageSize: 2,
   });
-  const rootFs = new sb.MemoryFileSystem();
-  const mounted = new sb.MountFileSystem({
-    root: rootFs,
-    mounts: { "/mnt/s3": s3Fs },
-  });
+  const rootFs = createMemoryFuseFileSystem();
+  const mounted = createMountFuseFileSystem([
+    { path: "/", core: rootFs, readOnly: false },
+    { path: "/mnt/s3", core: s3Fs, readOnly: false },
+  ]);
 
   await withE2EHarness({ fs: mounted, cwd: "/workspace" }, async (h) => {
     const res = await h.exec(
@@ -322,24 +329,22 @@ test("S3FileSystem + MockS3Client supports shell redirections, mkdir, ls, find, 
 
 // 2. S3FileSystem prefix isolation across multiple tenants sharing one bucket
 test("S3FileSystem prefix isolation confines multiple tenant mounts within a shared bucket without cross-tenant leakage", async () => {
-  const transport = new sb.MockS3Client({ buckets: ["shared-cloud"] });
-  const tenantAlpha = new sb.S3FileSystem({
+  const transport = new MockS3Client({ buckets: ["shared-cloud"] });
+  const tenantAlpha = createS3FuseFileSystem({
     transport,
     bucket: "shared-cloud",
     prefix: "tenants/alpha/prod",
   });
-  const tenantBeta = new sb.S3FileSystem({
+  const tenantBeta = createS3FuseFileSystem({
     transport,
     bucket: "shared-cloud",
     prefix: "tenants/beta/prod",
   });
-  const mounted = new sb.MountFileSystem({
-    root: new sb.MemoryFileSystem(),
-    mounts: {
-      "/mnt/alpha": tenantAlpha,
-      "/mnt/beta": tenantBeta,
-    },
-  });
+  const mounted = createMountFuseFileSystem([
+    { path: "/", core: createMemoryFuseFileSystem(), readOnly: false },
+    { path: "/mnt/alpha", core: tenantAlpha, readOnly: false },
+    { path: "/mnt/beta", core: tenantBeta, readOnly: false },
+  ]);
 
   await withE2EHarness({ fs: mounted, cwd: "/workspace" }, async (h) => {
     const res = await h.exec(
@@ -360,43 +365,41 @@ test("S3FileSystem prefix isolation confines multiple tenant mounts within a sha
   const keys = (listed.Contents ?? []).map((item) => item.Key).sort();
   assert.ok(keys.includes("tenants/alpha/prod/secrets/token.txt"));
   assert.ok(keys.includes("tenants/beta/prod/secrets/token.txt"));
+  assert.equal(utf8Decoder.decode(await readFuseFile(tenantAlpha, "/../secrets/token.txt")), "alpha-key-991\n");
   await assert.rejects(
-    () => tenantAlpha.readFile("/../beta/prod/secrets/token.txt"),
-    (err: unknown) => (err as { code?: string }).code === "EACCES",
+    () => readFuseFile(tenantAlpha, "/../beta/prod/secrets/token.txt"),
+    { code: "ENOENT" },
   );
 });
 
-// 3. S3FileSystem VFS copyFile, allowNonAtomicRename: false refusal vs allowNonAtomicRename: true mv
-test("S3FileSystem supports server-side copyFile, refuses mv when allowNonAtomicRename is false, and enables file/directory mv when allowNonAtomicRename is true", async () => {
-  const transport = new sb.MockS3Client({ buckets: ["artifacts"] });
-  const strictS3 = new sb.S3FileSystem({
+// 3. S3FileSystem streamed copy, allowNonAtomicRename: false refusal vs allowNonAtomicRename: true mv
+test("S3 supports streamed copies, refuses mv when allowNonAtomicRename is false, and enables file/directory mv when allowNonAtomicRename is true", async () => {
+  const transport = new MockS3Client({ buckets: ["artifacts"] });
+  const strictS3 = createS3FuseFileSystem({
     transport,
     bucket: "artifacts",
     prefix: "strict",
     allowNonAtomicRename: false,
   });
-  const movableS3 = new sb.S3FileSystem({
+  const movableS3 = createS3FuseFileSystem({
     transport,
     bucket: "artifacts",
     prefix: "movable",
     allowNonAtomicRename: true,
   });
-  const mounted = new sb.MountFileSystem({
-    root: new sb.MemoryFileSystem(),
-    mounts: {
-      "/mnt/strict": strictS3,
-      "/mnt/movable": movableS3,
-    },
-  });
+  const mounted = createMountFuseFileSystem([
+    { path: "/", core: createMemoryFuseFileSystem(), readOnly: false },
+    { path: "/mnt/strict", core: strictS3, readOnly: false },
+    { path: "/mnt/movable", core: movableS3, readOnly: false },
+  ]);
 
   await withE2EHarness({ fs: mounted, cwd: "/workspace" }, async (h) => {
-    await strictS3.writeFile("/build.txt", utf8Encoder.encode("v1-release\n"));
-    await strictS3.copyFile("/build.txt", "/build-copy.txt");
+    await writeFuseFile(strictS3, "/build.txt", utf8Encoder.encode("v1-release\n"));
 
     const res = await h.exec(
       [
+        "cp /mnt/strict/build.txt /mnt/strict/build-copy.txt && cmp -s /mnt/strict/build.txt /mnt/strict/build-copy.txt && echo 'shell_cp:ok'",
         "cat /mnt/strict/build-copy.txt",
-        "if cp /mnt/strict/build.txt /mnt/strict/shell-cp.txt 2>/dev/null; then echo 'shell_cp:ok'; else echo 'shell_cp:enotsup'; fi",
         "if mv /mnt/strict/build.txt /mnt/strict/renamed.txt 2>/dev/null; then echo 'strict_mv:unexpected'; else echo 'strict_mv:refused'; fi",
         "mkdir -p /mnt/movable/stage/sub",
         "echo 'payload-a' > /mnt/movable/stage/a.txt",
@@ -410,8 +413,8 @@ test("S3FileSystem supports server-side copyFile, refuses mv when allowNonAtomic
     assert.equal(
       res.stdout,
       [
+        "shell_cp:ok",
         "v1-release",
-        "shell_cp:enotsup",
         "strict_mv:refused",
         "stage_gone:yes",
         "payload-a",
@@ -424,14 +427,14 @@ test("S3FileSystem supports server-side copyFile, refuses mv when allowNonAtomic
 
 // 4. S3FileSystem noclobber (set -C / wx), append (>>), and metadata preservation
 test("S3FileSystem enforces set -C noclobber (IfNoneMatch), supports >> append (IfMatch), and preserves mode/mtime metadata", async () => {
-  const transport = new sb.MockS3Client({ buckets: ["meta-bucket"] });
-  const s3Fs = new sb.S3FileSystem({ transport, bucket: "meta-bucket" });
-  const mounted = new sb.MountFileSystem({
-    root: new sb.MemoryFileSystem(),
-    mounts: { "/mnt/s3": s3Fs },
-  });
+  const transport = new MockS3Client({ buckets: ["meta-bucket"] });
+  const s3Fs = createS3FuseFileSystem({ transport, bucket: "meta-bucket" });
+  const mounted = createMountFuseFileSystem([
+    { path: "/", core: createMemoryFuseFileSystem(), readOnly: false },
+    { path: "/mnt/s3", core: s3Fs, readOnly: false },
+  ]);
 
-  await s3Fs.writeFile("/mode-seeded.txt", utf8Encoder.encode("secret\n"), {
+  await writeFuseFile(s3Fs, "/mode-seeded.txt", utf8Encoder.encode("secret\n"), {
     mode: 0o600,
   });
 
@@ -472,12 +475,12 @@ test("S3FileSystem enforces set -C noclobber (IfNoneMatch), supports >> append (
 
 // 5. S3FileSystem rmdir snapshot-marker semantics vs non-empty refusal and rm -rf
 test("S3FileSystem rmdir removes empty explicit directory markers, rejects non-empty prefixes, and rm -rf purges subtrees", async () => {
-  const transport = new sb.MockS3Client({ buckets: ["dirs-bucket"] });
-  const s3Fs = new sb.S3FileSystem({ transport, bucket: "dirs-bucket" });
-  const mounted = new sb.MountFileSystem({
-    root: new sb.MemoryFileSystem(),
-    mounts: { "/mnt/s3": s3Fs },
-  });
+  const transport = new MockS3Client({ buckets: ["dirs-bucket"] });
+  const s3Fs = createS3FuseFileSystem({ transport, bucket: "dirs-bucket" });
+  const mounted = createMountFuseFileSystem([
+    { path: "/", core: createMemoryFuseFileSystem(), readOnly: false },
+    { path: "/mnt/s3", core: s3Fs, readOnly: false },
+  ]);
 
   await withE2EHarness({ fs: mounted, cwd: "/workspace" }, async (h) => {
     const res = await h.exec(
@@ -507,34 +510,32 @@ test("S3FileSystem rmdir removes empty explicit directory markers, rejects non-e
 // 6. S3FileSystem readOnly mode and MockS3Client authorize policy hook
 test("S3FileSystem readOnly mode and MockS3Client authorize callback enforce fine-grained access control", async () => {
   const deniedOps: string[] = [];
-  const transport = new sb.MockS3Client({
+  const transport = new MockS3Client({
     buckets: ["governed"],
     authorize(req) {
       const key = "Key" in req.input ? req.input.Key : req.input.Prefix ?? "";
       if (req.operation === "deleteObject" || key.startsWith("restricted/")) {
         deniedOps.push(`${req.operation}:${key}`);
-        throw new sb.S3ServiceError("AccessDenied", 403, "Access Denied");
+        throw new S3ServiceError("AccessDenied", 403, "Access Denied");
       }
     },
   });
 
-  const writableS3 = new sb.S3FileSystem({ transport, bucket: "governed" });
-  await writableS3.mkdir("/public", { recursive: true });
-  await writableS3.writeFile("/public/readme.txt", utf8Encoder.encode("hello s3\n"));
+  const writableS3 = createS3FuseFileSystem({ transport, bucket: "governed" });
+  await mkdirFusePath(writableS3, "/public", { recursive: true });
+  await writeFuseFile(writableS3, "/public/readme.txt", utf8Encoder.encode("hello s3\n"));
 
-  const readOnlyS3 = new sb.S3FileSystem({
+  const readOnlyS3 = createS3FuseFileSystem({
     transport,
     bucket: "governed",
     readOnly: true,
   });
 
-  const mounted = new sb.MountFileSystem({
-    root: new sb.MemoryFileSystem(),
-    mounts: {
-      "/mnt/ro": readOnlyS3,
-      "/mnt/rw": writableS3,
-    },
-  });
+  const mounted = createMountFuseFileSystem([
+    { path: "/", core: createMemoryFuseFileSystem(), readOnly: false },
+    { path: "/mnt/ro", core: readOnlyS3, readOnly: false },
+    { path: "/mnt/rw", core: writableS3, readOnly: false },
+  ]);
 
   await withE2EHarness({ fs: mounted, cwd: "/workspace" }, async (h) => {
     const res = await h.exec(
@@ -565,16 +566,16 @@ test("S3FileSystem readOnly mode and MockS3Client authorize callback enforce fin
 
 // 7. S3FileSystem streaming compression and archive workflows (gzip, xz, bzip2, tar)
 test("S3FileSystem supports streaming gzip, bzip2, xz, and tar archive pipelines via standard input/output redirections", async () => {
-  const transport = new sb.MockS3Client({ buckets: ["archives"] });
-  const s3Fs = new sb.S3FileSystem({
+  const transport = new MockS3Client({ buckets: ["archives"] });
+  const s3Fs = createS3FuseFileSystem({
     transport,
     bucket: "archives",
     allowNonAtomicRename: true,
   });
-  const mounted = new sb.MountFileSystem({
-    root: new sb.MemoryFileSystem(),
-    mounts: { "/mnt/s3": s3Fs },
-  });
+  const mounted = createMountFuseFileSystem([
+    { path: "/", core: createMemoryFuseFileSystem(), readOnly: false },
+    { path: "/mnt/s3", core: s3Fs, readOnly: false },
+  ]);
 
   await withE2EHarness({ fs: mounted, cwd: "/workspace" }, async (h) => {
     const res = await h.exec(
@@ -599,13 +600,13 @@ test("S3FileSystem supports streaming gzip, bzip2, xz, and tar archive pipelines
 
 // 8. createS3Transport custom client wrapper with capability negotiation and operation telemetry
 test("createS3Transport wraps an S3Client with explicit capabilities and tracks operation counts across shell pipelines", async () => {
-  const backing = new sb.MockS3Client({ buckets: ["telemetry"] });
+  const backing = new MockS3Client({ buckets: ["telemetry"] });
   const opCounts: Record<string, number> = {};
   const count = (op: string) => {
     opCounts[op] = (opCounts[op] ?? 0) + 1;
   };
 
-  const customTransport = sb.createS3Transport(
+  const customTransport = createS3Transport(
     {
       headObject(input, options) {
         count("headObject");
@@ -649,14 +650,15 @@ test("createS3Transport wraps an S3Client with explicit capabilities and tracks 
     },
   );
 
-  const s3Fs = new sb.S3FileSystem({
+  const s3Fs = createS3FuseFileSystem({
     transport: customTransport,
     bucket: "telemetry",
+    allowNonAtomicRename: true,
   });
-  const mounted = new sb.MountFileSystem({
-    root: new sb.MemoryFileSystem(),
-    mounts: { "/mnt/s3": s3Fs },
-  });
+  const mounted = createMountFuseFileSystem([
+    { path: "/", core: createMemoryFuseFileSystem(), readOnly: false },
+    { path: "/mnt/s3", core: s3Fs, readOnly: false },
+  ]);
 
   await withE2EHarness({ fs: mounted, cwd: "/workspace" }, async (h) => {
     const res = await h.exec(
@@ -666,11 +668,11 @@ test("createS3Transport wraps an S3Client with explicit capabilities and tracks 
       ].join("\n"),
     );
     assert.equal(res.exitCode, 0, `stderr: ${res.stderr}`);
-    await s3Fs.copyFile("/doc.txt", "/doc-backup.txt");
+    await renameFusePath(s3Fs, "/doc.txt", "/doc-backup.txt");
     const res2 = await h.exec(
       [
         "cat /mnt/s3/doc-backup.txt",
-        "rm /mnt/s3/doc.txt",
+        "rm /mnt/s3/doc-backup.txt",
       ].join("\n"),
     );
     assert.equal(res2.exitCode, 0, `stderr: ${res2.stderr}`);
@@ -688,7 +690,7 @@ test("createS3HttpTransport signs SigV4 requests and executes S3FileSystem shell
   const objects = new Map<string, { body: Uint8Array; meta: Record<string, string> }>();
   const signedHeadersSeen: string[] = [];
 
-  const requestFactory: sb.S3HttpRequestFactory = (
+  const requestFactory: S3HttpRequestFactory = (
     options: RequestOptions,
     onResponse?: (res: IncomingMessage) => void,
   ): ClientRequest => {
@@ -853,7 +855,7 @@ test("createS3HttpTransport signs SigV4 requests and executes S3FileSystem shell
     return clientReq;
   };
 
-  const httpTransport = sb.createS3HttpTransport({
+  const httpTransport = createS3HttpTransport({
     endpoint: "https://s3.us-east-1.amazonaws.com",
     region: "us-east-1",
     credentials: {
@@ -866,18 +868,18 @@ test("createS3HttpTransport signs SigV4 requests and executes S3FileSystem shell
     verifiedConditionalOperations: { put: true, copy: true, delete: true },
   });
 
-  const s3Fs = new sb.S3FileSystem({
+  const s3Fs = createS3FuseFileSystem({
     transport: httpTransport,
     bucket: "sigv4-bucket",
   });
-  const mounted = new sb.MountFileSystem({
-    root: new sb.MemoryFileSystem(),
-    mounts: { "/mnt/sigv4": s3Fs },
-  });
+  const mounted = createMountFuseFileSystem([
+    { path: "/", core: createMemoryFuseFileSystem(), readOnly: false },
+    { path: "/mnt/sigv4", core: s3Fs, readOnly: false },
+  ]);
 
   await withE2EHarness({ fs: mounted, cwd: "/workspace" }, async (h) => {
-    await s3Fs.mkdir("/reports", { recursive: true });
-    await s3Fs.writeFile(
+    await mkdirFusePath(s3Fs, "/reports", { recursive: true });
+    await writeFuseFile(s3Fs,
       "/reports/q3.csv",
       utf8Encoder.encode("region,revenue\nus-east,1200\neu-west,950\n"),
     );
@@ -902,18 +904,32 @@ test("createS3HttpTransport signs SigV4 requests and executes S3FileSystem shell
   }
 });
 
-// 10. WebDavFileSystem full shell lifecycle (PROPFIND, GET, PUT, MKCOL, COPY, MOVE, DELETE)
-test("WebDavFileSystem supports mkdir, file writes, reads, copyFile, mv, ls, find, and rm -rf over an in-memory WebDAV server", async () => {
+// 10. WebDavFileSystem full shell lifecycle (PROPFIND, GET, PUT, MKCOL, MOVE, DELETE)
+test("WebDAV supports mkdir, file writes, reads, streamed copies, mv, ls, find, and rm -rf over an in-memory WebDAV server", async () => {
   const dav = new InMemoryWebDavServer("/dav");
-  const webdavFs = new sb.WebDavFileSystem({
+  const webdavFs = createWebDavFuseFileSystem({
     baseUrl: "https://webdav.example.invalid/dav/",
     fetch: dav.createFetch(),
     requestStreamSupport: true,
+    atomicEmptyDirectory: {
+      namespaceUrl: "https://webdav.example.invalid/dav/",
+      async removeEmptyDirectory({ operation, namespaceUrl, path, signal }) {
+        signal?.throwIfAborted();
+        const entry = dav.entries.get(path);
+        if (!entry) throw new FsError("ENOENT");
+        if (entry.kind !== "directory") throw new FsError("ENOTDIR");
+        for (const key of dav.entries.keys()) {
+          if (key.startsWith(path + "/")) throw new FsError("ENOTEMPTY");
+        }
+        dav.entries.delete(path);
+        return { operation, namespaceUrl, path, outcome: "removed" };
+      },
+    },
   });
-  const mounted = new sb.MountFileSystem({
-    root: new sb.MemoryFileSystem(),
-    mounts: { "/mnt/dav": webdavFs },
-  });
+  const mounted = createMountFuseFileSystem([
+    { path: "/", core: createMemoryFuseFileSystem(), readOnly: false },
+    { path: "/mnt/dav", core: webdavFs, readOnly: false },
+  ]);
 
   await withE2EHarness({ fs: mounted, cwd: "/workspace" }, async (h) => {
     const res = await h.exec(
@@ -923,12 +939,11 @@ test("WebDavFileSystem supports mkdir, file writes, reads, copyFile, mv, ls, fin
       ].join("\n"),
     );
     assert.equal(res.exitCode, 0, `stderr: ${res.stderr}`);
-    await webdavFs.copyFile(
-      "/projects/alpha/spec.md",
-      "/projects/alpha/spec-backup.md",
-    );
     const res2 = await h.exec(
       [
+        "cp /mnt/dav/projects/alpha/spec.md /mnt/dav/projects/alpha/spec-backup.md",
+        "cmp -s /mnt/dav/projects/alpha/spec.md /mnt/dav/projects/alpha/spec-backup.md && echo 'copied:identical'",
+        "if rmdir /mnt/dav/projects/alpha 2>/dev/null; then echo 'nonempty:removed'; else echo 'nonempty:refused'; fi",
         "mv /mnt/dav/projects/alpha/spec.md /mnt/dav/projects/alpha/spec-final.md",
         "ls /mnt/dav/projects/alpha | sort",
         "cat /mnt/dav/projects/alpha/spec-final.md",
@@ -940,6 +955,8 @@ test("WebDavFileSystem supports mkdir, file writes, reads, copyFile, mv, ls, fin
     assert.equal(
       res2.stdout,
       [
+        "copied:identical",
+        "nonempty:refused",
         "spec-backup.md",
         "spec-final.md",
         "design-doc-v1",
@@ -950,7 +967,7 @@ test("WebDavFileSystem supports mkdir, file writes, reads, copyFile, mv, ls, fin
   });
 
   const methodsUsed = new Set(dav.requests.map((r) => r.method));
-  for (const expectedMethod of ["PROPFIND", "MKCOL", "PUT", "GET", "COPY", "MOVE", "DELETE"]) {
+  for (const expectedMethod of ["PROPFIND", "MKCOL", "PUT", "GET", "MOVE", "DELETE"]) {
     assert.ok(methodsUsed.has(expectedMethod), `expected WebDAV method ${expectedMethod}`);
   }
 });
@@ -958,7 +975,7 @@ test("WebDavFileSystem supports mkdir, file writes, reads, copyFile, mv, ls, fin
 // 11. WebDavFileSystem headers, noclobber (set -C), append (>>), and touch timestamps
 test("WebDavFileSystem forwards explicit headers, enforces set -C noclobber, supports >> append with ETag preconditions, and updates timestamps", async () => {
   const dav = new InMemoryWebDavServer("/dav");
-  const webdavFs = new sb.WebDavFileSystem({
+  const webdavFs = createWebDavFuseFileSystem({
     baseUrl: "https://webdav.example.invalid/dav/",
     fetch: dav.createFetch(),
     headers: {
@@ -968,10 +985,10 @@ test("WebDavFileSystem forwards explicit headers, enforces set -C noclobber, sup
     overwritePolicy: "etag",
     requestStreamSupport: true,
   });
-  const mounted = new sb.MountFileSystem({
-    root: new sb.MemoryFileSystem(),
-    mounts: { "/mnt/dav": webdavFs },
-  });
+  const mounted = createMountFuseFileSystem([
+    { path: "/", core: createMemoryFuseFileSystem(), readOnly: false },
+    { path: "/mnt/dav", core: webdavFs, readOnly: false },
+  ]);
 
   await withE2EHarness({ fs: mounted, cwd: "/workspace" }, async (h) => {
     const res = await h.exec(
@@ -995,8 +1012,8 @@ test("WebDavFileSystem forwards explicit headers, enforces set -C noclobber, sup
     assert.equal(req.headers.get("Authorization"), "Bearer dav-token-secret-42");
     assert.equal(req.headers.get("X-Tenant-ID"), "acme-corp");
   }
-  const stat = await webdavFs.stat("/journal.txt");
-  assert.equal(stat.mtimeMs, Date.parse("2026-09-15T08:30:00Z"));
+  const stat = await statFusePath(webdavFs, "/journal.txt");
+  assert.equal(stat.mtimeNs, BigInt(Date.parse("2026-09-15T08:30:00Z")) * 1_000_000n);
 });
 
 // 12. WebDavFileSystem security confinement against out-of-root PROPFIND href injection
@@ -1007,7 +1024,7 @@ test("WebDavFileSystem rejects hostile PROPFIND Multi-Status responses that refe
     "<d:propstat><d:prop><d:resourcetype/><d:getcontentlength>12</d:getcontentlength></d:prop>" +
     "<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>";
 
-  const hostileDav = new sb.WebDavFileSystem({
+  const hostileDav = createWebDavFuseFileSystem({
     baseUrl: "https://webdav.example.invalid/dav/",
     fetch: async () =>
       new Response(hostileXml, {
@@ -1015,10 +1032,10 @@ test("WebDavFileSystem rejects hostile PROPFIND Multi-Status responses that refe
         headers: { "Content-Type": "application/xml" },
       }),
   });
-  const mounted = new sb.MountFileSystem({
-    root: new sb.MemoryFileSystem(),
-    mounts: { "/mnt/hostile": hostileDav },
-  });
+  const mounted = createMountFuseFileSystem([
+    { path: "/", core: createMemoryFuseFileSystem(), readOnly: false },
+    { path: "/mnt/hostile", core: hostileDav, readOnly: false },
+  ]);
 
   await withE2EHarness({ fs: mounted, cwd: "/workspace" }, async (h) => {
     const res = await h.exec(
@@ -1029,8 +1046,8 @@ test("WebDavFileSystem rejects hostile PROPFIND Multi-Status responses that refe
   });
 });
 
-// 13. createDeviceFileSystem virtual character devices (/dev/null, /dev/zero, /dev/random, /dev/urandom)
-test("createDeviceFileSystem provides /dev/null, /dev/zero, /dev/random, and /dev/urandom character devices for dd, head, od, and xxd", async () => {
+// 13. createDeviceFuseFileSystem virtual character devices (/dev/null, /dev/zero, /dev/random, /dev/urandom)
+test("createDeviceFuseFileSystem provides /dev/null, /dev/zero, /dev/random, and /dev/urandom character devices for dd, head, od, and xxd", async () => {
   await withE2EHarness({ mountDev: true, cwd: "/workspace" }, async (h) => {
     const res = await h.exec(
       [
@@ -1060,9 +1077,9 @@ test("createDeviceFileSystem provides /dev/null, /dev/zero, /dev/random, and /de
   });
 });
 
-// 14. createDeviceFileSystem write/create/mutation invariants
-test("createDeviceFileSystem permits noclobber writes to /dev/null and rejects read-only writes and device mutations", async () => {
-  const mounted = new sb.MemoryFileSystem();
+// 14. createDeviceFuseFileSystem write/create/mutation invariants
+test("createDeviceFuseFileSystem permits noclobber writes to /dev/null and rejects read-only writes and device mutations", async () => {
+  const mounted = createMemoryFuseFileSystem();
 
   await withE2EHarness({ fs: mounted, mountDev: true, cwd: "/workspace" }, async (h) => {
     const res = await h.exec(
@@ -1092,27 +1109,25 @@ test("createDeviceFileSystem permits noclobber writes to /dev/null and rejects r
 // 15. Cross-backend data engineering pipeline: WebDAV -> Memory scratch (sqlite3 + jq) -> S3 archive publication
 test("Cross-backend pipeline stages WebDAV telemetry into local SQLite + jq, packages tar.xz, and publishes verified artifacts to S3", async () => {
   const dav = new InMemoryWebDavServer("/dav");
-  const webdavFs = new sb.WebDavFileSystem({
+  const webdavFs = createWebDavFuseFileSystem({
     baseUrl: "https://webdav.example.invalid/dav/",
     fetch: dav.createFetch(),
   });
-  const s3Transport = new sb.MockS3Client({ buckets: ["warehouse"] });
-  const s3Fs = new sb.S3FileSystem({
+  const s3Transport = new MockS3Client({ buckets: ["warehouse"] });
+  const s3Fs = createS3FuseFileSystem({
     transport: s3Transport,
     bucket: "warehouse",
     prefix: "curated/2026-10",
   });
-  const rootFs = new sb.MemoryFileSystem();
-  const mounted = new sb.MountFileSystem({
-    root: rootFs,
-    mounts: {
-      "/mnt/webdav": webdavFs,
-      "/mnt/s3": s3Fs,
-    },
-  });
+  const rootFs = createMemoryFuseFileSystem();
+  const mounted = createMountFuseFileSystem([
+    { path: "/", core: rootFs, readOnly: false },
+    { path: "/mnt/webdav", core: webdavFs, readOnly: false },
+    { path: "/mnt/s3", core: s3Fs, readOnly: false },
+  ]);
 
-  await webdavFs.mkdir("/ingest", { recursive: true });
-  await webdavFs.writeFile(
+  await mkdirFusePath(webdavFs, "/ingest", { recursive: true });
+  await writeFuseFile(webdavFs,
     "/ingest/orders.csv",
     utf8Encoder.encode(
       [
@@ -1158,10 +1173,10 @@ test("Cross-backend pipeline stages WebDAV telemetry into local SQLite + jq, pac
   });
 });
 
-// 16. OverlayFileSystem copy-on-write over Memory layers vs non-retained S3 lower layer refusal
-test("OverlayFileSystem supports copy-on-write edits and whiteouts on Memory layers while rejecting non-retained S3 lower layers with ENOTSUP", async () => {
+// 16. OverlayFileSystem copy-on-write over Memory layers and retained S3 lower-layer reads
+test("OverlayFileSystem supports copy-on-write edits and whiteouts on Memory layers and reads retained S3 lower layers without mutation", async () => {
   let s3MutateCount = 0;
-  const transport = new sb.MockS3Client({
+  const transport = new MockS3Client({
     buckets: ["base-layer"],
     authorize(req) {
       if (
@@ -1174,35 +1189,35 @@ test("OverlayFileSystem supports copy-on-write edits and whiteouts on Memory lay
     },
   });
 
-  const seedS3 = new sb.S3FileSystem({ transport, bucket: "base-layer" });
-  await seedS3.mkdir("/app/config", { recursive: true });
-  await seedS3.writeFile(
+  const seedS3 = createS3FuseFileSystem({ transport, bucket: "base-layer" });
+  await mkdirFusePath(seedS3, "/app/config", { recursive: true });
+  await writeFuseFile(seedS3,
     "/app/config/settings.json",
     utf8Encoder.encode('{"env":"production","replicas":3,"debug":false}\n'),
   );
   s3MutateCount = 0;
 
-  const s3Overlay = new sb.OverlayFileSystem({
-    lower: new sb.ReadOnlyFileSystem(seedS3),
-    upper: new sb.MemoryFileSystem(),
+  const s3Overlay = createOverlayFuseFileSystem({
+    lower: createReadOnlyFuseFileSystem(seedS3),
+    upper: createMemoryFuseFileSystem(),
   });
-  await assert.rejects(
-    () => s3Overlay.readFile("/app/config/settings.json"),
-    (err: unknown) => (err as { code?: string }).code === "ENOTSUP",
+  assert.equal(
+    utf8Decoder.decode(await readFuseFile(s3Overlay, "/app/config/settings.json")),
+    '{"env":"production","replicas":3,"debug":false}\n',
   );
 
-  const lowerMem = new sb.MemoryFileSystem();
-  await lowerMem.mkdir("/app/config", { recursive: true });
-  await lowerMem.writeFile(
+  const lowerMem = createMemoryFuseFileSystem();
+  await mkdirFusePath(lowerMem, "/app/config", { recursive: true });
+  await writeFuseFile(lowerMem,
     "/app/config/settings.json",
     utf8Encoder.encode('{"env":"production","replicas":3,"debug":false}\n'),
   );
-  await lowerMem.writeFile(
+  await writeFuseFile(lowerMem,
     "/app/config/legacy.conf",
     utf8Encoder.encode("legacy_mode=true\n"),
   );
-  const upperMem = new sb.MemoryFileSystem();
-  const overlay = new sb.OverlayFileSystem({
+  const upperMem = createMemoryFuseFileSystem();
+  const overlay = createOverlayFuseFileSystem({
     lower: lowerMem,
     upper: upperMem,
   });
@@ -1232,18 +1247,18 @@ test("OverlayFileSystem supports copy-on-write edits and whiteouts on Memory lay
 
   assert.equal(s3MutateCount, 0, "S3 lower layer must receive zero mutation requests");
   const originalSettings = utf8Decoder.decode(
-    await lowerMem.readFile("/app/config/settings.json"),
+    await readFuseFile(lowerMem, "/app/config/settings.json"),
   );
   assert.equal(originalSettings, '{"env":"production","replicas":3,"debug":false}\n');
   const originalLegacy = utf8Decoder.decode(
-    await lowerMem.readFile("/app/config/legacy.conf"),
+    await readFuseFile(lowerMem, "/app/config/legacy.conf"),
   );
   assert.equal(originalLegacy, "legacy_mode=true\n");
 });
 
 // 17. df command reporting across multi-mount hybrid topologies
 test("df reports filesystem usage, types, inodes, and totals across multi-mount hybrid VFS topologies", async () => {
-  const customDf = sb.dfCommands({
+  const customDf = dfCommands({
     replace: true,
     mounts: [
       {
@@ -1286,22 +1301,20 @@ test("df reports filesystem usage, types, inodes, and totals across multi-mount 
     ],
   });
 
-  const s3Fs = new sb.S3FileSystem({
-    transport: new sb.MockS3Client({ buckets: ["warehouse"] }),
+  const s3Fs = createS3FuseFileSystem({
+    transport: new MockS3Client({ buckets: ["warehouse"] }),
     bucket: "warehouse",
   });
   const dav = new InMemoryWebDavServer("/dav");
-  const webdavFs = new sb.WebDavFileSystem({
+  const webdavFs = createWebDavFuseFileSystem({
     baseUrl: "https://webdav.example.invalid/dav/",
     fetch: dav.createFetch(),
   });
-  const mounted = new sb.MountFileSystem({
-    root: new sb.MemoryFileSystem(),
-    mounts: {
-      "/mnt/s3": s3Fs,
-      "/mnt/webdav": webdavFs,
-    },
-  });
+  const mounted = createMountFuseFileSystem([
+    { path: "/", core: createMemoryFuseFileSystem(), readOnly: false },
+    { path: "/mnt/s3", core: s3Fs, readOnly: false },
+    { path: "/mnt/webdav", core: webdavFs, readOnly: false },
+  ]);
 
   await withE2EHarness(
     { fs: mounted, mountDev: true, plugins: [customDf], cwd: "/workspace" },
@@ -1356,30 +1369,28 @@ test("apply_patch and patch refuse direct non-atomic remote S3/WebDAV mutations 
     );
     assert.equal(localRes.exitCode, 0, `stderr: ${localRes.stderr}`);
     assert.equal(localRes.stdout, "local_staged:identical\n");
-    patchedBytes = await localH.fs.readFile("/workspace/stage/config.ts");
+    patchedBytes = await readFuseFile(localH.fs, "/workspace/stage/config.ts");
   });
 
-  const s3Fs = new sb.S3FileSystem({
-    transport: new sb.MockS3Client({ buckets: ["code-bucket"] }),
+  const s3Fs = createS3FuseFileSystem({
+    transport: new MockS3Client({ buckets: ["code-bucket"] }),
     bucket: "code-bucket",
     allowNonAtomicRename: true,
   });
   const dav = new InMemoryWebDavServer("/dav");
-  const webdavFs = new sb.WebDavFileSystem({
+  const webdavFs = createWebDavFuseFileSystem({
     baseUrl: "https://webdav.example.invalid/dav/",
     fetch: dav.createFetch(),
     requestStreamSupport: true,
   });
-  const mounted = new sb.MountFileSystem({
-    root: new sb.MemoryFileSystem(),
-    mounts: {
-      "/mnt/s3": s3Fs,
-      "/mnt/dav": webdavFs,
-    },
-  });
+  const mounted = createMountFuseFileSystem([
+    { path: "/", core: createMemoryFuseFileSystem(), readOnly: false },
+    { path: "/mnt/s3", core: s3Fs, readOnly: false },
+    { path: "/mnt/dav", core: webdavFs, readOnly: false },
+  ]);
 
   await withE2EHarness({ fs: mounted, cwd: "/workspace" }, async (h) => {
-    await h.fs.writeFile("/workspace/patched-config.ts", patchedBytes);
+    await writeFuseFile(h.fs, "/workspace/patched-config.ts", patchedBytes);
     const res = await h.exec(
       [
         "mkdir -p /mnt/s3/src /mnt/dav/src",
@@ -1417,34 +1428,32 @@ test("apply_patch and patch refuse direct non-atomic remote S3/WebDAV mutations 
 
 // 19. xan and csvkit analytical pipelines reading from S3 partitions and writing to WebDAV
 test("xan and csvkit analytical pipelines filter and project partitioned CSVs from S3FileSystem and publish reports to WebDavFileSystem", async () => {
-  const s3Fs = new sb.S3FileSystem({
-    transport: new sb.MockS3Client({ buckets: ["analytics"] }),
+  const s3Fs = createS3FuseFileSystem({
+    transport: new MockS3Client({ buckets: ["analytics"] }),
     bucket: "analytics",
   });
   const dav = new InMemoryWebDavServer("/dav");
-  const webdavFs = new sb.WebDavFileSystem({
+  const webdavFs = createWebDavFuseFileSystem({
     baseUrl: "https://webdav.example.invalid/dav/",
     fetch: dav.createFetch(),
     requestStreamSupport: true,
   });
-  const mounted = new sb.MountFileSystem({
-    root: new sb.MemoryFileSystem(),
-    mounts: {
-      "/mnt/s3": s3Fs,
-      "/mnt/dav": webdavFs,
-    },
-  });
+  const mounted = createMountFuseFileSystem([
+    { path: "/", core: createMemoryFuseFileSystem(), readOnly: false },
+    { path: "/mnt/s3", core: s3Fs, readOnly: false },
+    { path: "/mnt/dav", core: webdavFs, readOnly: false },
+  ]);
 
-  await s3Fs.mkdir("/partitions", { recursive: true });
-  await s3Fs.writeFile(
+  await mkdirFusePath(s3Fs, "/partitions", { recursive: true });
+  await writeFuseFile(s3Fs,
     "/partitions/part-01.csv",
     utf8Encoder.encode("team,service,cost\ncore,auth,120\ncore,db,340\ngrowth,ads,210\n"),
   );
-  await s3Fs.writeFile(
+  await writeFuseFile(s3Fs,
     "/partitions/part-02.csv",
     utf8Encoder.encode("team,service,cost\ncore,cache,90\ngrowth,email,150\ninfra,k8s,500\n"),
   );
-  await webdavFs.mkdir("/reports", { recursive: true });
+  await mkdirFusePath(webdavFs, "/reports", { recursive: true });
 
   await withE2EHarness({ fs: mounted, cwd: "/workspace" }, async (h) => {
     const res = await h.exec(
@@ -1472,34 +1481,32 @@ test("xan and csvkit analytical pipelines filter and project partitioned CSVs fr
 
 // 20. S3FileSystem and WebDavFileSystem maxReadBytes / maxListEntries bounds and AbortSignal cancellation
 test("S3FileSystem and WebDavFileSystem enforce maxReadBytes and maxListEntries resource bounds and honor AbortSignal cancellation", async () => {
-  const transport = new sb.MockS3Client({ buckets: ["bounded"] });
-  const seedFs = new sb.S3FileSystem({ transport, bucket: "bounded" });
-  await seedFs.mkdir("/items", { recursive: true });
-  await seedFs.writeFile("/items/small.txt", utf8Encoder.encode("ok-payload\n"));
-  await seedFs.writeFile("/items/huge.bin", new Uint8Array(4096).fill(65));
+  const transport = new MockS3Client({ buckets: ["bounded"] });
+  const seedFs = createS3FuseFileSystem({ transport, bucket: "bounded" });
+  await mkdirFusePath(seedFs, "/items", { recursive: true });
+  await writeFuseFile(seedFs, "/items/small.txt", utf8Encoder.encode("ok-payload\n"));
+  await writeFuseFile(seedFs, "/items/huge.bin", new Uint8Array(4096).fill(65));
   for (let i = 1; i <= 6; i++) {
-    await seedFs.writeFile(`/items/f${i}.txt`, utf8Encoder.encode(`item-${i}\n`));
+    await writeFuseFile(seedFs, `/items/f${i}.txt`, utf8Encoder.encode(`item-${i}\n`));
   }
 
-  const boundedReadS3 = new sb.S3FileSystem({
+  const boundedReadS3 = createS3FuseFileSystem({
     transport,
     bucket: "bounded",
     maxReadBytes: 512,
     maxStreamBytes: 512,
   });
-  const boundedListS3 = new sb.S3FileSystem({
+  const boundedListS3 = createS3FuseFileSystem({
     transport,
     bucket: "bounded",
     maxListEntries: 3,
     pageSize: 2,
   });
-  const mounted = new sb.MountFileSystem({
-    root: new sb.MemoryFileSystem(),
-    mounts: {
-      "/mnt/read-cap": boundedReadS3,
-      "/mnt/list-cap": boundedListS3,
-    },
-  });
+  const mounted = createMountFuseFileSystem([
+    { path: "/", core: createMemoryFuseFileSystem(), readOnly: false },
+    { path: "/mnt/read-cap", core: boundedReadS3, readOnly: false },
+    { path: "/mnt/list-cap", core: boundedListS3, readOnly: false },
+  ]);
 
   await withE2EHarness({ fs: mounted, cwd: "/workspace" }, async (h) => {
     const res = await h.exec(

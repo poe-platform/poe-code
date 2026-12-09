@@ -192,6 +192,22 @@ pub struct FuseMkdirOptions<'a> {
     pub restore_mode: Option<u32>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FuseAttributes {
+    pub size: Option<u64>,
+    pub mode: Option<u32>,
+    pub uid: Option<u32>,
+    pub gid: Option<u32>,
+    pub atime_ns: Option<i128>,
+    pub mtime_ns: Option<i128>,
+}
+
+#[derive(Default)]
+pub struct FuseSetattrOptions<'a> {
+    pub mutation: FuseMutationOptions<'a>,
+    pub expected: Option<FuseRevision>,
+}
+
 #[derive(Default)]
 pub struct FuseRenameOptions<'a> {
     pub mutation: FuseMutationOptions<'a>,
@@ -425,6 +441,40 @@ pub trait FuseFileSystem: Send + Sync {
         _options: &FuseLinkOptions<'_>,
     ) -> Result<FuseEntry, String> {
         Err("ENOTSUP: hardlinks unavailable".into())
+    }
+    fn create_anonymous(
+        &self,
+        _parent: FuseInode,
+        _mode: u32,
+        _options: &FuseOptions<'_>,
+    ) -> Result<FuseCreatedEntry, String> {
+        Err("ENOTSUP: anonymous files unavailable".into())
+    }
+    fn setattr(
+        &self,
+        _ino: FuseInode,
+        _changes: &FuseAttributes,
+        _fh: Option<FuseFileHandle>,
+        _options: &FuseSetattrOptions<'_>,
+    ) -> Result<FuseStat, String> {
+        Err("ENOTSUP: metadata mutation unavailable".into())
+    }
+    fn flush(
+        &self,
+        _ino: FuseInode,
+        _fh: FuseFileHandle,
+        _options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        Err("ENOTSUP: flush unavailable".into())
+    }
+    fn fsync(
+        &self,
+        _ino: FuseInode,
+        _fh: FuseFileHandle,
+        _data_only: bool,
+        _options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        Err("ENOTSUP: synchronization unavailable".into())
     }
     fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String>;
     fn readlink(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;

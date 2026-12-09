@@ -353,8 +353,6 @@ impl MemoryVfs {
                             target: link.clone(),
                             status: SymlinkStatus::new(0o120777, now),
                             ino,
-                            atime_ms: now,
-                            mtime_ms: now,
                             birthtime_ms: now,
                         },
                     );

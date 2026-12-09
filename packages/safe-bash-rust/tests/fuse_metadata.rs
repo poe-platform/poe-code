@@ -1,0 +1,553 @@
+use safe_bash_rust::vfs::fuse::*;
+use safe_bash_rust::vfs::{MemoryVfs, MemoryVfsLimits, SafeBashFs};
+
+#[test]
+fn anonymous_files_never_get_names_and_own_independent_lookup_and_handle_lifetimes() {
+    let storage = MemoryVfs::with_limits(MemoryVfsLimits {
+        max_total_bytes: 3,
+        max_entries: 2,
+        ..Default::default()
+    });
+    let fs = storage.fuse();
+    let dh = fs.opendir(fs.root(), &Default::default()).unwrap();
+    let before = fs
+        .readdir(fs.root(), dh, 0, 20, &Default::default())
+        .unwrap();
+    let file = fs
+        .create_anonymous(fs.root(), 0o600, &Default::default())
+        .unwrap();
+    assert_eq!(file.entry.stat.metadata.nlink, Some(0));
+    assert_eq!(file.creation, FuseCreation::Created);
+    fs.write(file.entry.ino, file.fh, 0, b"abc", &Default::default())
+        .unwrap();
+    assert_eq!(
+        fs.readdir(fs.root(), dh, 0, 20, &Default::default())
+            .unwrap(),
+        before
+    );
+    assert!(
+        fs.create_anonymous(fs.root(), 0o600, &Default::default())
+            .unwrap_err()
+            .starts_with("ENOSPC:")
+    );
+    fs.release(file.entry.ino, file.fh).unwrap();
+    assert!(
+        fs.create_anonymous(fs.root(), 0o600, &Default::default())
+            .unwrap_err()
+            .starts_with("ENOSPC:")
+    );
+    fs.forget(file.entry.ino, 1).unwrap();
+    let file = fs
+        .create_anonymous(fs.root(), 0o600, &Default::default())
+        .unwrap();
+    fs.forget(file.entry.ino, 1).unwrap();
+    fs.write(file.entry.ino, file.fh, 0, b"abc", &Default::default())
+        .unwrap();
+    fs.release(file.entry.ino, file.fh).unwrap();
+    assert!(
+        fs.getattr(file.entry.ino, None, &Default::default())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+    storage.write_file("/replacement", b"abc").unwrap();
+}
+
+#[test]
+fn anonymous_linking_publishes_once_and_cannot_resurrect_after_unlink() {
+    let storage = MemoryVfs::with_limits(MemoryVfsLimits {
+        max_entries: 2,
+        ..Default::default()
+    });
+    let fs = storage.fuse();
+    let file = fs
+        .create_anonymous(fs.root(), 0o600, &Default::default())
+        .unwrap();
+    fs.write(file.entry.ino, file.fh, 0, b"private", &Default::default())
+        .unwrap();
+    storage.replace_entries(&[]).unwrap();
+    let linked = fs
+        .link(file.entry.ino, fs.root(), b"published", &Default::default())
+        .unwrap();
+    assert_eq!(linked.ino, file.entry.ino);
+    assert_eq!(linked.stat.metadata.nlink, Some(1));
+    assert_eq!(storage.read_file("/published").unwrap(), b"private");
+    fs.unlink(fs.root(), b"published", &Default::default())
+        .unwrap();
+    assert!(
+        fs.link(file.entry.ino, fs.root(), b"resurrect", &Default::default())
+            .unwrap_err()
+            .starts_with("ENOENT:")
+    );
+    assert_eq!(
+        fs.read(file.entry.ino, file.fh, 0, 20, &Default::default())
+            .unwrap(),
+        b"private"
+    );
+    fs.forget(file.entry.ino, 2).unwrap();
+    fs.release(file.entry.ino, file.fh).unwrap();
+}
+
+#[test]
+fn anonymous_storage_charges_cross_sessions_and_destroy_reclaims_it() {
+    let storage = MemoryVfs::with_limits(MemoryVfsLimits {
+        max_entries: 2,
+        max_total_bytes: 4,
+        ..Default::default()
+    });
+    let a = storage.fuse();
+    let b = storage.fuse();
+    let private = a
+        .create_anonymous(a.root(), 0o600, &Default::default())
+        .unwrap();
+    a.write(
+        private.entry.ino,
+        private.fh,
+        0,
+        b"data",
+        &Default::default(),
+    )
+    .unwrap();
+    assert!(
+        b.create_anonymous(b.root(), 0o600, &Default::default())
+            .unwrap_err()
+            .starts_with("ENOSPC:")
+    );
+    assert!(
+        b.link(private.entry.ino, b.root(), b"foreign", &Default::default())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+    a.destroy().unwrap();
+    let private = b
+        .create_anonymous(b.root(), 0o600, &Default::default())
+        .unwrap();
+    b.write(
+        private.entry.ino,
+        private.fh,
+        0,
+        b"data",
+        &Default::default(),
+    )
+    .unwrap();
+}
+
+#[test]
+fn metadata_validation_is_atomic_and_resizing_uses_captured_access() {
+    let storage = MemoryVfs::new();
+    storage.write_file("/file", b"abc").unwrap();
+    let fs = storage.fuse();
+    let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    let writable = fs
+        .open(
+            file.ino,
+            &FuseOpenOptions {
+                access: FuseAccess::ReadWrite,
+                special: None,
+            },
+            &Default::default(),
+        )
+        .unwrap();
+    let read_only = fs
+        .open(
+            file.ino,
+            &FuseOpenOptions {
+                access: FuseAccess::Read,
+                special: None,
+            },
+            &Default::default(),
+        )
+        .unwrap();
+    for changes in [
+        FuseAttributes {
+            size: Some(1),
+            mode: Some(0o10000),
+            ..Default::default()
+        },
+        FuseAttributes {
+            size: Some(1),
+            uid: Some(0),
+            ..Default::default()
+        },
+        FuseAttributes {
+            size: Some(1),
+            atime_ns: Some(1_796_770_000_000_000_001),
+            ..Default::default()
+        },
+    ] {
+        assert!(
+            fs.setattr(file.ino, &changes, Some(writable), &Default::default())
+                .is_err()
+        );
+        assert_eq!(storage.read_file("/file").unwrap(), b"abc");
+    }
+    assert!(
+        fs.setattr(
+            file.ino,
+            &FuseAttributes {
+                size: Some(1),
+                ..Default::default()
+            },
+            Some(read_only),
+            &Default::default()
+        )
+        .unwrap_err()
+        .starts_with("EBADF:")
+    );
+    fs.setattr(
+        file.ino,
+        &FuseAttributes {
+            mode: Some(0),
+            ..Default::default()
+        },
+        None,
+        &Default::default(),
+    )
+    .unwrap();
+    assert!(
+        fs.setattr(
+            file.ino,
+            &FuseAttributes {
+                size: Some(1),
+                ..Default::default()
+            },
+            None,
+            &Default::default()
+        )
+        .unwrap_err()
+        .starts_with("EACCES:")
+    );
+    fs.unlink(fs.root(), b"file", &Default::default()).unwrap();
+    let stat = fs
+        .setattr(
+            file.ino,
+            &FuseAttributes {
+                size: Some(2),
+                atime_ns: Some(123_456_789),
+                mtime_ns: Some(456_000_000),
+                ..Default::default()
+            },
+            Some(writable),
+            &Default::default(),
+        )
+        .unwrap();
+    assert_eq!(stat.metadata.nlink, Some(0));
+    assert_eq!(stat.metadata.size, 2);
+    assert_eq!(stat.metadata.atime_ms, 123.456789);
+    assert_eq!(stat.metadata.mtime_ms, 456.0);
+    assert_eq!(
+        fs.read(file.ino, writable, 0, 10, &Default::default())
+            .unwrap(),
+        b"ab"
+    );
+}
+
+#[test]
+fn metadata_on_symlink_aliases_and_detached_directories_uses_retained_inode() {
+    let storage = MemoryVfs::new();
+    storage.symlink("target", "/link").unwrap();
+    storage.mkdir_all("/dir").unwrap();
+    let fs = storage.fuse();
+    let link = fs.lookup(fs.root(), b"link", &Default::default()).unwrap();
+    let alias = fs
+        .link(link.ino, fs.root(), b"alias", &Default::default())
+        .unwrap();
+    let attrs = FuseAttributes {
+        mode: Some(0o700),
+        atime_ns: Some(123_000_000),
+        mtime_ns: Some(456_000_000),
+        ..Default::default()
+    };
+    fs.setattr(link.ino, &attrs, None, &Default::default())
+        .unwrap();
+    assert_eq!(storage.lstat("/alias").unwrap().atime_ms, 123.0);
+    fs.unlink(fs.root(), b"link", &Default::default()).unwrap();
+    fs.unlink(fs.root(), b"alias", &Default::default()).unwrap();
+    let stat = fs.getattr(alias.ino, None, &Default::default()).unwrap();
+    assert_eq!(
+        (
+            stat.metadata.mode,
+            stat.metadata.atime_ms,
+            stat.metadata.mtime_ms
+        ),
+        (0o120700, 123.0, 456.0)
+    );
+    let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+    let dh = fs.opendir(dir.ino, &Default::default()).unwrap();
+    fs.setattr(dir.ino, &attrs, None, &Default::default())
+        .unwrap();
+    assert!(
+        fs.readdir(dir.ino, dh, 0, 10, &Default::default())
+            .unwrap()
+            .eof
+    );
+    fs.rmdir(fs.root(), b"dir", &Default::default()).unwrap();
+    let stat = fs
+        .setattr(
+            dir.ino,
+            &FuseAttributes {
+                mode: Some(0o500),
+                ..Default::default()
+            },
+            None,
+            &Default::default(),
+        )
+        .unwrap();
+    assert_eq!(
+        (stat.metadata.mode, stat.metadata.nlink),
+        (0o40500, Some(0))
+    );
+    storage.mkdir_all("/dir").unwrap();
+    assert_eq!(storage.stat("/dir").unwrap().mode & 0o777, 0o777);
+}
+
+#[test]
+fn metadata_guards_and_flush_observe_retained_handles_without_reacquisition() {
+    let storage = MemoryVfs::new();
+    storage.write_file("/file", b"abc").unwrap();
+    let fs = storage.fuse();
+    let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    let fh = fs
+        .open(
+            file.ino,
+            &FuseOpenOptions {
+                access: FuseAccess::ReadWrite,
+                special: None,
+            },
+            &Default::default(),
+        )
+        .unwrap();
+    assert_eq!(
+        fs.setattr(file.ino, &Default::default(), Some(fh), &Default::default())
+            .unwrap(),
+        file.stat
+    );
+    storage.write_file("/file", b"foreign").unwrap();
+    let options = FuseSetattrOptions {
+        expected: file.stat.revision,
+        ..Default::default()
+    };
+    assert!(
+        fs.setattr(
+            file.ino,
+            &FuseAttributes {
+                size: Some(1),
+                ..Default::default()
+            },
+            Some(fh),
+            &options
+        )
+        .unwrap_err()
+        .starts_with("EAGAIN:")
+    );
+    fs.unlink(fs.root(), b"file", &Default::default()).unwrap();
+    fs.forget(file.ino, 1).unwrap();
+    fs.flush(file.ino, fh, &Default::default()).unwrap();
+    fs.fsync(file.ino, fh, true, &Default::default()).unwrap();
+    let cancel = safe_bash_rust::CancellationToken::new();
+    cancel.cancel();
+    assert!(
+        fs.flush(
+            file.ino,
+            fh,
+            &FuseOptions {
+                cancel: Some(&cancel)
+            }
+        )
+        .unwrap_err()
+        .starts_with("ECANCELED:")
+    );
+    fs.release(file.ino, fh).unwrap();
+    assert!(
+        fs.fsync(file.ino, fh, false, &Default::default())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+}
+
+#[test]
+fn shared_metadata_fixtures_validate_before_mutation() {
+    for row in include_str!("fixtures/fuse-metadata.tsv").lines() {
+        let columns: Vec<_> = row.split('\t').collect();
+        let [kind, field, value, expected] = columns.as_slice() else {
+            panic!("{row}")
+        };
+        let storage = MemoryVfs::new();
+        match *kind {
+            "file" => storage.write_file("/entry", b"abc").unwrap(),
+            "directory" => storage.mkdir_all("/entry").unwrap(),
+            "symlink" => storage.symlink("target", "/entry").unwrap(),
+            _ => unreachable!(),
+        }
+        let fs = storage.fuse();
+        let entry = fs.lookup(fs.root(), b"entry", &Default::default()).unwrap();
+        let mut changes = FuseAttributes::default();
+        match *field {
+            "size" => changes.size = Some(value.parse().unwrap()),
+            "mode" => changes.mode = Some(value.parse().unwrap()),
+            "uid" => changes.uid = Some(value.parse().unwrap()),
+            "atimeNs" => changes.atime_ns = Some(value.parse().unwrap()),
+            "mtimeNs" => changes.mtime_ns = Some(value.parse().unwrap()),
+            _ => unreachable!(),
+        }
+        if *expected != "OK" && *field != "size" {
+            changes.size = Some(1);
+        }
+        let result = fs.setattr(entry.ino, &changes, None, &Default::default());
+        if *expected != "OK" {
+            assert!(
+                result.unwrap_err().starts_with(&format!("{expected}:")),
+                "{row}"
+            );
+            assert_eq!(
+                fs.getattr(entry.ino, None, &Default::default()).unwrap(),
+                entry.stat,
+                "{row}"
+            );
+            if *kind == "file" {
+                assert_eq!(storage.read_file("/entry").unwrap(), b"abc", "{row}");
+            }
+        } else {
+            let stat = result.unwrap().metadata;
+            match *field {
+                "size" => assert_eq!(stat.size, value.parse::<usize>().unwrap(), "{row}"),
+                "mode" => assert_eq!(stat.mode & 0o7777, value.parse::<u32>().unwrap(), "{row}"),
+                "atimeNs" => assert_eq!(
+                    (stat.atime_ms * 1_000_000.0).round() as i128,
+                    value.parse::<i128>().unwrap(),
+                    "{row}"
+                ),
+                "mtimeNs" => assert_eq!(
+                    (stat.mtime_ms * 1_000_000.0).round() as i128,
+                    value.parse::<i128>().unwrap(),
+                    "{row}"
+                ),
+                _ => unreachable!(),
+            }
+        }
+    }
+}
+
+#[test]
+fn anonymous_and_existing_scratch_share_quota_through_snapshot_replacement() {
+    let storage = MemoryVfs::with_limits(MemoryVfsLimits {
+        max_entries: 2,
+        max_total_bytes: 3,
+        ..Default::default()
+    });
+    let fs = storage.fuse();
+    let scratch = storage.scratch_file("/").unwrap();
+    scratch.write_at(Some(0), b"abc").unwrap();
+    assert!(
+        fs.create_anonymous(fs.root(), 0o600, &Default::default())
+            .unwrap_err()
+            .starts_with("ENOSPC:")
+    );
+    storage.replace_entries(&[]).unwrap();
+    assert_eq!(scratch.read_at(0, 10).unwrap(), b"abc");
+    assert!(storage.scratch_file("/").is_err());
+    drop(scratch);
+    let file = fs
+        .create_anonymous(fs.root(), 0o600, &Default::default())
+        .unwrap();
+    fs.write(file.entry.ino, file.fh, 0, b"abc", &Default::default())
+        .unwrap();
+}
+
+#[test]
+fn anonymous_admission_and_failed_link_leave_namespace_and_eligibility_unchanged() {
+    let storage = MemoryVfs::with_limits(MemoryVfsLimits {
+        max_entries: 3,
+        ..Default::default()
+    });
+    storage.write_file("/exists", b"old").unwrap();
+    let fs = storage.fuse();
+    assert!(
+        fs.create_anonymous(fs.root(), 0o10000, &Default::default())
+            .unwrap_err()
+            .starts_with("EINVAL:")
+    );
+    let cancellation = safe_bash_rust::CancellationToken::new();
+    cancellation.cancel();
+    assert!(
+        fs.create_anonymous(
+            fs.root(),
+            0o600,
+            &FuseOptions {
+                cancel: Some(&cancellation)
+            }
+        )
+        .unwrap_err()
+        .starts_with("ECANCELED:")
+    );
+    let file = fs
+        .create_anonymous(fs.root(), 0o600, &Default::default())
+        .unwrap();
+    fs.write(file.entry.ino, file.fh, 0, b"new", &Default::default())
+        .unwrap();
+    assert!(
+        fs.link(file.entry.ino, fs.root(), b"exists", &Default::default())
+            .unwrap_err()
+            .starts_with("EEXIST:")
+    );
+    assert_eq!(
+        fs.getattr(file.entry.ino, None, &Default::default())
+            .unwrap()
+            .metadata
+            .nlink,
+        Some(0)
+    );
+    assert_eq!(storage.read_file("/exists").unwrap(), b"old");
+    let previous = fs
+        .lookup(fs.root(), b"exists", &Default::default())
+        .unwrap();
+    let linked = fs
+        .link(
+            file.entry.ino,
+            fs.root(),
+            b"exists",
+            &FuseLinkOptions {
+                expected: FuseExpected::Revision(previous.stat.revision.unwrap()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(linked.ino, file.entry.ino);
+    assert_eq!(storage.read_file("/exists").unwrap(), b"new");
+    storage.mkdir_all("/dir").unwrap();
+    let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+    fs.rmdir(fs.root(), b"dir", &Default::default()).unwrap();
+    assert!(
+        fs.create_anonymous(dir.ino, 0o600, &Default::default())
+            .unwrap_err()
+            .starts_with("ENOENT:")
+    );
+}
+
+#[test]
+fn staged_symlink_times_survive_shared_status_storage() {
+    use safe_bash_rust::vfs::memory::StageContent;
+    let storage = MemoryVfs::new();
+    let parent = storage.stat("/").unwrap();
+    let staged = storage
+        .create_owned_stage(
+            "/stage",
+            "link",
+            StageContent::Symlink("target"),
+            &parent,
+            0o700,
+            [Some(-123.5), Some(456.25)],
+        )
+        .unwrap();
+    let stat = &staged[2].1;
+    assert_eq!(
+        (stat.mode, stat.atime_ms, stat.mtime_ms),
+        (0o120700, -123.5, 456.25)
+    );
+    let fs = storage.fuse();
+    let dir = fs.lookup(fs.root(), b"stage", &Default::default()).unwrap();
+    let link = fs.lookup(dir.ino, b"link", &Default::default()).unwrap();
+    assert_eq!(
+        (link.stat.metadata.atime_ms, link.stat.metadata.mtime_ms),
+        (-123.5, 456.25)
+    );
+}

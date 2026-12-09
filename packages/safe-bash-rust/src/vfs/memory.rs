@@ -36,8 +36,6 @@ enum MemoryNode {
         ino: u64,
         target: Arc<str>,
         status: Arc<SymlinkStatus>,
-        atime_ms: f64,
-        mtime_ms: f64,
         birthtime_ms: f64,
     },
 }
@@ -48,6 +46,8 @@ struct SymlinkStatus {
     mode: AtomicU32,
     revision: AtomicU64,
     ctime_bits: AtomicU64,
+    atime_bits: AtomicU64,
+    mtime_bits: AtomicU64,
 }
 
 impl SymlinkStatus {
@@ -57,6 +57,8 @@ impl SymlinkStatus {
             mode: mode.into(),
             revision: 0.into(),
             ctime_bits: now.to_bits().into(),
+            atime_bits: now.to_bits().into(),
+            mtime_bits: now.to_bits().into(),
         })
     }
 }
@@ -136,6 +138,8 @@ struct MemoryFile {
     birthtime_ms: f64,
     opens: usize,
     linked: bool,
+    // Eligible for its first link only; publication permanently clears this bit.
+    anonymous: bool,
 }
 
 impl MemoryFile {
@@ -266,7 +270,7 @@ pub struct MemoryVfsLimits {
     pub max_file_bytes: usize,
     pub max_entries: usize,
     pub max_symlink_hops: usize,
-    /// Bounds for inode namespace creation and FUSE traversal. Raw storage
+    /// Bounds for inode namespace creation, rename and FUSE traversal. Raw storage
     /// remains unrestricted by default; shell hosts supply execution limits.
     pub max_path_bytes: usize,
     pub max_path_components: usize,
@@ -332,6 +336,7 @@ struct MemoryState {
     child_dirs: HashMap<String, usize>,
     total_bytes: usize,
     staged_entries: usize,
+    anonymous_entries: usize,
     limits: MemoryVfsLimits,
 }
 
@@ -346,8 +351,6 @@ impl MemoryState {
                 ino,
                 target: Arc::from(target),
                 status: SymlinkStatus::new(0o120777, now),
-                atime_ms: now,
-                mtime_ms: now,
                 birthtime_ms: now,
             },
         );
@@ -377,7 +380,7 @@ impl MemoryState {
     }
 
     fn entry_count(&self) -> usize {
-        self.nodes.len() + self.staged_entries
+        self.nodes.len() + self.staged_entries + self.anonymous_entries
     }
 
     fn admit_new_file(&self, size: usize) -> Result<(), String> {
@@ -423,6 +426,30 @@ impl MemoryState {
         }
     }
 
+    fn create_anonymous_file(&mut self, mode: u32) -> Result<u64, String> {
+        self.admit_new_file(0)?;
+        let ino = self.allocate_ino();
+        let now = super::now_ms();
+        self.files.insert(
+            ino,
+            MemoryFile {
+                revision: 0,
+                data: Arc::default(),
+                publication: None,
+                mode,
+                atime_ms: now,
+                mtime_ms: now,
+                ctime_ms: now,
+                birthtime_ms: now,
+                opens: 1,
+                linked: false,
+                anonymous: true,
+            },
+        );
+        self.anonymous_entries += 1;
+        Ok(ino)
+    }
+
     fn insert_new_file(
         &mut self,
         path: String,
@@ -445,6 +472,7 @@ impl MemoryState {
                 birthtime_ms: now,
                 opens: 0,
                 linked: true,
+                anonymous: false,
             },
         );
         self.parent_changed(&path, now);
@@ -711,6 +739,7 @@ impl MemoryVfs {
                 child_dirs: HashMap::new(),
                 total_bytes: 0,
                 staged_entries: 0,
+                anonymous_entries: 0,
                 limits,
             })),
             generation: Arc::new(AtomicU64::new(1)),
@@ -1018,15 +1047,13 @@ impl MemoryVfs {
                         ino,
                         target,
                         status,
-                        atime_ms,
-                        mtime_ms,
                         birthtime_ms,
                     }) => (
                         VfsEntryKind::Symlink,
                         target.len(),
                         status.mode.load(Ordering::Relaxed),
-                        *atime_ms,
-                        *mtime_ms,
+                        f64::from_bits(status.atime_bits.load(Ordering::Relaxed)),
+                        f64::from_bits(status.mtime_bits.load(Ordering::Relaxed)),
                         f64::from_bits(status.ctime_bits.load(Ordering::Relaxed)),
                         *birthtime_ms,
                         *ino,
@@ -2229,26 +2256,7 @@ impl SafeBashFs for MemoryVfs {
                 if mode & 0o300 == 0o300 && state.devices != Devices::Mounted => {}
             _ => return Err("EACCES: permission denied".into()),
         }
-        if state.entry_count() >= state.limits.max_entries {
-            return Err("ENOSPC: inode limit exceeded".into());
-        }
-        let ino = state.allocate_ino();
-        let now = super::now_ms();
-        state.files.insert(
-            ino,
-            MemoryFile {
-                revision: 0,
-                data: Arc::default(),
-                publication: None,
-                mode: 0o100600,
-                atime_ms: now,
-                mtime_ms: now,
-                ctime_ms: now,
-                birthtime_ms: now,
-                opens: 1,
-                linked: false,
-            },
-        );
+        let ino = state.create_anonymous_file(0o100600)?;
         Ok(std::rc::Rc::new(RetainedFile {
             fs: self.clone(),
             ino,
@@ -3477,6 +3485,7 @@ impl SafeBashFs for MemoryVfs {
             child_dirs: HashMap::new(),
             total_bytes: retained_bytes,
             staged_entries: current.staged_entries,
+            anonymous_entries: current.anonymous_entries,
             limits: current.limits.clone(),
         };
         // Namespace replacement keeps the retained root authority. Ordinary
@@ -3548,8 +3557,6 @@ impl SafeBashFs for MemoryVfs {
                             },
                             now,
                         ),
-                        atime_ms: now,
-                        mtime_ms: now,
                         birthtime_ms: now,
                     },
                 );

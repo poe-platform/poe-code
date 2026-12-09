@@ -17,6 +17,7 @@ pub use mutations::{
     mkdir_fuse_path, remove_fuse_path, rename_fuse_path, resolve_fuse_parent, rmdir_fuse_path,
     setattr_fuse_path, symlink_fuse_path,
 };
+pub(crate) use output::FuseOutputStream;
 pub use output::{
     OpenFuseOutputOptions, open_fuse_output, write_fuse_file, write_fuse_file_stream,
 };

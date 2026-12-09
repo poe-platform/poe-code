@@ -338,6 +338,19 @@ impl RealFuse {
             session: Arc::new(Mutex::new(session)),
         })
     }
+    /// Acquire one reference for a composing provider across its callbacks.
+    /// This does not open file contents or require directory read permission.
+    /// The owner must pair it with `forget(ino, 1)`.
+    pub fn retain_inode(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<(), String> {
+        let mut state = self.admit()?;
+        options.check()?;
+        self.node(&state, ino)?;
+        let node = state.nodes.get_mut(&ino.id).unwrap();
+        node.references = node.references.checked_add(1)
+            .ok_or("EMFILE: inode reference count exhausted")?;
+        Ok(())
+    }
+
     fn admit(&self) -> Result<MutexGuard<'_, Session>, String> {
         let state = self
             .session

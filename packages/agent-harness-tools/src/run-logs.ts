@@ -1,19 +1,15 @@
+import type { FuseFileSystem, ResolvedFusePath } from "@poe-code/safe-fs/contracts";
+import { mkdirFusePath, resolveFusePath, rootFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { path } from "./portable-path.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { createDefaultFileSystem } from "#harness-tools-filesystem";
-import { hasOwnErrorCode } from "./error-codes.js";
+import { openDefaultFileSystem } from "#harness-tools-filesystem";
 import { assertContainedPath } from "./path-boundary.js";
 
 export interface ResolveRunLogDirOptions {
   planPath: string;
   runner: string;
   homeDir: string;
-}
-
-export interface RunLogFileSystem {
-  mkdir(path: string, options?: { recursive?: boolean }): Promise<void>;
-  realpath?(path: string): Promise<string>;
 }
 
 export function resolveRunLogDir(options: ResolveRunLogDirOptions): string {
@@ -25,21 +21,33 @@ export function resolveRunLogDir(options: ResolveRunLogDirOptions): string {
 }
 
 export async function ensureSafeRunLogDir(
-  options: ResolveRunLogDirOptions & { fs?: RunLogFileSystem }
+  options: ResolveRunLogDirOptions & { fs?: FuseFileSystem }
 ): Promise<string> {
   const stateDir = path.join(options.homeDir, ".poe-code");
-  const logRoot = path.join(stateDir, "logs");
   const runLogDir = resolveRunLogDir(options);
-  const fs = options.fs ?? createDefaultFileSystem();
-
-  await fs.mkdir(stateDir, { recursive: true });
-  await fs.mkdir(logRoot, { recursive: true });
-  await assertExistingPathContained(fs, stateDir, logRoot);
-  await assertExistingRunLogAncestorsContained(fs, stateDir, logRoot, runLogDir);
-  await fs.mkdir(runLogDir, { recursive: true });
-  await assertExistingPathContained(fs, stateDir, runLogDir);
-
-  return runLogDir;
+  const fs = options.fs ?? (await openDefaultFileSystem("/"));
+  let root: ResolvedFusePath | undefined;
+  let failed = false;
+  try {
+    await mkdirFusePath(fs, stateDir, { recursive: true });
+    root = await resolveFusePath(fs, stateDir);
+    await mkdirFusePath(rootFuseFileSystem(fs, root), "/" + path.relative(stateDir, runLogDir), {
+      recursive: true
+    });
+    return runLogDir;
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    const cleanup: PromiseSettledResult<void>[] = await Promise.allSettled(
+      root ? [root.forget()] : []
+    );
+    if (!options.fs)
+      cleanup.push(...(await Promise.allSettled([Promise.resolve().then(() => fs.destroy())])));
+    const error = cleanup.find((result) => result.status === "rejected");
+    // eslint-disable-next-line no-unsafe-finally -- Only successful operations can be replaced by a cleanup failure.
+    if (!failed && error?.status === "rejected") throw error.reason;
+  }
 }
 
 export function slugifyPlanPath(planPath: string): string {
@@ -47,8 +55,9 @@ export function slugifyPlanPath(planPath: string): string {
   const dot = base.lastIndexOf(".");
   const stem = dot > 0 ? base.slice(0, dot) : base;
   const label = slugifyLabel(stem) || "plan";
-  const pathDigest = bytesToHex(sha256(new TextEncoder().encode(normalizePlanPathForSlug(planPath))))
-    .slice(0, 12);
+  const pathDigest = bytesToHex(
+    sha256(new TextEncoder().encode(normalizePlanPathForSlug(planPath)))
+  ).slice(0, 12);
   return `${label}-${pathDigest}`;
 }
 
@@ -80,61 +89,6 @@ function slugifyLabel(value: string): string {
   }
 
   return collapseDashes(out).replace(/^-+|-+$/g, "");
-}
-
-async function assertExistingRunLogAncestorsContained(
-  fs: RunLogFileSystem,
-  stateDir: string,
-  logRoot: string,
-  runLogDir: string
-): Promise<void> {
-  const relativeRunLogDir = path.relative(logRoot, runLogDir);
-  const segments = relativeRunLogDir.split(path.sep).filter(Boolean);
-  let currentPath = logRoot;
-
-  for (const segment of segments) {
-    currentPath = path.join(currentPath, segment);
-    const exists = await assertExistingPathContained(fs, stateDir, currentPath, {
-      ignoreMissing: true
-    });
-    if (!exists) {
-      return;
-    }
-  }
-}
-
-async function assertExistingPathContained(
-  fs: RunLogFileSystem,
-  stateDir: string,
-  candidatePath: string,
-  opts: { ignoreMissing?: boolean } = {}
-): Promise<boolean> {
-  try {
-    const resolveRealpath = fs.realpath?.bind(fs) ?? resolveLexicalRealpath;
-    const [canonicalStateDir, canonicalCandidatePath] = await Promise.all([
-      resolveRealpath(stateDir),
-      resolveRealpath(candidatePath)
-    ]);
-    assertContainedPath(
-      canonicalStateDir,
-      canonicalCandidatePath,
-      "Runner log directory resolves outside the poe-code state directory"
-    );
-    return true;
-  } catch (error) {
-    if (opts.ignoreMissing && isNotFoundError(error)) {
-      return false;
-    }
-    throw error;
-  }
-}
-
-function isNotFoundError(error: unknown): boolean {
-  return hasOwnErrorCode(error, "ENOENT");
-}
-
-async function resolveLexicalRealpath(target: string): Promise<string> {
-  return path.resolve(target);
 }
 
 function normalizePlanPathForSlug(planPath: string): string {

@@ -1,4 +1,5 @@
-import { createFsFromVolume, Volume } from "memfs";
+import { createMemFs } from "../testing/filesystem.js";
+import { readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
 import { archivePlan } from "./plans.js";
 
@@ -9,38 +10,36 @@ const content =
 
 describe("archive progress metadata", () => {
   it("commits finalization acknowledgement in the archive transition", async () => {
-    const raw = createFsFromVolume(Volume.fromJSON({ [selected]: content })).promises;
+    const raw = await createMemFs({ [selected]: content });
     await archivePlan({
       cwd: "/repo",
       homeDir: "/home/test",
       planDirectory: "plans",
       id: "plan",
-      fs: raw as unknown as NonNullable<Parameters<typeof archivePlan>[0]["fs"]>,
+      fs: raw,
       metadataPatch: { finalization: "completed" }
     });
-    const updated = String(await raw.readFile(archived, "utf8"));
+    const updated = new TextDecoder().decode(await readFuseFile(raw, archived));
     expect(updated).toContain("state: archived");
     expect(updated).toContain("finalization: completed");
     expect(updated).toContain("status: done");
     expect(updated).toContain("Keep the completed work.");
-    await expect(raw.stat(selected)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(statFusePath(raw, selected)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("does not acknowledge a failed archive or overwrite its destination", async () => {
-    const raw = createFsFromVolume(
-      Volume.fromJSON({ [selected]: content, [archived]: "Older archive" })
-    ).promises;
+    const raw = await createMemFs({ [selected]: content, [archived]: "Older archive" });
     await expect(
       archivePlan({
         cwd: "/repo",
         homeDir: "/home/test",
         planDirectory: "plans",
         id: "plan",
-        fs: raw as unknown as NonNullable<Parameters<typeof archivePlan>[0]["fs"]>,
+        fs: raw,
         metadataPatch: { finalization: "completed" }
       })
     ).rejects.toMatchObject({ name: "TaskAlreadyExistsError" });
-    expect(await raw.readFile(selected, "utf8")).toBe(content);
-    expect(await raw.readFile(archived, "utf8")).toBe("Older archive");
+    expect(new TextDecoder().decode(await readFuseFile(raw, selected))).toBe(content);
+    expect(new TextDecoder().decode(await readFuseFile(raw, archived))).toBe("Older archive");
   });
 });

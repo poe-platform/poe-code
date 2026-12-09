@@ -1,20 +1,8 @@
-import { createFsFromVolume, Volume } from "memfs";
+import { createMemFs } from "../testing/filesystem.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { describe, expect, it, vi } from "vitest";
 import type { RunAgentInput } from "./hooks.js";
-import {
-  runDocumentWorkflowSequence,
-  type DocumentWorkflowSequenceOptions
-} from "./sequence.js";
-import type { WorkflowFileSystem } from "./runner.js";
-
-function createFs(files: Record<string, string> = {}): {
-  fs: WorkflowFileSystem;
-  volume: Volume;
-} {
-  const volume = Volume.fromJSON(files, "/");
-  const fs = createFsFromVolume(volume).promises as unknown as WorkflowFileSystem;
-  return { fs, volume };
-}
+import { runDocumentWorkflowSequence, type DocumentWorkflowSequenceOptions } from "./sequence.js";
 
 function createWorkflowDocument(data: Record<string, unknown>): string {
   return JSON.stringify({
@@ -31,7 +19,7 @@ function createWorkflowDocument(data: Record<string, unknown>): string {
 
 function createOptions(options: {
   docPaths: string[];
-  fs: WorkflowFileSystem;
+  fs: FuseFileSystem;
   runAgent?: DocumentWorkflowSequenceOptions["runAgent"];
   stopOnFailure?: boolean;
   onSequenceProgress?: DocumentWorkflowSequenceOptions["onSequenceProgress"];
@@ -51,9 +39,7 @@ function createOptions(options: {
       frontmatter: JSON.parse(content),
       body: ""
     }),
-    ...(options.stopOnFailure === undefined
-      ? {}
-      : { stopOnFailure: options.stopOnFailure }),
+    ...(options.stopOnFailure === undefined ? {} : { stopOnFailure: options.stopOnFailure }),
     ...(options.onSequenceProgress ? { onSequenceProgress: options.onSequenceProgress } : {}),
     ...(options.onIterationEnd ? { onIterationEnd: options.onIterationEnd } : {})
   };
@@ -62,7 +48,7 @@ function createOptions(options: {
 describe("runDocumentWorkflowSequence", () => {
   it("runs docs in order", async () => {
     const prompts: string[] = [];
-    const { fs } = createFs({
+    const fs = await createMemFs({
       "/repo/one.md": createWorkflowDocument({
         stages: [{ id: "one", participant: "default", prompt: "Doc 1" }]
       }),
@@ -88,7 +74,7 @@ describe("runDocumentWorkflowSequence", () => {
   it("stops the sequence on the first failed doc by default", async () => {
     const prompts: string[] = [];
     const progress = vi.fn();
-    const { fs } = createFs({
+    const fs = await createMemFs({
       "/repo/one.md": createWorkflowDocument({
         stages: [{ id: "one", participant: "default", prompt: "Doc 1" }]
       }),
@@ -130,7 +116,7 @@ describe("runDocumentWorkflowSequence", () => {
 
   it("continues past failures when stopOnFailure is false", async () => {
     const prompts: string[] = [];
-    const { fs } = createFs({
+    const fs = await createMemFs({
       "/repo/one.md": createWorkflowDocument({
         stages: [{ id: "one", participant: "default", prompt: "Doc 1" }]
       }),
@@ -168,7 +154,7 @@ describe("runDocumentWorkflowSequence", () => {
   });
 
   it("rejects parse failures that occur before any iteration result", async () => {
-    const { fs } = createFs({
+    const fs = await createMemFs({
       "/repo/invalid.md": "not valid json",
       "/repo/two.md": createWorkflowDocument({
         stages: [{ id: "two", participant: "default", prompt: "Doc 2" }]
@@ -191,7 +177,7 @@ describe("runDocumentWorkflowSequence", () => {
 
   it("treats continued stage failures as sequence failures", async () => {
     const prompts: string[] = [];
-    const { fs } = createFs({
+    const fs = await createMemFs({
       "/repo/one.md": createWorkflowDocument({
         stages: [
           {
@@ -226,7 +212,7 @@ describe("runDocumentWorkflowSequence", () => {
 
   it("continues to the next doc when a workflow has nothing to run", async () => {
     const prompts: string[] = [];
-    const { fs } = createFs({
+    const fs = await createMemFs({
       "/repo/one.md": createWorkflowDocument({
         stages: [{ id: "one", participant: "default", prompt: "Doc 1" }]
       }),
@@ -254,7 +240,7 @@ describe("runDocumentWorkflowSequence", () => {
 
   it("calls onSequenceProgress before each doc", async () => {
     const progressCalls: Array<[number, number, string]> = [];
-    const { fs } = createFs({
+    const fs = await createMemFs({
       "/repo/one.md": createWorkflowDocument({
         stages: [{ id: "one", participant: "default", prompt: "Doc 1" }]
       }),
@@ -286,7 +272,7 @@ describe("runDocumentWorkflowSequence", () => {
   it("awaits asynchronous iteration callbacks before running the next document", async () => {
     const events: string[] = [];
     let releaseCallback: (() => void) | undefined;
-    const { fs } = createFs({
+    const fs = await createMemFs({
       "/repo/one.md": createWorkflowDocument({
         stages: [{ id: "one", participant: "default", prompt: "Doc 1" }]
       }),

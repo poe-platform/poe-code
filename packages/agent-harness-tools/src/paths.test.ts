@@ -1,4 +1,5 @@
-import { createFsFromVolume, Volume } from "memfs";
+import { createMemFs } from "../testing/filesystem.js";
+import { mkdirFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
 import { discoverWorkflowDocs, resolveWorkflowPath, type DiscoverDocsOptions } from "./paths.js";
 
@@ -7,21 +8,17 @@ const homeDir = "/home/test";
 
 type TestFs = DiscoverDocsOptions["fs"];
 
-function createFs(files: Record<string, string>, directories: string[] = [], links: Record<string, string> = {}): TestFs {
-  const volume = Volume.fromJSON(files, "/");
-
-  volume.mkdirSync(cwd, { recursive: true });
-  volume.mkdirSync(homeDir, { recursive: true });
-
-  for (const directory of directories) {
-    volume.mkdirSync(directory, { recursive: true });
-  }
-
-  for (const [linkPath, targetPath] of Object.entries(links)) {
-    volume.symlinkSync(targetPath, linkPath);
-  }
-
-  return createFsFromVolume(volume).promises as unknown as TestFs;
+async function createFs(
+  files: Record<string, string>,
+  directories: string[] = [],
+  links: Record<string, string> = {}
+): Promise<TestFs> {
+  const fs = await createMemFs(files);
+  for (const directory of [cwd, homeDir, ...directories])
+    await mkdirFusePath(fs, directory, { recursive: true });
+  for (const [linkPath, targetPath] of Object.entries(links))
+    await symlinkFusePath(fs, targetPath, linkPath);
+  return fs;
 }
 
 async function withObjectPrototypeProperties<T>(
@@ -77,7 +74,7 @@ describe("discoverWorkflowDocs", () => {
       cwd,
       homeDir,
       subDirectory: "experiments",
-      fs: createFs({
+      fs: await createFs({
         "/repo/.poe-code/experiments/alpha.md": "# alpha"
       })
     });
@@ -90,7 +87,7 @@ describe("discoverWorkflowDocs", () => {
       cwd,
       homeDir,
       subDirectory: "experiments",
-      fs: createFs({
+      fs: await createFs({
         "/home/test/.poe-code/experiments/global.md": "# global"
       })
     });
@@ -103,7 +100,7 @@ describe("discoverWorkflowDocs", () => {
       cwd,
       homeDir,
       subDirectory: "experiments",
-      fs: createFs({
+      fs: await createFs({
         "/repo/.poe-code/experiments/shared.md": "# project",
         "/home/test/.poe-code/experiments/shared.md": "# home",
         "/home/test/.poe-code/experiments/other.md": "# other"
@@ -122,7 +119,7 @@ describe("discoverWorkflowDocs", () => {
       homeDir,
       subDirectory: "pipeline/plans",
       glob: "*.yaml",
-      fs: createFs({
+      fs: await createFs({
         "/repo/.poe-code/pipeline/plans/plan-b.yaml": "tasks: []\n",
         "/repo/.poe-code/pipeline/plans/plan-a.yaml": "tasks: []\n",
         "/home/test/.poe-code/pipeline/plans/plan-c.yaml": "tasks: []\n"
@@ -141,7 +138,7 @@ describe("discoverWorkflowDocs", () => {
       cwd,
       homeDir,
       subDirectory: "pipeline/plans",
-      fs: createFs({
+      fs: await createFs({
         "/repo/.poe-code/pipeline/plans/plan-a.yaml": "tasks: []\n",
         "/repo/.poe-code/pipeline/plans/notes.md": "# ignore"
       })
@@ -155,10 +152,7 @@ describe("discoverWorkflowDocs", () => {
       cwd,
       homeDir,
       subDirectory: "experiments",
-      fs: createFs({}, [
-        "/repo/.poe-code/experiments",
-        "/home/test/.poe-code/experiments"
-      ])
+      fs: await createFs({}, ["/repo/.poe-code/experiments", "/home/test/.poe-code/experiments"])
     });
 
     expect(docs).toEqual([]);
@@ -170,23 +164,23 @@ describe("discoverWorkflowDocs", () => {
         cwd,
         homeDir,
         subDirectory: "experiments",
-        fs: createFs({})
+        fs: await createFs({})
       })
     ).resolves.toEqual([]);
   });
 
-  it("does not treat inherited lstat error codes as missing directories", async () => {
-    const raw = createFs({
+  it("does not treat inherited lookup error codes as missing directories", async () => {
+    const raw = await createFs({
       "/repo/.poe-code/experiments/alpha.md": "# alpha"
     });
     const fs: TestFs = {
       ...raw,
-      lstat: async (filePath) => {
-        if (filePath === "/repo/.poe-code/experiments") {
-          throw new Error("lstat denied");
+      lookup: async (parent, name, options) => {
+        if (new TextDecoder().decode(name) === "experiments") {
+          throw new Error("lookup denied");
         }
 
-        return raw.lstat(filePath);
+        return raw.lookup(parent, name, options);
       }
     };
 
@@ -198,7 +192,7 @@ describe("discoverWorkflowDocs", () => {
           subDirectory: "experiments",
           fs
         })
-      ).rejects.toThrow("lstat denied");
+      ).rejects.toThrow("lookup denied");
     });
   });
 
@@ -207,7 +201,7 @@ describe("discoverWorkflowDocs", () => {
       cwd,
       homeDir,
       subDirectory: "experiments",
-      fs: createFs({
+      fs: await createFs({
         "/repo/.poe-code/experiments": "not a directory"
       })
     });
@@ -220,7 +214,7 @@ describe("discoverWorkflowDocs", () => {
       cwd,
       homeDir,
       subDirectory: "ralph/plans",
-      fs: createFs(
+      fs: await createFs(
         { "/outside-docs/external.md": "# external" },
         ["/repo/.poe-code/ralph", "/outside-docs"],
         { "/repo/.poe-code/ralph/plans": "/outside-docs" }
@@ -235,7 +229,7 @@ describe("discoverWorkflowDocs", () => {
       cwd,
       homeDir,
       subDirectory: "ralph/plans",
-      fs: createFs(
+      fs: await createFs(
         {
           "/outside-docs/external.md": "# external",
           "/repo/.poe-code/ralph/plans/local.md": "# local"
@@ -253,7 +247,7 @@ describe("discoverWorkflowDocs", () => {
       cwd,
       homeDir,
       subDirectory: "ralph/plans",
-      fs: createFs(
+      fs: await createFs(
         { "/outside-docs/global.md": "# global" },
         ["/home/test/.poe-code/ralph", "/outside-docs"],
         { "/home/test/.poe-code/ralph/plans": "/outside-docs" }
@@ -269,7 +263,7 @@ describe("discoverWorkflowDocs", () => {
         cwd: "/repo/project",
         homeDir: "/home/test/user",
         subDirectory: "../../secrets",
-        fs: createFs({
+        fs: await createFs({
           "/repo/secrets/outside.md": "# outside",
           "/home/test/secrets/global.md": "# global"
         })

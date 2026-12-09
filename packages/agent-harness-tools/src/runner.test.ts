@@ -1,11 +1,11 @@
-import { createFsFromVolume, Volume } from "memfs";
+import { createMemFs } from "../testing/filesystem.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { describe, expect, it, vi } from "vitest";
 import type { RunAgentInput } from "./hooks.js";
 import {
   runDocumentWorkflow,
   type DocumentWorkflowOptions,
-  type IterationResult,
-  type WorkflowFileSystem
+  type IterationResult
 } from "./runner.js";
 
 type Frontmatter = {
@@ -15,15 +15,6 @@ type Frontmatter = {
   stages?: Array<Record<string, unknown>>;
   max_iterations?: number;
 };
-
-function createFs(files: Record<string, string> = {}): {
-  fs: WorkflowFileSystem;
-  volume: Volume;
-} {
-  const volume = Volume.fromJSON(files, "/");
-  const fs = createFsFromVolume(volume).promises as unknown as WorkflowFileSystem;
-  return { fs, volume };
-}
 
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
@@ -52,18 +43,18 @@ async function withObjectPrototypeProperties<T>(
   }
 }
 
-function createOptions(
+async function createOptions(
   options: {
     frontmatter?: Frontmatter;
-    fs?: WorkflowFileSystem;
+    fs?: FuseFileSystem;
     runAgent?: DocumentWorkflowOptions["runAgent"];
     readConfig?: DocumentWorkflowOptions["readConfig"];
     signal?: AbortSignal;
     onIterationStart?: (iteration: number) => void;
     onIterationEnd?: (iteration: number, result: IterationResult) => void;
   } = {}
-): DocumentWorkflowOptions {
-  const { fs = createFs({ "/repo/workflow.md": "# workflow" }).fs } = options;
+): Promise<DocumentWorkflowOptions> {
+  const fs = options.fs ?? (await createMemFs({ "/repo/workflow.md": "# workflow" }));
 
   return {
     cwd: "/repo",
@@ -104,7 +95,7 @@ function createOptions(
 
 describe("runDocumentWorkflow", () => {
   it("ignores inherited workflow document fields", async () => {
-    const { fs } = createFs({ "/repo/workflow.md": "# workflow" });
+    const fs = await createMemFs({ "/repo/workflow.md": "# workflow" });
     const runAgent = vi.fn(async (_input: RunAgentInput) => ({ exitCode: 0 }));
     const iterationEnds: Array<[number, IterationResult]> = [];
 
@@ -130,7 +121,7 @@ describe("runDocumentWorkflow", () => {
       },
       async () => {
         await runDocumentWorkflow(
-          createOptions({
+          await createOptions({
             fs,
             frontmatter: {},
             runAgent,
@@ -147,12 +138,12 @@ describe("runDocumentWorkflow", () => {
   });
 
   it("does not accept inherited setup fields", async () => {
-    const { fs } = createFs({ "/repo/workflow.md": "# workflow" });
+    const fs = await createMemFs({ "/repo/workflow.md": "# workflow" });
 
     await withObjectPrototypeProperties({ prompt: "Polluted setup" }, async () => {
       await expect(
         runDocumentWorkflow(
-          createOptions({
+          await createOptions({
             fs,
             frontmatter: {
               participants: {
@@ -170,7 +161,7 @@ describe("runDocumentWorkflow", () => {
   });
 
   it("does not accept inherited stage fields", async () => {
-    const { fs } = createFs({ "/repo/workflow.md": "# workflow" });
+    const fs = await createMemFs({ "/repo/workflow.md": "# workflow" });
 
     await withObjectPrototypeProperties(
       {
@@ -182,7 +173,7 @@ describe("runDocumentWorkflow", () => {
       async () => {
         await expect(
           runDocumentWorkflow(
-            createOptions({
+            await createOptions({
               fs,
               frontmatter: {
                 participants: {
@@ -201,12 +192,12 @@ describe("runDocumentWorkflow", () => {
   });
 
   it("does not accept inherited stage hook fields", async () => {
-    const { fs } = createFs({ "/repo/workflow.md": "# workflow" });
+    const fs = await createMemFs({ "/repo/workflow.md": "# workflow" });
 
     await withObjectPrototypeProperties({ from: "polluted" }, async () => {
       await expect(
         runDocumentWorkflow(
-          createOptions({
+          await createOptions({
             fs,
             frontmatter: {
               participants: {
@@ -231,12 +222,12 @@ describe("runDocumentWorkflow", () => {
   });
 
   it("rejects whitespace-only participant ids before running stages", async () => {
-    const { fs } = createFs({ "/repo/workflow.md": "# workflow" });
+    const fs = await createMemFs({ "/repo/workflow.md": "# workflow" });
     const runAgent = vi.fn(async (_input: RunAgentInput) => ({ exitCode: 0 }));
 
     await expect(
       runDocumentWorkflow(
-        createOptions({
+        await createOptions({
           fs,
           runAgent,
           frontmatter: {
@@ -261,12 +252,12 @@ describe("runDocumentWorkflow", () => {
   });
 
   it("rejects whitespace-only stage participants before running stages", async () => {
-    const { fs } = createFs({ "/repo/workflow.md": "# workflow" });
+    const fs = await createMemFs({ "/repo/workflow.md": "# workflow" });
     const runAgent = vi.fn(async (_input: RunAgentInput) => ({ exitCode: 0 }));
 
     await expect(
       runDocumentWorkflow(
-        createOptions({
+        await createOptions({
           fs,
           runAgent,
           frontmatter: {
@@ -291,12 +282,12 @@ describe("runDocumentWorkflow", () => {
   });
 
   it("rejects whitespace-only stage prompts before running stages", async () => {
-    const { fs } = createFs({ "/repo/workflow.md": "# workflow" });
+    const fs = await createMemFs({ "/repo/workflow.md": "# workflow" });
     const runAgent = vi.fn(async (_input: RunAgentInput) => ({ exitCode: 0 }));
 
     await expect(
       runDocumentWorkflow(
-        createOptions({
+        await createOptions({
           fs,
           runAgent,
           frontmatter: {
@@ -321,12 +312,12 @@ describe("runDocumentWorkflow", () => {
   });
 
   it("rejects whitespace-only stage hook sources before running stages", async () => {
-    const { fs } = createFs({ "/repo/workflow.md": "# workflow" });
+    const fs = await createMemFs({ "/repo/workflow.md": "# workflow" });
     const runAgent = vi.fn(async (_input: RunAgentInput) => ({ exitCode: 0 }));
 
     await expect(
       runDocumentWorkflow(
-        createOptions({
+        await createOptions({
           fs,
           runAgent,
           frontmatter: {
@@ -353,7 +344,7 @@ describe("runDocumentWorkflow", () => {
 
   it("runs setup, stages, and teardown in order", async () => {
     const prompts: string[] = [];
-    const options = createOptions({
+    const options = await createOptions({
       frontmatter: {
         participants: {
           default: {
@@ -399,7 +390,7 @@ describe("runDocumentWorkflow", () => {
 
   it("forwards explicit auto modes and leaves omitted modes unset", async () => {
     const runAgent = vi.fn(async (_input: RunAgentInput) => ({ exitCode: 0 }));
-    const options = createOptions({
+    const options = await createOptions({
       frontmatter: {
         participants: {
           default: {
@@ -461,7 +452,7 @@ describe("runDocumentWorkflow", () => {
 
   it("respects max_iterations", async () => {
     const prompts: string[] = [];
-    const options = createOptions({
+    const options = await createOptions({
       frontmatter: {
         participants: {
           default: {
@@ -491,17 +482,13 @@ describe("runDocumentWorkflow", () => {
 
   it("runs setup, stages, and teardown in execution order", async () => {
     const operations: string[] = [];
-    const baseFs = createFs({ "/repo/workflow.md": "# workflow" }).fs;
-    const fs = {
-      readFile: async (filePath, encoding) => {
-        operations.push(`readFile:${filePath}`);
-        return baseFs.readFile(filePath, encoding);
-      },
-      mkdir: async (filePath, options) => baseFs.mkdir(filePath, options),
-      rmdir: async (filePath) => baseFs.rmdir(filePath),
-      stat: async (filePath) => baseFs.stat(filePath)
-    } as WorkflowFileSystem;
-    const options = createOptions({
+    const fs = await createMemFs({ "/repo/workflow.md": "# workflow" });
+    const open = fs.open.bind(fs);
+    fs.open = async (...args) => {
+      operations.push("readFile:/repo/workflow.md");
+      return open(...args);
+    };
+    const options = await createOptions({
       fs,
       frontmatter: {
         participants: {
@@ -542,8 +529,8 @@ describe("runDocumentWorkflow", () => {
   });
 
   it("throws when execution fails", async () => {
-    const { fs } = createFs({ "/repo/workflow.md": "# workflow" });
-    const options = createOptions({
+    const fs = await createMemFs({ "/repo/workflow.md": "# workflow" });
+    const options = await createOptions({
       fs,
       frontmatter: {
         participants: {
@@ -572,7 +559,7 @@ describe("runDocumentWorkflow", () => {
   it('breaks the loop when a stage with onFailure "stop" fails', async () => {
     const prompts: string[] = [];
     const onIterationEnd = vi.fn();
-    const options = createOptions({
+    const options = await createOptions({
       frontmatter: {
         participants: {
           default: {
@@ -615,12 +602,12 @@ describe("runDocumentWorkflow", () => {
   it("stops execution when the abort signal is already aborted", async () => {
     const controller = new AbortController();
     controller.abort(new Error("cancelled"));
-    const { fs } = createFs({ "/repo/workflow.md": "# workflow" });
+    const fs = await createMemFs({ "/repo/workflow.md": "# workflow" });
     const runAgent = vi.fn(async (_input: RunAgentInput) => ({ exitCode: 0 }));
 
     await expect(
       runDocumentWorkflow(
-        createOptions({
+        await createOptions({
           fs,
           signal: controller.signal,
           runAgent
@@ -634,7 +621,7 @@ describe("runDocumentWorkflow", () => {
   it("runs teardown while propagating execution cancellation", async () => {
     const controller = new AbortController();
     const prompts: string[] = [];
-    const options = createOptions({
+    const options = await createOptions({
       signal: controller.signal,
       frontmatter: {
         participants: {
@@ -678,7 +665,7 @@ describe("runDocumentWorkflow", () => {
     const controller = new AbortController();
     const cancelled = new Error("cancelled");
     const prompts: string[] = [];
-    const options = createOptions({
+    const options = await createOptions({
       signal: controller.signal,
       frontmatter: {
         participants: {
@@ -723,7 +710,7 @@ describe("runDocumentWorkflow", () => {
     const controller = new AbortController();
     const cancelled = new Error("cancelled");
     const iterationEnds: Array<[number, IterationResult]> = [];
-    const options = createOptions({
+    const options = await createOptions({
       signal: controller.signal,
       frontmatter: {
         participants: {
@@ -752,7 +739,7 @@ describe("runDocumentWorkflow", () => {
   it("calls onIterationStart and onIterationEnd for each iteration", async () => {
     const iterationStarts: number[] = [];
     const iterationEnds: Array<[number, IterationResult]> = [];
-    const options = createOptions({
+    const options = await createOptions({
       frontmatter: {
         participants: {
           default: {
@@ -790,7 +777,7 @@ describe("runDocumentWorkflow", () => {
     let reads = 0;
     const iterationEnds: Array<[number, IterationResult]> = [];
     const runAgent = vi.fn(async (_input: RunAgentInput) => ({ exitCode: 0 }));
-    const options = createOptions({
+    const options = await createOptions({
       readConfig: async () => {
         reads += 1;
         return {
@@ -826,7 +813,7 @@ describe("runDocumentWorkflow", () => {
   it("honors a lower iteration limit from a reloaded workflow", async () => {
     let reads = 0;
     const runAgent = vi.fn(async (_input: RunAgentInput) => ({ exitCode: 0 }));
-    const options = createOptions({
+    const options = await createOptions({
       readConfig: async () => {
         reads += 1;
         return {
@@ -855,7 +842,7 @@ describe("runDocumentWorkflow", () => {
   it("honors a higher iteration limit from a reloaded workflow", async () => {
     let reads = 0;
     const runAgent = vi.fn(async (_input: RunAgentInput) => ({ exitCode: 0 }));
-    const options = createOptions({
+    const options = await createOptions({
       readConfig: async () => {
         reads += 1;
         return {
@@ -883,7 +870,7 @@ describe("runDocumentWorkflow", () => {
 
   it("awaits async iteration callbacks before continuing", async () => {
     const events: string[] = [];
-    const options = createOptions({
+    const options = await createOptions({
       frontmatter: {
         participants: {
           default: {
@@ -921,7 +908,7 @@ describe("runDocumentWorkflow", () => {
 
   it("parses stage skills from workflow frontmatter and leaves stages without skills unchanged", async () => {
     const runAgent = vi.fn(async (_input: RunAgentInput) => ({ exitCode: 0 }));
-    const options = createOptions({
+    const options = await createOptions({
       frontmatter: {
         participants: {
           default: {
@@ -969,7 +956,7 @@ describe("runDocumentWorkflow", () => {
 
   it("parses stage hooks from workflow frontmatter and leaves absent hooks unchanged", async () => {
     const runAgent = vi.fn(async (_input: RunAgentInput) => ({ exitCode: 0 }));
-    const options = createOptions({
+    const options = await createOptions({
       frontmatter: {
         participants: {
           default: {
@@ -1004,7 +991,7 @@ describe("runDocumentWorkflow", () => {
   it("rejects an empty setup participant instead of using the default", async () => {
     await expect(
       runDocumentWorkflow(
-        createOptions({
+        await createOptions({
           frontmatter: {
             participants: {
               default: {
@@ -1025,7 +1012,7 @@ describe("runDocumentWorkflow", () => {
   it("rejects an empty teardown participant instead of using the default", async () => {
     await expect(
       runDocumentWorkflow(
-        createOptions({
+        await createOptions({
           frontmatter: {
             participants: {
               default: {
@@ -1047,7 +1034,7 @@ describe("runDocumentWorkflow", () => {
     const runAgent = vi.fn(async (_input: RunAgentInput) => ({ exitCode: 0 }));
 
     await runDocumentWorkflow(
-      createOptions({
+      await createOptions({
         frontmatter: JSON.parse(
           '{"participants":{"__proto__":{"agent":"codex","mode":"read"}},"setup":{"prompt":"Prepare workspace"}}'
         ) as Frontmatter,
@@ -1065,7 +1052,7 @@ describe("runDocumentWorkflow", () => {
   it("rejects malformed stage skills", async () => {
     await expect(
       runDocumentWorkflow(
-        createOptions({
+        await createOptions({
           frontmatter: {
             participants: {
               default: {
@@ -1088,7 +1075,7 @@ describe("runDocumentWorkflow", () => {
 
     await expect(
       runDocumentWorkflow(
-        createOptions({
+        await createOptions({
           frontmatter: {
             participants: {
               default: {

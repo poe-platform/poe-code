@@ -1,3 +1,5 @@
+import type { FuseDirectoryEntry, FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { path } from "./portable-path.js";
 import { hasOwnErrorCode } from "./error-codes.js";
 import { assertContainedPath } from "./path-boundary.js";
@@ -19,10 +21,7 @@ export interface DiscoverDocsOptions {
   homeDir: string;
   subDirectory: string;
   glob?: string;
-  fs: {
-    lstat: (path: string) => Promise<{ isSymbolicLink(): boolean }>;
-    readdir: (path: string) => Promise<string[]>;
-  };
+  fs: FuseFileSystem;
 }
 
 function isMissingDirectory(error: unknown): boolean {
@@ -49,12 +48,9 @@ function matchesGlob(fileName: string, glob: string): boolean {
 async function readDirectory(
   fs: DiscoverDocsOptions["fs"],
   directoryPath: string
-): Promise<string[]> {
+): Promise<FuseDirectoryEntry[]> {
   try {
-    if ((await fs.lstat(directoryPath)).isSymbolicLink()) {
-      return [];
-    }
-    return await fs.readdir(directoryPath);
+    return await readFuseDirectory(fs, directoryPath, { followFinal: false });
   } catch (error) {
     if (isMissingDirectory(error)) {
       return [];
@@ -73,32 +69,15 @@ async function discoverFromDirectory(options: {
   const docs: Array<{ fileName: string; absolutePath: string }> = [];
 
   for (const entry of entries) {
-    if (!matchesGlob(entry, options.glob)) {
+    const name = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name);
+    if (entry.type === "symlink" || !matchesGlob(name, options.glob)) {
       continue;
     }
 
-    const absolutePath = path.join(options.directoryPath, entry);
-    if (await isDiscoverableEntry(options.fs, absolutePath)) {
-      docs.push({ fileName: entry, absolutePath });
-    }
+    docs.push({ fileName: name, absolutePath: path.join(options.directoryPath, name) });
   }
 
   return docs;
-}
-
-async function isDiscoverableEntry(
-  fs: DiscoverDocsOptions["fs"],
-  filePath: string
-): Promise<boolean> {
-  try {
-    return !(await fs.lstat(filePath)).isSymbolicLink();
-  } catch (error) {
-    if (isMissingDirectory(error)) {
-      return false;
-    }
-
-    throw error;
-  }
 }
 
 export async function discoverWorkflowDocs(options: DiscoverDocsOptions): Promise<string[]> {

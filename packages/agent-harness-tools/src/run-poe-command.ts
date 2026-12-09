@@ -72,15 +72,17 @@ export async function runPoeCommand(opts: {
         });
     const running = opts.detach
       ? undefined
-      : settleRunSync(runSync({
-          env,
-          handle,
-          jobId,
-          openSpec: opts.openSpec,
-          signal: opts.signal,
-          wrapCommand,
-          closeAfterDownload: false
-        }));
+      : settleRunSync(
+          runSync({
+            env,
+            handle,
+            jobId,
+            openSpec: opts.openSpec,
+            signal: opts.signal,
+            wrapCommand,
+            closeAfterDownload: false
+          })
+        );
 
     if (execution?.input !== undefined) {
       await writeExecutionInput(handle, execution.input);
@@ -134,10 +136,12 @@ export async function runPoeCommand(opts: {
       }
       await opts.state.jobs.remove(jobId).catch(() => undefined);
     } else if (jobPhase === "running") {
-      await opts.state.jobs.update(jobId, {
-        status: "lost",
-        exited_at: new Date().toISOString()
-      }).catch(() => undefined);
+      await opts.state.jobs
+        .update(jobId, {
+          status: "lost",
+          exited_at: new Date().toISOString()
+        })
+        .catch(() => undefined);
     }
     throw error;
   } finally {
@@ -221,19 +225,23 @@ export function createPoeCommandSession(opts: {
             stderr: openSpec.execution?.stderr ?? "pipe",
             signal,
             killProcessGroup:
-              wrapCommand || signal !== undefined || openSpec.execution?.activityTimeoutMs !== undefined
+              wrapCommand ||
+              signal !== undefined ||
+              openSpec.execution?.activityTimeoutMs !== undefined
                 ? true
                 : undefined
           });
-      const running = settleRunSync(runSync({
-        env: currentEnv,
-        handle,
-        jobId,
-        openSpec,
-        signal,
-        wrapCommand,
-        closeAfterDownload: false
-      }));
+      const running = settleRunSync(
+        runSync({
+          env: currentEnv,
+          handle,
+          jobId,
+          openSpec,
+          signal,
+          wrapCommand,
+          closeAfterDownload: false
+        })
+      );
 
       if (openSpec.execution?.input !== undefined) {
         await writeExecutionInput(handle, openSpec.execution.input);
@@ -298,7 +306,8 @@ async function runSync(opts: {
   closeAfterDownload?: boolean;
 }): Promise<{ exitCode: number; download: DownloadResult; stdout?: string; stderr?: string }> {
   const execution = opts.openSpec.execution;
-  const capture = execution?.captureOutput === true || !globalThis.process?.stdout || !globalThis.process?.stderr;
+  const capture =
+    execution?.captureOutput === true || !globalThis.process?.stdout || !globalThis.process?.stderr;
   const abort = createAbortSync(opts.signal, opts.handle, execution?.activityTimeoutMs, {
     forceKillAfterMs: WRAPPED_COMMAND_FORCE_KILL_GRACE_MS
   });
@@ -418,7 +427,11 @@ function captureRunStreams(
       if (countsAsActivity) {
         onActivity();
       }
-      onChunk(typeof chunk === "string" ? chunk : new TextDecoder("utf-8", { ignoreBOM: true }).decode(chunk));
+      onChunk(
+        typeof chunk === "string"
+          ? chunk
+          : new TextDecoder("utf-8", { ignoreBOM: true }).decode(chunk)
+      );
     };
     const drainPromise = new Promise<void>((resolve) => {
       settleDrain = () => {
@@ -444,14 +457,22 @@ function captureRunStreams(
     });
   };
 
-  bind(handle.stdout, (chunk) => {
-    if (execution?.captureStdout !== false) stdout += chunk;
-    execution?.onStdout?.(chunk);
-  }, true);
-  bind(handle.stderr, (chunk) => {
-    stderr += chunk;
-    execution?.onStderr?.(chunk);
-  }, execution?.activityTimeoutSource !== "stdout");
+  bind(
+    handle.stdout,
+    (chunk) => {
+      if (execution?.captureStdout !== false) stdout += chunk;
+      execution?.onStdout?.(chunk);
+    },
+    true
+  );
+  bind(
+    handle.stderr,
+    (chunk) => {
+      stderr += chunk;
+      execution?.onStderr?.(chunk);
+    },
+    execution?.activityTimeoutSource !== "stdout"
+  );
 
   return {
     stdout: () => stdout,
@@ -589,7 +610,10 @@ function tryKill(handle: RunHandle, signal: NodeJS.Signals): void {
 
 function toLogStreamEnv(env: OpenedEnv): LogStreamEnv {
   const candidate = env as OpenedEnv & LogStreamEnv;
-  return candidate.fs === undefined ? {} : { fs: candidate.fs };
+  return {
+    ...(candidate.fs === undefined ? {} : { fs: candidate.fs }),
+    ...(candidate.watch === undefined ? {} : { watch: candidate.watch })
+  };
 }
 
 function setDetachedJobContext(

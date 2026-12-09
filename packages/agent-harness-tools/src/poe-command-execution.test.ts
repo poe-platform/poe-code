@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemFs } from "../testing/filesystem.js";
 import { registerExecutionEnvFactory, type ExecutionEnvFactory } from "./execution-env.js";
 import { applyRuntimeOverrides, resolvePoeCommandExecution } from "./poe-command-execution.js";
 
@@ -17,14 +17,16 @@ function registerStubExecutionEnv(
   });
 }
 
-async function resolveStubExecution(runtime: Parameters<typeof resolvePoeCommandExecution>[0]["runtime"]) {
+async function resolveStubExecution(
+  runtime: Parameters<typeof resolvePoeCommandExecution>[0]["runtime"]
+) {
   return resolvePoeCommandExecution({
     cwd: "/repo",
     env: {},
     argv: ["--print", "hi"],
     tool: "claude",
     runtime,
-    context: { homeDir: "/nonexistent-poe-home", fs: new MemoryFileSystem() }
+    context: { homeDir: "/nonexistent-poe-home", fs: await createMemFs() }
   });
 }
 
@@ -71,7 +73,13 @@ describe("runtime capability validation", async () => {
 
   it("detaches when the resolved runtime supports detach", async () => {
     expect(
-      (await resolveStubExecution({ runtime: "docker", runtimeImage: "poe-code:test", detach: true })).detach
+      (
+        await resolveStubExecution({
+          runtime: "docker",
+          runtimeImage: "poe-code:test",
+          detach: true
+        })
+      ).detach
     ).toBe(true);
   });
 
@@ -151,6 +159,7 @@ describe("runtime command execution overrides", () => {
           {
             runtime: {
               type: "host",
+              build_args: {},
               mounts: []
             },
             runner: {

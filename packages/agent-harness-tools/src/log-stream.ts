@@ -1,5 +1,11 @@
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
-import { createDefaultFileSystem } from "#harness-tools-filesystem";
+import {
+  readFuseFile,
+  readFuseFileStream,
+  resolveFusePath,
+  statFusePath
+} from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem, FuseStat, ResolvedFusePath } from "@poe-code/safe-fs/contracts";
+import { openDefaultFileSystem } from "#harness-tools-filesystem";
 import { hasOwnErrorCode } from "./error-codes.js";
 import type { LogChunk } from "./execution-env.js";
 
@@ -7,15 +13,7 @@ const JOB_DIR = "/tmp/poe-jobs";
 const POLL_INTERVAL_MS = 250;
 
 export interface LogStreamEnv {
-  fs?: LogStreamFs | FileSystem;
-}
-
-export interface LogStreamFs {
-  promises: {
-    readFile(path: string): Promise<Uint8Array | string>;
-    stat?(path: string): Promise<{ mtimeMs: number }>;
-    lstat?(path: string): Promise<{ isSymbolicLink(): boolean }>;
-  };
+  fs?: FuseFileSystem;
   watch?: (path: string, listener: () => void) => { close(): void };
 }
 
@@ -52,66 +50,76 @@ export async function* streamLogFile(
 ): AsyncIterable<LogChunk> {
   assertSafeJobId(jobId);
 
-  const fs = logFileSystem(env.fs ?? createDefaultFileSystem());
-  const file = jobLogPath(jobId);
-  let byteOffset =
-    opts.sinceByte ?? (opts.since === undefined ? 0 : await readCurrentByteLength(fs, file));
-  let pendingBytes: Uint8Array = new Uint8Array(0);
-  let pendingByteOffset = byteOffset;
-
-  while (true) {
-    if (opts.since !== undefined && !(await wasModifiedSince(fs, file, opts.since))) {
-      await waitForLogChange(fs, file);
-      continue;
-    }
-
-    const result = await readLogChunk(fs, file, byteOffset);
-    if (result !== null) {
-      const combined = new Uint8Array(pendingBytes.length + result.bytes.length);
-      combined.set(pendingBytes);
-      combined.set(result.bytes, pendingBytes.length);
-      const completeLength = completeUtf8PrefixLength(combined);
-      byteOffset = result.nextByteOffset;
-      pendingBytes = combined.subarray(completeLength);
-      const data = new TextDecoder("utf-8", { ignoreBOM: true }).decode(combined.subarray(0, completeLength));
-      if (data.length > 0) {
-        yield { byteOffset: pendingByteOffset, data };
-        pendingByteOffset += completeLength;
-      }
-      continue;
-    }
-
-    if ((await readTextFileIfExists(fs, jobExitPath(jobId))) !== null) {
-      return;
-    }
-
-    if (opts.follow === false) {
-      return;
-    }
-
-    await waitForLogChange(fs, file);
-  }
-}
-
-async function readCurrentByteLength(fs: LogStreamFs, file: string): Promise<number> {
-  const contents = await readFileIfExists(fs, file);
-  return contents?.byteLength ?? 0;
-}
-
-async function wasModifiedSince(fs: LogStreamFs, file: string, since: Date): Promise<boolean> {
-  if (fs.promises.stat === undefined) {
-    return true;
-  }
-
+  const fs = env.fs ?? (await openDefaultFileSystem("/"));
+  let failed = false;
   try {
-    const stat = await fs.promises.stat(file);
-    return stat.mtimeMs >= since.getTime();
-  } catch (error) {
-    if (hasOwnErrorCode(error, "ENOENT")) {
-      return false;
+    const file = jobLogPath(jobId);
+    let byteOffset =
+      opts.sinceByte ?? (opts.since === undefined ? 0 : await readCurrentByteLength(fs, file));
+    let pendingBytes: Uint8Array = new Uint8Array(0);
+    let pendingByteOffset = byteOffset;
+
+    while (true) {
+      if (opts.since !== undefined && !(await wasModifiedSince(fs, file, opts.since))) {
+        await waitForLogChange(env.watch, file);
+        continue;
+      }
+
+      const result = await readLogChunk(fs, file, byteOffset);
+      if (result !== null) {
+        const combined = new Uint8Array(pendingBytes.length + result.bytes.length);
+        combined.set(pendingBytes);
+        combined.set(result.bytes, pendingBytes.length);
+        const completeLength = completeUtf8PrefixLength(combined);
+        byteOffset = result.nextByteOffset;
+        pendingBytes = combined.subarray(completeLength);
+        const data = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+          combined.subarray(0, completeLength)
+        );
+        if (data.length > 0) {
+          yield { byteOffset: pendingByteOffset, data };
+          pendingByteOffset += completeLength;
+        }
+        continue;
+      }
+
+      if ((await readTextFileIfExists(fs, jobExitPath(jobId))) !== null) {
+        return;
+      }
+
+      if (opts.follow === false) {
+        return;
+      }
+
+      await waitForLogChange(env.watch, file);
     }
+  } catch (error) {
+    failed = true;
     throw error;
+  } finally {
+    if (!env.fs) {
+      await fs.destroy().catch((error) => {
+        if (!failed) throw error;
+      });
+    }
   }
+}
+
+async function readCurrentByteLength(fs: FuseFileSystem, file: string): Promise<number> {
+  const stat = await statManagedFile(fs, file);
+  if (stat === null) return 0;
+  const size = Number(stat.size);
+  if (!Number.isSafeInteger(size) || size < 0)
+    throw new RangeError("Log size exceeds supported byte offsets.");
+  return size;
+}
+
+async function wasModifiedSince(fs: FuseFileSystem, file: string, since: Date): Promise<boolean> {
+  const stat = await statManagedFile(fs, file);
+  return (
+    stat !== null &&
+    (stat.mtimeNs === undefined || stat.mtimeNs >= BigInt(since.getTime()) * 1_000_000n)
+  );
 }
 
 export async function waitForExit(
@@ -121,21 +129,34 @@ export async function waitForExit(
 ): Promise<{ exitCode: number }> {
   assertSafeJobId(jobId);
 
-  const fs = logFileSystem(env.fs ?? createDefaultFileSystem());
-  const file = jobExitPath(jobId);
+  const fs = env.fs ?? (await openDefaultFileSystem("/"));
+  let failed = false;
+  try {
+    const file = jobExitPath(jobId);
 
-  while (true) {
-    throwIfAborted(opts.signal);
-    const contents = await readTextFileIfExists(fs, file);
-    if (contents !== null) {
-      const text = contents.trim();
-      if (!isDecimalExitCode(text)) {
-        throw new Error(`Invalid exit code in ${file}: ${contents}`);
+    while (true) {
+      throwIfAborted(opts.signal);
+      const contents = await readTextFileIfExists(fs, file, opts.signal);
+      if (contents !== null) {
+        const text = contents.trim();
+        if (!isDecimalExitCode(text)) {
+          throw new Error(`Invalid exit code in ${file}: ${contents}`);
+        }
+        return { exitCode: Number(text) };
       }
-      return { exitCode: Number(text) };
-    }
 
-    await sleep(POLL_INTERVAL_MS, opts.signal);
+      await sleep(POLL_INTERVAL_MS, opts.signal);
+    }
+  } catch (error) {
+    failed = true;
+    throwIfAborted(opts.signal);
+    throw error;
+  } finally {
+    if (!env.fs) {
+      await fs.destroy().catch((error) => {
+        if (!failed) throw error;
+      });
+    }
   }
 }
 
@@ -165,73 +186,91 @@ function assertSafeJobId(jobId: string): void {
 }
 
 async function readLogChunk(
-  fs: LogStreamFs,
+  fs: FuseFileSystem,
   file: string,
   byteOffset: number
 ): Promise<{ bytes: Uint8Array; nextByteOffset: number } | null> {
-  const contents = await readFileIfExists(fs, file);
-  if (contents === null || byteOffset >= contents.byteLength) {
-    return null;
-  }
-
-  return {
-    bytes: contents.subarray(byteOffset),
-    nextByteOffset: contents.byteLength
-  };
+  const contents = await readFileIfExists(fs, file, byteOffset);
+  if (contents === null || contents.byteLength === 0) return null;
+  return { bytes: contents, nextByteOffset: byteOffset + contents.byteLength };
 }
 
-async function readTextFileIfExists(fs: LogStreamFs, file: string): Promise<string | null> {
-  const contents = await readFileIfExists(fs, file);
+async function readTextFileIfExists(
+  fs: FuseFileSystem,
+  file: string,
+  signal?: AbortSignal
+): Promise<string | null> {
+  const contents = await readFileIfExists(fs, file, undefined, signal);
   return contents === null ? null : new TextDecoder("utf-8", { ignoreBOM: true }).decode(contents);
 }
 
-async function readFileIfExists(fs: LogStreamFs, file: string): Promise<Uint8Array | null> {
-  try {
-    await assertRegularManagedFile(fs, file);
-    const contents = await fs.promises.readFile(file);
-    return typeof contents === "string" ? new TextEncoder().encode(contents) : contents;
-  } catch (error) {
-    if (hasOwnErrorCode(error, "ENOENT")) {
-      return null;
-    }
-    throw error;
-  }
-}
-
-async function assertRegularManagedFile(fs: LogStreamFs, file: string): Promise<void> {
-  const lstat = fs.promises.lstat;
-  if (lstat === undefined) {
-    return;
-  }
-
-  await assertManagedJobDirectory(lstat);
-
-  try {
-    if ((await lstat(file)).isSymbolicLink()) {
-      throw new Error("Managed job file must not be a symbolic link.");
-    }
-  } catch (error) {
-    if (hasOwnErrorCode(error, "ENOENT")) {
-      return;
-    }
-
-    throw error;
-  }
-}
-
-async function assertManagedJobDirectory(
-  lstat: NonNullable<LogStreamFs["promises"]["lstat"]>
-): Promise<void> {
-  try {
-    if ((await lstat(JOB_DIR)).isSymbolicLink()) {
+async function managedDirectory(
+  fs: FuseFileSystem,
+  signal?: AbortSignal
+): Promise<ResolvedFusePath> {
+  const root = await resolveFusePath(fs, JOB_DIR, {
+    followFinal: false,
+    ...(signal === undefined ? {} : { signal })
+  });
+  if (root.attr.type === "symlink") {
+    try {
       throw new Error("Managed job directory must not be a symbolic link.");
+    } finally {
+      await root.forget().catch(() => {});
     }
-  } catch (error) {
-    if (hasOwnErrorCode(error, "ENOENT")) {
-      return;
-    }
+  }
+  return root;
+}
 
+async function readFileIfExists(
+  fs: FuseFileSystem,
+  file: string,
+  start?: number,
+  signal?: AbortSignal
+): Promise<Uint8Array | null> {
+  let root: ResolvedFusePath | undefined;
+  let failed = false;
+  try {
+    root = await managedDirectory(fs, signal);
+    const relative = file.slice(JOB_DIR.length);
+    const options = { root: root.ino, noFollow: true, ...(signal === undefined ? {} : { signal }) };
+    if (start === undefined) return await readFuseFile(fs, relative, options);
+    // Retire the iterator after one bounded chunk; the consumer controls the
+    // next pull and completed prefixes are never reread.
+    for await (const chunk of readFuseFileStream(fs, relative, { ...options, start })) return chunk;
+    return new Uint8Array();
+  } catch (error) {
+    failed = true;
+    if (hasOwnErrorCode(error, "ENOENT")) return null;
+    if (hasOwnErrorCode(error, "ELOOP"))
+      throw new Error("Managed job file must not be a symbolic link.", { cause: error });
     throw error;
+  } finally {
+    await root?.forget().catch((error) => {
+      if (!failed) throw error;
+    });
+  }
+}
+
+async function statManagedFile(fs: FuseFileSystem, file: string): Promise<FuseStat | null> {
+  let root: ResolvedFusePath | undefined;
+  let failed = false;
+  try {
+    root = await managedDirectory(fs);
+    const stat = await statFusePath(fs, file.slice(JOB_DIR.length), {
+      root: root.ino,
+      followFinal: false
+    });
+    if (stat.type === "symlink") throw new Error("Managed job file must not be a symbolic link.");
+    return stat;
+  } catch (error) {
+    failed = true;
+    if (hasOwnErrorCode(error, "ENOENT")) return null;
+    throw error;
+  } finally {
+    await root?.forget().catch((error) => {
+      if (!failed) throw error;
+    });
   }
 }
 
@@ -275,8 +314,7 @@ function utf8SequenceLength(byte: number): number {
   return 0;
 }
 
-async function waitForLogChange(fs: LogStreamFs, file: string): Promise<void> {
-  const watch = fs.watch;
+async function waitForLogChange(watch: LogStreamEnv["watch"], file: string): Promise<void> {
   if (typeof watch !== "function") {
     await sleep(POLL_INTERVAL_MS);
     return;
@@ -284,9 +322,12 @@ async function waitForLogChange(fs: LogStreamFs, file: string): Promise<void> {
 
   await new Promise<void>((resolve) => {
     let watcher: { close(): void } | null = null;
+    let settled = false;
     const timer = setTimeout(done, POLL_INTERVAL_MS);
 
     function done(): void {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       watcher?.close();
       resolve();
@@ -294,6 +335,7 @@ async function waitForLogChange(fs: LogStreamFs, file: string): Promise<void> {
 
     try {
       watcher = watch(file, done);
+      if (settled) watcher.close();
     } catch {
       done();
     }
@@ -331,13 +373,4 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
 
 function shellQuote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
-}
-
-function logFileSystem(fs: LogStreamFs | FileSystem): LogStreamFs {
-  if (!("capabilities" in fs)) return fs;
-  return { promises: {
-    readFile: path => fs.readFile(path),
-    stat: path => fs.stat(path),
-    async lstat(path) { const stat = await fs.lstat(path); return { isSymbolicLink: () => stat.type === "symlink" }; }
-  } };
 }

@@ -1,5 +1,8 @@
-import { TaskNotFoundError, type TaskListFs } from "@poe-code/task-list";
-import { createFsFromVolume, Volume } from "memfs";
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { TaskNotFoundError } from "@poe-code/task-list";
+import { createMemFs as createFs } from "../testing/filesystem.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { setattrFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
 import { archivePlan, discoverPlans, openPlanList } from "./plans.js";
 
@@ -8,26 +11,15 @@ const homeDir = "/home/test";
 const planDirectory = ".poe-code/plans";
 const resolvedPlanDirectory = "/repo/.poe-code/plans";
 
-type TestFs = ReturnType<typeof createFsFromVolume>["promises"];
+type TestFs = FuseFileSystem;
 
-function createFs(files: Record<string, string> = {}): {
-  fs: TaskListFs;
-  rawFs: TestFs;
-  volume: Volume;
-} {
-  const volume = Volume.fromJSON(files, "/");
-  volume.mkdirSync(cwd, { recursive: true });
-  volume.mkdirSync(homeDir, { recursive: true });
-  const rawFs = createFsFromVolume(volume).promises;
-
-  return {
-    fs: rawFs as unknown as TaskListFs,
-    rawFs,
-    volume
-  };
-}
-
-function planDoc(options: { kind?: string; name?: string; state?: string; readiness?: string; body?: string }): string {
+function planDoc(options: {
+  kind?: string;
+  name?: string;
+  state?: string;
+  readiness?: string;
+  body?: string;
+}): string {
   const frontmatter = [
     options.kind === undefined ? undefined : `kind: ${options.kind}`,
     options.name === undefined ? undefined : `name: ${options.name}`,
@@ -45,7 +37,9 @@ ${options.body ?? ""}`;
 }
 
 async function readSortedDirectory(rawFs: TestFs, directory: string): Promise<string[]> {
-  return (await rawFs.readdir(directory)).sort();
+  return (await readFuseDirectory(rawFs, directory))
+    .map((entry) => new TextDecoder().decode(entry.name))
+    .sort();
 }
 
 async function withObjectPrototypeProperties<T>(
@@ -77,7 +71,7 @@ async function withObjectPrototypeProperties<T>(
 
 describe("plans", () => {
   it("discoverPlans returns plans with kind from frontmatter and metadata", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/.poe-code/plans/01-build-pipeline.md": planDoc({
         kind: "pipeline",
         name: "Build pipeline",
@@ -118,7 +112,7 @@ describe("plans", () => {
   });
 
   it("sorts ready plans before drafts with filename ordering when modification times tie", async () => {
-    const { fs, rawFs } = createFs({
+    const fs = await createFs({
       "/repo/.poe-code/plans/01-draft.md": planDoc({ kind: "pipeline", name: "Draft" }),
       "/repo/.poe-code/plans/02-ready.md": planDoc({
         kind: "pipeline",
@@ -131,9 +125,18 @@ describe("plans", () => {
         readiness: "draft"
       })
     });
-    await rawFs.utimes("/repo/.poe-code/plans/01-draft.md", 1, 1);
-    await rawFs.utimes("/repo/.poe-code/plans/02-ready.md", 1, 1);
-    await rawFs.utimes("/repo/.poe-code/plans/03-explicit-draft.md", 1, 1);
+    await setattrFusePath(fs, "/repo/.poe-code/plans/01-draft.md", {
+      atimeNs: 1_000_000_000n,
+      mtimeNs: 1_000_000_000n
+    });
+    await setattrFusePath(fs, "/repo/.poe-code/plans/02-ready.md", {
+      atimeNs: 1_000_000_000n,
+      mtimeNs: 1_000_000_000n
+    });
+    await setattrFusePath(fs, "/repo/.poe-code/plans/03-explicit-draft.md", {
+      atimeNs: 1_000_000_000n,
+      mtimeNs: 1_000_000_000n
+    });
 
     const plans = await discoverPlans({ cwd, homeDir, planDirectory, fs });
 
@@ -145,16 +148,28 @@ describe("plans", () => {
   });
 
   it("sorts plans by newest modification time within each readiness group", async () => {
-    const { fs, rawFs } = createFs({
+    const fs = await createFs({
       "/repo/.poe-code/plans/ready-older.md": planDoc({ readiness: "ready" }),
       "/repo/.poe-code/plans/ready-newer.md": planDoc({ readiness: "ready" }),
       "/repo/.poe-code/plans/draft-older.md": planDoc({}),
       "/repo/.poe-code/plans/draft-newer.md": planDoc({})
     });
-    await rawFs.utimes("/repo/.poe-code/plans/ready-older.md", 1, 1);
-    await rawFs.utimes("/repo/.poe-code/plans/ready-newer.md", 4, 4);
-    await rawFs.utimes("/repo/.poe-code/plans/draft-older.md", 2, 2);
-    await rawFs.utimes("/repo/.poe-code/plans/draft-newer.md", 3, 3);
+    await setattrFusePath(fs, "/repo/.poe-code/plans/ready-older.md", {
+      atimeNs: 1_000_000_000n,
+      mtimeNs: 1_000_000_000n
+    });
+    await setattrFusePath(fs, "/repo/.poe-code/plans/ready-newer.md", {
+      atimeNs: 4_000_000_000n,
+      mtimeNs: 4_000_000_000n
+    });
+    await setattrFusePath(fs, "/repo/.poe-code/plans/draft-older.md", {
+      atimeNs: 2_000_000_000n,
+      mtimeNs: 2_000_000_000n
+    });
+    await setattrFusePath(fs, "/repo/.poe-code/plans/draft-newer.md", {
+      atimeNs: 3_000_000_000n,
+      mtimeNs: 3_000_000_000n
+    });
 
     const plans = await discoverPlans({ cwd, homeDir, planDirectory, fs });
 
@@ -167,7 +182,7 @@ describe("plans", () => {
   });
 
   it("rejects unsupported readiness metadata", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/.poe-code/plans/invalid.md": planDoc({ readiness: "review" })
     });
 
@@ -177,7 +192,7 @@ describe("plans", () => {
   });
 
   it("discoverPlans filters by kind", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/.poe-code/plans/01-first.md": planDoc({
         kind: "plan",
         name: "First"
@@ -209,7 +224,7 @@ describe("plans", () => {
   });
 
   it("discoverPlans skips plans with no frontmatter when filtering by kind", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/.poe-code/plans/01-bare.md": `# Plain doc
 
 No frontmatter here.
@@ -232,7 +247,7 @@ No frontmatter here.
   });
 
   it("discoverPlans includes plans with no frontmatter under default kind 'plan'", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/.poe-code/plans/01-bare.md": `# Plain doc
 
 No frontmatter here.
@@ -259,7 +274,7 @@ No frontmatter here.
   });
 
   it("discoverPlans defaults kind to plan and supports unprefixed filenames", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/.poe-code/plans/backlog.md": planDoc({
         name: "Backlog"
       })
@@ -286,7 +301,7 @@ No frontmatter here.
   });
 
   it("discoverPlans formats display paths under the home directory", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/home/test/.poe-code/plans/01-global.md": planDoc({
         kind: "pipeline",
         name: "Global"
@@ -313,7 +328,7 @@ No frontmatter here.
   });
 
   it("discoverPlans returns an empty list when the directory does not exist", async () => {
-    const { fs } = createFs();
+    const fs = await createFs();
 
     await expect(
       discoverPlans({
@@ -326,15 +341,15 @@ No frontmatter here.
   });
 
   it("does not treat inherited stat error codes as missing plan directories", async () => {
-    const { fs: rawFs } = createFs();
-    const fs: TaskListFs = {
+    const rawFs = await createFs();
+    const fs: FuseFileSystem = {
       ...rawFs,
-      stat: async (filePath) => {
-        if (filePath === resolvedPlanDirectory) {
+      lookup: async (parent, name, options) => {
+        if (new TextDecoder().decode(name) === "repo") {
           throw new Error("stat denied");
         }
 
-        return rawFs.stat(filePath);
+        return rawFs.lookup(parent, name, options);
       }
     };
 
@@ -351,7 +366,7 @@ No frontmatter here.
   });
 
   it("discoverPlans ignores archive and non-plan subdirectories", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/.poe-code/plans/01-active.md": planDoc({
         name: "Active"
       }),
@@ -374,17 +389,18 @@ No frontmatter here.
   });
 
   it("rejects duplicate normalized active plan identifiers", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/.poe-code/plans/01-feature.md": planDoc({ name: "First" }),
       "/repo/.poe-code/plans/02-feature.md": planDoc({ name: "Second" })
     });
 
-    await expect(discoverPlans({ cwd, homeDir, planDirectory, fs }))
-      .rejects.toThrow(/duplicate.*feature/i);
+    await expect(discoverPlans({ cwd, homeDir, planDirectory, fs })).rejects.toThrow(
+      /duplicate.*feature/i
+    );
   });
 
   it("archivePlan moves files to archive without renumbering remaining plans", async () => {
-    const { fs, rawFs } = createFs({
+    const fs = await createFs({
       "/repo/.poe-code/plans/01-first.md": planDoc({
         name: "First"
       }),
@@ -406,12 +422,12 @@ No frontmatter here.
 
     expect(archivedPath).toBe("/repo/.poe-code/plans/archive/second.md");
 
-    await expect(readSortedDirectory(rawFs, resolvedPlanDirectory)).resolves.toEqual([
+    await expect(readSortedDirectory(fs, resolvedPlanDirectory)).resolves.toEqual([
       "01-first.md",
       "03-third.md",
       "archive"
     ]);
-    await expect(readSortedDirectory(rawFs, `${resolvedPlanDirectory}/archive`)).resolves.toEqual([
+    await expect(readSortedDirectory(fs, `${resolvedPlanDirectory}/archive`)).resolves.toEqual([
       "second.md"
     ]);
 
@@ -429,7 +445,7 @@ No frontmatter here.
   });
 
   it("archivePlan throws TaskNotFoundError for an unknown id", async () => {
-    const { fs } = createFs({
+    const fs = await createFs({
       "/repo/.poe-code/plans/01-known.md": planDoc({
         name: "Known"
       })

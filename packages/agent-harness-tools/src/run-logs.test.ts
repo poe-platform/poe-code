@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { mkdir, mkdtemp, readdir, rm, symlink } from "node:fs/promises";
-import os from "node:os";
+import { createMemFs } from "../testing/filesystem.js";
+import {
+  mkdirFusePath,
+  readFuseDirectory,
+  renameFusePath,
+  symlinkFusePath
+} from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import {
   ensureSafeRunLogDir,
   makeRunLogFileName,
   resolveRunLogDir,
-  slugifyPlanPath,
-  type RunLogFileSystem
+  slugifyPlanPath
 } from "./run-logs.js";
 
 async function withObjectPrototypeProperties<T>(
@@ -103,95 +107,69 @@ describe("resolveRunLogDir", () => {
 });
 
 describe("ensureSafeRunLogDir", () => {
-  it("creates a default runner log directory inside the poe-code state directory", async () => {
-    const homeDir = await mkdtemp(path.join(os.tmpdir(), "poe-run-logs-"));
-    try {
-      const logDir = await ensureSafeRunLogDir({
-        planPath: "/repo/docs/plans/My Feature.md",
-        runner: "pipeline",
-        homeDir
-      });
-
-      expect(logDir).toBe(
-        path.join(homeDir, ".poe-code/logs/pipeline/my-feature-e7bbf2588fe1")
-      );
-      await expect(readdir(logDir)).resolves.toEqual([]);
-    } finally {
-      await rm(homeDir, { recursive: true, force: true });
-    }
-  });
-
-  it("rejects a symlinked logs ancestor outside the poe-code state directory", async () => {
-    const homeDir = await mkdtemp(path.join(os.tmpdir(), "poe-run-logs-"));
-    try {
-      const stateDir = path.join(homeDir, ".poe-code");
-      const outsideDir = path.join(homeDir, "outside");
-      await mkdir(stateDir, { recursive: true });
-      await mkdir(outsideDir, { recursive: true });
-      await symlink(outsideDir, path.join(stateDir, "logs"));
-
-      await expect(
-        ensureSafeRunLogDir({
-          planPath: "/repo/docs/plans/review.md",
-          runner: "pipeline",
-          homeDir
-        })
-      ).rejects.toThrow("Runner log directory resolves outside the poe-code state directory");
-      await expect(readdir(outsideDir)).resolves.toEqual([]);
-    } finally {
-      await rm(homeDir, { recursive: true, force: true });
-    }
-  });
-
-  it("rejects a symlinked runner ancestor outside the poe-code state directory", async () => {
-    const homeDir = await mkdtemp(path.join(os.tmpdir(), "poe-run-logs-"));
-    try {
-      const stateDir = path.join(homeDir, ".poe-code");
-      const logRoot = path.join(stateDir, "logs");
-      const outsideDir = path.join(homeDir, "outside");
-      await mkdir(logRoot, { recursive: true });
-      await mkdir(outsideDir, { recursive: true });
-      await symlink(outsideDir, path.join(logRoot, "pipeline"));
-
-      await expect(
-        ensureSafeRunLogDir({
-          planPath: "/repo/docs/plans/review.md",
-          runner: "pipeline",
-          homeDir
-        })
-      ).rejects.toThrow("Runner log directory resolves outside the poe-code state directory");
-      await expect(readdir(outsideDir)).resolves.toEqual([]);
-    } finally {
-      await rm(homeDir, { recursive: true, force: true });
-    }
-  });
-
-  it("does not treat inherited realpath error codes as missing ancestors", async () => {
-    const homeDir = "/home/test";
-    const stateDir = path.join(homeDir, ".poe-code");
-    const logRoot = path.join(stateDir, "logs");
-    const runnerDir = path.join(logRoot, "pipeline");
-    const fs: RunLogFileSystem = {
-      mkdir: async () => {},
-      realpath: async (target) => {
-        if (target === runnerDir) {
-          throw new Error("runner realpath denied");
-        }
-
-        return path.resolve(target);
-      }
+  const homeDir = "/home/test";
+  const options = { planPath: "/repo/docs/plans/review.md", runner: "pipeline", homeDir };
+  it("preserves native access-denied error identity", async () => {
+    const fs = await createMemFs();
+    const failure = { code: "EACCES" };
+    fs.lookup = async () => {
+      throw failure;
     };
+    await expect(ensureSafeRunLogDir({ ...options, fs })).rejects.toBe(failure);
+  });
+  it("creates a runner directory through the native filesystem", async () => {
+    const fs = await createMemFs();
+    const logDir = await ensureSafeRunLogDir({ ...options, fs });
+    expect(logDir).toBe(resolveRunLogDir(options));
+    expect(await readFuseDirectory(fs, logDir)).toEqual([]);
+  });
 
+  it.each(["logs", "logs/pipeline"])(
+    "rejects a symlinked %s ancestor outside the state directory",
+    async (link) => {
+      const fs = await createMemFs();
+      const stateDir = path.join(homeDir, ".poe-code");
+      const outsideDir = path.join(homeDir, "outside");
+      await mkdirFusePath(fs, path.dirname(path.join(stateDir, link)), { recursive: true });
+      await mkdirFusePath(fs, outsideDir, { recursive: true });
+      await symlinkFusePath(fs, outsideDir, path.join(stateDir, link));
+      await expect(ensureSafeRunLogDir({ ...options, fs })).rejects.toMatchObject({
+        code: "EACCES"
+      });
+      expect(await readFuseDirectory(fs, outsideDir)).toEqual([]);
+    }
+  );
+
+  it("does not treat inherited lookup error codes as missing ancestors", async () => {
+    const fs = await createMemFs();
+    const lookup = fs.lookup.bind(fs);
+    fs.lookup = async (parent, name, options) => {
+      if (new TextDecoder().decode(name) === "pipeline") throw new Error("runner lookup denied");
+      return lookup(parent, name, options);
+    };
     await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
-      await expect(
-        ensureSafeRunLogDir({
-          planPath: "/repo/docs/plans/review.md",
-          runner: "pipeline",
-          homeDir,
-          fs
-        })
-      ).rejects.toThrow("runner realpath denied");
+      await expect(ensureSafeRunLogDir({ ...options, fs })).rejects.toThrow("runner lookup denied");
     });
+  });
+
+  it("creates logs under the retained state directory if its name is replaced", async () => {
+    const fs = await createMemFs();
+    const stateDir = path.join(homeDir, ".poe-code");
+    await mkdirFusePath(fs, stateDir, { recursive: true });
+    const mkdir = fs.mkdir!.bind(fs);
+    let replaced = false;
+    fs.mkdir = async (parent, name, mode, mutation) => {
+      if (!replaced && new TextDecoder().decode(name) === "logs") {
+        replaced = true;
+        await renameFusePath(fs, stateDir, `${stateDir}-old`);
+        await mkdirFusePath(fs, stateDir);
+      }
+      return mkdir(parent, name, mode, mutation);
+    };
+    const result = await ensureSafeRunLogDir({ ...options, fs });
+    expect(replaced).toBe(true);
+    expect(await readFuseDirectory(fs, stateDir)).toEqual([]);
+    expect(await readFuseDirectory(fs, result.replace(".poe-code/", ".poe-code-old/"))).toEqual([]);
   });
 });
 

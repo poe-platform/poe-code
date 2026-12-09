@@ -27,9 +27,7 @@ export { runWorkflowStage, type StageContext, type WorkflowStage } from "./stage
 export {
   runDocumentWorkflow,
   type DocumentWorkflowOptions,
-  type IterationResult,
-  type WorkflowFileStat,
-  type WorkflowFileSystem
+  type IterationResult
 } from "./runner.js";
 export { runDocumentWorkflowSequence, type DocumentWorkflowSequenceOptions } from "./sequence.js";
 export {
@@ -45,16 +43,9 @@ export {
   makeRunLogFileName,
   resolveRunLogDir,
   slugifyPlanPath,
-  type RunLogFileSystem,
   type ResolveRunLogDirOptions
 } from "./run-logs.js";
-export {
-  streamLogFile,
-  waitForExit,
-  wrapForLogTee,
-  type LogStreamEnv,
-  type LogStreamFs
-} from "./log-stream.js";
+export { streamLogFile, waitForExit, wrapForLogTee, type LogStreamEnv } from "./log-stream.js";
 export {
   createPoeCommandSession,
   runPoeCommand,

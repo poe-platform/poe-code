@@ -62,3 +62,47 @@ test('a caught output limit in a Promise continuation still fails the command', 
   assert.equal(result.exitCode, 1);
   assert.match(stderr, /output limit exceeded/);
 });
+
+test('timers preserve microtask ordering and await callback filesystem writes', async () => {
+  const fs = createMemoryFileSystem();
+  let stdout = '', stderr = '';
+  const result = await createNodeCommand().execute({
+    command: 'node', args: ['-e', `
+      const canceled = setTimeout(() => { throw new Error('canceled callback ran'); }, 0);
+      clearTimeout(canceled);
+      console.log('entry');
+      Promise.resolve().then(() => console.log('microtask'));
+      setTimeout((value) => {
+        require('fs').writeFileSync('/timer', value);
+        console.log('timer');
+        Promise.resolve().then(() => console.log('timer microtask'));
+        setImmediate(() => console.log('immediate'));
+      }, 1, 'saved');
+    `],
+    fs: fs.fuse!, cwd: '/', env: {}, signal: new AbortController().signal,
+    stdin: toByteSource(''),
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  assert.equal(result.exitCode, 0, stderr);
+  assert.equal(stdout, 'entry\nmicrotask\ntimer\ntimer microtask\nimmediate\n');
+  assert.equal(new TextDecoder().decode(await fs.readFile('/timer')), 'saved');
+});
+
+test('canceling a command with a pending timer retires its callback', async () => {
+  const controller = new AbortController();
+  const reason = new Error('cancel pending timer');
+  let stdout = '';
+  let cancel: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await assert.rejects(async () => createNodeCommand().execute({
+      command: 'node', args: ['-e', `setTimeout(() => console.log('late output'), 1000); console.log('ready');`],
+      fs: createMemoryFileSystem().fuse!, cwd: '/', env: {}, signal: controller.signal,
+      stdin: toByteSource(''), stdout: { async write(bytes) {
+        stdout += new TextDecoder().decode(bytes);
+        cancel = setTimeout(() => controller.abort(reason), 1);
+      } }, stderr: { async write() {} },
+    }), error => error === reason);
+    assert.equal(stdout, 'ready\n');
+  } finally { clearTimeout(cancel); }
+});

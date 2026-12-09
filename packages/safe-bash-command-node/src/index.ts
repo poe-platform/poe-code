@@ -1,10 +1,10 @@
 import { readFuseFile, writeFuseFile, statFusePath, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
-import { newQuickJSAsyncWASMModule, type QuickJSAsyncContext } from 'quickjs-emscripten';
+import { newQuickJSAsyncWASMModule, type QuickJSAsyncContext, type QuickJSHandle } from 'quickjs-emscripten';
 import { collectBytes, resolvePath, dirname, posixPath } from '@poe-code/safe-fs/core';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
 import { bootstrap } from './runtime.js';
-import { executePendingJob } from './async-jobs.js';
+import { callGuestFunction, executePendingJob } from './async-jobs.js';
 
 export interface NodeLimits {
   memoryBytes: number;
@@ -34,6 +34,8 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     const completion = new Promise<void>(resolve => { completed = resolve; });
     context.registerCleanup?.(async () => { closeRequested = true; controller.abort(); await completion; });
     let vm: QuickJSAsyncContext | undefined;
+    const timers = new Map<number, { callback: QuickJSHandle; at: number }>();
+    let timerId = 0;
     let outputBytes = 0;
     let sourceBytes = 0;
     let operations = 0;
@@ -80,6 +82,22 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       vm.runtime.setMemoryLimit(limits.memoryBytes);
       vm.runtime.setMaxStackSize(512 * 1024);
       vm.runtime.setInterruptHandler(() => signal.aborted || closeRequested || Date.now() > deadline || !!limitFailure);
+      const schedule = vm.newFunction('__schedule', (callback, delay) => {
+        check(); bound(++operations, limits.operations, 'operations');
+        if (contextVm.typeof(callback) !== 'function') throw new TypeError('Timer callback must be a function');
+        const milliseconds = contextVm.getNumber(delay);
+        const duration = milliseconds >= 1 && milliseconds <= 2147483647 ? Math.trunc(milliseconds) : 1;
+        const id = ++timerId;
+        timers.set(id, { callback: callback.dup(), at: Date.now() + duration });
+        return contextVm.newNumber(id);
+      });
+      vm.setProp(vm.global, '__schedule', schedule); schedule.dispose();
+      const cancelTimer = vm.newFunction('__cancelTimer', id => {
+        const key = contextVm.getNumber(id);
+        timers.get(key)?.callback.dispose();
+        timers.delete(key);
+      });
+      vm.setProp(vm.global, '__cancelTimer', cancelTimer); cancelTimer.dispose();
       const host = contextVm.newAsyncifiedFunction('__host', async (operation, payload) => {
         try {
           check(); bound(++operations, limits.operations, 'operations');
@@ -89,6 +107,16 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
           switch (op) {
             case 'read': value = Array.from(await read(values[0])); break;
             case 'source': value = decoder.decode(await read(values[0], true)); break;
+            case 'package': {
+              const { loadBundledLibrary } = await import('#node-bundled-libraries');
+              const name = String(values[0]);
+              const source = await loadBundledLibrary(name);
+              if (source === undefined) throw Object.assign(new Error(`Cannot find module '${name}'`), { code: 'MODULE_NOT_FOUND' });
+              sourceBytes += encoder.encode(source).length;
+              bound(sourceBytes, limits.sourceBytes, 'source');
+              value = source;
+              break;
+            }
             case 'write': {
               if (!Array.isArray(values[1]) || !values[1].every(n => Number.isInteger(n) && n >= 0 && n <= 255)) throw new TypeError('Expected bytes');
               bound(values[1].length, limits.fileBytes, 'file');
@@ -140,12 +168,29 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       const entry = vm.unwrapResult(result);
       try {
         let jobs = 0;
-        while (vm.runtime.hasPendingJob()) {
+        while (vm.runtime.hasPendingJob() || timers.size > 0) {
           check();
-          await executePendingJob(vm);
-          // Let the host deliver cancellation even when guest microtasks keep
-          // replenishing the queue without doing any asynchronous I/O.
-          if (++jobs % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+          if (vm.runtime.hasPendingJob()) {
+            await executePendingJob(vm);
+            // Let the host deliver cancellation even when guest microtasks keep
+            // replenishing the queue without doing any asynchronous I/O.
+            if (++jobs % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+          } else {
+            let next: [number, { callback: QuickJSHandle; at: number }] | undefined;
+            for (const timer of timers) if (!next || timer[1].at < next[1].at) next = timer;
+            const [id, timer] = next!;
+            const delay = timer.at - Date.now();
+            if (delay > 0) await new Promise<void>((resolve, reject) => {
+              const abort = () => { clearTimeout(wait); signal.removeEventListener('abort', abort); reject(signal.reason); };
+              const wait = setTimeout(() => { signal.removeEventListener('abort', abort); resolve(); }, delay);
+              signal.addEventListener('abort', abort, { once: true });
+              if (signal.aborted) abort();
+            });
+            check();
+            timers.delete(id);
+            try { await callGuestFunction(vm, timer.callback); }
+            finally { timer.callback.dispose(); }
+          }
         }
         check();
         const state = vm.getPromiseState(entry);
@@ -165,7 +210,11 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       return { exitCode: 1 };
     } finally {
       clearTimeout(timeout);
-      try { if (vm?.alive) vm.dispose(); } finally { completed(); }
+      try {
+        for (const timer of timers.values()) timer.callback.dispose();
+        timers.clear();
+        if (vm?.alive) vm.dispose();
+      } finally { completed(); }
     }
   } };
 }

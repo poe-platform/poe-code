@@ -3,6 +3,21 @@ export const bootstrap = String.raw`
 (() => {
 const bridge = globalThis.__host;
 delete globalThis.__host;
+const schedule = globalThis.__schedule;
+const cancelTimer = globalThis.__cancelTimer;
+delete globalThis.__schedule;
+delete globalThis.__cancelTimer;
+globalThis.setTimeout = (callback, delay = 0, ...args) => {
+  if (typeof callback !== 'function') throw new TypeError('Timer callback must be a function');
+  return schedule(() => callback(...args), Number(delay));
+};
+globalThis.clearTimeout = id => cancelTimer(Number(id));
+globalThis.setImmediate = (callback, ...args) => setTimeout(callback, 0, ...args);
+globalThis.clearImmediate = clearTimeout;
+globalThis.queueMicrotask = callback => {
+  if (typeof callback !== 'function') throw new TypeError('Microtask callback must be a function');
+  Promise.resolve().then(callback);
+};
 const call = (op, ...args) => {
   const result = JSON.parse(bridge(op, JSON.stringify(args)));
   if (result.error) throw Object.assign(new Error(result.error.message), {code: result.error.code});
@@ -69,10 +84,10 @@ function __setup(config) {
     if (builtin === 'child_process') return child;
     if (builtin === 'path') return path;
     if (builtin === 'process') return globalThis.process;
-    if (!(name.startsWith('./') || name.startsWith('../') || name.startsWith('/'))) throw new Error('Unsupported module: ' + name);
-    const filename = call('resolve', base, name);
+    const local = name.startsWith('./') || name.startsWith('../') || name.startsWith('/');
+    const filename = local ? call('resolve', base, name) : 'bundled:' + name;
     if (cache.has(filename)) return cache.get(filename).exports;
-    const source = call('source', filename);
+    const source = local ? call('source', filename) : call('package', name);
     const module = {exports:{}};
     cache.set(filename, module);
     try {

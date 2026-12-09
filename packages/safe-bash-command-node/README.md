@@ -257,6 +257,7 @@ console.log(result.stdout); // 42
 | --- | --- |
 | JavaScript | QuickJS ECMAScript, `node -e`, `node -p`, virtual script files, stdin scripts, `--` |
 | CommonJS | `require` with explicit relative/absolute filenames; JavaScript and JSON modules, cached per invocation |
+| Libraries | Bundled `pdf-lib` 1.17.1, available through `require("pdf-lib")` without installation |
 | Files | `fs.readFileSync`, `writeFileSync`, `existsSync`, `statSync`, `mkdirSync`; `node:fs` alias |
 | Processes | `child_process.execSync` through safe-bash `sh -c`; `execFileSync` through literal safe-bash dispatch; `encoding` option |
 | Data | `Buffer.from`, `alloc`, `isBuffer`, UTF-8 text and byte arrays |
@@ -264,7 +265,7 @@ console.log(result.stdout); // 42
 | I/O | `console.log`, `console.error`, `process.stdout.write`, `process.stderr.write` |
 | Context | Virtual `process.argv`, `process.env`, `process.cwd()`, `process.exitCode` |
 
-This is a CommonJS profile with synchronous virtual I/O, not the full Node.js runtime. Promise continuations finish before the command returns, including filesystem writes performed after `await`; a rejected Promise returned by the entry script fails the command. ESM, npm resolution, native addons, timers and asynchronous filesystem/process APIs are unsupported. Text encodings other than UTF-8 are rejected. Filesystem permissions and remote access come from the shell's configured safe-fs provider; no ambient host filesystem is installed. `execFileSync` arguments are passed literally, without shell interpolation. Nonzero child status throws an error with `status` and `stdout`.
+This is a CommonJS profile with synchronous virtual I/O, not the full Node.js runtime. Promise continuations and scheduled `setTimeout`/`setImmediate` callbacks finish before the command returns, including filesystem writes performed after `await`; a rejected Promise returned by the entry script fails the command. Timers use numeric identifiers and support `clearTimeout`/`clearImmediate`; intervals and Node's `Timeout` object methods are unavailable. ESM, general npm resolution, native addons and asynchronous filesystem/process APIs are unsupported. Text encodings other than UTF-8 are rejected. Filesystem permissions and remote access come from the shell's configured safe-fs provider; no ambient host filesystem is installed. `execFileSync` arguments are passed literally, without shell interpolation. Nonzero child status throws an error with `status` and `stdout`.
 
 Each invocation owns a fresh QuickJS WASM instance. `nodeCommands({ limits, replace })` configures finite positive budgets: `memoryBytes` (32 MiB guest heap), `sourceBytes` (1 MiB including loaded modules), `fileBytes` (4 MiB per data operation), `outputBytes` (1 MiB for command output or captured child output), `operations` (1,000 bridge calls), and `timeoutMs` (5,000). The deadline interrupts guest computation and signals filesystem and child operations; host providers must cooperate with cancellation. These are guest/operation budgets, not a host process RSS limit. Use `replace: true` when intentionally replacing an existing Node command.
 

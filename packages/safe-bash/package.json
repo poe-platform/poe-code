@@ -1819,9 +1819,13 @@
             "safe-bash-io-engine": "*",
             "safe-bash-query-engine": "*",
             "safe-bash-command-safejs": "*",
-            "safe-bash-checksum-engine": "*"
+            "safe-bash-checksum-engine": "*",
+            "pdf-lib": "1.17.1"
           },
-          "portable": true
+          "portable": true,
+          "assets": [
+            "./dist/bundled-libraries/LICENSES.txt"
+          ]
         },
         "safe-bash-command-caller": {
           "version": "0.0.1",

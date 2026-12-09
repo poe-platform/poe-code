@@ -2859,6 +2859,24 @@ it("packs the private unzip argument owner behind the established public export"
   }
 });
 
+it("retains bundled Node library sources and notices in the standalone package", async () => {
+  const { volume, options } = optionalLeftovers();
+  const directory = '/repo/packages/safe-bash-command-node/dist';
+  volume.writeFileSync('/repo/packages/safe-bash/dist/commands/node/quickjs.js', 'export * from "safe-bash-command-node";');
+  volume.writeFileSync(`${directory}/index.js`, 'export async function load() { return import("#node-bundled-libraries"); }');
+  volume.writeFileSync(`${directory}/bundled-libraries/index.js`, 'export async function loadBundledLibrary() { return (await import("./pdf-lib.js")).default; }');
+  const guest = 'module.exports = { create: () => require("fs").writeFileSync("/document", "PDF") };';
+  volume.writeFileSync(`${directory}/bundled-libraries/pdf-lib.js`, `export default ${JSON.stringify(guest)};`);
+  volume.writeFileSync(`${directory}/bundled-libraries/LICENSES.txt`, 'PDF library notices\n');
+  await packageSafeLibraries({ ...options, outDir: '/output' });
+  const output = '/output/safe-bash/dist/safe-bash-command-node/bundled-libraries';
+  expect(volume.readFileSync(`${output}/pdf-lib.js`, 'utf8')).toBe(`export default ${JSON.stringify(guest)};`);
+  expect(volume.readFileSync(`${output}/LICENSES.txt`, 'utf8')).toBe('PDF library notices\n');
+  const manifest = JSON.parse(volume.readFileSync('/output/safe-bash/package.json', 'utf8').toString());
+  expect(manifest.imports['#node-bundled-libraries']).toBe('./dist/safe-bash-command-node/bundled-libraries/index.js');
+  expect(manifest.dependencies?.['safe-bash-command-node']).toBeUndefined();
+});
+
 it("retains private Node worker URL assets beside their provider", async () => {
   const { volume, options } = optionalLeftovers();
   const name = "safe-bash-command-node";

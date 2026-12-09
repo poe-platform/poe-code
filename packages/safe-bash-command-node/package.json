@@ -142,12 +142,13 @@
     "README.md"
   ],
   "scripts": {
-    "build": "node ../../scripts/guard-package-dist.mjs && tsc",
+    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-libraries.mjs && tsc",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "node --import tsx --test src/*.test.ts",
     "test:unit": "node --import tsx --test src/*.test.ts",
-    "test:integration": "node --import tsx --test src/*.integration.ts"
+    "test:integration": "node --import tsx --test src/*.integration.ts",
+    "pretest:integration": "node scripts/build-libraries.mjs"
   },
   "dependencies": {
     "quickjs-emscripten": "0.31.0"
@@ -159,7 +160,8 @@
     "safe-bash-io-engine": "*",
     "safe-bash-query-engine": "*",
     "safe-bash-command-safejs": "*",
-    "safe-bash-checksum-engine": "*"
+    "safe-bash-checksum-engine": "*",
+    "pdf-lib": "1.17.1"
   },
   "poeCode": {
     "packageLint": {
@@ -167,5 +169,8 @@
         "src/shell.integration.ts"
       ]
     }
+  },
+  "imports": {
+    "#node-bundled-libraries": "./dist/bundled-libraries/index.js"
   }
 }

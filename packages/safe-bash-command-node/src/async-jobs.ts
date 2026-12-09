@@ -1,4 +1,4 @@
-import type { QuickJSAsyncContext } from 'quickjs-emscripten';
+import type { QuickJSAsyncContext, QuickJSHandle } from 'quickjs-emscripten';
 
 /** quickjs-emscripten 0.31 exposes only a synchronous job runner, and its
  * release FFI omits cwrap's async option even for the MaybeAsync entrypoint.
@@ -18,4 +18,25 @@ export async function executePendingJob(context: QuickJSAsyncContext): Promise<v
       if (context.typeof(value) !== 'number') throw context.dump(value);
     } finally { value.dispose(); }
   } finally { pointer.dispose(); }
+}
+
+/** Enter a retained guest callback through the same suspendable WASM boundary. */
+export async function callGuestFunction(context: QuickJSAsyncContext, callback: QuickJSHandle): Promise<void> {
+  context.runtime.assertOwned(callback);
+  const { memory } = context as unknown as { memory: ReturnType<QuickJSAsyncContext['getMemory']> };
+  const ffi = memory.ffi;
+  if (!('QTS_Call_MaybeAsync' in ffi)) throw new Error('Async QuickJS callback runner unavailable');
+  const execute = memory.module.cwrap('QTS_Call', 'number', ['number', 'number', 'number', 'number', 'number'], { async: true }) as typeof ffi.QTS_Call_MaybeAsync;
+  const args = memory.toPointerArray([]);
+  try {
+    const result = await execute(memory.ctx.value, callback.value, context.undefined.value, 0, args.value);
+    const error = ffi.QTS_ResolveException(memory.ctx.value, result);
+    const value = memory.heapValueHandle(error || result);
+    try {
+      if (error) {
+        ffi.QTS_FreeValuePointer(memory.ctx.value, result);
+        throw context.dump(value);
+      }
+    } finally { value.dispose(); }
+  } finally { args.dispose(); }
 }

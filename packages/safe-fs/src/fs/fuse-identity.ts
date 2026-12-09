@@ -5,7 +5,7 @@ import type { FuseFileSystem, FuseInode } from "../contracts/fuse.js";
 interface Identity {
   readonly domain: object;
   readonly node: object | string;
-  /** Private in-memory ledgers cannot alias a different native storage domain. */
+  /** Storage is owned independently of caller-supplied transports. */
   readonly isolated?: true;
 }
 type Resolver = (ino: FuseInode, options: FsOptions) => Identity | undefined | Promise<Identity | undefined>;
@@ -39,14 +39,15 @@ export async function compareFuseInodes(left: FuseFileSystem, ino: FuseInode, ri
   options.signal?.throwIfAborted();
   if (left === right && ino === other) return true;
   if (!first || !second) return undefined;
-  return first.domain === second.domain ? first.node === second.node : first.isolated || second.isolated ? false : undefined;
+  return first.domain === second.domain ? first.node === second.node : first.isolated && second.isolated ? false : undefined;
 }
 
 /**
  * Register a trusted host adapter's live storage identity and sameInode method.
  * The resolver must validate the retained inode and return stable private domain
  * and node tokens. Never derive proof from paths or caller-supplied metadata.
- * Use isolated only for storage that cannot alias any other domain.
+ * Use isolated only for independently owned storage. Distinct domains prove
+ * separation only when both providers own their storage independently.
  */
 export function registerFuseIdentity(fs: FuseFileSystem, resolve: Resolver): void {
   identities.set(fs, resolve);
@@ -58,6 +59,6 @@ export function registerFuseIdentity(fs: FuseFileSystem, resolve: Resolver): voi
     options.signal?.throwIfAborted();
     if (ino === other) return true;
     if (!first || !second) return undefined;
-    return first.domain === second.domain ? first.node === second.node : first.isolated || second.isolated ? false : undefined;
+    return first.domain === second.domain ? first.node === second.node : first.isolated && second.isolated ? false : undefined;
   };
 }

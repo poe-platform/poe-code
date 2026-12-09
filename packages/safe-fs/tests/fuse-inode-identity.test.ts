@@ -175,7 +175,7 @@ test("trusted host adapters prove cross-view identity through native mounts", as
     const domain = {}, first = { ...memory }, second = { ...memory };
     for (const view of [first, second]) registerFuseIdentity(view, async (ino, options) => {
         await memory.getattr(ino, undefined, options);
-        return { domain, node: ino };
+        return { domain, node: ino, isolated: true };
     });
     const fs = createMountFuseFileSystem([
         { path: "/", core: first, readOnly: false },

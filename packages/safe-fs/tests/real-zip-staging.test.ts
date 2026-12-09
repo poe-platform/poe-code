@@ -1,226 +1,133 @@
-import { vol } from "memfs";
-import * as immediate from "node:fs";
-import { beforeEach, expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "../src/fs/memory/index.js";
-import { createMountFileSystem } from "../src/fs/mount/index.js";
-import { createDeviceFileSystem } from "../src/fs/devices/index.js";
-import { createReadOnlyFileSystem } from "../src/fs/readonly/index.js";
+import { expect, it, onTestFinished, vi } from "vitest";
+import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
+import { createReadOnlyFuseFileSystem } from "../src/fs/readonly/index.js";
 import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
-import { scopeFileSystem } from "../src/fs/scoped.js";
-import { RealFileSystem } from "../src/fs/real/index.js";
+import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
+import { openRealFuseFileSystem } from "../src/fs/real/index.js";
+import { loadNativeSeekBinding } from "../src/node/native-seek.js";
+import { fuseCommitGuard } from "../src/fs/fuse-atomic.js";
+import type { NativeRealBinding } from "../src/native/loader.js";
+import { nativeRealBinding, nativeRealStat } from "./helpers/native-real-binding.js";
 
-vi.mock("node:fs/promises", async () => (await import("memfs")).fs.promises);
-vi.mock("node:fs", async () => {
-  const { fs } = await import("memfs");
-  return { ...fs, constants: fs.constants };
-});
+vi.mock("../src/node/native-seek.js", () => ({ loadNativeSeekBinding: vi.fn() }));
+const bytes = (value: string) => new TextEncoder().encode(value);
 
-beforeEach(() => { vi.restoreAllMocks(); vol.reset(); vol.fromJSON({ "/machine/work/input": "abc\n" }); });
-
-// Exact post-rename link counts are checked by test:staging-native: memfs
-// does not decrement the overwritten inode's link count during rename.
-
-for (const target of ["../input", "../missing"]) it(`staged symlink timestamps do not follow ${target}`, async () => {
-  const fs = new RealFileSystem("/machine");
-  await fs.utimes("/work/input", 1700000001000, 1700000001000);
-  const staged = await fs.createStagedFile("/work/.stage", "entry", { type: "symlink", target }, {
-    parent: await fs.lstat("/work"), atimeMs: 1699000002000, mtimeMs: 1699000003000,
-  });
-  expect(staged.file.stat.atimeMs).toBe(1699000002000);
-  expect(staged.file.stat.mtimeMs).toBe(1699000003000);
-  expect((await fs.lstat("/work/input")).mtimeMs).toBe(1700000001000);
-  await fs.removeStagedFile(staged);
-});
-
-for (const change of ["contents", "link-count"] as const) it(`rooted real staging rejects stale hardlinked destination ${change}`, async () => {
-  const fs = new RealFileSystem("/machine");
-  await fs.writeFile("/work/output", new Uint8Array([7, 8, 9]));
-  await fs.link("/work/output", "/work/peer");
-  const parent = await fs.lstat("/work"), destination = await fs.lstat("/work/output");
-  const staged = await fs.createStagedFile("/work/.stage", "entry", { type: "file", data: new Uint8Array([1, 2, 3]) }, { parent });
-  if (change === "contents") await fs.writeFile("/work/peer", new Uint8Array([9, 8, 7, 6]));
-  else await fs.link("/work/peer", "/work/third");
-  await expect(fs.publishStagedFile(staged, "/work/output", { parent, destination })).rejects.toMatchObject({ code: "EAGAIN" });
-  await fs.removeStagedFile(staged);
-  expect(await fs.readFile("/work/output")).toEqual(new Uint8Array(change === "contents" ? [9, 8, 7, 6] : [7, 8, 9]));
-  expect((await fs.lstat("/work/peer")).nlink).toBe(change === "link-count" ? 3 : 2);
-});
-
-it("rooted real staging refuses a destination alias of the staged file", async () => {
-  const fs = new RealFileSystem("/machine");
-  const parent = await fs.lstat("/work");
-  const staged = await fs.createStagedFile("/work/.stage", "entry", { type: "file", data: new Uint8Array([1, 2, 3]) }, { parent });
-  await fs.link(staged.file.path, "/work/output");
-  const current = { ...staged, file: { ...staged.file, stat: await fs.lstat(staged.file.path) } };
-  await expect(fs.publishStagedFile(current, "/work/output", { parent, destination: await fs.lstat("/work/output") })).rejects.toMatchObject({ code: "EINVAL" });
-  expect(await fs.readFile(staged.file.path)).toEqual(new Uint8Array([1, 2, 3]));
-  expect(await fs.readFile("/work/output")).toEqual(new Uint8Array([1, 2, 3]));
-  expect((await fs.lstat("/work/output")).nlink).toBe(2);
-});
-
-
-async function staged() {
-  const fs = new RealFileSystem("/machine");
-  const parent = await fs.lstat("/work");
-  const receipt = await fs.createStagedFile("/work/.stage", "entry", { type: "file", data: Buffer.from("original") }, { parent });
-  return { fs, parent, receipt };
+async function fixture() {
+  const root = nativeRealStat();
+  const file = { ...nativeRealStat({ ino: 2n, mode: 0o100600, nlink: 0n }) };
+  const binding = {
+    ...nativeRealBinding(),
+    realCreateAnonymous: vi.fn<NativeRealBinding["realCreateAnonymous"]>(async () => ({ errno: 0, fd: 11, stat: file })),
+    realRetain: vi.fn<NativeRealBinding["realRetain"]>(async () => ({ errno: 0, fd: 12, stat: file })),
+    realLink: vi.fn<NativeRealBinding["realLink"]>(async () => { file.nlink++; return { errno: 0 }; }),
+    realWrite: vi.fn<NativeRealBinding["realWrite"]>(async (_fd, _offset, data) => ({ errno: 0, count: data.length })),
+    realSetattr: vi.fn<NativeRealBinding["realSetattr"]>(async (_fd, attributes) => {
+      if (attributes.atimeNs !== undefined) { file.atimeSec = attributes.atimeNs / 1_000_000_000n; file.atimeNsec = Number(attributes.atimeNs % 1_000_000_000n); }
+      if (attributes.mtimeNs !== undefined) { file.mtimeSec = attributes.mtimeNs / 1_000_000_000n; file.mtimeNsec = Number(attributes.mtimeNs % 1_000_000_000n); }
+      return { errno: 0, stat: file };
+    }),
+    realSymlink: vi.fn<NativeRealBinding["realSymlink"]>(async (_parent, _name, target) => ({ errno: 0, fd: 12, stat: file, bytes: target })),
+    realUnlink: vi.fn<NativeRealBinding["realUnlink"]>(async () => ({ errno: 0 })),
+  };
+  binding.realGetattr.mockImplementation(async fd => ({ errno: 0, stat: fd === 10 ? root : file }));
+  vi.mocked(loadNativeSeekBinding).mockResolvedValue(binding);
+  const fs = await openRealFuseFileSystem("/machine");
+  onTestFinished(() => fs.destroy());
+  return { fs, binding, file };
 }
 
-it("preserves a substituted staging entry and refuses publication and cleanup", async () => {
-  const { fs, parent, receipt } = await staged();
-  await fs.rename(receipt.file.path, "/work/saved");
-  await fs.writeFile(receipt.file.path, Buffer.from("foreign"));
-  await expect(fs.publishStagedFile(receipt, "/work/output", { parent, destination: null })).rejects.toMatchObject({ code: "EAGAIN" });
-  await expect(fs.removeStagedFile(receipt)).rejects.toMatchObject({ code: "EAGAIN" });
-  expect(Buffer.from(await fs.readFile(receipt.file.path)).toString()).toBe("foreign");
+// Native staging has retained, anonymous inode authority. It does not promise
+// comparison-and-swap replacement of an existing directory entry.
+for (const target of ["../input", "../missing"]) it(`native symlink timestamps do not follow ${target}`, async () => {
+  const { fs, binding, file } = await fixture();
+  file.mode = 0o120777;
+  const link = await fs.symlink!(fs.root, bytes("entry"), bytes(target));
+  const attributes = { atimeNs: 1699000002000000000n, mtimeNs: 1699000003000000000n };
+  expect(await fs.setattr!(link.ino, attributes)).toMatchObject(attributes);
+  expect(binding.realSetattr).toHaveBeenCalledExactlyOnceWith(12, attributes);
+  expect(binding.realLookup).not.toHaveBeenCalled();
+  expect(binding.realOpen).not.toHaveBeenCalled();
+  expect(await fs.readlink(link.ino)).toEqual(bytes(target));
+  await fs.forget(link.ino, 1);
 });
 
-it("preserves every staging child when cleanup encounters an unexpected entry", async () => {
-  const { fs, receipt } = await staged();
-  await fs.writeFile(`${receipt.directory.path}/foreign`, Buffer.from("foreign"));
-  await expect(fs.removeStagedFile(receipt)).rejects.toMatchObject({ code: "ENOTEMPTY" });
-  expect(Buffer.from(await fs.readFile(receipt.file.path)).toString()).toBe("original");
+it("publishes an anonymous inode exclusively and releases only its retained descriptors", async () => {
+  const { fs, binding } = await fixture();
+  const staged = await fs.createAnonymous!(fs.root, 0o600);
+  await fs.write!(staged.ino, staged.fh, 0n, bytes("original"));
+  expect(binding.realWrite).toHaveBeenCalledExactlyOnceWith(11, 0n, bytes("original"));
+  expect(binding.realLookup).not.toHaveBeenCalled();
+  const linked = await fs.link!(staged.ino, fs.root, bytes("output"), { expected: null });
+  expect(linked.ino).toBe(staged.ino);
+  expect(binding.realLink).toHaveBeenCalledExactlyOnceWith(12, 10, bytes("output"));
+  binding.realLink.mockResolvedValueOnce({ errno: 17 });
+  await expect(fs.link!(staged.ino, fs.root, bytes("output"), { expected: null })).rejects.toMatchObject({ code: "EEXIST" });
+  await fs.forget(staged.ino, 2);
+  expect(binding.realClose).not.toHaveBeenCalled();
+  await fs.release(staged.ino, staged.fh);
+  expect(binding.realClose.mock.calls).toEqual([[11], [12]]);
+  expect(binding.realUnlink).not.toHaveBeenCalled();
 });
 
-it("refuses a destination created after the absence observation", async () => {
-  const { fs, parent, receipt } = await staged();
-  await fs.writeFile("/work/output", Buffer.from("foreign"));
-  await expect(fs.publishStagedFile(receipt, "/work/output", { parent, destination: null })).rejects.toMatchObject({ code: "EAGAIN" });
-  await fs.removeStagedFile(receipt);
-  expect(Buffer.from(await fs.readFile("/work/output")).toString()).toBe("foreign");
+it("does not advertise or emulate native conditional replacement", async () => {
+  const { fs, binding } = await fixture();
+  const staged = await fs.createAnonymous!(fs.root, 0o600);
+  expect(fs.publish).toBeUndefined();
+  expect(staged.attr.atomicPublication).toBe(false);
+  await expect(fs.link!(staged.ino, fs.root, bytes("output"), { expected: staged.attr.revision! })).rejects.toMatchObject({ code: "ENOTSUP" });
+  expect(binding.realLink).not.toHaveBeenCalled();
+  await fs.release(staged.ino, staged.fh);
+  await fs.forget(staged.ino, 1);
 });
-
-it("refuses an exchanged staging parent", async () => {
-  const { fs, parent, receipt } = await staged();
-  await fs.rename("/work", "/saved");
-  await fs.mkdir("/work");
-  await expect(fs.createStagedFile("/work/.new", "entry", { type: "file", data: Buffer.from("new") }, { parent })).rejects.toMatchObject({ code: "EAGAIN" });
-  await expect(fs.publishStagedFile(receipt, "/work/output", { parent, destination: null })).rejects.toMatchObject({ code: "ENOENT" });
-  expect(await fs.readdir("/work")).toEqual([]);
-});
-
-
-it("withholds trusted staging from read-only, quota, and incomplete views", async () => {
-  const fs = new RealFileSystem("/machine");
-  expect(fs.capabilities.atomicFileStaging).not.toBe(true);
-  expect(createReadOnlyFileSystem(fs).capabilities.trustedOwnedStaging).toBe(false);
-  expect(createQuotaFuseFileSystem((fs).fuse!, { maxBytes: 100 }).capabilities.trustedOwnedStaging).toBe(false);
-  const incomplete = new Proxy(fs, { get(target, key) {
-    if (key === "publishStagedFile") return undefined;
-    const value: unknown = Reflect.get(target, key);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const scoped = scopeFileSystem(incomplete, () => {}, new AbortController().signal);
-  expect(scoped.capabilities.trustedOwnedStaging).toBe(false);
-  const parent = await fs.lstat("/work");
-  await expect(scoped.createStagedFile!("/work/.stage", "entry", { type: "file", data: Buffer.from("new") }, { parent })).rejects.toMatchObject({ code: "ENOTSUP" });
-});
-
-it("returns its original creation receipt when cancellation arrives during commit", async () => {
-  const fs = new RealFileSystem("/machine");
-  const parent = await fs.lstat("/work");
-  const controller = new AbortController();
-  const write = immediate.writeFileSync;
-  vi.spyOn(immediate, "writeFileSync").mockImplementation((file, data) => {
-    write(file, data);
-    controller.abort(false);
-  });
-  const receipt = await fs.createStagedFile("/work/.stage", "entry", { type: "file", data: Buffer.from("original") }, { parent, signal: controller.signal });
-  expect(controller.signal.aborted).toBe(true);
-  await fs.removeStagedFile(receipt);
-  expect((await fs.readdir("/work")).map(entry => entry.name)).toEqual(["input"]);
-});
-
-it("preserves cancellation reasons and creates nothing before admission", async () => {
-  const fs = new RealFileSystem("/machine");
-  const parent = await fs.lstat("/work");
-  const controller = new AbortController(); controller.abort(false);
-  await expect(fs.createStagedFile("/work/.stage", "entry", { type: "file", data: Buffer.from("original") }, { parent, signal: controller.signal })).rejects.toBe(false);
-  expect((await fs.readdir("/work")).map(entry => entry.name)).toEqual(["input"]);
-});
-
 
 for (const wrapper of ["direct", "scope", "device"] as const) {
   for (const condition of ["ancestors", "commitGuard"] as const) {
-    it(`refuses unsupported real ${condition} publication through ${wrapper}`, async () => {
-      const { fs: backing, parent, receipt } = await staged();
-      const fs = wrapper === "scope" ? scopeFileSystem(backing, () => {}, new AbortController().signal)
-        : wrapper === "device" ? createDeviceFileSystem(backing) : backing;
-      const options = { parent, destination: null, ...(condition === "ancestors"
-        ? { ancestors: [{ path: "/", stat: await backing.lstat("/") }, { path: "/work", stat: parent }] }
-        : { commitGuard: () => true as const }) };
-      await expect(fs.publishStagedFile!(receipt, "/work/output", options)).rejects.toMatchObject({ code: "ENOTSUP" });
-      expect(Buffer.from(await backing.readFile(receipt.file.path)).toString()).toBe("original");
-      await expect(backing.lstat("/work/output")).rejects.toMatchObject({ code: "ENOENT" });
+    it(`refuses unsupported native ${condition} publication through ${wrapper} before effects`, async () => {
+      const { fs: backing, binding } = await fixture();
+      const fs = wrapper === "scope" ? scopeFuseFileSystem(backing, () => {}, new AbortController().signal)
+        : wrapper === "device" ? createDeviceFuseFileSystem(backing) : backing;
+      if (fs !== backing) onTestFinished(() => fs.destroy());
+      const staged = await fs.createAnonymous!(fs.root, 0o600);
+      const options = condition === "ancestors"
+        ? { ancestors: [{ parent: fs.root, name: bytes("root"), ino: fs.root }] }
+        : { [fuseCommitGuard]: () => {} };
+      await expect(fs.link!(staged.ino, fs.root, bytes("output"), options)).rejects.toMatchObject({ code: "ENOTSUP" });
+      expect(binding.realLink).not.toHaveBeenCalled();
       const controller = new AbortController(); controller.abort(false);
-      await expect(fs.publishStagedFile!(receipt, "/work/output", { ...options, signal: controller.signal })).rejects.toBe(false);
-      await fs.publishStagedFile!(receipt, "/work/output", { parent, destination: null });
-      expect(Buffer.from(await backing.readFile("/work/output")).toString()).toBe("original");
+      await expect(fs.link!(staged.ino, fs.root, bytes("output"), { ...options, signal: controller.signal })).rejects.toBe(false);
+      expect(binding.realLink).not.toHaveBeenCalled();
+      await fs.release(staged.ino, staged.fh);
+      await fs.forget(staged.ino, 1);
     });
   }
 }
 
-
-it("withholds directory validation when a mounted memory path has real outer ancestry", async () => {
-  const root = new RealFileSystem("/machine");
-  const leaf = createMemoryFileSystem();
-  await leaf.mkdir("/work");
-  const fs = createMountFileSystem({ root, mounts: { "/leaf": leaf } });
-  const capabilities = await fs.capabilitiesFor("/leaf/work", { stagingAncestry: true });
-  expect(capabilities.synchronousDirectoryValidation).toBe(false);
-  expect(capabilities.guardedStagingPublication).toBe(true);
+for (const reason of [false, null, new Error("cancelled")]) it(`refuses anonymous creation before admission with exact cancellation ${String(reason)}`, async () => {
+  const { fs, binding } = await fixture();
+  const controller = new AbortController(); controller.abort(reason);
+  await expect(fs.createAnonymous!(fs.root, 0o600, { signal: controller.signal })).rejects.toBe(reason);
+  expect(binding.realCreateAnonymous).not.toHaveBeenCalled();
+  expect(binding.realRetain).not.toHaveBeenCalled();
 });
 
-for (const conflict of [false, true]) it(`Real publication preserves ${conflict ? "a backend conflict" : "a committed replacement"} across queued cancellation`, async () => {
-  const { fs, parent, receipt } = await staged();
-  await fs.writeFile("/work/output", Buffer.from("old"));
-  const destination = await fs.lstat("/work/output");
+it("returns acquired anonymous authority when cancellation arrives during creation", async () => {
+  const { fs, binding, file } = await fixture();
   const controller = new AbortController();
-  const observed = {
-    ...receipt,
-    file: { path: receipt.file.path, get stat() {
-      queueMicrotask(() => controller.abort(false));
-      return receipt.file.stat;
-    } },
-  };
-  try {
-    const publication = fs.publishStagedFile(observed, "/work/output", {
-      parent, destination: conflict ? null : destination, signal: controller.signal,
-    });
-    if (conflict) await expect(publication).rejects.toMatchObject({ code: "EAGAIN" });
-    else await publication;
-    expect(controller.signal.aborted).toBe(true);
-    expect(Buffer.from(await fs.readFile("/work/output")).toString()).toBe(conflict ? "old" : "original");
-  } finally { await fs.removeStagedFile(receipt); }
+  binding.realCreateAnonymous.mockImplementationOnce(async () => { controller.abort(false); return { errno: 0, fd: 11, stat: file }; });
+  const staged = await fs.createAnonymous!(fs.root, 0o600, { signal: controller.signal });
+  expect(controller.signal.aborted).toBe(true);
+  await fs.release(staged.ino, staged.fh);
+  await fs.forget(staged.ino, 1);
+  expect(binding.realClose.mock.calls).toEqual([[11], [12]]);
+  expect(binding.realUnlink).not.toHaveBeenCalled();
 });
 
-for (const reason of [false, null, new Error("publication cancelled")]) it(`Real publication retains an actual cancellation reason: ${String(reason)}`, async () => {
-  const { fs, parent, receipt } = await staged();
-  const controller = new AbortController();
-  const observed = { ...receipt, get directory() { controller.abort(reason); return receipt.directory; } };
-  try {
-    await expect(fs.publishStagedFile(observed, "/work/output", {
-      parent, destination: null, signal: controller.signal,
-    })).rejects.toBe(reason);
-    expect(Buffer.from(await fs.readFile(receipt.file.path)).toString()).toBe("original");
-    await expect(fs.lstat("/work/output")).rejects.toMatchObject({ code: "ENOENT" });
-  } finally { await fs.removeStagedFile(receipt); }
-});
-
-it("aligns staged symlink self-publication error precedence across Memory and Real (#1103)", async () => {
-  const memory = createMemoryFileSystem();
-  vol.mkdirSync("/root", { recursive: true });
-  const real = new RealFileSystem("/root");
-  for (const fs of [memory, real]) {
-    await fs.mkdir("/work");
-    const parent = await fs.lstat("/work");
-    const staged = await fs.createStagedFile!("/work/.stage", "entry", { type: "symlink", target: "rel" }, { parent });
-    await expect(
-      fs.publishStagedFile!(staged, staged.file.path, {
-        parent: staged.directory.stat,
-        destination: staged.file.stat,
-      })
-    ).rejects.toMatchObject({ code: "EINVAL" });
-    await fs.removeStagedFile!(staged);
-  }
+it("readonly and quota retain publication policy without exposing backing authority", async () => {
+  const { fs, binding } = await fixture();
+  const readonly = createReadOnlyFuseFileSystem(fs), quota = createQuotaFuseFileSystem(fs, { maxBytes: 100 });
+  onTestFinished(async () => { await readonly.destroy(); await quota.destroy(); });
+  expect((await readonly.getattr(readonly.root)).atomicPublication).toBe(false);
+  expect((await quota.getattr(quota.root)).atomicPublication).toBe(false);
+  await expect(readonly.createAnonymous!(readonly.root, 0o600)).rejects.toMatchObject({ code: "EROFS" });
+  expect(binding.realCreateAnonymous).not.toHaveBeenCalled();
 });

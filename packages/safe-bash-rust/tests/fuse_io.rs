@@ -261,7 +261,7 @@ impl FuseFileSystem for IoFs {
         &'a self,
         ino: FuseInode,
         open: &'a FuseOpenOptions,
-        options: &'a FuseOptions<'a>,
+        options: &'a FuseMutationOptions<'a>,
     ) -> FuseFuture<'a, FuseFileHandle> {
         Box::pin(async move {
             if let Some(("open", token)) = &self.fail_admission {
@@ -316,8 +316,8 @@ impl FuseFileSystem for IoFs {
     unexpected! {
         seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;
         probe_read(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseReadiness, String>;
-        write(ino: FuseInode, fh: FuseFileHandle, offset: u64, bytes: &[u8], options: &FuseOptions<'_>) -> Result<usize, String>;
-        append(ino: FuseInode, fh: FuseFileHandle, bytes: &[u8], options: &FuseOptions<'_>) -> Result<FuseAppendResult, String>;
+        write(ino: FuseInode, fh: FuseFileHandle, offset: u64, bytes: &[u8], options: &FuseMutationOptions<'_>) -> Result<usize, String>;
+        append(ino: FuseInode, fh: FuseFileHandle, bytes: &[u8], options: &FuseMutationOptions<'_>) -> Result<FuseAppendResult, String>;
         opendir(ino: FuseInode, options: &FuseOptions<'_>) -> Result<FuseDirectoryHandle, String>;
         readdir(ino: FuseInode, dh: FuseDirectoryHandle, offset: u64, max_entries: usize, options: &FuseOptions<'_>) -> Result<FuseDirectoryPage, String>;
         releasedir(ino: FuseInode, dh: FuseDirectoryHandle) -> Result<(), String>;

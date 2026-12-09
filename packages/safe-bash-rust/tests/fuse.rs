@@ -22,7 +22,7 @@ fn fuse_retained_file_survives_rename_unlink_and_forget() {
             write_operation: None,
             special: None,
         },
-        &FuseOptions::default(),
+        &Default::default(),
     ))
     .unwrap();
     storage.rename("/file", "/moved", false).unwrap();
@@ -35,7 +35,7 @@ fn fuse_retained_file_survives_rename_unlink_and_forget() {
         b"original"
     );
     assert_eq!(
-        fs.append(entry.ino, fh, b"!", &FuseOptions::default())
+        fs.append(entry.ino, fh, b"!", &Default::default())
             .unwrap()
             .position,
         Some(9)
@@ -77,11 +77,11 @@ fn fuse_qualifies_references_handles_and_lookup_counts() {
             write_operation: None,
             special: None,
         },
-        &FuseOptions::default(),
+        &Default::default(),
     ))
     .unwrap();
     assert!(
-        fs.write(entry.ino, fh, 0, b"bad", &FuseOptions::default())
+        fs.write(entry.ino, fh, 0, b"bad", &Default::default())
             .unwrap_err()
             .starts_with("EBADF:")
     );
@@ -158,7 +158,7 @@ fn fuse_device_reads_are_bounded_and_report_acquired_semantics() {
             write_operation: None,
             special: Some(FuseSpecialType::Character),
         },
-        &FuseOptions::default(),
+        &Default::default(),
     ))
     .unwrap();
     assert!(
@@ -214,7 +214,7 @@ fn fuse_cancelled_admission_and_destroy_do_not_leak_pins() {
             write_operation: None,
             special: None,
         },
-        &FuseOptions::default(),
+        &Default::default(),
     ))
     .unwrap();
     storage.remove_path("/file").unwrap();
@@ -259,7 +259,7 @@ fn fuse_names_do_not_traverse_and_symlinks_are_not_followed() {
                 write_operation: None,
                 special: None
             },
-            &FuseOptions::default()
+            &Default::default()
         ))
         .unwrap_err()
         .starts_with("ELOOP:")
@@ -289,12 +289,12 @@ fn fuse_append_positions_belong_to_each_concurrent_writer() {
                     write_operation: None,
                     special: None,
                 },
-                &FuseOptions::default(),
+                &Default::default(),
             ))
             .unwrap();
             let positions: Vec<_> = (0..100)
                 .map(|_| {
-                    fs.append(entry.ino, fh, b"x", &FuseOptions::default())
+                    fs.append(entry.ino, fh, b"x", &Default::default())
                         .unwrap()
                         .position
                         .unwrap()
@@ -329,11 +329,11 @@ fn fuse_zero_writes_and_large_offsets_do_not_extend_files() {
             write_operation: None,
             special: None,
         },
-        &FuseOptions::default(),
+        &Default::default(),
     ))
     .unwrap();
     assert_eq!(
-        fs.write(entry.ino, fh, 999, b"", &FuseOptions::default())
+        fs.write(entry.ino, fh, 999, b"", &Default::default())
             .unwrap(),
         0
     );
@@ -350,7 +350,7 @@ fn fuse_zero_writes_and_large_offsets_do_not_extend_files() {
             .starts_with("EINVAL:")
     );
     assert!(
-        fs.write(entry.ino, fh, u64::MAX, b"a", &FuseOptions::default())
+        fs.write(entry.ino, fh, u64::MAX, b"a", &Default::default())
             .unwrap_err()
             .starts_with("EINVAL:")
     );
@@ -360,7 +360,7 @@ fn fuse_zero_writes_and_large_offsets_do_not_extend_files() {
             fh,
             0,
             &vec![b'x'; 100_000],
-            &FuseOptions::default()
+            &Default::default()
         )
         .unwrap(),
         100_000
@@ -458,7 +458,7 @@ fn fuse_shared_retained_inode_fixtures() {
                 write_operation: None,
                 special: None,
             },
-            &FuseOptions::default(),
+            &Default::default(),
         ))
         .unwrap();
         storage.rename("/file", "/moved", false).unwrap();
@@ -466,7 +466,7 @@ fn fuse_shared_retained_inode_fixtures() {
         storage.write_file("/file", replacement.as_bytes()).unwrap();
         fs.forget(entry.ino, 1).unwrap();
         let result = fs
-            .append(entry.ino, fh, appended.as_bytes(), &FuseOptions::default())
+            .append(entry.ino, fh, appended.as_bytes(), &Default::default())
             .unwrap();
         assert_eq!(result.count, appended.len());
         assert_eq!(result.position.unwrap().to_string(), *position);
@@ -515,7 +515,7 @@ fn fuse_device_admission_and_memory_byte_names_match_the_shared_contract() {
                 write_operation: None,
                 special: None
             },
-            &FuseOptions::default()
+            &Default::default()
         ))
         .unwrap_err()
         .starts_with("ENOTSUP:")
@@ -528,7 +528,7 @@ fn fuse_device_admission_and_memory_byte_names_match_the_shared_contract() {
             write_operation: None,
             special: None,
         },
-        &FuseOptions::default(),
+        &Default::default(),
     ))
     .unwrap();
     assert!(
@@ -639,7 +639,7 @@ fn fuse_failure_precedence_matches_handle_and_directory_lifetime() {
             write_operation: None,
             special: None,
         },
-        &FuseOptions::default(),
+        &Default::default(),
     ))
     .unwrap();
     assert!(
@@ -744,11 +744,11 @@ fn fuse_shared_payload_sizes_preserve_atomic_append_and_requested_reads() {
                 write_operation: None,
                 special: None,
             },
-            &FuseOptions::default(),
+            &Default::default(),
         ))
         .unwrap();
         let receipt = fs
-            .append(file.ino, fh, &payload, &FuseOptions::default())
+            .append(file.ino, fh, &payload, &Default::default())
             .unwrap();
         assert_eq!((receipt.count, receipt.position), (size, Some(size as u64)));
         assert_eq!(
@@ -757,7 +757,7 @@ fn fuse_shared_payload_sizes_preserve_atomic_append_and_requested_reads() {
             payload
         );
         assert_eq!(
-            fs.append(file.ino, fh, b"!", &FuseOptions::default())
+            fs.append(file.ino, fh, b"!", &Default::default())
                 .unwrap()
                 .position,
             Some(size as u64 + 1)

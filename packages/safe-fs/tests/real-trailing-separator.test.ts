@@ -1,103 +1,88 @@
-import * as native from "node:fs/promises";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fs, vol } from "memfs";
-import { RealFileSystem } from "../src/fs/real/index.js";
+import { constants } from "node:fs";
+import { constants as os } from "node:os";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { FuseFileSystem } from "../src/contracts/fuse.js";
+import { mkdirFusePath, symlinkFusePath } from "../src/fs/fuse-path-mutations.js";
+import { readFuseFile, writeFuseFile } from "../src/fs/fuse-runtime.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { openRealFuseFileSystem } from "../src/fs/real/index.js";
+import { createNodeFsBridge } from "../src/node/filesystem.js";
+import { loadNativeSeekBinding } from "../src/node/native-seek.js";
+import { nativeRealBinding, nativeRealStat } from "./helpers/native-real-binding.js";
 
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return {
-    ...fs.promises,
-    lstat: vi.fn(async (path: string, options?: { bigint?: boolean }) => {
-      if (path.endsWith("/") && !(await fs.promises.stat(path)).isDirectory()) {
-        throw Object.assign(new Error("not a directory"), { code: "ENOTDIR" });
-      }
-      return fs.promises.lstat(path, options);
-    }),
-    open: vi.fn(),
-    mkdir: vi.fn(),
-    copyFile: vi.fn()
-  };
+vi.mock("../src/node/native-seek.js", () => ({ loadNativeSeekBinding: vi.fn() }));
+
+const bytes = Uint8Array.of(1);
+let fs: FuseFileSystem;
+
+beforeEach(async () => {
+  fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dir/deep", { recursive: true });
+  await writeFuseFile(fs, "/file", bytes);
+  await writeFuseFile(fs, "/dir/file", bytes);
+  await writeFuseFile(fs, "/source", Uint8Array.of(9));
+  await symlinkFusePath(fs, "file", "/link");
+  await symlinkFusePath(fs, "dir/deep", "/dirlink");
+  await symlinkFusePath(fs, "loop", "/loop");
 });
 
-const data = new TextEncoder().encode("changed");
+afterEach(async () => { await fs.destroy(); });
+
 const operations = [
-  ...(["w", "wx", "a", "ax"] as const).map((flag) => ({
-    name: `writeFile ${flag}`, syscall: "open" as const,
-    run: (filesystem: RealFileSystem, path: string) => filesystem.writeFile(path, data, { flag })
+  ...(["w", "wx", "a", "ax"] as const).map(flag => ({
+    name: `writeFile ${flag}`, run: (path: string) => writeFuseFile(fs, path, Uint8Array.of(2), { flag }),
   })),
-  {
-    name: "appendFile", syscall: "open" as const,
-    run: (filesystem: RealFileSystem, path: string) => filesystem.appendFile(path, data)
-  },
-  {
-    name: "writeStream", syscall: "open" as const,
-    run: (filesystem: RealFileSystem, path: string) => filesystem.writeStream(path, (async function* () { yield data; })())
-  },
-  ...[false, true].map((recursive) => ({
-    name: `mkdir recursive=${recursive}`, syscall: "mkdir" as const,
-    run: (filesystem: RealFileSystem, path: string) => filesystem.mkdir(path, { recursive })
+  { name: "appendFile", run: (path: string) => createNodeFsBridge(fs).appendFile(path, Uint8Array.of(2)) },
+  { name: "stream write", run: (path: string) => writeFuseFile(fs, path, (async function* () { yield Uint8Array.of(2); })()) },
+  ...[0, constants.COPYFILE_EXCL].map(mode => ({
+    name: `copyFile mode=${mode}`, run: (path: string) => createNodeFsBridge(fs).copyFile("/source", path, mode),
   })),
-  ...[false, true].map((exclusive) => ({
-    name: `copyFile exclusive=${exclusive}`, syscall: "copyFile" as const,
-    run: (filesystem: RealFileSystem, path: string) => filesystem.copyFile("/safe", path, { exclusive })
-  }))
 ];
 
-beforeEach(() => {
-  vi.clearAllMocks();
-  vol.reset();
-  vol.fromJSON({
-    "/machine/file": "original",
-    "/machine/safe": "source",
-    "/machine/dir/file": "nested",
-    "/machine/dir/deep/keep": "keep",
-    "/outside/secret": "outside"
-  });
-  fs.symlinkSync("file", "/machine/link");
-  fs.symlinkSync("dir/deep", "/machine/dirlink");
-  fs.symlinkSync("/outside", "/machine/escape");
-  fs.symlinkSync("../outside", "/machine/relative-escape");
-  fs.symlinkSync("loop", "/machine/loop");
+it.each(operations)("$name requires directory traversal before opening the destination", async ({ run }) => {
+  const create = vi.spyOn(fs, "create");
+  const write = vi.spyOn(fs, "write");
+  const append = vi.spyOn(fs, "append");
+  const resize = vi.spyOn(fs, "setattr");
+  for (const path of ["/file/", "/file//", "/link/", "/dirlink/../file/", "/file/.", "/file/..", "/file/../new/", "/file//child/"]) {
+    await expect(run(path), path).rejects.toMatchObject({ code: "ENOTDIR" });
+  }
+  await expect(run("/absent/")).rejects.toMatchObject({ code: "ENOENT" });
+  await expect(run("/loop/")).rejects.toMatchObject({ code: "ELOOP" });
+  expect(create).not.toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
+  expect(append).not.toHaveBeenCalled();
+  expect(resize).not.toHaveBeenCalled();
+  expect(await readFuseFile(fs, "/file")).toEqual(bytes);
+  expect(await readFuseFile(fs, "/dir/file")).toEqual(bytes);
 });
 
-describe.each(operations)("$name trailing separators", ({ run, syscall }) => {
-  it.each(["EISDIR", "ENOTDIR", "EEXIST", "EACCES"])("preserves the final host syscall's %s without changing the tree", async (code) => {
-    const filesystem = new RealFileSystem("/machine");
-    const host = vi.mocked(native[syscall]);
-    host.mockRejectedValue(Object.assign(new Error("host failure"), { code }));
-    const before = vol.toJSON();
-    for (const [path, resolved] of [
-      ["/file/", "/machine/file/"],
-      ["/file//", "/machine/file/"],
-      ["/link/", "/machine/file/"],
-      ["/dirlink/../file/", "/machine/dir/file/"]
-    ]) {
-      host.mockClear();
-      await expect(run(filesystem, path!), path).rejects.toMatchObject({ code });
-      expect(host, path).toHaveBeenCalledOnce();
-      expect(host.mock.calls[0]?.[syscall === "copyFile" ? 1 : 0], path).toBe(resolved);
-      expect(vol.toJSON(), path).toEqual(before);
-    }
-  });
+it.each([false, true])("mkdir recursive=%s preserves directory operand semantics", async recursive => {
+  for (const path of ["/file/", "/file//", "/link/", "/dirlink/../file/"]) {
+    await expect(mkdirFusePath(fs, path, { recursive }), path).rejects.toMatchObject({ code: recursive ? "ENOTDIR" : "EEXIST" });
+  }
+  for (const path of ["/file/.", "/file/..", "/file/../new/", "/file//child/", "/loop/child/"]) {
+    await expect(mkdirFusePath(fs, path, { recursive }), path).rejects.toMatchObject({ code: path.startsWith("/loop") ? "ELOOP" : "ENOTDIR" });
+  }
+  await mkdirFusePath(fs, "/created/", { recursive });
+  expect((await createNodeFsBridge(fs).stat("/created/")).isDirectory()).toBe(true);
+  expect(await readFuseFile(fs, "/file")).toEqual(bytes);
+  expect(await readFuseFile(fs, "/dir/file")).toEqual(bytes);
+});
 
-  it("still rejects invalid traversal and escaping or looping links before any mutation syscall", async () => {
-    const filesystem = new RealFileSystem("/machine");
-    const before = vol.toJSON();
-    for (const [path, code] of [
-      ["/file/.", "ENOTDIR"],
-      ["/file/..", "ENOTDIR"],
-      ["/file/../new/", "ENOTDIR"],
-      ["/file//child/", "ENOTDIR"],
-      ["/escape/", "EACCES"],
-      ["/escape/../file/", "EACCES"],
-      ["/relative-escape/", "EACCES"],
-      ["/loop/", "ELOOP"]
-    ]) {
-      await expect(run(filesystem, path!), path).rejects.toMatchObject({ code });
-      expect(vol.toJSON(), path).toEqual(before);
-    }
-    expect(native.open).not.toHaveBeenCalled();
-    expect(native.mkdir).not.toHaveBeenCalled();
-    expect(native.copyFile).not.toHaveBeenCalled();
-  });
+it.each(["EISDIR", "ENOTDIR", "EEXIST", "EACCES"] as const)("propagates native %s at the retained operation", async code => {
+  const errno = os.errno[code];
+  const binding = { ...nativeRealBinding(), realMkdir: vi.fn(async () => ({ errno })) };
+  binding.realLookup.mockResolvedValue({ errno: 0, fd: 11, stat: nativeRealStat({ ino: 2n, mode: 0o100644 }) });
+  binding.realOpen.mockResolvedValue({ errno });
+  vi.mocked(loadNativeSeekBinding).mockResolvedValue(binding);
+  const real = await openRealFuseFileSystem("/machine");
+  try {
+    await expect(writeFuseFile(real, "/file/", bytes)).rejects.toMatchObject({ code: "ENOTDIR" });
+    expect(binding.realOpen).not.toHaveBeenCalled();
+    await expect(writeFuseFile(real, "/file", bytes)).rejects.toMatchObject({ code });
+    expect(binding.realOpen).toHaveBeenCalledExactlyOnceWith(11, 1);
+    await expect(mkdirFusePath(real, "/new/")).rejects.toMatchObject({ code });
+    expect(binding.realMkdir).toHaveBeenCalledExactlyOnceWith(10, new TextEncoder().encode("new"), 0o777);
+  } finally { await real.destroy(); }
 });

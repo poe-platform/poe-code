@@ -437,6 +437,15 @@ pub struct FuseTreeRemoveOptions<'a> {
     pub expected: FuseRevision,
 }
 
+/// Listing metadata for an explicitly trashed entry. Only `item` selects the
+/// provider's retained restore authority; displayed paths grant no authority.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FuseTrashItem {
+    pub item: String,
+    pub path: String,
+    pub deletion_date: String,
+}
+
 #[derive(Clone, Debug)]
 pub struct FuseRemovalReceipt {
     pub entry: FuseStat,
@@ -457,6 +466,10 @@ pub enum FusePublicationMode {
     /// Reads pin an immutable version. Writes remain private until conditional
     /// publication on flush or release; append selects the private EOF.
     Conditional,
+    /// Reads pin a version and writes remain private until flush or release,
+    /// without an atomic comparison guarantee. Truncation stays private too;
+    /// release with discard retires all unpublished changes.
+    Staged,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -537,6 +550,43 @@ pub struct FuseAncestorBinding {
     pub ino: FuseInode,
 }
 
+/// Private storage identity returned by trusted built-in providers. Metadata is
+/// not a proof: external providers can implement same_inode without producing
+/// this token, and comparisons across unknown storage domains stay unknown.
+#[doc(hidden)]
+#[derive(Clone, PartialEq, Eq)]
+pub struct FuseStorageIdentity(pub(super) StorageIdentity);
+
+#[derive(Clone, PartialEq, Eq)]
+pub(super) enum StorageIdentity {
+    Memory(EntryIdentity),
+    Native(u64, u64),
+    Synthetic(FuseInode),
+}
+
+/// Compare retained authority across views. A custom provider's same_inode is
+/// honored when both operands belong to that provider; otherwise only private
+/// storage proofs establish identity or distinctness.
+pub fn compare_fuse_inodes(
+    left: &dyn FuseFileSystem,
+    ino: FuseInode,
+    right: &dyn FuseFileSystem,
+    other: FuseInode,
+    options: &FuseOptions<'_>,
+) -> Result<Option<bool>, String> {
+    options.check()?;
+    if std::ptr::eq(left, right) {
+        let result = left.same_inode(ino, other, options)?;
+        options.check()?;
+        return Ok(result);
+    }
+    let first = left.storage_identity(ino, options)?;
+    options.check()?;
+    let second = right.storage_identity(other, options)?;
+    options.check()?;
+    Ok(first.zip(second).map(|(a, b)| a == b))
+}
+
 /// Provider operations. Future-returning operations may wait for in-process
 /// readiness. When given a cancellation token, a pending provider must subscribe
 /// through `cancelled()` as well as its readiness source, then drain on cancel.
@@ -545,6 +595,21 @@ pub struct FuseAncestorBinding {
 /// Cleanup transfers ownership once, including on failure.
 /// Unsupported operations return ENOTSUP; consumers must not retry by pathname.
 pub trait FuseFileSystem: Send + Sync {
+    /// Compare live retained inodes, including aliases through different routes.
+    /// None means the owning backend cannot prove identity or distinctness.
+    fn same_inode(&self, ino: FuseInode, other: FuseInode, options: &FuseOptions<'_>) -> Result<Option<bool>, String> {
+        options.check()?;
+        let first = self.storage_identity(ino, options)?;
+        options.check()?;
+        let second = self.storage_identity(other, options)?;
+        options.check()?;
+        Ok(if ino == other { Some(true) } else { first.zip(second).map(|(a, b)| a == b) })
+    }
+    #[doc(hidden)]
+    fn storage_identity(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Option<FuseStorageIdentity>, String> {
+        self.getattr(ino, None, options)?;
+        Ok(None)
+    }
     fn root(&self) -> FuseInode;
     /// Whether observe can retain cross-storage atomic guards. Routing views
     /// must not infer this from their backing metadata or method defaults.
@@ -583,11 +648,20 @@ pub trait FuseFileSystem: Send + Sync {
         fh: Option<FuseFileHandle>,
         options: &FuseOptions<'_>,
     ) -> Result<FuseStat, String>;
+    /// Observe the current absolute byte spelling of a retained directory.
+    /// This is display metadata, never authority. Detached/outside-view
+    /// directories reject ENOENT; other inode kinds reject ENOTDIR.
+    fn getpath(&self, _ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
+        options.check()?;
+        Err("ENOTSUP: retained directory path observation unavailable".into())
+    }
+    /// Namespace guards are checked atomically during acquisition. They are not
+    /// retained by the handle; supply guards again for each write or append.
     fn open<'a>(
         &'a self,
         ino: FuseInode,
         open: &'a FuseOpenOptions,
-        options: &'a FuseOptions<'a>,
+        options: &'a FuseMutationOptions<'a>,
     ) -> FuseFuture<'a, FuseFileHandle>;
     fn file_info(
         &self,
@@ -621,14 +695,14 @@ pub trait FuseFileSystem: Send + Sync {
         fh: FuseFileHandle,
         offset: u64,
         bytes: &[u8],
-        options: &FuseOptions<'_>,
+        options: &FuseMutationOptions<'_>,
     ) -> Result<usize, String>;
     fn append(
         &self,
         ino: FuseInode,
         fh: FuseFileHandle,
         bytes: &[u8],
-        options: &FuseOptions<'_>,
+        options: &FuseMutationOptions<'_>,
     ) -> Result<FuseAppendResult, String>;
     fn check_entries(&self, _options: &FuseMutationOptions<'_>) -> Result<(), String> {
         Err("ENOTSUP: atomic guards unavailable".into())
@@ -702,6 +776,31 @@ pub trait FuseFileSystem: Send + Sync {
     ) -> FuseFuture<'a, ()> {
         Box::pin(async move { Err("ENOTSUP: atomic tree removal unavailable".into()) })
     }
+    /// Explicit recoverable removal. Ordinary removal never invokes trash.
+    fn trash_put<'a>(
+        &'a self,
+        _parent: FuseInode,
+        _name: &'a [u8],
+        _options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, ()> {
+        Box::pin(async { Err("ENOTSUP: explicit trash unavailable".into()) })
+    }
+    /// A retained directory selects the provider; paths are display metadata.
+    fn trash_list<'a>(
+        &'a self,
+        _directory: FuseInode,
+        _options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, Vec<FuseTrashItem>> {
+        Box::pin(async { Err("ENOTSUP: trash listing unavailable".into()) })
+    }
+    fn trash_restore<'a>(
+        &'a self,
+        _directory: FuseInode,
+        _item: &'a str,
+        _options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, ()> {
+        Box::pin(async { Err("ENOTSUP: trash restoration unavailable".into()) })
+    }
     fn symlink<'a>(
         &'a self,
         _parent: FuseInode,
@@ -770,8 +869,8 @@ pub trait FuseFileSystem: Send + Sync {
     ) -> FuseFuture<'a, FuseStat> {
         Box::pin(async move { Err("ENOTSUP: metadata mutation unavailable".into()) })
     }
-    /// Settle buffered publication. Conditional handles must implement this;
-    /// providers without buffered state need no work.
+    /// Settle buffered publication. Handles declaring a publication mode must
+    /// implement this; providers without buffered state need no work.
     fn flush(
         &self,
         _ino: FuseInode,

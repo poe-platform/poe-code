@@ -522,14 +522,13 @@ impl MemoryFuse {
         offset: Option<u64>,
         bytes: &[u8],
         ownership: Option<&OutputOwnership>,
+        session: &Session,
+        options: &FuseMutationOptions<'_>,
     ) -> Result<FuseAppendResult, String> {
+        let mut storage = self.storage.mutation_storage(&options.operation, options.observations.iter())?;
+        self.check_guards(session, &storage, options)?;
         match &inode.pin {
             Pin::File(file) => {
-                let mut storage = self
-                    .storage
-                    .state
-                    .write()
-                    .map_err(|_| "EIO: storage lock poisoned")?;
                 if let Some(ownership) = ownership {
                     ownership.check(&storage)?;
                 }
@@ -570,6 +569,13 @@ impl MemoryFuse {
 }
 
 impl FuseFileSystem for MemoryFuse {
+    fn storage_identity(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Option<FuseStorageIdentity>, String> {
+        let session = self.admit()?;
+        options.check()?;
+        let inode = self.inode(&session, ino)?;
+        Ok(Some(FuseStorageIdentity(StorageIdentity::Memory(inode.identity.clone()))))
+    }
+
     fn supports_atomic_observations(&self) -> bool {
         self.storage.state.read().is_ok_and(|state| state.devices != Devices::Mounted)
     }
@@ -707,6 +713,19 @@ impl FuseFileSystem for MemoryFuse {
         Ok(())
     }
 
+    fn getpath(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
+        let session = self.admit()?;
+        options.check()?;
+        let inode = self.inode(&session, ino)?;
+        let _storage = self
+            .storage
+            .state
+            .read()
+            .map_err(|_| "EIO: storage lock poisoned")?;
+        let path = self.directory(inode)?;
+        options.check()?;
+        Ok(path.into_bytes())
+    }
     fn getattr(
         &self,
         ino: FuseInode,
@@ -727,13 +746,15 @@ impl FuseFileSystem for MemoryFuse {
         &'a self,
         ino: FuseInode,
         open: &'a FuseOpenOptions,
-        options: &'a FuseOptions<'a>,
+        options: &'a FuseMutationOptions<'a>,
     ) -> FuseFuture<'a, FuseFileHandle> {
         Box::pin(async move {
             let mut session = self.admit()?;
             let inode = self.inode(&session, ino)?;
-            options.check()?;
-            let stat = self.stat(inode)?;
+            options.operation.check()?;
+            let storage = self.storage.mutation_storage(&options.operation, options.observations.iter())?;
+            self.check_guards(&session, &storage, options)?;
+            let stat = inode.pin.stat(&self.storage, &storage)?;
             let access = open.access;
             match &inode.pin {
                 Pin::Device { stat, .. } => {
@@ -765,13 +786,7 @@ impl FuseFileSystem for MemoryFuse {
             if stat.mode & mask != mask {
                 return Err("EACCES: open access denied".into());
             }
-            let charge = self
-                .storage
-                .state
-                .read()
-                .map_err(|_| "EIO: storage lock poisoned")?
-                .ledger
-                .reserve(0, 0, 1)?;
+            let charge = storage.ledger.reserve(0, 0, 1)?;
             let id = session.allocate();
             session.inodes.get_mut(&ino.id).unwrap().handles += 1;
             session.files.insert(
@@ -877,11 +892,11 @@ impl FuseFileSystem for MemoryFuse {
         fh: FuseFileHandle,
         offset: u64,
         bytes: &[u8],
-        options: &FuseOptions<'_>,
+        options: &FuseMutationOptions<'_>,
     ) -> Result<usize, String> {
         let session = self.admit()?;
         let (inode, access) = self.file(&session, ino, fh)?;
-        options.check()?;
+        options.operation.check()?;
         if !access.writable() {
             return Err("EBADF: handle is not writable".into());
         }
@@ -891,6 +906,8 @@ impl FuseFileSystem for MemoryFuse {
             Some(offset),
             bytes,
             session.files[&fh.id].ownership.as_deref(),
+            &session,
+            options,
         )
         .map(|r| r.count)
     }
@@ -900,11 +917,11 @@ impl FuseFileSystem for MemoryFuse {
         ino: FuseInode,
         fh: FuseFileHandle,
         bytes: &[u8],
-        options: &FuseOptions<'_>,
+        options: &FuseMutationOptions<'_>,
     ) -> Result<FuseAppendResult, String> {
         let session = self.admit()?;
         let (inode, access) = self.file(&session, ino, fh)?;
-        options.check()?;
+        options.operation.check()?;
         if !access.writable() {
             return Err("EBADF: handle is not writable".into());
         }
@@ -913,6 +930,8 @@ impl FuseFileSystem for MemoryFuse {
             None,
             bytes,
             session.files[&fh.id].ownership.as_deref(),
+            &session,
+            options,
         )
     }
 
@@ -2069,11 +2088,11 @@ mod tests {
                     write_operation: None,
                     special: Some(FuseSpecialType::Character),
                 },
-                &FuseOptions::default(),
+                &Default::default(),
             ))
             .unwrap();
         assert!(
-            fs.write(device.ino, fh, 0, b"a", &FuseOptions::default())
+            fs.write(device.ino, fh, 0, b"a", &Default::default())
                 .unwrap_err()
                 .starts_with("EPERM:")
         );
@@ -2092,7 +2111,7 @@ mod tests {
                     write_operation: None,
                     special: None
                 },
-                &FuseOptions::default()
+                &Default::default()
             ))
             .unwrap_err()
             .starts_with("EISDIR:")

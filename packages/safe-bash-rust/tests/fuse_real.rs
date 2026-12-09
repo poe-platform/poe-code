@@ -940,6 +940,109 @@ fn real_admission_never_promises_atomic_guards_or_publication() {
     fuse_async::block_on(write_fuse_file(&fs, b"/file", b"data", &Default::default())).unwrap();
     let entry = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
     assert!(!entry.stat.anonymous_files && entry.stat.permissions);
+    let open = FuseOpenOptions { access: FuseAccess::ReadWrite, synchronization: None, write_operation: None, special: None };
+    let fh = fuse_async::block_on(fs.open(entry.ino, &open, &Default::default())).unwrap();
+    let guards = FuseMutationOptions {
+        ancestors: &[FuseAncestorBinding { parent: fs.root(), name: b"file".to_vec(), ino: entry.ino }],
+        ..Default::default()
+    };
+    for result in [
+        fuse_async::block_on(fs.open(entry.ino, &open, &guards)).map(|_| ()),
+        fs.write(entry.ino, fh, 0, b"bad", &guards).map(|_| ()),
+        fs.append(entry.ino, fh, b"bad", &guards).map(|_| ()),
+    ] { assert!(result.unwrap_err().starts_with("ENOTSUP:")); }
+    assert_eq!(fs.read(entry.ino, fh, 0, 16, &Default::default()).unwrap(), b"data");
+    fs.release(entry.ino, fh, &Default::default()).unwrap();
     fs.forget(entry.ino, 1).unwrap();
     fuse_async::block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn real_directory_spelling_follows_retained_root_and_preserves_byte_names() {
+    use std::os::unix::ffi::OsStrExt;
+    let tree = Tree::new();
+    let root = tree.0.join("root");
+    std::fs::create_dir(&root).unwrap();
+    let fs = RealFuse::open(&root, &Default::default()).unwrap();
+    let name = std::ffi::OsString::from_vec(b"dir-\xff (deleted)".to_vec());
+    std::fs::create_dir(root.join(&name)).unwrap();
+    let entry = fs
+        .lookup(fs.root(), name.as_bytes(), &Default::default())
+        .unwrap();
+    assert_eq!(
+        fs.getpath(entry.ino, &Default::default()).unwrap(),
+        b"/dir-\xff (deleted)"
+    );
+    std::fs::rename(&root, tree.0.join("moved")).unwrap();
+    std::fs::create_dir(&root).unwrap();
+    assert_eq!(fs.getpath(fs.root(), &Default::default()).unwrap(), b"/");
+    assert_eq!(
+        fs.getpath(entry.ino, &Default::default()).unwrap(),
+        b"/dir-\xff (deleted)"
+    );
+    std::fs::rename(tree.0.join("moved").join(&name), tree.0.join("outside")).unwrap();
+    assert!(
+        fs.getpath(entry.ino, &Default::default())
+            .unwrap_err()
+            .starts_with("ENOENT:")
+    );
+    std::fs::rename(tree.0.join("outside"), tree.0.join("moved/renamed")).unwrap();
+    assert_eq!(
+        fs.getpath(entry.ino, &Default::default()).unwrap(),
+        b"/renamed"
+    );
+    std::fs::remove_dir(tree.0.join("moved/renamed")).unwrap();
+    std::fs::create_dir(tree.0.join("moved/renamed")).unwrap();
+    assert!(
+        fs.getpath(entry.ino, &Default::default())
+            .unwrap_err()
+            .starts_with("ENOENT:")
+    );
+    fs.forget(entry.ino, 1).unwrap();
+    assert!(
+        fs.getpath(entry.ino, &Default::default())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+    std::fs::write(tree.0.join("moved/file"), b"text").unwrap();
+    let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    assert!(
+        fs.getpath(file.ino, &Default::default())
+            .unwrap_err()
+            .starts_with("ENOTDIR:")
+    );
+    fs.forget(file.ino, 1).unwrap();
+    fuse_async::block_on(fs.destroy()).unwrap();
+    assert!(
+        fs.getpath(fs.root(), &Default::default())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+}
+
+#[test]
+fn provider_pins_survive_caller_forget_without_opening_directory_contents() {
+    use std::os::unix::fs::PermissionsExt;
+    let tree = Tree::new();
+    std::fs::create_dir(tree.0.join("directory")).unwrap();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let other = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let entry = fs.lookup(fs.root(), b"directory", &Default::default()).unwrap();
+    std::fs::set_permissions(tree.0.join("directory"), std::fs::Permissions::from_mode(0o300)).unwrap();
+    assert!(fs.owns_revision(entry.stat.revision.as_ref().unwrap()));
+    let foreign = other.getattr(other.root(), None, &Default::default()).unwrap();
+    assert!(!fs.owns_revision(foreign.revision.as_ref().unwrap()));
+    fs.retain_inode(entry.ino, &Default::default()).unwrap();
+    fs.forget(entry.ino, 1).unwrap();
+    assert!(fs.getattr(entry.ino, None, &Default::default()).is_ok());
+    assert!(fs.retain_inode(other.root(), &Default::default()).unwrap_err().starts_with("EBADF:"));
+    let cancel = safe_bash_rust::CancellationToken::new();
+    cancel.cancel();
+    assert!(fs.retain_inode(entry.ino, &FuseOptions { cancel: Some(&cancel), ..Default::default() }).unwrap_err().starts_with("ECANCELED:"));
+    fs.forget(entry.ino, 1).unwrap();
+    assert!(fs.getattr(entry.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
+    std::fs::set_permissions(tree.0.join("directory"), std::fs::Permissions::from_mode(0o700)).unwrap();
+    fuse_async::block_on(fs.destroy()).unwrap();
+    assert!(fs.retain_inode(fs.root(), &Default::default()).unwrap_err().starts_with("EBADF:"));
+    fuse_async::block_on(other.destroy()).unwrap();
 }

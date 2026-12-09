@@ -1,5 +1,5 @@
 import { writeFuseFile } from "../../src/fs/fuse-runtime.js";
-import { mkdirFusePath, symlinkFusePath } from "../../src/fs/fuse-path-mutations.js";
+import { mkdirFusePath, symlinkFusePath, removeFusePath } from "../../src/fs/fuse-path-mutations.js";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -30,7 +30,7 @@ test("kernel reads and directories are served by the actual memory core", { time
       const bytes = Buffer.alloc(6);
       assert.equal((await fd.read(bytes, 0, 6, 6)).bytesRead, 6);
       assert.equal(bytes.toString(), "kernel");
-      await fs.unlink("/dir/file");
+      await removeFusePath(fs, "/dir/file");
       assert.equal((await fd.read(bytes, 0, 6, 6)).bytesRead, 6);
       assert.equal(bytes.toString(), "kernel");
     } finally { await fd.close(); }
@@ -653,7 +653,7 @@ test("kernel forget after namespace invalidation releases retained lookup refere
   const mount = await mountFuseFileSystem(core, directory);
   try {
     assert.equal((await stat(directory + "/file")).size, 4);
-    await fs.unlink("/file");
+    await removeFusePath(fs, "/file");
     await assert.rejects(stat(directory + "/file"), { code: "ENOENT" });
     for (let attempt = 0; attempt < 50 && forgotten === 0; attempt++) await delay(10);
     assert.ok(forgotten > 0, "kernel never delivered FORGET after invalidating its dentry");

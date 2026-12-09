@@ -801,6 +801,15 @@ impl OverlayFuse {
     }
 }
 impl FuseFileSystem for OverlayFuse {
+    fn storage_identity(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Option<FuseStorageIdentity>, String> {
+        options.check()?;
+        let (node, _operation) = self.admit(ino)?;
+        let (layer, backing) = node.selected();
+        let result = self.shared.layers[layer].storage_identity(backing, options)?;
+        options.check()?;
+        Ok(result)
+    }
+
     fn root(&self) -> FuseInode {
         self.inode(1)
     }
@@ -926,6 +935,40 @@ impl FuseFileSystem for OverlayFuse {
         let (node, _operation) = self.admit(ino)?;
         self.check_access(ino.id, &node, mask, options)
     }
+    fn getpath(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
+        use crate::vfs::fuse_runtime::{ResolveFusePathOptions, resolve_fuse_path};
+        options.check()?;
+        let (node, _operation) = self.admit(ino)?;
+        let selected = node.selected();
+        let path = self.shared.layers[selected.0].getpath(selected.1, options)?;
+        options.check()?;
+        // A lower directory can remain retained after a whiteout or replacement.
+        // Validate visibility without using the observed name as inode authority.
+        let mut visible = resolve_fuse_path(
+            self,
+            &path,
+            &ResolveFusePathOptions {
+                operation: options.clone(),
+                ..Default::default()
+            },
+        )?;
+        let result = (|| {
+            let (node, _operation) = self.admit(visible.entry.ino)?;
+            if node.selected() != selected {
+                return Err("ENOENT: retained directory is hidden".into());
+            }
+            options.check()?;
+            Ok(path)
+        })();
+        let cleanup = visible.forget();
+        match (result, cleanup) {
+            (Ok(path), Ok(())) => Ok(path),
+            (Err(error), Ok(())) | (Ok(_), Err(error)) => Err(error),
+            (Err(error), Err(cleanup)) => {
+                Err(format!("{error}; lookup cleanup also failed: {cleanup}"))
+            }
+        }
+    }
     fn getattr(
         &self,
         ino: FuseInode,
@@ -949,20 +992,27 @@ impl FuseFileSystem for OverlayFuse {
         &'a self,
         ino: FuseInode,
         open: &'a FuseOpenOptions,
-        options: &'a FuseOptions<'a>,
+        options: &'a FuseMutationOptions<'a>,
     ) -> FuseFuture<'a, FuseFileHandle> {
         Box::pin(async move {
             let result = async {
-                options.check()?;
-                let (_, _operation) = self.admit(ino)?;
+                options.operation.check()?;
+                let _operation = {
+                    let mut state = self.live()?;
+                    let mut pins = vec![ino];
+                    for binding in options.ancestors { pins.extend([binding.parent, binding.ino]); }
+                    self.operation(&mut state, pins, None)?
+                };
                 let cancel = CancellationToken::linked(
-                    [Some(&self.shared.abort), options.cancel].into_iter().flatten(),
+                    [Some(&self.shared.abort), options.operation.cancel].into_iter().flatten(),
                 );
                 let controls = FuseOptions {
                     cancel: Some(&cancel),
-                    removal: options.removal.clone(),
+                    removal: options.operation.removal.clone(),
                 };
                 let _mutation = self.mutation(&controls).await?;
+                let guards = FuseMutationOptions { operation: controls.clone(), ..*options };
+                self.observations(&guards)?;
                 let node = self.shared.state.lock().unwrap().nodes[&ino.id].clone();
                 self.check_access(
                     ino.id,
@@ -997,11 +1047,12 @@ impl FuseFileSystem for OverlayFuse {
                     }
                 }
                 let (layer, backing) = if open.access.writable() {
-                    (0, self.copy_up(ino.id, &controls, &Default::default()).await?.0)
+                    (0, self.copy_up(ino.id, &controls, &guards).await?.0)
                 } else {
                     node.selected()
                 };
-                let fh = self.shared.layers[layer].open(backing, open, &controls).await?;
+                let observations = self.observations(&guards)?;
+                let fh = self.shared.layers[layer].open(backing, open, &FuseMutationOptions { operation: controls.clone(), observations: &observations, ..Default::default() }).await?;
                 if let Err(reason) = controls.check() {
                     self.record(self.shared.layers[layer].release(backing, fh, &FuseReleaseOptions { discard: true }));
                     return Err(reason);
@@ -1191,22 +1242,40 @@ impl FuseFileSystem for OverlayFuse {
         fh: FuseFileHandle,
         offset: u64,
         bytes: &[u8],
-        options: &FuseOptions<'_>,
+        options: &FuseMutationOptions<'_>,
     ) -> Result<usize, String> {
-        options.check()?;
-        let (file, _operation) = self.file(ino, fh)?;
-        self.shared.layers[file.layer].write(file.ino, file.fh, offset, bytes, options)
+        options.operation.check()?;
+        let (file, _operation) = {
+            let mut state = self.live()?;
+            self.node(&state, ino)?;
+            let file = *state.files.get(&fh.id).filter(|file| fh.scope == self.shared.scope && file.node == ino.id).ok_or("EBADF: invalid overlay file handle")?;
+            let mut pins = vec![ino];
+            for binding in options.ancestors { pins.extend([binding.parent, binding.ino]); }
+            (file, self.operation(&mut state, pins, Some(fh.id))?)
+        };
+        let observations = self.observations(options)?;
+        let mapped = FuseMutationOptions { operation: options.operation.clone(), observations: &observations, ..Default::default() };
+        self.shared.layers[file.layer].write(file.ino, file.fh, offset, bytes, &mapped)
     }
     fn append(
         &self,
         ino: FuseInode,
         fh: FuseFileHandle,
         bytes: &[u8],
-        options: &FuseOptions<'_>,
+        options: &FuseMutationOptions<'_>,
     ) -> Result<FuseAppendResult, String> {
-        options.check()?;
-        let (file, _operation) = self.file(ino, fh)?;
-        self.shared.layers[file.layer].append(file.ino, file.fh, bytes, options)
+        options.operation.check()?;
+        let (file, _operation) = {
+            let mut state = self.live()?;
+            self.node(&state, ino)?;
+            let file = *state.files.get(&fh.id).filter(|file| fh.scope == self.shared.scope && file.node == ino.id).ok_or("EBADF: invalid overlay file handle")?;
+            let mut pins = vec![ino];
+            for binding in options.ancestors { pins.extend([binding.parent, binding.ino]); }
+            (file, self.operation(&mut state, pins, Some(fh.id))?)
+        };
+        let observations = self.observations(options)?;
+        let mapped = FuseMutationOptions { operation: options.operation.clone(), observations: &observations, ..Default::default() };
+        self.shared.layers[file.layer].append(file.ino, file.fh, bytes, &mapped)
     }
     fn flush(
         &self,

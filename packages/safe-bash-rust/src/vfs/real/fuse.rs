@@ -338,6 +338,25 @@ impl RealFuse {
             session: Arc::new(Mutex::new(session)),
         })
     }
+    /// Reject foreign comparison receipts before a composing provider acquires
+    /// a producer. This checks only provenance, never the current revision.
+    pub fn owns_revision(&self, revision: &FuseRevision) -> bool {
+        revision.scope == self.scope
+    }
+
+    /// Acquire one reference for a composing provider across its callbacks.
+    /// This does not open file contents or require directory read permission.
+    /// The owner must pair it with `forget(ino, 1)`.
+    pub fn retain_inode(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<(), String> {
+        let mut state = self.admit()?;
+        options.check()?;
+        self.node(&state, ino)?;
+        let node = state.nodes.get_mut(&ino.id).unwrap();
+        node.references = node.references.checked_add(1)
+            .ok_or("EMFILE: inode reference count exhausted")?;
+        Ok(())
+    }
+
     fn admit(&self) -> Result<MutexGuard<'_, Session>, String> {
         let state = self
             .session
@@ -484,6 +503,13 @@ impl RealFuse {
     }
 }
 impl FuseFileSystem for RealFuse {
+    fn storage_identity(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Option<FuseStorageIdentity>, String> {
+        let state = self.admit()?;
+        options.check()?;
+        let node = self.node(&state, ino)?;
+        Ok(Some(FuseStorageIdentity(StorageIdentity::Native(node.metadata.dev(), node.metadata.ino()))))
+    }
+
     fn root(&self) -> FuseInode {
         FuseInode {
             scope: self.scope,
@@ -566,6 +592,40 @@ impl FuseFileSystem for RealFuse {
         state.nodes.get_mut(&ino.id).unwrap().references -= count;
         state.collect(ino.id)
     }
+    fn getpath(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
+        let state = self.admit()?;
+        options.check()?;
+        let node = self.node(&state, ino)?;
+        let observe = |file: &File| -> Result<std::path::PathBuf, String> {
+            let metadata = file.metadata().map_err(error)?;
+            if !metadata.is_dir() {
+                return Err("ENOTDIR: expected a directory".into());
+            }
+            if metadata.nlink() == 0 {
+                return Err("ENOENT: detached directory".into());
+            }
+            let path = std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))
+                .map_err(|e| procfs_failure(error(e)))?;
+            // The kernel appends a marker for unlinked inodes. Check the inode
+            // itself instead: a live directory may have that exact suffix.
+            if file.metadata().map_err(error)?.nlink() == 0 {
+                return Err("ENOENT: detached directory".into());
+            }
+            if !path.is_absolute() {
+                return Err("EIO: directory path is not absolute".into());
+            }
+            Ok(path)
+        };
+        let root = observe(&state.nodes[&1].file)?;
+        let path = observe(&node.file)?;
+        let relative = path
+            .strip_prefix(root)
+            .map_err(|_| "ENOENT: directory is outside the retained root")?;
+        let mut result = vec![b'/'];
+        result.extend_from_slice(relative.as_os_str().as_bytes());
+        options.check()?;
+        Ok(result)
+    }
     fn getattr(
         &self,
         ino: FuseInode,
@@ -612,11 +672,11 @@ impl FuseFileSystem for RealFuse {
         &'a self,
         ino: FuseInode,
         open: &'a FuseOpenOptions,
-        options: &'a FuseOptions<'a>,
+        options: &'a FuseMutationOptions<'a>,
     ) -> FuseFuture<'a, FuseFileHandle> {
         Box::pin(async move {
             let mut state = self.admit()?;
-            options.check()?;
+            mutation(options)?;
             if open.special.is_some() {
                 return Err("ENOTSUP: special file open unavailable".into());
             }
@@ -627,7 +687,7 @@ impl FuseFileSystem for RealFuse {
                 FuseAccess::ReadWrite => 2,
             };
             let file = reopen(&node.file, flags)?;
-            options.check()?;
+            options.operation.check()?;
             let id = state.allocate();
             state.handles.insert(
                 id,
@@ -1142,7 +1202,7 @@ impl FuseFileSystem for RealFuse {
         fh: FuseFileHandle,
         offset: u64,
         bytes: &[u8],
-        options: &FuseOptions<'_>,
+        options: &FuseMutationOptions<'_>,
     ) -> Result<usize, String> {
         let state = self.admit()?;
         let held = self.handle(&state, ino, fh)?;
@@ -1150,7 +1210,7 @@ impl FuseFileSystem for RealFuse {
             return Err("EBADF: file is not writable".into());
         }
         validate_offset(offset)?;
-        options.check()?;
+        mutation(options)?;
         held.file
             .write_at(&bytes[..bytes.len().min(65536)], offset)
             .map_err(error)
@@ -1160,14 +1220,14 @@ impl FuseFileSystem for RealFuse {
         ino: FuseInode,
         fh: FuseFileHandle,
         bytes: &[u8],
-        options: &FuseOptions<'_>,
+        options: &FuseMutationOptions<'_>,
     ) -> Result<FuseAppendResult, String> {
         let state = self.admit()?;
         let held = self.handle(&state, ino, fh)?;
         if !held.access.writable() {
             return Err("EBADF: file is not writable".into());
         }
-        options.check()?;
+        mutation(options)?;
         let vector = IoVec {
             base: bytes.as_ptr().cast(),
             len: bytes.len().min(65536),

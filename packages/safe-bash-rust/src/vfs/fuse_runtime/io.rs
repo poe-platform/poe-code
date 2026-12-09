@@ -84,7 +84,7 @@ pub(super) async fn open_resolved<'a>(
         if open.synchronization.is_some() && !fs.supports_fsync() {
             return Err("ENOTSUP: synchronization unavailable".into());
         }
-        fs.open(path.entry.ino, &open, controls).await
+        fs.open(path.entry.ino, &open, &FuseMutationOptions { operation: controls.clone(), ..Default::default() }).await
     })
     .await;
     let fh = match opening {

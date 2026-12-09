@@ -613,6 +613,38 @@ impl MountFuse {
 }
 
 impl FuseFileSystem for MountFuse {
+    fn same_inode(&self, ino: FuseInode, other: FuseInode, options: &FuseOptions<'_>) -> Result<Option<bool>, String> {
+        let mut state = self.live()?;
+        options.check()?;
+        let left = self.node(&state, ino)?.clone();
+        let right = self.node(&state, other)?.clone();
+        let _operation = self.operation(&mut state, vec![ino, other], None)?;
+        drop(state);
+        let result = match (left.backing, right.backing) {
+            (Some(a), Some(b)) => compare_fuse_inodes(
+                self.mounts[left.mount].core.as_ref(), a,
+                self.mounts[right.mount].core.as_ref(), b, options,
+            )?,
+            _ => Some(ino == other),
+        };
+        options.check()?;
+        Ok(result)
+    }
+    fn storage_identity(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Option<FuseStorageIdentity>, String> {
+        let mut state = self.live()?;
+        options.check()?;
+        let node = self.node(&state, ino)?.clone();
+        let _operation = self.operation(&mut state, vec![ino], None)?;
+        drop(state);
+        let result = if let Some(backing) = node.backing {
+            self.mounts[node.mount].core.storage_identity(backing, options)?
+        } else {
+            Some(FuseStorageIdentity(StorageIdentity::Synthetic(ino)))
+        };
+        options.check()?;
+        Ok(result)
+    }
+
     fn observe(&self, condition: FuseAtomicCondition<'_>) -> Result<FuseAtomicObservation, String> {
         let mut state = self.live()?;
         let entry;
@@ -880,6 +912,46 @@ impl FuseFileSystem for MountFuse {
         }
         options.operation.check()
     }
+    fn getpath(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
+        let mut state = self.live()?;
+        options.check()?;
+        let node = self.node(&state, ino)?.clone();
+        if node.kind != VfsEntryKind::Directory {
+            return Err(error("ENOTDIR", "mount inode is not a directory"));
+        }
+        let _operation = self.operation(&mut state, vec![ino], None)?;
+        drop(state);
+        if let Some(backing) = node.backing {
+            let mount = &self.mounts[node.mount];
+            let path = mount.core.getpath(backing, options)?;
+            options.check()?;
+            if !path.starts_with(b"/") {
+                return Err(error("EIO", "backing directory path is not absolute"));
+            }
+            if mount.path == "/" {
+                return Ok(path);
+            }
+            let mut result = mount.path.as_bytes().to_vec();
+            if path != b"/" {
+                result.extend_from_slice(&path);
+            }
+            return Ok(result);
+        }
+        let mut pending = vec![(0, Vec::new())];
+        while let Some((route, path)) = pending.pop() {
+            options.check()?;
+            if node.route == Some(route) {
+                return Ok(if path.is_empty() { vec![b'/'] } else { path });
+            }
+            for (name, child) in &self.routes[route].children {
+                let mut path = path.clone();
+                path.push(b'/');
+                path.extend_from_slice(name);
+                pending.push((*child, path));
+            }
+        }
+        Err(error("ENOENT", "directory is outside this mount view"))
+    }
     fn getattr(
         &self,
         ino: FuseInode,
@@ -906,12 +978,12 @@ impl FuseFileSystem for MountFuse {
         &'a self,
         ino: FuseInode,
         open: &'a FuseOpenOptions,
-        options: &'a FuseOptions<'a>,
+        options: &'a FuseMutationOptions<'a>,
     ) -> FuseFuture<'a, FuseFileHandle> {
         Box::pin(async move {
-            let (node, backing, id, operation) = {
+            let (node, backing, id, entries, ancestors, operation) = {
                 let mut state = self.live()?;
-                options.check()?;
+                options.operation.check()?;
                 let node = self.node(&state, ino)?.clone();
                 if self.mounts[node.mount].read_only && open.access != FuseAccess::Read {
                     return Err(error("EROFS", "read-only mount"));
@@ -920,15 +992,18 @@ impl FuseFileSystem for MountFuse {
                     .backing
                     .ok_or_else(|| error("EISDIR", "synthetic directory"))?;
                 let id = state.allocate()?;
-                let operation = self.operation(&mut state, vec![ino], None)?;
-                (node, backing, id, operation)
+                let (entries, ancestors) = self.guards(&state, node.mount, options)?;
+                let mut pins = vec![ino];
+                Self::mutation_pins(&mut pins, options);
+                let operation = self.operation(&mut state, pins, None)?;
+                (node, backing, id, entries, ancestors, operation)
             };
             let combined = crate::CancellationToken::linked(
-                [Some(&self.abort), options.cancel].into_iter().flatten(),
+                [Some(&self.abort), options.operation.cancel].into_iter().flatten(),
             );
-            let mapped_options = FuseOptions {
-                cancel: Some(&combined),
-                removal: options.removal.clone(),
+            let mapped_options = FuseMutationOptions {
+                operation: FuseOptions { cancel: Some(&combined), removal: options.operation.removal.clone() },
+                entries: &entries, ancestors: &ancestors, observations: options.observations,
             };
 
             let core = &self.mounts[node.mount].core;
@@ -938,7 +1013,7 @@ impl FuseFileSystem for MountFuse {
             let handle = operation
                 .await_backing(core.open(backing, open, &mapped_options))
                 .await?;
-            if let Err(reason) = options.check() {
+            if let Err(reason) = options.operation.check() {
                 if let Err(cleanup) = core.release(backing, handle, &FuseReleaseOptions { discard: true }) {
                     self.record_cleanup(Err(cleanup));
                 }
@@ -1043,22 +1118,26 @@ impl FuseFileSystem for MountFuse {
         fh: FuseFileHandle,
         offset: u64,
         bytes: &[u8],
-        options: &FuseOptions<'_>,
+        options: &FuseMutationOptions<'_>,
     ) -> Result<usize, String> {
         let mut state = self.live()?;
-        options.check()?;
+        options.operation.check()?;
         let (node, file) = self.file(&state, ino, fh)?;
         if self.mounts[node.mount].read_only {
             return Err(error("EROFS", "read-only mount"));
         }
-        let _operation = self.operation(&mut state, vec![ino], Some((ino.id, Handle::File(file.backing))))?;
+        let (entries, ancestors) = self.guards(&state, node.mount, options)?;
+        let mut pins = vec![ino];
+        Self::mutation_pins(&mut pins, options);
+        let _operation = self.operation(&mut state, pins, Some((ino.id, Handle::File(file.backing))))?;
         drop(state);
+        let mapped = FuseMutationOptions { operation: options.operation.clone(), entries: &entries, ancestors: &ancestors, observations: options.observations };
         self.mounts[node.mount].core.write(
             node.backing.unwrap(),
             file.backing,
             offset,
             bytes,
-            options,
+            &mapped,
         )
     }
     fn append(
@@ -1066,19 +1145,23 @@ impl FuseFileSystem for MountFuse {
         ino: FuseInode,
         fh: FuseFileHandle,
         bytes: &[u8],
-        options: &FuseOptions<'_>,
+        options: &FuseMutationOptions<'_>,
     ) -> Result<FuseAppendResult, String> {
         let mut state = self.live()?;
-        options.check()?;
+        options.operation.check()?;
         let (node, file) = self.file(&state, ino, fh)?;
         if self.mounts[node.mount].read_only {
             return Err(error("EROFS", "read-only mount"));
         }
-        let _operation = self.operation(&mut state, vec![ino], Some((ino.id, Handle::File(file.backing))))?;
+        let (entries, ancestors) = self.guards(&state, node.mount, options)?;
+        let mut pins = vec![ino];
+        Self::mutation_pins(&mut pins, options);
+        let _operation = self.operation(&mut state, pins, Some((ino.id, Handle::File(file.backing))))?;
         drop(state);
+        let mapped = FuseMutationOptions { operation: options.operation.clone(), entries: &entries, ancestors: &ancestors, observations: options.observations };
         self.mounts[node.mount]
             .core
-            .append(node.backing.unwrap(), file.backing, bytes, options)
+            .append(node.backing.unwrap(), file.backing, bytes, &mapped)
     }
     fn check_entries(&self, options: &FuseMutationOptions<'_>) -> Result<(), String> {
         let mut state = self.live()?;
@@ -1595,6 +1678,112 @@ impl FuseFileSystem for MountFuse {
                     Err(reason)
                 }
             }
+        })
+    }
+    fn trash_put<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &'a [u8],
+        options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, ()> {
+        Box::pin(async move {
+            let (node, operation) = {
+                let mut state = self.live()?;
+                options.check()?;
+                let node = self.mutation_parent(&state, parent, name)?;
+                let operation = self.operation(&mut state, vec![parent], None)?;
+                (node, operation)
+            };
+            let combined = crate::CancellationToken::linked(
+                [Some(&self.abort), options.cancel].into_iter().flatten(),
+            );
+            operation
+                .await_backing(self.mounts[node.mount].core.trash_put(
+                    node.backing.unwrap(),
+                    name,
+                    &FuseOptions {
+                        cancel: Some(&combined),
+                        removal: options.removal.clone(),
+                    },
+                ))
+                .await
+        })
+    }
+    fn trash_list<'a>(
+        &'a self,
+        directory: FuseInode,
+        options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, Vec<FuseTrashItem>> {
+        Box::pin(async move {
+            let (node, operation) = {
+                let mut state = self.live()?;
+                options.check()?;
+                let node = self.node(&state, directory)?.clone();
+                if node.kind != VfsEntryKind::Directory {
+                    return Err(error(
+                        "ENOTDIR",
+                        "trash provider selector is not a directory",
+                    ));
+                }
+                if node.backing.is_none() {
+                    return Err(error(
+                        "ENOTSUP",
+                        "synthetic directory has no trash provider",
+                    ));
+                }
+                let operation = self.operation(&mut state, vec![directory], None)?;
+                (node, operation)
+            };
+            let combined = crate::CancellationToken::linked(
+                [Some(&self.abort), options.cancel].into_iter().flatten(),
+            );
+            operation
+                .await_backing(self.mounts[node.mount].core.trash_list(
+                    node.backing.unwrap(),
+                    &FuseOptions {
+                        cancel: Some(&combined),
+                        removal: options.removal.clone(),
+                    },
+                ))
+                .await
+        })
+    }
+    fn trash_restore<'a>(
+        &'a self,
+        directory: FuseInode,
+        item: &'a str,
+        options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, ()> {
+        Box::pin(async move {
+            let (node, operation) = {
+                let mut state = self.live()?;
+                options.check()?;
+                let node = self.node(&state, directory)?.clone();
+                if node.kind != VfsEntryKind::Directory {
+                    return Err(error(
+                        "ENOTDIR",
+                        "trash provider selector is not a directory",
+                    ));
+                }
+                if self.mounts[node.mount].read_only || node.backing.is_none() {
+                    return Err(error("EROFS", "read-only mount"));
+                }
+                let operation = self.operation(&mut state, vec![directory], None)?;
+                (node, operation)
+            };
+            let combined = crate::CancellationToken::linked(
+                [Some(&self.abort), options.cancel].into_iter().flatten(),
+            );
+            operation
+                .await_backing(self.mounts[node.mount].core.trash_restore(
+                    node.backing.unwrap(),
+                    item,
+                    &FuseOptions {
+                        cancel: Some(&combined),
+                        removal: options.removal.clone(),
+                    },
+                ))
+                .await
         })
     }
     fn unlink<'a>(

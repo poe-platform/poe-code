@@ -484,7 +484,7 @@ fn acquisition_and_directory_callbacks_retain_their_inputs_until_completion() {
             assert!(destruction.as_mut().poll(&mut cx).is_pending());
             Ok(())
         }));
-        match operation {
+        let result = match operation {
             "open" => fuse_async::block_on(fs.open(
                 entry.ino,
                 &FuseOpenOptions {
@@ -500,8 +500,12 @@ fn acquisition_and_directory_callbacks_retain_their_inputs_until_completion() {
             _ => fs
                 .readdir(entry.ino, dh.unwrap(), 0, 10, &Default::default())
                 .map(|page| assert!(page.entries.iter().any(|entry| entry.name == b"file"))),
+        };
+        if operation == "open" {
+            assert!(result.unwrap_err().starts_with("EBADF:"));
+        } else {
+            result.unwrap();
         }
-        .unwrap();
         assert!(core.callback.lock().unwrap().is_none());
         let mut destruction = fs.destroy();
         let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
@@ -899,8 +903,10 @@ fn mutations_retain_inputs_and_guards_across_reentrant_callbacks() {
         };
         if operation == "remove_recursive" {
             assert_eq!(result, Err("ENOTSUP: recursive removal unavailable".into()));
-        } else {
+        } else if ["check_entries", "check_tree_cleanup"].contains(&operation) {
             result.unwrap_or_else(|reason| panic!("{operation}: {reason}"));
+        } else {
+            assert!(result.unwrap_err().starts_with("EBADF:"), "{operation}");
         }
         if let Some(cleanup) = cleanup {
             cleanup.close().unwrap();
@@ -1166,4 +1172,115 @@ fn pending_mutations_keep_inputs_until_destroy_cancels_backing_work() {
             core.inner.forget(parent.ino, 1).unwrap();
         }
     }
+}
+
+#[test]
+fn caller_cancellation_is_visible_inside_a_backing_open_poll() {
+    let (fs, core) = fixture();
+    let parent = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+    let file = fs.lookup(parent.ino, b"file", &Default::default()).unwrap();
+    let cancel = crate::CancellationToken::new();
+    let caller = cancel.clone();
+    *core.callback.lock().unwrap() = Some(Arc::new(move |name| {
+        if name == "open" {
+            caller.cancel();
+        }
+        Ok(())
+    }));
+    let result = fuse_async::block_on(fs.open(
+        file.ino,
+        &FuseOpenOptions {
+            access: FuseAccess::Read,
+            synchronization: None,
+            write_operation: None,
+            special: None,
+        },
+        &FuseOptions {
+            cancel: Some(&cancel),
+            removal: None,
+        },
+    ));
+    assert!(result.unwrap_err().starts_with("ECANCELED:"));
+    fuse_async::block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn caller_cancellation_is_visible_inside_a_backing_mkdir_poll() {
+    let (fs, core) = fixture();
+    let cancel = crate::CancellationToken::new();
+    let caller = cancel.clone();
+    *core.callback.lock().unwrap() = Some(Arc::new(move |name| {
+        if name == "mkdir" {
+            caller.cancel();
+        }
+        Ok(())
+    }));
+    let result = fuse_async::block_on(fs.mkdir(
+        fs.root(),
+        b"new",
+        0o700,
+        &FuseMkdirOptions {
+            mutation: FuseMutationOptions {
+                operation: FuseOptions {
+                    cancel: Some(&cancel),
+                    removal: None,
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    ));
+    assert!(result.err().unwrap().starts_with("ECANCELED:"));
+    assert!(
+        core.inner
+            .lookup(core.inner.root(), b"new", &Default::default())
+            .unwrap_err()
+            .starts_with("ENOENT:")
+    );
+    fuse_async::block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn caller_cancellation_inside_source_poll_prevents_publication() {
+    struct CancellingSource(crate::CancellationToken);
+    impl FuseByteSource for CancellingSource {
+        fn poll_next(
+            &mut self,
+            _: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<Option<Result<Vec<u8>, String>>> {
+            self.0.cancel();
+            std::task::Poll::Ready(None)
+        }
+        fn poll_close(
+            &mut self,
+            _: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<Result<(), String>> {
+            std::task::Poll::Ready(Ok(()))
+        }
+    }
+    let (fs, core) = fixture();
+    let cancel = crate::CancellationToken::new();
+    let result = fuse_async::block_on(fs.publish(
+        fs.root(),
+        b"new",
+        Box::new(CancellingSource(cancel.clone())),
+        &FusePublicationOptions {
+            mutation: FuseMutationOptions {
+                operation: FuseOptions {
+                    cancel: Some(&cancel),
+                    removal: None,
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    ));
+    assert!(result.err().unwrap().starts_with("ECANCELED:"));
+    assert!(
+        core.inner
+            .lookup(core.inner.root(), b"new", &Default::default())
+            .unwrap_err()
+            .starts_with("ENOENT:")
+    );
+    fuse_async::block_on(fs.destroy()).unwrap();
 }

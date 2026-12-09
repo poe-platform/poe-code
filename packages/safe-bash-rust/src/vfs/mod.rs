@@ -1,3 +1,6 @@
+#[cfg(test)]
+#[path = "../../tests/support/fuse_async.rs"]
+mod fuse_async;
 pub mod fuse;
 pub mod fuse_runtime;
 pub mod memory;

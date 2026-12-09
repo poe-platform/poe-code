@@ -1,6 +1,5 @@
 #[cfg(test)]
-#[path = "../../../tests/support/fuse_async.rs"]
-mod fuse_async;
+use crate::vfs::fuse_async;
 mod publication;
 mod operation;
 mod restore;
@@ -860,7 +859,9 @@ impl FuseFileSystem for MountFuse {
                 let operation = self.operation(&mut state, vec![ino], None)?;
                 (node, backing, id, operation)
             };
-            let combined = crate::CancellationToken::new();
+            let combined = crate::CancellationToken::linked(
+                [Some(&self.abort), options.cancel].into_iter().flatten(),
+            );
             let mapped_options = FuseOptions {
                 cancel: Some(&combined),
                 removal: options.removal.clone(),
@@ -871,11 +872,7 @@ impl FuseFileSystem for MountFuse {
                 return Err(error("ENOTSUP", "synchronization unavailable"));
             }
             let handle = operation
-                .await_backing(
-                    core.open(backing, open, &mapped_options),
-                    options,
-                    &combined,
-                )
+                .await_backing(core.open(backing, open, &mapped_options))
                 .await?;
             if let Err(reason) = options.check() {
                 if let Err(cleanup) = core.release(backing, handle) {
@@ -1067,7 +1064,9 @@ impl FuseFileSystem for MountFuse {
                 let operation = self.operation(&mut state, pins, None)?;
                 (node, id, operation)
             };
-            let combined = crate::CancellationToken::new();
+            let combined = crate::CancellationToken::linked(
+                [Some(&self.abort), options.cancel].into_iter().flatten(),
+            );
             let mapped_options = FuseOptions {
                 cancel: Some(&combined),
                 removal: options.removal.clone(),
@@ -1075,11 +1074,7 @@ impl FuseFileSystem for MountFuse {
 
             let core = &self.mounts[node.mount].core;
             let created = operation
-                .await_backing(
-                    core.create_anonymous(node.backing.unwrap(), mode, &mapped_options),
-                    options,
-                    &combined,
-                )
+                .await_backing(core.create_anonymous(node.backing.unwrap(), mode, &mapped_options))
                 .await?;
             let backing = created.entry.ino;
             let mut state = self.state.lock().unwrap();
@@ -1143,26 +1138,26 @@ impl FuseFileSystem for MountFuse {
                 let operation = self.operation(&mut state, pins, None)?;
                 (node, child, entries, ancestors, operation)
             };
-            let combined = crate::CancellationToken::new();
+            let combined = crate::CancellationToken::linked(
+                [Some(&self.abort), options.operation.cancel]
+                    .into_iter()
+                    .flatten(),
+            );
 
             let lease = operation
-                .await_backing(
-                    self.mounts[node.mount].core.prepare_tree_cleanup(
-                        node.backing.unwrap(),
-                        name,
-                        child.backing.unwrap(),
-                        &FuseMutationOptions {
-                            operation: FuseOptions {
-                                cancel: Some(&combined),
-                                removal: options.operation.removal.clone(),
-                            },
-                            entries: &entries,
-                            ancestors: &ancestors,
+                .await_backing(self.mounts[node.mount].core.prepare_tree_cleanup(
+                    node.backing.unwrap(),
+                    name,
+                    child.backing.unwrap(),
+                    &FuseMutationOptions {
+                        operation: FuseOptions {
+                            cancel: Some(&combined),
+                            removal: options.operation.removal.clone(),
                         },
-                    ),
-                    &options.operation,
-                    &combined,
-                )
+                        entries: &entries,
+                        ancestors: &ancestors,
+                    },
+                ))
                 .await?;
             if let Err(reason) = options.operation.check() {
                 if let Err(cleanup) = lease.remove(&Default::default()) {
@@ -1209,29 +1204,29 @@ impl FuseFileSystem for MountFuse {
                 let operation = self.operation(&mut state, pins, None)?;
                 (node, entries, ancestors, operation)
             };
-            let combined = crate::CancellationToken::new();
+            let combined = crate::CancellationToken::linked(
+                [Some(&self.abort), options.mutation.operation.cancel]
+                    .into_iter()
+                    .flatten(),
+            );
 
             operation
-                .await_backing(
-                    self.mounts[node.mount].core.remove_recursive(
-                        node.backing.unwrap(),
-                        name,
-                        &FuseRemoveOptions {
-                            mutation: FuseMutationOptions {
-                                operation: FuseOptions {
-                                    cancel: Some(&combined),
-                                    removal: options.mutation.operation.removal.clone(),
-                                },
-                                entries: &entries,
-                                ancestors: &ancestors,
+                .await_backing(self.mounts[node.mount].core.remove_recursive(
+                    node.backing.unwrap(),
+                    name,
+                    &FuseRemoveOptions {
+                        mutation: FuseMutationOptions {
+                            operation: FuseOptions {
+                                cancel: Some(&combined),
+                                removal: options.mutation.operation.removal.clone(),
                             },
-                            expected: options.expected.clone(),
-                            return_receipt: options.return_receipt,
+                            entries: &entries,
+                            ancestors: &ancestors,
                         },
-                    ),
-                    &options.mutation.operation,
-                    &combined,
-                )
+                        expected: options.expected.clone(),
+                        return_receipt: options.return_receipt,
+                    },
+                ))
                 .await
         })
     }
@@ -1252,28 +1247,28 @@ impl FuseFileSystem for MountFuse {
                 let operation = self.operation(&mut state, pins, None)?;
                 (node, entries, ancestors, operation)
             };
-            let combined = crate::CancellationToken::new();
+            let combined = crate::CancellationToken::linked(
+                [Some(&self.abort), options.mutation.operation.cancel]
+                    .into_iter()
+                    .flatten(),
+            );
 
             operation
-                .await_backing(
-                    self.mounts[node.mount].core.remove_tree(
-                        node.backing.unwrap(),
-                        name,
-                        &FuseTreeRemoveOptions {
-                            mutation: FuseMutationOptions {
-                                operation: FuseOptions {
-                                    cancel: Some(&combined),
-                                    removal: options.mutation.operation.removal.clone(),
-                                },
-                                entries: &entries,
-                                ancestors: &ancestors,
+                .await_backing(self.mounts[node.mount].core.remove_tree(
+                    node.backing.unwrap(),
+                    name,
+                    &FuseTreeRemoveOptions {
+                        mutation: FuseMutationOptions {
+                            operation: FuseOptions {
+                                cancel: Some(&combined),
+                                removal: options.mutation.operation.removal.clone(),
                             },
-                            expected: options.expected.clone(),
+                            entries: &entries,
+                            ancestors: &ancestors,
                         },
-                    ),
-                    &options.mutation.operation,
-                    &combined,
-                )
+                        expected: options.expected.clone(),
+                    },
+                ))
                 .await
         })
     }
@@ -1320,7 +1315,11 @@ impl FuseFileSystem for MountFuse {
                 let operation = self.operation(&mut state, pins, None)?;
                 (node, entries, ancestors, remove, backup, operation)
             };
-            let combined = crate::CancellationToken::new();
+            let combined = crate::CancellationToken::linked(
+                [Some(&self.abort), options.mutation.operation.cancel]
+                    .into_iter()
+                    .flatten(),
+            );
             let mapped = FusePublicationOptions {
                 mutation: FuseMutationOptions {
                     operation: FuseOptions {
@@ -1354,11 +1353,7 @@ impl FuseFileSystem for MountFuse {
 
             let core = &self.mounts[node.mount].core;
             let entry = operation
-                .await_backing(
-                    core.publish_symlink(node.backing.unwrap(), name, target, &mapped),
-                    &options.mutation.operation,
-                    &combined,
-                )
+                .await_backing(core.publish_symlink(node.backing.unwrap(), name, target, &mapped))
                 .await?;
             let backing = entry.ino;
             let mut state = self.state.lock().unwrap();
@@ -1391,7 +1386,11 @@ impl FuseFileSystem for MountFuse {
                 let operation = self.operation(&mut state, pins, None)?;
                 (node, entries, ancestors, id, operation)
             };
-            let combined = crate::CancellationToken::new();
+            let combined = crate::CancellationToken::linked(
+                [Some(&self.abort), options.mutation.operation.cancel]
+                    .into_iter()
+                    .flatten(),
+            );
             let mapped = FuseCreateOptions {
                 synchronization: options.synchronization,
                 mutation: FuseMutationOptions {
@@ -1415,11 +1414,7 @@ impl FuseFileSystem for MountFuse {
                 return Err(error("ENOTSUP", "synchronization unavailable"));
             }
             let created = operation
-                .await_backing(
-                    core.create(node.backing.unwrap(), name, &mapped),
-                    &options.mutation.operation,
-                    &combined,
-                )
+                .await_backing(core.create(node.backing.unwrap(), name, &mapped))
                 .await?;
             let backing = created.entry.ino;
             let mut state = self.state.lock().unwrap();
@@ -1480,7 +1475,11 @@ impl FuseFileSystem for MountFuse {
                 let operation = self.operation(&mut state, pins, None)?;
                 (node, entries, ancestors, restore_id, operation)
             };
-            let combined = crate::CancellationToken::new();
+            let combined = crate::CancellationToken::linked(
+                [Some(&self.abort), options.mutation.operation.cancel]
+                    .into_iter()
+                    .flatten(),
+            );
             let mapped = FuseMkdirOptions {
                 mutation: FuseMutationOptions {
                     operation: FuseOptions {
@@ -1497,11 +1496,7 @@ impl FuseFileSystem for MountFuse {
             };
             let core = &self.mounts[node.mount].core;
             let mut created = operation
-                .await_backing(
-                    core.mkdir(node.backing.unwrap(), name, mode, &mapped),
-                    &options.mutation.operation,
-                    &combined,
-                )
+                .await_backing(core.mkdir(node.backing.unwrap(), name, mode, &mapped))
                 .await?;
             let backing = created.entry.ino;
             let acquired = {
@@ -1555,29 +1550,29 @@ impl FuseFileSystem for MountFuse {
                 let operation = self.operation(&mut state, pins, None)?;
                 (node, entries, ancestors, operation)
             };
-            let combined = crate::CancellationToken::new();
+            let combined = crate::CancellationToken::linked(
+                [Some(&self.abort), options.mutation.operation.cancel]
+                    .into_iter()
+                    .flatten(),
+            );
 
             operation
-                .await_backing(
-                    self.mounts[node.mount].core.unlink(
-                        node.backing.unwrap(),
-                        name,
-                        &FuseRemoveOptions {
-                            mutation: FuseMutationOptions {
-                                operation: FuseOptions {
-                                    cancel: Some(&combined),
-                                    removal: options.mutation.operation.removal.clone(),
-                                },
-                                entries: &entries,
-                                ancestors: &ancestors,
+                .await_backing(self.mounts[node.mount].core.unlink(
+                    node.backing.unwrap(),
+                    name,
+                    &FuseRemoveOptions {
+                        mutation: FuseMutationOptions {
+                            operation: FuseOptions {
+                                cancel: Some(&combined),
+                                removal: options.mutation.operation.removal.clone(),
                             },
-                            expected: options.expected.clone(),
-                            return_receipt: options.return_receipt,
+                            entries: &entries,
+                            ancestors: &ancestors,
                         },
-                    ),
-                    &options.mutation.operation,
-                    &combined,
-                )
+                        expected: options.expected.clone(),
+                        return_receipt: options.return_receipt,
+                    },
+                ))
                 .await
         })
     }
@@ -1598,29 +1593,29 @@ impl FuseFileSystem for MountFuse {
                 let operation = self.operation(&mut state, pins, None)?;
                 (node, entries, ancestors, operation)
             };
-            let combined = crate::CancellationToken::new();
+            let combined = crate::CancellationToken::linked(
+                [Some(&self.abort), options.mutation.operation.cancel]
+                    .into_iter()
+                    .flatten(),
+            );
 
             operation
-                .await_backing(
-                    self.mounts[node.mount].core.rmdir(
-                        node.backing.unwrap(),
-                        name,
-                        &FuseRemoveOptions {
-                            mutation: FuseMutationOptions {
-                                operation: FuseOptions {
-                                    cancel: Some(&combined),
-                                    removal: options.mutation.operation.removal.clone(),
-                                },
-                                entries: &entries,
-                                ancestors: &ancestors,
+                .await_backing(self.mounts[node.mount].core.rmdir(
+                    node.backing.unwrap(),
+                    name,
+                    &FuseRemoveOptions {
+                        mutation: FuseMutationOptions {
+                            operation: FuseOptions {
+                                cancel: Some(&combined),
+                                removal: options.mutation.operation.removal.clone(),
                             },
-                            expected: options.expected.clone(),
-                            return_receipt: options.return_receipt,
+                            entries: &entries,
+                            ancestors: &ancestors,
                         },
-                    ),
-                    &options.mutation.operation,
-                    &combined,
-                )
+                        expected: options.expected.clone(),
+                        return_receipt: options.return_receipt,
+                    },
+                ))
                 .await
         })
     }
@@ -1642,27 +1637,27 @@ impl FuseFileSystem for MountFuse {
                 let operation = self.operation(&mut state, pins, None)?;
                 (node, entries, ancestors, operation)
             };
-            let combined = crate::CancellationToken::new();
+            let combined = crate::CancellationToken::linked(
+                [Some(&self.abort), options.operation.cancel]
+                    .into_iter()
+                    .flatten(),
+            );
 
             let core = &self.mounts[node.mount].core;
             let entry = operation
-                .await_backing(
-                    core.symlink(
-                        node.backing.unwrap(),
-                        name,
-                        target,
-                        &FuseMutationOptions {
-                            operation: FuseOptions {
-                                cancel: Some(&combined),
-                                removal: options.operation.removal.clone(),
-                            },
-                            entries: &entries,
-                            ancestors: &ancestors,
+                .await_backing(core.symlink(
+                    node.backing.unwrap(),
+                    name,
+                    target,
+                    &FuseMutationOptions {
+                        operation: FuseOptions {
+                            cancel: Some(&combined),
+                            removal: options.operation.removal.clone(),
                         },
-                    ),
-                    &options.operation,
-                    &combined,
-                )
+                        entries: &entries,
+                        ancestors: &ancestors,
+                    },
+                ))
                 .await?;
             let backing = entry.ino;
             let mut state = self.state.lock().unwrap();
@@ -1699,30 +1694,30 @@ impl FuseFileSystem for MountFuse {
                 let operation = self.operation(&mut state, pins, None)?;
                 (node, other, entries, ancestors, operation)
             };
-            let combined = crate::CancellationToken::new();
+            let combined = crate::CancellationToken::linked(
+                [Some(&self.abort), options.mutation.operation.cancel]
+                    .into_iter()
+                    .flatten(),
+            );
 
             operation
-                .await_backing(
-                    self.mounts[node.mount].core.rename(
-                        node.backing.unwrap(),
-                        name,
-                        other.backing.unwrap(),
-                        new_name,
-                        &FuseRenameOptions {
-                            mutation: FuseMutationOptions {
-                                operation: FuseOptions {
-                                    cancel: Some(&combined),
-                                    removal: options.mutation.operation.removal.clone(),
-                                },
-                                entries: &entries,
-                                ancestors: &ancestors,
+                .await_backing(self.mounts[node.mount].core.rename(
+                    node.backing.unwrap(),
+                    name,
+                    other.backing.unwrap(),
+                    new_name,
+                    &FuseRenameOptions {
+                        mutation: FuseMutationOptions {
+                            operation: FuseOptions {
+                                cancel: Some(&combined),
+                                removal: options.mutation.operation.removal.clone(),
                             },
-                            no_replace: options.no_replace,
+                            entries: &entries,
+                            ancestors: &ancestors,
                         },
-                    ),
-                    &options.mutation.operation,
-                    &combined,
-                )
+                        no_replace: options.no_replace,
+                    },
+                ))
                 .await
         })
     }
@@ -1748,7 +1743,11 @@ impl FuseFileSystem for MountFuse {
                 let operation = self.operation(&mut state, pins, None)?;
                 (node, source, entries, ancestors, operation)
             };
-            let combined = crate::CancellationToken::new();
+            let combined = crate::CancellationToken::linked(
+                [Some(&self.abort), options.mutation.operation.cancel]
+                    .into_iter()
+                    .flatten(),
+            );
 
             let core = &self.mounts[node.mount].core;
             let entry = operation
@@ -1771,8 +1770,6 @@ impl FuseFileSystem for MountFuse {
                             expected: options.expected.clone(),
                         },
                     ),
-                    &options.mutation.operation,
-                    &combined,
                 )
                 .await?;
             let backing = entry.ino;
@@ -1812,29 +1809,29 @@ impl FuseFileSystem for MountFuse {
                     self.operation(&mut state, pins, fh.map(|fh| (ino.id, Handle::File(fh))))?;
                 (node, fh, entries, ancestors, operation)
             };
-            let combined = crate::CancellationToken::new();
+            let combined = crate::CancellationToken::linked(
+                [Some(&self.abort), options.mutation.operation.cancel]
+                    .into_iter()
+                    .flatten(),
+            );
 
             operation
-                .await_backing(
-                    self.mounts[node.mount].core.setattr(
-                        node.backing.unwrap(),
-                        changes,
-                        fh,
-                        &FuseSetattrOptions {
-                            mutation: FuseMutationOptions {
-                                operation: FuseOptions {
-                                    cancel: Some(&combined),
-                                    removal: options.mutation.operation.removal.clone(),
-                                },
-                                entries: &entries,
-                                ancestors: &ancestors,
+                .await_backing(self.mounts[node.mount].core.setattr(
+                    node.backing.unwrap(),
+                    changes,
+                    fh,
+                    &FuseSetattrOptions {
+                        mutation: FuseMutationOptions {
+                            operation: FuseOptions {
+                                cancel: Some(&combined),
+                                removal: options.mutation.operation.removal.clone(),
                             },
-                            expected: options.expected.clone(),
+                            entries: &entries,
+                            ancestors: &ancestors,
                         },
-                    ),
-                    &options.mutation.operation,
-                    &combined,
-                )
+                        expected: options.expected.clone(),
+                    },
+                ))
                 .await
         })
     }

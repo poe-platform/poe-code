@@ -913,3 +913,33 @@ fn real_timestamps_retain_nanoseconds_before_and_after_unlink() {
     fs.forget(entry.ino, 1).unwrap();
     fuse_async::block_on(fs.destroy()).unwrap();
 }
+
+#[test]
+fn real_destroy_closes_admission_before_polling_and_stays_closed_after_drop() {
+    let fs = RealFuse::open(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
+        &Default::default(),
+    )
+    .unwrap();
+    let root = fs.root();
+    let directory = fs.opendir(root, &Default::default()).unwrap();
+    let destruction = fs.destroy();
+    assert!(
+        fs.getattr(root, None, &Default::default())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+    drop(destruction);
+    assert!(
+        fs.opendir(root, &Default::default())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+    fuse_async::block_on(fs.destroy()).unwrap();
+    fuse_async::block_on(fs.destroy()).unwrap();
+    assert!(
+        fs.readdir(root, directory, 0, 1, &Default::default())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+}

@@ -474,7 +474,9 @@ pub trait FuseFileSystem: Send + Sync {
     fn path_limits(&self) -> Option<FusePathLimits> {
         None
     }
-    /// Cancel and drain admitted operations, then retire retained references.
+    /// Close admission and cancel pending work synchronously on this call.
+    /// The returned future drains admitted operations and retires references.
+    /// Dropping it never reopens admission; a later call resumes destruction.
     /// Drive or drop outstanding publication futures while awaiting destruction.
     fn destroy(&self) -> FuseFuture<'_, ()>;
     fn lookup(

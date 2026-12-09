@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -20,7 +21,7 @@ it(`${route} independently executes exact API witness R${row}; ${kind}; strict=$
     ({ name, bytes, directory: false, modified: new Date("2026-01-02T03:04:06Z") })) },
   { async write(bytes) { volume.appendFileSync("/input", bytes); } }, { order: "input", compression: "store" }, textContext);
   const input = new Uint8Array(volume.readFileSync("/input") as Buffer), path = row === 769 ? "/work/foobar.docx" : "/work/foobar.xlsx";
-  await env.volume.writeFile(path, input);
+  await writeFuseFile(env.backing, path, input);
   const context = { ...textContext, binaryResolver: { ...env.vfs, capability: "source" } };
   const observe = (data: api.InspectionData) => {
     expect(data.kind).toBe(kind === "document" ? "docx" : "dotx");
@@ -40,25 +41,25 @@ it(`${route} independently executes exact API witness R${row}; ${kind}; strict=$
       for (const [name, bytes] of f.parts) expect(saved.get(name), name).toEqual(bytes);
     }
   } else if (route === "sdk") {
-    const pending = api.inspectDocument(new Uint8Array(Buffer.from(await env.volume.readFile(path)) as Buffer), context);
+    const pending = api.inspectDocument(new Uint8Array(Buffer.from(await readFuseFile(env.backing, path)) as Buffer), context);
     expect(pending).toBeInstanceOf(Promise);
     if (row === 771) await expect(pending).rejects.toMatchObject({ code: "unsupported-profile" });
     else observe(await pending);
   } else {
-    const fs = new MemoryFileSystem(); await fs.mkdir("/work"); await fs.writeFile(path, input);
-    await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await mkdirFusePath(fs, "/work"); await writeFuseFile(fs, path, input);
+    await writeFuseFile(fs, "/out", new TextEncoder().encode("Original destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const r = await shell.exec(`docx inspect ${path} --json`), envelope = JSON.parse(r.stdout);
       expect(r.exitCode, r.stdout + r.stderr).toBe(row === 771 ? 1 : 0);
       expect(envelope.affected).toBe(0);
       if (row === 771) { expect(envelope.ok).toBe(false); expect(envelope.errors).toMatchObject([{ code: "unsupported-profile" }]); }
       else observe(envelope.data);
-      expect(await fs.readFile(path)).toEqual(input);
-      expect(new TextDecoder().decode(await fs.readFile("/out"))).toBe("Original destination");
+      expect(await readFuseFile(fs, path)).toEqual(input);
+      expect(new TextDecoder().decode(await readFuseFile(fs, "/out"))).toBe("Original destination");
     } finally { await shell.dispose(); }
   }
-  expect(Buffer.from(await env.volume.readFile(path))).toEqual(Buffer.from(input));
+  expect(Buffer.from(await readFuseFile(env.backing, path))).toEqual(Buffer.from(input));
   expect(volume.readFileSync("/input")).toEqual(Buffer.from(input));
   if (row === 771 || route !== "model") expect(volume.readFileSync("/out")).toHaveLength(0);
 });
@@ -76,14 +77,15 @@ for (const route of ["model", "sdk", "shell"] as const) {
     } else if (route === "sdk") await api.createDocument({ kind, dialect }, { output: "-" },
       { ...textContext, encoding: { order: "input", compression: "store" }, stdout: sink });
     else {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/default-document.docx", new TextEncoder().encode("Original source witness must never be acquired"));
-      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      await writeFuseFile(fs, "/default-document.docx", new TextEncoder().encode("Original source witness must never be acquired"));
+      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const r = await shell.exec(`docx create --kind ${kind} --dialect ${dialect} --output /out --json`);
         expect(r.exitCode, r.stdout + r.stderr).toBe(0); expect(JSON.parse(r.stdout).ok).toBe(true);
-        volume.writeFileSync("/out", await fs.readFile("/out"));
-        expect(new TextDecoder().decode(await fs.readFile("/default-document.docx"))).toBe("Original source witness must never be acquired");
+        volume.writeFileSync("/out", await readFuseFile(fs, "/out"));
+        expect(new TextDecoder().decode(await readFuseFile(fs, "/default-document.docx"))).toBe("Original source witness must never be acquired");
       } finally { await shell.dispose(); }
     }
     const bytes = new Uint8Array(volume.readFileSync("/out") as Buffer), parts = readPackage(bytes); assertPackageLinks(parts);

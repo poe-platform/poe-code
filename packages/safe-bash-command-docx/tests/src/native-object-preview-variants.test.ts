@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, inspectDocumentObjects, extractDocumentObjects, writeArchive } from "../../src/sdk.js";
 import { chartFixture, chartContext } from "../../../safe-bash-docx-engine/tests/fixtures/charts.js";
@@ -33,18 +34,18 @@ it(`${route} preserves and inventories ${variant} object preview; ${kind} strict
   if (strict && (variant === "vml" || variant === "ambiguous-vml")) {
     await expect(Document(input, chartContext)).rejects.toMatchObject({code: "invalid-package"});
     if (route === "sdk") await expect(inspectDocumentObjects(input, {}, chartContext)).rejects.toMatchObject({code: "invalid-package"});
-    else {const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})})).exec("docx objects list /input --json"); expect(result.exitCode).not.toBe(0); expect(result.stderr + result.stdout).toContain("invalid-package"); expect(await fs.readFile("/input")).toEqual(input);}
+    else {const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})})).exec("docx objects list /input --json"); expect(result.exitCode).not.toBe(0); expect(result.stderr + result.stdout).toContain("invalid-package"); expect(await readFuseFile(fs, "/input")).toEqual(input);}
     return;
   }
   let data;
   if (route === "sdk") {
-    data = await inspectDocumentObjects(input, {}, chartContext); const {fs, volume} = (await publication(input));
+    data = await inspectDocumentObjects(input, {}, chartContext); const {fs, backing: volume} = (await publication(input));
     const extraction = await extractDocumentObjects(input, {outputDir: "/out", allowPartialOutput: true}, { ...chartContext, encoding: {order: "input", compression: "store"}, filesystem: fs });
-    expect(extraction.entries.map(entry => entry.part)).toEqual(["/objects/content.bin"]); expect(Buffer.from(await volume.readFile(extraction.entries[0]!.path))).toEqual(Buffer.from(payload)); expect(Buffer.from(await volume.readFile("/input.docx"))).toEqual(Buffer.from(input));
+    expect(extraction.entries.map(entry => entry.part)).toEqual(["/objects/content.bin"]); expect(Buffer.from(await readFuseFile(volume, extraction.entries[0]!.path))).toEqual(Buffer.from(payload)); expect(Buffer.from(await readFuseFile(volume, "/input.docx"))).toEqual(Buffer.from(input));
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.mkdir("/out", {recursive: true}); const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})}));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await mkdirFusePath(fs, "/out", {recursive: true}); const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})}));
     const listed = await shell.exec("docx objects list /input --json"); expect(listed.exitCode, listed.stderr).toBe(0); data = JSON.parse(listed.stdout).data;
-    const extracted = await shell.exec("docx objects extract /input --output-dir /out --allow-partial-output --json"); expect(extracted.exitCode, extracted.stderr).toBe(0); const entries = JSON.parse(extracted.stdout).data.entries; expect(entries.map((entry: {part: string}) => entry.part)).toEqual(["/objects/content.bin"]); expect(await fs.readFile(entries[0].path)).toEqual(payload); expect(await fs.readFile("/input")).toEqual(input);
+    const extracted = await shell.exec("docx objects extract /input --output-dir /out --allow-partial-output --json"); expect(extracted.exitCode, extracted.stderr).toBe(0); const entries = JSON.parse(extracted.stdout).data.entries; expect(entries.map((entry: {part: string}) => entry.part)).toEqual(["/objects/content.bin"]); expect(await readFuseFile(fs, entries[0].path)).toEqual(payload); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const model = await Document(input, chartContext); expect(decode(model.part.blob)).toContain(`xmlns:w="${w}"`); model.add_paragraph("Unrelated appended paragraph");
   const save = model.save({async write(bytes) {memory.appendFileSync("/output", bytes);}});

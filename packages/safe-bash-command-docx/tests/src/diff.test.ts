@@ -79,7 +79,7 @@ it("returns equality, difference and trouble through explicit memfs inputs witho
   const before = volume.toJSON();
   for (const [right, status, ok] of [["equal", 0, true], ["different", 1, true], ["broken", 2, false], ["missing", 2, false]] as const) {
     let stdout = "";
-    const result = await createDocxInspectionCommandEngine({ limits }).execute({ args: ["diff", "/left.docx", `/${right}.docx`, "--mode", "parts", "--scope", "package", "--json"].map(v => encoder.encode(v)), cwd: "/", filesystem: streamingFixture({ readStream(path: string) {  return streamVolume(volume, path); }, async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Buffer); } }), stdin: { [Symbol.asyncIterator]() { return { async next(): Promise<IteratorResult<Uint8Array>> { throw new Error("Undeclared stdin"); } }; } }, stdout: { async write(data) { stdout += decoder.decode(data); } }, stderr: { async write() {} }, signal: context.signal });
+    const result = await createDocxInspectionCommandEngine({ limits }).execute({ args: ["diff", "/left.docx", `/${right}.docx`, "--mode", "parts", "--scope", "package", "--json"].map(v => encoder.encode(v)), cwd: "/", filesystem: streamingFixture((path: string) => {  return streamVolume(volume, path); }), stdin: { [Symbol.asyncIterator]() { return { async next(): Promise<IteratorResult<Uint8Array>> { throw new Error("Undeclared stdin"); } }; } }, stdout: { async write(data) { stdout += decoder.decode(data); } }, stderr: { async write() {} }, signal: context.signal });
     expect(result.exitCode).toBe(status);
     expect(JSON.parse(stdout)).toMatchObject({ operation: "diff", ok, affected: 0, ...(ok ? { data: { equal: status === 0 } } : { data: null }) });
   }
@@ -134,7 +134,7 @@ it("resolves standard QName-valued XML attributes without rewriting arbitrary va
 });
 it("rejects incompatible comparison scope before reading inputs and permits one explicit stdin", async () => {
   let reads = 0, output = "";
-  const request = { cwd: "/", filesystem: streamingFixture({ async readFile() { reads++; throw new Error("Must not acquire invalid request"); } }), stdin: { async *[Symbol.asyncIterator]() { yield new Uint8Array(); } }, stdout: { async write(bytes: Uint8Array) { output += decoder.decode(bytes); } }, stderr: { async write() {} }, signal: context.signal };
+  const request = { cwd: "/", filesystem: streamingFixture(async function* () { reads++; throw new Error("Must not acquire invalid request"); }), stdin: { async *[Symbol.asyncIterator]() { yield new Uint8Array(); } }, stdout: { async write(bytes: Uint8Array) { output += decoder.decode(bytes); } }, stderr: { async write() {} }, signal: context.signal };
   const engine = createDocxInspectionCommandEngine({ limits });
   const result = await engine.execute({ ...request, args: ["diff", "left", "right", "--mode", "parts", "--scope", "body", "--json"].map(v => encoder.encode(v)) });
   expect(result.exitCode).toBe(2);
@@ -142,7 +142,7 @@ it("rejects incompatible comparison scope before reading inputs and permits one 
   expect(JSON.parse(output).errors[0].code).toBe("usage");
   const { bytes } = await createDocumentFixture("garden");
   output = "";
-  const stdin = await engine.execute({ ...request, args: ["diff", "-", "right", "--scope", "package", "--json"].map(v => encoder.encode(v)), filesystem: streamingFixture({ async *readStream() { yield bytes; }, async readFile() { throw new Error("Whole-file input forbidden"); } }), stdin: { async *[Symbol.asyncIterator]() { yield bytes; } } });
+  const stdin = await engine.execute({ ...request, args: ["diff", "-", "right", "--scope", "package", "--json"].map(v => encoder.encode(v)), filesystem: streamingFixture(async function* () { yield bytes; }), stdin: { async *[Symbol.asyncIterator]() { yield bytes; } } });
   expect(stdin.exitCode).toBe(0);
   expect(JSON.parse(output).data.equal).toBe(true);
 });

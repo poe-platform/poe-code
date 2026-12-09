@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import assert from "node:assert/strict";
 import { Volume } from "memfs";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../../src/sdk.js";
 import { textContext, textFixture } from "../../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -35,13 +36,13 @@ export async function verifyCommentStyleRetention({ strict, kind, count, route }
   } else if (route === "sdk") {
     const batch = await api.applyStyleModelBatch(input, { version: 1, operations }, context); assert.equal(batch.results.at(-1)!.value, "Fresh海🌊"); await batch.save(sink);
   } else {
-    const fs = new MemoryFileSystem(), destination = new TextEncoder().encode("Retained destination"); await fs.writeFile("/input", input); await fs.writeFile("/destination", destination); await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
+    const fs = createMemoryFuseFileSystem(), destination = new TextEncoder().encode("Retained destination"); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", destination); await writeFuseFile(fs, "/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /operations --timestamp 2026-03-04T05:06:07Z --output /destination --force --json");
-      assert.equal(Buffer.compare(Buffer.from(await fs.readFile("/input")), Buffer.from(input)), 0); if (result.exitCode !== 0) assert.deepEqual(await fs.readFile("/destination"), destination);
-      assert.equal(result.exitCode, 0, result.stdout + result.stderr); assert.equal(JSON.parse(result.stdout).data.results.at(-1).data, "Fresh海🌊"); memory.writeFileSync("/output", await fs.readFile("/destination"));
-    } finally { await shell.dispose(); }
+      assert.equal(Buffer.compare(Buffer.from(await readFuseFile(fs, "/input")), Buffer.from(input)), 0); if (result.exitCode !== 0) assert.deepEqual(await readFuseFile(fs, "/destination"), destination);
+      assert.equal(result.exitCode, 0, result.stdout + result.stderr); assert.equal(JSON.parse(result.stdout).data.results.at(-1).data, "Fresh海🌊"); memory.writeFileSync("/output", await readFuseFile(fs, "/destination"));
+    } finally { try { await shell.dispose(); } finally { await fs.destroy(); } }
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), after = readPackage(output, limits);
   assert.ok(new TextDecoder().decode(after.get("word/styles.xml")!).includes(opaque + "<!--retain--><?audit exact?>"));

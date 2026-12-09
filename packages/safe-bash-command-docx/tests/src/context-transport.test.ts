@@ -144,7 +144,7 @@ it("admits package-open context through actual SDK and CLI batch execution", asy
       ].map((value) => new TextEncoder().encode(value)),
       cwd: "/",
       signal: textContext.signal,
-      filesystem: streamingFixture({ readFile, readStream }),
+      filesystem: streamingFixture(readStream),
       stdin: {
         [Symbol.asyncIterator]() {
           throw new Error("Undeclared stdin");
@@ -360,11 +360,9 @@ it("maps model template selection to SDK creation and the direct CLI template fl
       ),
       cwd: "/",
       signal: textContext.signal,
-      filesystem: streamingFixture({
-        async readFile(path) {
-          return new Uint8Array(volume.readFileSync(path) as Buffer);
-        }
-      }),
+      filesystem: streamingFixture(async function* (path) {
+          yield new Uint8Array(volume.readFileSync(path) as Buffer);
+        }),
       stdin: {
         [Symbol.asyncIterator]() {
           throw new Error("Undeclared stdin");

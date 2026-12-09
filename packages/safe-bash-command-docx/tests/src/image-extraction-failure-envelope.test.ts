@@ -12,7 +12,7 @@ it("returns null error data when image extraction lacks partial-output consent",
   const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
     args: ["images", "extract", "-", "--output-dir", "/out", "--json"].map(word => new TextEncoder().encode(word)),
     cwd: "/", signal: new AbortController().signal,
-    filesystem: streamingFixture({ capabilities: { write: true, atomicFileStaging: false }, async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Uint8Array); } }),
+    filesystem: { ...streamingFixture(async function* (path) { yield new Uint8Array(volume.readFileSync(path) as Uint8Array); }), async write() { throw new Error("Partial extraction must not write"); } },
     stdin: { async *[Symbol.asyncIterator]() { yield new Uint8Array(volume.readFileSync("/input.docx") as Uint8Array); } },
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write() {} }

@@ -9,7 +9,7 @@ import { readArchive } from "../../../safe-bash-docx-engine/src/archive.js";
 it("publishes native layout through the SDK without acquiring media or altering relationship bytes", async () => {
   const input = await layoutFixture(), volume = Volume.fromJSON({ "/input.docx": Buffer.from(input), "/out": "" }); let reads = 0, diagnostics = "";
   const result = await createDocxInspectionCommandEngine({ limits: layoutContext.limits }).execute({ args: ["images", "set", "input.docx", "--image", "1", "--horizontal-alignment", "inside", "--vertical-relative-from", "line", "--distance-left", "1pt", "--lock-aspect", "false", "--output", "-"].map(value => new TextEncoder().encode(value)), cwd: "/", signal: layoutContext.signal,
-    filesystem: streamingFixture({ async readFile(path) { reads++; expect(path).toBe("/input.docx"); return new Uint8Array(volume.readFileSync(path) as Buffer); }, readStream(path) { reads++; expect(path).toBe("/input.docx"); return { async *[Symbol.asyncIterator]() { yield new Uint8Array(volume.readFileSync(path) as Buffer); } }; } }),
+    filesystem: streamingFixture((path) => { reads++; expect(path).toBe("/input.docx"); return { async *[Symbol.asyncIterator]() { yield new Uint8Array(volume.readFileSync(path) as Buffer); } }; }),
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } }, stderr: { async write(bytes) { diagnostics += new TextDecoder().decode(bytes); } } });
   expect(result.exitCode, diagnostics).toBe(0); expect(reads).toBe(1);
   const output = new Uint8Array(volume.readFileSync("/out") as Buffer), before = await readArchive(input, layoutContext), after = await readArchive(output, layoutContext);

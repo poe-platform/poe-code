@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, readFuseDirectory, statFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
-import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterAll, describe, expect, it, vi, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { pptxCommands } from "@poe-platform/safe-bash/commands/pptx";
 import { createPresentation, createPptxCommandEngine, addImage } from "safe-bash-pptx-engine";
@@ -27,14 +28,14 @@ afterAll(() => vi.restoreAllMocks());
 it.each(["images.add", "images.set", "equations.add"])("accepts backend filesystem metadata in %s input identities", async operation => {
   const f = await fixture("docx", operation === "images.set");
   try {
-    expect((await f.fs.stat(f.input)).filesystemType).toBe("memory");
+    expect(await statFusePath(f.fs, f.input)).toMatchObject({ filesystemType: "memory", changeVersion: expect.any(BigInt) });
     const locations = await openDocumentLocations(new Uint8Array(f.volume.readFileSync(f.input) as Buffer), { limits, signal: new AbortController().signal });
     const selection = locations.at("paragraph", 1).token;
     const fragment = '<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>x</m:t></m:r></m:oMath>';
     f.volume.writeFileSync("/fragment.xml", fragment);
-    await f.fs.writeFile("/fragment.xml", encoder.encode(fragment));
+    await writeFuseFile(f.fs, "/fragment.xml", encoder.encode(fragment));
     f.volume.writeFileSync("/pixel.png", rasterPng());
-    await f.fs.writeFile("/pixel.png", rasterPng());
+    await writeFuseFile(f.fs, "/pixel.png", rasterPng());
     for (const publish of f.publications) publish.mockClear();
     const commands: Record<string, string> = {
       "images.add": "images add /left.docx --paragraph 1 --file /pixel.png",
@@ -71,13 +72,14 @@ async function fixture(format: "docx" | "pptx", withImage = false) {
   volume.writeFileSync(`/bad.${format}`, "Invalid original input");
   volume.writeFileSync(`/oversize.${format}`, new Uint8Array(limits.maxArchiveBytes + 1));
   if (withImage) volume.writeFileSync("/pixel.gif", rasterGif());
-  const owner = new MemoryFileSystem();
-  for (const path of volume.readdirSync("/") as string[]) await owner.writeFile(`/${path}`, new Uint8Array(volume.readFileSync(`/${path}`) as Buffer));
-  const readPublished = owner.readFile.bind(owner);
-  const core = owner.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  onTestFinished(() => backing.destroy());
+  for (const path of volume.readdirSync("/") as string[]) await writeFuseFile(backing, `/${path}`, new Uint8Array(volume.readFileSync(`/${path}`) as Buffer));
+  const readPublished = (path: string) => readFuseFile(backing, path);
+  const core = { ...backing };
   const publications = [vi.spyOn(core, "write"), vi.spyOn(core, "create"), vi.spyOn(core, "publish")];
   const readFile = vi.spyOn(core, "read");
-  const fs = owner;
+  const fs = core;
   const shell = new Shell({ fs: core }).use(format === "docx"
     ? docxCommands({ engine: createDocxInspectionCommandEngine({ limits }) })
     : pptxCommands({ engine: createPptxCommandEngine({ context, maxArgumentBytes: 65536, maxOutputBytes: 32000000 }) }));
@@ -189,7 +191,7 @@ describe.each(["docx", "pptx"] as const)("%s common public adapter", format => {
         const args = [...command.split(" "), ...(format === "docx" && command.startsWith("diff") ? ["--scope", "package"] : []), "--json"].map(value => encoder.encode(value));
         const readInput = async (path: string) => { controller.abort(); return new Uint8Array(f.volume.readFileSync(path) as Buffer); };
         const result = format === "docx"
-          ? { ...await createDocxInspectionCommandEngine({ limits }).execute({ args, signal: controller.signal, cwd: "/", filesystem: streamingFixture({ readFile: readInput, async *readStream(path) { yield await readInput(path); } }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes) { stdout.push(bytes); } }, stderr: { async write() {} } }), stdout: new Uint8Array(Buffer.concat(stdout)) }
+          ? { ...await createDocxInspectionCommandEngine({ limits }).execute({ args, signal: controller.signal, cwd: "/", filesystem: streamingFixture(async function* (path) { yield await readInput(path); }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes) { stdout.push(bytes); } }, stderr: { async write() {} } }), stdout: new Uint8Array(Buffer.concat(stdout)) }
           : await createPptxCommandEngine({ context, maxArgumentBytes: 65536, maxOutputBytes: 65536 }).execute({ args, signal: controller.signal, readInput });
         expect(result.exitCode).toBe(130);
         if (result.stdout.length) envelope(new TextDecoder().decode(result.stdout), command.startsWith("diff") ? "diff" : "inspect", false);
@@ -262,13 +264,13 @@ describe.each(["docx", "pptx"] as const)("%s common public adapter", format => {
   it("extracts packages with admitted format output directories and common flags", async () => {
     const f = await fixture(format);
     try {
-      if (format === "pptx") await f.fs.mkdir("/parts");
+      if (format === "pptx") await mkdirFusePath(f.fs, "/parts");
       const extract = await f.run(`extract ${f.input} --output-dir /parts --allow-partial-output --json`);
       expect(extract.exitCode, extract.stderr + extract.stdout).toBe(0);
       expect(envelope(extract.stdout, "extract", true).affected).toBe(0);
-      const entries = await f.fs.readdir("/parts");
+      const entries = await readFuseDirectory(f.fs, "/parts");
       expect(entries.length).toBeGreaterThan(0);
-      if (format === "docx") expect(entries.map(entry => entry.name)).toContain("[Content_Types].xml");
+      if (format === "docx") expect(entries.map(entry => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name))).toContain("[Content_Types].xml");
     } finally { await f.shell.dispose(); }
   });
   it("replaces and extracts original image resources with common flags and envelopes", async () => {
@@ -281,11 +283,11 @@ describe.each(["docx", "pptx"] as const)("%s common public adapter", format => {
       expect(replace.exitCode, replace.stderr + replace.stdout).toBe(0);
       expect(envelope(replace.stdout, "images.replace", true).affected).toBe(1);
       for (const publish of f.publications) expect(publish).not.toHaveBeenCalled();
-      await f.fs.mkdir("/images");
+      await mkdirFusePath(f.fs, "/images");
       const extract = await f.run(`images extract ${f.input} --output-dir /images --allow-partial-output --json`);
       expect(extract.exitCode, extract.stderr + extract.stdout).toBe(0);
       expect(envelope(extract.stdout, "images.extract", true).affected).toBe(0);
-      const files = (await f.fs.readdir("/images")).map(entry => entry.name).filter(name => !name.endsWith(".json"));
+      const files = (await readFuseDirectory(f.fs, "/images")).map(entry => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name)).filter(name => !name.endsWith(".json"));
       expect(files).toHaveLength(1);
       expect(await f.readPublished(`/images/${files[0]}`)).toEqual(rasterPng());
     } finally { await f.shell.dispose(); }

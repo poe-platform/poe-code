@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
 import { inspectDocumentObjects, extractDocumentObjects } from "../../../safe-bash-docx-engine/src/objects.js";
 import { chartFixture, chartContext, sheetMime } from "../../../safe-bash-docx-engine/tests/fixtures/charts.js";
@@ -103,7 +104,7 @@ it("reports unresolved carrier IDs and never discloses external link credentials
   expect(JSON.stringify(result)).not.toContain("credential");
   expect(JSON.stringify(result)).not.toContain("private");
   expect(result.warnings.length).toBeGreaterThan(0);
-  const { fs, volume } = (await publication(input));
+  const { fs, backing: volume } = (await publication(input));
   const data = await extractDocumentObjects(
     input,
     { outputDir: "/out" },
@@ -111,11 +112,11 @@ it("reports unresolved carrier IDs and never discloses external link credentials
   );
   expect(data.complete).toBe(false);
   expect(data.entries).toEqual([]);
-  expect((await volume.readdir("/out")).map(entry => entry.name)).toEqual(["manifest.json"]);
+  expect((await readFuseDirectory(volume, "/out")).map(entry => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name))).toEqual(["manifest.json"]);
 });
 it("extracts exact inert bytes and deterministic manifests without extracting shared previews", async () => {
   const input = await fixture(),
-    { fs, volume } = (await publication(input));
+    { fs, backing: volume } = (await publication(input));
   const result = await extractDocumentObjects(
     input,
     { outputDir: "/out", allowPartialOutput: true },
@@ -123,10 +124,10 @@ it("extracts exact inert bytes and deterministic manifests without extracting sh
   );
   expect(result.complete).toBe(true);
   expect(result.entries).toHaveLength(3);
-  expect(Buffer.from(await volume.readFile("/out/object-1.bin"))).toEqual(Buffer.from(payload));
-  expect(Buffer.from(await volume.readFile("/out/object-2.bin"))).toEqual(Buffer.from(payload));
-  expect(Buffer.from(await volume.readFile("/out/object-3.bin"))).toEqual(Buffer.from([80, 75, 3, 4, 0, 255]));
-  expect(JSON.parse(String(Buffer.from(await volume.readFile("/out/manifest.json"))))).toMatchObject({
+  expect(Buffer.from(await readFuseFile(volume, "/out/object-1.bin"))).toEqual(Buffer.from(payload));
+  expect(Buffer.from(await readFuseFile(volume, "/out/object-2.bin"))).toEqual(Buffer.from(payload));
+  expect(Buffer.from(await readFuseFile(volume, "/out/object-3.bin"))).toEqual(Buffer.from([80, 75, 3, 4, 0, 255]));
+  expect(JSON.parse(String(Buffer.from(await readFuseFile(volume, "/out/manifest.json"))))).toMatchObject({
     version: 1,
     kind: "objects",
     entries: [{ path: "object-1.bin" }, { path: "object-2.bin" }, { path: "object-3.bin" }]
@@ -138,7 +139,7 @@ it.each(["relative", "/out/../escape", "/out//nested", "/out/", "/out\0bad"])(
   "rejects noncanonical extraction destination %s without mutation",
   async (outputDir) => {
     const input = await fixture(),
-      { fs, volume } = (await publication(input));
+      { fs, backing: volume } = (await publication(input));
     await expect(
       extractDocumentObjects(
         input,
@@ -146,12 +147,12 @@ it.each(["relative", "/out/../escape", "/out//nested", "/out/", "/out\0bad"])(
         { ...chartContext, encoding: { compression: "store", order: "input" }, filesystem: fs }
       )
     ).rejects.toMatchObject({ code: "usage" });
-    expect((await volume.readdir("/out")).map(entry => entry.name)).toEqual([]);
+    expect((await readFuseDirectory(volume, "/out")).map(entry => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name))).toEqual([]);
   }
 );
 it("preflights symlinks, collisions and partial-output consent before creating objects", async () => {
   const input = await fixture(),
-    { fs, volume } = (await publication(input)),
+    { fs, backing: volume } = (await publication(input)),
     context = {
       ...chartContext,
       encoding: { compression: "store" as const, order: "input" as const },
@@ -160,21 +161,21 @@ it("preflights symlinks, collisions and partial-output consent before creating o
   await expect(extractDocumentObjects(input, { outputDir: "/out" }, context)).rejects.toMatchObject(
     { code: "unsupported-publication" }
   );
-  await volume.writeFile("/out/object-2.bin", new TextEncoder().encode("Keep existing bytes"));
+  await writeFuseFile(volume, "/out/object-2.bin", new TextEncoder().encode("Keep existing bytes"));
   await expect(
     extractDocumentObjects(input, { outputDir: "/out", allowPartialOutput: true }, context)
   ).rejects.toMatchObject({ code: "conflict" });
-  expect((await volume.stat("/out/object-1.bin").then(() => true, () => false))).toBe(false);
-  await volume.mkdir("/elsewhere");
-  await volume.symlink("/elsewhere", "/out/alias");
+  expect((await statFusePath(volume, "/out/object-1.bin").then(() => true, () => false))).toBe(false);
+  await mkdirFusePath(volume, "/elsewhere");
+  await symlinkFusePath(volume, "/elsewhere", "/out/alias");
   await expect(
     extractDocumentObjects(input, { outputDir: "/out/alias", allowPartialOutput: true }, context)
   ).rejects.toMatchObject({ code: "unsupported-publication" });
-  expect((await volume.readdir("/elsewhere")).map(entry => entry.name)).toEqual([]);
+  expect((await readFuseDirectory(volume, "/elsewhere")).map(entry => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name))).toEqual([]);
 });
 it("reports partial publication receipts with no rollback fiction", async () => {
   const input = await fixture(),
-    { fs, volume } = (await publication(input, true));
+    { fs, backing: volume } = (await publication(input, true));
   await expect(
     extractDocumentObjects(
       input,
@@ -189,11 +190,11 @@ it("reports partial publication receipts with no rollback fiction", async () => 
       manifest: { published: false }
     }
   });
-  expect(Buffer.from(await volume.readFile("/out/object-1.bin"))).toEqual(Buffer.from(payload));
+  expect(Buffer.from(await readFuseFile(volume, "/out/object-1.bin"))).toEqual(Buffer.from(payload));
 });
 it("keeps original object, workbook, previews and relationships byte-exact on an unrelated paragraph edit", async () => {
   const input = await fixture(),
-    { fs, volume } = (await publication(input));
+    { fs, backing: volume } = (await publication(input));
   await editDocumentParagraphs(
     input,
     {
@@ -204,7 +205,7 @@ it("keeps original object, workbook, previews and relationships byte-exact on an
   );
   const before = await readArchive(input, chartContext),
     after = await readArchive(
-      new Uint8Array(Buffer.from(await volume.readFile("/out/edited.docx")) as Buffer),
+      new Uint8Array(Buffer.from(await readFuseFile(volume, "/out/edited.docx")) as Buffer),
       chartContext
     );
   for (const member of before.members.filter((member) => member.name !== "word/document.xml"))
@@ -212,7 +213,7 @@ it("keeps original object, workbook, previews and relationships byte-exact on an
   expect(
     (
       await inspectDocumentObjects(
-        new Uint8Array(Buffer.from(await volume.readFile("/out/edited.docx")) as Buffer),
+        new Uint8Array(Buffer.from(await readFuseFile(volume, "/out/edited.docx")) as Buffer),
         {},
         chartContext
       )
@@ -354,7 +355,7 @@ it("bounds exact total extraction bytes and file counts including the manifest",
       }
     )
   ).resolves.toMatchObject({ complete: true });
-  const { fs, volume } = (await publication(input));
+  const { fs, backing: volume } = (await publication(input));
   await expect(
     extractDocumentObjects(
       input,
@@ -362,7 +363,7 @@ it("bounds exact total extraction bytes and file counts including the manifest",
       { ...await context(), filesystem: fs, limits: { ...chartContext.limits, maxTotalBytes: bytes - 1 } }
     )
   ).rejects.toMatchObject({ code: "limit-exceeded" });
-  expect((await volume.readdir("/out")).map(entry => entry.name)).toEqual([]);
+  expect((await readFuseDirectory(volume, "/out")).map(entry => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name))).toEqual([]);
   await expect(
     extractDocumentObjects(
       input,
@@ -374,7 +375,7 @@ it("bounds exact total extraction bytes and file counts including the manifest",
       }
     )
   ).rejects.toMatchObject({ code: "limit-exceeded" });
-  expect((await volume.readdir("/out")).map(entry => entry.name)).toEqual([]);
+  expect((await readFuseDirectory(volume, "/out")).map(entry => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name))).toEqual([]);
 });
 
 it("preserves a complete original embedded workbook archive as inert bytes", async () => {
@@ -432,7 +433,7 @@ it("preserves a complete original embedded workbook archive as inert bytes", asy
     }
   );
   expect(receipt.entries[0]!.bytes).toBe(workbook.length);
-  expect(Buffer.from(await extracted.volume.readFile("/out/object-1.bin"))).toEqual(Buffer.from(workbook));
+  expect(Buffer.from(await readFuseFile(extracted.backing, "/out/object-1.bin"))).toEqual(Buffer.from(workbook));
 });
 
 it("does not match absent shape identifiers as verified preview ownership", async () => {

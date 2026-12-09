@@ -1,3 +1,4 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { statFusePath } from '@poe-code/safe-fs/core';
 import { expect, it } from "vitest";
 import {
@@ -81,7 +82,7 @@ async function command(
   env?: Awaited<ReturnType<typeof publication>>
 ) {
   env ??= await publication(input);
-  await env.volume.writeFile("/stdout", new TextEncoder().encode(""));
+  await writeFuseFile(env.backing, "/stdout", new TextEncoder().encode(""));
   const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
     args: [
       "batch",
@@ -96,13 +97,13 @@ async function command(
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: {
       async write(bytes) {
-        await env.volume.appendFile("/stdout", bytes);
+        await writeFuseFile(env.backing, "/stdout", bytes, { flag: "a" });
       }
     },
     stderr: { async write() {} }
   });
-  expect(Buffer.from(await env.volume.readFile("/input.docx"))).toEqual(Buffer.from(input));
-  return { result, stdout: new Uint8Array(Buffer.from(await env.volume.readFile("/stdout")) as Buffer), ...env };
+  expect(Buffer.from(await readFuseFile(env.backing, "/input.docx"))).toEqual(Buffer.from(input));
+  return { result, stdout: new Uint8Array(Buffer.from(await readFuseFile(env.backing, "/stdout")) as Buffer), ...env };
 }
 
 it.each(["sdk", "cli"])(
@@ -143,10 +144,10 @@ it.each(["sdk", "cli"])(
     }
     preserved(
       readPackage(input),
-      readPackage(new Uint8Array(Buffer.from(await env.volume.readFile("/out/copied.docx")) as Buffer)),
+      readPackage(new Uint8Array(Buffer.from(await readFuseFile(env.backing, "/out/copied.docx")) as Buffer)),
       []
     );
-    expect((await env.volume.readdir("/out")).map(entry => entry.name)).toEqual(["copied.docx"]);
+    expect((await readFuseDirectory(env.backing, "/out")).map(entry => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name))).toEqual(["copied.docx"]);
   }
 );
 
@@ -157,7 +158,7 @@ it.each(["conflict", "failure", "dry-run", "force"])(
       numbering: { kind: "numbering", xml: `<w:numbering xmlns:w="${w}"/>` }
     });
     const env = (await publication(input));
-    await env.volume.writeFile("/out/copied.docx", new TextEncoder().encode("Keep destination"));
+    await writeFuseFile(env.backing, "/out/copied.docx", new TextEncoder().encode("Keep destination"));
     let published = 0;
     const publish = env.fs.publish!.bind(env.fs);
     env.fs.publish = async (...args) => {
@@ -175,14 +176,14 @@ it.each(["conflict", "failure", "dry-run", "force"])(
     const result = await command(input, operations, flags, env);
     expect(result.result.exitCode).toBe(mode === "conflict" ? 1 : mode === "failure" ? 3 : 0);
     expect(published).toBe(mode === "force" || mode === "failure" ? 1 : 0);
-    expect((await env.volume.readdir("/out")).map(entry => entry.name)).toEqual(["copied.docx"]);
+    expect((await readFuseDirectory(env.backing, "/out")).map(entry => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name))).toEqual(["copied.docx"]);
     if (mode === "force")
       preserved(
         readPackage(input),
-        readPackage(new Uint8Array(Buffer.from(await env.volume.readFile("/out/copied.docx")) as Buffer)),
+        readPackage(new Uint8Array(Buffer.from(await readFuseFile(env.backing, "/out/copied.docx")) as Buffer)),
         []
       );
-    else expect(new TextDecoder().decode(await env.volume.readFile("/out/copied.docx"))).toBe("Keep destination");
+    else expect(new TextDecoder().decode(await readFuseFile(env.backing, "/out/copied.docx"))).toBe("Keep destination");
   }
 );
 

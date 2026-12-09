@@ -1,33 +1,33 @@
-import { vi } from "vitest";
-import { MemoryFileSystem, readFuseFileStream, statFusePath } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, readFuseFileStream, removeFusePath, renameFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
+import { vi, onTestFinished } from "vitest";
 
 /** Native in-memory publication and independently owned staged output sinks. */
 export async function saveFixture() {
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
-  await volume.writeFile("/work/keep", new TextEncoder().encode("unrelated"));
-  await volume.writeFile("/work/output", new TextEncoder().encode("previous"));
-  const core = volume.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  onTestFinished(() => backing.destroy());
+  await mkdirFusePath(backing, "/work");
+  await writeFuseFile(backing, "/work/keep", new TextEncoder().encode("unrelated"));
+  await writeFuseFile(backing, "/work/output", new TextEncoder().encode("previous"));
   const fs = {
-    ...core,
-    publish: vi.fn(core.publish!.bind(core)),
-    lookup: vi.fn(core.lookup.bind(core)),
-    getattr: vi.fn(core.getattr.bind(core)),
-    access: vi.fn(core.access.bind(core)),
-    forget: vi.fn(core.forget.bind(core))
+    ...backing,
+    publish: vi.fn(backing.publish!.bind(backing)),
+    lookup: vi.fn(backing.lookup.bind(backing)),
+    getattr: vi.fn(backing.getattr.bind(backing)),
+    access: vi.fn(backing.access.bind(backing)),
+    forget: vi.fn(backing.forget.bind(backing))
   };
   const stat = (path: string) => statFusePath(fs, path, { followFinal: false });
   const vfs = { filesystem: fs, open: vi.fn((path: string) => readFuseFileStream(fs, path)) };
   const events: string[] = [];
   const staged = {
-    write: vi.fn(async (chunk: Uint8Array) => { events.push("write"); await volume.appendFile("/work/stage", chunk); }),
+    write: vi.fn(async (chunk: Uint8Array) => { events.push("write"); await writeFuseFile(backing, "/work/stage", chunk, { flag: "a" }); }),
     close: vi.fn(async () => { events.push("close"); }),
-    commit: vi.fn(async () => { events.push("commit"); await volume.rename("/work/stage", "/work/output"); }),
-    abort: vi.fn(async () => { events.push("abort"); await volume.rm("/work/stage", { force: true }); })
+    commit: vi.fn(async () => { events.push("commit"); await renameFusePath(backing, "/work/stage", "/work/output"); }),
+    abort: vi.fn(async () => { events.push("abort"); await removeFusePath(backing, "/work/stage", { force: true }); })
   };
   const sink = { stage: vi.fn(async (_signal?: AbortSignal) => {
-    events.push("stage"); await volume.writeFile("/work/stage", new Uint8Array(), { flag: "wx" }); return staged;
+    events.push("stage"); await writeFuseFile(backing, "/work/stage", new Uint8Array(), { flag: "wx" }); return staged;
   }) };
-  const bytes = (path = "/work/output") => volume.readFile(path);
-  return { volume, fs, stat, vfs, sink, staged, events, bytes };
+  const bytes = (path = "/work/output") => readFuseFile(backing, path);
+  return { backing, fs, stat, vfs, sink, staged, events, bytes };
 }

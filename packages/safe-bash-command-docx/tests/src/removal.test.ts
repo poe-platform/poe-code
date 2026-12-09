@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import * as docx from "../../src/sdk.js";
@@ -30,24 +31,24 @@ it.each(["sdk", "cli"] as const)("removes native hyphens at their Unicode scalar
     });
     expect(result.changes[0]?.after?.value.range).toEqual({ start: 1, end: 1 });
   } else {
-    await env.volume.writeFile("/stdout", new TextEncoder().encode("")); await env.volume.writeFile("/stderr", new TextEncoder().encode(""));
+    await writeFuseFile(env.backing, "/stdout", new TextEncoder().encode("")); await writeFuseFile(env.backing, "/stderr", new TextEncoder().encode(""));
     const result = await docx.createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
       args: ["paragraphs", "remove", "/input.docx", "--select", select, "--markers", "exclude", "--output", "/out/result.docx", "--json"].map(value => new TextEncoder().encode(value)),
       cwd: "/", filesystem: env.fs, signal: textContext.signal,
       stdin: { async *[Symbol.asyncIterator]() { /* File input has no stdin chunks. */ } },
-      stdout: { async write(bytes) { await env.volume.appendFile("/stdout", bytes); } },
-      stderr: { async write(bytes) { await env.volume.appendFile("/stderr", bytes); } }
+      stdout: { async write(bytes) { await writeFuseFile(env.backing, "/stdout", bytes, { flag: "a" }); } },
+      stderr: { async write(bytes) { await writeFuseFile(env.backing, "/stderr", bytes, { flag: "a" }); } }
     });
     expect(result.exitCode).toBe(0);
-    const report = JSON.parse(new TextDecoder().decode(await env.volume.readFile("/stdout")) as string);
+    const report = JSON.parse(new TextDecoder().decode(await readFuseFile(env.backing, "/stdout")) as string);
     expect(report.data.changes[0].after.value.range).toEqual({ start: 1, end: 1 });
   }
-  const bytes = new Uint8Array(Buffer.from(await env.volume.readFile("/out/result.docx")) as Uint8Array);
+  const bytes = new Uint8Array(Buffer.from(await readFuseFile(env.backing, "/out/result.docx")) as Uint8Array);
   expect((await docx.extractDocumentText(bytes, textContext)).text).toBe("🌊Z");
   const xml = new TextDecoder().decode(await docx.getDocumentXml(bytes, textContext, { part: "/word/document.xml", raw: true }) as Uint8Array);
   expect(xml).toContain("<w:b/>"); expect(xml).not.toContain("<w:noBreakHyphen"); expect(xml).not.toContain("<w:softHyphen");
   expect(input).toEqual(original);
-  expect(new Uint8Array(Buffer.from(await env.volume.readFile("/input.docx")) as Uint8Array)).toEqual(original);
+  expect(new Uint8Array(Buffer.from(await readFuseFile(env.backing, "/input.docx")) as Uint8Array)).toEqual(original);
 });
 
 it.each([false, true])("removes only the selected paragraph and retains its neighbors (%s)", async strict => {

@@ -43,7 +43,7 @@ for (const strict of [false, true]) for (const kind of ["comments", "notes"] as 
       const args = action === "read" ? [kind, "list", "/input", "--json"] : [kind, "set", "/input", kind === "comments" ? "--comment" : "--note", "1", "--text", "Updated note", "--output", "-"];
       const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
         args: args.map(word => new TextEncoder().encode(word)), cwd: "/", signal: textContext.signal,
-        filesystem: streamingFixture({ async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Buffer); } }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout,
+        filesystem: streamingFixture(async function* (path) { yield new Uint8Array(volume.readFileSync(path) as Buffer); }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout,
         stderr: { async write(bytes) { volume.appendFileSync("/err", bytes); } }
       });
       expect(result.exitCode, volume.readFileSync("/err", "utf8") as string).toBe(0);
@@ -102,10 +102,7 @@ for (const strict of [false, true]) for (const uppercase of [false, true]) for (
     } else {
       const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
         args: ["images", "add", "/input", "--paragraph", "2", "--file", "/image.png", "--output", "-"].map(word => new TextEncoder().encode(word)), cwd: "/", signal: textContext.signal,
-        filesystem: streamingFixture({
-          async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Buffer); },
-          readStream(path) { return { async *[Symbol.asyncIterator]() { yield new Uint8Array(volume.readFileSync(path) as Buffer); } }; }
-        }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout,
+        filesystem: streamingFixture((path) => { return { async *[Symbol.asyncIterator]() { yield new Uint8Array(volume.readFileSync(path) as Buffer); } }; }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout,
         stderr: { async write(bytes) { volume.appendFileSync("/err", bytes); } }
       });
       expect(result.exitCode, volume.readFileSync("/err", "utf8") as string).toBe(0);

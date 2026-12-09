@@ -182,7 +182,7 @@ it("escapes document-supplied direction controls in human section inventory", as
   let stdout = "";
   const result = await docx.createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
     args: ["sections", "list", "/input.docx"].map(v => new TextEncoder().encode(v)), cwd: "/", signal: textContext.signal,
-    filesystem: streamingFixture({ readStream(path: string) {  return streamVolume(volume, path); }, async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Buffer); } }),
+    filesystem: streamingFixture((path: string) => {  return streamVolume(volume, path); }),
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} }
   });
   expect(result.exitCode).toBe(0);
@@ -193,9 +193,16 @@ it("escapes document-supplied direction controls in human section inventory", as
 it("requires only read authority for section listing", async () => {
   const input = await textFixture(multiple);
   let stdout = "";
+  const fs = streamingFixture(async function* () { for (let offset = 0; offset < input.length; offset += 65536) yield input.subarray(offset, offset + 65536); });
+  const lookup = fs.lookup;
+  fs.lookup = async (...args) => {
+    const entry = await lookup(...args);
+    Object.defineProperty(entry.attr, "revision", { get: () => { throw new Error("Publication identity is unavailable"); } });
+    return entry;
+  };
   const result = await docx.createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
     args: ["sections", "list", "/input.docx", "--json"].map(v => new TextEncoder().encode(v)), cwd: "/", signal: textContext.signal,
-    filesystem: streamingFixture({ async *readStream() { for (let offset = 0; offset < input.length; offset += 65536) yield input.subarray(offset, offset + 65536); }, async readFile() { return input; }, async lstat() { throw new Error("Publication identity is unavailable"); } }),
+    filesystem: fs,
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} }
   });
   expect(result.exitCode).toBe(0);

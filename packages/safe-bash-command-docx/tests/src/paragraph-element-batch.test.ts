@@ -74,7 +74,7 @@ async function cli(input: Uint8Array, args: string[], signal = textContext.signa
     args: args.map((arg) => new TextEncoder().encode(arg)),
     cwd: "/",
     signal,
-    filesystem: streamingFixture({ readStream, async readFile() { throw new Error("Whole-file input forbidden"); } }),
+    filesystem: streamingFixture(readStream),
     stdin: { [Symbol.asyncIterator]: stdin },
     stdout: {
       async write(bytes) {

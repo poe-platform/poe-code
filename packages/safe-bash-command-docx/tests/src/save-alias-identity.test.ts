@@ -1,3 +1,4 @@
+import { linkFusePath, mkdirFusePath, readFuseFile, removeFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
 import * as api from "../../src/sdk.js";
 import { saveFixture } from "../../../safe-bash-docx-engine/tests/fixtures/save-output.js";
@@ -5,26 +6,26 @@ import { paragraph, textContext, textFixture } from "../../../safe-bash-docx-eng
 
 it.each((["document", "package", "styles"] as const).flatMap(owner => [true, false].map(dryRun => ({ owner, dryRun }))))("protects the admitted input inode after its pathname changes through $owner save, dry-run $dryRun", async ({ owner, dryRun }) => {
   const env = (await saveFixture()), original = await textFixture(paragraph("Original inlet record"));
-  await env.volume.writeFile("/work/input", original);
-  await env.volume.link("/work/input", "/work/alias");
+  await writeFuseFile(env.backing, "/work/input", original);
+  await linkFusePath(env.backing, "/work/input", "/work/alias");
   const input = { path: "/work/input", capability: env.vfs }, context = { ...textContext, vfs: env.vfs };
   const model = owner === "document" ? await api.Document(input, context)
     : owner === "package" ? await api.PackageView.open(input, context) : await api.openDocumentStyleModel(input, context);
-  await env.volume.unlink(input.path);
-  await env.volume.writeFile(input.path, new TextEncoder().encode("new owner of the input path"));
+  await removeFusePath(env.backing, input.path);
+  await writeFuseFile(env.backing, input.path, new TextEncoder().encode("new owner of the input path"));
   await expect(model.save({ path: "/work/alias", capability: env.vfs }, { force: true, dryRun }))
     .rejects.toMatchObject({ code: "conflict", published: [] });
   expect((await env.bytes("/work/alias"))).toEqual(original);
-  expect(new TextDecoder().decode(await env.volume.readFile(input.path))).toBe("new owner of the input path");
+  expect(new TextDecoder().decode(await readFuseFile(env.backing, input.path))).toBe("new owner of the input path");
   expect(env.fs.publish).not.toHaveBeenCalled();
 });
 
 it("protects admitted input aliases through shared extraction publication", async () => {
   const env = (await saveFixture()), original = await textFixture(paragraph("Extract source"));
-  await env.volume.writeFile("/work/input", original);
-  await env.volume.link("/work/input", "/work/alias");
+  await writeFuseFile(env.backing, "/work/input", original);
+  await linkFusePath(env.backing, "/work/input", "/work/alias");
   const input = { path: "/work/input", stat: await env.stat("/work/input") };
-  await env.volume.unlink(input.path); await env.volume.writeFile(input.path, new TextEncoder().encode("replacement"));
+  await removeFusePath(env.backing, input.path); await writeFuseFile(env.backing, input.path, new TextEncoder().encode("replacement"));
   await expect(api.publishDocumentFiles([{ path: "/work/alias", bytes: new TextEncoder().encode("Extracted text") }], { input, force: true }, { ...textContext, filesystem: env.fs }))
     .rejects.toMatchObject({ code: "conflict", published: [] });
   expect((await env.bytes("/work/alias"))).toEqual(original);
@@ -33,13 +34,13 @@ it("protects admitted input aliases through shared extraction publication", asyn
 
 it.each([true, false])("retains admitted alias protection in CLI publication with dry-run %s", async dryRun => {
   const env = (await saveFixture()), original = await textFixture(paragraph("CLI inlet record"));
-  await env.volume.writeFile("/work/input", original);
-  await env.volume.link("/work/input", "/work/alias");
+  await writeFuseFile(env.backing, "/work/input", original);
+  await linkFusePath(env.backing, "/work/input", "/work/alias");
   const lookup=env.fs.lookup.getMockImplementation()!;let replaced=false;
   env.fs.lookup.mockImplementation(async(...args)=>{
     if(new TextDecoder().decode(args[1])==='alias'&&!replaced){
-      replaced=true;await env.volume.unlink('/work/input');
-      await env.volume.writeFile('/work/input',new TextEncoder().encode('replacement during destination admission'));
+      replaced=true;await removeFusePath(env.backing, '/work/input');
+      await writeFuseFile(env.backing, '/work/input',new TextEncoder().encode('replacement during destination admission'));
     }
     return lookup(...args);
   });
@@ -57,14 +58,14 @@ it.each([true, false])("retains admitted alias protection in CLI publication wit
   expect(result.exitCode, stderr).toBe(1);
   expect(JSON.parse(stdout)).toMatchObject({ ok: false, affected: 0, errors: [{ code: "conflict" }] });
   expect(replaced).toBe(true);
-  expect(new TextDecoder().decode(await env.volume.readFile("/work/input"))).toBe("replacement during destination admission");
+  expect(new TextDecoder().decode(await readFuseFile(env.backing, "/work/input"))).toBe("replacement during destination admission");
   expect((await env.bytes("/work/alias"))).toEqual(original);
   expect(env.fs.publish).not.toHaveBeenCalled();
 });
 
 it("does not equate inode numbers from different identity scopes", async () => {
   const env = (await saveFixture()), original = await textFixture(paragraph("Independent output"));
-  await env.volume.writeFile("/work/input", original);
+  await writeFuseFile(env.backing, "/work/input", original);
   const stat = await env.stat("/work/input");
   const archive = await api.readDocumentArchive(original, textContext);
   // The adapter proves the current entries distinct; an unrelated namespace can reuse inode numbers.
@@ -77,16 +78,16 @@ it("does not equate inode numbers from different identity scopes", async () => {
 
 it("refuses replacement when a retargeted input symlink lacks an admitted file identity", async () => {
   const env = (await saveFixture()), original = await textFixture(paragraph("Symlink source"));
-  await env.volume.writeFile("/work/original", original);
-  await env.volume.writeFile("/work/replacement", new TextEncoder().encode("unrelated target"));
-  await env.volume.symlink("/work/original", "/work/input");
+  await writeFuseFile(env.backing, "/work/original", original);
+  await writeFuseFile(env.backing, "/work/replacement", new TextEncoder().encode("unrelated target"));
+  await symlinkFusePath(env.backing, "/work/original", "/work/input");
   const model = await api.Document({ path: "/work/input", capability: env.vfs }, { ...textContext, vfs: env.vfs });
-  await env.volume.unlink("/work/input");
-  await env.volume.symlink("/work/replacement", "/work/input");
+  await removeFusePath(env.backing, "/work/input");
+  await symlinkFusePath(env.backing, "/work/replacement", "/work/input");
   await expect(model.save({ path: "/work/original", capability: env.vfs }, { force: true }))
     .rejects.toMatchObject({ code: "unsupported-publication", published: [] });
   expect((await env.bytes("/work/original"))).toEqual(original);
-  expect(new TextDecoder().decode(await env.volume.readFile("/work/input"))).toBe("unrelated target");
+  expect(new TextDecoder().decode(await readFuseFile(env.backing, "/work/input"))).toBe("unrelated target");
   expect(env.fs.publish).not.toHaveBeenCalled();
   // An exclusively created new entry cannot overwrite the original source alias.
   await model.save({ path: "/work/new", capability: env.vfs });
@@ -95,8 +96,8 @@ it("refuses replacement when a retargeted input symlink lacks an admitted file i
 
 it("retains conflict classification for a proven current symlink input alias", async () => {
   const env = (await saveFixture()), original = await textFixture(paragraph("Current symlink alias"));
-  await env.volume.writeFile("/work/original", original);
-  await env.volume.symlink("/work/original", "/work/input");
+  await writeFuseFile(env.backing, "/work/original", original);
+  await symlinkFusePath(env.backing, "/work/original", "/work/input");
   const model = await api.Document({ path: "/work/input", capability: env.vfs }, { ...textContext, vfs: env.vfs });
   await expect(model.save({ path: "/work/original", capability: env.vfs }, { force: true }))
     .rejects.toMatchObject({ code: "conflict", published: [] });
@@ -106,7 +107,7 @@ it("retains conflict classification for a proven current symlink input alias", a
 
 it("refuses replacement without a scoped admitted input identity", async () => {
   const env = (await saveFixture()), original = await textFixture(paragraph("Unscoped source"));
-  await env.volume.writeFile("/work/input", original);
+  await writeFuseFile(env.backing, "/work/input", original);
   const lookup=env.fs.lookup.getMockImplementation()!;
   env.fs.lookup.mockImplementation(async(...args)=>{
     const result=await lookup(...args);
@@ -119,16 +120,16 @@ it("refuses replacement without a scoped admitted input identity", async () => {
   await expect(model.save({ path: "/work/output", capability: env.vfs }, { force: true }))
     .rejects.toMatchObject({ code: "unsupported-publication", published: [] });
   expect((await env.bytes("/work/input"))).toEqual(original);
-  expect(new TextDecoder().decode(await env.volume.readFile("/work/output"))).toBe("previous");
+  expect(new TextDecoder().decode(await readFuseFile(env.backing, "/work/output"))).toBe("previous");
   expect(env.fs.publish).not.toHaveBeenCalled();
 });
 
 it.each(["symlink", "directory"])("refuses a %s destination even with force", async kind => {
   const env = (await saveFixture()), original = await textFixture(paragraph("Entry types"));
   const model = await api.Document(original, { ...textContext, vfs: env.vfs });
-  if (kind === "symlink") await env.volume.symlink("/work/output", "/work/target");
-  else await env.volume.mkdir("/work/target");
+  if (kind === "symlink") await symlinkFusePath(env.backing, "/work/output", "/work/target");
+  else await mkdirFusePath(env.backing, "/work/target");
   await expect(model.save({ path: "/work/target", capability: env.vfs }, { force: true })).rejects.toMatchObject({ code: "conflict" });
-  expect(new TextDecoder().decode(await env.volume.readFile("/work/output"))).toBe("previous");
+  expect(new TextDecoder().decode(await readFuseFile(env.backing, "/work/output"))).toBe("previous");
   expect(env.fs.publish).not.toHaveBeenCalled();
 });

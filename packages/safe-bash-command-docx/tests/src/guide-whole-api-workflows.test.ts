@@ -691,11 +691,7 @@ it.each(workflows)(
         args: args.map((arg) => new TextEncoder().encode(arg)),
         cwd: "/",
         signal: new AbortController().signal,
-        filesystem: streamingFixture({
-          readStream(path: string) {  return streamVolume(volume, path); }, async readFile(path) {
-            return new Uint8Array(volume.readFileSync(path) as Buffer);
-          }
-        }),
+        filesystem: streamingFixture((path: string) => {  return streamVolume(volume, path); }),
         stdin: {
           async *[Symbol.asyncIterator]() {
             if (workflow.name === "open-stream") yield input;

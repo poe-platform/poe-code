@@ -46,7 +46,7 @@ async function command(bytes: Uint8Array, args: string[]) {
   const volume = Volume.fromJSON({ "/input.docx": Buffer.from(bytes), "/out": "", "/err": "" });
   const result = await docx.createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
     args: args.map(s => new TextEncoder().encode(s)), cwd: "/", signal: textContext.signal,
-    filesystem: streamingFixture({ readStream(path: string) {  return streamVolume(volume, path); }, async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Buffer); } }),
+    filesystem: streamingFixture((path: string) => {  return streamVolume(volume, path); }),
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(b) { volume.appendFileSync("/out", b); } }, stderr: { async write(b) { volume.appendFileSync("/err", b); } }
   });
   expect(volume.readFileSync("/input.docx")).toEqual(Buffer.from(bytes));

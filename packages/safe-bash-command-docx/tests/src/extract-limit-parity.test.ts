@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { DocumentBudget, extractDocumentArchive, createDocxInspectionCommandEngine, writeArchive } from "../../src/sdk.js";
 import { extractionPublication } from "../../../safe-bash-docx-engine/tests/fixtures/extraction-publication.js";
@@ -18,24 +19,24 @@ for (const delta of [-1,0,1]) for (const ceiling of ["host", "option"] as const)
 it(`${route} extract ${limitName} ceiling=${ceiling} delta=${delta} ${kind} strict=${strict}`, async () => {
   const input = await fixture(strict, kind), parts = readPackage(input);
   const required = limitName === "compressedInput" ? input.length : limitName === "expandedPackage" ? [...parts.values()].reduce((sum,bytes) => sum+bytes.length,0) : limitName === "zipEntries" ? parts.size : Math.max(...[...parts.values()].map(bytes=>bytes.length));
-  const limit = [{name: limitName, value: required+delta}], {fs, volume} = (await extractionPublication(input));
+  const limit = [{name: limitName, value: required+delta}], fs = await extractionPublication(input);
   if (route === "sdk") {
     const task = extractDocumentArchive(input, {outputDir: "/new", allowPartialOutput: true, ...(ceiling === "option" ? {limit} : {})}, {...textContext, budget: new DocumentBudget(ceiling === "host" ? {[limitName]: required+delta} : {}, textContext.signal), filesystem: fs});
     if (delta === -1) await expect(task).rejects.toMatchObject({code: "limit-exceeded"}); else expect((await task).complete).toBe(true);
-    if (delta === -1) expect((await volume.stat("/new").then(() => true, () => false))).toBe(false); else for (const [name,bytes] of parts) expect(Buffer.from(await volume.readFile("/new/"+name))).toEqual(Buffer.from(bytes));
+    if (delta === -1) expect((await statFusePath(fs, "/new").then(() => true, () => false))).toBe(false); else for (const [name,bytes] of parts) expect(Buffer.from(await readFuseFile(fs, "/new/"+name))).toEqual(Buffer.from(bytes));
   } else {
-    const shellFs = new MemoryFileSystem(); await shellFs.writeFile("/input", input); const shell = new Shell({fs: shellFs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits, ...(ceiling === "host" ? {documentLimits: {[limitName]: required+delta}} : {})})}));
+    const shellFs = createMemoryFuseFileSystem(); onTestFinished(() => shellFs.destroy()); await writeFuseFile(shellFs, "/input", input); const shell = new Shell({fs: shellFs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits, ...(ceiling === "host" ? {documentLimits: {[limitName]: required+delta}} : {})})}));
     const result = await shell.exec(`docx extract /input --output-dir /new --allow-partial-output ${ceiling === "option" ? "--limit " + limitName + "=" + (required+delta) : ""} --json`);
-    if (delta === -1) {expect(result.exitCode).toBe(4); expect(JSON.parse(result.stdout).errors[0].code).toBe("limit-exceeded"); await expect(shellFs.lstat("/new")).rejects.toMatchObject({code:"ENOENT"});} else {expect(result.exitCode,result.stderr).toBe(0); for (const [name,bytes] of parts) expect(await shellFs.readFile("/new/"+name)).toEqual(bytes);}
-    expect(await shellFs.readFile("/input")).toEqual(input);
+    if (delta === -1) {expect(result.exitCode).toBe(4); expect(JSON.parse(result.stdout).errors[0].code).toBe("limit-exceeded"); await expect(statFusePath(shellFs, "/new", { followFinal: false })).rejects.toMatchObject({code:"ENOENT"});} else {expect(result.exitCode,result.stderr).toBe(0); for (const [name,bytes] of parts) expect(await readFuseFile(shellFs, "/new/"+name)).toEqual(bytes);}
+    expect(await readFuseFile(shellFs, "/input")).toEqual(input);
   }
-  expect(Buffer.from(await volume.readFile("/input"))).toEqual(Buffer.from(input)); expect(new TextDecoder().decode(await volume.readFile("/keep"))).toBe("Retained");
+  expect(Buffer.from(await readFuseFile(fs, "/input"))).toEqual(Buffer.from(input)); expect(new TextDecoder().decode(await readFuseFile(fs, "/keep"))).toBe("Retained");
 });
 
 for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const) for (const route of ["sdk", "shell"] as const)
 it(`${route} extract refuses lowered serialized-output capacity before tree creation; ${kind} strict=${strict}`, async () => {
-  const input = await fixture(strict, kind), {fs,volume} = (await extractionPublication(input)), saved = Volume.fromJSON({"/original":Buffer.from(input)});
+  const input = await fixture(strict, kind), fs = await extractionPublication(input), saved = Volume.fromJSON({"/original":Buffer.from(input)});
   if (route === "sdk") await expect(extractDocumentArchive(input, {outputDir:"/new",allowPartialOutput:true,limit:[{name:"serializedOutput",value:128}]},{...textContext,filesystem:fs})).rejects.toMatchObject({code:"limit-exceeded"});
-  else {const shellFs = new MemoryFileSystem();await shellFs.writeFile("/input",input);const result=await new Shell({fs: shellFs.fuse!}).use(docxCommands({engine:createDocxInspectionCommandEngine({limits:textContext.limits})})).exec("docx extract /input --output-dir /new --allow-partial-output --limit serializedOutput=128");expect(result.exitCode).toBe(4);await expect(shellFs.lstat("/new")).rejects.toMatchObject({code:"ENOENT"});expect(await shellFs.readFile("/input")).toEqual(input);}
-  expect((await volume.stat("/new").then(() => true, () => false))).toBe(false);expect(Buffer.from(await volume.readFile("/input"))).toEqual(saved.readFileSync("/original"));
+  else {const shellFs = createMemoryFuseFileSystem(); onTestFinished(() => shellFs.destroy());await writeFuseFile(shellFs, "/input",input);const result=await new Shell({fs: shellFs}).use(docxCommands({engine:createDocxInspectionCommandEngine({limits:textContext.limits})})).exec("docx extract /input --output-dir /new --allow-partial-output --limit serializedOutput=128");expect(result.exitCode).toBe(4);await expect(statFusePath(shellFs, "/new", { followFinal: false })).rejects.toMatchObject({code:"ENOENT"});expect(await readFuseFile(shellFs, "/input")).toEqual(input);}
+  expect((await statFusePath(fs, "/new").then(() => true, () => false))).toBe(false);expect(Buffer.from(await readFuseFile(fs, "/input"))).toEqual(saved.readFileSync("/original"));
 });

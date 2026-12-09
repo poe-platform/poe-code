@@ -1,8 +1,9 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { createHash } from "node:crypto";
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, formatDocumentRuns, getDocumentXml, replaceDocumentXmlPart } from "../../src/sdk.js";
 import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -15,15 +16,15 @@ type Node = ReturnType<typeof xmlStructure>;
 const withoutBold = (node: Node, namespace: string): Node => ({ ...node, children: node.children.filter(child => typeof child === "string" || child.name !== `{${namespace}}b`).map(child => typeof child === "string" ? child : withoutBold(child, namespace)) });
 async function cli(input: Uint8Array, args: string[], replacement?: Uint8Array, shell = false) {
   if (shell) {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", replacement ?? new Uint8Array());
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/replacement", replacement ?? new Uint8Array());
     const quote = (word: string) => "'" + word.split("'").join("'\\''") + "'";
-    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx " + args.map(quote).join(" ") + " > /out");
-    expect(await fs.readFile("/input")).toEqual(input); expect(result.stdout).toBe("");
-    return {exit: result.exitCode, output: await fs.readFile("/out"), error: result.stderr};
+    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx " + args.map(quote).join(" ") + " > /out");
+    expect(await readFuseFile(fs, "/input")).toEqual(input); expect(result.stdout).toBe("");
+    return {exit: result.exitCode, output: await readFuseFile(fs, "/out"), error: result.stderr};
   }
   const volume = Volume.fromJSON({ "/input": Buffer.from(input), "/replacement": Buffer.from(replacement ?? []), "/out": "", "/err": "" });
   const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({ args: args.map(encode), cwd: "/", signal: textContext.signal,
-    filesystem: streamingFixture({ async readFile(path) { expect(["/input", "/replacement"]).toContain(path); return new Uint8Array(volume.readFileSync(path) as Buffer); } }), stdin: { [Symbol.asyncIterator]() { throw new Error("Unexpected stdin acquisition"); } },
+    filesystem: streamingFixture(async function* (path) { expect(["/input", "/replacement"]).toContain(path); yield new Uint8Array(volume.readFileSync(path) as Buffer); }), stdin: { [Symbol.asyncIterator]() { throw new Error("Unexpected stdin acquisition"); } },
     stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } }, stderr: { async write(bytes) { volume.appendFileSync("/err", bytes); } }
   });
   expect(volume.readFileSync("/input")).toEqual(Buffer.from(input));

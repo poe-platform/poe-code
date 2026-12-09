@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/core";
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
@@ -28,11 +29,9 @@ it("inventories inert package bytes through the shared command engine", async ()
     args: ["objects", "list", "input.docx", "--json"].map((s) => new TextEncoder().encode(s)),
     cwd: "/",
     signal: chartContext.signal,
-    filesystem: streamingFixture({
-      async readFile(path) {
-        return new Uint8Array(volume.readFileSync(path) as Buffer);
-      }
-    }),
+    filesystem: streamingFixture(async function* (path) {
+        yield new Uint8Array(volume.readFileSync(path) as Buffer);
+      }),
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: {
       async write(b) {
@@ -85,7 +84,7 @@ it("admits exact stdout limits and rejects one fewer byte before extraction stag
     operation: "objects.list" | "objects.extract",
     ceilings: ConstructorParameters<typeof DocumentBudget>[0] = {}
   ) => {
-    const { fs, volume } = (await publication(input)),
+    const { fs, backing } = (await publication(input)),
       budget = new DocumentBudget(ceilings, chartContext.signal);
     const invocation = validateDocxInvocation(
       {
@@ -115,7 +114,7 @@ it("admits exact stdout limits and rejects one fewer byte before extraction stag
       },
       { ...chartContext, budget }
     );
-    return { task, volume, budget };
+    return { task, backing, budget };
   };
   const full = await run("objects.list"),
     response = await full.task;
@@ -145,7 +144,7 @@ it("admits exact stdout limits and rejects one fewer byte before extraction stag
   ).resolves.toBeInstanceOf(Uint8Array);
   const rejected = await run("objects.extract", { serializedOutput: ceiling - 1 });
   await expect(rejected.task).rejects.toMatchObject({ code: "limit-exceeded" });
-  expect((await rejected.volume.readdir("/out")).map(entry => entry.name)).toEqual([]);
+  expect((await readFuseDirectory(rejected.backing, "/out")).map(entry => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name))).toEqual([]);
 });
 
 it("escapes declared resource types in human inventory output", async () => {
@@ -177,11 +176,9 @@ it("escapes declared resource types in human inventory output", async () => {
     {
       args: [],
       cwd: "/",
-      filesystem: streamingFixture({
-        async readFile() {
+      filesystem: streamingFixture(async function* () {
           throw new Error("Unexpected capability read");
-        }
-      }),
+        }),
       signal: chartContext.signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write() {} },

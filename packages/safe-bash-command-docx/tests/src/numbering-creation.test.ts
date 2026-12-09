@@ -1,3 +1,4 @@
+import { readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { statFusePath } from '@poe-code/safe-fs/core';
 import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
@@ -519,11 +520,7 @@ async function command(
     ].map((arg) => new TextEncoder().encode(arg)),
     cwd: "/",
     signal: textContext.signal,
-    filesystem: streamingFixture({
-      readStream(path: string) {  return streamVolume(volume, path); }, async readFile(path) {
-        return new Uint8Array(volume.readFileSync(path) as Buffer);
-      }
-    }),
+    filesystem: streamingFixture((path: string) => {  return streamVolume(volume, path); }),
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: {
       async write(bytes) {
@@ -642,11 +639,11 @@ it.each(["sdk", "cli"])(
       expect(result.exitCode).toBe(0);
     }
     expect(publications).toBe(1);
-    expect((await env.volume.readdir("/out")).map(entry => entry.name)).toEqual(["result.docx"]);
-    expect(Buffer.from(await env.volume.readFile("/input.docx"))).toEqual(Buffer.from(input));
+    expect((await readFuseDirectory(env.backing, "/out")).map(entry => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name))).toEqual(["result.docx"]);
+    expect(Buffer.from(await readFuseFile(env.backing, "/input.docx"))).toEqual(Buffer.from(input));
     preserved(
       readPackage(input),
-      readPackage(new Uint8Array(Buffer.from(await env.volume.readFile("/out/result.docx")) as Buffer)),
+      readPackage(new Uint8Array(Buffer.from(await readFuseFile(env.backing, "/out/result.docx")) as Buffer)),
       ["[Content_Types].xml", "word/_rels/document.xml.rels"]
     );
   }

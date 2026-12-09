@@ -1,7 +1,8 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -14,14 +15,14 @@ it(`${route} ${resource} list admission exposes the closed Diagnostic contract`,
   if (route === "engine") {
     const result = await api.createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
       args: [resource, "list", "/input", "--json"].map(value => new TextEncoder().encode(value)), cwd: "/", signal: textContext.signal,
-      filesystem: streamingFixture({ async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Buffer); } }),
+      filesystem: streamingFixture(async function* (path) { yield new Uint8Array(volume.readFileSync(path) as Buffer); }),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} },
       stdin: { [Symbol.asyncIterator]() { return { async next(): Promise<IteratorResult<Uint8Array>> { throw new Error("No stdin authority"); } }; } }
     }); expect(result.exitCode).toBe(1);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/sentinel", new TextEncoder().encode("Keep destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const result = await shell.exec(`docx ${resource} list /input --json`); expect(result.exitCode).toBe(1); stdout = result.stdout; expect(await fs.readFile("/input")).toEqual(input); expect(new TextDecoder().decode(await fs.readFile("/sentinel"))).toBe("Keep destination"); } finally { await shell.dispose(); }
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/sentinel", new TextEncoder().encode("Keep destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const result = await shell.exec(`docx ${resource} list /input --json`); expect(result.exitCode).toBe(1); stdout = result.stdout; expect(await readFuseFile(fs, "/input")).toEqual(input); expect(new TextDecoder().decode(await readFuseFile(fs, "/sentinel"))).toBe("Keep destination"); } finally { await shell.dispose(); }
   }
   expect(JSON.parse(stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-container" }] });
   const data = api.getDocxDiscovery({ operation: "schema", inputs: [], options: { operation: `${resource}.list` } })!.data as api.DocxSchemaData;

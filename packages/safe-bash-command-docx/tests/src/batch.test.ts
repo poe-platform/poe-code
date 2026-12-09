@@ -84,7 +84,7 @@ it("runs the same ordered batch from CLI JSON with one document acquisition", as
   const readStream = vi.fn(async function* () { yield input; });
   const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
     args: ["batch", "input.docx", "--ops-json", JSON.stringify({ version: 1, operations: pipeline }), "--dry-run", "--json"].map(value => new TextEncoder().encode(value)),
-    cwd: "/", filesystem: streamingFixture({ readStream, async readFile() { throw new Error("Whole-file input forbidden"); } }), signal: textContext.signal,
+    cwd: "/", filesystem: streamingFixture(readStream), signal: textContext.signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(bytes) { volume.appendFileSync("/stdout", bytes); } },
     stderr: { async write(bytes) { volume.appendFileSync("/stderr", bytes); } },
@@ -97,11 +97,11 @@ it("runs the same ordered batch from CLI JSON with one document acquisition", as
 it("keeps preexisting input and forced output bytes when the CLI last step fails", async () => {
   const input = await fieldInput(), volume = Volume.fromJSON({ "/input.docx": Buffer.from(input), "/result.docx": "Existing report", "/stdout": "", "/stderr": "" });
   const readStream = vi.fn((path: string) => streamVolume(volume, path));
-  const writeFile = vi.fn(async () => { throw new Error("Failed batches cannot write files"); });
+  const publish = vi.fn(async () => { throw new Error("Failed batches cannot publish files"); });
   const operations = [...pipeline, { id: "missing", operation: "tables.set", arguments: { table: 999, cell: "A1", text: "Invalid" } }];
   const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
     args: ["batch", "input.docx", "--ops-json", JSON.stringify({ version: 1, operations }), "--output", "result.docx", "--force", "--json"].map(value => new TextEncoder().encode(value)),
-    cwd: "/", filesystem: streamingFixture({ readStream, async readFile() { throw new Error("Whole-file input forbidden"); }, writeFile, async lstat() { return { type: "file", size: input.length, mode: 420, mtimeMs: 0, ctimeMs: 0, atimeMs: 0 }; } }), signal: textContext.signal,
+    cwd: "/", filesystem: { ...streamingFixture(readStream), publish }, signal: textContext.signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(bytes) { volume.appendFileSync("/stdout", bytes); } },
     stderr: { async write(bytes) { volume.appendFileSync("/stderr", bytes); } },
@@ -110,7 +110,7 @@ it("keeps preexisting input and forced output bytes when the CLI last step fails
   expect(JSON.parse(volume.readFileSync("/stdout", "utf8") as string)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "missing-selection", operationIndex: 5, operationId: "missing" }] });
   expect(volume.readFileSync("/input.docx")).toEqual(Buffer.from(input));
   expect(volume.readFileSync("/result.docx", "utf8")).toBe("Existing report");
-  expect(writeFile).not.toHaveBeenCalled();
+  expect(publish).not.toHaveBeenCalled();
 });
 it.each([
   { operation: "text.replace", arguments: { find: "x", with: "y", all: true, unknown: true } },
@@ -157,14 +157,21 @@ it("emits the current generation after multiple staged replacements", async () =
 });
 it("does not require file identity for read-only CLI batches", async () => {
   const input = await textFixture(paragraph("Read without identity")), volume = Volume.fromJSON({ "/stdout": "" });
-  const lstat = vi.fn(async () => { throw Object.assign(new Error("Identity unavailable"), { code: "ENOTSUP" }); });
+  const revision = vi.fn(() => { throw Object.assign(new Error("Identity unavailable"), { code: "ENOTSUP" }); });
+  const fs = streamingFixture(async function* () { for (let offset = 0; offset < input.length; offset += 65536) yield input.subarray(offset, offset + 65536); });
+  const lookup = fs.lookup;
+  fs.lookup = async (...args) => {
+    const entry = await lookup(...args);
+    Object.defineProperty(entry.attr, "revision", { get: revision });
+    return entry;
+  };
   const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
     args: ["batch", "input.docx", "--ops-json", JSON.stringify({ version: 1, operations: [{ operation: "text.get", arguments: {} }] }), "--json"].map(value => new TextEncoder().encode(value)),
-    cwd: "/", filesystem: streamingFixture({ async *readStream() { for (let offset = 0; offset < input.length; offset += 65536) yield input.subarray(offset, offset + 65536); }, async readFile() { return input; }, lstat }), signal: textContext.signal,
+    cwd: "/", filesystem: fs, signal: textContext.signal,
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes) { volume.appendFileSync("/stdout", bytes); } }, stderr: { async write() {} },
   });
   expect(result.exitCode).toBe(0);
-  expect(lstat).not.toHaveBeenCalled();
+  expect(revision).not.toHaveBeenCalled();
 });
 it("rejects option accessors without invoking caller functions", async () => {
   const sink = capture(), getter = vi.fn(() => "-");
@@ -193,7 +200,7 @@ it("reads literal dash image paths through VFS instead of consuming stdin", asyn
   const paths: string[] = [];
   const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
     args: ["batch", "input.docx", "--ops-json", JSON.stringify({ version: 1, operations: [{ operation: "images.add", arguments: { paragraph: 1, file: { kind: "vfs", path: "-", capability: "command" } } }] }), "--dry-run"].map(value => new TextEncoder().encode(value)),
-    cwd: "/", filesystem: streamingFixture({ readStream(path: string) { paths.push(path); return streamVolume(volume, path); }, async readFile(path) { paths.push(path); return new Uint8Array(volume.readFileSync(path) as Buffer); } }), signal: textContext.signal,
+    cwd: "/", filesystem: streamingFixture((path: string) => { paths.push(path); return streamVolume(volume, path); }), signal: textContext.signal,
     stdin: { [Symbol.asyncIterator]() { return { async next(): Promise<IteratorResult<Uint8Array>> { throw new Error("Literal paths cannot read stdin"); } }; } },
     stdout: { async write(bytes) { volume.appendFileSync("/stdout", bytes); } }, stderr: { async write(bytes) { volume.appendFileSync("/stderr", bytes); } },
   });

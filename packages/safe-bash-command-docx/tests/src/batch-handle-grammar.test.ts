@@ -56,7 +56,7 @@ it.each([
       ),
       cwd: "/work",
       signal: new AbortController().signal,
-      filesystem: streamingFixture({ readFile }),
+      filesystem: streamingFixture(async function* () { yield await readFile(); }),
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write() {} },
       stderr: { async write() {} }
@@ -80,7 +80,7 @@ it.each([{ index: 0 }, { key: "title" }, { index: 0, key: "title" }])(
       ),
       cwd: "/work",
       signal: new AbortController().signal,
-      filesystem: streamingFixture({ readFile }),
+      filesystem: streamingFixture(async function* () { yield await readFile(); }),
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write() {} },
       stderr: { async write() {} }

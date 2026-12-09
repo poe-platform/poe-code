@@ -2,8 +2,9 @@ import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
 import { createHash } from "node:crypto";
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocument, createDocxInspectionCommandEngine, extractDocumentText, inspectDocument, writeArchive, type ArchiveContext } from "../../src/sdk.js";
 import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -43,15 +44,15 @@ async function fixture(strict: boolean, kind: "docx" | "dotx", compression: "sto
 }
 async function cli(input: Uint8Array, args: string[], context: ArchiveContext) {
   const volume = Volume.fromJSON({ "/misleading.bin": Buffer.from(input), "/out": "", "/err": "" }); let reads = 0;
-  const result = await createDocxInspectionCommandEngine({ limits: context.limits }).execute({ args: args.map(encode), cwd: "/", signal: context.signal, filesystem: streamingFixture({ readStream(path: string) { expect(path).toBe("/misleading.bin"); reads++; return streamVolume(volume, path); }, async readFile(path) { expect(path).toBe("/misleading.bin"); reads++; return new Uint8Array(volume.readFileSync(path) as Buffer); } }), stdin: { [Symbol.asyncIterator]() { throw new Error("Unexpected stdin acquisition"); } }, stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } }, stderr: { async write(bytes) { volume.appendFileSync("/err", bytes); } } });
+  const result = await createDocxInspectionCommandEngine({ limits: context.limits }).execute({ args: args.map(encode), cwd: "/", signal: context.signal, filesystem: streamingFixture((path: string) => { expect(path).toBe("/misleading.bin"); reads++; return streamVolume(volume, path); }), stdin: { [Symbol.asyncIterator]() { throw new Error("Unexpected stdin acquisition"); } }, stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } }, stderr: { async write(bytes) { volume.appendFileSync("/err", bytes); } } });
   expect(reads).toBe(1); expect(volume.readFileSync("/misleading.bin")).toEqual(Buffer.from(input));
   return { exit: result.exitCode, output: volume.readFileSync("/out", "utf8") as string, bytes: new Uint8Array(volume.readFileSync("/out") as Buffer), error: volume.readFileSync("/err", "utf8") as string };
 }
 async function shell(input: Uint8Array, args: string[], context: ArchiveContext) {
-  const fs = new MemoryFileSystem(); await fs.writeFile("/misleading.bin", input);
-  const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: context.limits }) })).exec('docx ' + args.map(word => "'" + word.split("'").join("'\\''") + "'").join(' ') + ' > /out');
-  expect(result.stdout).toBe(''); expect(await fs.readFile('/misleading.bin')).toEqual(input);
-  const bytes = await fs.readFile('/out');
+  const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/misleading.bin", input);
+  const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: context.limits }) })).exec('docx ' + args.map(word => "'" + word.split("'").join("'\\''") + "'").join(' ') + ' > /out');
+  expect(result.stdout).toBe(''); expect(await readFuseFile(fs, '/misleading.bin')).toEqual(input);
+  const bytes = await readFuseFile(fs, '/out');
   return { exit: result.exitCode, output: new TextDecoder().decode(bytes), bytes, error: result.stderr };
 }
 for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const) for (const compression of ["store", "deflate"] as const) for (const extended of [false, true]) for (const route of ["model", "sdk", "cli", "shell"] as const) it(`admits ${kind} strict=${strict} ${compression} ZIP${extended ? 64 : 32} through ${route}`, async () => {

@@ -1,8 +1,9 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, editDocumentLists, writeArchive } from "../../src/sdk.js";
 import { textFixture, textContext, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -80,13 +81,13 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     const engine = createDocxInspectionCommandEngine({ limits: textContext.limits });
     let result: { exitCode: number };
     if (route === "cli") result = await engine.execute({ args: args.map(word => new TextEncoder().encode(word)), cwd: "/", signal: textContext.signal,
-      filesystem: streamingFixture({ readStream(path: string) {  return streamVolume(volume, path); }, async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Buffer); } }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout, stderr: { async write(bytes) { volume.appendFileSync("/err", bytes); } } });
+      filesystem: streamingFixture((path: string) => {  return streamVolume(volume, path); }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout, stderr: { async write(bytes) { volume.appendFileSync("/err", bytes); } } });
     else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine }));
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+      const shell = new Shell({ fs }).use(docxCommands({ engine }));
       const execution = await shell.exec("docx " + args.map(arg => "'" + arg.split("'").join("'\\''") + "'").join(" ") + " > /saved");
-      result = execution; volume.writeFileSync("/err", execution.stderr); volume.writeFileSync("/out", await fs.readFile("/saved"));
-      expect(execution.stdout).toBe(""); expect(await fs.readFile("/input")).toEqual(input);
+      result = execution; volume.writeFileSync("/err", execution.stderr); volume.writeFileSync("/out", await readFuseFile(fs, "/saved"));
+      expect(execution.stdout).toBe(""); expect(await readFuseFile(fs, "/input")).toEqual(input);
     }
     expect(result.exitCode, String(volume.readFileSync("/err"))).toBe(expectedRejection ? 1 : 0);
     if (expectedRejection) expect(String(volume.readFileSync("/err"))).toContain(expectedRejection);
@@ -129,11 +130,11 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
   const memory = Volume.fromJSON({ "/out": "" });
   if (route === "sdk") await editDocumentLists(input, { operation: "lists.add", options: { paragraph: 1, kind: "bullet", level: 1, text: "Nested", output: "-" } }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/out", bytes); } } });
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx lists add /input --paragraph 1 --kind bullet --level 1 --text Nested --output - > /out");
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx lists add /input --paragraph 1 --kind bullet --level 1 --text Nested --output - > /out");
     expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe("");
-    memory.writeFileSync("/out", await fs.readFile("/out"));
-    expect(await fs.readFile("/input")).toEqual(input);
+    memory.writeFileSync("/out", await readFuseFile(fs, "/out"));
+    expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), before = readPackage(input), after = readPackage(output);
   assertPackageLinks(after);

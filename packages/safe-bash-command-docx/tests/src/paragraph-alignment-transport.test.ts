@@ -1,3 +1,4 @@
+import { readFuseDirectory, readFuseFile, removeFusePath, renameFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { statFusePath } from '@poe-code/safe-fs/core';
 import { expect, it, vi } from "vitest";
 import {
@@ -48,8 +49,8 @@ function fixture(strict = false, direct = true) {
 }
 async function environment(input: Uint8Array) {
   const env = (await publication(input));
-  await env.volume.rename("/input.docx", source);
-  await env.volume.writeFile(destination, new TextEncoder().encode("Prior output must survive failure"));
+  await renameFusePath(env.backing, "/input.docx", source);
+  await writeFuseFile(env.backing, destination, new TextEncoder().encode("Prior output must survive failure"));
   const publish = vi.spyOn(env.fs, "publish");
   return { ...env, publish };
 }
@@ -58,8 +59,8 @@ async function command(
   words: string[],
   stdin = new Uint8Array()
 ) {
-  await env.volume.writeFile("/stdout", new TextEncoder().encode(""));
-  await env.volume.writeFile("/stderr", new TextEncoder().encode(""));
+  await writeFuseFile(env.backing, "/stdout", new TextEncoder().encode(""));
+  await writeFuseFile(env.backing, "/stderr", new TextEncoder().encode(""));
   const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
     args: words.map((word) => encoder.encode(word)),
     cwd: "/",
@@ -72,19 +73,19 @@ async function command(
     },
     stdout: {
       async write(bytes) {
-        await env.volume.appendFile("/stdout", bytes);
+        await writeFuseFile(env.backing, "/stdout", bytes, { flag: "a" });
       }
     },
     stderr: {
       async write(bytes) {
-        await env.volume.appendFile("/stderr", bytes);
+        await writeFuseFile(env.backing, "/stderr", bytes, { flag: "a" });
       }
     }
   });
   return {
     ...result,
-    stdout: new Uint8Array(Buffer.from(await env.volume.readFile("/stdout")) as Uint8Array),
-    stderr: new TextDecoder().decode(await env.volume.readFile("/stderr")) as string
+    stdout: new Uint8Array(Buffer.from(await readFuseFile(env.backing, "/stdout")) as Uint8Array),
+    stderr: new TextDecoder().decode(await readFuseFile(env.backing, "/stderr")) as string
   };
 }
 async function assertReset(bytes: Uint8Array, strict = false) {
@@ -110,7 +111,7 @@ for (const strict of [false, true]) {
       const input = await fixture(strict),
         env = await environment(input),
         json = JSON.stringify(batch());
-      await env.volume.writeFile("/ops.json", new TextEncoder().encode("\uFEFF" + json));
+      await writeFuseFile(env.backing, "/ops.json", new TextEncoder().encode("\uFEFF" + json));
       const words =
         route === "direct-stdin"
           ? ["paragraphs", "set", "-", "--paragraph=1", "--alignment=null"]
@@ -131,8 +132,8 @@ for (const strict of [false, true]) {
       expect(result.exitCode, result.stderr).toBe(0);
       expect(result.stderr).toBe("");
       await assertReset(result.stdout, strict);
-      expect(Buffer.from(await env.volume.readFile(source))).toEqual(Buffer.from(input));
-      expect(new TextDecoder().decode(await env.volume.readFile(destination))).toBe(
+      expect(Buffer.from(await readFuseFile(env.backing, source))).toEqual(Buffer.from(input));
+      expect(new TextDecoder().decode(await readFuseFile(env.backing, destination))).toBe(
         "Prior output must survive failure"
       );
       expect(env.publish).not.toHaveBeenCalled();
@@ -149,7 +150,7 @@ it.each(
 )("honors $mode publication through $route", async ({ route, mode }) => {
   const input = await fixture(),
     env = await environment(input);
-  if (mode === "new") await env.volume.unlink(destination);
+  if (mode === "new") await removeFusePath(env.backing, destination);
   const options: PublicationOptions =
     mode === "in-place"
       ? { inPlace: true }
@@ -199,13 +200,13 @@ it.each(
   if (publishes)
     await assertReset(
       new Uint8Array(
-        Buffer.from(await env.volume.readFile(mode === "in-place" ? source : destination)) as Uint8Array
+        Buffer.from(await readFuseFile(env.backing, mode === "in-place" ? source : destination)) as Uint8Array
       )
     );
-  if (mode !== "in-place") expect(Buffer.from(await env.volume.readFile(source))).toEqual(Buffer.from(input));
+  if (mode !== "in-place") expect(Buffer.from(await readFuseFile(env.backing, source))).toEqual(Buffer.from(input));
   if (!["new", "force"].includes(mode))
-    expect(new TextDecoder().decode(await env.volume.readFile(destination))).toBe("Prior output must survive failure");
-  expect((await env.volume.readdir("/out")).map(entry => entry.name).sort()).toEqual(["input.docx", "result.docx"]);
+    expect(new TextDecoder().decode(await readFuseFile(env.backing, destination))).toBe("Prior output must survive failure");
+  expect((await readFuseDirectory(env.backing, "/out")).map(entry => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name)).sort()).toEqual(["input.docx", "result.docx"]);
 });
 
 const invalidTokens = [
@@ -250,9 +251,9 @@ it.each([
       errors: [{ code: "usage" }]
     });
     expect(env.publish).not.toHaveBeenCalled();
-    expect(Buffer.from(await env.volume.readFile(source))).toEqual(Buffer.from(input));
-    expect(new TextDecoder().decode(await env.volume.readFile(destination))).toBe("Prior output must survive failure");
-    expect((await env.volume.readdir("/out")).map(entry => entry.name).sort()).toEqual(["input.docx", "result.docx"]);
+    expect(Buffer.from(await readFuseFile(env.backing, source))).toEqual(Buffer.from(input));
+    expect(new TextDecoder().decode(await readFuseFile(env.backing, destination))).toBe("Prior output must survive failure");
+    expect((await readFuseDirectory(env.backing, "/out")).map(entry => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name)).sort()).toEqual(["input.docx", "result.docx"]);
   }
 });
 
@@ -293,8 +294,8 @@ it("rejects null for a nonnullable setter after a valid reset without publicatio
     errors: [{ code: "usage" }]
   });
   expect(env.publish).not.toHaveBeenCalled();
-  expect(Buffer.from(await env.volume.readFile(source))).toEqual(Buffer.from(input));
-  expect(new TextDecoder().decode(await env.volume.readFile(destination))).toBe("Prior output must survive failure");
+  expect(Buffer.from(await readFuseFile(env.backing, source))).toEqual(Buffer.from(input));
+  expect(new TextDecoder().decode(await readFuseFile(env.backing, destination))).toBe("Prior output must survive failure");
 });
 
 it.each([undefined, null])(
@@ -302,7 +303,7 @@ it.each([undefined, null])(
   async (alignment) => {
     const input = await fixture(),
       env = await environment(input);
-    await env.volume.writeFile("/saved.docx", new TextEncoder().encode(""));
+    await writeFuseFile(env.backing, "/saved.docx", new TextEncoder().encode(""));
     await editDocumentParagraphs(
       input,
       {
@@ -314,12 +315,12 @@ it.each([undefined, null])(
         encoding: { order: "input", compression: "store" },
         stdout: {
           async write(bytes) {
-            await env.volume.appendFile("/saved.docx", bytes);
+            await writeFuseFile(env.backing, "/saved.docx", bytes, { flag: "a" });
           }
         }
       }
     );
-    const bytes = new Uint8Array(Buffer.from(await env.volume.readFile("/saved.docx")) as Uint8Array);
+    const bytes = new Uint8Array(Buffer.from(await readFuseFile(env.backing, "/saved.docx")) as Uint8Array);
     const document = await Document(bytes, textContext);
     expect(document.paragraphs[0]!.alignment).toEqual(
       alignment === null ? null : { enum: "WD_PARAGRAPH_ALIGNMENT", name: "CENTER" }
@@ -369,7 +370,7 @@ it.each(["sdk", "cli"])(
       });
     }
     expect(env.publish).not.toHaveBeenCalled();
-    expect(Buffer.from(await env.volume.readFile(source))).toEqual(Buffer.from(input));
-    expect(new TextDecoder().decode(await env.volume.readFile(destination))).toBe("Prior output must survive failure");
+    expect(Buffer.from(await readFuseFile(env.backing, source))).toEqual(Buffer.from(input));
+    expect(new TextDecoder().decode(await readFuseFile(env.backing, destination))).toBe("Prior output must survive failure");
   }
 );

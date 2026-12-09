@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { saveFixture } from "../../../safe-bash-docx-engine/tests/fixtures/save-output.js";
@@ -34,12 +35,12 @@ it(`${route} stages ${prefix}.save for one outer publication; mode=${mode}; stri
   const batch = workflow(prefix, "/work/result", mode), expected = mode === "repeat" ? "Saved again" : "Saved shore — 波";
   let output: Uint8Array;
   if (route === "shell") {
-    const fs = new MemoryFileSystem(); await fs.mkdir("/work"); await fs.writeFile("/work/input", input); await fs.writeFile("/work/ops", enc(JSON.stringify(batch)));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await mkdirFusePath(fs, "/work"); await writeFuseFile(fs, "/work/input", input); await writeFuseFile(fs, "/work/ops", enc(JSON.stringify(batch)));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx batch /work/input --ops-file /work/ops --output /work/result --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       const data = JSON.parse(result.stdout); expect(data.data.results[4]).toMatchObject({ operation: `${prefix}.save.call`, ok: true, data: null });
-      output = await fs.readFile("/work/result"); expect(await fs.readFile("/work/input")).toEqual(input);
+      output = await readFuseFile(fs, "/work/result"); expect(await readFuseFile(fs, "/work/input")).toEqual(input);
     } finally { await shell.dispose(); }
   } else {
     const env = (await saveFixture()), context = { ...textContext, encoding: { order: "input", compression: "store" } as const, filesystem: env.fs, binaryResolver: { ...env.vfs, capability: "command" } };
@@ -65,14 +66,14 @@ it(`${route} refuses ${mode} after ${prefix}.save without publishing; strict=${s
   if (route === "sdk") {
     const env = (await saveFixture()), context = { ...textContext, encoding: { order: "input", compression: "store" } as const, filesystem: env.fs, binaryResolver: { ...env.vfs, capability: "command" } };
     await expect(api.executeDocumentBatch(input, batch, { output: "/work/output", force: true }, context)).rejects.toMatchObject({ code });
-    expect(env.fs.publish).not.toHaveBeenCalled(); expect(env.fs.publish).not.toHaveBeenCalled(); expect(new TextDecoder().decode(await env.volume.readFile("/work/output"))).toBe("previous");
+    expect(env.fs.publish).not.toHaveBeenCalled(); expect(env.fs.publish).not.toHaveBeenCalled(); expect(new TextDecoder().decode(await readFuseFile(env.backing, "/work/output"))).toBe("previous");
   } else {
-    const fs = new MemoryFileSystem(); await fs.mkdir("/work"); await fs.writeFile("/work/input", input); await fs.writeFile("/work/output", enc("previous")); await fs.writeFile("/work/ops", enc(JSON.stringify(batch)));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await mkdirFusePath(fs, "/work"); await writeFuseFile(fs, "/work/input", input); await writeFuseFile(fs, "/work/output", enc("previous")); await writeFuseFile(fs, "/work/ops", enc(JSON.stringify(batch)));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx batch /work/input --ops-file /work/ops --output /work/output --force --json"); expect(result.exitCode).toBe(mode === "late-failure" ? 1 : 2);
       expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code }] });
-      expect(await fs.readFile("/work/output")).toEqual(enc("previous")); expect(await fs.readFile("/work/input")).toEqual(input);
+      expect(await readFuseFile(fs, "/work/output")).toEqual(enc("previous")); expect(await readFuseFile(fs, "/work/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
 });
@@ -86,7 +87,7 @@ it(`staged model save enforces ${boundary} before acquiring the destination`, as
   await expect(staged.publish({ output: "/work/output", force: true }, { ...context, signal: caller.signal,
     encoding: { order: "input", compression: "store" }, ...(boundary === "caller-limit" ? { budget: new api.DocumentBudget({ serializedOutput: 1 }) } : {})
   })).rejects.toMatchObject({ code: boundary === "caller-limit" ? "limit-exceeded" : "cancelled" });
-  expect(env.fs.publish).not.toHaveBeenCalled(); expect(new TextDecoder().decode(await env.volume.readFile("/work/output"))).toBe("previous");
+  expect(env.fs.publish).not.toHaveBeenCalled(); expect(new TextDecoder().decode(await readFuseFile(env.backing, "/work/output"))).toBe("previous");
 });
 
 for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const)
@@ -106,13 +107,13 @@ it(`${route} honors ${mode} for ${prefix}.save; strict=${strict}; kind=${kind}`,
     if (mode === "dry-run") { expect(env.fs.publish).not.toHaveBeenCalled(); expect(env.sink.stage).not.toHaveBeenCalled(); }
     else output = (await env.bytes(mode === "stdout" ? "/work/output" : "/work/result"));
   } else {
-    const fs = new MemoryFileSystem(); await fs.mkdir("/work"); await fs.writeFile("/work/input", input); await fs.writeFile("/work/ops", enc(JSON.stringify(batch))); await fs.writeFile("/work/sentinel", enc("kept"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await mkdirFusePath(fs, "/work"); await writeFuseFile(fs, "/work/input", input); await writeFuseFile(fs, "/work/ops", enc(JSON.stringify(batch))); await writeFuseFile(fs, "/work/sentinel", enc("kept"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const suffix = mode === "dry-run" ? "--dry-run --json" : mode === "stdout" ? "--output - > /work/result" : "--output /work/result --json";
       const result = await shell.exec(`docx batch /work/input --ops-file /work/ops ${suffix}`); expect(result.exitCode, result.stdout + result.stderr).toBe(0);
-      if (mode !== "dry-run") output = await fs.readFile("/work/result"); else expect(JSON.parse(result.stdout).data.publication.dryRun).toBe(true);
-      expect(await fs.readFile("/work/sentinel")).toEqual(enc("kept")); expect(await fs.readFile("/work/input")).toEqual(input);
+      if (mode !== "dry-run") output = await readFuseFile(fs, "/work/result"); else expect(JSON.parse(result.stdout).data.publication.dryRun).toBe(true);
+      expect(await readFuseFile(fs, "/work/sentinel")).toEqual(enc("kept")); expect(await readFuseFile(fs, "/work/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   if (output) {
@@ -141,7 +142,7 @@ it(`batch ${prefix}.save rejects ${defect} without acquiring any output`, async 
   if (defect === "second-destination") batch.operations.push({ ...batch.operations[4], arguments: { output: { path: "/work/other", capability: "command" } } });
   const context = { ...textContext, filesystem: defect === "different-authority" ? foreign.fs : env.fs, encoding: { order: "input", compression: "store" } as const, binaryResolver: { ...env.vfs, capability: "command" } };
   await expect(api.executeDocumentBatch(input, batch, { output: "/work/output", force: true }, context)).rejects.toMatchObject({ code: "usage" });
-  for (const fixture of [env, foreign]) { expect(fixture.fs.publish).not.toHaveBeenCalled(); expect(new TextDecoder().decode(await fixture.volume.readFile("/work/output"))).toBe("previous"); }
+  for (const fixture of [env, foreign]) { expect(fixture.fs.publish).not.toHaveBeenCalled(); expect(new TextDecoder().decode(await readFuseFile(fixture.backing, "/work/output"))).toBe("previous"); }
 });
 
 for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const)
@@ -159,9 +160,9 @@ it(`${route} stages the independently opened ${prefix} owner; strict=${strict}; 
     const env = (await saveFixture()); await api.executeDocumentBatch(input, batch, { output: "/work/result" }, { ...textContext, filesystem: env.fs, encoding: { order: "input", compression: "store" }, binaryResolver: { ...env.vfs, capability: "command" } });
     output = (await env.bytes("/work/result")); expect(env.fs.publish).toHaveBeenCalledTimes(1);
   } else {
-    const fs = new MemoryFileSystem(); await fs.mkdir("/work"); await fs.writeFile("/work/input", input); await fs.writeFile("/work/ops", enc(JSON.stringify(batch)));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const result = await shell.exec("docx batch /work/input --ops-file /work/ops --output /work/result --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); output = await fs.readFile("/work/result"); expect(await fs.readFile("/work/input")).toEqual(input); }
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await mkdirFusePath(fs, "/work"); await writeFuseFile(fs, "/work/input", input); await writeFuseFile(fs, "/work/ops", enc(JSON.stringify(batch)));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const result = await shell.exec("docx batch /work/input --ops-file /work/ops --output /work/result --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); output = await readFuseFile(fs, "/work/result"); expect(await readFuseFile(fs, "/work/input")).toEqual(input); }
     finally { await shell.dispose(); }
   }
   expect(readPackage(output)).toEqual(readPackage(secondary));

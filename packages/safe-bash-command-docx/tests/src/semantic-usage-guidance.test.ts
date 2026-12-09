@@ -30,11 +30,9 @@ it.each([
     args: args.map((value) => new TextEncoder().encode(value)),
     cwd: "/",
     signal: textContext.signal,
-    filesystem: streamingFixture({
-      async readFile() {
+    filesystem: streamingFixture(async function* () {
         throw new Error("Unexpected filesystem read");
-      }
-    }),
+      }),
     stdin: {
       async *[Symbol.asyncIterator]() {
         yield new Uint8Array(fs.readFileSync("/input") as Buffer);

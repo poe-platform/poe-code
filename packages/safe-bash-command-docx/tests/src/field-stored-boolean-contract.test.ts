@@ -23,7 +23,7 @@ for (const route of ["sdk", "cli"] as const) it.each(flags)(
     const volume = Volume.fromJSON({ "/input": Buffer.from(input), "/out": "", "/err": "" });
     const cli = async (args: string[]) => createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
       args: args.map(enc), cwd: "/", signal: textContext.signal,
-      filesystem: streamingFixture({ async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Buffer); } }),
+      filesystem: streamingFixture(async function* (path) { yield new Uint8Array(volume.readFileSync(path) as Buffer); }),
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } },
       stderr: { async write(bytes) { volume.appendFileSync("/err", bytes); } }

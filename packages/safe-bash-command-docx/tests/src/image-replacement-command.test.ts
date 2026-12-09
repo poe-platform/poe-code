@@ -17,7 +17,7 @@ it.each([["PNG", rasterPng(), "image/png"], ["JPG", rasterJpeg(), "image/jpeg"],
   const input = await embeddedFixture(), path = `/Map.${suffix}`, volume = Volume.fromJSON({ "/input.docx": Buffer.from(input), [path]: Buffer.from(media), "/out": "" });
   let diagnostics = "";
   const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({ args: ["images", "replace", "input.docx", "--image", "1", "--file", path.slice(1), "--output", "-"].map(value => new TextEncoder().encode(value)), cwd: "/", signal: textContext.signal,
-    filesystem: streamingFixture({ async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Buffer); }, readStream(path) { return { async *[Symbol.asyncIterator]() { yield new Uint8Array(volume.readFileSync(path) as Buffer); } }; } }),
+    filesystem: streamingFixture((path) => { return { async *[Symbol.asyncIterator]() { yield new Uint8Array(volume.readFileSync(path) as Buffer); } }; }),
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } }, stderr: { async write(bytes) { diagnostics += new TextDecoder().decode(bytes); } } });
   expect(result.exitCode, diagnostics).toBe(0);
   expect((await inspectDocumentImages(new Uint8Array(volume.readFileSync("/out") as Buffer), { operation: "images.get", image: 1 }, textContext)).item?.details.mime).toBe(mime);
@@ -26,13 +26,13 @@ it.each([["PNG", rasterPng(), "image/png"], ["JPG", rasterJpeg(), "image/jpeg"],
 it("refuses unbounded image readFile capability before reading replacement bytes", async () => {
   const input = await embeddedFixture(); let imageReads = 0, output = "";
   const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({ args: ["images", "replace", "-", "--image", "1", "--file", "/Map.PNG", "--dry-run", "--json"].map(value => new TextEncoder().encode(value)), cwd: "/", signal: textContext.signal,
-    filesystem: streamingFixture({ async readFile() { imageReads++; return rasterPng(); } }), stdin: { async *[Symbol.asyncIterator]() { yield input; } }, stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } }, stderr: { async write() {} } });
+    filesystem: streamingFixture(async function* () { imageReads++; yield rasterPng(); }), stdin: { async *[Symbol.asyncIterator]() { yield input; } }, stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } }, stderr: { async write() {} } });
   expect(result.exitCode).not.toBe(0); expect(imageReads).toBe(0);
   expect(JSON.parse(output)).toMatchObject({ ok: false, errors: [{ code: "unsupported-profile" }] });
 });
 it.each([false, true])("refuses coherent SVG alternates before replacement acquisition, supplied fallback=%s", async supplied => {
   const input = await svgPairFixture(), reads: string[] = []; let output = "";
   const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({ args: ["images", "replace", "input.docx", "--image", "1", "--file", "replacement.svg", ...(supplied ? ["--fallback", "pixel.png"] : []), "--dry-run", "--json"].map(value => new TextEncoder().encode(value)), cwd: "/work", signal: textContext.signal,
-    filesystem: streamingFixture({ async readFile(path) { reads.push(path); return input; }, readStream(path) { reads.push(path); return { async *[Symbol.asyncIterator]() { yield input; } }; } }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } }, stderr: { async write() {} } });
+    filesystem: streamingFixture((path) => { reads.push(path); return { async *[Symbol.asyncIterator]() { yield input; } }; }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } }, stderr: { async write() {} } });
   expect(result.exitCode).toBe(1); expect(JSON.parse(output).errors[0].code).toBe("unsupported-edit"); expect(reads).toEqual(["/work/input.docx"]);
 });

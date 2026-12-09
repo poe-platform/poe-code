@@ -50,11 +50,9 @@ it.each([0, null, 24, 0.5, -4, -2147483648, 2147483647, -2147483649, 2147483648]
     ),
     cwd: "/",
     signal: textContext.signal,
-    filesystem: streamingFixture({
-      async readFile(path) {
-        return new Uint8Array(volume.readFileSync(path) as Buffer);
-      }
-    }),
+    filesystem: streamingFixture(async function* (path) {
+        yield new Uint8Array(volume.readFileSync(path) as Buffer);
+      }),
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: {
       async write(bytes) {

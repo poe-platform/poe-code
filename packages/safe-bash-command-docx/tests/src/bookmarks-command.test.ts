@@ -8,7 +8,7 @@ import { paragraph, run, table, textContext, textFixture } from "../../../safe-b
 async function command(bytes: Uint8Array, args: string[]) {
   const volume = Volume.fromJSON({ "/work/input.docx": Buffer.from(bytes), "/stdout": "" });
   const result = await docx.createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({ args: args.map(a => new TextEncoder().encode(a)), cwd: "/work", signal: textContext.signal,
-    filesystem: streamingFixture({ readStream(path) { return streamVolume(volume, path); }, async readFile() { throw new Error("Unexpected whole-file read"); } }), stdin: { async *[Symbol.asyncIterator]() {} },
+    filesystem: streamingFixture((path) => { return streamVolume(volume, path); }), stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(bytes) { volume.appendFileSync("/stdout", bytes); } }, stderr: { async write() {} } });
   expect(volume.readFileSync("/work/input.docx")).toEqual(Buffer.from(bytes));
   return { ...result, stdout: new Uint8Array(volume.readFileSync("/stdout") as Buffer) };

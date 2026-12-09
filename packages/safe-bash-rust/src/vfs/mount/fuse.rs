@@ -31,6 +31,7 @@ struct Node {
     references: u64,
     backing_references: u64,
     opens: u64,
+    closing: u64,
     dependents: u64,
     pending: u64,
 }
@@ -191,6 +192,7 @@ impl MountFuse {
                     references: 0,
                     backing_references: 0,
                     opens: 0,
+                    closing: 0,
                     dependents: 0,
                     pending: 0,
                 },
@@ -283,6 +285,7 @@ impl MountFuse {
                     references: 0,
                     backing_references: 0,
                     opens: 0,
+                    closing: 0,
                     dependents: 0,
                     pending: 0,
                 },
@@ -307,7 +310,7 @@ impl MountFuse {
     fn collect(&self, state: &mut State, id: u64, retired: &mut Vec<Node>) {
         let Some(node) = state.nodes.get(&id) else { return; };
         if self.roots[node.mount] == id || node.references != 0 || node.opens != 0
-            || node.dependents != 0 || node.pending != 0 {
+            || node.dependents != 0 || node.pending != 0 || node.closing != 0 {
             return;
         }
         let node = state.nodes.remove(&id).unwrap();
@@ -1527,10 +1530,13 @@ impl FuseFileSystem for MountFuse {
         let (node, file) = self.file(&state, ino, fh)?;
         let _operation = self.operation(&mut state, vec![])?;
         state.files.remove(&fh.id);
+        let node_state = state.nodes.get_mut(&ino.id).unwrap();
+        node_state.opens -= 1;
+        node_state.closing += 1;
         drop(state);
         let result = self.mounts[node.mount].core.release(node.backing.unwrap(), file.backing);
         let mut state = self.state.lock().unwrap();
-        state.nodes.get_mut(&ino.id).unwrap().opens -= 1;
+        state.nodes.get_mut(&ino.id).unwrap().closing -= 1;
         let mut retired = Vec::new();
         self.collect(&mut state, ino.id, &mut retired);
         drop(state);
@@ -1705,6 +1711,9 @@ impl FuseFileSystem for MountFuse {
         let backing = directory.backing;
         let _operation = self.operation(&mut state, vec![])?;
         state.directories.remove(&dh.id);
+        let node_state = state.nodes.get_mut(&ino.id).unwrap();
+        node_state.opens -= 1;
+        node_state.closing += 1;
         drop(state);
         let result = backing.map_or(Ok(()), |backing| {
             self.mounts[node.mount]
@@ -1712,7 +1721,7 @@ impl FuseFileSystem for MountFuse {
                 .releasedir(node.backing.unwrap(), backing)
         });
         let mut state = self.state.lock().unwrap();
-        state.nodes.get_mut(&ino.id).unwrap().opens -= 1;
+        state.nodes.get_mut(&ino.id).unwrap().closing -= 1;
         let mut retired = Vec::new();
         self.collect(&mut state, ino.id, &mut retired);
         drop(state);

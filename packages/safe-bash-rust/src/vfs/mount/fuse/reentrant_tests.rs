@@ -247,3 +247,56 @@ fn explicit_retirement_callbacks_can_reenter_and_destroy_waits() {
         ));
     }
 }
+
+#[test]
+fn retirement_revokes_the_last_public_inode_reference_before_backing_cleanup() {
+    for operation in ["release", "releasedir"] {
+        let (fs, core) = fixture();
+        let entry = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+        let fh = if operation == "release" {
+            Some(
+                fs.open(
+                    entry.ino,
+                    &FuseOpenOptions {
+                        access: FuseAccess::Read,
+                        synchronization: None,
+                        write_operation: None,
+                        special: None,
+                    },
+                    &Default::default(),
+                )
+                .unwrap(),
+            )
+        } else {
+            None
+        };
+        let dh = if operation == "releasedir" {
+            Some(fs.opendir(entry.ino, &Default::default()).unwrap())
+        } else {
+            None
+        };
+        fs.forget(entry.ino, 1).unwrap();
+        let weak = Arc::downgrade(&fs);
+        *core.callback.lock().unwrap() = Some(Arc::new(move |name| {
+            if name != operation {
+                return Ok(());
+            }
+            let fs = weak.upgrade().unwrap();
+            match fs.getattr(entry.ino, None, &Default::default()) {
+                Err(reason) if reason.starts_with("EBADF:") => Ok(()),
+                _ => Err("EIO: retired inode admitted a new operation".into()),
+            }
+        }));
+        if let Some(fh) = fh {
+            fs.release(entry.ino, fh).unwrap();
+        }
+        if let Some(dh) = dh {
+            fs.releasedir(entry.ino, dh).unwrap();
+        }
+        assert!(
+            fs.getattr(entry.ino, None, &Default::default())
+                .unwrap_err()
+                .starts_with("EBADF:")
+        );
+    }
+}

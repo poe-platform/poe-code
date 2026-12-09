@@ -37,6 +37,24 @@ impl FuseByteSource for CommitSource<'_, '_> {
 }
 
 
+// Producer callbacks may mutate the view. Keep this publication's copies out
+// of the abandoned-copy journal until it fails or its future is dropped.
+struct PublicationCopies<'a> {
+    fs: &'a OverlayFuse,
+    copies: Vec<super::materialize::Copy>,
+}
+impl PublicationCopies<'_> {
+    fn keep(mut self) {
+        self.fs.shared.state.lock().unwrap().copies.append(&mut self.copies);
+        self.fs.keep_copies();
+    }
+}
+impl Drop for PublicationCopies<'_> {
+    fn drop(&mut self) {
+        self.fs.shared.state.lock().unwrap_or_else(|p| p.into_inner()).copies.append(&mut self.copies);
+    }
+}
+
 pub(super) enum Content<'a> {
     File(Box<dyn FuseByteSource + 'a>),
     Symlink(&'a [u8]),
@@ -109,8 +127,10 @@ impl OverlayFuse {
             let original_upper = existing_node.as_ref().and_then(|node| node.upper);
             if options.preserve_identity {
                 let Some((_, entry)) = &existing else { return Err("ENOTSUP: preserve-identity requires an existing file".into()); };
-                if original_upper.is_none() && self.lower_visible(parent.id, name) {
-                    return Err("ENOTSUP: lower identity publication requires a cleanup lease".into());
+                if original_upper.is_none()
+                    && (entry.stat.metadata.nlink != Some(1) || existing_node.as_ref().unwrap().opens != 0)
+                {
+                    return Err("ENOTSUP: lower identity publication requires an unshared file without open handles".into());
                 }
                 self.check_access(entry.ino.id, existing_node.as_ref().unwrap(), 2, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })?;
             } else {
@@ -126,17 +146,29 @@ impl OverlayFuse {
             }
             let guards = FuseMutationOptions { observations: &observations, ..guards };
             self.observations(&guards)?;
+            let committing = RefCell::new(None);
+            let needs_copy = options.preserve_identity && original_upper.is_none();
+            let copying = needs_copy.then(|| {
+                self.shared.state.lock().unwrap().copying = true;
+                super::materialize::Copying(self)
+            });
             let (upper, _) = self.copy_up(parent.id, &controls, &guards).await?;
+            let copied_revision = if needs_copy {
+                self.copy_up(existing.as_ref().unwrap().1.ino.id, &controls, &guards).await?.1
+            } else { None };
+            let copies = needs_copy.then(|| PublicationCopies {
+                fs: self, copies: std::mem::take(&mut self.shared.state.lock().unwrap().copies),
+            });
+            drop(copying);
             let observations = self.observations(&guards)?;
             let mapped = FusePublicationOptions {
                 mutation: FuseMutationOptions { operation: controls, observations: &observations, ..Default::default() },
-                expected: original_upper.and(options.expected.clone()),
+                expected: if needs_copy { Some(copied_revision.ok_or("ENOTSUP: identity copy requires upper revisions")?) } else { original_upper.and(options.expected.clone()) },
                 max_bytes: options.max_bytes, mode: options.mode,
                 atime_ns: options.atime_ns, mtime_ns: options.mtime_ns,
                 preserve_identity: options.preserve_identity, own_cleanup: options.own_cleanup,
                 ..Default::default()
             };
-            let committing = RefCell::new(None);
             let published = match content {
                 Content::File(source) => {
                     drop(mutation);
@@ -158,6 +190,7 @@ impl OverlayFuse {
                     cleanup: None,
                 },
             };
+            if let Some(copies) = copies { copies.keep(); }
             let backing = published.entry.ino;
             match self.adopt_upper(parent, name, published.entry) {
                 Ok(entry) => {
@@ -171,6 +204,12 @@ impl OverlayFuse {
                 }
             }
         }.await;
+        // Failed attempts return their copies to the journal. Drain it under
+        // a fresh mutation slot; dropped futures leave it for the next mutation
+        // or destruction, using the same guarded rollback path.
+        if result.is_err() && !self.shared.state.lock().unwrap().copies.is_empty() {
+            self.record(self.mutation(&Default::default()).await.map(drop));
+        }
         result.map_err(|reason: String| {
             if self.shared.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") {
                 "EBADF: overlay destroyed".into()

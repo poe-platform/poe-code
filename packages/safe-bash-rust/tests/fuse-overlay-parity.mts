@@ -1249,3 +1249,61 @@ test("overlay cleanup keeps its marker when a present lower entry changes", asyn
     assert.deepEqual(await readFuseFile(lower, "/owned"), bytes("changed"));
   } finally { upper.create = create; await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+for (const action of ["success", "failure", "lower-change", "upper-change", "scratch-failure"]) test(`overlay lower identity publication ${action}`, async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file"));
+    async function* source() {
+      if (action === "lower-change") await writeFuseFile(lower, "/file", bytes("foreign"));
+      if (action === "upper-change") await writeFuseFile(upper, "/file", bytes("foreign"));
+      if (action === "scratch-failure") await writeFuseFile(fs, "/scratch", bytes("scratch"));
+      if (["failure", "scratch-failure"].includes(action)) throw new Error("producer failed");
+      yield bytes("replacement");
+    }
+    const result = fs.publish!(fs.root, bytes("file"), source(), { expected: file.attr.revision!, preserveIdentity: true });
+    if (action === "success") { const published = await result; assert.equal(published.ino, file.ino); await fs.forget(published.ino, 1); }
+    else await assert.rejects(result, ["lower-change", "upper-change"].includes(action) ? { code: "EAGAIN" } : /producer failed/);
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes(action === "success" ? "replacement" : ["lower-change", "upper-change"].includes(action) ? "foreign" : "original"));
+    assert.deepEqual(await readFuseFile(lower, "/file"), bytes(action === "lower-change" ? "foreign" : "original"));
+    if (["failure", "lower-change", "scratch-failure"].includes(action)) await assert.rejects(upper.lookup(upper.root, bytes("file")), { code: "ENOENT" });
+    if (action === "scratch-failure") assert.deepEqual(await readFuseFile(fs, "/scratch"), bytes("scratch"));
+    await fs.forget(file.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+for (const shared of [false, true]) test(`lower identity publication refuses open or shared lower before consumption (shared=${shared})`, async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  if (shared) {
+    const file = await lower.lookup(lower.root, bytes("file"));
+    const alias = await lower.link!(file.ino, lower.root, bytes("alias")); await lower.forget(alias.ino, 1); await lower.forget(file.ino, 1);
+  }
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file")), fh = shared ? undefined : await fs.open(file.ino, { access: "read" });
+    async function* source() { throw new Error("input must not be consumed"); yield bytes("bad"); }
+    await assert.rejects(fs.publish!(fs.root, bytes("file"), source(), { expected: file.attr.revision!, preserveIdentity: true }), { code: "ENOTSUP" });
+    await assert.rejects(upper.lookup(upper.root, bytes("file")), { code: "ENOENT" });
+    if (fh !== undefined) await fs.release(file.ino, fh);
+    await fs.forget(file.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("pending lower identity publication permits scratch mutations and rolls back on cancellation", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  const fs = createOverlayFuseFileSystem({ lower, upper }), controller = new AbortController();
+  try {
+    const file = await fs.lookup(fs.root, bytes("file")), started = Promise.withResolvers<void>();
+    const source = { [Symbol.asyncIterator]() { return this; }, next() { started.resolve(); return new Promise<IteratorResult<Uint8Array>>(() => {}); }, async return() { return { done: true as const, value: undefined }; } };
+    const pending = fs.publish!(fs.root, bytes("file"), source, { expected: file.attr.revision!, preserveIdentity: true, signal: controller.signal });
+    await started.promise; await writeFuseFile(fs, "/scratch", bytes("scratch"));
+    assert.deepEqual(await readFuseFile(upper, "/file"), bytes("original"));
+    controller.abort(new Error("cancelled")); await assert.rejects(pending, /cancelled/);
+    await assert.rejects(upper.lookup(upper.root, bytes("file")), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes("original")); await fs.forget(file.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});

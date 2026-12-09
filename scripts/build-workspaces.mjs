@@ -598,7 +598,8 @@ async function executeStages(plan, { environment, spawn, host, concurrency = 1, 
 }
 
 export async function buildWorkspaces(rootDirectory, options = {}) {
-  const { environment = process.env, spawn = spawnChild, host = process, fileSystem = fs, workspace, concurrency = 2, cache, cacheStore, cacheFiles, affected, affectedFiles } = options;
+  // Keep the Rust/Wasm and playground builds from competing for CI memory.
+  const { environment = process.env, spawn = spawnChild, host = process, fileSystem = fs, workspace, concurrency = environment.CI ? 1 : 2, cache, cacheStore, cacheFiles, affected, affectedFiles } = options;
   assert.ok(concurrency === 1 || concurrency === 2, "Build concurrency must be 1 or 2");
   validateEnvironment(environment);
   const plan = createWorkspaceBuildPlan(rootDirectory, fileSystem);

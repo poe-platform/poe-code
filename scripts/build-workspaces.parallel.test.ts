@@ -126,6 +126,22 @@ describe("dependency-layer workspace builds", () => {
     expect(await running).toMatchObject({ builds: 3 });
   });
 
+  it("keeps CI builds serial by default", async () => {
+    const state = fixture();
+    const running = buildWorkspaces(state.root, {
+      ...state,
+      environment: { ...state.environment, CI: "true" }
+    });
+    const started = [];
+    for (let index = 0; index < 3; index++) {
+      started.push(state.children.length);
+      state.children[index]!.emit("close", 0, null);
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    expect(await running).toMatchObject({ builds: 3 });
+    expect(started).toEqual([1, 2, 3]);
+  });
+
   it("terminates a running sibling when another build fails", async () => {
     const state = fixture();
     const live = new Map<number, EventEmitter>();

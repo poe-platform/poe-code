@@ -78,7 +78,7 @@ pub fn recognize_pdf(
         max_file_bytes: internal_bytes,
         max_entries: 16,
         ..Default::default()
-    }));
+    })?);
     fs.write_file("/input.pdf", bytes)?;
     let mut shell = Shell::new(fs.clone(), ShellOptions::default());
     shell.set_limits(ShellLimits {

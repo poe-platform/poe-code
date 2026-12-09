@@ -402,6 +402,9 @@ impl MemoryFuse {
         if storage.devices.entry(&path).is_some() {
             return Err("EBUSY: protected device entry".into());
         }
+        if current.is_none() {
+            storage.admit_namespace_path(&path)?;
+        }
         Ok((path, current))
     }
 
@@ -523,8 +526,8 @@ impl MemoryFuse {
 impl FuseFileSystem for MemoryFuse {
     fn path_limits(&self) -> Option<FusePathLimits> {
         self.storage.state.read().ok().map(|state| FusePathLimits {
-            max_path_bytes: usize::MAX,
-            max_path_components: usize::MAX,
+            max_path_bytes: state.limits.max_path_bytes,
+            max_path_components: state.limits.max_path_components,
             max_symlinks: state.limits.max_symlink_hops,
         })
     }
@@ -958,6 +961,7 @@ impl FuseFileSystem for MemoryFuse {
         }
         let target =
             std::str::from_utf8(target).map_err(|_| "ENOTSUP: memory symlinks must be UTF-8")?;
+        storage.admit_namespace_path(target)?;
         if target.split('/').any(|part| part.len() > 255) {
             return Err("ENAMETOOLONG: symlink target component too long".into());
         }
@@ -1293,5 +1297,37 @@ mod tests {
             .unwrap_err()
             .starts_with("EISDIR:")
         );
+    }
+    #[test]
+    fn fuse_namespace_device_refusals_have_no_effect() {
+        let storage = MemoryVfs::new();
+        let fs = storage.fuse();
+        let dev = fs.lookup(fs.root(), b"dev", &Default::default()).unwrap();
+        assert!(
+            fs.create(dev.ino, b"new", &Default::default())
+                .unwrap_err()
+                .starts_with("ENOTSUP:")
+        );
+        assert!(
+            fs.unlink(fs.root(), b"dev", &Default::default())
+                .unwrap_err()
+                .starts_with("EBUSY:")
+        );
+        assert!(storage.lstat("/dev/new").is_err());
+        storage.set_devices(Devices::Mounted);
+        let mounted = storage.fuse();
+        assert!(
+            mounted
+                .create(mounted.root(), b"null", &Default::default())
+                .unwrap_err()
+                .starts_with("EROFS:")
+        );
+        assert!(
+            mounted
+                .create(mounted.root(), b"new", &Default::default())
+                .unwrap_err()
+                .starts_with("EACCES:")
+        );
+        assert_eq!(storage.state.read().unwrap().nodes.len(), 1);
     }
 }

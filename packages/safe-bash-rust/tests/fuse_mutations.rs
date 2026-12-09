@@ -402,3 +402,61 @@ fn entry_guards_and_retained_directory_generations_cover_all_namespace_operation
         fs.getattr(fs.root(), None, &Default::default()).unwrap()
     );
 }
+
+#[test]
+fn inode_relative_creators_enforce_configured_namespace_path_limits() {
+    for limits in [
+        safe_bash_rust::vfs::MemoryVfsLimits {
+            max_path_components: 2,
+            ..Default::default()
+        },
+        safe_bash_rust::vfs::MemoryVfsLimits {
+            max_path_bytes: 4,
+            ..Default::default()
+        },
+    ] {
+        let storage = MemoryVfs::with_limits(limits);
+        let fs = storage.fuse();
+        let a = fs
+            .mkdir(fs.root(), b"a", 0o700, &Default::default())
+            .unwrap();
+        let b = fs.mkdir(a.ino, b"b", 0o700, &Default::default()).unwrap();
+        assert!(
+            fs.mkdir(b.ino, b"c", 0o700, &Default::default())
+                .unwrap_err()
+                .starts_with("ENAMETOOLONG:")
+        );
+        assert!(
+            fs.create(b.ino, b"c", &Default::default())
+                .unwrap_err()
+                .starts_with("ENAMETOOLONG:")
+        );
+        assert!(
+            fs.symlink(b.ino, b"c", b"target", &Default::default())
+                .unwrap_err()
+                .starts_with("ENAMETOOLONG:")
+        );
+        assert!(storage.lstat("/a/b/c").is_err());
+    }
+}
+
+#[test]
+fn raw_memory_depth_support_is_preserved_until_a_caller_supplies_limits() {
+    let storage = MemoryVfs::new();
+    let legacy = MemoryVfs::new();
+    let fs = storage.fuse();
+    let mut parent = fs.root();
+    let mut path = String::new();
+    for _ in 0..257 {
+        path.push_str("/d");
+        legacy.mkdir_one(&path, 0o700).unwrap();
+        let next = fs.mkdir(parent, b"d", 0o700, &Default::default()).unwrap();
+        if parent != fs.root() {
+            fs.forget(parent, 1).unwrap();
+        }
+        parent = next.ino;
+    }
+    assert!(legacy.lstat(&path).is_ok());
+    assert!(storage.lstat(&path).is_ok());
+    fs.forget(parent, 1).unwrap();
+}

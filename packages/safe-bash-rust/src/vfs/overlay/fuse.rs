@@ -105,7 +105,7 @@ struct State {
     generation: u64,
     whiteouts: HashMap<Vec<Vec<u8>>, usize>,
     whiteout_bytes: usize,
-    removing: Option<Vec<Vec<u8>>>,
+    removing: Vec<Vec<Vec<u8>>>,
     nodes: HashMap<u64, Node>,
     files: HashMap<u64, File>,
     directories: HashMap<u64, Directory>,
@@ -596,7 +596,7 @@ impl OverlayFuse {
             let (node, generation) = {
                 let state = self.state.lock().unwrap();
                 let path = Self::child_path(&state, parent.id, name);
-                if state.removing.as_ref().is_some_and(|removing| path.starts_with(removing)) {
+                if state.removing.iter().any(|removing| path.starts_with(removing)) {
                     return Err("EAGAIN: overlay entry removal pending".into());
                 }
                 (state.nodes[&parent.id].clone(), state.generation)
@@ -1204,7 +1204,7 @@ impl FuseFileSystem for OverlayFuse {
     ) -> Result<FuseDirectoryHandle, String> {
         options.check()?;
         let (node, _operation) = self.admit(ino)?;
-        if self.state.lock().unwrap().removing.is_some() { return Err("EAGAIN: overlay removal pending".into()); }
+        if !self.state.lock().unwrap().removing.is_empty() { return Err("EAGAIN: overlay removal pending".into()); }
         let mut directory = Directory {
             node: ino.id,
             generation: self.state.lock().unwrap().generation,
@@ -1265,7 +1265,7 @@ impl FuseFileSystem for OverlayFuse {
         };
         {
             let state = self.state.lock().unwrap();
-            if held.generation != state.generation || state.removing.is_some() {
+            if held.generation != state.generation || !state.removing.is_empty() {
                 return Err("EAGAIN: overlay directory changed".into());
             }
         }
@@ -1298,7 +1298,7 @@ impl FuseFileSystem for OverlayFuse {
         let entries = self.page(&held, &mut cursor, maximum, options)?;
         {
             let mut state = self.state.lock().unwrap();
-            if held.generation != state.generation || state.removing.is_some() {
+            if held.generation != state.generation || !state.removing.is_empty() {
                 return Err("EAGAIN: overlay directory changed".into());
             }
             if let Some(held) = state.directories.get_mut(&dh.id) {

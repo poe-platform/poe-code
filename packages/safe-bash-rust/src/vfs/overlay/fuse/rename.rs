@@ -70,17 +70,16 @@ impl OverlayFuse {
                     observed.push(self.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding { parent: lower, name: new_name.to_vec(), expected: expected.clone() }))?);
                 }
             }
+            let origin_whiteout = self.prepare_whiteout(parent, name, false, &mut observed, &controls)?;
+            let target_whiteout = self.prepare_whiteout(destination, new_name, false, &mut observed, &controls)?;
             let guards = FuseMutationOptions { observations: &observed, ..guards };
             self.observations(&guards)?;
-            let origin_whiteout = self.prepare_whiteout(parent, name, false)?;
-            let target_whiteout = self.prepare_whiteout(destination, new_name, false)?;
             let added: usize = [origin_whiteout.as_ref(), target_whiteout.as_ref()].into_iter().flatten().map(|(_, bytes)| *bytes).sum();
             {
                 let mut state = self.state.lock().unwrap();
                 if added > removal::MAX_WHITEOUT_BYTES.saturating_sub(state.whiteout_bytes) { return Err("ENOSPC: overlay whiteout metadata limit".into()); }
                 let before = Self::child_path(&state, parent.id, name); let after = Self::child_path(&state, destination.id, new_name);
-                let common = before.iter().zip(&after).take_while(|(left, right)| left == right).count();
-                state.removing = Some(before[..common].to_vec());
+                state.removing = vec![before, after];
                 state.generation = state.generation.wrapping_add(1);
             }
             let changing = removal::Removing(self);
@@ -162,15 +161,29 @@ mod tests {
             let file = done!(layer.create(layer.root(), b"source", &Default::default()));
             layer.release(file.entry.ino, file.fh).unwrap(); layer.forget(file.entry.ino, 1).unwrap();
         }
+        let target = done!(lower.create(lower.root(), b"target", &Default::default())); lower.release(target.entry.ino, target.fh).unwrap(); lower.forget(target.entry.ino, 1).unwrap();
         let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
-        let (_, bytes) = fs.prepare_whiteout(fs.root(), b"source", false).unwrap().unwrap();
+        let (_, bytes) = fs.prepare_whiteout(fs.root(), b"source", false, &mut Vec::new(), &Default::default()).unwrap().unwrap();
         fs.state.lock().unwrap().whiteout_bytes = removal::MAX_WHITEOUT_BYTES - bytes;
         let options = FuseRenameOptions::default();
         let Poll::Ready(Err(reason)) = fs.rename(fs.root(), b"source", fs.root(), b"target", &options).as_mut().poll(&mut Context::from_waker(Waker::noop())) else { panic!("combined whiteouts must exceed capacity"); };
         assert!(reason.starts_with("ENOSPC:"));
         let source = upper.lookup(upper.root(), b"source", &Default::default()).unwrap(); upper.forget(source.ino, 1).unwrap();
         assert!(upper.lookup(upper.root(), b"target", &Default::default()).unwrap_err().starts_with("ENOENT:"));
-        { let state = fs.state.lock().unwrap(); assert!(state.whiteouts.is_empty()); assert!(state.removing.is_none()); }
+        { let state = fs.state.lock().unwrap(); assert!(state.whiteouts.is_empty()); assert!(state.removing.is_empty()); }
         done!(fs.destroy());
     }
+    #[test]
+    fn upper_only_rename_and_unlink_need_no_whiteout_capacity() {
+        use std::task::{Context, Poll, Waker};
+        macro_rules! done { ($future:expr) => { match $future.as_mut().poll(&mut Context::from_waker(Waker::noop())) { Poll::Ready(result) => result.unwrap(), Poll::Pending => panic!("memory operation suspended") } }; }
+        let upper = Arc::new(MemoryVfs::new().fuse());
+        let file = done!(upper.create(upper.root(), b"source", &Default::default())); upper.release(file.entry.ino, file.fh).unwrap(); upper.forget(file.entry.ino, 1).unwrap();
+        let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), upper).unwrap();
+        fs.state.lock().unwrap().whiteout_bytes = removal::MAX_WHITEOUT_BYTES;
+        done!(fs.rename(fs.root(), b"source", fs.root(), b"target", &Default::default()));
+        done!(fs.unlink(fs.root(), b"target", &Default::default()));
+        assert!(fs.state.lock().unwrap().whiteouts.is_empty()); done!(fs.destroy());
+    }
+
 }

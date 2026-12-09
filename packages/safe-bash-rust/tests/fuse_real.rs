@@ -866,3 +866,42 @@ fn real_special_metadata_and_directory_entries_do_not_open_devices() {
     fuse_async::block_on(fs.destroy()).unwrap();
     fuse_async::block_on(devices.destroy()).unwrap();
 }
+
+#[test]
+fn real_timestamps_retain_nanoseconds_before_and_after_unlink() {
+    use std::os::unix::fs::MetadataExt;
+    let tree = Tree::new();
+    std::fs::write(tree.0.join("file"), b"data").unwrap();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let entry = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    let atime = 1_796_789_000_123_456_789;
+    let mtime = -876_543_211;
+    let changed = fs
+        .setattr(
+            entry.ino,
+            &FuseAttributes {
+                atime_ns: Some(atime),
+                mtime_ns: Some(mtime),
+                ..Default::default()
+            },
+            None,
+            &Default::default(),
+        )
+        .unwrap();
+    let host = std::fs::metadata(tree.0.join("file")).unwrap();
+    let exact = |seconds: i64, nanos: i64| i128::from(seconds) * 1_000_000_000 + i128::from(nanos);
+    assert_eq!(exact(host.atime(), host.atime_nsec()), atime);
+    assert_eq!(exact(host.mtime(), host.mtime_nsec()), mtime);
+    assert_eq!(changed.atime_ns, Some(atime));
+    assert_eq!(changed.mtime_ns, Some(mtime));
+    assert_eq!(
+        changed.ctime_ns,
+        Some(exact(host.ctime(), host.ctime_nsec()))
+    );
+    std::fs::remove_file(tree.0.join("file")).unwrap();
+    let retained = fs.getattr(entry.ino, None, &Default::default()).unwrap();
+    assert_eq!(retained.atime_ns, Some(atime));
+    assert_eq!(retained.mtime_ns, Some(mtime));
+    fs.forget(entry.ino, 1).unwrap();
+    fuse_async::block_on(fs.destroy()).unwrap();
+}

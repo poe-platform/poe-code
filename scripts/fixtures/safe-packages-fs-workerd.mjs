@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import * as native from 'node:fs/promises';
-import { RealFileSystem } from '@poe-platform/safe-fs/fs/real';
-import { FsError } from '@poe-platform/safe-fs/core';
+import { openRealFuseFileSystem } from '@poe-platform/safe-fs/fs/real';
+import {
+  FsError, openFuseFile, readFuseFile, realpathFusePath, removeFusePath,
+  resolveFusePath, setattrFusePath,
+} from '@poe-platform/safe-fs/core';
 
 export default { async fetch() {
   const directory = await native.mkdtemp('/tmp/safe-fs-workerd-');
@@ -9,69 +12,82 @@ export default { async fetch() {
   const original = `${directory}/retained.bin`;
   const bytes = Uint8Array.of(0, 1, 127, 128, 254, 255);
   const replacement = Uint8Array.of(9, 8, 7);
-  // Playwright supplies absolute native /tmp paths; / keeps them unchanged.
-  const filesystem = new RealFileSystem({ root: '/' });
-  let retained;
+  const unsupported = error => error instanceof FsError && error.code === 'ENOTSUP';
+  let fs, retained;
   try {
-    for (const capability of ['open', 'permissions', 'timestamps', 'conditionalChmod', 'trustedOwnedStaging', 'atomicRename']) assert.equal(filesystem.capabilities[capability], false, capability);
-    assert.equal(filesystem.capabilities.retainedRead, true);
-    assert.throws(() => new RealFileSystem({ root: '/', renameNoReplace: async () => {} }), error => error instanceof FsError && error.code === 'ENOTSUP');
     await native.writeFile(filename, bytes);
-    await assert.rejects(filesystem.open(filename, { access: 'write', creation: 'never', truncate: true }), error => error instanceof FsError && error.code === 'ENOTSUP');
+    // Native producers write absolute Workerd VFS paths, including /tmp.
+    fs = await openRealFuseFileSystem('/');
+    const file = await resolveFusePath(fs, filename);
+    try {
+      assert.notEqual(file.attr.permissions, true);
+      assert.notEqual(file.attr.atomicPublication, true);
+      assert.notEqual(file.attr.conditionalRemoval, true);
+      assert.notEqual(file.attr.treeCleanup, true);
+      await assert.rejects(fs.open(file.ino, { access: 'write' }), unsupported);
+    } finally { await file.forget(); }
+    await assert.rejects(setattrFusePath(fs, filename, { mode: 0o700 }), unsupported);
+    await assert.rejects(setattrFusePath(fs, filename, { atimeNs: 1n, mtimeNs: 2n }), unsupported);
+    const parent = await resolveFusePath(fs, directory);
+    try {
+      if (fs.mkdir) await assert.rejects(fs.mkdir(parent.ino, new TextEncoder().encode('strict'), 0o700, { restoreMode: 0o700 }), unsupported);
+    } finally { await parent.forget(); }
+    await assert.rejects(native.stat(`${directory}/strict`), { code: 'ENOENT' });
+    assert.deepEqual(new Uint8Array(await native.readFile(filename)), bytes);
+    assert.equal(await realpathFusePath(fs, filename), filename);
+
     const link = `${directory}/link`;
     await native.symlink(filename, link);
     assert.ok((await native.lstat(link)).isSymbolicLink());
-    await assert.rejects(filesystem.open(link, { access: 'read', creation: 'never', noFollow: true }), error => error instanceof FsError && error.code === 'ENOTSUP');
-    await assert.rejects(filesystem.chmod(filename, 0o700), error => error instanceof FsError && error.code === 'ENOTSUP');
-    await assert.rejects(filesystem.utimes(filename, 1, 2), error => error instanceof FsError && error.code === 'ENOTSUP');
-    await assert.rejects(filesystem.mkdir(`${directory}/strict`, { exactMode: true, mode: 0o700 }), error => error instanceof FsError && error.code === 'ENOTSUP');
-    await assert.rejects(native.stat(`${directory}/strict`), { code: 'ENOENT' });
-    assert.deepEqual(new Uint8Array(await native.readFile(filename)), bytes);
-    assert.equal(await filesystem.realpath(filename), filename);
-    const produced = await native.stat(filename);
-    retained = await filesystem.openReadFile(filename);
-    const opened = await retained.stat();
+    await assert.rejects(openFuseFile(fs, link, { flag: 'r', noFollow: true }), { code: 'ELOOP' });
+
+    retained = await openFuseFile(fs, filename, { flag: 'r' });
+    const { ino, fh } = retained;
+    const opened = await fs.getattr(ino, fh);
     assert.equal(opened.type, 'file');
-    assert.equal(opened.size, bytes.length);
-    assert.equal(opened.dev, produced.dev);
-    assert.equal(opened.ino, produced.ino);
-    assert.equal(opened.identityScope, undefined);
-    assert.equal(opened.opaqueVersion, undefined);
-    assert.deepEqual(await retained.read(0, bytes.length + 1), bytes);
-    assert.deepEqual(await retained.read(2, 3), bytes.slice(2, 5));
-    assert.deepEqual(await retained.read(bytes.length, 1), new Uint8Array());
-    const controller = new AbortController();
+    assert.equal(opened.size, BigInt(bytes.length));
+    const produced = await native.stat(filename, { bigint: true });
+    if (opened.dev !== undefined) assert.equal(opened.dev, produced.dev);
+    if (opened.ino !== undefined) assert.equal(opened.ino, produced.ino);
+    assert.equal(opened.changeVersion, undefined);
+    assert.deepEqual(await fs.read(ino, fh, 0n, bytes.length + 1), bytes);
+    assert.deepEqual(await fs.read(ino, fh, 2n, 3), bytes.slice(2, 5));
+    assert.deepEqual(await fs.read(ino, fh, BigInt(bytes.length), 1), new Uint8Array());
     const reason = { canceled: true };
-    controller.abort(reason);
-    await assert.rejects(retained.seekEnd({ signal: controller.signal }), error => error === reason);
-    await assert.rejects(retained.seekEnd(), error => error instanceof FsError && error.code === 'ENOTSUP');
-    assert.deepEqual(await retained.read(0, bytes.length), bytes);
-    const owned = await retained.read(0, bytes.length);
+    await assert.rejects(fs.read(ino, fh, 0n, bytes.length, { signal: AbortSignal.abort(reason) }), error => error === reason);
+    if (fs.seekEnd) {
+      await assert.rejects(fs.seekEnd(ino, fh, { signal: AbortSignal.abort(reason) }), error => error === reason);
+      await assert.rejects(fs.seekEnd(ino, fh), unsupported);
+    }
+    const owned = await fs.read(ino, fh, 0n, bytes.length);
     owned.fill(42);
-    assert.deepEqual(await retained.read(0, bytes.length), bytes);
+    assert.deepEqual(await fs.read(ino, fh, 0n, bytes.length), bytes);
 
     await native.rename(filename, original);
     await native.writeFile(filename, replacement);
-    const current = await filesystem.stat(filename);
-    assert.equal(current.identityScope, undefined);
-    assert.equal(current.opaqueVersion, undefined);
-    assert.deepEqual(await filesystem.readFile(filename), replacement);
-    await filesystem.rm(original);
+    const current = await resolveFusePath(fs, filename);
+    try {
+      assert.notEqual(current.ino, ino);
+      assert.notEqual(await fs.sameInode?.(current.ino, ino), true);
+      assert.equal(current.attr.changeVersion, undefined);
+    } finally { await current.forget(); }
+    assert.deepEqual(await readFuseFile(fs, filename), replacement);
+    await removeFusePath(fs, original);
     await assert.rejects(native.stat(original), { code: 'ENOENT' });
-    assert.deepEqual(await retained.read(0, bytes.length), bytes);
-    const after = await retained.stat();
-    assert.equal(after.dev, opened.dev);
-    assert.equal(after.ino, opened.ino);
-    assert.equal(after.identityScope, opened.identityScope);
-    await retained.close();
-    await retained.close();
-    await assert.rejects(retained.read(0, 1), error => error instanceof FsError && error.code === 'EBADF');
-    await assert.rejects(retained.stat(), error => error instanceof FsError && error.code === 'EBADF');
-    await filesystem.rm(filename);
+    assert.deepEqual(await fs.read(ino, fh, 0n, bytes.length), bytes);
+    assert.equal((await fs.getattr(ino, fh)).size, opened.size);
+    await retained.release();
+    await retained.release();
+    await assert.rejects(fs.read(ino, fh, 0n, 1), { code: 'EBADF' });
+    await assert.rejects(fs.getattr(ino, fh), { code: 'EBADF' });
+    await removeFusePath(fs, filename);
     await assert.rejects(native.stat(filename), { code: 'ENOENT' });
   } finally {
-    try { await retained?.close(); }
-    finally { await native.rm(directory, { recursive: true, force: true }); }
+    try { await retained?.release(); }
+    finally {
+      try { await fs?.destroy(); }
+      finally { await native.rm(directory, { recursive: true, force: true }); }
+    }
   }
   await assert.rejects(native.stat(directory), { code: 'ENOENT' });
   return Response.json({ ok: true });

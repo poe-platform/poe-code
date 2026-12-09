@@ -1319,16 +1319,16 @@ impl std::fmt::Debug for DelayedCleanup {
     }
 }
 impl FuseTreeCleanup for DelayedCleanup {
-    fn remove<'a>(&'a self, options: &'a FuseOptions<'a>) -> FuseFuture<'a, ()> {
+    fn remove<'a>(&'a self, options: &'a FuseCleanupOptions<'a>) -> FuseFuture<'a, ()> {
         Box::pin(async move {
             let mut ready = Box::pin(self.gate.cancelled());
-            let mut cancel = options.cancel.map(|token| Box::pin(token.cancelled()));
+            let mut cancel = options.operation.cancel.map(|token| Box::pin(token.cancelled()));
             std::future::poll_fn(|cx| {
                 if cancel
                     .as_mut()
                     .is_some_and(|cancel| cancel.as_mut().poll(cx).is_ready())
                 {
-                    return std::task::Poll::Ready(options.check());
+                    return std::task::Poll::Ready(options.operation.check());
                 }
                 ready.as_mut().poll(cx).map(|_| Ok(()))
             })
@@ -1394,7 +1394,7 @@ fn failed_creation_keeps_pending_cleanup_when_its_future_is_dropped() {
 #[derive(Debug)]
 struct FailingCleanup(bool);
 impl FuseTreeCleanup for FailingCleanup {
-    fn remove<'a>(&'a self, _: &'a FuseOptions<'a>) -> FuseFuture<'a, ()> {
+    fn remove<'a>(&'a self, _: &'a FuseCleanupOptions<'a>) -> FuseFuture<'a, ()> {
         Box::pin(async move {
             assert!(!self.0, "cleanup panicked");
             Err("EIO: cleanup failed".into())

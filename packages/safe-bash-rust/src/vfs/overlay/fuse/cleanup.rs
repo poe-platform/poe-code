@@ -36,7 +36,7 @@ impl Drop for Attempt<'_> {
     }
 }
 impl Cleanup {
-    async fn finish(&self, remove: bool, options: &FuseOptions<'_>) -> Result<(), String> {
+    async fn finish(&self, remove: bool, options: &FuseCleanupOptions<'_>) -> Result<(), String> {
         loop {
             let wait = {
                 let mut state = self.settlement.lock().unwrap();
@@ -58,13 +58,13 @@ impl Cleanup {
             if let Some(wait) = wait {
                 use std::future::Future;
                 let mut done = Box::pin(wait.cancelled());
-                let mut cancelled = options.cancel.map(|token| Box::pin(token.cancelled()));
+                let mut cancelled = options.operation.cancel.map(|token| Box::pin(token.cancelled()));
                 std::future::poll_fn(|cx| {
                     if cancelled
                         .as_mut()
                         .is_some_and(|cancel| cancel.as_mut().poll(cx).is_ready())
                     {
-                        return std::task::Poll::Ready(options.check());
+                        return std::task::Poll::Ready(options.operation.check());
                     }
                     done.as_mut().poll(cx).map(|_| Ok(()))
                 })
@@ -78,7 +78,7 @@ impl Cleanup {
         // The backing lease owns its binding independently of the borrowed view.
         let mut admission_error = None;
         let _mutation = match &fs {
-            Some(fs) => match fs.mutation(options).await {
+            Some(fs) => match fs.mutation(&options.operation).await {
                 Ok(mutation) => Some(mutation),
                 Err(reason) => {
                     admission_error = Some(reason);
@@ -98,54 +98,21 @@ impl Cleanup {
             if !remove {
                 return self.backing.close().await;
             }
-            if let Err(reason) = options.check() {
+            if let Err(reason) = options.operation.check() {
                 self.backing.close().await?;
                 return Err(reason);
             }
-            let whiteout = active_fs
-                .map(|fs| {
+            let mut observations = options.observations.to_vec();
+            let whiteout = active_fs.map(|fs| {
+                {
                     let state = fs.shared.state.lock().unwrap();
                     let owner = state.nodes.get(&self.parent.id).ok_or("EAGAIN: overlay cleanup parent changed")?;
                     if owner.children.get(&self.name) != Some(&self.ino.id) {
                         return Err("EAGAIN: overlay cleanup binding changed".into());
                     }
-                    let path = OverlayFuse::child_path(&state, self.parent.id, &self.name);
-                    if owner.lower.is_none()
-                        || (1..=path.len()).any(|n| state.whiteouts.contains_key(&path[..n]))
-                    {
-                        return Ok(None);
-                    }
-                    // A cleanup lease has no cross-provider commit guard. Reserve
-                    // a conservative marker whenever its parent has a lower layer.
-                    let bytes = path
-                        .iter()
-                        .try_fold(
-                            std::mem::size_of::<Vec<Vec<u8>>>() + std::mem::size_of::<usize>(),
-                            |sum, part| {
-                                sum.checked_add(std::mem::size_of::<Vec<u8>>())?
-                                    .checked_add(part.len())
-                            },
-                        )
-                        .ok_or("ENOSPC: overlay whiteout metadata limit")?;
-                    let reclaimed: usize = if self.directory {
-                        state
-                            .whiteouts
-                            .iter()
-                            .filter(|(key, _)| key.starts_with(&path))
-                            .map(|(_, bytes)| *bytes)
-                            .sum()
-                    } else {
-                        0
-                    };
-                    if bytes
-                        > removal::MAX_WHITEOUT_BYTES
-                            .saturating_sub(state.whiteout_bytes - reclaimed)
-                    {
-                        return Err("ENOSPC: overlay whiteout metadata limit".into());
-                    }
-                    Ok(Some((path, bytes)))
-                })
-                .transpose();
+                }
+                fs.prepare_whiteout(self.parent, &self.name, self.directory, &mut observations, &options.operation)
+            }).transpose();
             let whiteout = match whiteout {
                 Ok(whiteout) => whiteout.flatten(),
                 Err(reason) => {
@@ -159,7 +126,7 @@ impl Cleanup {
                 state.generation = state.generation.wrapping_add(1);
                 removal::Removing(fs)
             });
-            self.backing.remove(options).await?;
+            self.backing.remove(&FuseCleanupOptions { operation: options.operation.clone(), observations: &observations }).await?;
             if let Some(fs) = active_fs {
                 fs.hide_entry(self.parent, &self.name, self.ino, whiteout, self.directory);
             }
@@ -183,7 +150,7 @@ impl Cleanup {
     }
 }
 impl FuseTreeCleanup for Cleanup {
-    fn remove<'a>(&'a self, options: &'a FuseOptions<'a>) -> FuseFuture<'a, ()> {
+    fn remove<'a>(&'a self, options: &'a FuseCleanupOptions<'a>) -> FuseFuture<'a, ()> {
         Box::pin(self.finish(true, options))
     }
     fn close(&self) -> FuseFuture<'_, ()> {
@@ -340,6 +307,7 @@ impl OverlayFuse {
 mod tests {
     use super::*;
     use crate::vfs::fuse_async::block_on;
+    use crate::vfs::SafeBashFs;
     use std::task::{Context, Waker};
 
     struct GatedCleanup {
@@ -352,7 +320,7 @@ mod tests {
         }
     }
     impl FuseTreeCleanup for GatedCleanup {
-        fn remove<'a>(&'a self, options: &'a FuseOptions<'a>) -> FuseFuture<'a, ()> {
+        fn remove<'a>(&'a self, options: &'a FuseCleanupOptions<'a>) -> FuseFuture<'a, ()> {
             Box::pin(async move {
                 self.gate.cancelled().await;
                 self.backing.remove(options).await
@@ -394,7 +362,7 @@ mod tests {
             );
             upper.forget(backing.entry.ino, 1).unwrap();
             fs.forget(entry.ino, 1).unwrap();
-            let options = FuseOptions::default();
+            let options = FuseCleanupOptions::default();
             let mut pending = lease.remove(&options);
             assert!(
                 pending
@@ -404,10 +372,7 @@ mod tests {
             );
             let cancel = CancellationToken::new();
             cancel.cancel();
-            let cancelled = FuseOptions {
-                cancel: Some(&cancel),
-                ..Default::default()
-            };
+            let cancelled = FuseCleanupOptions { operation: FuseOptions { cancel: Some(&cancel), ..Default::default() }, ..Default::default() };
             let mut waiter = lease.remove(&cancelled);
             assert!(
                 matches!(waiter.as_mut().poll(&mut Context::from_waker(Waker::noop())), std::task::Poll::Ready(Err(reason)) if reason.starts_with("ECANCELED:"))
@@ -446,4 +411,38 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn cleanup_rechecks_lower_absence_after_suspension_without_reserving_markers() {
+        for insert in [false, true] {
+            let upper_storage = crate::MemoryVfs::new();
+            let upper = Arc::new(upper_storage.fuse());
+            let lower_storage = crate::MemoryVfs::new();
+            let lower = Arc::new(lower_storage.fuse());
+            let created = block_on(upper.mkdir(upper.root(), b"owned", 0o755, &FuseMkdirOptions { own_cleanup: true, ..Default::default() })).unwrap();
+            let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
+            let entry = fs.lookup(fs.root(), b"owned", &Default::default()).unwrap();
+            let id = fs.shared.state.lock().unwrap().allocate().unwrap();
+            let gate = CancellationToken::new();
+            let lease = fs.own_cleanup(id, fs.root(), b"owned", &entry, Arc::new(GatedCleanup { backing: created.cleanup.unwrap(), gate: gate.clone() }));
+            upper.forget(created.entry.ino, 1).unwrap(); fs.forget(entry.ino, 1).unwrap();
+            let options = FuseCleanupOptions::default();
+            let mut pending = lease.remove(&options);
+            assert!(pending.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_pending());
+            if insert { lower_storage.write_file("/owned", b"concurrent").unwrap(); }
+            gate.cancel();
+            let result = block_on(pending);
+            if insert {
+                assert!(result.unwrap_err().starts_with("EAGAIN:"));
+                assert!(upper_storage.exists("/owned"));
+                assert_eq!(lower_storage.read_file("/owned").unwrap(), b"concurrent");
+            } else {
+                result.unwrap(); assert!(!upper_storage.exists("/owned"));
+            }
+            let state = fs.shared.state.lock().unwrap();
+            assert!(state.whiteouts.is_empty()); assert_eq!(state.whiteout_bytes, 0);
+            drop(state); block_on(fs.destroy()).unwrap();
+        }
+    }
+
 }

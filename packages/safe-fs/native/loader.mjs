@@ -204,7 +204,7 @@ async function runKernelMountOwner(binding, requested, nonce) {
   }
 }
 
-if (typeof import.meta.url === "string" && import.meta.url.length > 0 && process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === "--safe-fs-mount-owner") {
+if (import.meta.url?.startsWith("file:") && process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === "--safe-fs-mount-owner") {
   void (async () => {
     await runKernelMountOwner(await loadBinding(), ...process.argv.slice(3));
   })();

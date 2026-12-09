@@ -9,11 +9,13 @@ struct Publication<'a> {
     pins: Vec<u64>,
     // Drop private bytes before notifying destruction that this operation ended.
     data: Vec<Allocation>,
+    charge: Option<Reservation>,
 }
 
 impl Drop for Publication<'_> {
     fn drop(&mut self) {
         drop(std::mem::take(&mut self.data));
+        self.charge.take();
         let done = {
             let mut session = self.fs.session.lock().unwrap();
             for id in &self.pins {
@@ -203,6 +205,7 @@ impl MemoryFuse {
         for ino in &pins {
             self.inode(&session, *ino)?;
         }
+        let charge = storage.ledger.reserve(0, 0, 1)?;
         let id = session.allocate();
         for ino in &pins {
             session.inodes.get_mut(&ino.id).unwrap().handles += 1;
@@ -215,6 +218,7 @@ impl MemoryFuse {
             id,
             pins: pins.into_iter().map(|ino| ino.id).collect(),
             data: Vec::new(),
+            charge: Some(charge),
         })
     }
 
@@ -412,6 +416,8 @@ impl MemoryFuse {
         };
         let target_charge = storage.reserve_name(&locations.target)?;
         let backup_charge = locations.backup.as_ref().map(|path| storage.reserve_name(path)).transpose()?.flatten();
+        let target_inode = if options.preserve_identity { None } else { Some(storage.ledger.reserve(0, 0, 1)?) };
+        let backup_inode = if matches!(backup, Some(Backup::File(..))) { Some(storage.ledger.reserve(0, 0, 1)?) } else { None };
         let now = crate::vfs::now_ms();
         if options.preserve_identity {
             let MemoryNode::File { ino } = storage.nodes[&locations.target] else {
@@ -436,7 +442,7 @@ impl MemoryFuse {
                 locations.target.clone(),
                 stage.take(),
                 0o100000 | options.mode.unwrap_or(0o666),
-                None, charge,
+                None, charge, target_inode.unwrap(),
             );
             storage.files.get_mut(&ino).unwrap().set_times(times);
         }
@@ -446,7 +452,7 @@ impl MemoryFuse {
             match backup {
                 Backup::File(data, mode, atime, mtime) => {
                     storage.total_bytes += data.len();
-                    let ino = storage.insert_new_file(path, data, mode, None, charge);
+                    let ino = storage.insert_new_file(path, data, mode, None, charge, backup_inode.unwrap());
                     storage
                         .files
                         .get_mut(&ino)

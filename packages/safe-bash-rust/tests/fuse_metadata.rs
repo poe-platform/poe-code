@@ -10,7 +10,7 @@ fn anonymous_files_never_get_names_and_own_independent_lookup_and_handle_lifetim
         max_total_bytes: 3,
         max_entries: 2,
         ..Default::default()
-    });
+    }).unwrap();
     let fs = storage.fuse();
     let dh = fs.opendir(fs.root(), &Default::default()).unwrap();
     let before = fs
@@ -60,7 +60,7 @@ fn anonymous_linking_publishes_once_and_cannot_resurrect_after_unlink() {
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_entries: 2,
         ..Default::default()
-    });
+    }).unwrap();
     let fs = storage.fuse();
     let file = fs
         .create_anonymous(fs.root(), 0o600, &Default::default())
@@ -96,7 +96,7 @@ fn anonymous_storage_charges_cross_sessions_and_destroy_reclaims_it() {
         max_entries: 2,
         max_total_bytes: 4,
         ..Default::default()
-    });
+    }).unwrap();
     let a = storage.fuse();
     let b = storage.fuse();
     let private = a
@@ -444,7 +444,7 @@ fn anonymous_and_existing_scratch_share_quota_through_snapshot_replacement() {
         max_entries: 2,
         max_total_bytes: 3,
         ..Default::default()
-    });
+    }).unwrap();
     let fs = storage.fuse();
     let scratch = storage.scratch_file("/").unwrap();
     scratch.write_at(Some(0), b"abc").unwrap();
@@ -469,7 +469,7 @@ fn anonymous_admission_and_failed_link_leave_namespace_and_eligibility_unchanged
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_entries: 3,
         ..Default::default()
-    });
+    }).unwrap();
     storage.write_file("/exists", b"old").unwrap();
     let fs = storage.fuse();
     assert!(

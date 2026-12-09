@@ -418,7 +418,7 @@ fn inode_relative_creators_enforce_configured_namespace_path_limits() {
             ..Default::default()
         },
     ] {
-        let storage = MemoryVfs::with_limits(limits);
+        let storage = MemoryVfs::with_limits(limits).unwrap();
         let fs = storage.fuse();
         let a = fs
             .mkdir(fs.root(), b"a", 0o700, &Default::default())

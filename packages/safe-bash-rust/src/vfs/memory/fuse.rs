@@ -34,11 +34,13 @@ struct Inode {
 }
 
 struct FileHandle {
+    _charge: Reservation,
     ino: u64,
     access: FuseAccess,
     ownership: Option<Arc<OutputOwnership>>,
 }
 struct DirectoryHandle {
+    _charge: Reservation,
     ino: u64,
     generation: u64,
     // Retains one name per emitted entry until releasedir (up to the namespace
@@ -249,6 +251,7 @@ impl MemoryFuse {
                     let ino = *ino;
                     storage.files.get_mut(&ino).unwrap().opens += 1;
                     Pin::File(Arc::new(RetainedFile {
+                        _handle_charge: None,
                         fs: self.storage.clone(),
                         ino,
                         access: crate::vfs::RedirectAccess::ReadWrite,
@@ -256,11 +259,13 @@ impl MemoryFuse {
                 }
                 MemoryNode::Directory {
                     retained,
+                    inode_charge,
                     generation,
                     ..
                 } => {
                     let location = retained.upgrade().unwrap_or_else(|| {
                         let location = Arc::new(Mutex::new(DirectoryReadState {
+                            _inode_charge: inode_charge.clone(),
                             generation: *generation,
                             path: Some(path.to_owned()),
                             stat: stat.clone(),
@@ -269,6 +274,7 @@ impl MemoryFuse {
                         location
                     });
                     Pin::Directory(descriptor::RetainedDirectory {
+                        _handle_charge: None,
                         fs: self.storage.clone(),
                         location,
                     })
@@ -741,11 +747,13 @@ impl FuseFileSystem for MemoryFuse {
         if stat.mode & mask != mask {
             return Err("EACCES: open access denied".into());
         }
+        let charge = self.storage.state.read().map_err(|_| "EIO: storage lock poisoned")?.ledger.reserve(0, 0, 1)?;
         let id = session.allocate();
         session.inodes.get_mut(&ino.id).unwrap().handles += 1;
         session.files.insert(
             id,
             FileHandle {
+                _charge: charge,
                 ino: ino.id,
                 access,
                 ownership: None,
@@ -953,6 +961,7 @@ impl FuseFileSystem for MemoryFuse {
         } else {
             None
         };
+        let charge = storage.ledger.reserve(0, 0, 1)?;
         if creation != FuseCreation::Opened {
             MemoryVfs::store_file(
                 &mut storage,
@@ -998,6 +1007,7 @@ impl FuseFileSystem for MemoryFuse {
         session.files.insert(
             id,
             FileHandle {
+                _charge: charge,
                 ino: entry.ino.id,
                 access: options.access,
                 ownership,
@@ -1498,7 +1508,9 @@ impl FuseFileSystem for MemoryFuse {
         if matches!(parent_inode.pin, Pin::Device { .. }) {
             return Err("ENOTSUP: anonymous device files unavailable".into());
         }
+        let charge = storage.ledger.reserve(0, 0, 1)?;
         let file = RetainedFile {
+            _handle_charge: None,
             fs: self.storage.clone(),
             ino: storage.create_anonymous_file(0o100000 | mode)?,
             access: crate::vfs::RedirectAccess::ReadWrite,
@@ -1520,6 +1532,7 @@ impl FuseFileSystem for MemoryFuse {
         session.files.insert(
             fh,
             FileHandle {
+                _charge: charge,
                 ino: id,
                 access: FuseAccess::ReadWrite,
                 ownership: None,
@@ -1785,11 +1798,13 @@ impl FuseFileSystem for MemoryFuse {
                 _ => storage.device_generation,
             }
         };
+        let charge = self.storage.state.read().map_err(|_| "EIO: storage lock poisoned")?.ledger.reserve(0, 0, 1)?;
         let id = session.allocate();
         session.inodes.get_mut(&ino.id).unwrap().handles += 1;
         session.directories.insert(
             id,
             DirectoryHandle {
+                _charge: charge,
                 ino: ino.id,
                 generation,
                 cookies: Vec::new(),

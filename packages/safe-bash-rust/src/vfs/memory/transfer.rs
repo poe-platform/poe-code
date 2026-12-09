@@ -428,9 +428,10 @@ impl MemoryVfs {
                         }
                         let entry = format!("{stage}/entry");
                         let charge = dst.reserve_name(&entry)?.unwrap();
+                        let inode_charge = dst.ledger.reserve(0, 0, 1)?;
                         dst.create_directory(stage.clone(), 0o40700)?;
                         let data = Allocation::empty(dst.ledger.clone());
-                        let staged = dst.insert_new_file(entry.clone(), data, file.mode, None, charge);
+                        let staged = dst.insert_new_file(entry.clone(), data, file.mode, None, charge, inode_charge);
                         dst.files
                             .get_mut(&staged)
                             .unwrap()
@@ -462,7 +463,7 @@ impl MemoryVfs {
                                 .set_times((Some(atime), Some(file.mtime_ms)));
                             admit(4)?; // stat retained reader and original path, publish, validate commit guard
                             let growth = if dst.nodes.contains_key(target) { 0 } else { MemoryState::name_bytes(target).saturating_sub(MemoryState::name_bytes(&entry)) };
-                            let extra = dst.ledger.reserve(growth, growth)?;
+                            let extra = dst.ledger.reserve(growth, growth, 0)?;
                             let replaced = Self::unlink_locked(&mut dst, target);
                             let (mut node, mut charge) = dst.take_node(&entry).unwrap();
                             if let Some(replaced) = replaced { charge = replaced; }

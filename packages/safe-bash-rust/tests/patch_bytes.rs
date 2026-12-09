@@ -166,7 +166,7 @@ fn malformed_input_and_failed_publication_preserve_binary_target() {
     let fs = MemoryVfs::with_limits(MemoryVfsLimits {
         max_file_bytes: 8,
         ..Default::default()
-    });
+    }).unwrap();
     fs.write_file("/target", b"old\n\0\xff\n").unwrap();
     let mut sh = Shell::new(
         Arc::new(fs.clone()),

@@ -131,7 +131,7 @@ fn cleanup_pin_keeps_unlinked_output_bytes_charged_until_retirement() {
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_total_bytes: 3,
         ..Default::default()
-    });
+    }).unwrap();
     let fs = storage.fuse();
     let file = fs
         .create(

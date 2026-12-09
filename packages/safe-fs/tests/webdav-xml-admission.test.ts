@@ -1,10 +1,11 @@
+import { statFusePath, readFuseDirectory } from '@poe-code/safe-fs/core';
 import { describe, expect, it } from "vitest";
-import { WebDavFileSystem } from "../src/fs/webdav/webdav.js";
+import { createWebDavFuseFileSystem } from "../src/fs/webdav/webdav.js";
 import { parseXml, XmlResponseLimitError } from "../src/fs/webdav/xml.js";
 import { multistatus, resource, xmlResponse } from "./migration/fs/webdav/mock.js";
 
 function remote(xml: string, maxEntries = 10_000, maxXmlBytes = 2 * 1024 * 1024, maxNodes = Infinity) {
-  return new WebDavFileSystem({
+  return createWebDavFuseFileSystem({
     baseUrl: "https://example.invalid/dav/", maxEntries, maxXmlBytes, xmlLimits: { maxNodes },
     fetch: async () => xmlResponse(xml),
   });
@@ -17,14 +18,14 @@ describe("WebDAV XML allocation admission", () => {
         const xml = multistatus(resource("/dav/", true)).replace('encoding="utf-8"', `encoding="${declaration}"`);
         const bytes = Buffer.from(xml, encoding === "UTF-8" ? "utf8" : "utf16le");
         if (encoding === "UTF-16BE") bytes.swap16();
-        const fs = new WebDavFileSystem({
+        const fs = createWebDavFuseFileSystem({
           baseUrl: "https://example.invalid/dav/",
           fetch: async () => new Response(bytes, { status: 207 }),
         });
         if (declaration === encoding || declaration === "UTF-16" && encoding !== "UTF-8") {
-          await expect(fs.stat("/")).resolves.toMatchObject({ type: "directory" });
+          await expect(statFusePath(fs, "/")).resolves.toMatchObject({ type: "directory" });
         } else {
-          await expect(fs.stat("/")).rejects.toMatchObject({ code: "EIO" });
+          await expect(statFusePath(fs, "/")).rejects.toMatchObject({ code: "EIO" });
         }
       });
     }
@@ -33,63 +34,67 @@ describe("WebDAV XML allocation admission", () => {
   it("admits ignored elements below the XML structure budgets", async () => {
     const count = 480;
     const xml = multistatus(resource("/dav/", true), "<x/>".repeat(count));
-    const result = remote(xml, undefined, undefined, 512).stat("/");
+    const result = statFusePath(remote(xml, undefined, undefined, 512), "/");
     await expect(result).resolves.toMatchObject({ type: "directory" });
   });
 
   it("rejects ignored elements beyond the XML node budget", async () => {
-    await expect(remote(multistatus(resource("/dav/", true), "<x/>".repeat(510)), undefined, undefined, 512).stat("/"))
+    await expect(statFusePath(remote(multistatus(resource("/dav/", true), "<x/>".repeat(510)), undefined, undefined, 512), "/"))
       .rejects.toMatchObject({ code: "EFBIG" });
   });
 
   // The root namespace declaration consumes one attribute; sibling scopes do not accumulate.
   it.each([9_999, 10_000])("does not impose an implicit attribute boundary with %s ignored attributes", async count => {
     const xml = multistatus(resource("/dav/", true), '<x a=""/>'.repeat(count));
-    const result = remote(xml).stat("/");
+    const result = statFusePath(remote(xml), "/");
     await expect(result).resolves.toMatchObject({ type: "directory" });
   });
 
   it("refuses the excess DAV response before parsing its malformed descendants", async () => {
     const xml = multistatus(resource("/dav/", true), "<z:response><broken></z:response>");
-    await expect(remote(xml, 1).readdir("/")).rejects.toMatchObject({
+    await expect(readFuseDirectory(remote(xml, 1), "/")).rejects.toMatchObject({
       code: "EFBIG", syscall: "PROPFIND", path: "",
     });
   });
 
   it("preserves the existing complete-response overflow error profile", async () => {
-    const xml = multistatus(resource("/dav/", true), resource("/dav/child"));
-    await expect(remote(xml, 1).readdir("/")).rejects.toMatchObject({
+    const fs = (maxEntries: number) => createWebDavFuseFileSystem({
+      baseUrl: "https://example.invalid/dav/", maxEntries,
+      fetch: async (_url, options) => xmlResponse(multistatus(resource("/dav/", true),
+        new Headers(options?.headers).get("Depth") === "1" ? resource("/dav/child") : "")),
+    });
+    await expect(readFuseDirectory(fs(1), "/")).rejects.toMatchObject({
       code: "EFBIG", syscall: "PROPFIND", path: "", message: expect.stringContaining("response exceeds entry limit"),
     });
-    await expect(remote(xml, 2).readdir("/")).resolves.toEqual([{ name: "child", type: "file" }]);
+    await expect(readFuseDirectory(fs(2), "/")).resolves.toMatchObject([{ name: new TextEncoder().encode("child"), type: "file", nextOffset: 1n }]);
   });
 
   it("retains the independent response-byte limit", async () => {
     const xml = multistatus(resource("/dav/", true));
     const bytes = new TextEncoder().encode(xml).byteLength;
-    await expect(remote(xml, 1, bytes).stat("/")).resolves.toMatchObject({ type: "directory" });
-    await expect(remote(xml, 1, bytes - 1).stat("/")).rejects.toMatchObject({ code: "EFBIG" });
+    await expect(statFusePath(remote(xml, 1, bytes), "/")).resolves.toMatchObject({ type: "directory" });
+    await expect(statFusePath(remote(xml, 1, bytes - 1), "/")).rejects.toMatchObject({ code: "EFBIG" });
   });
 
   it.each([false, null, 0, ""])("preserves caller cancellation before XML admission: %j", async reason => {
     const caller = new AbortController();
-    const fs = new WebDavFileSystem({
+    const fs = createWebDavFuseFileSystem({
       baseUrl: "https://example.invalid/dav/", maxEntries: 1,
       fetch: async () => {
         caller.abort(reason);
         return xmlResponse(multistatus(resource("/dav/", true), "<z:response><broken></z:response>"));
       },
     });
-    await expect(fs.readdir("/", { signal: caller.signal })).rejects.toMatchObject({ code: "ECANCELED", cause: reason });
+    await expect(readFuseDirectory(fs, "/", { signal: caller.signal })).rejects.toBe(reason);
   });
 
   it("applies the same entry admission to UTF-16 XML", async () => {
     const xml = multistatus(resource("/dav/", true), "<z:response><broken></z:response>").replace('encoding="utf-8"', 'encoding="UTF-16"');
-    const fs = new WebDavFileSystem({
+    const fs = createWebDavFuseFileSystem({
       baseUrl: "https://example.invalid/dav/", maxEntries: 1,
       fetch: async () => new Response(Buffer.from(xml, "utf16le"), { status: 207 }),
     });
-    await expect(fs.readdir("/")).rejects.toMatchObject({ code: "EFBIG" });
+    await expect(readFuseDirectory(fs, "/")).rejects.toMatchObject({ code: "EFBIG" });
   });
 });
 

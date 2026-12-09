@@ -1,6 +1,8 @@
-import { expect, it, vi } from "vitest";
-import { createDeviceFileSystem } from "../src/fs/devices/index.js";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
+import { mkdirFusePath, symlinkFusePath, removeFusePath } from '../src/fs/fuse-path-mutations.js';
+import { statFusePath, readFuseFile, writeFuseFile, readFuseFileStream, openFuseFile, realpathFusePath, readFuseDirectory, iterateFuseDirectory } from '../src/fs/fuse-runtime.js';
+import { expect, it, vi, onTestFinished } from "vitest";
+import { createDeviceFuseFileSystem } from "../src/fs/devices/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 
 for (const name of ["zero", "random", "urandom"]) {
   it(`${name} supports bounded streams, retained reads and descriptors`, async () => {
@@ -9,93 +11,106 @@ for (const name of ["zero", "random", "urandom"]) {
       return buffer;
     });
     try {
-      const fs = createDeviceFileSystem(new MemoryFileSystem());
+      const fs = createDeviceFuseFileSystem(createMemoryFuseFileSystem());
+      onTestFinished(() => fs.destroy());
       const path = `/dev/${name}`;
       const expected = name === "zero" ? 0 : 37;
-      expect(await fs.stat(path)).toMatchObject({ type: "character", size: 0 });
+      expect(await statFusePath(fs, path)).toMatchObject({ type: "character", size: 0n });
       const chunks = [];
-      for await (const chunk of fs.readStream(path, { start: 4, endExclusive: 11, chunkSize: 3 })) chunks.push([...chunk]);
+      for await (const chunk of readFuseFileStream(fs, path, { start: 4, endExclusive: 11, chunkSize: 3 })) chunks.push([...chunk]);
       expect(chunks).toEqual([[expected, expected, expected], [expected, expected, expected], [expected]]);
-      const handle = await fs.openReadFile(path);
-      expect(await handle.read(100, 4)).toEqual(new Uint8Array(4).fill(expected));
-      expect((await handle.read(0, 100000)).length).toBeLessThanOrEqual(65536);
-      await handle.close();
-      await expect(handle.read(0, 1)).rejects.toMatchObject({ code: "EBADF" });
-      const descriptor = await fs.open(path, { access: "readwrite" });
+      const handle = await openFuseFile(fs, path, { flag: 'r' });
+      expect(await fs.read(handle.ino, handle.fh, 100n, 4)).toEqual(new Uint8Array(4).fill(expected));
+      expect((await fs.read(handle.ino, handle.fh, 0n, 100000)).length).toBeLessThanOrEqual(65536);
+      await handle.release();
+      await expect(fs.read(handle.ino, handle.fh, 0n, 1)).rejects.toMatchObject({ code: "EBADF" });
+      const descriptor = await openFuseFile(fs, path, { flag: 'r', access: "readwrite" });
       const buffer = new Uint8Array(4).fill(255);
-      expect(await descriptor.read(buffer, null)).toBe(4);
+      buffer.set(await fs.read(descriptor.ino, descriptor.fh, 0n, 4));
       expect(buffer).toEqual(new Uint8Array(4).fill(expected));
-      expect(await descriptor.write(new Uint8Array([1, 2]), null)).toBe(2);
-      await descriptor.close();
-      await expect(fs.readFile(path, { maxBytes: 10 })).rejects.toMatchObject({ code: "EFBIG" });
+      const write = fs.write!(descriptor.ino, descriptor.fh, 0n, new Uint8Array([1, 2]));
+      if (name === 'urandom') await expect(write).rejects.toMatchObject({ code: 'EPERM' });
+      else expect(await write).toBe(2);
+      await descriptor.release();
+      await expect(readFuseFile(fs, path, { maxBytes: 10 })).rejects.toMatchObject({ code: "EFBIG" });
     } finally { random.mockRestore(); }
   });
 
   it(`${name} resolves aliases, rejects traversal, and preserves backing data`, async () => {
-    const backing = new MemoryFileSystem();
-    await backing.mkdir("/dev");
+    const backing = createMemoryFuseFileSystem();
+    await mkdirFusePath(backing, "/dev");
     const path = `/dev/${name}`;
-    await backing.writeFile(path, new Uint8Array([91]));
-    await backing.symlink(path, "/alias");
-    const fs = createDeviceFileSystem(backing);
-    expect(await fs.realpath("/alias")).toBe(path);
-    expect(await fs.stat("/alias")).toEqual(await fs.stat(path));
-    expect((await fs.stat(path)).ino).not.toBe((await fs.stat("/dev/null")).ino);
-    await fs.writeFile("/alias", new Uint8Array([1]));
-    expect(await backing.readFile(path)).toEqual(new Uint8Array([91]));
-    await expect(fs.writeFile(path, new Uint8Array(), { flag: "wx" })).rejects.toMatchObject({ code: "EEXIST" });
-    await expect(fs.rm(path)).rejects.toMatchObject({ code: "EBUSY" });
+    await writeFuseFile(backing, path, new Uint8Array([91]));
+    await symlinkFusePath(backing, path, "/alias");
+    const fs = createDeviceFuseFileSystem(backing);
+    onTestFinished(async () => { await fs.destroy(); await backing.destroy(); });
+    expect(await realpathFusePath(fs, "/alias")).toBe(path);
+    expect(await statFusePath(fs, "/alias")).toEqual(await statFusePath(fs, path));
+    expect((await statFusePath(fs, path)).ino).not.toBe((await statFusePath(fs, "/dev/null")).ino);
+    const write = writeFuseFile(fs, "/alias", new Uint8Array([1]));
+    if (name === 'urandom') await expect(write).rejects.toMatchObject({ code: 'EPERM' });
+    else await write;
+    expect(await readFuseFile(backing, path)).toEqual(new Uint8Array([91]));
+    await expect(writeFuseFile(fs, path, new Uint8Array(), { flag: "wx" })).rejects.toMatchObject({ code: "EEXIST" });
+    await expect(removeFusePath(fs, path)).rejects.toMatchObject({ code: "EBUSY" });
     for (const invalid of [`${path}/`, `${path}/../escaped`, "/alias/../escaped"]) {
-      await expect(fs.stat(invalid)).rejects.toMatchObject({ code: "ENOTDIR" });
+      await expect(statFusePath(fs, invalid)).rejects.toMatchObject({ code: "ENOTDIR" });
     }
   });
 
-  it(`${name} fills large descriptor buffers through device aliases`, async () => {
+  it(`${name} fills large bounded streams through device aliases`, async () => {
     const random = vi.spyOn(globalThis.crypto, "getRandomValues").mockImplementation(buffer => {
       expect(buffer!.byteLength).toBeLessThanOrEqual(65536);
       (buffer as Uint8Array).fill(37);
       return buffer;
     });
-    const backing = new MemoryFileSystem();
-    await backing.symlink(`/dev/${name}`, "/alias");
-    const descriptor = await createDeviceFileSystem(backing).open("/alias", { access: "read" });
+    const backing = createMemoryFuseFileSystem();
+    await symlinkFusePath(backing, `/dev/${name}`, "/alias");
+    const fs = createDeviceFuseFileSystem(backing);
     try {
       for (const size of [65536, 65537, 102400, 1048576]) {
         const buffer = new Uint8Array(size).fill(255);
-        expect(await descriptor.read(buffer, null)).toBe(size);
+        let count = 0;
+        for await (const chunk of readFuseFileStream(fs, '/alias', { endExclusive: size })) {
+          expect(chunk.length).toBeLessThanOrEqual(65536);
+          buffer.set(chunk, count);
+          count += chunk.length;
+        }
+        expect(count).toBe(size);
         expect(buffer.every(byte => byte === (name === "zero" ? 0 : 37))).toBe(true);
       }
-    } finally { await descriptor.close(); random.mockRestore(); }
+    } finally { await fs.destroy(); await backing.destroy(); random.mockRestore(); }
   });
 }
 
-it("large device descriptor reads yield to timer cancellation", async () => {
-  const descriptor = await createDeviceFileSystem(new MemoryFileSystem()).open("/dev/zero", { access: "read" });
+it("large device reads yield to timer cancellation", async () => {
+  const fs = createDeviceFuseFileSystem(createMemoryFuseFileSystem());
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(false), 0);
   try {
-    await expect(descriptor.read(new Uint8Array(1048576), null, { signal: controller.signal })).rejects.toBe(false);
-  } finally { clearTimeout(timer); await descriptor.close(); }
+    await expect(readFuseFile(fs, "/dev/zero", { maxBytes: 1048576, signal: controller.signal })).rejects.toBe(false);
+  } finally { clearTimeout(timer); await fs.destroy(); }
 });
 
 it("lists all devices without duplicates and accounts for directory limits", async () => {
-  const fs = createDeviceFileSystem(new MemoryFileSystem());
+  const fs = createDeviceFuseFileSystem(createMemoryFuseFileSystem());
+  onTestFinished(() => fs.destroy());
   const entries = ["null", "zero", "random", "urandom"].map(name => ({ name, type: "character" }));
-  expect(await fs.readdir("/dev")).toEqual(entries);
+  expect((await readFuseDirectory(fs, "/dev")).map(entry => ({ name: new TextDecoder().decode(entry.name), type: entry.type }))).toEqual(entries);
   const iterated = [];
-  for await (const entry of fs.iterateDirectory("/dev")) iterated.push(entry);
+  for await (const entry of iterateFuseDirectory(fs, "/dev")) iterated.push({ name: new TextDecoder().decode(entry.name), type: entry.type });
   expect(iterated).toEqual(entries);
-  await expect(fs.readdir("/dev", { maxEntries: 3 })).rejects.toBeDefined();
+  await expect(readFuseDirectory(fs, "/dev", { maxEntries: 3 })).rejects.toMatchObject({ code: 'EFBIG' });
 });
 
 it("infinite device reads yield to cancellation", async () => {
-  const fs = createDeviceFileSystem(new MemoryFileSystem());
+  const fs = createDeviceFuseFileSystem(createMemoryFuseFileSystem());
   const controller = new AbortController();
   const reason = new Error("stop device input");
   const timer = setTimeout(() => controller.abort(reason), 0);
   try {
     await expect((async () => {
-      for await (const chunk of fs.readStream("/dev/zero", { signal: controller.signal })) expect(chunk.length).toBeLessThanOrEqual(65536);
+      for await (const chunk of readFuseFileStream(fs, "/dev/zero", { signal: controller.signal })) expect(chunk.length).toBeLessThanOrEqual(65536);
     })()).rejects.toBe(reason);
-  } finally { clearTimeout(timer); }
+  } finally { clearTimeout(timer); await fs.destroy(); }
 });

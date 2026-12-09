@@ -1,6 +1,7 @@
+import { linkFusePath, readFuseDirectory, writeFuseFile, mkdirFusePath, renameFusePath, removeFusePath, symlinkFusePath } from "../src/runtime-core.js";
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { resolveFusePath, readFuseFile, iterateFuseDirectory } from "../src/fs/fuse-runtime.js";
 import type { FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode } from "../src/contracts/fuse.js";
 import { createMountFuseFileSystem } from "../src/fs/mount/fuse.js";
@@ -10,7 +11,7 @@ const code = (expected: string) => (error: unknown) => (error as { code?: string
 const source = (path: string, core: FuseFileSystem, readOnly = false) => ({ path, core, readOnly });
 
 for (const operation of ["getattr", "create"] as const) test(`mount delegation rechecks cancellation after resolving ${operation}`, async () => {
-  const memory = new MemoryFileSystem(), backing = memory.fuse!;
+  const memory = createMemoryFuseFileSystem(), backing = memory;
   const controller = new AbortController(), reason = new Error("backend getter cancelled");
   let armed = false, dispatched = false;
   const view = new Proxy(backing, { get(target, key) {
@@ -27,7 +28,7 @@ for (const operation of ["getattr", "create"] as const) test(`mount delegation r
     await assert.rejects(operation === "getattr" ? fs.getattr(fs.root, undefined, { signal: controller.signal })
       : fs.create!(fs.root, bytes("new"), { flag: "wx", signal: controller.signal }), error => error === reason);
     assert.equal(dispatched, false);
-    assert.deepEqual(await memory.readdir("/"), []);
+    assert.deepEqual(await readFuseDirectory(memory, "/").then(entries => entries.map(entry => text(entry.name))), []);
   } finally { await fs.destroy(); await backing.destroy(); }
 });
 
@@ -42,13 +43,13 @@ function instrument(core: FuseFileSystem, replacements: Partial<FuseFileSystem> 
   return { core: view, calls };
 }
 async function fixture() {
-  const root = new MemoryFileSystem(), mounted = new MemoryFileSystem(), nested = new MemoryFileSystem();
-  await root.writeFile("/root-file", bytes("root")); await root.writeFile("/mnt", bytes("shadowed"));
-  await mounted.writeFile("/file", bytes("mounted")); await mounted.mkdir("/dir");
-  await mounted.writeFile("/dir/old", bytes("retained")); await mounted.writeFile("/nested", bytes("shadowed"));
-  await nested.writeFile("/nested-file", bytes("deep"));
-  const core = createMountFuseFileSystem([source("/", root.fuse!), source("/mnt", mounted.fuse!),
-    source("/mnt/nested", nested.fuse!), source("/missing/deep", nested.fuse!)]);
+  const root = createMemoryFuseFileSystem(), mounted = createMemoryFuseFileSystem(), nested = createMemoryFuseFileSystem();
+  await writeFuseFile(root, "/root-file", bytes("root")); await writeFuseFile(root, "/mnt", bytes("shadowed"));
+  await writeFuseFile(mounted, "/file", bytes("mounted")); await mkdirFusePath(mounted, "/dir");
+  await writeFuseFile(mounted, "/dir/old", bytes("retained")); await writeFuseFile(mounted, "/nested", bytes("shadowed"));
+  await writeFuseFile(nested, "/nested-file", bytes("deep"));
+  const core = createMountFuseFileSystem([source("/", root), source("/mnt", mounted),
+    source("/mnt/nested", nested), source("/missing/deep", nested)]);
   return { root, mounted, nested, core };
 }
 async function listing(core: FuseFileSystem, path: string) {
@@ -70,12 +71,12 @@ test("mount roots, nested mounts and missing ancestors route without backing-pat
     await assert.rejects(core.lookup(synthetic.ino, bytes("root-file")), code("ENOENT"));
     await assert.rejects(core.access(synthetic.ino, 2), code("EROFS"));
     await synthetic.forget();
-  } finally { await core.destroy(); await Promise.all([root.fuse!.destroy(), mounted.fuse!.destroy(), nested.fuse!.destroy()]); }
+  } finally { await core.destroy(); await Promise.all([root.destroy(), mounted.destroy(), nested.destroy()]); }
 });
 
 test("backing aliases share one view identity while separate mounts reject cross-view handles", async () => {
-  const fs = new MemoryFileSystem(); await fs.writeFile("/file", bytes("value")); await fs.link("/file", "/alias");
-  const core = createMountFuseFileSystem([source("/", new MemoryFileSystem().fuse!), source("/a", fs.fuse!), source("/b", fs.fuse!)]);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/file", bytes("value")); await linkFusePath(fs, "/file", "/alias");
+  const core = createMountFuseFileSystem([source("/", createMemoryFuseFileSystem()), source("/a", fs), source("/b", fs)]);
   try {
     const a = await resolveFusePath(core, "/a/file"), alias = await resolveFusePath(core, "/a/alias"), b = await resolveFusePath(core, "/b/file");
     assert.equal(a.ino, alias.ino); assert.notEqual(a.ino, b.ino);
@@ -92,7 +93,7 @@ test("retained directory routing survives ancestor rename and replacement", asyn
   const { core, mounted } = await fixture();
   try {
     const entry = await resolveFusePath(core, "/mnt/dir"), dh = await core.opendir(entry.ino);
-    await mounted.rename("/dir", "/moved"); await mounted.mkdir("/dir"); await mounted.writeFile("/dir/new", bytes("wrong"));
+    await renameFusePath(mounted, "/dir", "/moved"); await mkdirFusePath(mounted, "/dir"); await writeFuseFile(mounted, "/dir/new", bytes("wrong"));
     await entry.forget();
     assert.deepEqual((await core.readdir(entry.ino, dh, 0n, 2)).entries.map(item => text(item.name)), ["old"]);
     const child = await core.lookup(entry.ino, bytes("old")), fh = await core.open(child.ino);
@@ -106,7 +107,7 @@ test("open file authority survives unlink and final lookup retirement", async ()
   const { core, mounted } = await fixture();
   try {
     const entry = await resolveFusePath(core, "/mnt/file"), fh = await core.open(entry.ino);
-    await entry.forget(); await mounted.rm("/file");
+    await entry.forget(); await removeFusePath(mounted, "/file");
     assert.equal((await core.getattr(entry.ino, fh)).nlink, 0n);
     assert.equal(text(await core.read(entry.ino, fh, 0n, 20)), "mounted");
     await core.release(entry.ino, fh);
@@ -115,8 +116,8 @@ test("open file authority survives unlink and final lookup retirement", async ()
 });
 
 test("readonly mount denies write admission independently of backing core", async () => {
-  const fs = new MemoryFileSystem(); await fs.writeFile("/file", bytes("value"));
-  const core = createMountFuseFileSystem([source("/", fs.fuse!, true)]);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/file", bytes("value"));
+  const core = createMountFuseFileSystem([source("/", fs, true)]);
   try {
     const entry = await resolveFusePath(core, "/file");
     await assert.rejects(core.access(entry.ino, 2), code("EROFS"));
@@ -126,10 +127,10 @@ test("readonly mount denies write admission independently of backing core", asyn
 });
 
 test("merged directory pages are lazy, bounded, revisitable and own their names", async () => {
-  const root = new MemoryFileSystem(); for (const name of ["mounted", "a", "b", "c"]) await root.writeFile(`/${name}`, bytes(name));
-  const seen: number[] = [], base = root.fuse!;
+  const root = createMemoryFuseFileSystem(); for (const name of ["mounted", "a", "b", "c"]) await writeFuseFile(root, `/${name}`, bytes(name));
+  const seen: number[] = [], base = root;
   const tracked = instrument(base, { readdir: async (...args) => { seen.push(args[3]); return base.readdir(...args); } });
-  const core = createMountFuseFileSystem([source("/", tracked.core), source("/mounted", new MemoryFileSystem().fuse!)]);
+  const core = createMountFuseFileSystem([source("/", tracked.core), source("/mounted", createMemoryFuseFileSystem())]);
   try {
     const dh = await core.opendir(core.root);
     assert.equal(tracked.calls.get("readdir"), undefined);
@@ -147,7 +148,7 @@ test("merged directory pages are lazy, bounded, revisitable and own their names"
 });
 
 test("backing u64 cookies remain opaque through the handle mapping", async () => {
-  const fs = new MemoryFileSystem(), base = fs.fuse!, high = 0xfedcba9876543210n;
+  const fs = createMemoryFuseFileSystem(), base = fs, high = 0xfedcba9876543210n;
   const offsets: bigint[] = [];
   const fake = instrument(base, { readdir: async (_ino, _dh, offset) => {
     offsets.push(offset);
@@ -165,11 +166,11 @@ test("backing u64 cookies remain opaque through the handle mapping", async () =>
 });
 
 test("mutation rejects stale backing directory cookies until reopened", async () => {
-  const fs = new MemoryFileSystem(); await fs.writeFile("/a", bytes("a"));
-  const core = createMountFuseFileSystem([source("/", fs.fuse!)]);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/a", bytes("a"));
+  const core = createMountFuseFileSystem([source("/", fs)]);
   try {
     const dh = await core.opendir(core.root), page = await core.readdir(core.root, dh, 0n, 1);
-    await fs.writeFile("/b", bytes("b"));
+    await writeFuseFile(fs, "/b", bytes("b"));
     await assert.rejects(core.readdir(core.root, dh, page.entries[0]!.nextOffset, 1), code("EAGAIN"));
     await core.releasedir(core.root, dh);
     assert.deepEqual(await listing(core, "/"), ["a", "b"]);
@@ -177,8 +178,8 @@ test("mutation rejects stale backing directory cookies until reopened", async ()
 });
 
 test("malformed and foreign tokens, names, counts and cookies reject", async () => {
-  const fs = new MemoryFileSystem(); await fs.writeFile("/file", bytes("value"));
-  const core = createMountFuseFileSystem([source("/", fs.fuse!)]);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/file", bytes("value"));
+  const core = createMountFuseFileSystem([source("/", fs)]);
   try {
     const unknown = {} as FuseInode;
     await assert.rejects(core.getattr(unknown), code("EBADF"));
@@ -195,19 +196,19 @@ test("malformed and foreign tokens, names, counts and cookies reject", async () 
 });
 
 test("early iterator close retires its directory handle and borrows backing core", async () => {
-  const fs = new MemoryFileSystem(); for (let index = 0; index < 300; index++) await fs.writeFile(`/f${index}`, bytes("x"));
-  const tracked = instrument(fs.fuse!), core = createMountFuseFileSystem([source("/", tracked.core)]);
+  const fs = createMemoryFuseFileSystem(); for (let index = 0; index < 300; index++) await writeFuseFile(fs, `/f${index}`, bytes("x"));
+  const tracked = instrument(fs), core = createMountFuseFileSystem([source("/", tracked.core)]);
   const entries = iterateFuseDirectory(core, "/");
   assert.equal((await entries.next()).done, false); await entries.return(undefined);
   assert.equal(tracked.calls.get("readdir"), 1); assert.equal(tracked.calls.get("releasedir"), 1);
   const first = core.destroy(); assert.equal(core.destroy(), first); await first;
   assert.equal(tracked.calls.get("destroy"), undefined);
-  assert.equal((await fs.fuse!.getattr(fs.fuse!.root)).type, "directory");
+  assert.equal((await fs.getattr(fs.root)).type, "directory");
   await assert.rejects(core.getattr(core.root), code("EBADF"));
 });
 
 test("abort after lookup and opendir acquisition retires exactly once", async () => {
-  const fs = new MemoryFileSystem(); await fs.mkdir("/dir"); const base = fs.fuse!, controller = new AbortController(), reason = new Error("abort");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/dir"); const base = fs, controller = new AbortController(), reason = new Error("abort");
   const tracked = instrument(base, { lookup: async (...args) => { const value = await base.lookup(...args); controller.abort(reason); return value; } });
   const core = createMountFuseFileSystem([source("/", tracked.core)]);
   await assert.rejects(core.lookup(core.root, bytes("dir"), { signal: controller.signal }), error => error === reason);
@@ -219,7 +220,7 @@ test("abort after lookup and opendir acquisition retires exactly once", async ()
 });
 
 test("release drains admitted reads and destroy closes admissions synchronously", async () => {
-  const fs = new MemoryFileSystem(); await fs.writeFile("/file", bytes("value")); const base = fs.fuse!, started = deferred(), finish = deferred();
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/file", bytes("value")); const base = fs, started = deferred(), finish = deferred();
   const tracked = instrument(base, { read: async (...args) => { started.resolve(); await finish.promise; return base.read(...args); } });
   const core = createMountFuseFileSystem([source("/", tracked.core)]), entry = await core.lookup(core.root, bytes("file")), fh = await core.open(entry.ino);
   const reading = core.read(entry.ino, fh, 0n, 10); await started.promise;
@@ -232,7 +233,7 @@ test("release drains admitted reads and destroy closes admissions synchronously"
 });
 
 test("explicit cleanup failure transfers ownership without destroy replay", async () => {
-  const fs = new MemoryFileSystem(); await fs.writeFile("/file", bytes("x")); const base = fs.fuse!, failure = new Error("ambiguous");
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/file", bytes("x")); const base = fs, failure = new Error("ambiguous");
   const tracked = instrument(base, { forget: async (...args) => { await base.forget(...args); throw failure; } });
   const core = createMountFuseFileSystem([source("/", tracked.core)]), entry = await core.lookup(core.root, bytes("file"));
   await assert.rejects(core.forget(entry.ino, 1), error => error === failure); await core.destroy();
@@ -240,7 +241,7 @@ test("explicit cleanup failure transfers ownership without destroy replay", asyn
 });
 
 test("suppressed abort cleanup failure is reported by destroy", async () => {
-  const fs = new MemoryFileSystem(); await fs.writeFile("/file", bytes("x")); const base = fs.fuse!, cancelled = new Error("cancel"), cleanup = new Error("cleanup"), controller = new AbortController();
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/file", bytes("x")); const base = fs, cancelled = new Error("cancel"), cleanup = new Error("cleanup"), controller = new AbortController();
   const tracked = instrument(base, {
     lookup: async (...args) => { const entry = await base.lookup(...args); controller.abort(cancelled); return entry; },
     forget: async (...args) => { await base.forget(...args); throw cleanup; },
@@ -251,7 +252,7 @@ test("suppressed abort cleanup failure is reported by destroy", async () => {
 });
 
 test("malformed backend pages fail before publication", async () => {
-  const fs = new MemoryFileSystem(), base = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), base = fs;
   for (const page of [{ entries: [null], eof: true }, { entries: [], eof: false },
     { entries: [{ name: bytes(".."), type: "file", nextOffset: 1n }], eof: true },
     { entries: [{ name: bytes("a"), type: "file", nextOffset: 0n }], eof: true }]) {
@@ -263,23 +264,23 @@ test("malformed backend pages fail before publication", async () => {
 });
 
 test("unsupported or destroyed backing cores cannot expose a usable root", async () => {
-  const fs = new MemoryFileSystem(), base = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), base = fs;
   assert.throws(() => createMountFuseFileSystem([source("/", base), source("/bad", { ...base, readdir: undefined } as unknown as FuseFileSystem)]), code("ENOTSUP"));
   const core = createMountFuseFileSystem([source("/", base)]); await base.destroy();
   await assert.rejects(core.getattr(core.root), code("EBADF")); await assert.rejects(core.opendir(core.root), code("EBADF")); await core.destroy();
 });
 
 test("single-root and mounted symlinks stay within retained native domains", async () => {
-  const fs = new MemoryFileSystem(); await fs.writeFile("/target", bytes("value")); await fs.symlink("/target", "/link");
-  const one = createMountFuseFileSystem([source("/", fs.fuse!)]);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/target", bytes("value")); await symlinkFusePath(fs, "/target", "/link");
+  const one = createMountFuseFileSystem([source("/", fs)]);
   assert.equal(text(await readFuseFile(one, "/link")), "value"); await one.destroy();
-  const mounted = createMountFuseFileSystem([source("/", new MemoryFileSystem().fuse!), source("/mnt", fs.fuse!)]);
+  const mounted = createMountFuseFileSystem([source("/", createMemoryFuseFileSystem()), source("/mnt", fs)]);
   assert.equal(text(await readFuseFile(mounted, "/mnt/link")), "value"); await mounted.destroy();
 });
 
 test("releasedir drains both queued reads and retains retired directory authority", async () => {
-  const fs = new MemoryFileSystem(); await fs.mkdir("/dir"); await fs.writeFile("/dir/a", bytes("a"));
-  const base = fs.fuse!, started = deferred(), finish = deferred();
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/dir"); await writeFuseFile(fs, "/dir/a", bytes("a"));
+  const base = fs, started = deferred(), finish = deferred();
   let first = true;
   const tracked = instrument(base, { readdir: async (...args) => {
     if (first) { first = false; started.resolve(); await finish.promise; }
@@ -297,7 +298,7 @@ test("releasedir drains both queued reads and retains retired directory authorit
 });
 
 test("metadata and access honor cancellation returned after a backing operation", async () => {
-  const fs = new MemoryFileSystem(), base = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), base = fs;
   for (const operation of ["getattr", "access"] as const) {
     const controller = new AbortController(), reason = new Error(operation);
     const tracked = instrument(base, operation === "getattr" ? {
@@ -310,25 +311,22 @@ test("metadata and access honor cancellation returned after a backing operation"
   }
 });
 
-test("MountFileSystem caches a native view and withholds it for absent backing cores", async () => {
-  const { MountFileSystem } = await import("../src/fs/mount/index.js");
-  const root = new MemoryFileSystem(), inner = new MemoryFileSystem(); await inner.writeFile("/file", bytes("native"));
-  const fs = new MountFileSystem({ root, mounts: { "/mnt": inner } });
-  const native = fs.fuse; assert.ok(native);
-  assert.equal(fs.fuse, native); assert.equal(text(await readFuseFile(native, "/mnt/file")), "native");
-  await native.destroy(); assert.equal(fs.fuse, native); await assert.rejects(native.getattr(native.root), code("EBADF"));
-  assert.equal((await inner.fuse!.getattr(inner.fuse!.root)).type, "directory");
-  const unsupported = new Proxy(inner, { get(target, name) { return name === "fuse" ? undefined : Reflect.get(target, name, target); } });
-  assert.equal(new MountFileSystem({ root, mounts: { "/bad": unsupported } }).fuse, undefined);
-  assert.equal(new MountFileSystem({ root: unsupported }).fuse, undefined);
-  for (const invalid of [null, { ...inner.fuse!, readdir: undefined }]) {
-    const incomplete = new Proxy(inner, { get(target, name) { return name === "fuse" ? invalid : Reflect.get(target, name, target); } });
-    assert.throws(() => new MountFileSystem({ root, mounts: { "/bad": incomplete } }).fuse, code("ENOTSUP"));
+test("native mounts borrow cores and reject missing backing operations", async () => {
+  const root = createMemoryFuseFileSystem(), inner = createMemoryFuseFileSystem();
+  await writeFuseFile(inner, "/file", bytes("native"));
+  const native = createMountFuseFileSystem([source("/", root), source("/mnt", inner)]);
+  assert.equal(text(await readFuseFile(native, "/mnt/file")), "native");
+  await native.destroy();
+  await assert.rejects(native.getattr(native.root), code("EBADF"));
+  assert.equal((await inner.getattr(inner.root)).type, "directory");
+  for (const invalid of [null, { ...inner, readdir: undefined }]) {
+    assert.throws(() => createMountFuseFileSystem([source("/", root), source("/bad", invalid as unknown as FuseFileSystem)]), code("ENOTSUP"));
   }
+  await root.destroy(); await inner.destroy();
 });
 
 test("raw byte names are copied before asynchronous lookup and preserved in pages", async () => {
-  const fs = new MemoryFileSystem(); await fs.writeFile("/file", bytes("value")); const base = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/file", bytes("value")); const base = fs;
   const names: number[][] = [];
   const tracked = instrument(base, {
     lookup: async (parent, name, options) => { names.push([...name]); return base.lookup(parent, bytes("file"), options); },
@@ -343,10 +341,10 @@ test("raw byte names are copied before asynchronous lookup and preserved in page
 });
 
 test("absolute links restart at mount root and explicit dotdot can leave the mount", async () => {
-  const root = new MemoryFileSystem(), fs = new MemoryFileSystem();
-  await root.writeFile("/file", bytes("outside")); await fs.writeFile("/file", bytes("inside"));
-  await fs.symlink("/file", "/absolute"); await fs.symlink("..", "/escape");
-  const core = createMountFuseFileSystem([source("/", root.fuse!), source("/mnt", fs.fuse!)]);
+  const root = createMemoryFuseFileSystem(), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(root, "/file", bytes("outside")); await writeFuseFile(fs, "/file", bytes("inside"));
+  await symlinkFusePath(fs, "/file", "/absolute"); await symlinkFusePath(fs, "..", "/escape");
+  const core = createMountFuseFileSystem([source("/", root), source("/mnt", fs)]);
   try {
     assert.equal(text(await readFuseFile(core, "/mnt/absolute")), "inside");
     assert.equal(text(await readFuseFile(core, "/mnt/../file")), "outside");
@@ -357,10 +355,10 @@ test("absolute links restart at mount root and explicit dotdot can leave the mou
 });
 
 test("symlink domain locks cover original suffixes and nested mounts", async () => {
-  const root = new MemoryFileSystem(), fs = new MemoryFileSystem(), nested = new MemoryFileSystem();
-  await fs.mkdir("/dir"); await fs.symlink("dir", "/link"); await fs.symlink("nested/file", "/direct");
-  await nested.writeFile("/file", bytes("nested")); await root.symlink("/mnt/nested/file", "/cross");
-  const core = createMountFuseFileSystem([source("/", root.fuse!), source("/mnt", fs.fuse!), source("/mnt/nested", nested.fuse!)]);
+  const root = createMemoryFuseFileSystem(), fs = createMemoryFuseFileSystem(), nested = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dir"); await symlinkFusePath(fs, "dir", "/link"); await symlinkFusePath(fs, "nested/file", "/direct");
+  await writeFuseFile(nested, "/file", bytes("nested")); await symlinkFusePath(root, "/mnt/nested/file", "/cross");
+  const core = createMountFuseFileSystem([source("/", root), source("/mnt", fs), source("/mnt/nested", nested)]);
   try {
     assert.equal(text(await readFuseFile(core, "/mnt/nested/file")), "nested");
     for (const path of ["/mnt/link/../nested/file", "/mnt/direct", "/cross"]) {
@@ -370,8 +368,8 @@ test("symlink domain locks cover original suffixes and nested mounts", async () 
 });
 
 test("same backing mounted twice preserves independent absolute-link roots", async () => {
-  const fs = new MemoryFileSystem(); await fs.writeFile("/file", bytes("value")); await fs.symlink("/file", "/link");
-  const core = createMountFuseFileSystem([source("/", new MemoryFileSystem().fuse!), source("/a", fs.fuse!), source("/b", fs.fuse!)]);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/file", bytes("value")); await symlinkFusePath(fs, "/file", "/link");
+  const core = createMountFuseFileSystem([source("/", createMemoryFuseFileSystem()), source("/a", fs), source("/b", fs)]);
   try {
     const a = await resolveFusePath(core, "/a/link"), b = await resolveFusePath(core, "/b/link");
     assert.equal(text(a.canonicalPath.bytes()), "/a/file"); assert.equal(text(b.canonicalPath.bytes()), "/b/file");
@@ -381,12 +379,12 @@ test("same backing mounted twice preserves independent absolute-link roots", asy
 });
 
 test("narrow retained grants clamp absolute links after ancestor rename", async () => {
-  const fs = new MemoryFileSystem(); await fs.mkdir("/dir");
-  await fs.writeFile("/leaf", bytes("outside grant")); await fs.writeFile("/dir/leaf", bytes("inside grant")); await fs.symlink("/leaf", "/dir/link");
-  const core = createMountFuseFileSystem([source("/", new MemoryFileSystem().fuse!), source("/mnt", fs.fuse!)]);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/dir");
+  await writeFuseFile(fs, "/leaf", bytes("outside grant")); await writeFuseFile(fs, "/dir/leaf", bytes("inside grant")); await symlinkFusePath(fs, "/leaf", "/dir/link");
+  const core = createMountFuseFileSystem([source("/", createMemoryFuseFileSystem()), source("/mnt", fs)]);
   try {
     const held = await resolveFusePath(core, "/mnt/dir"), dh = await core.opendir(held.ino); await held.forget();
-    await fs.rename("/dir", "/renamed"); await fs.mkdir("/dir"); await fs.writeFile("/dir/leaf", bytes("replacement"));
+    await renameFusePath(fs, "/dir", "/renamed"); await mkdirFusePath(fs, "/dir"); await writeFuseFile(fs, "/dir/leaf", bytes("replacement"));
     const resolved = await resolveFusePath(core, "/link", { root: held.ino }), fh = await core.open(resolved.ino);
     assert.equal(text(resolved.canonicalPath.bytes()), "/leaf");
     assert.equal(text(await core.read(resolved.ino, fh, 0n, 100)), "inside grant");
@@ -395,9 +393,9 @@ test("narrow retained grants clamp absolute links after ancestor rename", async 
 });
 
 test("nested core boundaries stay qualified and pinned while descendant lookups survive", async () => {
-  const fs = new MemoryFileSystem(); await fs.writeFile("/file", bytes("value")); await fs.symlink("/file", "/link");
-  const inner = createMountFuseFileSystem([source("/", new MemoryFileSystem().fuse!), source("/inner", fs.fuse!)]);
-  const core = createMountFuseFileSystem([source("/", new MemoryFileSystem().fuse!), source("/outer", inner)]);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/file", bytes("value")); await symlinkFusePath(fs, "/file", "/link");
+  const inner = createMountFuseFileSystem([source("/", createMemoryFuseFileSystem()), source("/inner", fs)]);
+  const core = createMountFuseFileSystem([source("/", createMemoryFuseFileSystem()), source("/outer", inner)]);
   try {
     assert.equal(text(await readFuseFile(core, "/outer/inner/link")), "value");
     const parent = await resolveFusePath(core, "/outer/inner"), child = await core.lookup(parent.ino, bytes("link"));
@@ -410,9 +408,9 @@ test("nested core boundaries stay qualified and pinned while descendant lookups 
   } finally { await core.destroy(); await inner.destroy(); }
 });
 
-test("parent forget waits for in-flight descendant boundary acquisition", async () => {
-  const fs = new MemoryFileSystem(); await fs.writeFile("/file", bytes("value"));
-  const inner = createMountFuseFileSystem([source("/", new MemoryFileSystem().fuse!), source("/inner", fs.fuse!)]);
+test("parent forget retains in-flight descendant boundary acquisition", async () => {
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/file", bytes("value"));
+  const inner = createMountFuseFileSystem([source("/", createMemoryFuseFileSystem()), source("/inner", fs)]);
   const started = deferred(), finish = deferred(); let delay = false;
   const tracked = instrument(inner, { lookup: async (...args) => { const result = await inner.lookup(...args); if (delay) { started.resolve(); await finish.promise; } return result; } });
   const core = createMountFuseFileSystem([source("/", tracked.core)]);
@@ -424,15 +422,15 @@ test("parent forget waits for in-flight descendant boundary acquisition", async 
 });
 
 test("unqualifiable backend boundary rejects and retires the acquired lookup", async () => {
-  const fs = new MemoryFileSystem(); await fs.writeFile("/file", bytes("x")); const base = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/file", bytes("x")); const base = fs;
   const tracked = instrument(base, { lookup: async (...args) => ({ ...await base.lookup(...args), boundary: {} as FuseInode }) });
   const core = createMountFuseFileSystem([source("/", tracked.core)]);
   await assert.rejects(core.lookup(core.root, bytes("file")), code("ENOTSUP")); assert.equal(tracked.calls.get("forget"), 1); await core.destroy();
 });
 
 test("abort during an admitted directory page closes iterator authority once", async () => {
-  const fs = new MemoryFileSystem(); await fs.mkdir("/dir"); await fs.writeFile("/dir/file", bytes("value"));
-  const base = fs.fuse!, controller = new AbortController(), reason = new Error("page abort");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/dir"); await writeFuseFile(fs, "/dir/file", bytes("value"));
+  const base = fs, controller = new AbortController(), reason = new Error("page abort");
   const tracked = instrument(base, { readdir: async (...args) => { const page = await base.readdir(...args); controller.abort(reason); return page; } });
   const core = createMountFuseFileSystem([source("/", tracked.core)]);
   const iterator = iterateFuseDirectory(core, "/dir", { signal: controller.signal });
@@ -444,8 +442,8 @@ test("abort during an admitted directory page closes iterator authority once", a
 for (const race of [false, true]) {
   test(`directory-only parent retains published child boundary through releasedir, race=${race}`, async () => {
     const { createDeviceFuseFileSystem } = await import("../src/fs/devices/fuse.js");
-    const fs = new MemoryFileSystem(); await fs.writeFile("/child", bytes("retained")); await fs.symlink("/child", "/link");
-    const inner = createMountFuseFileSystem([source("/", new MemoryFileSystem().fuse!), source("/inner", fs.fuse!)]);
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/child", bytes("retained")); await symlinkFusePath(fs, "/child", "/link");
+    const inner = createMountFuseFileSystem([source("/", createMemoryFuseFileSystem()), source("/inner", fs)]);
     const devices = createDeviceFuseFileSystem(inner), started = deferred(), finish = deferred();
     let delay = false;
     const tracked = instrument(devices, { lookup: async (...args) => {
@@ -476,10 +474,10 @@ for (const race of [false, true]) {
 }
 
 test("listing rejects a configured file mount root consistently with lookup", async () => {
-  const fs = new MemoryFileSystem(); await fs.writeFile("/file", bytes("file")); const backing = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/file", bytes("file")); const backing = fs;
   const file = await backing.lookup(backing.root, bytes("file"));
   const fileRoot = { ...backing, root: file.ino };
-  const core = createMountFuseFileSystem([source("/", new MemoryFileSystem().fuse!), source("/bad", fileRoot)]);
+  const core = createMountFuseFileSystem([source("/", createMemoryFuseFileSystem()), source("/bad", fileRoot)]);
   try {
     await assert.rejects(core.lookup(core.root, bytes("bad")), code("ENOTDIR"));
     const dh = await core.opendir(core.root);
@@ -489,8 +487,8 @@ test("listing rejects a configured file mount root consistently with lookup", as
 });
 
 test("dependent boundaries preserve the original token when relookup returns a fresh inode", async () => {
-  const fs = new MemoryFileSystem(); await fs.mkdir("/dir"); await fs.writeFile("/dir/child", bytes("value"));
-  const base = fs.fuse!, aliases = new Map<FuseInode, { ino: FuseInode; references: number; opens: number }>();
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/dir"); await writeFuseFile(fs, "/dir/child", bytes("value"));
+  const base = fs, aliases = new Map<FuseInode, { ino: FuseInode; references: number; opens: number }>();
   const backing = (ino: FuseInode) => aliases.get(ino)?.ino ?? ino;
   const retire = (ino: FuseInode) => { const held = aliases.get(ino); if (held && !held.references && !held.opens) aliases.delete(ino); };
   const tracked = instrument(base, {
@@ -534,8 +532,8 @@ test("dependent boundaries preserve the original token when relookup returns a f
 
 test("deferred boundary directory cleanup reports failure once without replay", async () => {
   const { createDeviceFuseFileSystem } = await import("../src/fs/devices/fuse.js");
-  const fs = new MemoryFileSystem(); await fs.writeFile("/child", bytes("value"));
-  const inner = createMountFuseFileSystem([source("/", new MemoryFileSystem().fuse!), source("/inner", fs.fuse!)]);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/child", bytes("value"));
+  const inner = createMountFuseFileSystem([source("/", createMemoryFuseFileSystem()), source("/inner", fs)]);
   const devices = createDeviceFuseFileSystem(inner), failure = new Error("deferred directory release");
   const tracked = instrument(devices, { releasedir: async (...args) => { await devices.releasedir(...args); throw failure; } });
   const core = createMountFuseFileSystem([source("/", tracked.core)]);
@@ -551,16 +549,16 @@ test("deferred boundary directory cleanup reports failure once without replay", 
 });
 
 test("borrowed mount roots never retain a closed directory handle for children", async () => {
-  const fs = new MemoryFileSystem(); await fs.writeFile("/child", bytes("value"));
-  const tracked = instrument(fs.fuse!), core = createMountFuseFileSystem([source("/", tracked.core)]);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/child", bytes("value"));
+  const tracked = instrument(fs), core = createMountFuseFileSystem([source("/", tracked.core)]);
   const child = await core.lookup(core.root, bytes("child")), dh = await core.opendir(core.root);
   await core.releasedir(core.root, dh); assert.equal(tracked.calls.get("releasedir"), 1);
   await core.forget(child.ino, 1); await core.destroy(); assert.equal(tracked.calls.get("releasedir"), 1);
 });
 
 test("closing the last directory owner rejects newly admitted inode operations", async () => {
-  const fs = new MemoryFileSystem(); await fs.mkdir("/dir"); await fs.writeFile("/dir/child", bytes("value"));
-  const base = fs.fuse!, started = deferred(), finish = deferred();
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/dir"); await writeFuseFile(fs, "/dir/child", bytes("value"));
+  const base = fs, started = deferred(), finish = deferred();
   const tracked = instrument(base, { readdir: async (...args) => { started.resolve(); await finish.promise; return base.readdir(...args); } });
   const core = createMountFuseFileSystem([source("/", tracked.core)]);
   const parent = await core.lookup(core.root, bytes("dir")), dh = await core.opendir(parent.ino); await core.forget(parent.ino, 1);
@@ -571,7 +569,7 @@ test("closing the last directory owner rejects newly admitted inode operations",
 });
 
 test("evicted ordinal cursors replay high-bit cookies with stable ordering and bounded requests", async () => {
-  const fs = new MemoryFileSystem(), base = fs.fuse!, high = 0x8000000000000000n;
+  const fs = createMemoryFuseFileSystem(), base = fs, high = 0x8000000000000000n;
   const offsets: bigint[] = [], requests: number[] = []; let total = 96;
   const tracked = instrument(base, { readdir: async (_ino, _dh, offset, maximum) => {
     offsets.push(offset); requests.push(maximum);
@@ -581,7 +579,7 @@ test("evicted ordinal cursors replay high-bit cookies with stable ordering and b
       return { name: bytes(current ? `n${current}` : "shadow"), type: "file" as const, nextOffset: high + BigInt(current + 1) };
     }), eof: end >= total };
   } });
-  const core = createMountFuseFileSystem([source("/", tracked.core), source("/shadow", new MemoryFileSystem().fuse!)]);
+  const core = createMountFuseFileSystem([source("/", tracked.core), source("/shadow", createMemoryFuseFileSystem())]);
   try {
     const dh = await core.opendir(core.root), names: string[] = []; let offset = 0n;
     for (;;) {
@@ -613,7 +611,7 @@ test("evicted ordinal cursors replay high-bit cookies with stable ordering and b
 });
 
 test("recent truncated-page seeks replay only the page prefix and read fresh entries", async () => {
-  const base = new MemoryFileSystem().fuse!, offsets: bigint[] = []; let revision = "old";
+  const base = createMemoryFuseFileSystem(), offsets: bigint[] = []; let revision = "old";
   const tracked = instrument(base, { readdir: async (_ino, _dh, offset, maximum) => {
     offsets.push(offset); const start = Number(offset), end = Math.min(128, start + maximum);
     return { entries: Array.from({ length: end - start }, (_, index) => ({
@@ -630,11 +628,11 @@ test("recent truncated-page seeks replay only the page prefix and read fresh ent
 
 for (const shadowed of [false, true]) {
   test(`raw cookie cycles are detected with bounded state across public pages, shadowed=${shadowed}`, async () => {
-    const base = new MemoryFileSystem().fuse!, first = 0x8000000000000001n, second = 0xffffffffffffffffn;
+    const base = createMemoryFuseFileSystem(), first = 0x8000000000000001n, second = 0xffffffffffffffffn;
     const tracked = instrument(base, { readdir: async (_ino, _dh, offset, maximum) => maximum === 0 ? { entries: [], eof: false } : ({
       entries: [{ name: bytes(shadowed ? "loop" : "visible"), type: "file", nextOffset: offset === first ? second : first }], eof: false,
     }) });
-    const core = createMountFuseFileSystem([source("/", tracked.core), ...(shadowed ? [source("/loop", new MemoryFileSystem().fuse!)] : [])]);
+    const core = createMountFuseFileSystem([source("/", tracked.core), ...(shadowed ? [source("/loop", createMemoryFuseFileSystem())] : [])]);
     const dh = await core.opendir(core.root);
     try {
       await assert.rejects(async () => {
@@ -647,10 +645,10 @@ for (const shadowed of [false, true]) {
 }
 
 test("synthetic pages and repeated cursors recheck retained-directory read authority", async () => {
-  const base = new MemoryFileSystem().fuse!, denied = Object.assign(new Error("read grant revoked"), { code: "EACCES" });
+  const base = createMemoryFuseFileSystem(), denied = Object.assign(new Error("read grant revoked"), { code: "EACCES" });
   let revoked = false;
   const tracked = instrument(base, { readdir: async (...args) => { if (revoked) throw denied; return base.readdir(...args); } });
-  const core = createMountFuseFileSystem([source("/", tracked.core), source("/mount", new MemoryFileSystem().fuse!)]);
+  const core = createMountFuseFileSystem([source("/", tracked.core), source("/mount", createMemoryFuseFileSystem())]);
   const dh = await core.opendir(core.root);
   try {
     assert.equal(text((await core.readdir(core.root, dh, 0n, 1)).entries[0]!.name), "mount");
@@ -663,8 +661,8 @@ test("synthetic pages and repeated cursors recheck retained-directory read autho
 
 test("a boundary operation admitted during close survives its last dependent being forgotten", async () => {
   const { createDeviceFuseFileSystem } = await import("../src/fs/devices/fuse.js");
-  const fs = new MemoryFileSystem(); await fs.writeFile("/child", bytes("value"));
-  const inner = createMountFuseFileSystem([source("/", new MemoryFileSystem().fuse!), source("/inner", fs.fuse!)]);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/child", bytes("value"));
+  const inner = createMountFuseFileSystem([source("/", createMemoryFuseFileSystem()), source("/inner", fs)]);
   const devices = createDeviceFuseFileSystem(inner), accessStarted = deferred(), accessFinish = deferred(), attrStarted = deferred(), attrFinish = deferred();
   let delayAccess = false, delayAttr = false;
   const tracked = instrument(devices, {
@@ -689,8 +687,8 @@ test("a boundary operation admitted during close survives its last dependent bei
 });
 
 test("backing name limits admit 765-byte names through lookup and directory pages", async () => {
-  const fs = new MemoryFileSystem(); await fs.writeFile("/file", bytes("value"));
-  const base = fs.fuse!, long = bytes("\u4e00".repeat(255)), seen: Uint8Array[] = [];
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/file", bytes("value"));
+  const base = fs, long = bytes("\u4e00".repeat(255)), seen: Uint8Array[] = [];
   const tracked = instrument(base, {
     lookup: async (parent, name, options) => { seen.push(new Uint8Array(name)); return base.lookup(parent, bytes("file"), options); },
     readdir: async () => ({ entries: [{ name: long, type: "file", nextOffset: 1n }], eof: true }),
@@ -706,9 +704,9 @@ test("backing name limits admit 765-byte names through lookup and directory page
 
 for (const kind of ["file", "directory"] as const) {
   test(`parallel ${kind} cleanup never waits on another cleanup while retaining its own pin`, async () => {
-    const fs = new MemoryFileSystem();
-    if (kind === "file") await fs.writeFile("/held", bytes("value")); else await fs.mkdir("/held");
-    const base = fs.fuse!, started = deferred(), finish = deferred(); let releases = 0, secondClosed = false;
+    const fs = createMemoryFuseFileSystem();
+    if (kind === "file") await writeFuseFile(fs, "/held", bytes("value")); else await mkdirFusePath(fs, "/held");
+    const base = fs, started = deferred(), finish = deferred(); let releases = 0, secondClosed = false;
     const tracked = instrument(base, kind === "file" ? {
       release: async (...args) => { if (++releases === 1) { started.resolve(); await finish.promise; } await base.release(...args); },
     } : {
@@ -732,9 +730,9 @@ for (const kind of ["file", "directory"] as const) {
 }
 
 
-test("last file release drains admitted inode operations and closes new admissions", async () => {
-  const fs = new MemoryFileSystem(); await fs.writeFile("/file", bytes("value"));
-  const base = fs.fuse!, started = deferred(), finish = deferred(); let delay = false, closed = false;
+test("last file release preserves admitted inode operations with retained lookup authority", async () => {
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/file", bytes("value"));
+  const base = fs, started = deferred(), finish = deferred(); let delay = false, closed = false;
   const tracked = instrument(base, { getattr: async (...args) => {
     if (delay) { started.resolve(); await finish.promise; }
     return base.getattr(...args);
@@ -745,8 +743,9 @@ test("last file release drains admitted inode operations and closes new admissio
     delay = true;
     const reading = core.getattr(entry.ino); await started.promise;
     const closing = core.release(entry.ino, fh).then(() => { closed = true; });
-    await Promise.resolve(); await Promise.resolve();
-    assert.equal(closed, false); assert.equal(tracked.calls.get("release") ?? 0, 0);
+    await closing;
+    assert.equal(closed, true); assert.equal(tracked.calls.get("release"), 1);
+    await assert.rejects(core.getattr(entry.ino), code("EBADF"));
     finish.resolve(); assert.equal((await reading).size, 5n); await closing;
     await assert.rejects(core.getattr(entry.ino), code("EBADF")); assert.equal(tracked.calls.get("release"), 1);
   } finally { finish.resolve(); await core.destroy(); }

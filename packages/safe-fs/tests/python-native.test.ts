@@ -1,7 +1,9 @@
+import { mkdirFusePath, renameFusePath } from "../src/fs/fuse-path-mutations.js";
+import { writeFuseFile, statFusePath } from "../src/fs/fuse-runtime.js";
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { createPythonNativeSyscalls } from '../src/python/native.js';
-import { MemoryFileSystem } from '../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../src/fs/memory/index.js';
 import { PythonFileSystem, PythonStatTranslator } from '../src/python/index.js';
 
 function fixture(dispatch: (request: { op: string; args: unknown[] }) => Promise<unknown>, signal = new AbortController().signal, getUmask?: () => number, maxTransferBytes = 2) {
@@ -27,16 +29,16 @@ function fixture(dispatch: (request: { op: string; args: unknown[] }) => Promise
 }
 
 test('native open/read uses retained canonical bytes and bounded requests', async () => {
-  const backend = new MemoryFileSystem();
-  await backend.mkdir('/work');
-  await backend.writeFile('/work/input', new Uint8Array([0, 255, 42]));
-  const filesystem = new PythonFileSystem( backend.fuse!, { cwd: '/work', maxTransferBytes: 2 });
+  const backend = createMemoryFuseFileSystem();
+  await mkdirFusePath(backend, '/work');
+  await writeFuseFile(backend, '/work/input', new Uint8Array([0, 255, 42]));
+  const filesystem = new PythonFileSystem( backend, { cwd: '/work', maxTransferBytes: 2 });
   const requests: string[] = [];
   const native = fixture(async request => { requests.push(request.op); await Promise.resolve(); return filesystem.dispatch(request); });
   try {
     const fd = await native.invoke('__syscall_openat', [-100, native.text('input'), 0, 0]);
     assert.ok(fd >= 3);
-    await backend.rename('/work/input', '/work/moved');
+    await renameFusePath(backend, '/work/input', '/work/moved');
     native.vector();
     assert.equal(await native.invoke('fd_read', [fd, 512, 1, 600]), 0);
     assert.deepEqual(Array.from(native.memory.slice(1024, 1027)), [0, 255, 42]);
@@ -47,10 +49,10 @@ test('native open/read uses retained canonical bytes and bounded requests', asyn
 });
 
 test('native reads accept Infinity and keep request lengths finite', async () => {
-  const backend = new MemoryFileSystem();
-  await backend.mkdir('/work');
-  await backend.writeFile('/work/input', Uint8Array.of(1, 2, 3));
-  const filesystem = new PythonFileSystem( backend.fuse!, { cwd: '/work' });
+  const backend = createMemoryFuseFileSystem();
+  await mkdirFusePath(backend, '/work');
+  await writeFuseFile(backend, '/work/input', Uint8Array.of(1, 2, 3));
+  const filesystem = new PythonFileSystem( backend, { cwd: '/work' });
   const native = fixture(request => filesystem.dispatch(request), undefined, undefined, Infinity);
   try {
     const fd = await native.invoke('__syscall_openat', [-100, native.text('input'), 0, 0]);
@@ -98,10 +100,10 @@ test('native bridge never delegates canonical paths or unknown descriptors to ME
 });
 
 test('native seek controls subsequent reads without reopening the path', async () => {
-  const backend = new MemoryFileSystem();
-  await backend.mkdir('/work');
-  await backend.writeFile('/work/input', new Uint8Array([0, 255, 42]));
-  const filesystem = new PythonFileSystem( backend.fuse!, { cwd: '/work', maxTransferBytes: 2 });
+  const backend = createMemoryFuseFileSystem();
+  await mkdirFusePath(backend, '/work');
+  await writeFuseFile(backend, '/work/input', new Uint8Array([0, 255, 42]));
+  const filesystem = new PythonFileSystem( backend, { cwd: '/work', maxTransferBytes: 2 });
   const metadata = new PythonStatTranslator();
   const native = fixture(async request => {
     const value = await filesystem.dispatch(request);
@@ -209,10 +211,10 @@ test('negative descriptors never acquire stderr authority', async () => {
 });
 
 test('native retirement closes only its invocation on a borrowed filesystem', async () => {
-  const backend = new MemoryFileSystem();
-  await backend.mkdir('/work');
-  await backend.writeFile('/work/input',new Uint8Array([42]));
-  const filesystem = new PythonFileSystem( backend.fuse!,{cwd:'/work'});
+  const backend = createMemoryFuseFileSystem();
+  await mkdirFusePath(backend, '/work');
+  await writeFuseFile(backend, '/work/input',new Uint8Array([42]));
+  const filesystem = new PythonFileSystem( backend,{cwd:'/work'});
   const first = fixture(request => filesystem.dispatch(request));
   const sibling = fixture(request => filesystem.dispatch(request));
   try {
@@ -282,19 +284,19 @@ test('native append refuses unavailable cursor semantics before any writes', asy
 });
 
 test('native creation syscalls use the invocation guest mask', async () => {
-  const backend = new MemoryFileSystem();
-  await backend.mkdir('/work');
-  const filesystem = new PythonFileSystem( backend.fuse!, {cwd:'/work'});
+  const backend = createMemoryFuseFileSystem();
+  await mkdirFusePath(backend, '/work');
+  const filesystem = new PythonFileSystem( backend, {cwd:'/work'});
   let mask = 0o22;
   const native = fixture(request => filesystem.dispatch(request), undefined, () => mask);
   try {
     new DataView(native.memory.buffer).setUint32(800,0o666,true);
     const fd = await native.invoke('__syscall_openat',[-100,native.text('created'),193,800]);
     assert.ok(fd >= 3);
-    assert.equal((await backend.stat('/work/created')).mode & 0o777,0o644);
+    assert.equal((await statFusePath(backend, '/work/created')).mode! & 0o777,0o644);
     mask = 0o77;
     assert.equal(await native.invoke('__syscall_mkdirat',[-100,native.text('directory'),0o777]),0);
-    assert.equal((await backend.stat('/work/directory')).mode & 0o777,0o700);
+    assert.equal((await statFusePath(backend, '/work/directory')).mode! & 0o777,0o700);
     await native.invoke('fd_close',[fd]);
   } finally {await native.close(); await filesystem.close();}
 });
@@ -325,10 +327,10 @@ test('native utimensat updates caller timestamps and preserves omitted fields', 
 
 
 test('native stat accepts caller storage without optional allocation observations', async () => {
-  const backend = new MemoryFileSystem();
-  await backend.mkdir('/work');
-  await backend.writeFile('/work/library.so', Uint8Array.of(0, 97, 115, 109));
-  const filesystem = new PythonFileSystem( backend.fuse!, {cwd:'/work',maxTransferBytes:2});
+  const backend = createMemoryFuseFileSystem();
+  await mkdirFusePath(backend, '/work');
+  await writeFuseFile(backend, '/work/library.so', Uint8Array.of(0, 97, 115, 109));
+  const filesystem = new PythonFileSystem( backend, {cwd:'/work',maxTransferBytes:2});
   const metadata = new PythonStatTranslator();
   const native = fixture(async request => {
     const value = await filesystem.dispatch(request);
@@ -344,9 +346,9 @@ test('native stat accepts caller storage without optional allocation observation
 });
 
 test('seekable native reads fill the guest buffer through bounded host fragments', async () => {
- const backend=new MemoryFileSystem();await backend.mkdir('/work');
- await backend.writeFile('/work/input',Uint8Array.of(1,2,3,4,5));
- const filesystem=new PythonFileSystem( backend.fuse!,{cwd:'/work',maxTransferBytes:2});
+ const backend=createMemoryFuseFileSystem();await mkdirFusePath(backend, '/work');
+ await writeFuseFile(backend, '/work/input',Uint8Array.of(1,2,3,4,5));
+ const filesystem=new PythonFileSystem( backend,{cwd:'/work',maxTransferBytes:2});
  const reads:unknown[][]=[];
  const native=fixture(request=>{if(request.op==='read')reads.push(request.args.slice(1));return filesystem.dispatch(request);});
  try{

@@ -11,20 +11,18 @@ async function fixture(limits = {}) {
   const client = new MockS3Client({ buckets: ['bucket'] });
   const options = { client, bucket: 'bucket', key: 'manifest', ...limits };
   const fs = await createS3NamespaceFileSystem(options);
-  return { client, fs, core: fs.fuse!, options };
+  return { client, fs, core: fs, options };
 }
 
 test('manifest FUSE streams without consulting the legacy filesystem facade', async () => {
   const { fs, core, options } = await fixture();
-  for (const name of ['stat', 'lstat', 'readFile', 'writeFile', 'open', 'readdir'] as const) {
-    Object.defineProperty(fs, name, { value() { throw new Error('legacy facade invoked'); } });
-  }
+  assert.equal('readFile' in fs, false);
   await core.publish!(core.root, bytes('file'), (async function* () { yield bytes('abc'); yield bytes('def'); })(), { expected: null });
   assert.deepEqual(await readFuseFile(core, '/file'), bytes('abcdef'));
   const peer = await createS3NamespaceFileSystem(options);
-  assert.deepEqual(await peer.readFile('/file'), bytes('abcdef'));
+  assert.deepEqual(await readFuseFile(peer, '/file'), bytes('abcdef'));
   await core.destroy();
-  await peer.fuse!.destroy();
+  await peer.destroy();
 });
 
 test('manifest FUSE retains inode authority across parent rename, unlink and replacement', async () => {
@@ -63,7 +61,7 @@ test('manifest FUSE keeps anonymous files private and cleanup owns only its reta
   const scratch = await core.createAnonymous!(directory.ino, 0o600);
   await core.write!(scratch.ino, scratch.fh, 0n, bytes('private'));
   assert.deepEqual(await core.read(scratch.ino, scratch.fh, 0n, 99), bytes('private'));
-  const peer = (await createS3NamespaceFileSystem(options)).fuse!;
+  const peer = (await createS3NamespaceFileSystem(options));
   const dh = await peer.opendir((await peer.lookup(peer.root, bytes('cache'))).ino);
   const peerDirectory = await peer.lookup(peer.root, bytes('cache'));
   assert.deepEqual((await peer.readdir(peerDirectory.ino, dh, 0n, 10)).entries, []);
@@ -91,7 +89,7 @@ test('manifest FUSE atomically checks companion entries and removes them with pu
 test('manifest FUSE concurrent clients append with CAS and return each committed position', async () => {
   const { core, options } = await fixture();
   const file = await core.create!(core.root, bytes('file'), { flag: 'wx', access: 'readwrite' });
-  const peer = (await createS3NamespaceFileSystem(options)).fuse!;
+  const peer = (await createS3NamespaceFileSystem(options));
   const entry = await peer.lookup(peer.root, bytes('file'));
   const fh = await peer.open(entry.ino, { access: 'readwrite' });
   const receipts = await Promise.all([core.append!(file.ino, file.fh, bytes('aaa')), peer.append!(entry.ino, fh, bytes('bbb'))]);
@@ -162,21 +160,6 @@ test('manifest FUSE release drains an admitted read and destruction drains publi
   finish(); await publishing; await destruction;
 });
 
-test('manifest FUSE zero-length writes do not extend files and publication captures admission options', async () => {
-  const { core } = await fixture();
-  const file = await core.create!(core.root, bytes('file'), { flag: 'wx', access: 'readwrite' });
-  await core.write!(file.ino, file.fh, 100n, new Uint8Array());
-  assert.equal((await core.getattr(file.ino, file.fh)).size, 0n);
-  const settings = { expected: file.attr.revision! as typeof file.attr.revision | null };
-  const publication = core.publish!(core.root, bytes('file'), (async function* () {
-    settings.expected = null;
-    yield bytes('new');
-  })(), settings as { expected: NonNullable<typeof file.attr.revision> | null });
-  await publication;
-  assert.deepEqual(await readFuseFile(core, '/file'), bytes('new'));
-  await core.destroy();
-});
-
 test('manifest FUSE keeps a closing handle charged until its admitted reads settle', async () => {
   const { client, core } = await fixture({ maxOpenFiles: 1 });
   const file = await core.create!(core.root, bytes('file'), { flag: 'wx', access: 'readwrite' });
@@ -200,10 +183,24 @@ test('manifest FUSE keeps a closing handle charged until its admitted reads sett
   await core.destroy();
 });
 
+test('manifest FUSE zero-length writes do not extend files and publication captures admission options', async () => {
+  const { core } = await fixture();
+  const file = await core.create!(core.root, bytes('file'), { flag: 'wx', access: 'readwrite' });
+  await core.write!(file.ino, file.fh, 100n, new Uint8Array());
+  assert.equal((await core.getattr(file.ino, file.fh)).size, 0n);
+  const settings = { expected: file.attr.revision! as typeof file.attr.revision | null };
+  const publication = core.publish!(core.root, bytes('file'), (async function* () {
+    settings.expected = null;
+    yield bytes('new');
+  })(), settings as { expected: NonNullable<typeof file.attr.revision> | null });
+  await publication;
+  assert.deepEqual(await readFuseFile(core, '/file'), bytes('new'));
+  await core.destroy();
+});
 
 test('manifest native handles reject oversized reads before acquisition and after remote growth', async () => {
   const { core, options } = await fixture({ maxFileBytes: 3 });
-  const peer = (await createS3NamespaceFileSystem({ ...options, maxFileBytes: Infinity })).fuse!;
+  const peer = await createS3NamespaceFileSystem({ ...options, maxFileBytes: Infinity });
   const file = await peer.publish!(peer.root, bytes('file'), toByteSource('old'), { expected: null });
   const entry = await core.lookup(core.root, bytes('file'));
   const fh = await core.open(entry.ino);
@@ -213,24 +210,6 @@ test('manifest native handles reject oversized reads before acquisition and afte
   await assert.rejects(core.create!(core.root, bytes('file'), { flag: 'a' }), { code: 'EFBIG' });
   await assert.rejects(core.read(entry.ino, fh, 0n, 1), { code: 'EFBIG' });
   await core.destroy(); await peer.destroy();
-});
-
-test('manifest native publication charges shared staging pages until commit and releases failures', async () => {
-  const { core } = await fixture({ chunkBytes: 2, maxStagedPages: 1 });
-  let entered!: () => void, resume!: () => void;
-  const ready = new Promise<void>(resolve => { entered = resolve; });
-  const gate = new Promise<void>(resolve => { resume = resolve; });
-  const first = core.publish!(core.root, bytes('first'), (async function* () {
-    yield bytes('ab'); entered(); await gate;
-  })(), { expected: null });
-  await ready;
-  try {
-    await assert.rejects(core.publish!(core.root, bytes('other'), toByteSource('c'), { expected: null }), { code: 'ENOSPC' });
-  } finally { resume(); await first; }
-  await assert.rejects(core.publish!(core.root, bytes('large'), toByteSource('abc'), { expected: null }), { code: 'ENOSPC' });
-  await core.publish!(core.root, bytes('other'), toByteSource('cd'), { expected: null });
-  assert.deepEqual(await readFuseFile(core, '/other'), bytes('cd'));
-  await core.destroy();
 });
 
 test('manifest native publication keeps staging charged while its conditional PUT is pending', async () => {
@@ -280,7 +259,7 @@ test.each(['write', 'append', 'resize', 'publish'] as const)('manifest native %s
 test('manifest native factory snapshots lazy admission limits', async () => {
   const client = new MockS3Client({ buckets: ['bucket'] });
   const options = { client, bucket: 'bucket', key: 'manifest', chunkBytes: 2, maxOpenFiles: 1, maxStagedPages: 1 };
-  const core = (await createS3NamespaceFileSystem(options)).fuse!;
+  const core = await createS3NamespaceFileSystem(options);
   options.maxOpenFiles = options.maxStagedPages = Infinity;
   const file = await core.create!(core.root, bytes('file'), { flag: 'wx' });
   await assert.rejects(core.open(file.ino), { code: 'EMFILE' });
@@ -288,3 +267,20 @@ test('manifest native factory snapshots lazy admission limits', async () => {
   await core.destroy();
 });
 
+test('manifest native publication charges shared staging pages until commit and releases failures', async () => {
+  const { core } = await fixture({ chunkBytes: 2, maxStagedPages: 1 });
+  let entered!: () => void, resume!: () => void;
+  const ready = new Promise<void>(resolve => { entered = resolve; });
+  const gate = new Promise<void>(resolve => { resume = resolve; });
+  const first = core.publish!(core.root, bytes('first'), (async function* () {
+    yield bytes('ab'); entered(); await gate;
+  })(), { expected: null });
+  await ready;
+  try {
+    await assert.rejects(core.publish!(core.root, bytes('other'), toByteSource('c'), { expected: null }), { code: 'ENOSPC' });
+  } finally { resume(); await first; }
+  await assert.rejects(core.publish!(core.root, bytes('large'), toByteSource('abc'), { expected: null }), { code: 'ENOSPC' });
+  await core.publish!(core.root, bytes('other'), toByteSource('cd'), { expected: null });
+  assert.deepEqual(await readFuseFile(core, '/other'), bytes('cd'));
+  await core.destroy();
+});

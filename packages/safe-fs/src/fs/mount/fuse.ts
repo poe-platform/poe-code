@@ -1,8 +1,9 @@
 import { registerFuseIdentity, resolveFuseIdentity, compareFuseInodes } from "../fuse-identity.js";
 import { fuseAtomicInspections, fuseCommitGuard } from "../fuse-atomic.js";
 import { FsError, isFsError } from "../../contracts/errors.js";
+import { composeAbortSignals } from "../../contracts/abort.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
-import type { FuseDirectoryEntry, FuseDirectoryHandle, FuseDirectoryPage, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FuseModeRestore, FuseMutationOptions, FuseStat } from "../../contracts/fuse.js";
+import type { FuseDirectoryEntry, FuseDirectoryHandle, FuseDirectoryPage, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FuseModeRestore, FuseMutationOptions, FuseStat, FuseReleaseOptions } from "../../contracts/fuse.js";
 import { BytePath, fileOffset, type ExactFileStat } from "../../contracts/object.js";
 
 interface Mount {
@@ -75,6 +76,18 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
     options.signal?.throwIfAborted();
     return Reflect.apply(method, core, args) as Promise<Value>;
   };
+  const dispatchMutation = async <Args extends unknown[], Value>(core: FuseFileSystem, method: (...args: Args) => Promise<Value>, options: FsOptions, ...args: Args): Promise<Value> => {
+    options.signal?.throwIfAborted();
+    const cancellation = options.signal ? composeAbortSignals([options.signal, destructionAbort.signal]) : undefined;
+    try {
+      const signal = cancellation?.signal ?? destructionAbort.signal;
+      signal.throwIfAborted();
+      // Every dispatched mutation receives its controls last. Preserve
+      // translated guards while adding cancellation owned by this mount view.
+      const controls = { ...args.at(-1) as FsOptions, signal };
+      return await Reflect.apply(method, core, [...args.slice(0, -1), controls]) as Value;
+    } finally { cancellation?.dispose(); }
+  };
   const tree: Route = { name: new Uint8Array(), children: new Map() };
   const mounts = inputs.map(input => ({ ...input }));
   const mountRoutes = new Map<Mount, Route>(), lastChildren = new Map<Route, Route>();
@@ -122,7 +135,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
   const active = new Set<Promise<void>>();
   const retirements = new Set<Promise<void>>();
   const mountRoots = new Map<Mount, Node>();
-  const publicationAbort = new AbortController();
+  const destructionAbort = new AbortController();
   let closed = false;
   let destruction: Promise<void> | undefined;
   let cleanupFailure: { reason: unknown } | undefined;
@@ -218,7 +231,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
     const node = existing ?? allocate(mount, attr.type, backing, route, domain === "self" ? undefined : domain);
     if (node.references === Number.MAX_SAFE_INTEGER || acquired && node.backingReferences === Number.MAX_SAFE_INTEGER) fail("ENOSPC");
     node.references++; if (acquired) node.backingReferences++;
-    return { ino: node.token, attr: { ...attr, conditionalRemoval: attr.conditionalRemoval === true && conditionalRemovalMounts.has(mount), treeRemoval: attr.treeRemoval === true && !mount.readOnly && !route, ...(!mount.core.publish ? {atomicPublication:false} : {}), ...(mount.readOnly ? {snapshotRmdir:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false} : {}) }, boundary: node.boundary.token };
+    return { ino: node.token, attr: { ...attr, conditionalRemoval: attr.conditionalRemoval === true && conditionalRemovalMounts.has(mount), treeRemoval: attr.treeRemoval === true && !mount.readOnly && !route, recursiveRemoval: attr.recursiveRemoval === true && !mount.readOnly && !route, ...(!mount.core.publish ? {atomicPublication:false} : {}), ...(mount.readOnly ? {snapshotRmdir:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false} : {}) }, boundary: node.boundary.token };
   };
   const boundaryOf = (parent: Node, entry: FuseEntry): Node | "self" => {
     if (entry.boundary === undefined) return parent.boundary;
@@ -235,13 +248,14 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
     if (!Number.isSafeInteger(count) || count < 0 || count > node.references) fail("EINVAL");
     if (!count) return;
     node.references -= count;
-    const admitted = node.references || node.opens || node === root ? [] : [...node.pending];
+    // An admitted backing call may itself forget this inode. Keep its authority
+    // until retirement instead of waiting for the call that is awaiting us.
+    const pinned = node.dependents > 0 || node.pending.size > 0 || node.type !== "directory" && (node.opens > 0 || node.closing > 0);
     let settle!: () => void;
     const marker = new Promise<void>(resolve => { settle = resolve; });
     node.pending.add(marker);
     try {
-      await Promise.allSettled(admitted);
-      const forwarded = Math.min(count, Math.max(0, node.backingReferences - (node.dependents ? 1 : 0)));
+      const forwarded = Math.min(count, Math.max(0, node.backingReferences - (pinned ? 1 : 0)));
       node.backingReferences -= forwarded;
       if (forwarded) await node.mount.core.forget(node.backing!, forwarded);
     }
@@ -257,28 +271,40 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
     if (!held || held.node.token !== ino) fail("EBADF");
     return held;
   };
-  const release = async (fh: FuseFileHandle, held: Handle): Promise<void> => {
-    handles.delete(fh);
-    const node = held.node, admitted = [...node.pending];
+  const closeHandle = async (held: Handle | Directory, close: () => Promise<void>): Promise<void> => {
+    const node = held.node;
     node.opens--; node.closing++;
-    try { await Promise.allSettled(admitted); await node.mount.core.release(node.backing!, held.backing); }
-    finally { node.closing--; retire(node); }
+    const finish = async (): Promise<void> => {
+      try { await close(); }
+      finally { node.closing--; retire(node); }
+    };
+    if (!held.pending.size) return finish();
+    // Reentrant reads may close their own handle. Revoke it immediately, then
+    // drain only its admitted operations; unrelated handles must stay bounded.
+    const retiring = Promise.allSettled([...held.pending]).then(finish)
+      .catch(reason => { cleanupFailure ??= { reason }; })
+      .finally(() => { retirements.delete(retiring); });
+    retirements.add(retiring);
+  };
+  const release = async (fh: FuseFileHandle, held: Handle, options?: FuseReleaseOptions): Promise<void> => {
+    handles.delete(fh);
+    const node = held.node;
+    return closeHandle(held, () => node.mount.core.release(node.backing!, held.backing, options));
   };
   const releasedir = async (dh: FuseDirectoryHandle, held: Directory): Promise<void> => {
     directories.delete(dh);
-    const node = held.node, admitted = [...node.pending];
-    node.opens--; node.closing++;
-    try {
-      await Promise.allSettled(admitted);
-      if (held.backing !== undefined) {
-        // Keep the existing token alive for boundaries and operations admitted during close.
-        if (mountRoots.get(node.mount) !== node && (node.dependents || node.pending.size) && !node.backingReferences && node.boundaryDirectory === undefined) {
-          node.boundaryDirectory = held.backing;
-        } else await node.mount.core.releasedir(node.backing!, held.backing);
-      }
-    } finally {
-      held.checkpoints.clear(); node.closing--; retire(node);
-    }
+    const node = held.node;
+    return closeHandle(held, async () => {
+      try {
+        if (held.backing !== undefined) {
+          // One retained handle is enough to keep a boundary or admitted inode
+          // operation alive after public references have been revoked.
+          if (mountRoots.get(node.mount) !== node && (node.dependents || node.pending.size) && !node.backingReferences && !node.opens && node.boundaryDirectory === undefined) {
+            node.boundaryDirectory = held.backing;
+          } else await node.mount.core.releasedir(node.backing!, held.backing);
+        }
+      } finally { held.checkpoints.clear(); }
+    });
   };
   const origin = (node: Node): Position => ({ ordinal: 0n, synthetic: node.route?.children.values().next().value,
     backing: 0n, anchor: 0n, power: 1n, distance: 0n });
@@ -455,7 +481,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         const { node, name } = mutationParent(parent, input);
         return invoke(async () => {
           if (!node.mount.core.mkdir) fail("ENOTSUP");
-          const acquired = await dispatch(node.mount.core, node.mount.core.mkdir!, options, node.backing!, name, mode, mutationOptions(options, node.mount));
+          const acquired = await dispatchMutation(node.mount.core, node.mount.core.mkdir!, options, node.backing!, name, mode, mutationOptions(options, node.mount));
           try {
             const entry = publish(node.mount, acquired.ino, undefined, acquired.attr, true, boundaryOf(node, acquired));
             return { ...entry, ...(acquired.cleanup ? { cleanup: acquired.cleanup } : {}),
@@ -476,7 +502,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         const { node, name } = mutationParent(parent, input);
         return invoke(async () => {
           if (!node.mount.core.symlink) fail("ENOTSUP");
-          const acquired = await dispatch(node.mount.core, node.mount.core.symlink!, options, node.backing!, name, target, mutationOptions(options, node.mount));
+          const acquired = await dispatchMutation(node.mount.core, node.mount.core.symlink!, options, node.backing!, name, target, mutationOptions(options, node.mount));
           try {
             const entry = publish(node.mount, acquired.ino, undefined, acquired.attr, true, boundaryOf(node, acquired));
             return entry;
@@ -488,7 +514,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
       });
     },
     publish(parent, input, source, options) {
-      options = { ...options, signal: options.signal ? AbortSignal.any([options.signal, publicationAbort.signal]) : publicationAbort.signal };
+      options = { ...options };
       return invoke(async () => {
         options.signal?.throwIfAborted();
         const { node, name } = mutationParent(parent, input);
@@ -500,7 +526,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
           const controls = {...mutationOptions(options, node.mount), ...(options.remove === undefined ? {} : {
             remove: mutationOptions({entries: options.remove}, node.mount).entries!,
           })};
-          const acquired = await dispatch(node.mount.core, node.mount.core.publish!, options, node.backing!, name, source, backup ? {
+          const acquired = await dispatchMutation(node.mount.core, node.mount.core.publish!, options, node.backing!, name, source, backup ? {
             ...controls, backup: { ...mutationOptions(backup, node.mount), parent: mutationParent(backup.parent, backup.name).node.backing!, name: component(backup.name) },
           } : controls);
           try {
@@ -521,7 +547,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         const { node, name } = mutationParent(parent, input);
         return invoke(async () => {
           if (!node.mount.core.publishSymlink) fail("ENOTSUP");
-          const acquired = await dispatch(node.mount.core, node.mount.core.publishSymlink!, options, node.backing!, name, target, mutationOptions(options, node.mount));
+          const acquired = await dispatchMutation(node.mount.core, node.mount.core.publishSymlink!, options, node.backing!, name, target, mutationOptions(options, node.mount));
           try { return publish(node.mount, acquired.ino, undefined, acquired.attr, true, boundaryOf(node, acquired)); }
           catch (error) { await cleanAcquired(() => node.mount.core.forget(acquired.ino, 1), error); throw error; }
         }, node);
@@ -536,7 +562,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         if (node.mount.readOnly || node.backing === undefined) fail("EROFS");
         return invoke(async () => {
           if (!node.mount.core.createAnonymous) fail("ENOTSUP");
-          const acquired = await dispatch(node.mount.core, node.mount.core.createAnonymous!, options, node.backing!, mode, options);
+          const acquired = await dispatchMutation(node.mount.core, node.mount.core.createAnonymous!, options, node.backing!, mode, options);
           try {
             const entry = publish(node.mount, acquired.ino, undefined, acquired.attr, true, boundaryOf(node, acquired));
             const fh = Object.freeze({}) as FuseFileHandle;
@@ -545,7 +571,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
             return { ...entry, fh, creation: acquired.creation, ...(acquired.cleanup ? {cleanup: acquired.cleanup} : {}) };
           } catch (error) {
             if (acquired.cleanup) await cleanAcquired(() => acquired.cleanup!.remove(), error);
-            await cleanAcquired(() => node.mount.core.release(acquired.ino, acquired.fh), error);
+            await cleanAcquired(() => node.mount.core.release(acquired.ino, acquired.fh, { discard: true }), error);
             await cleanAcquired(() => node.mount.core.forget(acquired.ino, 1), error);
             throw error;
           }
@@ -562,7 +588,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         return invoke(async () => {
           if (options.synchronization !== undefined && !node.mount.core.fsync) fail("ENOTSUP");
           if (!node.mount.core.create || options.writeOperation !== undefined && !node.mount.core[options.writeOperation]) fail("ENOTSUP");
-          const acquired = await dispatch(node.mount.core, node.mount.core.create!, options, node.backing!, name, mutationOptions(options, node.mount));
+          const acquired = await dispatchMutation(node.mount.core, node.mount.core.create!, options, node.backing!, name, mutationOptions(options, node.mount));
           try {
             const entry = publish(node.mount, acquired.ino, undefined, acquired.attr, true, boundaryOf(node, acquired));
             const fh = Object.freeze({}) as FuseFileHandle;
@@ -571,7 +597,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
             return { ...entry, fh, creation: acquired.creation, ...(acquired.cleanup ? {cleanup: acquired.cleanup} : {}) };
           } catch (error) {
             if (acquired.cleanup) await cleanAcquired(() => acquired.cleanup!.remove(), error);
-            await cleanAcquired(() => node.mount.core.release(acquired.ino, acquired.fh), error);
+            await cleanAcquired(() => node.mount.core.release(acquired.ino, acquired.fh, { discard: true }), error);
             await cleanAcquired(() => node.mount.core.forget(acquired.ino, 1), error);
             throw error;
           }
@@ -585,7 +611,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         const { node, name } = mutationParent(parent, input);
         return invoke(async () => {
           if (!node.mount.core.unlink) fail("ENOTSUP");
-          return dispatch(node.mount.core, node.mount.core.unlink!, options, node.backing!, name, mutationOptions(options, node.mount));
+          return dispatchMutation(node.mount.core, node.mount.core.unlink!, options, node.backing!, name, mutationOptions(options, node.mount));
         }, node);
       });
     },
@@ -596,7 +622,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         const { node, name } = mutationParent(parent, input);
         return invoke(async () => {
           if (!node.mount.core.rmdir) fail("ENOTSUP");
-          return dispatch(node.mount.core, node.mount.core.rmdir!, options, node.backing!, name, mutationOptions(options, node.mount));
+          return dispatchMutation(node.mount.core, node.mount.core.rmdir!, options, node.backing!, name, mutationOptions(options, node.mount));
         }, node);
       });
     },
@@ -607,7 +633,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         const { node, name } = mutationParent(parent, input);
         return invoke(async () => {
           if (!node.mount.core.trashPut) fail("ENOTSUP");
-          await dispatch(node.mount.core, node.mount.core.trashPut!, options, node.backing!, name, options);
+          await dispatchMutation(node.mount.core, node.mount.core.trashPut!, options, node.backing!, name, options);
         }, node);
       });
     },
@@ -629,7 +655,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         if (node.type !== "directory") fail("ENOTDIR");
         if (node.mount.readOnly || node.backing === undefined) fail("EROFS");
         if (!node.mount.core.trashRestore) fail("ENOTSUP");
-        return invoke(() => dispatch(node.mount.core, node.mount.core.trashRestore!, options, node.backing!, item, options), node);
+        return invoke(() => dispatchMutation(node.mount.core, node.mount.core.trashRestore!, options, node.backing!, item, options), node);
       });
     },
     checkEntries(options) {
@@ -638,7 +664,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         const selected = options.entries?.[0]?.parent ?? options.ancestors?.at(-1)?.ino ?? root.token;
         const node = inode(selected);
         if (!node.mount.core.checkEntries) fail("ENOTSUP");
-        await invoke(() => dispatch(node.mount.core, node.mount.core.checkEntries!, options, mutationOptions(options, node.mount)), node);
+        await invoke(() => dispatchMutation(node.mount.core, node.mount.core.checkEntries!, options, mutationOptions(options, node.mount)), node);
       });
     },
     checkTreeCleanup(cleanup, ino, options = {}) {
@@ -647,7 +673,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         options.signal?.throwIfAborted();
         const node = inode(ino);
         if (node.backing === undefined || !node.mount.core.checkTreeCleanup) fail("ENOTSUP");
-        await invoke(() => dispatch(node.mount.core, node.mount.core.checkTreeCleanup!, options, cleanup, node.backing!, options), node);
+        await invoke(() => dispatchMutation(node.mount.core, node.mount.core.checkTreeCleanup!, options, cleanup, node.backing!, options), node);
       });
     },
     prepareTreeCleanup(parent, input, ino, options = {}) {
@@ -658,7 +684,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         if (child.mount !== node.mount || child.backing === undefined) throw new FsError("EXDEV");
         return invoke(() => invoke(async () => {
           if (!node.mount.core.prepareTreeCleanup) fail("ENOTSUP");
-          const cleanup = await dispatch(node.mount.core, node.mount.core.prepareTreeCleanup!, options, node.backing!, name, child.backing!, mutationOptions(options, node.mount));
+          const cleanup = await dispatchMutation(node.mount.core, node.mount.core.prepareTreeCleanup!, options, node.backing!, name, child.backing!, mutationOptions(options, node.mount));
           try { options.signal?.throwIfAborted(); return cleanup; }
           catch (error) { await cleanAcquired(() => cleanup.remove(), error); throw error; }
         }, child), node);
@@ -671,7 +697,18 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         const { node, name } = mutationParent(parent, input);
         return invoke(async () => {
           if (!node.mount.core.removeTree) fail("ENOTSUP");
-          await dispatch(node.mount.core, node.mount.core.removeTree!, options, node.backing!, name, mutationOptions(options, node.mount));
+          await dispatchMutation(node.mount.core, node.mount.core.removeTree!, options, node.backing!, name, mutationOptions(options, node.mount));
+        }, node);
+      });
+    },
+    removeRecursive(parent, input, options = {}) {
+      options = { ...options };
+      return invoke(async () => {
+        options.signal?.throwIfAborted();
+        const { node, name } = mutationParent(parent, input);
+        return invoke(async () => {
+          if (!node.mount.core.removeRecursive) fail("ENOTSUP");
+          await dispatchMutation(node.mount.core, node.mount.core.removeRecursive, options, node.backing!, name, mutationOptions(options, node.mount));
         }, node);
       });
     },
@@ -683,7 +720,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         if (origin.node.mount !== target.node.mount) throw new FsError("EXDEV");
         return invoke(() => invoke(async () => {
           if (!origin.node.mount.core.rename) fail("ENOTSUP");
-          await dispatch(origin.node.mount.core, origin.node.mount.core.rename!, options, origin.node.backing!, origin.name, target.node.backing!, target.name, mutationOptions(options, origin.node.mount));
+          await dispatchMutation(origin.node.mount.core, origin.node.mount.core.rename!, options, origin.node.backing!, origin.name, target.node.backing!, target.name, mutationOptions(options, origin.node.mount));
         }, target.node), origin.node);
       });
     },
@@ -696,7 +733,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         if (source.backing === undefined) throw new FsError("EPERM");
         return invoke(() => invoke(async () => {
           if (!node.mount.core.link) fail("ENOTSUP");
-          const entry = await dispatch(node.mount.core, node.mount.core.link!, options, source.backing!, node.backing!, name, mutationOptions(options, node.mount));
+          const entry = await dispatchMutation(node.mount.core, node.mount.core.link!, options, source.backing!, node.backing!, name, mutationOptions(options, node.mount));
           try { return publish(node.mount, entry.ino, undefined, entry.attr, true, boundaryOf(node, entry)); }
           catch (error) { await cleanAcquired(() => node.mount.core.forget(entry.ino, 1), error); throw error; }
         }, node), source);
@@ -739,7 +776,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
           options.signal?.throwIfAborted();
           const attr = node.backing === undefined ? virtualStat : await dispatch(node.mount.core, node.mount.core.getattr!, options, node.backing, held?.backing, options);
           options.signal?.throwIfAborted();
-          return { ...attr, conditionalRemoval: (attr as FuseStat).conditionalRemoval === true && conditionalRemovalMounts.has(node.mount), treeRemoval: (attr as FuseStat).treeRemoval === true && !node.mount.readOnly && !node.route, ...(!node.mount.core.publish ? {atomicPublication:false} : {}), ...(node.mount.readOnly ? {snapshotRmdir:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false} : {}) };
+          return { ...attr, conditionalRemoval: (attr as FuseStat).conditionalRemoval === true && conditionalRemovalMounts.has(node.mount), treeRemoval: (attr as FuseStat).treeRemoval === true && !node.mount.readOnly && !node.route, recursiveRemoval: (attr as FuseStat).recursiveRemoval === true && !node.mount.readOnly && !node.route, ...(!node.mount.core.publish ? {atomicPublication:false} : {}), ...(node.mount.readOnly ? {snapshotRmdir:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false} : {}) };
         }, node, held);
       });
     },
@@ -804,7 +841,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
             const fh = Object.freeze({}) as FuseFileHandle;
             handles.set(fh, { node, backing: acquired, pending: new Set() }); node.opens++;
             return fh;
-          } catch (error) { await cleanAcquired(() => node.mount.core.release(node.backing!, acquired), error); throw error; }
+          } catch (error) { await cleanAcquired(() => node.mount.core.release(node.backing!, acquired, { discard: true }), error); throw error; }
         }, node);
       });
     },
@@ -819,8 +856,13 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
           options.signal?.throwIfAborted();
           const seekable = info?.seekable;
           const appendPosition = info?.appendPosition;
-          if (typeof seekable !== "boolean" || appendPosition !== undefined && typeof appendPosition !== "boolean") fail("EIO");
-          return { seekable, ...(appendPosition === undefined ? {} : { appendPosition }) };
+          const wholeFile = info?.wholeFile;
+          const publication = info?.publication;
+          if (typeof seekable !== "boolean" || appendPosition !== undefined && typeof appendPosition !== "boolean"
+            || wholeFile !== undefined && typeof wholeFile !== "boolean"
+            || publication !== undefined && publication !== "conditional" && publication !== "staged") fail("EIO");
+          return { seekable, ...(wholeFile === undefined ? {} : { wholeFile }), ...(appendPosition === undefined ? {} : { appendPosition }),
+            ...(publication === undefined ? {} : { publication }) };
         }, node, held);
       });
     },
@@ -875,7 +917,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
           options.signal?.throwIfAborted();
           if (node.mount.readOnly) fail("EROFS");
           if (!node.mount.core.write) fail("ENOTSUP");
-          return dispatch(node.mount.core, node.mount.core.write!, options, node.backing!, held.backing, offset, bytes, mutationOptions(options, node.mount));
+          return dispatchMutation(node.mount.core, node.mount.core.write!, options, node.backing!, held.backing, offset, bytes, mutationOptions(options, node.mount));
         }, node, held);
       });
     },
@@ -887,7 +929,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
           options.signal?.throwIfAborted();
           if (node.mount.readOnly) fail("EROFS");
           if (!node.mount.core.append) fail("ENOTSUP");
-          return dispatch(node.mount.core, node.mount.core.append!, options, node.backing!, held.backing, bytes, mutationOptions(options, node.mount));
+          return dispatchMutation(node.mount.core, node.mount.core.append!, options, node.backing!, held.backing, bytes, mutationOptions(options, node.mount));
         }, node, held);
       });
     },
@@ -898,7 +940,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         return invoke(async () => {
           options.signal?.throwIfAborted();
           if (!node.mount.core.flush) fail("ENOTSUP");
-          return dispatch(node.mount.core, node.mount.core.flush!, options, node.backing!, held.backing, options);
+          return dispatchMutation(node.mount.core, node.mount.core.flush!, options, node.backing!, held.backing, options);
         }, node, held);
       });
     },
@@ -909,7 +951,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         return invoke(async () => {
           options.signal?.throwIfAborted();
           if (!node.mount.core.fsync) fail("ENOTSUP");
-          return dispatch(node.mount.core, node.mount.core.fsync!, options, node.backing!, held.backing, dataOnly, options);
+          return dispatchMutation(node.mount.core, node.mount.core.fsync!, options, node.backing!, held.backing, dataOnly, options);
         }, node, held);
       });
     },
@@ -923,11 +965,11 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
           if (node.route) throw new FsError("EBUSY");
           if (node.mount.readOnly || node.backing === undefined) fail("EROFS");
           if (!node.mount.core.setattr) fail("ENOTSUP");
-          return dispatch(node.mount.core, node.mount.core.setattr!, options, node.backing, changes, held?.backing, mutationOptions(options, node.mount));
+          return dispatchMutation(node.mount.core, node.mount.core.setattr!, options, node.backing, changes, held?.backing, mutationOptions(options, node.mount));
         }, node, held);
       });
     },
-    release(ino, fh) { return invoke(() => release(fh, file(ino, fh))); },
+    release(ino, fh, options) { return invoke(() => release(fh, file(ino, fh), options)); },
     readlink(ino, options = {}) {
       options = { ...options };
       return invoke(async () => {
@@ -981,12 +1023,12 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
     destroy() {
       if (destruction) return destruction;
       closed = true;
-      publicationAbort.abort(new FsError("EBADF"));
+      destructionAbort.abort(new FsError("EBADF"));
       destruction = Promise.resolve().then(async () => {
         await Promise.allSettled([...active]);
         const restored = await Promise.allSettled([...modeRestores].map(lease => lease.restore()));
         const released = await Promise.allSettled([
-          ...[...handles].map(([fh, held]) => release(fh, held)),
+          ...[...handles].map(([fh, held]) => release(fh, held, { discard: true })),
           ...[...directories].map(([dh, held]) => releasedir(dh, held)),
         ]);
         const forgotten = await Promise.allSettled([...nodes.values()].filter(node => node.references > 0).map(node => forget(node, node.references)));
@@ -999,7 +1041,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
       return destruction;
     },
   };
-  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "write", "append", "setattr", "flush", "fsync", "create", "mkdir", "unlink", "rmdir", "removeTree", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishSymlink"] as const) {
+  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "write", "append", "setattr", "flush", "fsync", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishSymlink"] as const) {
     if (!mounts.some(mount => typeof mount.core[method] === "function")) delete core[method];
   }
   registerFuseIdentity(core, (ino, options) => invoke(async () => {

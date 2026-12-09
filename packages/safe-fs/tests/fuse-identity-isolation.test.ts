@@ -1,10 +1,10 @@
 import { expect, test } from "vitest";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { compareFuseInodes, registerFuseIdentity } from "../src/fs/fuse-identity.js";
 
 for (const firstIsolated of [false, true]) for (const secondIsolated of [false, true]) {
   for (const sameView of [false, true]) test(`distinct storage requires both ownership proofs: ${firstIsolated}/${secondIsolated}, same view ${sameView}`, async () => {
-    const first = new MemoryFileSystem().fuse!, second = new MemoryFileSystem().fuse!;
+    const first = createMemoryFuseFileSystem(), second = createMemoryFuseFileSystem();
     const child = await first.mkdir!(first.root, new TextEncoder().encode("remote"), 0o700);
     const left = { domain: {}, node: {}, ...(firstIsolated ? { isolated: true as const } : {}) };
     const right = { domain: {}, node: {}, ...(secondIsolated ? { isolated: true as const } : {}) };

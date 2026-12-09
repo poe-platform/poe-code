@@ -3,7 +3,7 @@ import { writeFuseFile } from '../src/fs/fuse-runtime.js';
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import * as currentRuntime from "../src/fs/fuse-runtime.js";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import type { FuseDirectoryHandle, FuseFileSystem, FusePath } from "../src/contracts/fuse.js";
 import type { ReadDirectoryOptions } from "../src/contracts/filesystem.js";
 interface Entry {
@@ -30,7 +30,7 @@ function runtime() {
     return candidate;
 }
 async function fixture(names = ["a", "b", "c"]) {
-    const memory = new MemoryFileSystem().fuse!;
+    const memory = createMemoryFuseFileSystem();
     await mkdirFusePath(memory, "/dir");
     const raw = memory, handle = {} as FuseDirectoryHandle;
     const calls = { opened: 0, released: 0, forgotten: 0, pages: [] as {
@@ -280,7 +280,7 @@ test("a cycle inside one page is rejected before yielding its repeated continuat
     }
 });
 test("native directory iteration stays beneath a retained traversal root", async () => {
-    const memory = new MemoryFileSystem().fuse!;
+    const memory = createMemoryFuseFileSystem();
     await mkdirFusePath(memory, "/owned");
     await writeFuseFile(memory, "/owned/inside", encode("in"));
     await writeFuseFile(memory, "/outside", encode("out"));

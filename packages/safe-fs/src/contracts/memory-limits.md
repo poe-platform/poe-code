@@ -1,14 +1,10 @@
 # Memory filesystem resource limits
 
-This is the #621 implementation contract. Qualification and delivery evidence
-belong to `docs/plans/bugfix-621-memory-limits.md`; the contract alone is not a
-passing gate or a published-version claim.
-
 ## Configuration
 
-`MemoryFileSystem` and `createMemoryFileSystem` accept the same flat optional
+`createMemoryFuseFileSystem` accepts flat optional
 `MemoryFileSystemOptions`. `createFileSystem` accepts those fields in the
-`options` record for the `memory` adapter. The constructor and adapter share
+`options` record for the `memory` adapter. The factory and adapter share
 validation rather than maintaining separate numeric policies.
 
 | Option | Default | Meaning |
@@ -18,22 +14,21 @@ validation rather than maintaining separate numeric policies.
 | `maxFileBytes` | Unlimited | Maximum logical size of a file. |
 | `maxRetainedBytes` | Unlimited | Accounted owned buffer capacity and retained strings. |
 | `maxMetadataUnits` | Unlimited | Accounted inodes, names and active handle/stream reservations. |
-| `maxBytes` | No additional ceiling | Legacy cumulative logical file-byte ceiling, including unlinked retained inodes. |
+| `maxBytes` | No additional ceiling | Cumulative logical file-byte ceiling, including unlinked retained inodes. |
 
 `defaultMemoryFileSystemLimits` is immutable. Missing options use those defaults;
-supplied options are copied and frozen. Values must be finite safe integers.
+supplied options are copied and frozen. Values must be safe integers or `Infinity`; `undefined` leaves a quota disabled.
 Byte limits may be zero; metadata must be at least one to admit the root inode.
-Unknown fields, accessors, explicit undefined/null field values and invalid numbers are
+Unknown fields, accessors, null field values and invalid numbers are
 rejected before store construction. Explicit finite overrides support larger
 trusted workloads; omitted limits are unlimited and configuring one quota does not enable other quotas.
-The legacy `maxBytes` option also accepts explicit `undefined` as omission.
 Its logical-byte accounting is separate from retained capacity and string charges;
-when supplied, both ceilings apply. Both canonical descriptors and retained
-read/resize handles keep unlinked file bytes charged until their final close.
+when supplied, both ceilings apply. Both lookup references and open handles keep unlinked file bytes charged until
+their final retirement.
 
 ## Ownership and accounting
 
-Limits belong to one backing Memory instance and persist across Shell executions,
+Limits belong to one backing memory core and persist across Shell executions,
 factory consumers, mounts and aliases. A Shell borrowing a different filesystem
 does not acquire authority to replace that host's storage policy.
 

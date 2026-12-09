@@ -6,7 +6,6 @@ import type { FsOptions } from "../contracts/filesystem.js";
 import { hasRegisteredS3FileSystem, type ScopedTransportBudgetFrame } from "./transport-budget.js";
 
 export type PlatformErrno = number;
-export type PlatformComparisonCallback<Callback> = Callback;
 
 const systemErrnos = (() => {
   const fallback = new Map(Object.entries(constants.errno).map(([name, errno]) => [name, -Math.abs(errno)]));
@@ -18,7 +17,6 @@ const systemErrnos = (() => {
     return fallback;
   }
 })();
-const negotiating = new AsyncLocalStorage<boolean>();
 
 export const platform = Object.freeze({
   nativeFileSystem: Object.freeze({ open: true, permissions: true, timestamps: true, conditionalChmod: true, trustedOwnedStaging: true, atomicRename: true }),
@@ -28,17 +26,7 @@ export const platform = Object.freeze({
     if (errno === undefined) throw new TypeError(`Unsupported platform errno code: ${code}`);
     return errno;
   },
-  callbackAuthorities: true,
   randomUUID: randomUUID as () => string
-});
-
-export const comparisonContext = Object.freeze({
-  active(_options: FsOptions): boolean {
-    return negotiating.getStore() === true;
-  },
-  run<Result>(options: FsOptions, action: (nested: FsOptions) => Promise<Result>): Promise<Result> {
-    return negotiating.run(true, () => action(options));
-  }
 });
 
 const transportBudgets = new AsyncLocalStorage<readonly ScopedTransportBudgetFrame[]>();

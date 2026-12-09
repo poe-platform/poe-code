@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
 test("file handles reserve metadata and release permits another open", async () => {
-  const fs = new MemoryFileSystem({ maxMetadataUnits: 4 }).fuse!;
+  const fs = createMemoryFuseFileSystem({ maxMetadataUnits: 4 });
   const file = await fs.create!(fs.root, bytes("f"), { flag: "wx" });
   await fs.write!(file.ino, file.fh, 0n, bytes("kept"));
   await assert.rejects(fs.open(file.ino), { code: "ENOSPC" });
@@ -21,7 +21,7 @@ test("file handles reserve metadata and release permits another open", async () 
 });
 
 test("create admits its handle before adding a name and refunds failed admission", async () => {
-  const fs = new MemoryFileSystem({ maxMetadataUnits: 3 }).fuse!;
+  const fs = createMemoryFuseFileSystem({ maxMetadataUnits: 3 });
   await assert.rejects(fs.create!(fs.root, bytes("f"), { flag: "wx" }), { code: "ENOSPC" });
   await assert.rejects(fs.lookup(fs.root, bytes("f")), { code: "ENOENT" });
   const dir = await fs.mkdir!(fs.root, bytes("d"), 0o755);
@@ -30,7 +30,7 @@ test("create admits its handle before adding a name and refunds failed admission
 });
 
 test("create preserves permission refusal when its handle budget is full", async () => {
-  const fs = new MemoryFileSystem({ maxMetadataUnits: 4 }).fuse!;
+  const fs = createMemoryFuseFileSystem({ maxMetadataUnits: 4 });
   const file = await fs.create!(fs.root, bytes("f"), { flag: "wx" });
   await fs.setattr!(file.ino, { mode: 0 });
   await assert.rejects(fs.create!(fs.root, bytes("f"), { flag: "w" }), { code: "EACCES" });
@@ -40,7 +40,7 @@ test("create preserves permission refusal when its handle budget is full", async
 });
 
 test("anonymous files charge both inode and handle until final retirement", async () => {
-  const fs = new MemoryFileSystem({ maxMetadataUnits: 3 }).fuse!;
+  const fs = createMemoryFuseFileSystem({ maxMetadataUnits: 3 });
   const file = await fs.createAnonymous!(fs.root, 0o600);
   await assert.rejects(fs.open(file.ino), { code: "ENOSPC" });
   await fs.forget(file.ino, 1);
@@ -49,7 +49,7 @@ test("anonymous files charge both inode and handle until final retirement", asyn
   await fs.release(next.ino, next.fh);
   await fs.forget(next.ino, 1);
   await fs.destroy();
-  const tight = new MemoryFileSystem({ maxMetadataUnits: 2 }).fuse!;
+  const tight = createMemoryFuseFileSystem({ maxMetadataUnits: 2 });
   await assert.rejects(tight.createAnonymous!(tight.root, 0o600), { code: "ENOSPC" });
   const dh = await tight.opendir(tight.root);
   await tight.releasedir(tight.root, dh);
@@ -57,7 +57,7 @@ test("anonymous files charge both inode and handle until final retirement", asyn
 });
 
 test("directory handles share the metadata budget and refund only once", async () => {
-  const fs = new MemoryFileSystem({ maxMetadataUnits: 2 }).fuse!;
+  const fs = createMemoryFuseFileSystem({ maxMetadataUnits: 2 });
   const dh = await fs.opendir(fs.root);
   await assert.rejects(fs.opendir(fs.root), { code: "ENOSPC" });
   await assert.rejects(fs.open(fs.root), { code: "ENOSPC" });
@@ -69,7 +69,7 @@ test("directory handles share the metadata budget and refund only once", async (
 });
 
 test("publication refuses a source without acquiring it when metadata is full", async () => {
-  const fs = new MemoryFileSystem({ maxMetadataUnits: 1 }).fuse!;
+  const fs = createMemoryFuseFileSystem({ maxMetadataUnits: 1 });
   let acquired = 0;
   const source = { [Symbol.asyncIterator]() { acquired++; return { async next() { return { done: true as const, value: undefined }; } }; } };
   await assert.rejects(fs.publish!(fs.root, bytes("f"), source, { expected: null }), { code: "ENOSPC" });
@@ -79,7 +79,7 @@ test("publication refuses a source without acquiring it when metadata is full", 
 });
 
 test.each(["failure", "cancellation", "success"] as const)("pending publication charges metadata and refunds after %s", async outcome => {
-  const fs = new MemoryFileSystem({ maxMetadataUnits: 4 }).fuse!;
+  const fs = createMemoryFuseFileSystem({ maxMetadataUnits: 4 });
   const file = await fs.create!(fs.root, bytes("f"), { flag: "wx" });
   await fs.release(file.ino, file.fh);
   const revision = (await fs.getattr(file.ino)).revision!;

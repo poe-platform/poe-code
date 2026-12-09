@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
 import { open, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { MemoryFileSystem, FsError } from '../../src/core.ts';
+import { createStagingStore } from './object-staging-store.mjs';
 
 export function createDiskStagingFixture(root, { chunkBytes, delayed, spill }) {
-  const memory = new MemoryFileSystem();
-  const files = new Map();
   const events = { acquired: 0, released: 0, created: 0, closed: 0, publications: 0,
     publishedBytes: 0, stageWriteBytes: 0, stageReadBytes: 0, activeWrites: 0,
     peakWrites: 0, largestChunk: 0, largestRead: 0 };
@@ -15,51 +13,30 @@ export function createDiskStagingFixture(root, { chunkBytes, delayed, spill }) {
     if (delayed) await new Promise(resolve => setTimeout(resolve, 1));
     options?.signal?.throwIfAborted();
   }
-  async function lease(file) {
-    const handle = file.diskPath && await open(file.diskPath, 'r');
-    events.acquired++;
-    let closed = false;
-    return { revision: file.revision, stat: file.stat,
-      async read(position, count, options) {
-        await pause(options);
-        assert.equal(closed, false);
-        assert.ok(count <= chunkBytes);
-        events.largestRead = Math.max(events.largestRead, count);
-        if (!handle) return file.bytes.slice(position, position + count);
-        const bytes = new Uint8Array(count);
-        let offset = 0;
-        while (offset < count) {
-          const result = await handle.read(bytes, offset, count - offset, position + offset);
-          assert.ok(result.bytesRead > 0);
-          offset += result.bytesRead;
-        }
-        return bytes;
-      },
-      async close() {
-        if (closed) return;
-        closed = true;
-        await handle?.close();
-        events.released++;
-      },
-    };
-  }
-  const store = {
-    async acquire(path, options) {
-      await pause(options);
-      if (files.has(path)) return lease(files.get(path));
-      try {
-        const stat = await memory.stat(path, options);
-        const bytes = await memory.readFile(path, options);
-        return lease({ stat, bytes, revision: `script:${stat.ino}:${stat.revision}` });
-      } catch (error) {
-        if (error.code === 'ENOENT') return undefined;
-        throw error;
-      }
+  const { store, files } = createStagingStore({ events, chunkBytes,
+    async openPayload(file) {
+      const handle = await open(file.diskPath, 'r');
+      return {
+        async read(position, count, options) {
+          await pause(options);
+          assert.ok(count <= chunkBytes);
+          events.largestRead = Math.max(events.largestRead, count);
+          const bytes = new Uint8Array(count);
+          let offset = 0;
+          while (offset < count) {
+            const result = await handle.read(bytes, offset, count - offset, Number(position) + offset);
+            assert.ok(result.bytesRead > 0);
+            offset += result.bytesRead;
+          }
+          options?.signal?.throwIfAborted();
+          return bytes;
+        },
+        close: () => handle.close(),
+      };
     },
-    async publish(path, expected, source, options) {
+    async upload(source, options) {
       await pause(options);
-      const revision = String(++generation);
-      const diskPath = join(root, `version-${revision}`);
+      const diskPath = join(root, `version-${++generation}`);
       const handle = await open(diskPath, 'wx');
       let size = 0;
       try {
@@ -76,78 +53,72 @@ export function createDiskStagingFixture(root, { chunkBytes, delayed, spill }) {
           size += chunk.length;
         }
       } finally { await handle.close(); }
-      assert.equal(size, options.size);
+      assert.equal(BigInt(size), options.size);
       options.signal?.throwIfAborted();
-      if ((files.get(path)?.revision ?? null) !== expected) throw new FsError('EAGAIN');
-      const file = { diskPath, revision, stat: { type: 'file', size, mode: options.mode ?? 0o644,
-        ino: generation, revision: generation, dev: 1, mtimeMs: generation, atimeMs: generation, ctimeMs: generation } };
-      files.set(path, file);
-      events.publications++;
-      events.publishedBytes += size;
-      return lease(file);
+      return { diskPath, size: options.size };
     },
-  };
-  if (spill) store.createStaging = async (path, options) => {
+  });
+  if (spill) store.createStaging = async (ino, fh, options) => {
     await pause(options);
+    await store.getattr(ino, fh, options);
     assert.equal(options.chunkBytes, chunkBytes);
     const directory = join(root, `stage-${++events.created}`);
     await mkdir(directory);
-    const pages = new Set();
-    let closed = false;
+    let pages = new Map(), revision = 0, closing;
     return {
       async readPage(index, forwarded) {
         await pause(forwarded);
-        assert.equal(closed, false);
-        if (!pages.has(index)) return undefined;
-        const bytes = await readFile(join(directory, String(index)));
+        assert.equal(closing, undefined);
+        const path = pages.get(index);
+        if (!path) return undefined;
+        const bytes = await readFile(path);
         assert.equal(bytes.length, chunkBytes);
         events.stageReadBytes += bytes.length;
+        forwarded?.signal?.throwIfAborted();
         return bytes;
       },
       async writePage(index, bytes, forwarded) {
-        assert.equal(closed, false);
+        assert.equal(closing, undefined);
         assert.equal(bytes.length, chunkBytes);
         events.activeWrites++;
         events.peakWrites = Math.max(events.peakWrites, events.activeWrites);
         try {
           await pause(forwarded);
-          assert.equal(files.get(path)?.stat.size, 0, 'spill pages must remain unpublished');
-          await writeFile(join(directory, String(index)), bytes, { signal: forwarded?.signal });
-          pages.add(index);
+          const path = join(directory, `${index}-${++revision}`);
+          await writeFile(path, bytes, { signal: forwarded?.signal });
+          forwarded?.signal?.throwIfAborted();
+          pages.set(index, path);
           events.stageWriteBytes += bytes.length;
         } finally { events.activeWrites--; }
       },
       async truncate(size, forwarded) {
         await pause(forwarded);
-        assert.equal(closed, false);
-        for (const index of pages) {
-          const pagePath = join(directory, String(index));
-          if (index * chunkBytes >= size) {
-            await rm(pagePath);
-            pages.delete(index);
-          } else if ((index + 1) * chunkBytes > size) {
-            const bytes = await readFile(pagePath);
-            bytes.fill(0, size % chunkBytes);
-            await writeFile(pagePath, bytes, { signal: forwarded?.signal });
+        assert.equal(closing, undefined);
+        const next = new Map(pages);
+        for (const [index, path] of pages) {
+          if (index * BigInt(chunkBytes) >= size) next.delete(index);
+          else if ((index + 1n) * BigInt(chunkBytes) > size) {
+            const bytes = await readFile(path);
+            bytes.fill(0, Number(size % BigInt(chunkBytes)));
+            const replacement = join(directory, `${index}-${++revision}`);
+            await writeFile(replacement, bytes, { signal: forwarded?.signal });
+            next.set(index, replacement);
           }
         }
+        forwarded?.signal?.throwIfAborted();
+        pages = next;
       },
-      async close() {
-        if (closed) return;
-        closed = true;
-        await rm(directory, { recursive: true });
-        events.closed++;
+      close() {
+        return closing ??= (async () => {
+          await rm(directory, { recursive: true });
+          events.closed++;
+        })();
       },
     };
   };
-  const fs = new Proxy(memory, { get(target, property) {
-    if (property === 'open' || property === 'openReadFile') return undefined;
-    if (property === 'stat' || property === 'lstat') return async (path, options) => {
-      options?.signal?.throwIfAborted();
-      return files.get(path)?.stat ?? target[property](path, options);
-    };
-    const value = Reflect.get(target, property, target);
-    return typeof value === 'function' ? value.bind(target) : value;
-  } });
-  return { fs, store, events, files };
+  return { store, events, files, async dispose() {
+    await store.destroy();
+    assert.equal(events.acquired, events.released);
+    assert.equal(events.created, events.closed);
+  } };
 }

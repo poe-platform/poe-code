@@ -1,13 +1,14 @@
+import { readFuseFile, readFuseFileStream, rmdirFusePath } from '@poe-code/safe-fs/core';
 import { createHook } from "node:async_hooks";
 import { getEventListeners } from "node:events";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FsError } from "../src/contracts/errors.js";
 import { toByteSource } from "../src/contracts/io.js";
-import { WebDavFileSystem } from "../src/fs/webdav/webdav.js";
+import { createWebDavFuseFileSystem } from "../src/fs/webdav/webdav.js";
 import type {
   WebDavAtomicEmptyDirectoryRequest,
-  WebDavFileSystemOptions
+  WebDavFuseOptions
 } from "../src/fs/webdav/webdav.js";
 import { MockDav } from "./migration/fs/webdav/mock.js";
 
@@ -50,8 +51,8 @@ function deferred<Value>() {
   return { promise, resolve };
 }
 
-function filesystem(options: Partial<WebDavFileSystemOptions> = {}) {
-  return new WebDavFileSystem({
+function filesystem(options: Partial<WebDavFuseOptions> = {}) {
+  return createWebDavFuseFileSystem({
     baseUrl: "https://example.invalid/dav/",
     fetch: async () => new Response(bytes),
     timeoutMs: deadlineMs,
@@ -92,14 +93,14 @@ describe("WebDAV operation-owned deadlines", () => {
                 start(controller) {
                   controller.error(primary);
                 }
-              })
+              }), { headers: (await mock.fetch(url, init)).headers }
             );
-          return new Response(bytes);
+          return mock.fetch(url, init);
         }
       });
-      if (mode === "success") expect(await remote.readFile("/file")).toEqual(bytes);
+      if (mode === "success") expect(await readFuseFile(remote, "/file")).toEqual(bytes);
       else
-        await expect(remote.readFile("/file")).rejects.toMatchObject({
+        await expect(readFuseFile(remote, "/file")).rejects.toMatchObject({
           code: "EIO",
           cause: primary
         });
@@ -124,11 +125,11 @@ describe("WebDAV operation-owned deadlines", () => {
               controller.enqueue(bytes);
             },
             cancel
-          })
+          }), { headers: (await mock.fetch(url, init)).headers }
         );
       }
     });
-    const reader = remote.readStream("/file")[Symbol.asyncIterator]();
+    const reader = readFuseFileStream(remote, "/file")[Symbol.asyncIterator]();
     try {
       expect(await reader.next()).toMatchObject({ done: false, value: bytes });
       await nextTurn();
@@ -137,7 +138,7 @@ describe("WebDAV operation-owned deadlines", () => {
     } finally {
       await reader.return?.(undefined);
     }
-    expect(signal.aborted).toBe(false);
+    expect(signal.aborted).toBe(true);
     expect(cancel).toHaveBeenCalledOnce();
     await observation.released(2);
   });
@@ -154,8 +155,8 @@ describe("WebDAV operation-owned deadlines", () => {
         return response.promise;
       }
     });
-    const pending = remote.readFile("/file", { signal: caller.signal });
-    const rejection = expect(pending).rejects.toMatchObject({ code: "ECANCELED", cause: reason });
+    const pending = readFuseFile(remote, "/file", { signal: caller.signal });
+    const rejection = expect(pending).rejects.toBe(reason);
     const signal = await entered.promise;
     caller.abort(reason);
     await rejection;
@@ -171,11 +172,10 @@ describe("WebDAV operation-owned deadlines", () => {
     const primary = new Error("headers iteration failed");
     const fetch = vi.fn(async () => new Response(bytes));
     const remote = filesystem({ fetch });
-    const headers = Reflect.get(remote, "headers") as Headers;
-    vi.spyOn(headers, Symbol.iterator).mockImplementation(() => {
+    vi.spyOn(globalThis, "Headers").mockImplementation(function () {
       throw primary;
     });
-    await expect(remote.readFile("/file")).rejects.toBe(primary);
+    await expect(readFuseFile(remote, "/file")).rejects.toBe(primary);
     expect(fetch).not.toHaveBeenCalled();
     await observation.released(1);
   });
@@ -193,16 +193,12 @@ describe("WebDAV operation-owned deadlines", () => {
       const remote = filesystem({ fetch, requestStreamSupport: true });
       const pending =
         mode === "request"
-          ? remote.readFile("/file", { signal: caller.signal })
-          : remote.writeStream(
-              "/file",
-              { [Symbol.asyncIterator]: acquire },
-              { flag: "wx", signal: caller.signal }
-            );
+          ? readFuseFile(remote, "/file", { signal: caller.signal })
+          : remote.publish!(remote.root, new TextEncoder().encode("file"), { [Symbol.asyncIterator]: acquire }, {expected: null, signal: caller.signal});
       await expect(pending).rejects.toBe(primary);
       expect(fetch).not.toHaveBeenCalled();
       expect(acquire).not.toHaveBeenCalled();
-      await observation.released(1);
+      await observation.released(0);
     }
   );
 
@@ -240,11 +236,7 @@ describe("WebDAV operation-owned deadlines", () => {
           return new Response(null, { status: 201 });
         }
       });
-      const pending = remote.writeStream(
-        "/file",
-        { [Symbol.asyncIterator]: acquire },
-        { flag: "wx", signal: caller.signal }
-      );
+      const pending = remote.publish!(remote.root, new TextEncoder().encode("file"), { [Symbol.asyncIterator]: acquire }, {expected: null, signal: caller.signal});
       if (mode === "success") await pending;
       else if (mode === "source") await expect(pending).rejects.toBe(primary);
       else if (mode === "cancel") {
@@ -266,9 +258,9 @@ describe("WebDAV operation-owned deadlines", () => {
       const fetch = vi.fn(async () => new Response(bytes));
       const acquire = vi.fn(() => toByteSource(bytes)[Symbol.asyncIterator]());
       const remote = filesystem({ fetch, requestStreamSupport: false });
-      await expect(
-        remote.writeStream("/file", { [Symbol.asyncIterator]: acquire }, { signal: caller.signal })
-      ).rejects.toMatchObject({ code: mode === "pre-aborted" ? "ECANCELED" : "ENOTSUP" });
+      const result = remote.publish!(remote.root, new TextEncoder().encode("file"), { [Symbol.asyncIterator]: acquire }, {expected: null, signal: caller.signal});
+      if (mode === "pre-aborted") await expect(result).rejects.toBe(caller.signal.reason);
+      else await expect(result).rejects.toMatchObject({ code: "ENOTSUP" });
       expect(fetch).not.toHaveBeenCalled();
       expect(acquire).not.toHaveBeenCalled();
       await observation.released(0);
@@ -310,7 +302,7 @@ describe("WebDAV operation-owned deadlines", () => {
           removeEmptyDirectory: remove
         }
       });
-      const pending = remote.rmdir("/directory", { signal: caller.signal });
+      const pending = rmdirFusePath(remote, "/directory", { signal: caller.signal });
       if (mode === "success") await pending;
       else if (mode === "setup") await expect(pending).rejects.toBe(primary);
       else
@@ -320,7 +312,7 @@ describe("WebDAV operation-owned deadlines", () => {
       expect(remove).toHaveBeenCalledTimes(mode === "setup" ? 0 : 1);
       if (request) expect(request.signal?.aborted).toBe(mode === "cancel");
       expect(getEventListeners(caller.signal, "abort")).toEqual([]);
-      await observation.released(2);
+      await observation.released(mode === "setup" ? 1 : 2);
     }
   );
 
@@ -347,10 +339,10 @@ describe("WebDAV operation-owned deadlines", () => {
       try {
         const pending =
           mode === "request"
-            ? remote.readFile("/file")
+            ? readFuseFile(remote, "/file")
             : mode === "upload"
-              ? remote.writeStream("/file", toByteSource(bytes), { flag: "wx" })
-              : remote.rmdir("/directory");
+              ? remote.publish!(remote.root, new TextEncoder().encode("file"), toByteSource(bytes), {expected: null})
+              : rmdirFusePath(remote, "/directory");
         await expect(pending).rejects.toMatchObject({ code: "ETIMEDOUT" });
         expect(signal.reason).toBeInstanceOf(DOMException);
         expect(signal.reason).toMatchObject({
@@ -377,9 +369,7 @@ describe("WebDAV operation-owned deadlines", () => {
     });
     const wait = setTimeout(() => {}, 1000);
     try {
-      await expect(remote.readFile("/file", { signal: caller.signal })).rejects.toMatchObject({
-        code: "ECANCELED"
-      });
+      await expect(readFuseFile(remote, "/file", { signal: caller.signal })).rejects.toBe(primary);
       expect(caller.signal.reason).toBe(primary);
       expect(signal.reason).toBeInstanceOf(DOMException);
       expect(getEventListeners(caller.signal, "abort")).toEqual([]);

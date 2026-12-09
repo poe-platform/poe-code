@@ -1,15 +1,19 @@
 import { registerFuseIdentity } from "../fuse-identity.js";
 import { FsError } from '../../contracts/errors.js';
-import type { FileStat, FileSystem, FsOptions, ConditionalRemoveEntryOptions } from '../../contracts/filesystem.js';
+import type { FsOptions } from '../../contracts/filesystem.js';
 import { collectBytes, readBytes } from '../../contracts/io.js';
 import { dirname, normalizePath, validatePath } from '../../contracts/virtual-path.js';
-import { withObjectFileDescriptors, type ObjectFileVersion, type ObjectFileDescriptorOptions } from '../object-publication/index.js';
 import type { S3Transport } from './transport.js';
 import { admitManifest } from './manifest-admission.js';
 import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseDirectoryHandle, FuseRevision, FuseStat, FuseDirectoryEntry, FuseMutationOptions, FuseTreeCleanup } from '../../contracts/fuse.js';
 import { BytePath, fileOffset } from '../../contracts/object.js';
 
-export interface S3NamespaceOptions extends ObjectFileDescriptorOptions {
+export interface S3NamespaceOptions {
+  readonly chunkBytes?: number;
+  readonly maxStagedBytes?: number;
+  readonly maxStagedPages?: number;
+  readonly maxFileBytes?: number;
+  readonly maxOpenFiles?: number;
   readonly client: S3Transport;
   readonly bucket: string;
   readonly key: string;
@@ -41,7 +45,7 @@ function limit(value: number | undefined): number {
   return value;
 }
 
-export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): Promise<FileSystem> {
+export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): Promise<FuseFileSystem> {
   options = { ...options };
   const client = options.client;
   if (client?.capabilities?.conditionalPut !== true || client.capabilities.streamingRead !== true || !client.getObjectStream) throw new FsError('ENOTSUP', { message: 'S3 namespaces require verified conditional PUT and bounded streaming reads' });
@@ -50,7 +54,6 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
   const maxEntries = limit(options.maxEntries);
   const maxManifestBytes = limit(options.maxManifestBytes);
   const maxAttempts = limit(options.maxAttempts);
-  const descriptorOptions = options;
   const chunkBytes = options.chunkBytes ?? 65536;
   if (!Number.isSafeInteger(chunkBytes) || chunkBytes < 1) throw new RangeError('Invalid S3 namespace chunk size');
   for (const key of ['maxStagedBytes', 'maxStagedPages', 'maxFileBytes', 'maxOpenFiles'] as const) {
@@ -63,12 +66,6 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
     validatePath(value);
     if (!value) throw new FsError('ENOENT');
     return normalizePath(value);
-  };
-  const entryPath = (value: string) => {
-    const name = path(value);
-    const terminal = value.split('/').filter(Boolean).at(-1);
-    if (terminal === '.' || terminal === '..') throw new FsError('EINVAL');
-    return name;
   };
   const status = (error: unknown) => (error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
   const validate = (value: any): Namespace => {
@@ -157,9 +154,6 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
     if (node.type !== 'directory') throw new FsError('ENOTDIR', { path: name });
     return node;
   };
-  const stat = (node: NamespaceNode): FileStat => Object.freeze({ type: node.type, size: node.bytes.length,
-    mode: (node.type === 'file' ? 0o100000 : 0o040000) | node.mode, mtimeMs: node.time, atimeMs: node.time, ctimeMs: node.time,
-    identityScope: scope, ino: node.ino, revision: node.revision });
   const create = (value: Namespace, name: string, type: NamespaceNode['type'], mode: number) => {
     directory(value, dirname(name));
     if (value.nodes[name]) throw new FsError('EEXIST', { path: name });
@@ -167,27 +161,6 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
     const node = { ino: value.nextInode++, revision: 1, type, mode, time: Date.now(), bytes: [] };
     value.nodes[name] = node;
     return node;
-  };
-  const resolveName = (value: Namespace, input: string, allowMissing = false, newDirectory = false, parentMode?: number) => {
-    path(input);
-    const components = input.split('/').filter(Boolean);
-    let current = '/';
-    for (let index = 0; index < components.length; index++) {
-      directory(value, current);
-      const component = components[index]!;
-      if (component === '.') continue;
-      if (component === '..') { current = dirname(current); continue; }
-      current = (current === '/' ? '' : current) + '/' + component;
-      if (!value.nodes[current]) {
-        if (index + 1 < components.length && parentMode !== undefined) create(value, current, 'directory', parentMode);
-        else if (index + 1 < components.length || !allowMissing) throw new FsError('ENOENT', { path: current });
-      }
-    }
-    if (input.endsWith('/')) {
-      if (value.nodes[current]) directory(value, current);
-      else if (!newDirectory) throw new FsError('ENOTDIR');
-    }
-    return current;
   };
   const write = (value: Namespace, name: string, data: Uint8Array, exclusive = false, mode = 0o644, append = false) => {
     let node = value.nodes[name];
@@ -209,23 +182,6 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
     if (children.length && !recursive) throw new FsError('ENOTEMPTY');
     for (const child of children) delete value.nodes[child];
     delete value.nodes[name];
-  };
-  const conditionalRemove = (input: string, forwarded: ConditionalRemoveEntryOptions, recursive: boolean) => mutate(forwarded, value => {
-    const name = resolveName(value, input);
-    const node = entry(value, name);
-    const parent = directory(value, dirname(name));
-    if (forwarded.expected?.identityScope !== scope || forwarded.parent.identityScope !== scope
-      || ![forwarded.expected.ino, forwarded.parent.ino].every(Number.isSafeInteger)
-      || !recursive && !Number.isSafeInteger(forwarded.expected.revision)) throw new FsError('ENOTSUP');
-    if (forwarded.expected.ino !== node.ino || forwarded.expected.type !== node.type
-      || forwarded.parent.ino !== parent.ino || forwarded.parent.type !== 'directory'
-      || !recursive && (forwarded.expected.revision !== node.revision || forwarded.expected.size !== node.bytes.length
-        || forwarded.expected.mode !== stat(node).mode || forwarded.expected.mtimeMs !== node.time || forwarded.expected.ctimeMs !== node.time)) throw new FsError('EAGAIN');
-    remove(value, name, recursive, recursive ? 'directory' : undefined);
-  });
-  const observe = async (input: string, forwarded: FsOptions = {}) => {
-    const { value } = await read(forwarded);
-    return stat(entry(value, resolveName(value, input)));
   };
   interface Retained {
     token: FuseInode; snapshot: NamespaceNode; linked: boolean; references: number; opens: number;
@@ -718,133 +674,6 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
       retire(node);
     },
   };
-  const filesystem: FileSystem = {
-    capabilities: Object.freeze({ read: true, write: true, append: true, stat: true, readdir: true, realpath: true, access: true,
-      mkdir: true, recursiveMkdir: true, explicitDirectories: true, implicitDirectories: false, exclusiveCreate: true,
-      remove: true, removeDirectory: true, recursiveRemove: true, atomicTreeRemoval: true, atomicEntryRemoval: true, atomicEntryRemovalReceipt: false,
-      rename: true, atomicRename: true, atomicRenameNoReplace: true, copy: true, exclusiveCopy: true,
-      readOnly: false, symlinks: false, hardlinks: false, permissions: false, timestamps: false }),
-    stat: observe,
-    lstat: observe,
-    async readFile(input, forwarded = {}) {
-      const { value } = await read(forwarded);
-      const node = entry(value, resolveName(value, input));
-      if (node.type !== 'file') throw new FsError('EISDIR');
-      if (forwarded.maxBytes !== undefined && node.bytes.length > forwarded.maxBytes) throw new FsError('EFBIG');
-      return Uint8Array.from(node.bytes);
-    },
-    async writeFile(input, data, forwarded = {}) {
-      if (!(data instanceof Uint8Array)) throw new FsError('EINVAL');
-      if (data.length > maxBytes) throw new FsError('ENOSPC');
-      const flag = forwarded.flag ?? 'w';
-      if (!['w', 'wx', 'a', 'ax'].includes(flag)) throw new FsError('EINVAL');
-      const owned = Uint8Array.from(data);
-      await mutate(forwarded, value => write(value, resolveName(value, input, true), owned, flag === 'wx' || flag === 'ax', forwarded.mode, flag === 'a' || flag === 'ax'));
-    },
-    async appendFile(input, data, forwarded = {}) {
-      if (!(data instanceof Uint8Array)) throw new FsError('EINVAL');
-      if (data.length > maxBytes) throw new FsError('ENOSPC');
-      const owned = Uint8Array.from(data);
-      await mutate(forwarded, value => write(value, resolveName(value, input, true), owned, false, forwarded.mode, true));
-    },
-    async readdir(input, forwarded = {}) {
-      const { value } = await read(forwarded);
-      const name = resolveName(value, input);
-      directory(value, name);
-      const entries = Object.entries(value.nodes).filter(([candidate]) => candidate !== '/' && dirname(candidate) === name);
-      if (forwarded.maxEntries !== undefined && entries.length > forwarded.maxEntries) throw new FsError('EFBIG');
-      return entries.map(([candidate, node]) => ({ name: candidate.slice(candidate.lastIndexOf('/') + 1), type: node.type }));
-    },
-    async mkdir(input, forwarded = {}) {
-      await mutate(forwarded, value => {
-        const name = resolveName(value, input, true, true, forwarded.recursive ? forwarded.mode ?? 0o755 : undefined);
-        if (forwarded.recursive && value.nodes[name]) directory(value, name);
-        else create(value, name, 'directory', forwarded.mode ?? 0o755);
-      });
-    },
-    async rm(input, forwarded = {}) {
-      entryPath(input);
-      await mutate(forwarded, value => {
-        const name = resolveName(value, input, forwarded.force === true, true);
-        if (!value.nodes[name] && forwarded.force) return;
-        remove(value, name, forwarded.recursive === true);
-      });
-    },
-    async unlink(input, forwarded = {}) { entryPath(input); await mutate(forwarded, value => remove(value, resolveName(value, input), false, 'file')); },
-    async rmdir(input, forwarded = {}) { entryPath(input); await mutate(forwarded, value => remove(value, resolveName(value, input), false, 'directory')); },
-    async removeTreeConditional(input, forwarded) { entryPath(input); return conditionalRemove(input, forwarded, true); },
-    async removeEntryConditional(input, forwarded) {
-      forwarded.signal?.throwIfAborted();
-      if (forwarded.returnRemainingStat === true) throw new FsError('ENOTSUP');
-      entryPath(input);
-      return conditionalRemove(input, forwarded, false);
-    },
-    async rename(source, destination, forwarded = {}) {
-      entryPath(source); entryPath(destination);
-      await mutate(forwarded, value => {
-        const from = resolveName(value, source);
-        const node = entry(value, from);
-        const to = resolveName(value, destination, true, node.type === 'directory');
-        if (from === to) return;
-        if (from === '/' || to === '/') throw new FsError('EBUSY');
-        if (to.startsWith(from + '/')) throw new FsError('EINVAL');
-        directory(value, dirname(to));
-        if (value.nodes[to]) {
-          if (forwarded.noReplace) throw new FsError('EEXIST');
-          remove(value, to, false, node.type);
-        }
-        for (const name of Object.keys(value.nodes).filter(name => name === from || name.startsWith(from + '/'))) {
-          value.nodes[to + name.slice(from.length)] = value.nodes[name]!;
-          delete value.nodes[name];
-        }
-      });
-    },
-    async copyFile(source, destination, forwarded = {}) {
-      await mutate(forwarded, value => {
-        const from = resolveName(value, source), to = resolveName(value, destination, true);
-        const node = entry(value, from);
-        if (node.type !== 'file') throw new FsError('EISDIR');
-        if (from === to) throw new FsError('EINVAL');
-        write(value, to, Uint8Array.from(node.bytes), forwarded.exclusive, node.mode);
-      });
-    },
-    async realpath(input, forwarded = {}) { return resolveName((await read(forwarded)).value, input); },
-    async access(input, mode = 0, forwarded = {}) {
-      if (!Number.isInteger(mode) || mode < 0 || mode > 7) throw new FsError('EINVAL');
-      resolveName((await read(forwarded)).value, input);
-    },
-  };
-  const version = (node: NamespaceNode): ObjectFileVersion => {
-    const bytes = Uint8Array.from(node.bytes);
-    let closed = false;
-    return { revision: node.ino + ':' + node.revision, stat: stat(node),
-      async read(position, maxLength, forwarded = {}) {
-        forwarded.signal?.throwIfAborted();
-        if (closed) throw new FsError('EBADF');
-        return bytes.slice(position, position + maxLength);
-      },
-      async close() { closed = true; },
-    };
-  };
-  const descriptors = withObjectFileDescriptors(filesystem, {
-    async acquire(input, forwarded) {
-      const { value } = await read(forwarded);
-      const node = value.nodes[resolveName(value, input, true)];
-      if (!node) return undefined;
-      if (node.type !== 'file') throw new FsError('EISDIR');
-      return version(node);
-    },
-    async publish(input, expectedRevision, source, forwarded) {
-      const bytes = await collectBytes(source, { ...forwarded, ...(maxBytes === Infinity ? {} : { maxBytes: maxBytes }) });
-      if (bytes.length !== forwarded.size) throw new FsError('EIO');
-      const published = await mutate(forwarded, value => {
-        const name = resolveName(value, input, true), node = value.nodes[name];
-        if (expectedRevision === null ? node !== undefined : !node || node.ino + ':' + node.revision !== expectedRevision) throw new FsError('EAGAIN');
-        return write(value, name, bytes, false, forwarded.mode);
-      });
-      return version(published);
-    },
-  }, descriptorOptions);
   registerFuseIdentity(fuse, ino => ({ domain: fuse, node: inode(ino) }));
-  return Object.assign(Object.create(descriptors) as FileSystem, { fuse });
+  return fuse;
 }

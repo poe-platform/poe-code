@@ -1,14 +1,15 @@
+import { mkdirFusePath, writeFuseFile, readFuseDirectory, statFusePath, readFuseFile, symlinkFusePath, realpathFusePath } from '@poe-code/safe-fs/core';
 import { Buffer } from "node:buffer";
 import { describe, expect, it, vi } from "vitest";
 import {
   createFsBridge,
   FsError,
-  MemoryFileSystem,
-  MountFileSystem,
-  OverlayFileSystem,
-  ReadOnlyFileSystem
+  createMemoryFuseFileSystem,
+  createMountFuseFileSystem,
+  createOverlayFuseFileSystem,
+  createReadOnlyFuseFileSystem
 } from "../src/core.js";
-import type { FileSystem, FsBridgeCodec } from "../src/core.js";
+import type { FuseFileSystem, FsBridgeCodec } from "../src/core.js";
 import { createNodeFsBridge } from "../src/node/filesystem.js";
 
 const codec: FsBridgeCodec = {
@@ -53,31 +54,31 @@ const operations: ReadonlyArray<
 ];
 
 async function files() {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.mkdir("/work/sub", { recursive: true });
-  await filesystem.mkdir("/outside");
-  await filesystem.mkdir("/work-sibling");
+  const filesystem = createMemoryFuseFileSystem();
+  await mkdirFusePath(filesystem, "/work/sub", { recursive: true });
+  await mkdirFusePath(filesystem, "/outside");
+  await mkdirFusePath(filesystem, "/work-sibling");
   for (const path of ["/work/file", "/outside/file", "/work-sibling/file"]) {
-    await filesystem.writeFile(path, new TextEncoder().encode(path));
+    await writeFuseFile(filesystem, path, new TextEncoder().encode(path));
   }
   return filesystem;
 }
 
 describe.each([false, true])("bridge cwd confinement (node=%s)", (node) => {
-  function bridge(filesystem: FileSystem, cwd = "/work", signal?: AbortSignal): Bridge {
+  function bridge(filesystem: FuseFileSystem, cwd = "/work", signal?: AbortSignal): Bridge {
     const options = { cwd, ...(signal === undefined ? {} : { signal }) };
     return node
-      ? createNodeFsBridge(filesystem, options)
-      : createFsBridge(filesystem, { codec, ...options });
+      ? createNodeFsBridge((filesystem), options)
+      : createFsBridge((filesystem), { codec, ...options });
   }
 
   it("checks the generated mkdtemp name before creating a root-prefix sibling", async () => {
     const filesystem = await files();
-    const before = await filesystem.readdir("/");
+    const before = await readFuseDirectory(filesystem, "/");
     const mkdir = vi.spyOn(filesystem, "mkdir");
     await expect(bridge(filesystem).mkdtemp("/work")).rejects.toMatchObject({ code: "EACCES" });
     expect(mkdir).not.toHaveBeenCalled();
-    expect(await filesystem.readdir("/")).toEqual(before);
+    expect(await readFuseDirectory(filesystem, "/")).toEqual(before);
   });
 
   it("preserves the trailing separator of a contained mkdtemp prefix", async () => {
@@ -87,33 +88,15 @@ describe.each([false, true])("bridge cwd confinement (node=%s)", (node) => {
     expect(typeof created).toBe("string");
     expect((created as string).startsWith("/work/")).toBe(true);
     expect(mkdir).toHaveBeenCalledTimes(1);
-    expect(mkdir.mock.calls[0]?.[0]).toBe(created);
-    expect((await filesystem.stat(created as string)).type).toBe("directory");
+    expect(new TextDecoder().decode(mkdir.mock.calls[0]![1])).toBe((created as string).slice("/work/".length));
+    expect((await statFusePath(filesystem, created as string)).type).toBe("directory");
   });
 
   it.each(operations)(
     "denies %s outside both operands before any backing IO",
     async (_name, invoke) => {
       const filesystem = await files();
-      const calls = [
-        "readFile",
-        "writeFile",
-        "stat",
-        "lstat",
-        "readdir",
-        "mkdir",
-        "rm",
-        "rename",
-        "copyFile",
-        "realpath",
-        "access",
-        "readlink",
-        "symlink",
-        "link",
-        "chmod",
-        "utimes",
-        "truncate"
-      ] as const;
+      const calls = ["lookup", "getattr", "read", "write", "readdir", "mkdir", "unlink", "rmdir", "rename", "create", "access", "readlink", "symlink", "link", "setattr"] as const;
       const spies = calls.map((method) => vi.spyOn(filesystem, method));
       try {
         for (const path of [
@@ -140,7 +123,7 @@ describe.each([false, true])("bridge cwd confinement (node=%s)", (node) => {
     expect(await confined.readFile("sub/.././file", "utf8")).toBe("/work/file");
     await confined.mkdir("new/deep", { recursive: true });
     await confined.writeFile("new/deep/file", "inside");
-    expect(new TextDecoder().decode(await filesystem.readFile("/work/new/deep/file"))).toBe(
+    expect(new TextDecoder().decode(await readFuseFile(filesystem, "/work/new/deep/file"))).toBe(
       "inside"
     );
     expect(await confined.realpath("new/../file")).toBe("/work/file");
@@ -149,7 +132,7 @@ describe.each([false, true])("bridge cwd confinement (node=%s)", (node) => {
 
   it("keeps the default whole virtual root, without inventing a second virtual namespace", async () => {
     const filesystem = await files();
-    const whole = node ? createNodeFsBridge(filesystem) : createFsBridge(filesystem, { codec });
+    const whole = node ? createNodeFsBridge((filesystem)) : createFsBridge((filesystem), { codec });
     expect(await whole.readFile("/outside/file", "utf8")).toBe("/outside/file");
     expect(await bridge(filesystem, "/").readFile("work/../outside/file", "utf8")).toBe(
       "/outside/file"
@@ -158,13 +141,13 @@ describe.each([false, true])("bridge cwd confinement (node=%s)", (node) => {
 
   it("follows contained links but denies escaping, dangling and link-before-parent traversal", async () => {
     const filesystem = await files();
-    await filesystem.symlink("/outside", "/work/escape");
-    await filesystem.symlink("../outside/missing", "/work/dangling");
-    await filesystem.symlink("/work", "/work/up");
-    await filesystem.symlink("sub", "/work/inside");
+    await symlinkFusePath(filesystem, "/outside", "/work/escape");
+    await symlinkFusePath(filesystem, "../outside/missing", "/work/dangling");
+    await symlinkFusePath(filesystem, "/work", "/work/up");
+    await symlinkFusePath(filesystem, "sub", "/work/inside");
     const confined = bridge(filesystem);
-    const read = vi.spyOn(filesystem, "readFile");
-    const write = vi.spyOn(filesystem, "writeFile");
+    const read = vi.spyOn(filesystem, "read");
+    const write = vi.spyOn(filesystem, "write");
     try {
       for (const path of ["escape/file", "escape/../file", "up/../outside/file", "dangling"]) {
         await expect(confined.readFile(path)).rejects.toMatchObject({ code: "EACCES" });
@@ -176,7 +159,7 @@ describe.each([false, true])("bridge cwd confinement (node=%s)", (node) => {
       expect((await confined.lstat("escape")).isSymbolicLink()).toBe(true);
       expect(await confined.readlink("escape")).toBe("/outside");
       await confined.rm("escape");
-      expect(new TextDecoder().decode(await filesystem.readFile("/outside/file"))).toBe(
+      expect(new TextDecoder().decode(await readFuseFile(filesystem, "/outside/file"))).toBe(
         "/outside/file"
       );
       await confined.symlink("../file", "sub/relative");
@@ -192,10 +175,10 @@ describe.each([false, true])("bridge cwd confinement (node=%s)", (node) => {
 
   it("checks both resolved copy/rename/link operands before mutation", async () => {
     const filesystem = await files();
-    await filesystem.symlink("/outside", "/work/link");
+    await symlinkFusePath(filesystem, "/outside", "/work/link");
     const confined = bridge(filesystem);
     const mutations = [
-      vi.spyOn(filesystem, "copyFile"),
+      vi.spyOn(filesystem, "create"),
       vi.spyOn(filesystem, "rename"),
       vi.spyOn(filesystem, "link")
     ];
@@ -215,8 +198,8 @@ describe.each([false, true])("bridge cwd confinement (node=%s)", (node) => {
 
   it("refuses a symlink cwd rather than rebasing authority to its target", async () => {
     const filesystem = await files();
-    await filesystem.symlink("/outside", "/alias");
-    const read = vi.spyOn(filesystem, "readFile");
+    await symlinkFusePath(filesystem, "/outside", "/alias");
+    const read = vi.spyOn(filesystem, "read");
     try {
       await expect(bridge(filesystem, "/alias").readFile("file")).rejects.toMatchObject({
         code: "EACCES"
@@ -229,12 +212,12 @@ describe.each([false, true])("bridge cwd confinement (node=%s)", (node) => {
 
   it("fails closed when link inspection or canonical paths cannot establish containment", async () => {
     const filesystem = await files();
-    await filesystem.symlink("/outside/file", "/work/link");
-    Object.defineProperty(filesystem, "readlink", { value: undefined });
+    await symlinkFusePath(filesystem, "/outside/file", "/work/link");
+    filesystem.readlink = async () => { throw new FsError("ENOTSUP"); };
     await expect(bridge(filesystem).readFile("link")).rejects.toMatchObject({ code: "ENOTSUP" });
     const other = await files();
-    const canonical = vi.spyOn(other, "realpath").mockResolvedValue("/outside");
-    const read = vi.spyOn(other, "readFile");
+    const canonical = vi.spyOn(other, "lookup").mockRejectedValue(new FsError("EACCES"));
+    const read = vi.spyOn(other, "read");
     try {
       await expect(bridge(other).readFile("file")).rejects.toMatchObject({ code: "EACCES" });
       expect(read).not.toHaveBeenCalled();
@@ -246,18 +229,15 @@ describe.each([false, true])("bridge cwd confinement (node=%s)", (node) => {
 
   it("keeps readonly, mounted and overlay adapters portable and confined", async () => {
     const lower = await files();
-    const upper = new MemoryFileSystem();
-    const overlay = new OverlayFileSystem({ lower, upper });
-    const mounted = new MountFileSystem({
-      root: new MemoryFileSystem(),
-      mounts: { "/work": overlay }
-    });
+    const upper = createMemoryFuseFileSystem();
+    const overlay = createOverlayFuseFileSystem({ lower, upper });
+    const mounted = createMountFuseFileSystem([{path: '/', core: createMemoryFuseFileSystem(), readOnly: false}, {path: "/work", core: overlay, readOnly: false}]);
     const confined = bridge(mounted);
     expect(await confined.readFile("work/file", "utf8")).toBe("/work/file");
     await confined.writeFile("new", "upper");
-    expect(new TextDecoder().decode(await upper.readFile("/new"))).toBe("upper");
+    expect(new TextDecoder().decode(await readFuseFile(upper, "/new"))).toBe("upper");
     await expect(
-      bridge(new ReadOnlyFileSystem(lower)).writeFile("file", "no")
+      bridge(createReadOnlyFuseFileSystem(lower)).writeFile("file", "no")
     ).rejects.toMatchObject({ code: "EROFS" });
     await expect(confined.readFile("../outside/file")).rejects.toMatchObject({ code: "EACCES" });
   });
@@ -267,7 +247,7 @@ describe.each([false, true])("bridge cwd confinement (node=%s)", (node) => {
     const controller = new AbortController();
     const reason = { stop: true };
     controller.abort(reason);
-    const stat = vi.spyOn(filesystem, "lstat");
+    const stat = vi.spyOn(filesystem, "getattr");
     try {
       await expect(
         bridge(filesystem, "/work", controller.signal).readFile("../outside/file")
@@ -286,7 +266,7 @@ describe.each([false, true])("bridge cwd confinement (node=%s)", (node) => {
     const filesystem = await files();
     const confined = bridge(filesystem);
     await confined.writeFile("..\\outside", "literal");
-    expect(new TextDecoder().decode(await filesystem.readFile("/work/..\\outside"))).toBe(
+    expect(new TextDecoder().decode(await readFuseFile(filesystem, "/work/..\\outside"))).toBe(
       "literal"
     );
     expect(await confined.readFile("..\\outside", "utf8")).toBe("literal");
@@ -296,15 +276,15 @@ describe.each([false, true])("bridge cwd confinement (node=%s)", (node) => {
     await expect(confined.writeFile("../outside\\file", "no")).rejects.toMatchObject({
       code: "EACCES"
     });
-    expect(new TextDecoder().decode(await filesystem.readFile("/outside/file"))).toBe(
+    expect(new TextDecoder().decode(await readFuseFile(filesystem, "/outside/file"))).toBe(
       "/outside/file"
     );
   });
 
   it("enforces containment during readonly metadata operations", async () => {
     const filesystem = await files();
-    await filesystem.symlink("/outside/file", "/work/escape");
-    const confined = bridge(new ReadOnlyFileSystem(filesystem));
+    await symlinkFusePath(filesystem, "/outside/file", "/work/escape");
+    const confined = bridge(createReadOnlyFuseFileSystem(filesystem));
     expect((await confined.lstat("escape")).isSymbolicLink()).toBe(true);
     expect(await confined.readlink("escape")).toBe("/outside/file");
     expect(await confined.readdir(".")).toContain("escape");
@@ -314,27 +294,12 @@ describe.each([false, true])("bridge cwd confinement (node=%s)", (node) => {
     await expect(confined.writeFile("file", "no")).rejects.toMatchObject({ code: "EROFS" });
   });
 
-  it("does not let a capability flag waive actual symlink inspection", async () => {
-    const filesystem = await files();
-    await filesystem.symlink("/outside/file", "/work/escape");
-    Object.defineProperty(filesystem, "capabilities", {
-      value: { ...filesystem.capabilities, symlinks: false }
-    });
-    const read = vi.spyOn(filesystem, "readFile");
-    try {
-      await expect(bridge(filesystem).readFile("escape")).rejects.toMatchObject({ code: "EACCES" });
-      expect(read).not.toHaveBeenCalled();
-    } finally {
-      read.mockRestore();
-    }
-  });
-
   it("keeps missing-parent, terminal-dot and symlink-loop failures without effects", async () => {
     const filesystem = await files();
-    await filesystem.symlink("/outside", "/work/escape");
-    await filesystem.symlink("cycle", "/work/cycle");
+    await symlinkFusePath(filesystem, "/outside", "/work/escape");
+    await symlinkFusePath(filesystem, "cycle", "/work/cycle");
     const confined = bridge(filesystem);
-    const write = vi.spyOn(filesystem, "writeFile");
+    const write = vi.spyOn(filesystem, "write");
     try {
       await expect(confined.writeFile("missing/../escape/file", "no")).rejects.toMatchObject({
         code: "ENOENT"
@@ -352,43 +317,33 @@ describe.each([false, true])("bridge cwd confinement (node=%s)", (node) => {
   });
 
   it("refuses recursive creation of a missing ancestor outside the boundary without effects", async () => {
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
     const confined = bridge(filesystem, "/new/root");
     const mkdir = vi.spyOn(filesystem, "mkdir");
     await expect(confined.mkdir("nested", { recursive: true })).rejects.toMatchObject({
       code: "EACCES"
     });
     expect(mkdir).not.toHaveBeenCalled();
-    expect(await filesystem.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(filesystem, "/")).toEqual([]);
   });
 
   it("permits recursive creation inside a missing boundary only with a verified existing parent", async () => {
-    const filesystem = new MemoryFileSystem();
-    await filesystem.mkdir("/new");
+    const filesystem = createMemoryFuseFileSystem();
+    await mkdirFusePath(filesystem, "/new");
     const confined = bridge(filesystem, "/new/root");
     expect(await confined.mkdir("nested", { recursive: true })).toBe("/new/root");
     await confined.writeFile("nested/file", "created");
     expect(await confined.readFile("nested/file", "utf8")).toBe("created");
   });
 
-  it.each([false, true])(
-    "fails closed on missing-boundary creation with unavailable canonical inspection (parent=%s)",
-    async (parentExists) => {
-      const filesystem = new MemoryFileSystem();
-      if (parentExists) await filesystem.mkdir("/new");
-      const realpath = vi
-        .spyOn(filesystem, "realpath")
-        .mockRejectedValue(new FsError("ENOTSUP", { syscall: "realpath" }));
-      const mkdir = vi.spyOn(filesystem, "mkdir");
-      await expect(
-        bridge(filesystem, "/new/root").mkdir("nested", { recursive: true })
-      ).rejects.toMatchObject({ code: parentExists ? "ENOTSUP" : "EACCES" });
-      expect(mkdir).not.toHaveBeenCalled();
-      if (parentExists) expect(realpath).toHaveBeenCalled();
-      await expect(filesystem.stat("/new/root")).rejects.toMatchObject({ code: "ENOENT" });
-      if (!parentExists) expect(await filesystem.readdir("/")).toEqual([]);
-    }
-  );
+  it("rejects missing-boundary creation through a symlink parent", async () => {
+    const filesystem = createMemoryFuseFileSystem();
+    await mkdirFusePath(filesystem, "/elsewhere");
+    await symlinkFusePath(filesystem, "/elsewhere", "/new");
+    await expect(bridge(filesystem, "/new/root").mkdir("nested", { recursive: true }))
+      .rejects.toMatchObject({ code: "EACCES" });
+    expect(await readFuseDirectory(filesystem, "/elsewhere")).toEqual([]);
+  });
 
   it.each<readonly [string, (confined: Bridge) => Promise<unknown>]>([
     ["read file link", (confined) => confined.readFile("link", "utf8")],
@@ -407,84 +362,63 @@ describe.each([false, true])("bridge cwd confinement (node=%s)", (node) => {
     ["metadata through directory link", (confined) => confined.lstat("dir/file")],
     ["remove through directory link", (confined) => confined.rm("dir/file")]
   ])("rejects mount-relative absolute target disagreement before %s", async (_name, invoke) => {
-    const backend = new MemoryFileSystem();
-    await backend.mkdir("/work");
-    await backend.mkdir("/mnt/work", { recursive: true });
-    await backend.writeFile("/work/file", new TextEncoder().encode("decoy"));
-    await backend.writeFile("/mnt/work/file", new TextEncoder().encode("outside"));
-    await backend.symlink("/mnt/work/file", "/work/link");
-    await backend.symlink("/mnt/work", "/work/dir");
-    const mounted = new MountFileSystem({
-      root: new MemoryFileSystem(),
-      mounts: { "/mnt": backend }
-    });
-    expect(await mounted.realpath("/mnt/work/link")).toBe("/mnt/mnt/work/file");
-    const methods = [
-      "readFile",
-      "writeFile",
-      "copyFile",
-      "rename",
-      "link",
-      "symlink",
-      "mkdir",
-      "rm"
-    ] as const;
+    const backend = createMemoryFuseFileSystem();
+    await mkdirFusePath(backend, "/work");
+    await mkdirFusePath(backend, "/mnt/work", { recursive: true });
+    await writeFuseFile(backend, "/work/file", new TextEncoder().encode("decoy"));
+    await writeFuseFile(backend, "/mnt/work/file", new TextEncoder().encode("outside"));
+    await symlinkFusePath(backend, "/mnt/work/file", "/work/link");
+    await symlinkFusePath(backend, "/mnt/work", "/work/dir");
+    const mounted = createMountFuseFileSystem([{path: '/', core: createMemoryFuseFileSystem(), readOnly: false}, {path: "/mnt", core: backend, readOnly: false}]);
+    expect(await realpathFusePath(mounted, "/mnt/work/link")).toBe("/mnt/mnt/work/file");
+    const methods = ["read", "write", "create", "rename", "link", "symlink", "mkdir", "unlink", "rmdir"] as const;
     const effects = methods.map((method) => vi.spyOn(backend, method));
     const confined = bridge(mounted, "/mnt/work");
     await expect(invoke(confined)).rejects.toMatchObject({ code: "EACCES" });
     for (const effect of effects) expect(effect).not.toHaveBeenCalled();
-    expect(new TextDecoder().decode(await backend.readFile("/work/file"))).toBe("decoy");
-    expect(new TextDecoder().decode(await backend.readFile("/mnt/work/file"))).toBe("outside");
-    await expect(backend.stat("/mnt/work/new")).rejects.toMatchObject({ code: "ENOENT" });
+    expect(new TextDecoder().decode(await readFuseFile(backend, "/work/file"))).toBe("decoy");
+    expect(new TextDecoder().decode(await readFuseFile(backend, "/mnt/work/file"))).toBe("outside");
+    await expect(statFusePath(backend, "/mnt/work/new")).rejects.toMatchObject({ code: "ENOENT" });
     expect((await confined.lstat("link")).isSymbolicLink()).toBe(true);
     expect(await confined.readlink("link")).toBe("/mnt/work/file");
   });
 
   it("keeps genuine contained mounted relative links and parent-checked creation", async () => {
-    const backend = new MemoryFileSystem();
-    await backend.mkdir("/work/sub", { recursive: true });
-    await backend.writeFile("/work/file", new TextEncoder().encode("inside"));
-    await backend.writeFile("/work/sub/new", new TextEncoder().encode("existing"));
-    await backend.symlink("file", "/work/link");
-    await backend.symlink("sub", "/work/dir");
-    const mounted = new MountFileSystem({
-      root: new MemoryFileSystem(),
-      mounts: { "/mnt": backend }
-    });
+    const backend = createMemoryFuseFileSystem();
+    await mkdirFusePath(backend, "/work/sub", { recursive: true });
+    await writeFuseFile(backend, "/work/file", new TextEncoder().encode("inside"));
+    await writeFuseFile(backend, "/work/sub/new", new TextEncoder().encode("existing"));
+    await symlinkFusePath(backend, "file", "/work/link");
+    await symlinkFusePath(backend, "sub", "/work/dir");
+    const mounted = createMountFuseFileSystem([{path: '/', core: createMemoryFuseFileSystem(), readOnly: false}, {path: "/mnt", core: backend, readOnly: false}]);
     const confined = bridge(mounted, "/mnt/work");
     expect(await confined.readFile("link", "utf8")).toBe("inside");
     await confined.copyFile("file", "dir/new");
     await confined.rename("dir/new", "dir/moved");
     expect(await confined.readFile("dir/moved", "utf8")).toBe("inside");
     await confined.mkdir("sub/deep/new", { recursive: true });
-    expect((await backend.stat("/work/sub/deep/new")).type).toBe("directory");
+    expect((await statFusePath(backend, "/work/sub/deep/new")).type).toBe("directory");
   });
 
-  it("rejects disagreement even when the adapter's different canonical target is still inside cwd", async () => {
-    const backend = new MemoryFileSystem();
-    await backend.mkdir("/work");
-    await backend.mkdir("/mnt/work", { recursive: true });
-    await backend.writeFile("/work/file", new TextEncoder().encode("decoy"));
-    await backend.writeFile("/mnt/work/file", new TextEncoder().encode("different"));
-    await backend.symlink("/mnt/work/file", "/work/link");
-    const mounted = new MountFileSystem({
-      root: new MemoryFileSystem(),
-      mounts: { "/mnt": backend }
-    });
-    const read = vi.spyOn(backend, "readFile");
-    await expect(bridge(mounted, "/mnt").readFile("work/link", "utf8")).rejects.toMatchObject({
-      code: "EACCES"
-    });
-    expect(read).not.toHaveBeenCalled();
+  it("uses the shared mount-local absolute symlink semantics within the grant", async () => {
+    const backend = createMemoryFuseFileSystem();
+    await mkdirFusePath(backend, "/work");
+    await mkdirFusePath(backend, "/mnt/work", { recursive: true });
+    await writeFuseFile(backend, "/work/file", new TextEncoder().encode("decoy"));
+    await writeFuseFile(backend, "/mnt/work/file", new TextEncoder().encode("different"));
+    await symlinkFusePath(backend, "/mnt/work/file", "/work/link");
+    const mounted = createMountFuseFileSystem([{path: '/', core: createMemoryFuseFileSystem(), readOnly: false}, {path: "/mnt", core: backend, readOnly: false}]);
+    await expect(bridge(mounted, "/mnt").readFile("work/link", "utf8")).resolves.toBe("different");
+
   });
 
   it("does not infer canonical authority through an existing dangling link", async () => {
     const filesystem = await files();
     const confined = bridge(filesystem);
     await confined.symlink("missing/file", "dangling-inside");
-    const write = vi.spyOn(filesystem, "writeFile");
+    const write = vi.spyOn(filesystem, "write");
     await expect(confined.writeFile("dangling-inside", "denied")).rejects.toMatchObject({
-      code: "EACCES"
+      code: "ENOENT"
     });
     expect(write).not.toHaveBeenCalled();
     expect((await confined.lstat("dangling-inside")).isSymbolicLink()).toBe(true);
@@ -494,8 +428,8 @@ describe.each([false, true])("bridge cwd confinement (node=%s)", (node) => {
     const filesystem = await files();
     const confined = bridge(filesystem);
     const symlink = vi.spyOn(filesystem, "symlink");
-    const realpath = vi.spyOn(filesystem, "realpath");
-    const lstat = vi.spyOn(filesystem, "lstat");
+    const realpath = vi.spyOn(filesystem, "lookup");
+    const lstat = vi.spyOn(filesystem, "getattr");
     for (const target of ["/work/file", "/work/missing"]) {
       await expect(confined.symlink(target, "absolute")).rejects.toMatchObject({ code: "ENOTSUP" });
     }
@@ -511,27 +445,24 @@ describe.each([false, true])("bridge cwd confinement (node=%s)", (node) => {
     await confined.symlink("file", "relative");
     expect(await confined.readlink("relative")).toBe("file");
     expect(await confined.readFile("relative", "utf8")).toBe("/work/file");
-    await filesystem.symlink("/work/file", "/work/existing-absolute");
+    await symlinkFusePath(filesystem, "/work/file", "/work/existing-absolute");
     expect(await confined.readFile("existing-absolute", "utf8")).toBe("/work/file");
   });
 
   it("does not create a mount-local absolute target outside cwd or rewrite whole-namespace targets", async () => {
-    const backend = new MemoryFileSystem();
-    await backend.mkdir("/work");
-    await backend.mkdir("/mnt/work", { recursive: true });
-    await backend.writeFile("/work/file", new TextEncoder().encode("decoy"));
-    await backend.writeFile("/mnt/work/file", new TextEncoder().encode("outside"));
-    const mounted = new MountFileSystem({
-      root: new MemoryFileSystem(),
-      mounts: { "/mnt": backend }
-    });
+    const backend = createMemoryFuseFileSystem();
+    await mkdirFusePath(backend, "/work");
+    await mkdirFusePath(backend, "/mnt/work", { recursive: true });
+    await writeFuseFile(backend, "/work/file", new TextEncoder().encode("decoy"));
+    await writeFuseFile(backend, "/mnt/work/file", new TextEncoder().encode("outside"));
+    const mounted = createMountFuseFileSystem([{path: '/', core: createMemoryFuseFileSystem(), readOnly: false}, {path: "/mnt", core: backend, readOnly: false}]);
     const symlink = vi.spyOn(backend, "symlink");
     await expect(
       bridge(mounted, "/mnt/work").symlink("/mnt/work/file", "new-link")
     ).rejects.toMatchObject({ code: "ENOTSUP" });
     expect(symlink).not.toHaveBeenCalled();
-    await expect(backend.lstat("/work/new-link")).rejects.toMatchObject({ code: "ENOENT" });
-    const whole = node ? createNodeFsBridge(mounted) : createFsBridge(mounted, { codec });
+    await expect(statFusePath(backend, "/work/new-link", { followFinal: false })).rejects.toMatchObject({ code: "ENOENT" });
+    const whole = node ? createNodeFsBridge((mounted)) : createFsBridge((mounted), { codec });
     await whole.symlink("/mnt/work/file", "/mnt/work/default-link");
     expect(await whole.readlink("/mnt/work/default-link")).toBe("/mnt/work/file");
     expect(await whole.realpath("/mnt/work/default-link")).toBe("/mnt/mnt/work/file");
@@ -545,7 +476,7 @@ describe.each([false, true])("bridge cwd confinement (node=%s)", (node) => {
       const controller = new AbortController();
       controller.abort({ target });
       const symlink = vi.spyOn(filesystem, "symlink");
-      const realpath = vi.spyOn(filesystem, "realpath");
+      const realpath = vi.spyOn(filesystem, "lookup");
       await expect(
         bridge(filesystem, "/work", controller.signal).symlink(target, "new-link")
       ).rejects.toMatchObject({ code: "ABORT_ERR" });
@@ -558,7 +489,7 @@ describe.each([false, true])("bridge cwd confinement (node=%s)", (node) => {
     "stops after held inspection when %s cancellation wins",
     async (origin) => {
       const filesystem = await files();
-      const original = filesystem.lstat.bind(filesystem);
+      const original = filesystem.getattr.bind(filesystem);
       let enter!: () => void;
       let release!: () => void;
       const entered = new Promise<void>((resolve) => {
@@ -567,12 +498,12 @@ describe.each([false, true])("bridge cwd confinement (node=%s)", (node) => {
       const held = new Promise<void>((resolve) => {
         release = resolve;
       });
-      const metadata = vi.spyOn(filesystem, "lstat").mockImplementation(async (path) => {
+      const metadata = vi.spyOn(filesystem, "getattr").mockImplementation(async (...args) => {
         enter();
         await held;
-        return original(path);
+        return original(...args);
       });
-      const write = vi.spyOn(filesystem, "writeFile");
+      const write = vi.spyOn(filesystem, "write");
       const host = new AbortController();
       const operation = new AbortController();
       const added = vi.spyOn(host.signal, "addEventListener");
@@ -588,7 +519,7 @@ describe.each([false, true])("bridge cwd confinement (node=%s)", (node) => {
         (origin === "host" ? host : operation).abort(reason);
         await result;
         release();
-        await metadata.mock.results[0]!.value;
+        await expect(metadata.mock.results[0]!.value).rejects.toBe(reason);
         await Promise.resolve();
         expect(write).not.toHaveBeenCalled();
         expect((origin === "host" ? host : operation).signal.reason).toBe(reason);

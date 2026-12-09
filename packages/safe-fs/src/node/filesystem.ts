@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import type * as FsPromises from "node:fs/promises";
-import type { FileSystem, FsOptions } from "../contracts/filesystem.js";
+import type { FuseFileSystem } from "../contracts/fuse.js";
 import { FileSystemBridge } from "../bridge/filesystem.js";
 
 export type NodeFsImplementation = Pick<typeof FsPromises,
@@ -23,13 +23,11 @@ export interface NodeFsBridgeOptions {
   readonly reserveReadFile?: () => () => void;
 }
 
-export interface NodeFsBridgeFileSystem extends FileSystem {
-  rmdir?(path: string, options?: FsOptions): Promise<void>;
-}
+
 
 export const getNodeFsBridgeProvider = FileSystemBridge.getProvider;
 
-export function createNodeFsBridge(fs: FileSystem, options: NodeFsBridgeOptions = {}): NodeFsImplementation {
+export function createNodeFsBridge(fs: FuseFileSystem, options: NodeFsBridgeOptions = {}): NodeFsImplementation {
   const bridge = new FileSystemBridge<Buffer<ArrayBuffer>>(fs, options, {
     codec: {
       isEncoding: Buffer.isEncoding,

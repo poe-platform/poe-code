@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { S3FileSystem } from "../src/fs/s3/filesystem.js";
+import { createS3FuseFileSystem } from "../src/fs/s3/fuse.js";
 import { MockS3Client } from "../src/fs/s3/mock.js";
 import { renameFusePath } from "../src/fs/fuse-path-mutations.js";
 import { readFuseFile, writeFuseFile } from "../src/fs/fuse-runtime.js";
@@ -7,7 +7,7 @@ import { readFuseFile, writeFuseFile } from "../src/fs/fuse-runtime.js";
 for (const existing of [false, true]) for (const noReplace of [false, true]) {
   it(`S3 same-path rename validates existence=${existing} and noReplace=${noReplace} without mutations`, async () => {
     const transport = new MockS3Client({ buckets: ["bucket"] });
-    const fs = new S3FileSystem({ bucket: "bucket", transport }).fuse!;
+    const fs = createS3FuseFileSystem({ bucket: "bucket", transport });
     try {
       if (existing) await writeFuseFile(fs, "/file", Uint8Array.of(1, 2));
       const start = transport.requests.length;

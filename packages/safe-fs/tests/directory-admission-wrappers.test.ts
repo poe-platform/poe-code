@@ -1,147 +1,128 @@
 import assert from "node:assert/strict";
-import { test, vi } from "vitest";
-import type { DirectoryEntry, FsOptions } from "../src/contracts/filesystem.js";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
-import { MountFileSystem } from "../src/fs/mount/index.js";
-import { OverlayFileSystem } from "../src/fs/overlay/index.js";
-import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
-
-const bounded = (maxEntries: number, signal?: AbortSignal): FsOptions & { maxEntries: number } => ({ maxEntries, ...(signal ? { signal } : {}) });
+import { onTestFinished, test, vi } from "vitest";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../src/fs/mount/index.js";
+import { createOverlayFuseFileSystem } from "../src/fs/overlay/index.js";
+import { createReadOnlyFuseFileSystem } from "../src/fs/readonly/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
+import { readFuseDirectory, writeFuseFile } from "../src/fs/fuse-runtime.js";
+import { mkdirFusePath, removeFusePath } from "../src/fs/fuse-path-mutations.js";
+const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 async function directory(names: readonly string[]) {
-  const fs = new MemoryFileSystem();
-  for (const name of names) await fs.writeFile(`/${name}`, new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  for (const name of names) await writeFuseFile(fs, `/${name}`, new Uint8Array());
+  onTestFinished(() => fs.destroy());
   return fs;
 }
 
-test("readonly admits the complete backend result before copying entries", async () => {
+test("readonly rejects oversized native pages before inspecting entries", async () => {
   const backend = await directory([]);
   let inspected = 0;
-  const entries = ["a", "b"].map(name => ({ get name() { inspected++; return name; }, type: "file" as const }));
-  const read = vi.spyOn(backend, "readdir").mockResolvedValue(entries);
-  const fs = new ReadOnlyFileSystem(backend);
-  const options = bounded(1);
-  await assert.rejects(fs.readdir("/", options), { code: "EFBIG" });
-  assert.equal(read.mock.calls[0]?.[1], options);
-  assert.equal(inspected, 0);
+  const read = vi.spyOn(backend, "readdir").mockImplementation(async (_ino, _dh, _offset, maximum) => ({
+    entries: Array.from({ length: maximum + 1 }, () => ({ get name() { inspected++; return Uint8Array.of(97); }, type: "file", nextOffset: 1n })), eof: true,
+  }));
+  const fs = createReadOnlyFuseFileSystem(backend);
+  try {
+    await assert.rejects(readFuseDirectory(fs, "/", { maxEntries: 1 }), { code: "EIO" });
+    assert.equal(read.mock.calls[0]![3], 2); assert.equal(inspected, 0);
+  } finally { await fs.destroy(); }
 });
 
-test("readonly preserves omitted order and forwards zero, validation and cancellation", async () => {
-  const backend = await directory([]);
-  const read = vi.spyOn(backend, "readdir").mockResolvedValue([{ name: "z", type: "file" }, { name: "a", type: "file" }]);
-  const fs = new ReadOnlyFileSystem(backend);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["z", "a"]);
-  await assert.rejects(fs.readdir("/", bounded(0)), { code: "EFBIG" });
-  read.mockClear();
-  await assert.rejects(fs.readdir("/", bounded(-1)), { code: "EINVAL" });
-  assert.equal(read.mock.calls.length, 0);
-  const caller = new AbortController(); caller.abort(false);
-  await assert.rejects(fs.readdir("/", bounded(-1, caller.signal)), reason => Object.is(reason, false));
-  assert.equal(read.mock.calls.length, 0);
-});
-
-test("readonly omission delegates pre-aborted reads with their exact options and reason", async () => {
-  const backend = await directory([]);
-  const read = vi.spyOn(backend, "readdir");
-  const fs = new ReadOnlyFileSystem(backend);
-  for (const reason of [new Error("delegate cancellation"), false, null, 0, ""]) {
-    const options = { signal: AbortSignal.abort(reason) };
+test("readonly preserves native order and validates limits before backend reads", async () => {
+  const backend = await directory(["z", "a"]), read = vi.spyOn(backend, "readdir"), fs = createReadOnlyFuseFileSystem(backend);
+  try {
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)), ["z", "a"]);
+    await assert.rejects(readFuseDirectory(fs, "/", { maxEntries: 0 }), { code: "EFBIG" });
     read.mockClear();
-    await assert.rejects(fs.readdir("/", options), actual => Object.is(actual, reason));
-    assert.equal(read.mock.calls.length, 1);
-    assert.equal(read.mock.calls[0]?.[1], options);
-  }
+    await assert.rejects(readFuseDirectory(fs, "/", { maxEntries: -1 }), { code: "EINVAL" });
+    await assert.rejects(readFuseDirectory(fs, "/", { maxEntries: -1, signal: AbortSignal.abort(false) }), reason => reason === false);
+    assert.equal(read.mock.calls.length, 0);
+  } finally { await fs.destroy(); }
 });
 
-test("readonly omission retains the backend outcome instead of adding cancellation policy", async () => {
-  const backend = await directory([]);
-  const entry = { name: "a", type: "file" as const };
-  const caller = new AbortController();
-  const read = vi.spyOn(backend, "readdir").mockImplementation(async () => {
-    caller.abort(false);
-    return [entry];
-  });
-  const fs = new ReadOnlyFileSystem(backend);
-  const options = { signal: caller.signal };
-  const result = await fs.readdir("/", options);
-  assert.deepEqual(result, [entry]);
-  assert.notEqual(result[0], entry);
-  const failure = new Error("delegate failure");
-  read.mockRejectedValue(failure);
-  await assert.rejects(fs.readdir("/", options), actual => actual === failure);
+test("readonly pre-aborted enumeration preserves exact reasons without reading", async () => {
+  const backend = await directory([]), read = vi.spyOn(backend, "readdir"), fs = createReadOnlyFuseFileSystem(backend);
+  try {
+    for (const reason of [new Error("cancelled"), false, null, 0, ""]) await assert.rejects(readFuseDirectory(fs, "/", { signal: AbortSignal.abort(reason) }), actual => Object.is(actual, reason));
+    assert.equal(read.mock.calls.length, 0);
+  } finally { await fs.destroy(); }
 });
 
-test("quota transparently forwards directory admission options", async () => {
-  const backend = await directory([]);
-  const read = vi.spyOn(backend, "readdir");
-  const options = bounded(0);
-  assert.deepEqual(await withFileSystemQuota(backend, { maxBytes: 64 }).readdir("/", options), []);
-  assert.equal(read.mock.calls[0]?.[1], options);
+test("readonly observes cancellation before adopting a backend page", async () => {
+  const backend = await directory([]), caller = new AbortController(), fs = createReadOnlyFuseFileSystem(backend);
+  const read = vi.spyOn(backend, "readdir").mockImplementation(async () => { caller.abort(false); return { entries: [{ name: Uint8Array.of(97), type: "file", nextOffset: 1n }], eof: true }; });
+  try { await assert.rejects(readFuseDirectory(fs, "/", { signal: caller.signal }), actual => actual === false); assert.equal(read.mock.calls.length, 1); }
+  finally { await fs.destroy(); }
 });
 
-test("mount passes the full limit and counts duplicate mount overrides only once", async () => {
-  const root = await directory(["a", "b"]);
-  const read = vi.spyOn(root, "readdir");
-  const fs = new MountFileSystem({ root, mounts: { "/b": await directory([]) } });
-  const options = bounded(2);
-  assert.deepEqual(await fs.readdir("/", options), [{ name: "a", type: "file" }, { name: "b", type: "directory" }]);
-  assert.equal(read.mock.calls[0]?.[1], options);
+test("quota forwards bounded native directory requests", async () => {
+  const backend = await directory([]), read = vi.spyOn(backend, "readdir"), fs = createQuotaFuseFileSystem(backend, { maxBytes: 64 });
+  try { assert.deepEqual(await readFuseDirectory(fs, "/", { maxEntries: 0 }), []); assert.equal(read.mock.calls[0]![3], 1); }
+  finally { await fs.destroy(); }
 });
 
-test("mount rejects the distinct synthetic union and noncompliant backend results", async () => {
-  const root = await directory(["a"]);
-  const fs = new MountFileSystem({ root, mounts: { "/b": await directory([]) } });
-  await assert.rejects(fs.readdir("/", bounded(1)), { code: "EFBIG" });
-  vi.spyOn(root, "readdir").mockResolvedValue([{ name: "a", type: "file" }, { name: "c", type: "file" }]);
-  await assert.rejects(fs.readdir("/", bounded(1)), { code: "EFBIG" });
-  const synthetic = new MountFileSystem({ root: await directory([]), mounts: { "/nested/child": await directory([]) } });
-  await assert.rejects(synthetic.readdir("/nested", bounded(0)), { code: "EFBIG" });
+test("mount counts duplicate mount overrides only once", async () => {
+  const root = await directory(["a", "b"]), mounted = await directory([]);
+  const fs = createMountFuseFileSystem([{ path: "/", core: root, readOnly: false }, { path: "/b", core: mounted, readOnly: false }]);
+  try {
+    const entries = await readFuseDirectory(fs, "/", { maxEntries: 2 });
+    assert.deepEqual(entries.map(entry => [decode(entry.name), entry.type]).sort(), [["a", "file"], ["b", "directory"]]);
+  } finally { await fs.destroy(); }
 });
 
-test("overlay caps the distinct candidate union before child lookups", async () => {
+test("mount rejects a distinct synthetic union exceeding the caller limit", async () => {
+  const root = await directory(["a"]), mounted = await directory([]);
+  const fs = createMountFuseFileSystem([{ path: "/", core: root, readOnly: false }, { path: "/nested/child", core: mounted, readOnly: false }]);
+  try {
+    await assert.rejects(readFuseDirectory(fs, "/", { maxEntries: 1 }), { code: "EFBIG" });
+    await assert.rejects(readFuseDirectory(fs, "/nested", { maxEntries: 0 }), { code: "EFBIG" });
+  } finally { await fs.destroy(); }
+});
+
+test("overlay enforces the visible entry limit without opening child payloads", async () => {
   const upper = await directory(["a"]), lower = await directory(["b"]);
-  const upperRead = vi.spyOn(upper, "readdir"), lowerRead = vi.spyOn(lower, "readdir");
-  const upperStat = vi.spyOn(upper, "lstat"), lowerStat = vi.spyOn(lower, "lstat");
-  const fs = new OverlayFileSystem({ upper, lower });
-  const options = bounded(1);
-  await assert.rejects(fs.readdir("/", options), { code: "EFBIG" });
-  assert.equal(upperRead.mock.calls[0]?.[1], options);
-  assert.equal(lowerRead.mock.calls[0]?.[1], options);
-  assert.equal([...upperStat.mock.calls, ...lowerStat.mock.calls].filter(([path]) => path === "/a" || path === "/b").length, 0);
+  const openUpper = vi.spyOn(upper, "open"), openLower = vi.spyOn(lower, "open");
+  const fs = createOverlayFuseFileSystem({ upper, lower });
+  try {
+    await assert.rejects(readFuseDirectory(fs, "/", { maxEntries: 1 }), { code: "EFBIG" });
+    assert.equal(openUpper.mock.calls.length + openLower.mock.calls.length, 0);
+  } finally { await fs.destroy(); }
 });
 
-test("overlay duplicate names fit one slot but whiteouts still count as candidates", async () => {
-  const upper = await directory(["a"]), lower = await directory(["a"]);
-  const fs = new OverlayFileSystem({ upper, lower });
-  assert.deepEqual(await fs.readdir("/", bounded(1)), [{ name: "a", type: "file" }]);
-  await lower.writeFile("/hidden", new Uint8Array());
-  await fs.rm("/hidden");
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["a"]);
-  await assert.rejects(fs.readdir("/", bounded(1)), { code: "EFBIG" });
+test("overlay duplicate names fit one visible entry and whiteouts remain private", async () => {
+  const upper = await directory(["a"]), lower = await directory(["a", "hidden"]), fs = createOverlayFuseFileSystem({ upper, lower });
+  try {
+    await removeFusePath(fs, "/hidden");
+    assert.deepEqual((await readFuseDirectory(fs, "/", { maxEntries: 1 })).map(entry => decode(entry.name)), ["a"]);
+    assert.deepEqual((await readFuseDirectory(lower, "/")).map(entry => decode(entry.name)), ["a", "hidden"]);
+  } finally { await fs.destroy(); }
 });
 
-test("overlay opaque directories do not enumerate the lower layer", async () => {
+test("overlay opaque directories do not enumerate lower entries", async () => {
   const upper = await directory([]), lower = await directory([]);
-  await lower.mkdir("/dir"); await lower.writeFile("/dir/a", new Uint8Array());
-  const fs = new OverlayFileSystem({ upper, lower });
-  await fs.rm("/dir", { recursive: true }); await fs.mkdir("/dir");
-  const read = vi.spyOn(lower, "readdir");
-  assert.deepEqual(await fs.readdir("/dir", bounded(0)), []);
-  assert.equal(read.mock.calls.length, 0);
+  await mkdirFusePath(lower, "/dir"); await writeFuseFile(lower, "/dir/a", new Uint8Array());
+  const fs = createOverlayFuseFileSystem({ upper, lower });
+  try {
+    await removeFusePath(fs, "/dir", { recursive: true }); await mkdirFusePath(fs, "/dir");
+    const read = vi.spyOn(lower, "readdir");
+    assert.deepEqual(await readFuseDirectory(fs, "/dir", { maxEntries: 0 }), []);
+    assert.equal(read.mock.calls.length, 0);
+  } finally { await fs.destroy(); }
 });
 
-for (const wrapper of ["mount", "overlay"] as const) test(`${wrapper} rejects a noncompliant duplicate array before iterating it`, async () => {
-  const backend = await directory(["a"]);
+for (const wrapper of ["mount", "overlay"] as const) test(`${wrapper} rejects oversized native pages before inspecting them`, async () => {
+  const backend = await directory(["a"]), lower = await directory([]);
   let inspected = 0;
-  backend.readdir = async () => Array.from({ length: 3 }, () => ({ get name() { inspected++; return "a"; }, type: "file" as const }));
-  const fs = wrapper === "mount" ? new MountFileSystem({ root: backend }) : new OverlayFileSystem({ upper: backend, lower: await directory([]) });
-  await assert.rejects(fs.readdir("/", bounded(1)), { code: "EFBIG" });
-  assert.equal(inspected, 0);
+  backend.readdir = async (_ino, _dh, _offset, maximum) => ({ entries: Array.from({ length: maximum + 1 }, () => ({ get name() { inspected++; return Uint8Array.of(97); }, type: "file", nextOffset: 1n })), eof: true });
+  const fs = wrapper === "mount" ? createMountFuseFileSystem([{ path: "/", core: backend, readOnly: false }]) : createOverlayFuseFileSystem({ upper: backend, lower });
+  try { await assert.rejects(readFuseDirectory(fs, "/", { maxEntries: 1 }), { code: "EIO" }); assert.equal(inspected, 0); }
+  finally { await fs.destroy(); }
 });
 
-for (const wrapper of ["mount", "overlay", "readonly"] as const) test(`${wrapper} preserves cancellation before over-limit backend publication`, async () => {
-  const backend = await directory([]), caller = new AbortController();
-  backend.readdir = async () => { caller.abort(null); return [{ name: "a", type: "file" }] as DirectoryEntry[]; };
-  const fs = wrapper === "mount" ? new MountFileSystem({ root: backend }) : wrapper === "overlay" ? new OverlayFileSystem({ upper: backend, lower: await directory([]) }) : new ReadOnlyFileSystem(backend);
-  await assert.rejects(fs.readdir("/", bounded(0, caller.signal)), reason => Object.is(reason, null));
+for (const wrapper of ["mount", "overlay", "readonly"] as const) test(`${wrapper} preserves cancellation before over-limit page publication`, async () => {
+  const backend = await directory([]), lower = await directory([]), caller = new AbortController();
+  backend.readdir = async () => { caller.abort(null); return { entries: [{ name: Uint8Array.of(97), type: "file", nextOffset: 1n }], eof: true }; };
+  const fs = wrapper === "mount" ? createMountFuseFileSystem([{ path: "/", core: backend, readOnly: false }]) : wrapper === "overlay" ? createOverlayFuseFileSystem({ upper: backend, lower }) : createReadOnlyFuseFileSystem(backend);
+  try { await assert.rejects(readFuseDirectory(fs, "/", { maxEntries: 0, signal: caller.signal }), reason => reason === null); }
+  finally { await fs.destroy(); }
 });

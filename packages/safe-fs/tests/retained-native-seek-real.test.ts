@@ -1,50 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fs, vol } from "memfs";
-import { RealFileSystem } from "../src/fs/real/index.js";
-import type { FileReadHandle, FileResizeHandle } from "../src/contracts/filesystem.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { openRealFuseFileSystem } from "../src/fs/real/fuse.js";
+import { loadNativeSeekBinding } from "../src/node/native-seek.js";
+import { nativeRealBinding, nativeRealStat } from "./helpers/native-real-binding.js";
+import type { FuseFileSystem } from "../src/contracts/fuse.js";
+import type { NativeRealBinding, NativeSeekBinding } from "../src/native/loader.js";
 
-const hooks = vi.hoisted(() => ({
-  load: vi.fn(), seek: vi.fn(), binding: {} as object,
-  descriptor: -1, opened: 0, closed: 0, stats: 0,
-  onDescriptor: undefined as (() => void) | undefined,
-  failClose: false, closeReason: undefined as unknown,
-}));
+type NativeSeekResult = Awaited<ReturnType<NativeSeekBinding["seekEnd"]>>;
 
-vi.mock("../dist/native/fs-seek/loader.mjs", () => ({ loadBinding: hooks.load }));
-vi.mock("node:module", () => ({ createRequire: () => { throw new Error("Native loading is forbidden in memfs tests"); } }));
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return { ...fs.promises, open: vi.fn(async (filename: string, flags: number, mode?: number) => {
-    const handle = await fs.promises.open(filename, flags, mode);
-    const descriptor = handle.fd;
-    let currentDescriptor = descriptor;
-    hooks.descriptor = descriptor;
-    hooks.opened++;
-    Object.defineProperty(handle, "fd", { configurable: true, get() {
-      const callback = hooks.onDescriptor;
-      hooks.onDescriptor = undefined;
-      callback?.();
-      return currentDescriptor;
-    }, set(value: number) { currentDescriptor = value; } });
-    const close = handle.close.bind(handle), stat = handle.stat.bind(handle);
-    handle.close = async () => {
-      await close();
-      hooks.closed++;
-      if (hooks.failClose) throw hooks.closeReason;
-    };
-    handle.stat = async () => {
-      hooks.stats++;
-      const value = await stat();
-      if (value.isDirectory()) Object.defineProperty(value, "size", { value: 0 });
-      return value;
-    };
-    return handle;
-  }) };
-});
-vi.mock("node:fs", async () => {
-  const { fs } = await import("memfs");
-  return { constants: fs.constants };
-});
+vi.mock("../src/node/native-seek.js", () => ({ loadNativeSeekBinding: vi.fn() }));
+const opened: FuseFileSystem[] = [];
+afterEach(async () => { await Promise.all(opened.splice(0).map(fs => fs.destroy())); vi.restoreAllMocks(); });
 
 function deferred<Value = void>() {
   let resolve!: (value: Value | PromiseLike<Value>) => void;
@@ -53,267 +18,227 @@ function deferred<Value = void>() {
   return { promise, resolve, reject };
 }
 
-beforeEach(() => {
-  vi.clearAllMocks();
-  vol.reset();
-  vol.fromJSON({ "/machine/file": "abc" });
-  vol.mkdirSync("/machine/directory");
-  Object.assign(hooks, { descriptor: -1, opened: 0, closed: 0, stats: 0, onDescriptor: undefined, failClose: false, closeReason: undefined });
-  hooks.binding = { seekEnd: hooks.seek };
-  hooks.load.mockImplementation(async () => hooks.binding);
-  hooks.seek.mockImplementation(async function (this: unknown, descriptor: number) {
-    expect(this).toBe(hooks.binding);
-    expect(descriptor).toBe(hooks.descriptor);
-    return { offset: 9007199254740993n, errno: 0 };
-  });
-});
-afterEach(() => { expect(hooks.closed).toBe(hooks.opened); });
-
-it("seeks a regular retained reader without deriving the endpoint from file size", async () => {
-  const handle = await new RealFileSystem("/machine").openReadFile("/file");
-  try {
-    expect(hooks.load).not.toHaveBeenCalled();
-    expect(await handle.read(0, 3)).toEqual(new TextEncoder().encode("abc"));
-    const stats = hooks.stats;
-    expect(await handle.seekEnd!()).toBe(9007199254740993n);
-    expect(hooks.stats).toBe(stats);
-    expect(await handle.read(0, 3)).toEqual(new TextEncoder().encode("abc"));
-    expect(hooks.seek).toHaveBeenCalledExactlyOnceWith(hooks.descriptor);
-  } finally { await handle.close(); }
-});
-
-for (const mode of ["read", "resize"] as const) {
-  describe(`Real retained ${mode} native seek`, () => {
-    async function acquire(): Promise<FileReadHandle | FileResizeHandle> {
-      const filesystem = new RealFileSystem("/machine");
-      return mode === "read" ? filesystem.openReadFile("/directory", { allowDirectory: true }) : filesystem.openResizeFile("/file");
-    }
-
-    it("acquires lazily and uses the captured descriptor/receiver, never stat size", async () => {
-      const handle = await acquire();
-      try {
-        expect(hooks.load).not.toHaveBeenCalled();
-        expect(handle.seekEnd).toBeTypeOf("function");
-        const before = await handle.stat();
-        expect(before.size).toBe(mode === "read" ? 0 : 3);
-        const statCalls = hooks.stats;
-        expect(await handle.seekEnd!()).toBe(9007199254740993n);
-        expect(hooks.stats).toBe(statCalls);
-        expect(hooks.seek).toHaveBeenCalledExactlyOnceWith(hooks.descriptor);
-        expect(vol.readFileSync("/machine/file", "utf8")).toBe("abc");
-      } finally { await handle.close(); }
-    });
-
-    it("keeps seek bound to the acquired inode after pathname replacement", async () => {
-      const handle = await acquire();
-      try {
-        const before = await handle.stat();
-        const pathname = mode === "read" ? "/machine/directory" : "/machine/file";
-        vol.renameSync(pathname, `${pathname}-old`);
-        vol.writeFileSync(pathname, "replacement");
-        expect(await handle.seekEnd!()).toBe(9007199254740993n);
-        expect(fs.fstatSync(hooks.descriptor).ino).toBe(before.ino);
-        expect(vol.statSync(pathname).ino).not.toBe(before.ino);
-      } finally { await handle.close(); }
-    });
-
-    it.each([false, null, 0, "", NaN])("does not drain opaque binding initialization on cancellation: %s", async reason => {
-      const handle = await acquire();
-      const initialized = deferred<object>(), entered = deferred();
-      const controller = new AbortController();
-      hooks.load.mockImplementation(() => { entered.resolve(); return initialized.promise; });
-      let outcome: unknown;
-      const seeking = handle.seekEnd!({ signal: controller.signal });
-      const observed = seeking.then(value => { outcome = { value }; }, error => { outcome = { error }; });
-      try {
-        await entered.promise;
-        controller.abort(reason);
-        await handle.close();
-        await new Promise<void>(resolve => setImmediate(resolve));
-        expect(outcome).toEqual({ error: reason });
-        expect(hooks.closed).toBe(1);
-        expect(hooks.seek).not.toHaveBeenCalled();
-      } finally { initialized.resolve(hooks.binding); await observed; await handle.close(); }
-      expect(hooks.seek).not.toHaveBeenCalled();
-    });
-
-    it("closes during uncanceled metadata and rejects late completion before method lookup", async () => {
-      const handle = await acquire();
-      const initialized = deferred<object>(), entered = deferred();
-      const getter = vi.fn(() => hooks.seek);
-      const binding = Object.defineProperty({}, "seekEnd", { get: getter });
-      hooks.load.mockImplementation(() => { entered.resolve(); return initialized.promise; });
-      const seeking = handle.seekEnd!();
-      const observed = seeking.then(value => ({ value }), error => ({ error }));
-      try {
-        await entered.promise;
-        await handle.close();
-        expect(hooks.closed).toBe(1);
-      } finally { initialized.resolve(binding); await observed; await handle.close(); }
-      expect(await observed).toMatchObject({ error: { code: "EBADF", syscall: "lseek" } });
-      expect(getter).not.toHaveBeenCalled();
-      expect(hooks.seek).not.toHaveBeenCalled();
-    });
-
-    it.each(["method", "descriptor"] as const)("guards cancellation caused by the %s getter before dispatch", async phase => {
-      const handle = await acquire();
-      const controller = new AbortController();
-      if (phase === "method") hooks.binding = Object.defineProperty({}, "seekEnd", { get() { controller.abort(false); return hooks.seek; } });
-      else hooks.onDescriptor = () => controller.abort(false);
-      try { await expect(handle.seekEnd!({ signal: controller.signal })).rejects.toBe(false); }
-      finally { await handle.close(); }
-      expect(hooks.seek).not.toHaveBeenCalled();
-    });
-
-    it("guards reentrant close in the binding method getter before dispatch", async () => {
-      const handle = await acquire();
-      let closing: Promise<void> | undefined;
-      hooks.binding = Object.defineProperty({}, "seekEnd", { get() { closing = handle.close(); return hooks.seek; } });
-      try { await expect(handle.seekEnd!()).rejects.toMatchObject({ code: "EBADF", syscall: "lseek" }); }
-      finally { await (closing ?? handle.close()); }
-      expect(hooks.seek).not.toHaveBeenCalled();
-    });
-
-    it.each([false, null, 0, "", NaN])("drains an enrolled native call before physical close after abort: %s", async reason => {
-      const handle = await acquire();
-      const controller = new AbortController(), entered = deferred(), native = deferred<unknown>();
-      hooks.seek.mockImplementation(() => { entered.resolve(); return native.promise; });
-      const seeking = handle.seekEnd!({ signal: controller.signal });
-      const observed = seeking.then(value => ({ value }), error => ({ error }));
-      let closing: Promise<void> | undefined;
-      try {
-        await entered.promise;
-        controller.abort(reason);
-        closing = handle.close();
-        await Promise.resolve();
-        expect(hooks.closed).toBe(0);
-        expect(fs.fstatSync(hooks.descriptor)).toBeDefined();
-        await expect(handle.seekEnd!()).rejects.toMatchObject({ code: "EBADF" });
-      } finally { native.resolve({ offset: 42n, errno: 0 }); await observed; await (closing ?? handle.close()); }
-      expect(await observed).toEqual({ error: reason });
-      expect(hooks.seek).toHaveBeenCalledOnce();
-    });
-
-    it("enrolls before native callback so reentrant close waits for its promise", async () => {
-      const handle = await acquire();
-      const native = deferred<unknown>(), entered = deferred();
-      let closing: Promise<void> | undefined;
-      hooks.seek.mockImplementation(() => { closing = handle.close(); entered.resolve(); return native.promise; });
-      const seeking = handle.seekEnd!();
-      try {
-        await entered.promise;
-        expect(hooks.closed).toBe(0);
-        expect(handle.close()).toBe(closing);
-        await expect(handle.stat()).rejects.toMatchObject({ code: "EBADF" });
-      } finally { native.resolve({ offset: 7n, errno: 0 }); await seeking; await (closing ?? handle.close()); }
-      expect(await seeking).toBe(7n);
-    });
-
-    it.each([false, null, 0, "", NaN, undefined])("retires a held native falsey failure independently of a failing close: %s", async reason => {
-      const handle = await acquire(), entered = deferred(), native = deferred<unknown>();
-      hooks.seek.mockImplementation(() => { entered.resolve(); return native.promise; });
-      hooks.failClose = true;
-      hooks.closeReason = false;
-      const result = handle.seekEnd!().then(value => ({ value }), error => ({ error }));
-      let closing: Promise<void> | undefined;
-      let cleanup: Promise<unknown> | undefined;
-      try {
-        await entered.promise;
-        closing = handle.close();
-        cleanup = closing.then(() => ({ closed: true }), error => ({ error }));
-        expect(hooks.closed).toBe(0);
-        expect(handle.close()).toBe(closing);
-      } finally {
-        native.reject(reason);
-        await result;
-        await (cleanup ?? handle.close().catch(error => ({ error })));
-      }
-      expect(await result).toEqual({ error: reason });
-      expect(await cleanup).toEqual({ error: false });
-      expect(hooks.closed).toBe(1);
-    });
-
-    it("keeps cancellation primary over a late falsey native rejection", async () => {
-      const handle = await acquire(), entered = deferred(), native = deferred<unknown>();
-      const controller = new AbortController();
-      hooks.seek.mockImplementation(() => { entered.resolve(); return native.promise; });
-      const result = handle.seekEnd!({ signal: controller.signal }).then(value => ({ value }), error => ({ error }));
-      let closing: Promise<void> | undefined;
-      try {
-        await entered.promise;
-        controller.abort(null);
-        closing = handle.close();
-        expect(hooks.closed).toBe(0);
-      } finally { native.reject(false); await result; await (closing ?? handle.close()); }
-      expect(await result).toEqual({ error: null });
-    });
-
-    it("captures an operation signal getter once and guards its cancellation", async () => {
-      const handle = await acquire(), controller = new AbortController();
-      let lookups = 0;
-      const options = { get signal() { lookups++; controller.abort(false); return controller.signal; } };
-      try { await expect(handle.seekEnd!(options)).rejects.toBe(false); }
-      finally { await handle.close(); }
-      expect(lookups).toBe(1);
-      expect(hooks.load).not.toHaveBeenCalled();
-    });
-
-    it("rejects a malformed binding callback before descriptor/native dispatch", async () => {
-      const handle = await acquire();
-      hooks.binding = { seekEnd: 1 };
-      const descriptorLookup = vi.fn();
-      hooks.onDescriptor = descriptorLookup;
-      try {
-        await expect(handle.seekEnd!()).rejects.toMatchObject({ code: "EIO", syscall: "lseek" });
-        expect(descriptorLookup).not.toHaveBeenCalled();
-        expect(hooks.seek).not.toHaveBeenCalled();
-      } finally { hooks.onDescriptor = undefined; await handle.close(); }
-    });
-
-    for (const phase of ["load", "native"] as const) {
-      it.each([false, null, 0, "", NaN, undefined])(`preserves falsey ${phase} failure: %s`, async reason => {
-        const handle = await acquire();
-        if (phase === "load") hooks.load.mockRejectedValue(reason);
-        else hooks.seek.mockRejectedValue(reason);
-        try { await expect(handle.seekEnd!()).rejects.toBe(reason); }
-        finally { await handle.close(); }
-      });
-    }
-
-    it("observes a late opaque rejection after abort without native dispatch", async () => {
-      const handle = await acquire(), entered = deferred(), initialized = deferred<object>();
-      const controller = new AbortController();
-      hooks.load.mockImplementation(() => { entered.resolve(); return initialized.promise; });
-      const observed = handle.seekEnd!({ signal: controller.signal }).then(value => ({ value }), error => ({ error }));
-      try {
-        await entered.promise;
-        controller.abort(false);
-        await handle.close();
-        expect(await observed).toEqual({ error: false });
-      } finally { initialized.reject(null); await observed; await handle.close(); }
-      await new Promise<void>(resolve => setImmediate(resolve));
-      expect(hooks.seek).not.toHaveBeenCalled();
-    });
-
-    it.each([[9, "EBADF"], [22, "EINVAL"], [29, "ESPIPE"]] as const)("maps native errno %s to sanitized %s", async (errno, code) => {
-      const handle = await acquire();
-      hooks.seek.mockResolvedValue({ offset: -1n, errno });
-      try {
-        const error = await handle.seekEnd!().catch(error => error);
-        expect(error).toMatchObject({ code, syscall: "lseek", path: mode === "read" ? "/directory" : "/file" });
-        expect(error.cause).toBeUndefined();
-        expect(error.message).not.toContain("/machine");
-      } finally { await handle.close(); }
-    });
-
-    it("rejects pre-aborted and closed admission without initializing the binding", async () => {
-      const handle = await acquire(), controller = new AbortController();
-      controller.abort(false);
-      try { await expect(handle.seekEnd!({ signal: controller.signal })).rejects.toBe(false); }
-      finally { await handle.close(); }
-      await expect(handle.seekEnd!()).rejects.toMatchObject({ code: "EBADF" });
-      await expect(handle.seekEnd!({ signal: controller.signal })).rejects.toBe(false);
-      expect(hooks.load).not.toHaveBeenCalled();
-    });
-  });
+async function fixture(access: "read" | "write" = "read", directory = false) {
+  const binding = {
+    ...nativeRealBinding(),
+    realAppend: vi.fn<NativeRealBinding["realAppend"]>(async () => ({ errno: 0, count: 1, position: 4n })),
+  };
+  const stat = nativeRealStat({ ino: 2n, mode: directory ? 0o040755 : 0o100600, size: directory ? 0n : 3n });
+  binding.realLookup.mockResolvedValue({ errno: 0, fd: 11, stat });
+  binding.realGetattr.mockResolvedValue({ errno: 0, stat });
+  binding.realOpen.mockResolvedValue({ errno: 0, fd: 22 });
+  binding.realRead.mockResolvedValue({ errno: 0, bytes: new TextEncoder().encode("abc") });
+  binding.seekEnd.mockResolvedValue({ errno: 0, offset: 9007199254740993n });
+  vi.mocked(loadNativeSeekBinding).mockResolvedValue(binding);
+  const fs = await openRealFuseFileSystem("/machine");
+  opened.push(fs);
+  const { ino } = await fs.lookup(fs.root, new TextEncoder().encode(directory ? "directory" : "file"));
+  const fh = await fs.open(ino, { access });
+  return { fs, ino, fh, binding };
 }
+
+for (const [profile, access, directory] of [
+  ["file reader", "read", false], ["directory reader", "read", true], ["writable file", "write", false],
+] as const) describe(`native FUSE seek: ${profile}`, () => {
+  it.each([0n, 9007199254740993n, 0x7fffffffffffffffn])("preserves exact native offset %s without using stat size", async offset => {
+    const { fs, ino, fh, binding } = await fixture(access, directory);
+    binding.seekEnd.mockImplementation(async function (this: unknown, fd) {
+      expect(this).toBe(binding);
+      expect(fd).toBe(22);
+      return { errno: 0, offset };
+    });
+    expect(await fs.seekEnd!(ino, fh)).toBe(offset);
+    expect(binding.seekEnd).toHaveBeenCalledExactlyOnceWith(22);
+    expect(binding.realGetattr).not.toHaveBeenCalled();
+    expect(binding.realOpen).toHaveBeenCalledExactlyOnceWith(11, access === "read" ? 0 : 1);
+  });
+
+  it("keeps the acquired descriptor after the name resolves to a different inode", async () => {
+    const { fs, ino, fh, binding } = await fixture(access, directory);
+    binding.realLookup.mockResolvedValue({ errno: 0, fd: 12, stat: nativeRealStat({ ino: 3n, mode: 0o100600 }) });
+    const replacement = await fs.lookup(fs.root, new TextEncoder().encode(directory ? "directory" : "file"));
+    expect(replacement.ino).not.toBe(ino);
+    await fs.forget(ino, 1);
+    expect(await fs.seekEnd!(ino, fh)).toBe(9007199254740993n);
+    expect(binding.seekEnd).toHaveBeenCalledExactlyOnceWith(22);
+    expect(binding.realClose).not.toHaveBeenCalledWith(11);
+    await fs.release(ino, fh);
+    expect(binding.realClose.mock.calls.map(([fd]) => fd)).toEqual([22, 11]);
+    await expect(fs.seekEnd!(ino, fh)).rejects.toMatchObject({ code: "EBADF" });
+    expect(binding.realOpen).toHaveBeenCalledOnce();
+  });
+
+  it.each([false, null, 0, "", NaN])("rejects cancellation before native dispatch: %s", async reason => {
+    const { fs, ino, fh, binding } = await fixture(access, directory);
+    await expect(fs.seekEnd!(ino, fh, { signal: AbortSignal.abort(reason) })).rejects.toBe(reason);
+    expect(binding.seekEnd).not.toHaveBeenCalled();
+  });
+
+  it.each([false, null, 0, "", NaN])("drains native work before release after cancellation: %s", async reason => {
+    const { fs, ino, fh, binding } = await fixture(access, directory);
+    const entered = deferred(), native = deferred<NativeSeekResult>(), controller = new AbortController();
+    binding.seekEnd.mockImplementation(() => { entered.resolve(); return native.promise; });
+    const result = fs.seekEnd!(ino, fh, { signal: controller.signal }).then(value => ({ value }), error => ({ error }));
+    await entered.promise;
+    controller.abort(reason);
+    const closing = fs.release(ino, fh);
+    try {
+      await Promise.resolve();
+      expect(binding.realClose).not.toHaveBeenCalled();
+      await expect(fs.seekEnd!(ino, fh)).rejects.toMatchObject({ code: "EBADF" });
+    } finally {
+      native.resolve({ errno: 0, offset: 7n });
+      await closing;
+    }
+    expect(await result).toEqual({ error: reason });
+    expect(binding.realClose).toHaveBeenCalledExactlyOnceWith(22);
+  });
+
+  it("enrolls before a reentrant release and drains an admitted seek", async () => {
+    const { fs, ino, fh, binding } = await fixture(access, directory);
+    const entered = deferred(), native = deferred<NativeSeekResult>();
+    let closing: Promise<void> | undefined;
+    binding.seekEnd.mockImplementation(() => { closing = fs.release(ino, fh); entered.resolve(); return native.promise; });
+    const seeking = fs.seekEnd!(ino, fh);
+    await entered.promise;
+    try {
+      expect(binding.realClose).not.toHaveBeenCalled();
+      await expect(fs.getattr(ino, fh)).rejects.toMatchObject({ code: "EBADF" });
+    } finally {
+      native.resolve({ errno: 0, offset: 7n });
+      await closing;
+    }
+    expect(await seeking).toBe(7n);
+    expect(binding.realClose).toHaveBeenCalledExactlyOnceWith(22);
+  });
+
+  it.each([false, null, 0, "", NaN, undefined])("keeps native failure separate from close failure: %s", async reason => {
+    const { fs, ino, fh, binding } = await fixture(access, directory);
+    const entered = deferred(), native = deferred<NativeSeekResult>();
+    binding.seekEnd.mockImplementation(() => { entered.resolve(); return native.promise; });
+    binding.realClose.mockImplementation(async fd => { if (fd === 22) throw false; return { errno: 0 }; });
+    const result = fs.seekEnd!(ino, fh).then(value => ({ value }), error => ({ error }));
+    await entered.promise;
+    const closing = fs.release(ino, fh).then(() => ({ closed: true }), error => ({ error }));
+    expect(binding.realClose).not.toHaveBeenCalled();
+    native.reject(reason);
+    expect(await result).toEqual({ error: reason });
+    expect(await closing).toEqual({ error: false });
+    expect(binding.realClose).toHaveBeenCalledExactlyOnceWith(22);
+  });
+
+  it("keeps cancellation primary over a late native failure", async () => {
+    const { fs, ino, fh, binding } = await fixture(access, directory);
+    const entered = deferred(), native = deferred<NativeSeekResult>(), controller = new AbortController();
+    binding.seekEnd.mockImplementation(() => { entered.resolve(); return native.promise; });
+    const result = fs.seekEnd!(ino, fh, { signal: controller.signal }).then(value => ({ value }), error => ({ error }));
+    await entered.promise;
+    controller.abort(null);
+    const closing = fs.release(ino, fh);
+    native.reject(false);
+    expect(await result).toEqual({ error: null });
+    await closing;
+  });
+
+  it.each([[9, "EBADF"], [22, "EINVAL"], [29, "ESPIPE"]] as const)("maps native errno %s to %s", async (errno, code) => {
+    const { fs, ino, fh, binding } = await fixture(access, directory);
+    binding.seekEnd.mockResolvedValue({ errno, offset: -1n });
+    await expect(fs.seekEnd!(ino, fh)).rejects.toMatchObject({ code });
+  });
+
+  it.each([-1n, 0x8000000000000000n, 1, undefined, null])("rejects invalid native offsets: %s", async offset => {
+    const { fs, ino, fh, binding } = await fixture(access, directory);
+    binding.seekEnd.mockResolvedValue({ errno: 0, offset } as NativeSeekResult);
+    await expect(fs.seekEnd!(ino, fh)).rejects.toMatchObject({ code: "EIO" });
+  });
+
+  it("refuses a handle for another inode or a released handle before native dispatch", async () => {
+    const { fs, ino, fh, binding } = await fixture(access, directory);
+    await expect(fs.seekEnd!(fs.root, fh)).rejects.toMatchObject({ code: "EBADF" });
+    await fs.release(ino, fh);
+    await expect(fs.seekEnd!(ino, fh)).rejects.toMatchObject({ code: "EBADF" });
+    await fs.release(ino, fh);
+    expect(binding.seekEnd).not.toHaveBeenCalled();
+    expect(binding.realClose).toHaveBeenCalledExactlyOnceWith(22);
+  });
+});
+
+it("preserves positioned reads across native seek", async () => {
+  const { fs, ino, fh, binding } = await fixture();
+  const before = await fs.read(ino, fh, 0n, 3);
+  await fs.seekEnd!(ino, fh);
+  expect(await fs.read(ino, fh, 0n, 3)).toEqual(before);
+  expect(binding.realRead.mock.calls).toEqual([[22, 0n, 3], [22, 0n, 3]]);
+});
+
+it("does not infer native seek support from file metadata", async () => {
+  const { fs, ino, fh, binding } = await fixture();
+  Reflect.deleteProperty(binding, "seekEnd");
+  await expect(fs.seekEnd!(ino, fh)).rejects.toMatchObject({ code: "ENOTSUP" });
+  expect(binding.realGetattr).not.toHaveBeenCalled();
+});
+
+it("serializes append and seek on one handle while canceling queued work", async () => {
+  const { fs, ino, fh, binding } = await fixture("write");
+  const entered = deferred(), append = deferred<Awaited<ReturnType<NativeRealBinding["realAppend"]>>>();
+  binding.realAppend.mockImplementation(() => { entered.resolve(); return append.promise; });
+  const writing = fs.append!(ino, fh, Uint8Array.of(97));
+  await entered.promise;
+  const controller = new AbortController();
+  const canceled = fs.seekEnd!(ino, fh, { signal: controller.signal }).then(value => ({ value }), error => ({ error }));
+  const seeking = fs.seekEnd!(ino, fh);
+  controller.abort(false);
+  const closing = fs.release(ino, fh);
+  try {
+    await Promise.resolve();
+    expect(binding.seekEnd).not.toHaveBeenCalled();
+    expect(binding.realClose).not.toHaveBeenCalled();
+  } finally {
+    append.resolve({ errno: 0, count: 1, position: 4n });
+    await closing;
+  }
+  expect(await writing).toEqual({ count: 1, position: 4n });
+  expect(await canceled).toEqual({ error: false });
+  expect(await seeking).toBe(9007199254740993n);
+  expect(binding.seekEnd).toHaveBeenCalledExactlyOnceWith(22);
+});
+
+it("allows independent handles to seek concurrently", async () => {
+  const { fs, ino, fh, binding } = await fixture();
+  binding.realOpen.mockResolvedValue({ errno: 0, fd: 23 });
+  const other = await fs.open(ino);
+  const entered = deferred(), native = deferred<NativeSeekResult>();
+  binding.seekEnd.mockImplementation(fd => {
+    if (fd === 22) { entered.resolve(); return native.promise; }
+    return Promise.resolve({ errno: 0, offset: 5n });
+  });
+  const first = fs.seekEnd!(ino, fh);
+  await entered.promise;
+  try { expect(await fs.seekEnd!(ino, other)).toBe(5n); }
+  finally { native.resolve({ errno: 0, offset: 7n }); await first; }
+  expect(await first).toBe(7n);
+});
+
+it("drains a native seek before filesystem destruction closes descriptors", async () => {
+  const { fs, ino, fh, binding } = await fixture();
+  const entered = deferred(), native = deferred<NativeSeekResult>();
+  binding.seekEnd.mockImplementation(() => { entered.resolve(); return native.promise; });
+  const seeking = fs.seekEnd!(ino, fh);
+  await entered.promise;
+  const destroying = fs.destroy();
+  try {
+    await Promise.resolve();
+    expect(binding.realClose).not.toHaveBeenCalled();
+    await expect(fs.seekEnd!(ino, fh)).rejects.toMatchObject({ code: "EBADF" });
+  } finally {
+    native.resolve({ errno: 0, offset: 7n });
+    await destroying;
+  }
+  expect(await seeking).toBe(7n);
+  expect(binding.realClose.mock.calls.map(([fd]) => fd).sort()).toEqual([10, 11, 22]);
+});
+
+it.each([false, null, 0, "", NaN, undefined])("preserves binding initialization failure before acquiring the root: %s", async reason => {
+  vi.mocked(loadNativeSeekBinding).mockRejectedValue(reason);
+  await expect(openRealFuseFileSystem("/machine")).rejects.toBe(reason);
+});

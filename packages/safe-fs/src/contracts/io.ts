@@ -4,7 +4,6 @@ import { finishCleanup } from "./cleanup.js";
 export type ByteSource = AsyncIterable<Uint8Array>;
 
 let sharedTextEncoder: InstanceType<typeof TextEncoder> | undefined;
-const EMPTY_BYTES = new Uint8Array(0);
 const DONE_RESULT: IteratorResult<Uint8Array> = Object.freeze({ done: true, value: undefined });
 const RESOLVED_DONE: Promise<IteratorResult<Uint8Array>> = Promise.resolve(DONE_RESULT);
 const readBytesSignal = Symbol.for("safe-fs.readBytesSignal");

@@ -1,260 +1,161 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { vol } from "memfs";
-import { constants, type Stats } from "node:fs";
-import * as native from "node:fs/promises";
-import { RealFileSystem } from "../src/fs/real/index.js";
-import type { OpenReadFileOptions } from "../src/contracts/filesystem.js";
+import { afterEach, expect, it, vi } from "vitest";
+import { openRealFuseFileSystem } from "../src/fs/real/fuse.js";
+import { loadNativeSeekBinding } from "../src/node/native-seek.js";
+import { readFuseFile, readFuseFileStream } from "../src/fs/fuse-runtime.js";
+import { nativeRealBinding, nativeRealStat } from "./helpers/native-real-binding.js";
+import type { FuseFileSystem } from "../src/contracts/fuse.js";
+import type { NativeRealResult } from "../src/native/loader.js";
 
-const hooks = vi.hoisted(() => ({
-  afterOpen: undefined as (() => void | Promise<void>) | undefined,
-  beforeStat: undefined as (() => void | Promise<void>) | undefined,
-  beforeClose: undefined as (() => void | Promise<void>) | undefined,
-  mapStat: undefined as ((stats: Stats) => Stats) | undefined,
-  failStat: false, failClose: false,
-  reason: undefined as unknown, closeReason: undefined as unknown,
-  stats: 0, reads: 0, closes: 0,
-}));
+vi.mock("../src/node/native-seek.js", () => ({ loadNativeSeekBinding: vi.fn() }));
+const opened: FuseFileSystem[] = [];
+afterEach(async () => { await Promise.all(opened.splice(0).map(fs => fs.destroy())); vi.restoreAllMocks(); });
 
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return {
-    ...fs.promises,
-    realpath: vi.fn(fs.promises.realpath.bind(fs.promises)),
-    open: vi.fn(async (filename: string, flags: number) => {
-      const handle = await fs.promises.open(filename, flags);
-      const stat = handle.stat.bind(handle);
-      const read = handle.read.bind(handle);
-      const close = handle.close.bind(handle);
-      handle.stat = async () => {
-        hooks.stats++;
-        await hooks.beforeStat?.();
-        if (hooks.failStat) throw hooks.reason;
-        const value = await stat() as Stats;
-        return hooks.mapStat?.(value) ?? value;
-      };
-      handle.read = async (buffer, offset, length, position) => {
-        hooks.reads++;
-        return read(buffer, offset, length, position);
-      };
-      handle.close = async () => {
-        hooks.closes++;
-        await hooks.beforeClose?.();
-        await close();
-        if (hooks.failClose) throw hooks.closeReason;
-      };
-      await hooks.afterOpen?.();
-      return handle;
-    }),
-  };
-});
-
-vi.mock("node:fs", async () => {
-  const { fs } = await import("memfs");
-  return { constants: fs.constants };
-});
-
-function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>(complete => { resolve = complete; });
+function deferred<Value = void>() {
+  let resolve!: (value: Value | PromiseLike<Value>) => void;
+  const promise = new Promise<Value>(complete => { resolve = complete; });
   return { promise, resolve };
 }
 
-beforeEach(() => {
-  vol.reset();
-  vol.fromJSON({ "/machine/file": "abc", "/outside/secret": "secret" });
-  vol.mkdirSync("/machine/directory");
-  Object.assign(hooks, {
-    afterOpen: undefined, beforeStat: undefined, beforeClose: undefined, mapStat: undefined,
-    failStat: false, failClose: false, reason: undefined, closeReason: undefined,
-    stats: 0, reads: 0, closes: 0,
-  });
-  vi.clearAllMocks();
+async function fixture(directory = true) {
+  const binding = nativeRealBinding();
+  const stat = nativeRealStat({ ino: 2n, mode: directory ? 0o040755 : 0o100644, size: directory ? 0n : 3n });
+  binding.realLookup.mockResolvedValue({ errno: 0, fd: 11, stat });
+  binding.realGetattr.mockImplementation(async fd => ({ errno: 0, stat: fd === 10 ? nativeRealStat() : stat }));
+  binding.realOpen.mockResolvedValue({ errno: 0, fd: 22 });
+  binding.realRead.mockResolvedValue({ errno: 21 });
+  vi.mocked(loadNativeSeekBinding).mockResolvedValue(binding);
+  const fs = await openRealFuseFileSystem("/machine");
+  opened.push(fs);
+  const entry = await fs.lookup(fs.root, new TextEncoder().encode(directory ? "directory" : "file"));
+  return { fs, entry, binding, stat };
+}
+
+it("opens a native directory for retained metadata and propagates native EISDIR on read", async () => {
+  const { fs, entry, binding } = await fixture();
+  const fh = await fs.open(entry.ino);
+  expect(binding.realOpen).toHaveBeenCalledExactlyOnceWith(11, 0);
+  expect(await fs.getattr(entry.ino, fh)).toEqual(entry.attr);
+  expect(binding.realGetattr).toHaveBeenCalledExactlyOnceWith(22);
+  expect(await fs.fileInfo!(entry.ino, fh)).toMatchObject({ seekable: true });
+  await expect(fs.read(entry.ino, fh, 0n, 1)).rejects.toMatchObject({ code: "EISDIR" });
+  expect(binding.realRead).toHaveBeenCalledExactlyOnceWith(22, 0n, 1);
+  await fs.release(entry.ino, fh);
+  expect(binding.realClose).toHaveBeenCalledExactlyOnceWith(22);
 });
 
-afterEach(() => { vi.restoreAllMocks(); });
+it("releases directory descriptors and lookups when whole-file or stream reads fail", async () => {
+  const { fs, entry, binding } = await fixture();
+  await fs.forget(entry.ino, 1);
+  binding.realClose.mockClear();
+  await expect(readFuseFile(fs, "/directory")).rejects.toMatchObject({ code: "EISDIR" });
+  const stream = readFuseFileStream(fs, "/directory");
+  try { await expect(stream.next()).rejects.toMatchObject({ code: "EISDIR" }); }
+  finally { await stream.return(undefined); }
+  expect(binding.realClose.mock.calls.map(([fd]) => fd)).toEqual([22, 11, 22, 11]);
+});
 
-describe("Real opt-in retained directory reads", () => {
-  it("acquires an opted-in directory with pinned native stat and native seek availability", async () => {
-    const filesystem = new RealFileSystem("/machine");
-    const before = await filesystem.stat("/directory");
-    const handle = await filesystem.openReadFile("/directory", { allowDirectory: true });
-    try {
-      expect(await handle.stat()).toEqual(before);
-      expect(Object.keys(handle).sort()).toEqual(["close", "read", "seekEnd", "stat"]);
-      expect(handle.seekEnd).toBeTypeOf("function");
-      expect(native.open).toHaveBeenCalledExactlyOnceWith("/machine/directory", constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-      await expect(handle.read(0, 1)).rejects.toMatchObject({ code: "EISDIR", syscall: "read", path: "/directory" });
-      expect(hooks.reads).toBe(0);
-    } finally { await handle.close(); }
-    expect(hooks.closes).toBe(1);
-  });
+it("keeps regular-file positional reads available", async () => {
+  const { fs, entry, binding } = await fixture(false);
+  binding.realRead.mockResolvedValue({ errno: 0, bytes: new TextEncoder().encode("bc") });
+  const fh = await fs.open(entry.ino);
+  expect(await fs.read(entry.ino, fh, 1n, 2)).toEqual(new TextEncoder().encode("bc"));
+  expect(binding.realRead).toHaveBeenCalledExactlyOnceWith(22, 1n, 2);
+});
 
-  it.each([undefined, false, 1, "true", {}])("requires literal true, not %s", async allowDirectory => {
-    const options = (allowDirectory === undefined ? {} : { allowDirectory }) as OpenReadFileOptions;
-    await expect(new RealFileSystem("/machine").openReadFile("/directory", options)).rejects.toMatchObject({ code: "EISDIR", syscall: "openReadFile", path: "/directory" });
-    expect(hooks.closes).toBe(1);
-    expect(hooks.reads).toBe(0);
-  });
+it("retains directory metadata after its name and lookup reference disappear", async () => {
+  const { fs, entry, binding, stat } = await fixture();
+  const fh = await fs.open(entry.ino);
+  binding.realLookup.mockResolvedValue({ errno: 0, fd: 12, stat: nativeRealStat({ ino: 3n, mode: 0o100644 }) });
+  const replacement = await fs.lookup(fs.root, new TextEncoder().encode("directory"));
+  expect(replacement.ino).not.toBe(entry.ino);
+  binding.realGetattr.mockResolvedValue({ errno: 0, stat: { ...stat, nlink: 0n } });
+  await fs.forget(entry.ino, 1);
+  expect(await fs.getattr(entry.ino, fh)).toMatchObject({ type: "directory", ino: 2n, nlink: 0n });
+  expect(binding.realGetattr).toHaveBeenLastCalledWith(22);
+  expect(binding.realClose).not.toHaveBeenCalledWith(11);
+  await fs.release(entry.ino, fh);
+  expect(binding.realClose.mock.calls.map(([fd]) => fd)).toEqual([22, 11]);
+  await expect(fs.getattr(entry.ino)).rejects.toMatchObject({ code: "EBADF" });
+});
 
-  it("does not change ordinary readFile or readStream directory rejection", async () => {
-    const filesystem = new RealFileSystem("/machine");
-    await expect(filesystem.readFile("/directory")).rejects.toMatchObject({ code: "EISDIR", syscall: "readFile" });
-    const stream = filesystem.readStream("/directory")[Symbol.asyncIterator]();
-    try { await expect(stream.next()).rejects.toMatchObject({ code: "EISDIR", syscall: "readStream" }); }
-    finally { await stream.return?.(); }
-    expect(hooks.closes).toBe(2);
-    expect(hooks.reads).toBe(0);
-  });
+it.each([[-1n, 1], [0n, -1], [0n, 1.5], [0x8000000000000000n, 1]] as const)(
+  "rejects invalid read bounds before native dispatch: %s, %s", async (offset, size) => {
+    const { fs, entry, binding } = await fixture();
+    const fh = await fs.open(entry.ino);
+    await expect(fs.read(entry.ino, fh, offset, size)).rejects.toMatchObject({ code: "EINVAL" });
+    expect(binding.realRead).not.toHaveBeenCalled();
+  },
+);
 
-  it("keeps regular-file positional reads available with opt-in", async () => {
-    const handle = await new RealFileSystem("/machine").openReadFile("/file", { allowDirectory: true });
-    try { expect(await handle.read(1, 2)).toEqual(new TextEncoder().encode("bc")); }
-    finally { await handle.close(); }
-  });
+it("bounds a large directory read before native dispatch", async () => {
+  const { fs, entry, binding } = await fixture();
+  const fh = await fs.open(entry.ino);
+  await expect(fs.read(entry.ino, fh, 0n, Number.MAX_SAFE_INTEGER)).rejects.toMatchObject({ code: "EISDIR" });
+  expect(binding.realRead).toHaveBeenCalledExactlyOnceWith(22, 0n, 65536);
+});
 
-  it("keeps the acquired directory inode across rename, removal and pathname replacement", async () => {
-    const filesystem = new RealFileSystem("/machine");
-    const handle = await filesystem.openReadFile("/directory", { allowDirectory: true });
-    try {
-      const before = await handle.stat();
-      await filesystem.rename("/directory", "/moved");
-      vol.writeFileSync("/machine/directory", "replacement");
-      expect(await handle.stat()).toMatchObject({ type: "directory", ino: before.ino, dev: before.dev, identityScope: before.identityScope });
-      expect((await filesystem.stat("/directory")).ino).not.toBe(before.ino);
-      await filesystem.rmdir("/moved");
-      expect(await handle.stat()).toMatchObject({ type: "directory", ino: before.ino, dev: before.dev, identityScope: before.identityScope });
-      await expect(handle.read(0, 1)).rejects.toMatchObject({ code: "EISDIR" });
-      expect(hooks.reads).toBe(0);
-      expect(vol.readFileSync("/machine/directory", "utf8")).toBe("replacement");
-    } finally { await handle.close(); }
-  });
-
-  it("follows confined aliases but does not admit escaping or unsupported targets", async () => {
-    const filesystem = new RealFileSystem("/machine");
-    vol.symlinkSync("directory", "/machine/alias");
-    const handle = await filesystem.openReadFile("/alias", { allowDirectory: true });
-    try { expect(await handle.stat()).toMatchObject({ type: "directory", ino: vol.statSync("/machine/directory").ino }); }
-    finally { await handle.close(); }
-    vol.symlinkSync("/outside", "/machine/escape");
-    await expect(filesystem.openReadFile("/escape", { allowDirectory: true })).rejects.toMatchObject({ code: "EACCES" });
-    expect(native.open).toHaveBeenCalledTimes(1);
-    hooks.mapStat = stats => Object.assign(stats, { isFile: () => false, isDirectory: () => false });
-    await expect(filesystem.openReadFile("/file", { allowDirectory: true })).rejects.toMatchObject({ code: "ENOTSUP" });
-    expect(hooks.closes).toBe(2);
-  });
-
-  it("validates read bounds before directory denial without allocating or dispatching", async () => {
-    const handle = await new RealFileSystem("/machine").openReadFile("/directory", { allowDirectory: true });
-    try {
-      for (const [position, length] of [[-1, 1], [0, 0], [0, 1.5], [Number.MAX_SAFE_INTEGER, 1]]) {
-        await expect(handle.read(position!, length!)).rejects.toMatchObject({ code: "EINVAL", syscall: "read" });
-      }
-      await expect(handle.read(0, Number.MAX_SAFE_INTEGER)).rejects.toMatchObject({ code: "EISDIR" });
-      expect(hooks.reads).toBe(0);
-    } finally { await handle.close(); }
-  });
-
-  it("stops admission synchronously and drains a reentrant stat before one shared close", async () => {
-    const handle = await new RealFileSystem("/machine").openReadFile("/directory", { allowDirectory: true });
-    const entered = deferred(), release = deferred();
-    let closing: Promise<void> | undefined;
-    hooks.beforeStat = () => { closing = handle.close(); entered.resolve(); return release.promise; };
-    const stating = handle.stat();
-    try {
-      await entered.promise;
-      expect(hooks.closes).toBe(0);
-      expect(handle.close()).toBe(closing);
-      await expect(handle.stat()).rejects.toMatchObject({ code: "EBADF" });
-      await expect(handle.read(0, 1)).rejects.toMatchObject({ code: "EBADF" });
-    } finally { release.resolve(); await Promise.allSettled([stating, closing]); }
-    expect(await stating).toMatchObject({ type: "directory" });
+it("enrolls metadata before a reentrant release and closes only once", async () => {
+  const { fs, entry, binding, stat } = await fixture();
+  const fh = await fs.open(entry.ino), entered = deferred(), result = deferred<NativeRealResult>();
+  let closing: Promise<void> | undefined;
+  binding.realGetattr.mockImplementation(() => { closing = fs.release(entry.ino, fh); entered.resolve(); return result.promise; });
+  const stating = fs.getattr(entry.ino, fh);
+  await entered.promise;
+  try {
+    expect(binding.realClose).not.toHaveBeenCalled();
+    await expect(fs.getattr(entry.ino, fh)).rejects.toMatchObject({ code: "EBADF" });
+    await expect(fs.read(entry.ino, fh, 0n, 1)).rejects.toMatchObject({ code: "EBADF" });
+  } finally {
+    result.resolve({ errno: 0, stat });
     await closing;
-    expect(hooks.closes).toBe(1);
-    expect(handle.close()).toBe(closing);
-  });
+  }
+  expect(await stating).toEqual(entry.attr);
+  await fs.release(entry.ino, fh);
+  expect(binding.realClose).toHaveBeenCalledExactlyOnceWith(22);
+});
 
-  it.each([false, null, 0, "", NaN])("preserves falsey cancellation and held-stat cleanup: %s", async reason => {
-    const filesystem = new RealFileSystem("/machine");
-    const controller = new AbortController();
-    controller.abort(reason);
-    await expect(filesystem.openReadFile("/directory", { allowDirectory: true, signal: controller.signal })).rejects.toBe(reason);
-    expect(native.open).not.toHaveBeenCalled();
-    const handle = await filesystem.openReadFile("/directory", { allowDirectory: true });
-    const active = new AbortController(), entered = deferred(), release = deferred();
-    hooks.beforeStat = () => { entered.resolve(); return release.promise; };
-    const stating = handle.stat({ signal: active.signal });
-    const result = stating.then(value => ({ value }), error => ({ error }));
-    let closing: Promise<void> | undefined;
-    try {
-      await entered.promise;
-      active.abort(reason);
-      closing = handle.close();
-      expect(hooks.closes).toBe(0);
-      await expect(handle.read(0, 1, { signal: active.signal })).rejects.toBe(reason);
-      await expect(handle.stat({ signal: active.signal })).rejects.toBe(reason);
-    } finally { release.resolve(); await result; await (closing ?? handle.close()); }
-    expect(await result).toEqual({ error: reason });
-    expect(hooks.closes).toBe(1);
-  });
+it.each([false, null, 0, "", NaN])("preserves cancellation during retained metadata and drains before close: %s", async reason => {
+  const { fs, entry, binding, stat } = await fixture();
+  await expect(fs.open(entry.ino, { signal: AbortSignal.abort(reason) })).rejects.toBe(reason);
+  expect(binding.realOpen).not.toHaveBeenCalled();
+  const fh = await fs.open(entry.ino), entered = deferred(), native = deferred<NativeRealResult>();
+  const controller = new AbortController();
+  binding.realGetattr.mockImplementation(() => { entered.resolve(); return native.promise; });
+  const result = fs.getattr(entry.ino, fh, { signal: controller.signal }).then(value => ({ value }), error => ({ error }));
+  await entered.promise;
+  controller.abort(reason);
+  const closing = fs.release(entry.ino, fh);
+  try { expect(binding.realClose).not.toHaveBeenCalled(); }
+  finally { native.resolve({ errno: 0, stat }); await closing; }
+  expect(await result).toEqual({ error: reason });
+  expect(binding.realClose).toHaveBeenCalledExactlyOnceWith(22);
+});
 
-  it.each(["open", "stat"] as const)("drains a late acquired directory canceled during %s", async phase => {
-    const controller = new AbortController(), entered = deferred(), release = deferred();
-    const hook = () => { entered.resolve(); return release.promise; };
-    if (phase === "open") hooks.afterOpen = hook;
-    else hooks.beforeStat = hook;
-    const opening = new RealFileSystem("/machine").openReadFile("/directory", { allowDirectory: true, signal: controller.signal });
-    let settled = false;
-    const result = opening.then(value => { settled = true; return { value }; }, error => { settled = true; return { error }; });
-    try {
-      await entered.promise;
-      controller.abort(false);
-      await Promise.resolve();
-      expect(settled).toBe(false);
-      expect(hooks.closes).toBe(0);
-    } finally { release.resolve(); await result; }
-    expect(await result).toEqual({ error: false });
-    expect(hooks.closes).toBe(1);
-  });
+it.each([false, null, 0, "", NaN])("closes a directory acquired after open cancellation: %s", async reason => {
+  const { fs, entry, binding } = await fixture();
+  const entered = deferred(), native = deferred<NativeRealResult>(), controller = new AbortController();
+  binding.realOpen.mockImplementation(() => { entered.resolve(); return native.promise; });
+  let settled = false;
+  const result = fs.open(entry.ino, { signal: controller.signal })
+    .then(value => { settled = true; return { value }; }, error => { settled = true; return { error }; });
+  await entered.promise;
+  controller.abort(reason);
+  try {
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(binding.realClose).not.toHaveBeenCalled();
+  } finally { native.resolve({ errno: 0, fd: 22 }); await result; }
+  expect(await result).toEqual({ error: reason });
+  expect(binding.realClose).toHaveBeenCalledExactlyOnceWith(22);
+});
 
-  it.each([false, null, 0, "", NaN])("observes opt-in getter cancellation before native admission: %s", async reason => {
-    for (const allowDirectory of [true, false]) {
-      const controller = new AbortController();
-      const options = { signal: controller.signal, get allowDirectory() { controller.abort(reason); return allowDirectory; } };
-      await expect(new RealFileSystem("/machine").openReadFile("/directory", options)).rejects.toBe(reason);
-    }
-    expect(native.realpath).not.toHaveBeenCalled();
-    expect(native.open).not.toHaveBeenCalled();
-    expect(hooks.closes).toBe(0);
-  });
-
-  it("captures signal and directory intent once before native work", async () => {
-    const controller = new AbortController();
-    let signalReads = 0, intentReads = 0;
-    const options = {
-      get signal() { signalReads++; return controller.signal; },
-      get allowDirectory() { intentReads++; expect(native.open).not.toHaveBeenCalled(); return true; },
-    };
-    const handle = await new RealFileSystem("/machine").openReadFile("/directory", options);
-    try {
-      expect(signalReads).toBe(1);
-      expect(intentReads).toBe(1);
-      expect(await handle.stat()).toMatchObject({ type: "directory" });
-    } finally { await handle.close(); }
-  });
-
-  it.each([false, null, 0, "", NaN, undefined])("preserves falsey stat and shared close failures: %s", async reason => {
-    const handle = await new RealFileSystem("/machine").openReadFile("/directory", { allowDirectory: true });
-    hooks.failStat = true;
-    hooks.reason = reason;
-    try { await expect(handle.stat()).rejects.toBe(reason); }
-    finally {
-      hooks.failClose = true;
-      hooks.closeReason = reason;
-      const closing = handle.close();
-      expect(handle.close()).toBe(closing);
-      await expect(closing).rejects.toBe(reason);
-      expect(handle.close()).toBe(closing);
-    }
-    expect(hooks.closes).toBe(1);
-  });
+it.each([false, null, 0, "", NaN, undefined])("keeps metadata and close failures separate: %s", async reason => {
+  const { fs, entry, binding } = await fixture();
+  const fh = await fs.open(entry.ino);
+  binding.realGetattr.mockRejectedValue(reason);
+  binding.realClose.mockImplementation(async fd => { if (fd === 22) throw reason; return { errno: 0 }; });
+  await expect(fs.getattr(entry.ino, fh)).rejects.toBe(reason);
+  await expect(fs.release(entry.ino, fh)).rejects.toBe(reason);
+  await expect(fs.release(entry.ino, fh)).rejects.toBe(reason);
+  expect(binding.realClose).toHaveBeenCalledExactlyOnceWith(22);
 });

@@ -5,7 +5,8 @@ import { build } from "esbuild";
 import { expect, it } from "vitest";
 import { deviceComparisonChecks } from "./helpers/device-comparison-checks.js";
 
-const expected = ["unknown", "unknown", "unknown", "unknown", "same", "same", "distinct", "same", "distinct", "same", "same"];
+// Synthetic devices are distinct from backing entries even without backing identity proof.
+const expected = [false, false, false, false, true, true, false, true, false, true, true];
 
 it("compares devices with identity-less backends in the native graph", async () => {
   expect(await deviceComparisonChecks()).toEqual(expected);

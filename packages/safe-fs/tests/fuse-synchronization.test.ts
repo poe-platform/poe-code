@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
-const createMemoryFuseFileSystem = () => new MemoryFileSystem().fuse!;
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { createMountFuseFileSystem } from "../src/fs/mount/fuse.js";
 import { readFuseFile, writeFuseFile } from "../src/fs/fuse-runtime.js";
 const bytes = (s: string) => new TextEncoder().encode(s);
@@ -50,10 +49,10 @@ import type { FuseFileSystem, FuseOpenOptions } from "../src/contracts/fuse.js";
 import { openFuseFile } from "../src/fs/fuse-runtime.js";
 import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
-import { createOverlayFuseFileSystem as createOverlay } from "../src/fs/overlay/fuse.js";
+import { createOverlayFuseFileSystem } from "../src/fs/overlay/fuse.js";
 import { createQuotaFuseFileSystem } from "../src/fs/quota/fuse.js";
-import { createReadOnlyFileSystem } from "../src/fs/readonly/index.js";
-import { WebDavFileSystem } from "../src/fs/webdav/webdav.js";
+import { createReadOnlyFuseFileSystem } from "../src/fs/readonly/index.js";
+import { createWebDavFuseFileSystem } from "../src/fs/webdav/webdav.js";
 import { descriptorFileSystem } from "../../safe-bash/src/shell/descriptor-filesystem.js";
 
 const wrappers: Record<string, (fs: FuseFileSystem) => FuseFileSystem> = {
@@ -118,7 +117,7 @@ for (const synchronization of ["data", "all"] as const) {
   });
   test(`WebDAV refuses ${synchronization} before transport or acquisition`, async () => {
     const fetch = vi.fn();
-    const fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch }).fuse!;
+    const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch });
     try {
       await expect(Promise.resolve().then(() => fs.open(fs.root, { synchronization }))).rejects.toMatchObject({ code: "ENOTSUP" });
       await expect(fs.create!(fs.root, bytes("new"), { flag: "w", synchronization })).rejects.toMatchObject({ code: "ENOTSUP" });
@@ -138,7 +137,7 @@ for (const synchronization of ["data", "all"] as const) {
 test("memory rejects invalid synchronization before create or truncate", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/old", bytes("old"));
-  const synchronization = "invalid" as FuseOpenOptions["synchronization"];
+  const synchronization = "invalid" as NonNullable<FuseOpenOptions["synchronization"]>;
   try {
     for (const name of ["old", "new"]) await expect(fs.create!(fs.root, bytes(name), { flag: "w", synchronization })).rejects.toMatchObject({ code: "EINVAL" });
     expect(await readFuseFile(fs, "/old")).toEqual(bytes("old"));
@@ -186,13 +185,6 @@ test("flush output requests all synchronization before acquisition and performs 
     expect(await readFuseFile(fs, "/file")).toEqual(bytes("payload"));
   } finally { await fs.destroy(); }
 });
-
-function createOverlayFuseFileSystem({ upper, lower }: { upper: FuseFileSystem; lower: FuseFileSystem }) {
-  return createOverlay(upper, lower, { whiteouts: new Set(), opaque: new Set(), hidden: new Set(), maxBufferBytes: Infinity, async mutate(_options, operation) { return operation(); } });
-}
-function createReadOnlyFuseFileSystem(backing: FuseFileSystem) {
- return createReadOnlyFileSystem(Object.create(new MemoryFileSystem(), { fuse: { value: backing } }) as MemoryFileSystem).fuse!;
-}
 for (const synchronization of ["data", "all"] as const) test(`creating ${synchronization} output copies missing upper directories without requiring lower synchronization`, async () => {
   const upper = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
   const { mkdirFusePath } = await import("../src/fs/fuse-path-mutations.js");

@@ -1,5 +1,6 @@
+import { statFusePath, readFuseFile, resolveFusePath } from '@poe-code/safe-fs/core';
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WebDavFileSystem } from "../src/fs/webdav/webdav.js";
+import { createWebDavFuseFileSystem } from "../src/fs/webdav/webdav.js";
 import { MockDav } from "./migration/fs/webdav/mock.js";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -7,7 +8,8 @@ afterEach(() => vi.unstubAllGlobals());
 function remote(response: Response, options = {}) {
   const mock = new MockDav();
   mock.files.set("/file", new Uint8Array([1]));
-  return new WebDavFileSystem({
+  response.headers.set("ETag", mock.etag("/file")!);
+  return createWebDavFuseFileSystem({
     baseUrl: "https://example.invalid/dav/", ...options,
     fetch: async (url, init) => init?.method === "GET" ? response : mock.fetch(url, init),
   });
@@ -23,15 +25,19 @@ function streamed(chunks: Uint8Array[], headers = {}) {
 }
 
 describe("WebDAV response storage", () => {
-  it("allocates one result buffer without copying each declared-length chunk", async () => {
+  it("buffers writable opens in one allocation without copying each declared-length chunk", async () => {
     const chunks = [new Uint8Array(4096).fill(1), new Uint8Array(4096).fill(2)];
     const fs = remote(streamed(chunks, { "Content-Length": "8192" }));
-    vi.spyOn(fs, "stat").mockResolvedValue(await fs.stat("/file"));
+    const entry = await resolveFusePath(fs, "/file");
     const allocations: unknown[] = [];
     vi.stubGlobal("Uint8Array", new Proxy(Uint8Array, {
       construct(target, args) { allocations.push(args[0]); return Reflect.construct(target, args); },
     }));
-    const data = await fs.readFile("/file");
+    const handle = await fs.open(entry.ino, { access: "readwrite" });
+    vi.unstubAllGlobals();
+    const data = await fs.read(entry.ino, handle, 0n, 8192);
+    await fs.release(entry.ino, handle);
+    await entry.forget();
     expect(data).toEqual(new Uint8Array([...chunks[0]!, ...chunks[1]!]));
     expect(allocations.filter(value => value === chunks[0] || value === chunks[1])).toHaveLength(0);
     expect(allocations.filter(value => value === 8192)).toHaveLength(1);
@@ -39,39 +45,43 @@ describe("WebDAV response storage", () => {
 
   it.each([{}, { "Content-Length": "1", "Content-Encoding": "gzip" }])("bounds growing storage and preserves bytes: %j", async headers => {
     const chunks = [new Uint8Array(3).fill(1), new Uint8Array(5).fill(2), new Uint8Array(9).fill(3)];
-    const data = await remote(streamed(chunks, headers), { maxResponseBytes: 20 }).readFile("/file");
+    const data = await readFuseFile(remote(streamed(chunks, headers), { maxResponseBytes: 20 }), "/file");
     expect([...data]).toEqual(chunks.flatMap(chunk => [...chunk]));
     expect(data.buffer.byteLength).toBeLessThanOrEqual(20);
   });
 
   it("rejects oversized responses with an explicit ceiling before reading", async () => {
     const response = new Response(new ReadableStream({ start(controller) { controller.close(); } }), { headers: { "Content-Length": String(16 * 1024 * 1024 + 1) } });
-    await expect(remote(response, { maxResponseBytes: 16 * 1024 * 1024 }).readFile("/file")).rejects.toMatchObject({ code: "EFBIG" });
+    await expect(readFuseFile(remote(response, { maxResponseBytes: 16 * 1024 * 1024 }), "/file")).rejects.toMatchObject({ code: "EFBIG" });
   });
 
   it("limits metadata before decoding with an explicit ceiling", async () => {
-    const fs = new WebDavFileSystem({
+    const fs = createWebDavFuseFileSystem({
       baseUrl: "https://example.invalid/dav/", maxXmlBytes: 1024 * 1024,
       fetch: async () => new Response("", { status: 207, headers: { "Content-Length": String(1024 * 1024 + 1) } }),
     });
-    await expect(fs.stat("/file")).rejects.toMatchObject({ code: "EFBIG" });
+    await expect(statFusePath(fs, "/file")).rejects.toMatchObject({ code: "EFBIG" });
   });
 
-  it("grows unknown-length storage without retaining chunk copies or a final result copy", async () => {
+  it("buffers unknown-length writable opens without retaining chunk copies or a final result copy", async () => {
     const chunks = [new Uint8Array(3), new Uint8Array(5), new Uint8Array(9)];
     const fs = remote(streamed(chunks), { maxResponseBytes: 20 });
-    vi.spyOn(fs, "stat").mockResolvedValue(await fs.stat("/file"));
+    const entry = await resolveFusePath(fs, "/file");
     const allocations: unknown[] = [];
     vi.stubGlobal("Uint8Array", new Proxy(Uint8Array, {
       construct(target, args) { allocations.push(args[0]); return Reflect.construct(target, args); },
     }));
-    const data = await fs.readFile("/file");
+    const handle = await fs.open(entry.ino, { access: "readwrite" });
+    vi.unstubAllGlobals();
+    const data = await fs.read(entry.ino, handle, 0n, 8192);
+    await fs.release(entry.ino, handle);
+    await entry.forget();
     expect(data.byteLength).toBe(17);
     expect(allocations).toEqual([0, 3, 8, 17]);
   });
 
   it.each(["2", "4", "invalid"])("preserves Content-Length validation: %s", async length => {
-    await expect(remote(streamed([new Uint8Array(3)], { "Content-Length": length })).readFile("/file")).rejects.toMatchObject({ code: "EIO" });
+    await expect(readFuseFile(remote(streamed([new Uint8Array(3)], { "Content-Length": length })), "/file")).rejects.toMatchObject({ code: "EIO" });
   });
 
   it("cancels unknown-length responses exceeding the configured limit", async () => {
@@ -79,13 +89,13 @@ describe("WebDAV response storage", () => {
     const response = new Response(new ReadableStream({
       start(controller) { controller.enqueue(new Uint8Array(5)); }, cancel,
     }));
-    await expect(remote(response, { maxResponseBytes: 4 }).readFile("/file")).rejects.toMatchObject({ code: "EFBIG" });
+    await expect(readFuseFile(remote(response, { maxResponseBytes: 4 }), "/file")).rejects.toMatchObject({ code: "EFBIG" });
     expect(cancel).toHaveBeenCalled();
   });
 });
 
 it("accepts response bytes above the former default ceiling", async () => {
   const bytes = new Uint8Array(16 * 1024 * 1024 + 1);
-  const result = await remote(streamed([bytes])).readFile("/file");
+  const result = await readFuseFile(remote(streamed([bytes])), "/file");
   expect(result.byteLength).toBe(bytes.byteLength);
 });

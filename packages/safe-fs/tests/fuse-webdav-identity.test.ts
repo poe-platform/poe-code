@@ -3,7 +3,7 @@ import type { ErrnoCode } from "../src/contracts/errors.js";
 import { registerOwnedResourceResponse, resourceIdentifier } from "../src/fs/webdav/resource-id.js";
 import { withLoopbackDav } from "./migration/fs/webdav/property-fixture.js";
 import { compareFuseInodes } from "../src/fs/fuse-identity.js";
-import { WebDavFileSystem } from "../src/fs/webdav/webdav.js";
+import { createWebDavFuseFileSystem } from "../src/fs/webdav/webdav.js";
 import { MockDav, multistatus, xmlResponse, escapeXml } from "./migration/fs/webdav/mock.js";
 
 const encode = (value: string) => new TextEncoder().encode(value);
@@ -19,8 +19,8 @@ function server() {
 describe("WebDAV native resource identity", () => {
   it("compares full protocol IDs across independent transport instances using metadata only", async () => {
     const mock = server();
-    const left = (new WebDavFileSystem({ baseUrl, fetch: mock.createFetch() }).fuse!);
-    const right = (new WebDavFileSystem({ baseUrl: "https://alias.test/dav/", fetch: mock.createFetch() }).fuse!);
+    const left = createWebDavFuseFileSystem({ baseUrl, fetch: mock.createFetch() });
+    const right = createWebDavFuseFileSystem({ baseUrl: "https://alias.test/dav/", fetch: mock.createFetch() });
     const source = await left.lookup(left.root, encode("source"));
     const alias = await right.lookup(right.root, encode("source"));
     const target = await right.lookup(right.root, encode("target"));
@@ -32,13 +32,13 @@ describe("WebDAV native resource identity", () => {
 
   it("recognizes case-binding aliases within one native provider", async () => {
     const mock = server();
-    const fs = (new WebDavFileSystem({ baseUrl, fetch: async (url, init) => {
+    const fs = createWebDavFuseFileSystem({ baseUrl, fetch: async (url, init) => {
       const requested = new URL(url), alias = requested.pathname === "/dav/SOURCE";
       if (alias) requested.pathname = "/dav/source";
       const response = await mock.fetch(requested.href, init);
       if (!alias || init.method !== "PROPFIND") return response;
       return new Response((await response.text()).replaceAll("/dav/source", "/dav/SOURCE"), { status: response.status, headers: response.headers });
-    } }).fuse!);
+    } });
     const source = await fs.lookup(fs.root, encode("source"));
     const alias = await fs.lookup(fs.root, encode("SOURCE"));
     expect(await fs.sameInode!(source.ino, alias.ino)).toBe(true);
@@ -47,10 +47,10 @@ describe("WebDAV native resource identity", () => {
 
   it("leaves distinct references unknown when the server omits resource IDs", async () => {
     const mock = server();
-    const fs = (new WebDavFileSystem({ baseUrl, fetch: async (url, init) => {
+    const fs = createWebDavFuseFileSystem({ baseUrl, fetch: async (url, init) => {
       if (String(init.body).includes("resource-id")) return xmlResponse(multistatus(`<d:response><d:href>${new URL(url).pathname}</d:href><d:propstat><d:prop><d:resource-id/></d:prop><d:status>HTTP/1.1 404 Missing</d:status></d:propstat></d:response>`.replaceAll("d:", "z:")));
       return mock.fetch(url, init);
-    } }).fuse!);
+    } });
     const source = await fs.lookup(fs.root, encode("source"));
     const target = await fs.lookup(fs.root, encode("target"));
     expect(await fs.sameInode!(source.ino, target.ino)).toBeUndefined();
@@ -59,7 +59,7 @@ describe("WebDAV native resource identity", () => {
 
   it("does not query a replacement after an observed version changed", async () => {
     const mock = server();
-    const fs = (new WebDavFileSystem({ baseUrl, fetch: mock.fetch }).fuse!);
+    const fs = createWebDavFuseFileSystem({ baseUrl, fetch: mock.fetch });
     const source = await fs.lookup(fs.root, encode("source"));
     const target = await fs.lookup(fs.root, encode("target"));
     mock.files.set("/source", encode("changed"));
@@ -103,12 +103,12 @@ const malformed: readonly [string, string, ErrnoCode | "unknown"][] = [
 for (const [name, xml, code] of malformed) {
   it(`native resource ID ${name} preserves admission`, async () => {
     const mock = server();
-    const fs = (new WebDavFileSystem({ baseUrl, fetch: (url, init) => identityRequest(init)
-      ? Promise.resolve(xmlResponse(multistatus(xml))) : mock.fetch(url, init) }).fuse!);
+    const fs = createWebDavFuseFileSystem({ baseUrl, fetch: (url, init) => identityRequest(init)
+      ? Promise.resolve(xmlResponse(multistatus(xml))) : mock.fetch(url, init) });
     const source = await fs.lookup(fs.root, encode("source"));
     const target = await fs.lookup(fs.root, encode("target"));
     if (code === "unknown") {
-      const left = (new WebDavFileSystem({ baseUrl, fetch: mock.fetch }).fuse!);
+      const left = createWebDavFuseFileSystem({ baseUrl, fetch: mock.fetch });
       const peer = await left.lookup(left.root, encode("source"));
       expect(await compareFuseInodes(fs, source.ino, left, peer.ino, {})).toBeUndefined();
       await left.destroy();
@@ -122,8 +122,8 @@ for (const [name, xml, code] of malformed) {
 it("native identity negotiates over actual HTTP without private response provenance", async () => {
   const mock = server();
   await withLoopbackDav(mock.fetch, async (baseUrl, fetch) => {
-    const left = (new WebDavFileSystem({ baseUrl, fetch }).fuse!);
-    const right = (new WebDavFileSystem({ baseUrl, fetch }).fuse!);
+    const left = createWebDavFuseFileSystem({ baseUrl, fetch });
+    const right = createWebDavFuseFileSystem({ baseUrl, fetch });
     const source = await left.lookup(left.root, encode("source"));
     const alias = await right.lookup(right.root, encode("source"));
     const target = await right.lookup(right.root, encode("target"));
@@ -137,11 +137,11 @@ it("native comparisons preserve cancellation before the peer query", async () =>
   const mock = server(), caller = new AbortController();
   const reason = { caller: true };
   let queries = 0;
-  const fs = (new WebDavFileSystem({ baseUrl, fetch: async (url, init) => {
+  const fs = createWebDavFuseFileSystem({ baseUrl, fetch: async (url, init) => {
     const result = await mock.fetch(url, init);
     if (identityRequest(init)) { queries++; caller.abort(reason); }
     return result;
-  } }).fuse!);
+  } });
   const source = await fs.lookup(fs.root, encode("source"));
   const target = await fs.lookup(fs.root, encode("target"));
   await expect(fs.sameInode!(source.ino, target.ino, { signal: caller.signal })).rejects.toBe(reason);
@@ -153,12 +153,12 @@ it("native comparisons preserve cancellation before the peer query", async () =>
 
 it("native identity rejects protocol answers contradicting private response provenance", async () => {
   const mock = server();
-  const fs = (new WebDavFileSystem({ baseUrl, fetch: async (url, init) => {
+  const fs = createWebDavFuseFileSystem({ baseUrl, fetch: async (url, init) => {
     if (!identityRequest(init)) return mock.fetch(url, init);
     const result = xmlResponse(multistatus(response(propstat(property()))));
     registerOwnedResourceResponse(result, new Map([["/source", { storage: {}, resource: {}, identifier: "urn:example:different" }]]));
     return result;
-  } }).fuse!);
+  } });
   const source = await fs.lookup(fs.root, encode("source"));
   const target = await fs.lookup(fs.root, encode("target"));
   await expect(fs.sameInode!(source.ino, target.ino)).rejects.toMatchObject({ code: "EIO" });
@@ -167,11 +167,11 @@ it("native identity rejects protocol answers contradicting private response prov
 
 it("native resource identity observes rebinding with the same content validator", async () => {
   const mock = server();
-  const fs = (new WebDavFileSystem({ baseUrl, fetch: async (url, init) => {
+  const fs = createWebDavFuseFileSystem({ baseUrl, fetch: async (url, init) => {
     const result = await mock.fetch(url, init);
     if (!identityRequest(init) || !aliased) return result;
     return xmlResponse(multistatus(response(propstat(property()), new URL(url).pathname)));
-  } }).fuse!);
+  } });
   let aliased = false;
   const source = await fs.lookup(fs.root, encode("source"));
   const target = await fs.lookup(fs.root, encode("target"));

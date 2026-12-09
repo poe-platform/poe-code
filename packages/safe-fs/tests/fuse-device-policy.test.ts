@@ -1,12 +1,12 @@
 import { expect, it, vi } from "vitest";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
 
 const bytes = (value: string) => new TextEncoder().encode(value);
 
 for (const operation of ["write", "append"] as const) for (const length of [0, 1]) {
   it(`lets timer cancellation interrupt native device ${operation} of ${length} bytes`, async () => {
-    const memory = new MemoryFileSystem().fuse!, view = createDeviceFuseFileSystem(memory);
+    const memory = createMemoryFuseFileSystem(), view = createDeviceFuseFileSystem(memory);
     const directory = await view.lookup(view.root, bytes("dev"));
     const device = await view.lookup(directory.ino, bytes("null"));
     const fh = await view.open(device.ino, { access: "write", special: "character" });
@@ -30,7 +30,7 @@ for (const operation of ["write", "append"] as const) for (const length of [0, 1
 }
 
 it("protects virtual device ancestors before backing mutation", async () => {
-  const memory = new MemoryFileSystem().fuse!, view = createDeviceFuseFileSystem(memory);
+  const memory = createMemoryFuseFileSystem(), view = createDeviceFuseFileSystem(memory);
   const mutate = vi.spyOn(memory, "setattr"), link = vi.spyOn(memory, "link"), rmdir = vi.spyOn(memory, "rmdir");
   const directory = await view.lookup(view.root, bytes("dev"));
   try {

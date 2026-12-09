@@ -1,9 +1,9 @@
 import { expect, test, vi } from "vitest";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
-import { createMountFuseFileSystem } from "../src/fs/mount/fuse.js";
-import { createReadOnlyFileSystem } from "../src/fs/readonly/index.js";
-import { createOverlayFuseFileSystem } from "../src/fs/overlay/fuse.js";
-import { createQuotaFuseFileSystem } from "../src/fs/quota/fuse.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../src/fs/mount/index.js";
+import { createReadOnlyFuseFileSystem } from "../src/fs/readonly/index.js";
+import { createOverlayFuseFileSystem } from "../src/fs/overlay/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
 import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 import { resolveFuseIdentity } from "../src/fs/fuse-identity.js";
@@ -12,12 +12,11 @@ import { statFusePath, writeFuseFile } from "../src/fs/fuse-runtime.js";
 for (const wrapper of ["memory", "readonly", "mount", "overlay", "quota", "devices", "scope"] as const) {
   test(`${wrapper} exposes stable display versions for same-size writes within one clock tick`, async () => {
     const clock = vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
-    const storage = new MemoryFileSystem();
-    const memory = storage.fuse!;
-    const lower = new MemoryFileSystem().fuse!;
-    const fs = wrapper === "readonly" ? createReadOnlyFileSystem(storage).fuse!
+    const memory = createMemoryFuseFileSystem();
+    const lower = createMemoryFuseFileSystem();
+    const fs = wrapper === "readonly" ? createReadOnlyFuseFileSystem(memory)
       : wrapper === "mount" ? createMountFuseFileSystem([{ path: "/", core: memory, readOnly: false }])
-        : wrapper === "overlay" ? createOverlayFuseFileSystem(memory, lower, { whiteouts: new Set(), opaque: new Set(), hidden: new Set(), maxBufferBytes: Infinity, mutate: (_options, operation) => operation() })
+        : wrapper === "overlay" ? createOverlayFuseFileSystem({ upper: memory, lower })
           : wrapper === "quota" ? createQuotaFuseFileSystem(memory, { maxBytes: 100 })
             : wrapper === "devices" ? createDeviceFuseFileSystem(memory)
               : wrapper === "scope" ? scopeFuseFileSystem(memory, () => {}, new AbortController().signal) : memory;
@@ -45,7 +44,7 @@ for (const wrapper of ["memory", "readonly", "mount", "overlay", "quota", "devic
 }
 
 test("a saturated memory version is unknown instead of a stale display counter", async () => {
-  const fs = new MemoryFileSystem().fuse!;
+  const fs = createMemoryFuseFileSystem();
   try {
     const identity = await resolveFuseIdentity(fs, fs.root, {});
     expect(typeof identity?.node).toBe("object");

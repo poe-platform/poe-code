@@ -1,12 +1,13 @@
+import { mkdirFusePath } from "../src/fs/fuse-path-mutations.js";
 import { expect, it, onTestFinished, vi } from "vitest";
 import type { FuseFileSystem } from "../src/contracts/fuse.js";
-import { readFuseDirectory, readFuseFile } from "../src/fs/fuse-runtime.js";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
-import { withObjectFileDescriptors } from "../src/fs/object-publication/index.js";
-import { MountFileSystem } from "../src/fs/mount/index.js";
-import { OverlayFileSystem } from "../src/fs/overlay/index.js";
-import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
+import { readFuseDirectory, readFuseFile, writeFuseFile, openFuseFile } from "../src/fs/fuse-runtime.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
+import { objectPublicationFixture } from "./helpers/object-publication.js";
+import { createMountFuseFileSystem } from "../src/fs/mount/index.js";
+import { createOverlayFuseFileSystem } from "../src/fs/overlay/index.js";
+import { createReadOnlyFuseFileSystem } from "../src/fs/readonly/index.js";
 import { descriptorFileSystem } from "../../safe-bash/src/shell/descriptor-filesystem.js";
 import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 import { FsError } from "../src/contracts/errors.js";
@@ -14,24 +15,22 @@ import { InputByteBudget } from "../../safe-bash-contracts/src/io.js";
 import { createCommandArguments } from "../../safe-bash-contracts/src/command.js";
 
 async function fixture() {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/file", Uint8Array.of(65, 66));
-  const backing = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Uint8Array.of(65, 66));
+  const backing = fs;
   onTestFinished(() => backing.destroy());
   const read = vi.fn(async () => Uint8Array.of(65, 66));
   const fuse: FuseFileSystem = { ...backing, read };
-  Object.defineProperty(fs, "fuse", { value: fuse, configurable: true });
-  return { fs, fuse, read };
+  return { fs: fuse, fuse, read };
 }
 
 for (const wrapper of ["readonly", "quota"] as const) it(`${wrapper} safely compares retained inodes when the backend omits sameInode`, async () => {
-  const memory = new MemoryFileSystem();
-  await memory.writeFile("/first", Uint8Array.of(1));
-  await memory.writeFile("/second", Uint8Array.of(2));
-  const backing = { ...memory.fuse! };
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/first", Uint8Array.of(1));
+  await writeFuseFile(memory, "/second", Uint8Array.of(2));
+  const backing = { ...memory };
   delete backing.sameInode;
-  Object.defineProperty(memory, "fuse", { value: backing });
-  const fs = wrapper === "readonly" ? new ReadOnlyFileSystem(memory).fuse! : withFileSystemQuota(memory, { maxBytes: 10 }).fuse!;
+  const fs = wrapper === "readonly" ? createReadOnlyFuseFileSystem(backing) : createQuotaFuseFileSystem(backing, { maxBytes: 10 });
   const first = await fs.lookup(fs.root, new TextEncoder().encode("first"));
   const second = await fs.lookup(fs.root, new TextEncoder().encode("second"));
   try {
@@ -44,9 +43,8 @@ for (const wrapper of ["readonly", "quota"] as const) it(`${wrapper} safely comp
 
 it("does not expose unmetered native operations through a quota view", async () => {
   const { fs, fuse } = await fixture();
-  const view = withFileSystemQuota(fs, { maxBytes: 1 });
-  await expect(view.writeFile("/file", Uint8Array.of(1, 2))).rejects.toMatchObject({ code: "ENOSPC" });
-  const core = view.fuse!;
+  const view = createQuotaFuseFileSystem((fs), { maxBytes: 1 });
+  const core = view;
   expect(core).toBeDefined();
   expect(core).not.toBe(fuse);
   for (const operation of ["write", "append", "setattr", "create", "mkdir", "unlink", "rmdir", "rename", "link", "symlink", "publish"] as const) {
@@ -66,32 +64,36 @@ it("does not expose unmetered native operations through a quota view", async () 
   } finally { await core.destroy(); }
 });
 
-it("does not expose the backing core around a publication store's snapshots", async () => {
-  const { fs } = await fixture();
-  const view = withObjectFileDescriptors(fs, { async acquire() { return undefined; } });
-  expect(Reflect.get(view, "fuse")).toBeUndefined();
+it("does not admit backing handles around publication snapshots", async () => {
+  const { fs, namespace } = await objectPublicationFixture();
+  const raw = await openFuseFile(namespace, "/file", { flag: "r" });
+  try {
+    await expect(Promise.resolve().then(() => fs.read(raw.ino, raw.fh, 0n, 2))).rejects.toMatchObject({ code: "EBADF" });
+    expect(await readFuseFile(fs, "/file")).toEqual(new TextEncoder().encode("original"));
+  } finally { await raw.release(); }
 });
 
 it("routes the shell descriptor namespace around a frozen backing core", async () => {
-  const fs = new MemoryFileSystem();
-  Object.defineProperty(fs, "fuse", { value: fs.fuse, configurable: false });
-  await fs.mkdir("/dev", { recursive: true });
-  await fs.writeFile("/dev/stdin", Uint8Array.of(88));
+  const fs = createMemoryFuseFileSystem();
+  Object.freeze(fs);
+  onTestFinished(() => fs.destroy());
+  await mkdirFusePath(fs, "/dev", { recursive: true });
+  await writeFuseFile(fs, "/dev/stdin", Uint8Array.of(88));
   const io = {
     stdin: (async function* () { yield Uint8Array.of(73); })(),
     stdout: { async write() {} }, stderr: { async write() {} },
   };
   const cleanupFailures: unknown[] = [];
-  const view = descriptorFileSystem(fs.fuse!, io, 10, () => { throw new FsError("EFBIG"); }, cleanupFailures);
+  const view = descriptorFileSystem(fs, io, 10, () => { throw new FsError("EFBIG"); }, cleanupFailures);
   onTestFinished(async () => { await view.destroy(); expect(cleanupFailures).toEqual([]); });
   expect(await readFuseFile(view, "/dev/stdin", { maxBytes: 10 })).toEqual(Uint8Array.of(73));
-  expect(view).not.toBe(fs.fuse);
+  expect(view).not.toBe(fs);
 });
 
 it("qualifies mounted and overlay inode authority independently of their backing core", async () => {
   const { fs, fuse } = await fixture();
-  const mount = new MountFileSystem({ root: fs });
-  const core = mount.fuse!;
+  const mount = createMountFuseFileSystem([{ path: "/", core: fs, readOnly: false }]);
+  const core = mount;
   expect(core).toBeDefined();
   expect(core).not.toBe(fuse);
   try {
@@ -102,8 +104,8 @@ it("qualifies mounted and overlay inode authority independently of their backing
       await expect(core.getattr(entry.ino)).resolves.toMatchObject({ type: "file", size: 2n });
     } finally { await core.forget(entry.ino, 1); }
   } finally { await core.destroy(); }
-  const overlay = new OverlayFileSystem({ upper: new MemoryFileSystem(), lower: fs });
-  const overlayCore = overlay.fuse!;
+  const overlay = createOverlayFuseFileSystem({ upper: createMemoryFuseFileSystem(), lower: fs });
+  const overlayCore = overlay;
   expect(overlayCore).not.toBe(fuse);
   onTestFinished(() => overlayCore.destroy());
   const entry = await overlayCore.lookup(overlayCore.root, new TextEncoder().encode("file"));
@@ -125,7 +127,7 @@ it("retains the supplied inode authority through a creation-mode scope", async (
 
 it("charges native reads cumulatively with other command input and preserves the original core", async () => {
   const { fs, fuse, read } = await fixture();
-  await fs.writeFile("/file", Uint8Array.of(67));
+  await writeFuseFile(fs, "/file", Uint8Array.of(67));
   const observed: number[] = [];
   const budget = new InputByteBudget(3, { maxBytes: 3, check(total) { observed.push(total); } });
   await expect(budget.run({

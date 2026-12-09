@@ -1,144 +1,153 @@
-import { readFuseFile, writeFuseFile } from "../src/fs/fuse-runtime.js";
-import { expect, it, vi } from "vitest";
+import { accessFusePath, openFuseFile, readFuseFile, readFuseFileStream, readlinkFusePath, statFusePath, writeFuseFile } from "../src/fs/fuse-runtime.js";
+import { mkdirFusePath, removeFusePath, renameFusePath, symlinkFusePath } from "../src/fs/fuse-path-mutations.js";
+import { afterEach, expect, it, vi } from "vitest";
 import { FsError } from "../src/contracts/errors.js";
-import type { FileSystem } from "../src/contracts/filesystem.js";
+import type { FuseFileSystem } from "../src/contracts/fuse.js";
 import { toByteSource } from "../src/contracts/io.js";
-import { createDeviceFileSystem } from "../src/fs/devices/index.js";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
-import { createMountFileSystem } from "../src/fs/mount/index.js";
-import { compareEntries } from "../src/fs/mount/comparison.js";
-import { createReadOnlyFileSystem } from "../src/fs/readonly/index.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createDeviceFuseFileSystem } from "../src/fs/devices/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../src/fs/mount/index.js";
+import { createReadOnlyFuseFileSystem } from "../src/fs/readonly/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { Shell } from "../../safe-bash/src/shell/index.js";
 
 vi.mock("poe-code/safe-fs/core", () => import("../src/core.js"));
 
 const bytes = (value: string) => new TextEncoder().encode(value);
+const owned: FuseFileSystem[] = [];
+afterEach(async () => { for (const fs of owned.splice(0).reverse()) await fs.destroy(); });
 
 async function fixture(historical = true) {
-  const root = new MemoryFileSystem();
+  const root = createMemoryFuseFileSystem();
+  owned.push(root);
   if (historical) {
-    await root.mkdir("/dev");
-    await root.writeFile("/dev/null", bytes("historical"));
+    await mkdirFusePath(root, "/dev");
+    await writeFuseFile(root, "/dev/null", bytes("historical"));
   }
-  await root.writeFile("/ordinary", bytes("ordinary"));
-  await root.symlink("/dev/null", "/alias");
-  await root.symlink("dev/null", "/relative");
-  await root.symlink("/dev", "/devices");
-  const other = new MemoryFileSystem();
-  await other.writeFile("/ordinary", bytes("readonly"));
-  const mounted = createMountFileSystem({ root, mounts: { "/other": createReadOnlyFileSystem(other) } });
-  const native = mounted.fuse!;
-  const mutations = ["writeFile", "writeStream", "appendFile", "copyFile", "rm", "rmdir", "rename", "mkdir", "symlink", "link", "chmod", "utimes", "truncate"] as const;
+  await writeFuseFile(root, "/ordinary", bytes("ordinary"));
+  await symlinkFusePath(root, "/dev/null", "/alias");
+  await symlinkFusePath(root, "dev/null", "/relative");
+  await symlinkFusePath(root, "/dev", "/devices");
+  const other = createMemoryFuseFileSystem();
+  owned.push(other);
+  await writeFuseFile(other, "/ordinary", bytes("readonly"));
+  const mounted = createMountFuseFileSystem([{ path: "/", core: root, readOnly: false }, { path: "/other", core: other, readOnly: true }]);
+  owned.push(mounted);
+  const mutations = ["create", "write", "append", "unlink", "rmdir", "rename", "mkdir", "symlink", "link", "setattr"] as const;
   const spies = mutations.map(method => vi.spyOn(root, method));
-  return { root, mounted, native, untouched() { for (const spy of spies) expect(spy).not.toHaveBeenCalled(); } };
+  return { root, mounted, untouched() { for (const spy of spies) expect(spy).not.toHaveBeenCalled(); } };
 }
 
-it("masks aliases in a mixed mount whose global symlink creation capability is unknown", async () => {
+it("masks aliases in a mixed mount with a read-only route", async () => {
   const { root, mounted, untouched } = await fixture();
-  expect(mounted.capabilities.symlinks).toBeUndefined();
-  expect((await mounted.capabilitiesFor("/alias")).symlinks).toBe(true);
-  const view = createDeviceFileSystem(mounted);
+  const view = createDeviceFuseFileSystem(mounted);
+  owned.push(view);
   for (const path of ["/alias", "/relative", "/devices/null"]) {
-    expect(await view.readFile(path)).toEqual(new Uint8Array());
-    expect(await view.readStream(path)[Symbol.asyncIterator]().next()).toMatchObject({ done: true });
-    const handle = await view.openReadFile(path);
-    expect(await handle.read(0, 65536)).toEqual(new Uint8Array());
-    expect(await handle.stat()).toMatchObject({ type: "character", size: 0 });
-    await handle.close();
-    expect(await view.capabilitiesFor(path)).toMatchObject({ readOnly: false, streamingWrite: true });
-    expect(await compareEntries(view, path, view, "/dev/null")).toBe("same");
+    expect(await readFuseFile(view, path)).toEqual(new Uint8Array());
+    expect(await readFuseFileStream(view, path).next()).toMatchObject({ done: true });
+    const handle = await openFuseFile(view, path, { flag: "r" });
+    try {
+      expect(await view.read(handle.ino, handle.fh, 0n, 65536)).toEqual(new Uint8Array());
+      expect(await view.getattr(handle.ino, handle.fh)).toMatchObject({ type: "character", size: 0n });
+      expect(await view.fileInfo!(handle.ino, handle.fh)).toMatchObject({ seekable: true });
+    } finally { await handle.release(); }
+    await accessFusePath(view, path, 2);
+    const alias = await statFusePath(view, path), device = await statFusePath(view, "/dev/null");
+    expect(alias.identityDomain).toBe(device.identityDomain);
+    expect([alias.dev, alias.ino]).toEqual([device.dev, device.ino]);
   }
   untouched();
-  expect(await root.readFile("/dev/null")).toEqual(bytes("historical"));
+  expect(await readFuseFile(root, "/dev/null")).toEqual(bytes("historical"));
 });
 
 for (const quota of [false, true]) it(`discards alias writes and copies without historical-row mutations, quota=${quota}`, async () => {
   const { root, mounted, untouched } = await fixture();
-  const view = createDeviceFileSystem(quota ? withFileSystemQuota(mounted, { maxBytes: 0 }) : mounted);
+  const backing = quota ? createQuotaFuseFileSystem(mounted, { maxBytes: 0 }) : mounted;
+  if (quota) owned.push(backing);
+  const view = createDeviceFuseFileSystem(backing);
+  owned.push(view);
   for (const path of ["/alias", "/relative", "/devices/null"]) {
-    await view.writeFile(path, bytes("must-discard"));
-    await view.appendFile(path, bytes("must-discard"));
-    await view.writeStream(path, toByteSource("must-discard"));
-    await view.copyFile("/ordinary", path);
-    for (const flag of ["wx", "ax"] as const) await expect(view.writeFile(path, bytes("x"), { flag })).rejects.toMatchObject({ code: "EEXIST" });
-    await expect(view.copyFile("/ordinary", path, { exclusive: true })).rejects.toMatchObject({ code: "EEXIST" });
+    await writeFuseFile(view, path, bytes("must-discard"));
+    await writeFuseFile(view, path, bytes("must-discard"), { flag: "a" });
+    await writeFuseFile(view, path, toByteSource("must-discard"));
+    await writeFuseFile(view, path, readFuseFileStream(view, "/ordinary"));
+    for (const flag of ["wx", "ax"] as const) await expect(writeFuseFile(view, path, bytes("x"), { flag })).rejects.toMatchObject({ code: "EEXIST" });
+    await expect(writeFuseFile(view, path, readFuseFileStream(view, "/ordinary"), { flag: "wx" })).rejects.toMatchObject({ code: "EEXIST" });
   }
   untouched();
-  expect(await root.readFile("/dev/null")).toEqual(bytes("historical"));
+  expect(await readFuseFile(root, "/dev/null")).toEqual(bytes("historical"));
 });
 
 for (const historical of [false, true]) it(`resolves readonly existing aliases with symlink creation disabled, historical=${historical}`, async () => {
   const { root, mounted, untouched } = await fixture(historical);
-  const readonly = createReadOnlyFileSystem(mounted);
-  expect(readonly.capabilities.symlinks).toBe(false);
-  const view = createDeviceFileSystem(readonly);
+  const readonly = createReadOnlyFuseFileSystem(mounted);
+  const view = createDeviceFuseFileSystem(readonly);
+  owned.push(readonly, view);
   for (const path of ["/alias", "/relative", "/devices/null"]) {
-    expect(await view.readFile(path)).toEqual(new Uint8Array());
-    await view.writeFile(path, bytes("discard"));
-    await view.writeStream(path, toByteSource("discard"));
+    expect(await readFuseFile(view, path)).toEqual(new Uint8Array());
+    await writeFuseFile(view, path, bytes("discard"));
+    await writeFuseFile(view, path, toByteSource("discard"));
   }
-  await expect(view.writeFile("/ordinary", bytes("forbidden"))).rejects.toMatchObject({ code: "EROFS" });
-  expect((await view.capabilitiesFor("/ordinary")).readOnly).toBe(true);
+  await expect(writeFuseFile(view, "/ordinary", bytes("forbidden"))).rejects.toMatchObject({ code: "EROFS" });
+  await expect(accessFusePath(view, "/ordinary", 2)).rejects.toMatchObject({ code: "EROFS" });
   untouched();
-  if (historical) expect(await root.readFile("/dev/null")).toEqual(bytes("historical"));
-  else await expect(root.stat("/dev")).rejects.toMatchObject({ code: "ENOENT" });
+  if (historical) expect(await readFuseFile(root, "/dev/null")).toEqual(bytes("historical"));
+  else await expect(statFusePath(root, "/dev")).rejects.toMatchObject({ code: "ENOENT" });
 });
 
 it("preserves ordinary routing and final symlink entry mutations in a mixed mount", async () => {
   const { root, mounted } = await fixture();
-  const view = createDeviceFileSystem(mounted);
-  expect(await view.readFile("/ordinary")).toEqual(bytes("ordinary"));
-  expect(await compareEntries(view, "/ordinary", mounted, "/ordinary")).toBe("same");
-  await view.writeFile("/ordinary", bytes("changed"));
-  await expect(view.writeFile("/other/ordinary", bytes("forbidden"))).rejects.toMatchObject({ code: "EROFS" });
-  expect(await view.lstat("/alias")).toMatchObject({ type: "symlink" });
-  expect(await view.readlink("/alias")).toBe("/dev/null");
-  await view.rename("/alias", "/moved");
-  expect(await view.readFile("/moved")).toEqual(new Uint8Array());
-  await view.rm("/moved");
-  await expect(root.lstat("/moved")).rejects.toMatchObject({ code: "ENOENT" });
-  await expect(view.rm("/devices/null")).rejects.toMatchObject({ code: "EBUSY" });
-  await expect(view.writeFile("/devices/null/../ordinary", bytes("forbidden"))).rejects.toMatchObject({ code: "ENOTDIR" });
-  expect(await root.readFile("/ordinary")).toEqual(bytes("changed"));
-  expect(await root.readFile("/dev/null")).toEqual(bytes("historical"));
+  const view = createDeviceFuseFileSystem(mounted);
+  owned.push(view);
+  expect(await readFuseFile(view, "/ordinary")).toEqual(bytes("ordinary"));
+  const actual = await statFusePath(view, "/ordinary"), backing = await statFusePath(mounted, "/ordinary");
+  expect(actual.identityDomain).toBe(backing.identityDomain);
+  expect([actual.dev, actual.ino]).toEqual([backing.dev, backing.ino]);
+  await writeFuseFile(view, "/ordinary", bytes("changed"));
+  await expect(writeFuseFile(view, "/other/ordinary", bytes("forbidden"))).rejects.toMatchObject({ code: "EROFS" });
+  expect(await statFusePath(view, "/alias", { followFinal: false })).toMatchObject({ type: "symlink" });
+  expect(await readlinkFusePath(view, "/alias")).toBe("/dev/null");
+  await renameFusePath(view, "/alias", "/moved");
+  expect(await readFuseFile(view, "/moved")).toEqual(new Uint8Array());
+  await removeFusePath(view, "/moved");
+  await expect(statFusePath(root, "/moved", { followFinal: false })).rejects.toMatchObject({ code: "ENOENT" });
+  await expect(removeFusePath(view, "/devices/null")).rejects.toMatchObject({ code: "EBUSY" });
+  await expect(writeFuseFile(view, "/devices/null/../ordinary", bytes("forbidden"))).rejects.toMatchObject({ code: "ENOTDIR" });
+  expect(await readFuseFile(root, "/ordinary")).toEqual(bytes("changed"));
+  expect(await readFuseFile(root, "/dev/null")).toEqual(bytes("historical"));
 });
 
-for (const failure of ["absent", "unsupported", "missing"] as const) it(`fails closed for a discovered symlink with ${failure} readlink`, async () => {
-  const readFile = vi.fn(async () => bytes("historical"));
-  const writeFile = vi.fn(async () => {});
-  const backing = { capabilities: { symlinks: false }, readFile, writeFile,
-    async lstat() { return { type: "symlink", size: 9, mode: 0o777, mtimeMs: 0 }; },
-    ...(failure === "absent" ? {} : { async readlink() { throw new FsError(failure === "unsupported" ? "ENOTSUP" : "ENOENT"); } }),
-  } as unknown as FileSystem;
-  const view = createDeviceFileSystem(backing);
-  const code = failure === "missing" ? "ENOENT" : "ENOTSUP";
-  await expect(view.readFile("/alias")).rejects.toMatchObject({ code });
-  await expect(view.writeFile("/alias", bytes("discard"))).rejects.toMatchObject({ code });
-  expect(readFile).not.toHaveBeenCalled();
-  expect(writeFile).not.toHaveBeenCalled();
+for (const code of ["ENOTSUP", "ENOENT"] as const) it(`fails closed for a discovered symlink with ${code} readlink`, async () => {
+  const backing = createMemoryFuseFileSystem();
+  await symlinkFusePath(backing, "/dev/null", "/alias");
+  const read = vi.spyOn(backing, "read"), write = vi.spyOn(backing, "write");
+  vi.spyOn(backing, "readlink").mockRejectedValue(new FsError(code));
+  const view = createDeviceFuseFileSystem(backing);
+  owned.push(backing, view);
+  await expect(readFuseFile(view, "/alias")).rejects.toMatchObject({ code });
+  await expect(writeFuseFile(view, "/alias", bytes("discard"))).rejects.toMatchObject({ code });
+  expect(read).not.toHaveBeenCalled(); expect(write).not.toHaveBeenCalled();
 });
 
-it("does not fall back to ordinary delegation when metadata becomes unsupported after a discovered alias", async () => {
-  const readFile = vi.fn(async () => bytes("historical"));
-  const writeFile = vi.fn(async () => {});
-  const backing = { capabilities: {}, readFile, writeFile,
-    async lstat(path: string) {
-      if (path === "/alias") return { type: "symlink", size: 7, mode: 0o777, mtimeMs: 0 };
-      throw new FsError("ENOTSUP");
-    },
-    async readlink() { return "/opaque"; },
-  } as unknown as FileSystem;
-  const view = createDeviceFileSystem(backing);
-  await expect(view.readFile("/alias")).rejects.toMatchObject({ code: "ENOTSUP" });
-  await expect(view.writeFile("/alias", bytes("discard"))).rejects.toMatchObject({ code: "ENOTSUP" });
-  expect(readFile).not.toHaveBeenCalled();
-  expect(writeFile).not.toHaveBeenCalled();
+it("does not fall back when metadata becomes unsupported after a discovered alias", async () => {
+  const backing = createMemoryFuseFileSystem();
+  await symlinkFusePath(backing, "/opaque", "/alias");
+  const lookup = backing.lookup;
+  vi.spyOn(backing, "lookup").mockImplementation(async (...args) => {
+    if (new TextDecoder().decode(args[1]) === "opaque") throw new FsError("ENOTSUP");
+    return lookup(...args);
+  });
+  const read = vi.spyOn(backing, "read"), write = vi.spyOn(backing, "write");
+  const view = createDeviceFuseFileSystem(backing);
+  owned.push(backing, view);
+  await expect(readFuseFile(view, "/alias")).rejects.toMatchObject({ code: "ENOTSUP" });
+  await expect(writeFuseFile(view, "/alias", bytes("discard"))).rejects.toMatchObject({ code: "ENOTSUP" });
+  expect(read).not.toHaveBeenCalled(); expect(write).not.toHaveBeenCalled();
 });
 
 it("protects mixed-mount aliases at the actual Shell filesystem boundary", async () => {
-  const { root, native, untouched } = await fixture();
-  const shell = new Shell({ fs: native });
+  const { root, mounted, untouched } = await fixture();
+  const shell = new Shell({ fs: mounted });
   shell.register({ name: "probe", async execute({ fs, stdout }) {
     await stdout.write(await readFuseFile(fs, "/alias"));
     await writeFuseFile(fs, "/alias", bytes("must-discard"));
@@ -147,10 +156,8 @@ it("protects mixed-mount aliases at the actual Shell filesystem boundary", async
   shell.register({ name: "emit", async execute({ stdout }) { await stdout.write(bytes("must-discard")); return { exitCode: 0 }; } });
   try {
     const result = await shell.exec("probe; emit >> /alias");
-    expect(result.exitCode).toBe(0);
-    expect(result.stdout).toBe("");
-    expect(result.stderr).toBe("");
+    expect(result.exitCode).toBe(0); expect(result.stdout).toBe(""); expect(result.stderr).toBe("");
     untouched();
-    expect(await root.readFile("/dev/null")).toEqual(bytes("historical"));
+    expect(await readFuseFile(root, "/dev/null")).toEqual(bytes("historical"));
   } finally { await shell.dispose(); }
 });

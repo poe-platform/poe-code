@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { mkdirFusePath, rmdirFusePath, removeFusePath, renameFusePath } from "../src/fs/fuse-path-mutations.js";
 import { readFuseFile, statFusePath, writeFuseFile } from "../src/fs/fuse-runtime.js";
 const bytes = (value: string) => new TextEncoder().encode(value);
 
 for (const suffix of [".", ".."] as const) for (const operation of ["rmdir", "remove", "rename"] as const) test(`native ${operation} checks the parent before rejecting terminal ${suffix}`, async () => {
-  const memory = new MemoryFileSystem().fuse!;
+  const memory = createMemoryFuseFileSystem();
   await writeFuseFile(memory, "/file", bytes("unchanged"));
   await mkdirFusePath(memory, "/directory");
   const mutate = (path: string) => operation === "rmdir" ? rmdirFusePath(memory, path)

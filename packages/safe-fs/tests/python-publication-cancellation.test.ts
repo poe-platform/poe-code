@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { PythonFileSystem } from "../src/python/index.js";
-import { S3FileSystem } from "../src/fs/s3/filesystem.js";
+import { createS3FuseFileSystem } from "../src/fs/s3/fuse.js";
 import { MockS3Client } from "../src/fs/s3/mock.js";
 
 it("cancels Python close publication and drains it before the next interpreter filesystem call (#4136)", async () => {
@@ -20,7 +20,7 @@ it("cancels Python close publication and drains it before the next interpreter f
     };
     const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
   }});
-  const fs=new S3FileSystem({bucket:'publication',transport}).fuse!;
+  const fs=createS3FuseFileSystem({bucket:'publication',transport});
   const first=new PythonFileSystem(fs,{cwd:'/',signal:controller.signal});
   const handle=await first.dispatch({op:'open',args:['/large',65]}) as number;
   for(let index=0;index<2;index++)await first.dispatch({op:'write',args:[handle,new Uint8Array(65536).fill(42),null]});

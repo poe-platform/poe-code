@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile, statFusePath } from '../src/fs/fuse-runtime.js';
 import { expect, test, vi } from 'vitest';
 import { createS3NamespaceFileSystem, type S3NamespaceOptions } from '../src/fs/s3/namespace.js';
 import { MockS3Client } from '../src/fs/s3/mock.js';
@@ -46,7 +47,7 @@ test('admits entry and byte quotas before consuming the rest of the graph', asyn
 test('accepts valid manifests across every token boundary and on later reads', async () => {
   const source = transport([...JSON.stringify(manifest())]);
   const fs = await createS3NamespaceFileSystem({ client: source.client, bucket: 'bucket', key: 'manifest' });
-  expect((await fs.stat('/')).type).toBe('directory');
+  expect((await statFusePath(fs, '/')).type).toBe('directory');
 });
 
 test.each([{}, { maxManifestBytes: Infinity, maxEntries: Infinity, maxBytes: Infinity }])('accepts long namespace paths with optional limits %j', async limits => {
@@ -56,17 +57,17 @@ test.each([{}, { maxManifestBytes: Infinity, maxEntries: Infinity, maxBytes: Inf
     [path]: { ...root, ino: 2, type: 'file', bytes: [42] },
   } })]);
   const fs = await createS3NamespaceFileSystem({ client: source.client, bucket: 'bucket', key: 'manifest', ...limits });
-  expect(await fs.readFile(path)).toEqual(Uint8Array.of(42));
-  expect((await fs.stat(path)).type).toBe('file');
+  expect(await readFuseFile(fs, path)).toEqual(Uint8Array.of(42));
+  expect((await statFusePath(fs, path)).type).toBe('file');
 });
 
 test('persists long namespace paths and still enforces configured manifest budgets', async () => {
   const options = { client: new MockS3Client({ buckets: ['bucket'] }), bucket: 'bucket', key: 'manifest' };
   const fs = await createS3NamespaceFileSystem(options);
   const path = '/' + 'a'.repeat(25_000);
-  await fs.writeFile(path, Uint8Array.of(42));
+  await writeFuseFile(fs, path, Uint8Array.of(42));
   const reopened = await createS3NamespaceFileSystem(options);
-  expect(await reopened.readFile(path)).toEqual(Uint8Array.of(42));
+  expect(await readFuseFile(reopened, path)).toEqual(Uint8Array.of(42));
   await expect(createS3NamespaceFileSystem({ ...options, maxManifestBytes: 4096 })).rejects.toMatchObject({ code: 'EFBIG' });
 });
 
@@ -90,8 +91,8 @@ test('preserves UTF-8, escaped keys, numeric content and per-file read bounds', 
     for (const byte of new TextEncoder().encode(text)) yield Uint8Array.of(byte);
   })() });
   const fs = await createS3NamespaceFileSystem({ client: source.client, bucket: 'bucket', key: 'manifest' });
-  expect(await fs.readFile('/é', { maxBytes: 3 })).toEqual(Uint8Array.of(0, 128, 255));
-  expect(await fs.readFile('/other', { maxBytes: 1 })).toEqual(Uint8Array.of(1));
+  expect(await readFuseFile(fs, '/é', { maxBytes: 3 })).toEqual(Uint8Array.of(0, 128, 255));
+  expect(await readFuseFile(fs, '/other', { maxBytes: 1 })).toEqual(Uint8Array.of(1));
 });
 
 test.each(['01', '+1', 'NaN', '256', '-1', '1.1', 'null', 'true', '"0"', '[]', '{}'])('rejects invalid byte token %s', async token => {
@@ -132,7 +133,7 @@ test('applies graph admission after initialization too', async () => {
   const source = transport(chunks);
   const fs = await createS3NamespaceFileSystem({ client: source.client, bucket: 'bucket', key: 'manifest' });
   chunks.splice(0, 1, '{"nodes":[', '{}'.repeat(100_000));
-  await expect(fs.stat('/')).rejects.toMatchObject({ code: 'EIO' });
+  await expect(statFusePath(fs, '/')).rejects.toMatchObject({ code: 'EIO' });
   expect(source.reads()).toBe(2);
 });
 
@@ -141,7 +142,7 @@ test.each(['maxBytes', 'maxEntries', 'maxManifestBytes', 'maxAttempts', 'maxStag
   'accepts explicit Infinity for %s', async name => {
     const source = transport([JSON.stringify(manifest())]);
     const fs = await createS3NamespaceFileSystem({ client: source.client, bucket: 'bucket', key: 'manifest', [name]: Infinity });
-    expect((await fs.stat('/')).type).toBe('directory');
+    expect((await statFusePath(fs, '/')).type).toBe('directory');
   },
 );
 

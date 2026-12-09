@@ -1,28 +1,62 @@
-import {expect,it} from 'vitest';
-import {MemoryFileSystem} from '../src/fs/memory/index.js';
-import {createDeviceFileSystem} from '../src/fs/devices/index.js';
-import {scopeFileSystem} from '../src/fs/scoped.js';
-it('device view streams ordinary directories and merges virtual entries once',async()=>{
- const fs=new MemoryFileSystem();await fs.mkdir('/docs');await fs.writeFile('/docs/a',new Uint8Array());await fs.writeFile('/dev',new Uint8Array());
- const view=createDeviceFileSystem(fs),root=[];for await(const entry of view.iterateDirectory!('/'))root.push(entry);
- expect(root).toEqual([{name:'docs',type:'directory'},{name:'dev',type:'directory'}]);
- const docs=[];for await(const entry of view.iterateDirectory!('/docs'))docs.push(entry.name);expect(docs).toEqual(['a']);
- const dev=[];for await(const entry of view.iterateDirectory!('/dev'))dev.push(entry);expect(dev).toEqual(['null','zero','random','urandom'].map(name=>({name,type:'character'})));
- await expect(view.iterateDirectory!('/dev/null')[Symbol.asyncIterator]().next()).rejects.toMatchObject({code:'ENOTDIR'});
+import { expect, it, vi } from 'vitest';
+import { createMemoryFuseFileSystem } from '../src/fs/memory/index.js';
+import { createDeviceFuseFileSystem } from '../src/fs/devices/index.js';
+import { scopeFuseFileSystem } from '../src/fs/fuse-scoped.js';
+import { iterateFuseDirectory, writeFuseFile } from '../src/fs/fuse-runtime.js';
+import { mkdirFusePath } from '../src/fs/fuse-path-mutations.js';
+
+it('device view streams ordinary directories and merges virtual entries once', async () => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/docs');
+  await writeFuseFile(fs, '/docs/a', new Uint8Array());
+  await writeFuseFile(fs, '/dev', new Uint8Array());
+  const view = createDeviceFuseFileSystem(fs);
+  try {
+    const root = [];
+    for await (const entry of iterateFuseDirectory(view, '/')) root.push({ name: new TextDecoder().decode(entry.name), type: entry.type });
+    expect(root.sort((left, right) => left.name.localeCompare(right.name))).toEqual([{ name: 'dev', type: 'directory' }, { name: 'docs', type: 'directory' }]);
+    const docs = [];
+    for await (const entry of iterateFuseDirectory(view, '/docs')) docs.push(new TextDecoder().decode(entry.name));
+    expect(docs).toEqual(['a']);
+    const dev = [];
+    for await (const entry of iterateFuseDirectory(view, '/dev')) dev.push({ name: new TextDecoder().decode(entry.name), type: entry.type });
+    expect(dev).toEqual(['null', 'zero', 'random', 'urandom'].map(name => ({ name, type: 'character' })));
+    await expect(iterateFuseDirectory(view, '/dev/null').next()).rejects.toMatchObject({ code: 'ENOTDIR' });
+  } finally { await view.destroy(); await fs.destroy(); }
 });
-it('scoped streams charge admission and advancement and retire on scope cancellation',async()=>{
- const fs=new MemoryFileSystem();await fs.writeFile('/a',new Uint8Array());let closed=false,charges=0;
- const iterate=fs.iterateDirectory.bind(fs);fs.iterateDirectory=async function*(path,options){try{yield* iterate(path,options);}finally{closed=true;}};
- const controller=new AbortController(),view=scopeFileSystem(fs,()=>{charges++;},controller.signal);
- const iterator=view.iterateDirectory!('/')[Symbol.asyncIterator]();await iterator.next();expect(charges).toBeGreaterThanOrEqual(2);
- controller.abort(false);await expect(iterator.next()).rejects.toBe(false);expect(closed).toBe(true);
+
+it('scoped streams charge admission and advancement and retire on scope cancellation', async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/a', new Uint8Array());
+  await writeFuseFile(fs, '/b', new Uint8Array());
+  const read = fs.readdir.bind(fs);
+  vi.spyOn(fs, 'readdir').mockImplementation((ino, dh, offset, _maximum, options) => read(ino, dh, offset, 1, options));
+  let charges = 0;
+  const close = vi.spyOn(fs, 'releasedir');
+  const controller = new AbortController();
+  const view = scopeFuseFileSystem(fs, () => { charges++; }, controller.signal);
+  try {
+    const iterator = iterateFuseDirectory(view, '/');
+    await iterator.next();
+    expect(charges).toBeGreaterThanOrEqual(2);
+    controller.abort(false);
+    await expect(iterator.next()).rejects.toBe(false);
+    expect(close).toHaveBeenCalledOnce();
+  } finally { await view.destroy(); await fs.destroy(); }
 });
-it('device early return closes the backend and never falls back to array listings',async()=>{
- const fs=new MemoryFileSystem();await fs.writeFile('/a',new Uint8Array());let closed=false;
- const iterate=fs.iterateDirectory.bind(fs);fs.iterateDirectory=async function*(path,options){try{yield* iterate(path,options);}finally{closed=true;}};
- fs.readdir=async()=>{throw Error('array fallback');};
- for await(const ignored of createDeviceFileSystem(fs).iterateDirectory('/'))break;
- expect(closed).toBe(true);
- const missing=new Proxy(fs,{get(target,key){if(key==='iterateDirectory')return undefined;const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;}});
- await expect(createDeviceFileSystem(missing).iterateDirectory('/')[Symbol.asyncIterator]().next()).rejects.toMatchObject({code:'ENOTSUP'});
+
+it('device early return releases the native directory cursor', async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/a', new Uint8Array());
+  const close = vi.spyOn(fs, 'releasedir');
+  const read = vi.spyOn(fs, 'readdir');
+  const view = createDeviceFuseFileSystem(fs);
+  try {
+    const iterator = iterateFuseDirectory(view, '/');
+    expect((await iterator.next()).done).toBe(false);
+    await iterator.return(undefined);
+    expect(close).toHaveBeenCalledOnce();
+    expect(read).toHaveBeenCalled();
+    expect(read.mock.calls.every(call => call[3] <= 128)).toBe(true);
+  } finally { await view.destroy(); await fs.destroy(); }
 });

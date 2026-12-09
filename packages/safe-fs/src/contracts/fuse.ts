@@ -57,6 +57,13 @@ export interface FuseModeRestore {
   restore(): Promise<void>;
 }
 
+/** Retire a handle without publishing its private conditional image. Already
+ * acknowledged publications and ordinary in-place writes are never rolled back.
+ * Wrappers must forward this disposition even during cancelled acquisition. */
+export interface FuseReleaseOptions {
+  readonly discard?: boolean;
+}
+
 export interface FuseDirectoryCreation extends FuseEntry {
   readonly cleanup?: FuseTreeCleanup;
   readonly modeRestore?: FuseModeRestore;
@@ -145,6 +152,13 @@ export interface FuseAppendResult {
 }
 
 export interface FuseFileInfo {
+  /** Pinned immutable reads and private writes published on flush or release.
+   * "conditional" compares the prior generation atomically; "staged" promises
+   * no atomic comparison, and keeps truncation private until publication.
+   * Both honor release({ discard: true }) for unpublished writes. Reads never
+   * switch generations, but may fail if the pinned generation is unavailable.
+   * Append selects this handle's private EOF. Omitted is unknown. */
+  readonly publication?: "conditional" | "staged";
   /** Arbitrary positioned I/O is supported by this acquired handle. This does
    * not grant read/write access, nor imply a provider-owned shared cursor. */
   readonly seekable: boolean;
@@ -331,7 +345,9 @@ export interface FuseFileSystem {
    * never emulate with named creation followed by unlink. Final release/forget
    * reclaims an unpublished file. Linking a previously removed file is refused. */
   createAnonymous?(parent: FuseInode, mode: number, options?: FsOptions): Promise<FuseCreatedEntry>;
-  mkdir?(parent: FuseInode, name: Uint8Array, mode: number, options?: FuseMkdirOptions): Promise<FuseDirectoryCreation>;
+  /** Undefined selects the provider's default directory mode through any scoped
+   * creation mask. An explicit mode retains the caller's requested permissions. */
+  mkdir?(parent: FuseInode, name: Uint8Array, mode: number | undefined, options?: FuseMkdirOptions): Promise<FuseDirectoryCreation>;
   unlink?(parent: FuseInode, name: Uint8Array, options?: FuseRemoveOptions): Promise<FuseRemovalReceipt | void>;
   rmdir?(parent: FuseInode, name: Uint8Array, options?: FuseRemoveOptions): Promise<FuseRemovalReceipt | void>;
   /** Ordinary non-atomic snapshot removal. Reserve configured aggregate limits
@@ -365,8 +381,12 @@ export interface FuseFileSystem {
   publish?(parent: FuseInode, name: Uint8Array, source: ByteSource, options: FusePublicationOptions): Promise<FusePublishedEntry>;
   /** Atomically publish a symlink without following the current entry. */
   publishSymlink?(parent: FuseInode, name: Uint8Array, target: Uint8Array, options: Omit<FusePublicationOptions, "preserveIdentity">): Promise<FuseEntry>;
-  /** Same ownership-transfer and failure semantics as forget. */
-  release(ino: FuseInode, fh: FuseFileHandle): Promise<void>;
+  /** Revoke this handle immediately. A view may defer backing cleanup while
+   * admitted operations still borrow the handle, including reentrant close from
+   * that operation. Completion transfers cleanup ownership; it does not prove
+   * backing storage has been reclaimed. destroy drains deferred cleanup and
+   * reports its failures. Idle cleanup failures are returned here. */
+  release(ino: FuseInode, fh: FuseFileHandle, options?: FuseReleaseOptions): Promise<void>;
   readlink(ino: FuseInode, options?: FsOptions): Promise<Uint8Array>;
   /** Acquire directory read authority and an independent inode pin. */
   opendir(ino: FuseInode, options?: FsOptions): Promise<FuseDirectoryHandle>;
@@ -389,8 +409,8 @@ export interface FuseFileSystem {
    * No snapshot or monotonic cookie ordering is implied.
    */
   readdir(ino: FuseInode, dh: FuseDirectoryHandle, offset: bigint, maxEntries: number, options?: FsOptions): Promise<FuseDirectoryPage>;
-  /** Drain admitted reads and retire the directory pin. Same ownership-transfer
-   * and failure semantics as release. */
+  /** Revoke the directory handle and retire its pin after admitted reads.
+   * Same deferred cleanup ownership and failure semantics as release. */
   releasedir(ino: FuseInode, dh: FuseDirectoryHandle): Promise<void>;
 }
 

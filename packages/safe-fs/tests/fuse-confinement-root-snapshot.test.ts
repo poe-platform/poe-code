@@ -1,17 +1,28 @@
-import {expect,it,onTestFinished} from "vitest";
-import {MemoryFileSystem} from "../src/fs/memory/index.js";
-import {OverlayFileSystem} from "../src/fs/overlay/index.js";
-for(const kind of ["memory","overlay"] as const)for(const timing of ["before-settlement","after-settlement"] as const)it(`${kind} captures confinement roots ${timing}`,async()=>{
- const upper=new MemoryFileSystem(),lower=new MemoryFileSystem();
- onTestFinished(async()=>{await upper.fuse!.destroy();await lower.fuse!.destroy();});
- const fs=kind==="memory"?upper:new OverlayFileSystem({upper,lower});
- await fs.mkdir("/allowed");await fs.mkdir("/outside");
- const roots=["/allowed"],pending=fs.confineExtraction(roots);
- if(timing==="before-settlement")roots[0]="/";
- const view=await pending;roots[0]="/";
- await expect(async()=>view.mkdir("/outside/escaped")).rejects.toMatchObject({code:"EPERM"});
- await expect(fs.stat("/outside/escaped")).rejects.toMatchObject({code:"ENOENT"});
- roots.length=0;
- await view.mkdir("/allowed/accepted");expect((await fs.stat("/allowed/accepted")).type).toBe("directory");
- expect(view.fuse).toBeUndefined();
-});
+import { mkdirFusePath } from '../src/fs/fuse-path-mutations.js';
+import { resolveFusePath, statFusePath } from '../src/fs/fuse-runtime.js';
+import { scopeFuseFileSystem } from '../src/fs/fuse-scoped.js';
+import { expect, it, onTestFinished } from "vitest";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { createOverlayFuseFileSystem } from "../src/fs/overlay/index.js";
+for (const kind of ["memory", "overlay"] as const)
+        it(`${kind} snapshots retained confinement roots and ancestor bindings`, async () => {
+            const upper = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+            onTestFinished(async () => { await upper.destroy(); await lower.destroy(); });
+            const fs = kind === "memory" ? upper : createOverlayFuseFileSystem({ upper, lower });
+            onTestFinished(() => fs.destroy());
+            await mkdirFusePath(fs, "/allowed");
+            await mkdirFusePath(fs, "/outside");
+            const allowed = await resolveFusePath(fs, "/allowed");
+            const ancestors = allowed.ancestors.map(binding => ({ ...binding, name: binding.name.slice() }));
+            const roots = [{ ino: allowed.ino, ancestors }];
+            const view = scopeFuseFileSystem(fs, () => {}, new AbortController().signal, { writableRoots: roots });
+            onTestFinished(async () => { await view.destroy(); await allowed.forget(); });
+            roots[0] = { ino: fs.root, ancestors: [] };
+            ancestors[0]!.name.fill(0);
+            ancestors.length = 0;
+            await expect(async () => mkdirFusePath(view, "/outside/escaped")).rejects.toMatchObject({ code: "EACCES" });
+            await expect(statFusePath(fs, "/outside/escaped")).rejects.toMatchObject({ code: "ENOENT" });
+            roots.length = 0;
+            await mkdirFusePath(view, "/allowed/accepted");
+            expect((await statFusePath(fs, "/allowed/accepted")).type).toBe("directory");
+        });

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { test } from "vitest";
-import { MemoryFileSystem, tryWriteMemoryFileSync } from "../src/fs/memory/index.js";
+import { test, onTestFinished } from "vitest";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { mkdirFusePath, removeFusePath, renameFusePath } from "../src/fs/fuse-path-mutations.js";
+import { readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "../src/fs/fuse-runtime.js";
 
 function hash(name: string): number {
   let value = 5381;
@@ -24,67 +26,47 @@ function bucketNames(): string[] {
   return [...buckets.values()];
 }
 
-for (const fast of [false, true]) {
-  test(`directory probes terminate after repeated LIFO deletions (${fast ? "sync" : "async"} writes)`, async () => {
-    const fs = new MemoryFileSystem();
-    const payload = Uint8Array.of(7);
-    await fs.mkdir("/dir");
-    await fs.writeFile("/dir/anchor", payload);
-    const root = Reflect.get(fs, "root") as {
-      entries: Map<string, { entries: Map<string, unknown> & { _table: Int16Array | Int32Array } }>;
-    };
-    const entries = root.entries.get("dir")!.entries;
-    for (let round = 0; round < 3; round++) {
-      for (const name of bucketNames()) {
-        if (fast) assert.equal(tryWriteMemoryFileSync(fs, `/dir/${name}`, payload, false, 0o666), true);
-        else await fs.writeFile(`/dir/${name}`, payload);
-        await fs.rm(`/dir/${name}`);
-        // Check the termination invariant before any missing lookup can hang the test runner.
-        assert.ok(entries._table.includes(-1), "directory hash table must retain an empty probe slot");
-      }
-      await assert.rejects(fs.stat("/dir/missing"), { code: "ENOENT" });
-      await assert.rejects(fs.readFile("/dir/missing"), { code: "ENOENT" });
-      assert.equal(entries.get("missing"), undefined);
-      assert.equal(entries.delete("missing"), false);
-      assert.deepEqual(await fs.readFile("/dir/anchor"), payload);
-      assert.deepEqual((await fs.readdir("/dir")).map(entry => entry.name), ["anchor"]);
-      await fs.writeFile("/dir/created", payload);
-      await fs.rename("/dir/created", "/dir/renamed");
-      await fs.rm("/dir/renamed");
-    }
-    await fs.rm("/dir/anchor");
-    await fs.writeFile("/dir/after-clear", payload);
-    assert.deepEqual(await fs.readFile("/dir/after-clear"), payload);
-  });
-}
 
-test("batch writes preserve live entries after LIFO churn", async () => {
-  const fs = new MemoryFileSystem();
+test("native directory probes terminate after repeated LIFO deletions", async () => {
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  const payload = Uint8Array.of(7);
+  await mkdirFusePath(fs, "/dir");
+  await writeFuseFile(fs, "/dir/anchor", payload);
+  for (let round = 0; round < 3; round++) {
+    for (const name of bucketNames()) {
+      await writeFuseFile(fs, `/dir/${name}`, payload);
+      await removeFusePath(fs, `/dir/${name}`);
+    }
+    await assert.rejects(statFusePath(fs, "/dir/missing"), { code: "ENOENT" });
+    await assert.rejects(readFuseFile(fs, "/dir/missing"), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(fs, "/dir/anchor"), payload);
+    assert.deepEqual((await readFuseDirectory(fs, "/dir")).map(entry => new TextDecoder().decode(entry.name)), ["anchor"]);
+    await writeFuseFile(fs, "/dir/created", payload);
+    await renameFusePath(fs, "/dir/created", "/dir/renamed");
+    await removeFusePath(fs, "/dir/renamed");
+  }
+  await removeFusePath(fs, "/dir/anchor");
+  await writeFuseFile(fs, "/dir/after-clear", payload);
+  assert.deepEqual(await readFuseFile(fs, "/dir/after-clear"), payload);
+});
+
+test("concurrent native writes preserve live entries after LIFO churn", async () => {
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
   const payload = Uint8Array.of(9);
-  await fs.mkdir("/dir");
-  // Grow the target table and release enough pool nodes for the optimized batch path.
-  for (let i = 0; i < 64; i++) await fs.writeFile(`/dir/pool-${i}`, payload);
-  for (let i = 0; i < 64; i++) await fs.rm(`/dir/pool-${i}`);
-  assert.equal(tryWriteMemoryFileSync(fs, "/dir/anchor", payload, false, 0o666), true);
+  await mkdirFusePath(fs, "/dir");
+  for (let i = 0; i < 64; i++) await writeFuseFile(fs, `/dir/pool-${i}`, payload);
+  for (let i = 0; i < 64; i++) await removeFusePath(fs, `/dir/pool-${i}`);
+  await writeFuseFile(fs, "/dir/anchor", payload);
   const names = bucketNames();
   for (let i = 0; i < 96; i++) {
-    assert.equal(tryWriteMemoryFileSync(fs, `/dir/${names[i]!}`, payload, false, 0o666), true);
-    await fs.rm(`/dir/${names[i]!}`);
+    await writeFuseFile(fs, `/dir/${names[i]!}`, payload);
+    await removeFusePath(fs, `/dir/${names[i]!}`);
   }
-  // Prime the same-directory write cache used by the shell's batch writer.
-  assert.equal(tryWriteMemoryFileSync(fs, "/dir/anchor", payload, false, 0o666), true);
   const batch = names.slice(96);
-  const root = Reflect.get(fs, "root") as {
-    entries: Map<string, { entries: { _table: Int16Array | Int32Array } }>;
-  };
-  const table = root.entries.get("dir")!.entries._table;
-  assert.ok(table.includes(-1), "churn must retain an empty probe slot before insertion");
-  const payloads = batch.map(() => payload);
-  fs.writeMemoryFilesInDirBatchFast("anchor", "/dir/", batch, Int32Array.from(batch, hash), payloads,
-    batch.reduce((sum, name) => sum + name.length, 0), batch.length * payload.byteLength, 0o666);
-  assert.ok(root.entries.get("dir")!.entries._table.includes(-1),
-    "batch insertion must leave an empty probe slot");
-  assert.deepEqual((await fs.readdir("/dir")).map(entry => entry.name).sort(), ["anchor", ...batch].sort());
-  for (const name of ["anchor", ...batch]) assert.deepEqual(await fs.readFile(`/dir/${name}`), payload);
-  await assert.rejects(fs.stat("/dir/missing"), { code: "ENOENT" });
+  await Promise.all(batch.map(name => writeFuseFile(fs, `/dir/${name}`, payload)));
+  assert.deepEqual((await readFuseDirectory(fs, "/dir")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["anchor", ...batch].sort());
+  for (const name of ["anchor", ...batch]) assert.deepEqual(await readFuseFile(fs, `/dir/${name}`), payload);
+  await assert.rejects(statFusePath(fs, "/dir/missing"), { code: "ENOENT" });
 });

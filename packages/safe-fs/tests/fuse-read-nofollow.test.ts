@@ -1,10 +1,10 @@
 import { expect, it, vi } from "vitest";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { readFuseFile, readFuseFileStream, resolveFusePath, writeFuseFile } from "../src/fs/fuse-runtime.js";
 import { mkdirFusePath, renameFusePath, symlinkFusePath } from "../src/fs/fuse-path-mutations.js";
 
 it.each([false, true])("refuses final symlinks before opening content (stream=%s)", async stream => {
-  const fs = new MemoryFileSystem().fuse!;
+  const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/outside", new TextEncoder().encode("secret"));
     await symlinkFusePath(fs, "/outside", "/link");
@@ -16,7 +16,7 @@ it.each([false, true])("refuses final symlinks before opening content (stream=%s
 });
 
 it.each([false, true])("reads relative to a retained directory after its path is replaced (stream=%s)", async stream => {
-  const fs = new MemoryFileSystem().fuse!;
+  const fs = createMemoryFuseFileSystem();
   await mkdirFusePath(fs, "/logs");
   await writeFuseFile(fs, "/logs/file", new TextEncoder().encode("original"));
   const root = await resolveFusePath(fs, "/logs");

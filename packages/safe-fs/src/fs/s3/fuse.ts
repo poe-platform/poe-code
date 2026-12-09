@@ -1,12 +1,33 @@
-import { fuseCommitGuard } from "../fuse-atomic.js";
 import { registerFuseIdentity } from "../fuse-identity.js";
+import { fuseCommitGuard } from "../fuse-atomic.js";
 import { FsError } from '../../contracts/errors.js';
+import { composeAbortSignals } from '../../contracts/abort.js';
 import type { FsOptions } from '../../contracts/filesystem.js';
-import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseDirectoryHandle, FuseRevision, FuseStat, FuseDirectoryEntry, FuseMutationOptions } from '../../contracts/fuse.js';
+import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseDirectoryHandle, FuseRevision, FuseStat, FuseDirectoryEntry, FuseMutationOptions, FuseRemovalContext } from '../../contracts/fuse.js';
 import { BytePath, fileOffset } from '../../contracts/object.js';
 import { collectBytes, readBytes, toByteSource, type ByteSource } from '../../contracts/io.js';
-import type { S3FileSystemOptions } from './filesystem.js';
-import { encodeCopySource, type S3HeadOutput, type S3ObjectSummary } from './transport.js';
+import { chargeScopedTransportCall } from '#safe-fs-platform';
+import { enableS3TransportBudget } from '../../platform/transport-budget.js';
+import { S3RenameError } from './rename-error.js';
+import { encodeCopySource, type S3HeadOutput, type S3ObjectSummary, type S3Transport } from './transport.js';
+
+export interface S3FuseOptions {
+  readonly transport: S3Transport;
+  readonly bucket: string;
+  readonly prefix?: string;
+  readonly readOnly?: boolean;
+  readonly allowNonAtomicRename?: boolean;
+  readonly pageSize?: number;
+  readonly maxReadBytes?: number;
+  readonly maxStreamBytes?: number;
+  readonly maxListEntries?: number;
+  readonly maxRequests?: number;
+  readonly removalLimits?: {
+    readonly maxRequests?: number;
+    readonly maxListEntries?: number;
+    readonly maxDeleteObjects?: number;
+  };
+}
 
 interface Node {
   token: FuseInode; key: string; type: 'file' | 'directory'; metadata: S3HeadOutput;
@@ -16,27 +37,72 @@ interface Node {
 interface Handle {
   node: Node; access: 'read' | 'write' | 'readwrite'; metadata: S3HeadOutput; data?: Uint8Array;
   iterator?: AsyncIterator<Uint8Array>; remainder?: Uint8Array; position: bigint; eof: boolean; dirty: boolean;
+  closeRead?: () => void;
   pending: Set<Promise<unknown>>; queue: Promise<void>;
   failure?: { error: unknown };
+}
+interface DirectoryHandle {
+  node: Node; entries: FuseDirectoryEntry[]; base: bigint; issued: bigint;
+  token?: string; started: boolean; eof: boolean; pages: number; count: number;
+  tokens: Set<string>; pending: Set<Promise<unknown>>; queue: Promise<void>;
+  seen: Map<string, Node['type']>;
 }
 
 /** S3 keys and validators are native transport authority. No operation calls
  * the pathname FileSystem facade. Read handles own the acquired response body;
  * writable handles publish their bounded private image conditionally on flush. */
-export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (options: FsOptions) => void): FuseFileSystem {
+export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
   const unguarded = (controls: FuseMutationOptions) => {
-    if (controls.ancestors?.length || controls.entries?.length || Reflect.get(controls, fuseCommitGuard)) throw new FsError("ENOTSUP");
+    if (controls.ancestors?.length || controls.entries?.length || Reflect.get(controls, fuseCommitGuard)) throw new FsError('ENOTSUP');
   };
+  enableS3TransportBudget();
+  options = { ...options };
+  if (options.removalLimits !== undefined) options = { ...options, removalLimits: { ...options.removalLimits } };
+  if (!options.transport || ['headObject', 'getObject', 'putObject', 'deleteObject', 'copyObject', 'listObjectsV2']
+    .some(method => typeof Reflect.get(options.transport, method) !== 'function')) {
+    throw new FsError('EINVAL', { message: 'an explicit six-operation S3 transport is required' });
+  }
+  if (typeof options.bucket !== 'string' || !options.bucket || [...options.bucket].some(char => '/:\0'.includes(char))) {
+    throw new FsError('EINVAL', { message: 'bucket must be a nonempty bucket name, not a URL or ARN' });
+  }
+  const inputPrefix = options.prefix ?? '';
+  if (typeof inputPrefix !== 'string') throw new FsError('EINVAL');
+  const prefixParts = inputPrefix.endsWith('/') ? inputPrefix.slice(0, -1).split('/') : inputPrefix.split('/');
+  if (inputPrefix.includes('\0')
+    || new TextDecoder().decode(new TextEncoder().encode(inputPrefix)) !== inputPrefix
+    || inputPrefix !== '' && prefixParts.some(part => !part || part === '.' || part === '..')) {
+    throw new FsError('EINVAL', { message: 'prefix must be a canonical relative object-key prefix' });
+  }
+  const limit = (value: number, name: string, minimum: number, maximum = Infinity) => {
+    if (value !== Infinity && (!Number.isSafeInteger(value) || value < minimum) || value > maximum) {
+      throw new FsError('EINVAL', { message: `invalid ${name}` });
+    }
+    return value;
+  };
+  limit(options.pageSize ?? 1000, 'pageSize', 1, 1000);
+  for (const name of ['maxReadBytes', 'maxStreamBytes'] as const) limit(options[name] ?? Infinity, name, 0);
+  for (const name of ['maxRequests', 'maxListEntries'] as const) limit(options[name] ?? Infinity, name, 1);
+  for (const name of ['maxRequests', 'maxListEntries', 'maxDeleteObjects'] as const) limit(options.removalLimits?.[name] ?? Infinity, `removalLimits.${name}`, 1);
   const client = options.transport, bucket = options.bucket;
   const prefix = !options.prefix ? '' : options.prefix.endsWith('/') ? options.prefix : options.prefix + '/';
+  if (new TextEncoder().encode(prefix).length > 1024) throw new FsError('ENAMETOOLONG');
+  let requests = 0;
+  const removalBudgets = new WeakMap<FuseRemovalContext, { requests: number; entries: number; deleted: number }>();
+  const removalBudget = (controls: FsOptions) => {
+    if (!controls.removal) return undefined;
+    if (!controls.removal.active) throw new FsError('EBADF');
+    let budget = removalBudgets.get(controls.removal);
+    if (!budget) { budget = { requests: 0, entries: 0, deleted: 0 }; removalBudgets.set(controls.removal, budget); }
+    return budget;
+  };
   const domain = Object.freeze({});
   const root = Object.freeze({}) as FuseInode;
   const nodes = new Map<FuseInode, Node>();
   const keys = new Map<string, Node>();
   const handles = new Map<FuseFileHandle, Handle>();
-  const directories = new Map<FuseDirectoryHandle, { node: Node; entries: FuseDirectoryEntry[]; pending: Set<Promise<unknown>> }>();
+  const directories = new Map<FuseDirectoryHandle, DirectoryHandle>();
   const revisions = new WeakMap<FuseRevision, { key: string; etag: string }>();
-  const metadataRevisions = new WeakMap<Node, FuseRevision>();
+  const metadataRevisions = new WeakMap<Node, Map<string, FuseRevision>>();
   const pending = new Set<Promise<unknown>>();
   const maximum = Math.min(options.maxStreamBytes ?? Infinity, 5_000_000_000);
   let closed = false;
@@ -68,7 +134,14 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
     return result;
   };
   const request = async <Value>(controls: FsOptions, operation: () => Promise<Value>): Promise<Value> => {
-    controls.signal?.throwIfAborted(); admit(controls);
+    controls.signal?.throwIfAborted();
+    const removal = removalBudget(controls);
+    if (removal && removal.requests >= (options.removalLimits?.maxRequests ?? Infinity)) throw new FsError('EFBIG', { message: 'S3 removal request budget exceeded' });
+    if (requests >= (options.maxRequests ?? Infinity)) throw new FsError('EFBIG', { message: 'S3 transport request budget exceeded' });
+    chargeScopedTransportCall(controls);
+    controls.signal?.throwIfAborted();
+    requests++;
+    if (removal) removal.requests++;
     try { return await operation(); }
     catch (error) {
       if (controls.signal?.aborted) throw controls.signal.reason;
@@ -103,22 +176,33 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
     try { return await request(controls, () => client.headObject({ Bucket: bucket, Key: key }, transportOptions(controls))); }
     catch (error) { if (error instanceof FsError && error.code === 'ENOENT') return undefined; throw error; }
   };
-  const listing = async (key: string, controls: FsOptions, delimiter?: string, onlyOne = false) => {
+  const listing = async (key: string, controls: FsOptions, delimiter?: string, inspection?: 'first' | 'empty') => {
     const contents: S3ObjectSummary[] = [], prefixes: string[] = [], seen = new Set<string>();
     let token: string | undefined;
     do {
+      const removal = removalBudget(controls);
+      const pageSize = Math.min(inspection === 'first' ? 1 : inspection === 'empty' ? 2 : options.pageSize ?? 1000,
+        removal ? (options.removalLimits?.maxListEntries ?? Infinity) - removal.entries + 1 : Infinity);
       const page = await request(controls, () => client.listObjectsV2({ Bucket: bucket, Prefix: key,
-        MaxKeys: onlyOne ? 1 : options.pageSize ?? 1000, ...(delimiter ? { Delimiter: delimiter } : {}), ...(token ? { ContinuationToken: token } : {}) }, transportOptions(controls)));
+        MaxKeys: pageSize, ...(delimiter ? { Delimiter: delimiter } : {}), ...(token ? { ContinuationToken: token } : {}) }, transportOptions(controls)));
+      const count = (page.Contents?.length ?? 0) + (page.CommonPrefixes?.length ?? 0);
+      if (count > pageSize) throw new FsError('EIO');
+      if (removal) {
+        removal.entries += count;
+        if (removal.entries > (options.removalLimits?.maxListEntries ?? Infinity)) throw new FsError('EFBIG', { message: 'S3 removal listing budget exceeded' });
+      }
       for (const item of page.Contents ?? []) {
         if (typeof item.Key !== 'string' || !item.Key.startsWith(key) || item.Key.includes('\0')) throw new FsError('EIO');
         contents.push(item);
       }
       for (const item of page.CommonPrefixes ?? []) {
-        if (typeof item.Prefix !== 'string' || !item.Prefix.startsWith(key) || !item.Prefix.endsWith('/') || item.Prefix === key) throw new FsError('EIO');
+        if (!delimiter || typeof item.Prefix !== 'string' || !item.Prefix.startsWith(key) || !item.Prefix.endsWith('/') || item.Prefix === key) throw new FsError('EIO');
         prefixes.push(item.Prefix);
       }
       if (contents.length + prefixes.length > (options.maxListEntries ?? Infinity)) throw new FsError('EFBIG');
-      if (onlyOne || !page.IsTruncated) break;
+      if (inspection !== 'first' && typeof page.IsTruncated !== 'boolean') throw new FsError('EIO');
+      if (inspection === 'first' || !page.IsTruncated
+        || inspection === 'empty' && (contents.some(item => item.Key !== key) || prefixes.length)) break;
       token = page.NextContinuationToken;
       if (!token || seen.has(token)) throw new FsError('EIO');
       seen.add(token);
@@ -130,11 +214,11 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
     if (file) return { key, type: 'file', metadata: file };
     const directory = key + '/', marker = await head(directory, controls);
     if (marker) return { key: directory, type: 'directory', metadata: marker };
-    const children = await listing(directory, controls, '/', true);
+    const children = await listing(directory, controls, '/', 'first');
     if (children.contents.length || children.prefixes.length) return { key: directory, type: 'directory', metadata: {}, implicit: true };
     throw new FsError('ENOENT');
   };
-  const stat = (node: Node, metadata = node.metadata): FuseStat => {
+  const stat = (node: Node, metadata = node.metadata, privateChanges = false): FuseStat => {
     const size = node.type === 'directory' ? 0 : metadata.ContentLength;
     if (!Number.isSafeInteger(size) || size! < 0) throw new FsError('EIO');
     const permissions = Number(metadata.Metadata?.['virtual-bash-mode'] ?? (node.type === 'directory' ? 0o755 : 0o644));
@@ -144,10 +228,15 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
       return BigInt(Math.trunc(value)) * 1000000n + BigInt(Math.round(value % 1 * 1000000));
     };
     let revision: FuseRevision | undefined;
-    if (metadata.ETag) {
-      revision = metadataRevisions.get(node);
-      if (!revision || revisions.get(revision)?.key !== node.key || revisions.get(revision)?.etag !== metadata.ETag) {
-        revision = Object.freeze({}) as FuseRevision; revisions.set(revision, { key: node.key, etag: metadata.ETag }); metadataRevisions.set(node, revision);
+    if (metadata.ETag && !privateChanges) {
+      let retained = metadataRevisions.get(node);
+      if (!retained) { retained = new Map(); metadataRevisions.set(node, retained); }
+      const live = new Set([node.metadata.ETag, metadata.ETag]);
+      for (const held of handles.values()) if (held.node === node) live.add(held.metadata.ETag);
+      for (const etag of retained.keys()) if (!live.has(etag)) retained.delete(etag);
+      revision = retained.get(metadata.ETag);
+      if (!revision || revisions.get(revision)?.key !== node.key) {
+        revision = Object.freeze({}) as FuseRevision; revisions.set(revision, { key: node.key, etag: metadata.ETag }); retained.set(metadata.ETag, revision);
       }
     }
     const modified = metadata.LastModified?.getTime() ?? 0;
@@ -155,7 +244,7 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
       ...(node.implicit ? { implicitDirectory: true } : {}),
       snapshotRmdir: node.type === 'directory' && !options.readOnly,
       conditionalRemoval: node === rootNode && !options.readOnly && client.capabilities?.conditionalDelete === true,
-      treeRemoval: false, treeCleanup: false, anonymousFiles: false,
+      treeRemoval: false, recursiveRemoval: node.type === 'directory' && !options.readOnly, treeCleanup: false, anonymousFiles: false,
       atomicPublication: client.capabilities?.conditionalPut === true, preserveIdentityPublication: false,
       mode: (node.type === 'directory' ? 0o040000 : 0o100000) | permissions, nlink: node.linked ? 1n : 0n,
       atimeNs: timestamp(Number(metadata.Metadata?.['virtual-bash-atime'] ?? 0)),
@@ -172,23 +261,50 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
     node.references++;
     return { ino: node.token, attr: stat(node) };
   };
-  const body = async (node: Node, controls: FsOptions): Promise<{ source: ByteSource; metadata: S3HeadOutput }> => {
+  const body = async (node: Pick<Node, 'linked' | 'key' | 'metadata'>, controls: FsOptions): Promise<{ source: ByteSource; metadata: S3HeadOutput; signal: AbortSignal; close: () => void }> => {
     if (!node.linked) throw new FsError('ENOENT');
-    const output = client.capabilities?.streamingRead && client.getObjectStream
-      ? await request(controls, () => client.getObjectStream!({ Bucket: bucket, Key: node.key, ...(node.metadata.ETag ? { IfMatch: node.metadata.ETag } : {}) }, transportOptions(controls)))
-      : await request(controls, () => client.getObject({ Bucket: bucket, Key: node.key }, transportOptions(controls)));
-    const raw = output.Body;
-    let source: ByteSource;
-    if (raw instanceof Uint8Array) source = toByteSource(raw);
-    else if (raw && Symbol.asyncIterator in raw) source = raw;
-    else if (raw && 'transformToByteArray' in raw) source = toByteSource(await raw.transformToByteArray());
-    else throw new FsError('EIO');
-    if (node.metadata.ETag && output.ETag !== node.metadata.ETag || controls.signal?.aborted) {
-      await source[Symbol.asyncIterator]().return?.();
-      controls.signal?.throwIfAborted();
-      throw new FsError('EAGAIN');
-    }
-    return { source, metadata: output };
+    const controller = new AbortController();
+    const cancellation = controls.signal ? composeAbortSignals([controls.signal, controller.signal]) : undefined;
+    const close = () => { controller.abort(); cancellation?.dispose(); };
+    const scoped = { ...controls, signal: cancellation?.signal ?? controller.signal };
+    try {
+      const output = client.capabilities?.streamingRead && client.getObjectStream
+        ? await request(scoped, () => client.getObjectStream!({ Bucket: bucket, Key: node.key, ...(node.metadata.ETag ? { IfMatch: node.metadata.ETag } : {}) }, transportOptions(scoped)))
+        : await request(scoped, () => client.getObject({ Bucket: bucket, Key: node.key, ...(node.metadata.ETag ? { IfMatch: node.metadata.ETag } : {}) }, transportOptions(scoped)));
+      const raw = output.Body;
+      let source: ByteSource;
+      if (raw instanceof Uint8Array) source = toByteSource(raw);
+      else if (raw && Symbol.asyncIterator in raw) {
+        const iterator = raw[Symbol.asyncIterator]();
+        let returned = false;
+        source = { [Symbol.asyncIterator]: () => ({
+          next: () => iterator.next(),
+          async return() {
+            if (!returned) {
+              returned = true;
+              try { await iterator.return?.(); }
+              finally {
+                if ('destroy' in raw && typeof raw.destroy === 'function'
+                  && !('destroyed' in raw && raw.destroyed)) raw.destroy();
+                else if (!iterator.return && 'cancel' in raw && typeof raw.cancel === 'function') await raw.cancel();
+              }
+            }
+            return { done: true, value: undefined };
+          },
+        }) };
+      }
+      else if (raw && 'transformToByteArray' in raw) source = toByteSource(await raw.transformToByteArray());
+      else throw new FsError('EIO');
+      if (node.metadata.ETag && output.ETag !== node.metadata.ETag || controls.signal?.aborted) {
+        close();
+        try { await source[Symbol.asyncIterator]().return?.(); } catch { /* Preserve cancellation or the stale validator. */ }
+        controls.signal?.throwIfAborted();
+        throw new FsError('EAGAIN');
+      }
+      const metadata = output.ContentLength === undefined && node.metadata.ETag && output.ETag === node.metadata.ETag
+        ? { ...output, ContentLength: node.metadata.ContentLength } : output;
+      return { source, metadata, signal: scoped.signal, close };
+    } catch (error) { close(); throw error; }
   };
   const put = async (key: string, bytes: Uint8Array, controls: FsOptions, etag: string | null | undefined, metadata: Record<string, string> = {}) => {
     writable();
@@ -208,7 +324,7 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
       held.node.metadata = held.metadata = current; held.dirty = false;
     } catch (error) { held.failure = { error }; throw error; }
   };
-  const queued = <Value>(held: Handle, operation: () => Promise<Value>) => {
+  const queued = <Value>(held: Pick<Handle, 'queue'>, operation: () => Promise<Value>) => {
     const result = held.queue.then(operation); held.queue = result.then(() => {}, () => {}); return result;
   };
   const acquire = async (node: Node, access: Handle['access'], controls: FsOptions, initial?: Uint8Array) => {
@@ -216,22 +332,40 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
     if (access !== 'read') writable();
     const opened = initial === undefined ? await body(node, controls) : undefined;
     const held: Handle = { node, access, metadata: opened?.metadata ?? node.metadata, position: 0n, eof: false, dirty: false, pending: new Set(), queue: Promise.resolve() };
-    if (access === 'read' && opened) held.iterator = opened.source[Symbol.asyncIterator]();
-    else held.data = initial ?? await collectBytes(opened!.source, { ...controls, maxBytes: Math.min(options.maxReadBytes ?? Infinity, maximum) });
-    if (controls.signal?.aborted) { await held.iterator?.return?.(); controls.signal.throwIfAborted(); }
+    try {
+      if (access === 'read' && opened) { held.closeRead = opened.close; held.iterator = opened.source[Symbol.asyncIterator](); }
+      else {
+        try { held.data = initial ?? await collectBytes(opened!.source, { ...controls, maxBytes: Math.min(options.maxReadBytes ?? Infinity, maximum) }); }
+        finally { opened?.close(); }
+      }
+      controls.signal?.throwIfAborted();
+    } catch (error) {
+      opened?.close();
+      try { await held.iterator?.return?.(); } catch { /* Preserve the acquisition failure. */ }
+      throw error;
+    }
     const fh = Object.freeze({}) as FuseFileHandle;
     handles.set(fh, held); node.opens++;
     return fh;
   };
   const detach = (key: string) => { const node = keys.get(key); if (node) { node.linked = false; keys.delete(key); } };
+  const reserveRemoval = (controls: FsOptions, count: number) => {
+    const budget = removalBudget(controls)!;
+    if (budget.deleted + count > (options.removalLimits?.maxDeleteObjects ?? Infinity)
+      || budget.requests + count > (options.removalLimits?.maxRequests ?? Infinity)) {
+      throw new FsError('EFBIG', { message: 'S3 removal delete or request budget exceeded' });
+    }
+    budget.deleted += count;
+  };
   const remove = async (key: string, directory: boolean, controls: FsOptions, receipt?: FuseRevision) => {
     writable();
     const found = await lookup(key, controls);
     if (found.type !== (directory ? 'directory' : 'file')) throw new FsError(directory ? 'ENOTDIR' : 'EISDIR');
-    if (directory) { const children = await listing(found.key, controls); if (children.contents.some(item => item.Key !== found.key) || children.prefixes.length) throw new FsError('ENOTEMPTY'); }
+    if (directory) { const children = await listing(found.key, controls, '/', 'empty'); if (children.contents.some(item => item.Key !== found.key) || children.prefixes.length) throw new FsError('ENOTEMPTY'); }
     const match = receipt === undefined ? undefined : revisions.get(receipt);
     if (receipt !== undefined && (!match || match.key !== found.key || match.etag !== found.metadata.ETag)) throw new FsError('EAGAIN');
     if (match && !client.capabilities?.conditionalDelete) throw new FsError('ENOTSUP');
+    reserveRemoval(controls, 1);
     await request(controls, () => client.deleteObject({ Bucket: bucket, Key: found.key,
       ...(client.capabilities?.conditionalDelete && found.metadata.ETag ? { IfMatch: found.metadata.ETag } : {}) }, transportOptions(controls)));
     detach(found.key);
@@ -243,14 +377,14 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
       closed = true;
       return destruction = Promise.resolve().then(async () => {
         await Promise.allSettled([...pending]);
-        const cleanup = await Promise.allSettled([...handles.values()].map(async held => { await held.iterator?.return?.(); }));
+        const cleanup = await Promise.allSettled([...handles.values()].map(async held => { held.closeRead?.(); await held.iterator?.return?.(); }));
         handles.clear(); directories.clear(); nodes.clear(); keys.clear();
         const failed = cleanup.find(result => result.status === 'rejected'); if (failed?.status === 'rejected') throw failed.reason;
       });
     },
     async lookup(parent, input, controls = {}) { const node = inode(parent), key = childKey(node, name(input)); return run(node, controls, async () => retain(await lookup(key, controls)), undefined, false, entry => { const acquired = nodes.get(entry.ino)!; acquired.references--; retire(acquired); }); },
     async forget(ino, count) { const node = inode(ino); if (!Number.isSafeInteger(count) || count < 0 || count > node.references) throw new FsError('EINVAL'); node.references -= count; retire(node); },
-    async getattr(ino, fh, controls = {}) { const node = inode(ino), held = fh === undefined ? undefined : file(ino, fh); return run(node, controls, async () => stat(node, held?.metadata), held); },
+    async getattr(ino, fh, controls = {}) { const node = inode(ino), held = fh === undefined ? undefined : file(ino, fh); return run(node, controls, async () => stat(node, held?.metadata, held?.dirty), held); },
     async getpath(ino, controls = {}) { const node = inode(ino); return run(node, controls, async () => {
       if (node.type !== 'directory') throw new FsError('ENOTDIR'); if (!node.linked) throw new FsError('ENOENT');
       const relative = node.key.slice(prefix.length);
@@ -260,7 +394,7 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
       if (controls.synchronization !== undefined && controls.synchronization !== "data" && controls.synchronization !== "all") throw new FsError("EINVAL"); const node = inode(ino); if (!Number.isInteger(mask) || mask < 0 || mask > 7) throw new FsError('EINVAL'); if (mask & 2) writable(); await run(node, controls, async () => {}); },
     async open(ino, controls = {}) {
       unguarded(controls);
-        if (controls.synchronization !== undefined && controls.synchronization !== "data" && controls.synchronization !== "all") throw new FsError("EINVAL"); const node = inode(ino), access = controls.access ?? 'read'; if (!['read', 'write', 'readwrite'].includes(access)) throw new FsError('EINVAL'); return run(node, controls, () => acquire(node, access, controls), undefined, false, async fh => { const held = handles.get(fh)!; handles.delete(fh); node.opens--; await held.iterator?.return?.(); retire(node); }); },
+        if (controls.synchronization !== undefined && controls.synchronization !== "data" && controls.synchronization !== "all") throw new FsError("EINVAL"); const node = inode(ino), access = controls.access ?? 'read'; if (!['read', 'write', 'readwrite'].includes(access)) throw new FsError('EINVAL'); return run(node, controls, () => acquire(node, access, controls), undefined, false, async fh => { const held = handles.get(fh)!; handles.delete(fh); node.opens--; held.closeRead?.(); await held.iterator?.return?.(); retire(node); }); },
     async create(parent, input, controls) {
         if (controls.synchronization !== undefined && controls.synchronization !== "data" && controls.synchronization !== "all") throw new FsError("EINVAL");
       controls = { ...controls }; writable();
@@ -282,7 +416,7 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
         catch (error) { const held = nodes.get(entry.ino)!; held.references--; retire(held); throw error; }
       }, undefined, true);
     },
-    async fileInfo(ino, fh, controls = {}) { const held = file(ino, fh); return run(held.node, controls, async () => ({ seekable: held.data !== undefined, appendPosition: held.data !== undefined }), held); },
+    async fileInfo(ino, fh, controls = {}) { const held = file(ino, fh); return run(held.node, controls, async () => ({ seekable: held.data !== undefined, wholeFile: true, appendPosition: held.data !== undefined, publication: 'conditional' as const }), held); },
     async probeRead(ino, fh, controls = {}) { const held = file(ino, fh); return run(held.node, controls, async () => held.eof || held.data !== undefined || held.remainder?.length ? 'ready' as const : 'unknown' as const, held); },
     async seekEnd(ino, fh, controls = {}) { const held = file(ino, fh); return run(held.node, controls, async () => { if (!held.data) throw new FsError('ESPIPE'); return BigInt(held.data.length); }, held); },
     async read(ino, fh, offset, size, controls = {}) {
@@ -303,6 +437,7 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
           // readBytes owns cancellation cleanup, including a late return rejection.
           // Do not return the same producer again when the handle is released.
           delete held.iterator;
+          held.closeRead?.();
           held.failure = { error };
           throw error;
         }
@@ -369,16 +504,24 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
       if (!held && !client.capabilities?.conditionalPut) throw new FsError('ENOTSUP');
       return run(node, controls, async () => {
         const update = async () => {
+          if (controls.expected !== undefined) {
+            const receipt = revisions.get(controls.expected);
+            if (held?.dirty || !receipt || receipt.key !== node.key || receipt.etag !== (held?.metadata ?? node.metadata).ETag) throw new FsError('EAGAIN');
+          }
           const metadata = { ...(held?.metadata ?? node.metadata).Metadata, ...times };
           if (attributes.size !== undefined && attributes.mtimeNs === undefined) delete metadata['virtual-bash-mtime'];
           let data = held?.data;
           if (!data) {
             if (!node.linked) throw new FsError('ENOENT');
             if (node.type === 'directory' || attributes.size === 0n) data = new Uint8Array();
-            else data = await collectBytes((await body(node, controls)).source, { ...controls, maxBytes: Math.min(maximum, options.maxReadBytes ?? Infinity) });
+            else {
+              const opened = await body(node, controls);
+              try { data = await collectBytes(opened.source, { ...controls, maxBytes: Math.min(maximum, options.maxReadBytes ?? Infinity) }); }
+              finally { opened.close(); }
+            }
           }
           if (attributes.size !== undefined) { const resized = new Uint8Array(Number(attributes.size)); resized.set(data.subarray(0, resized.length)); data = resized; }
-          if (held) { held.data = data; held.metadata = { ...held.metadata, Metadata: metadata, ContentLength: data.length }; held.dirty = true; return stat(node, held.metadata); }
+          if (held) { held.data = data; held.metadata = { ...held.metadata, Metadata: metadata, ContentLength: data.length }; held.dirty = true; return stat(node, held.metadata, true); }
           if (!node.key) throw new FsError('ENOTSUP');
           if (node.type === 'file' && !node.metadata.ETag) throw new FsError('ENOTSUP');
           node.metadata = await put(node.key, data, controls, node.metadata.ETag ?? null, metadata);
@@ -389,12 +532,12 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
       }, held, true);
     },
     async fsync(ino, fh, _dataOnly, controls = {}) { const held = file(ino, fh); await run(held.node, controls, () => queued(held, () => flush(held, controls)), held, true); },
-    async release(ino, fh) { const held = file(ino, fh); handles.delete(fh); await run(held.node, {}, async () => {
+    async release(ino, fh, options) { const held = file(ino, fh); handles.delete(fh); await run(held.node, {}, async () => {
       await Promise.allSettled([...held.pending]);
-      try { if (!held.failure) await flush(held, {}); } finally { try { await held.iterator?.return?.(); } finally { held.node.opens--; } }
+      try { if (!held.failure && !options?.discard) await flush(held, {}); } finally { try { held.closeRead?.(); await held.iterator?.return?.(); } finally { held.node.opens--; } }
     }); retire(held.node); },
     async readlink(ino, controls = {}) { inode(ino); controls.signal?.throwIfAborted(); throw new FsError('EINVAL'); },
-    async mkdir(parent, input, mode, controls = {}) { writable(); const node = inode(parent), key = childKey(node, name(input));
+    async mkdir(parent, input, mode = 0o777, controls = {}) { writable(); const node = inode(parent), key = childKey(node, name(input));
       if (controls.restoreMode !== undefined || controls.ancestors?.length || controls.ownCleanup || controls.expected !== undefined && controls.expected !== null) throw new FsError('ENOTSUP');
       if (controls.materialize && (!client.capabilities?.conditionalPut || controls.expected !== undefined)) throw new FsError('ENOTSUP');
       if (!Number.isInteger(mode) || mode < 0 || mode > 0o7777) throw new FsError('EINVAL');
@@ -420,13 +563,47 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
         return retain({ key: key + '/', type: 'directory', metadata });
       }, undefined, true);
     },
-    async unlink(parent, input, controls = {}) { controls = { ...controls }; const node = inode(parent), key = childKey(node, name(input)); if (controls.ancestors?.length || controls.returnReceipt) throw new FsError('ENOTSUP'); await run(node, controls, () => remove(key, false, controls, controls.expected), undefined, true); },
-    async rmdir(parent, input, controls = {}) { controls = { ...controls }; const node = inode(parent), key = childKey(node, name(input)); if (controls.ancestors?.length || controls.returnReceipt) throw new FsError('ENOTSUP'); await run(node, controls, () => remove(key, true, controls, controls.expected), undefined, true); },
+    async unlink(parent, input, controls = {}) { controls = { ...controls, removal: controls.removal ?? { active: true } }; const node = inode(parent), key = childKey(node, name(input)); if (controls.ancestors?.length || controls.returnReceipt) throw new FsError('ENOTSUP'); await run(node, controls, () => remove(key, false, controls, controls.expected), undefined, true); },
+    async rmdir(parent, input, controls = {}) { controls = { ...controls, removal: controls.removal ?? { active: true } }; const node = inode(parent), key = childKey(node, name(input)); if (controls.ancestors?.length || controls.returnReceipt) throw new FsError('ENOTSUP'); await run(node, controls, () => remove(key, true, controls, controls.expected), undefined, true); },
+    async removeRecursive(parent, input, controls = {}) {
+      controls = { ...controls, removal: controls.removal ?? { active: true } }; writable();
+      if (controls.ancestors?.length || controls.expected !== undefined || controls.returnReceipt) throw new FsError('ENOTSUP');
+      const node = inode(parent), key = childKey(node, name(input));
+      await run(node, controls, async () => {
+        const found = await lookup(key, controls);
+        if (found.type !== 'directory') throw new FsError('ENOTDIR');
+        const objects = new Map((await listing(found.key, controls)).contents.map(item => [item.Key!, item]));
+        for (const key of objects.keys()) {
+          const parts = (key.endsWith('/') ? key.slice(0, -1) : key).split('/');
+          const encoded = new TextEncoder().encode(key);
+          if (encoded.length > 1024 || new TextDecoder().decode(encoded) !== key
+            || parts.some(part => !part || part === '.' || part === '..')) throw new FsError('ENOTSUP');
+          if (key.endsWith('/') && objects.has(key.slice(0, -1))) throw new FsError('ENOTSUP');
+          parts.pop();
+          while (parts.length) {
+            if (objects.has(parts.join('/'))) throw new FsError('ENOTSUP');
+            parts.pop();
+          }
+        }
+        reserveRemoval(controls, objects.size);
+        for (const item of objects.values()) {
+          await request(controls, () => client.deleteObject({ Bucket: bucket, Key: item.Key!,
+            ...(client.capabilities?.conditionalDelete && item.ETag ? { IfMatch: item.ETag } : {}) }, transportOptions(controls)));
+          detach(item.Key!);
+        }
+        // Implicit ancestors have no object to delete. Retained inodes stay
+        // alive, but can no longer create children in the removed namespace.
+        for (const key of [...keys.keys()]) if (key.startsWith(found.key)) detach(key);
+      }, undefined, true);
+    },
     async rename(parent, input, destination, target, controls = {}) {
       controls = { ...controls }; writable();
       if (controls.ancestors?.length) throw new FsError('ENOTSUP');
       const node = inode(parent), other = inode(destination), from = childKey(node, name(input)), to = childKey(other, name(target));
-      if (!client.capabilities?.conditionalDelete || !client.capabilities?.conditionalCopy || options.allowNonAtomicRename === false) throw new FsError('ENOTSUP');
+      const conditionalCopy = client.capabilities?.conditionalCopy === true;
+      const streamingCopy = client.capabilities?.streamingRead === true && client.getObjectStream !== undefined
+        && client.capabilities?.streamingWrite === true && client.putObjectStream !== undefined;
+      if (!client.capabilities?.conditionalDelete || !conditionalCopy && !client.capabilities?.conditionalPut || options.allowNonAtomicRename === false) throw new FsError('ENOTSUP');
       return run(node, controls, () => run(other, controls, async () => {
         const source = await lookup(from, controls);
         if (from === to) {
@@ -434,27 +611,82 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
           return;
         }
         if (source.type === 'directory' && to.startsWith(source.key)) throw new FsError('EINVAL');
-        const objects = source.type === 'file' ? [{ Key: source.key, ETag: source.metadata.ETag }] : (await listing(source.key, controls)).contents;
+        const objects = source.type === 'file' ? [{ Key: source.key, ETag: source.metadata.ETag, Size: source.metadata.ContentLength }] : (await listing(source.key, controls)).contents;
         let existing: Awaited<ReturnType<typeof lookup>> | undefined;
         try { existing = await lookup(to, controls); } catch (error) { if (!(error instanceof FsError) || error.code !== 'ENOENT') throw error; }
         if (existing && controls.noReplace) throw new FsError('EEXIST');
         if (existing && existing.type !== source.type) throw new FsError(existing.type === 'directory' ? 'EISDIR' : 'ENOTDIR');
         if (existing?.type === 'directory' && (await listing(existing.key, controls)).contents.some(item => item.Key !== existing!.key)) throw new FsError('ENOTEMPTY');
         const destinationKey = source.type === 'directory' ? to + '/' : to;
-        for (const item of objects) {
-          if (!item.Key || !item.ETag) throw new FsError('ENOTSUP');
-          const key = destinationKey + item.Key.slice(source.key.length), etag = item.ETag;
-          const copy = await request(controls, () => client.copyObject({ Bucket: bucket, Key: key, CopySource: encodeCopySource(bucket, item.Key!), CopySourceIfMatch: etag,
-            ...(controls.noReplace ? { IfNoneMatch: '*' as const } : {}) }, transportOptions(controls)));
-          await request(controls, () => client.deleteObject({ Bucket: bucket, Key: item.Key!, IfMatch: etag }, transportOptions(controls)));
-          const retained = keys.get(item.Key);
-          detach(key);
-          if (retained) {
-            keys.delete(item.Key); retained.key = key;
-            const nextEtag = copy.CopyObjectResult?.ETag;
-            retained.metadata = { ...retained.metadata, ...(nextEtag ? { ETag: nextEtag } : {}) }; keys.set(key, retained);
-            if (nextEtag) for (const held of handles.values()) if (held.node === retained && held.metadata.ETag === etag) held.metadata = { ...held.metadata, ETag: nextEtag };
+        const transfers = objects.map(item => {
+          if (!item.Key || !item.ETag || !Number.isSafeInteger(item.Size) || item.Size! < 0 || item.Size! > 5_000_000_000) throw new FsError('ENOTSUP');
+          if (!conditionalCopy && item.Size! > (streamingCopy ? maximum : Math.min(maximum, options.maxReadBytes ?? Infinity))) throw new FsError('EFBIG');
+          const key = destinationKey + item.Key.slice(source.key.length);
+          if (new TextEncoder().encode(key).length > 1024) throw new FsError('ENAMETOOLONG');
+          const target = key === destinationKey ? existing?.metadata : undefined;
+          if (target && !target.ETag) throw new FsError('ENOTSUP');
+          return { source: item.Key, key, etag: item.ETag, size: item.Size!, expected: target?.ETag ?? null, nextEtag: '' };
+        });
+        const copied: string[] = [], deleted: string[] = [];
+        let phase: 'copy' | 'delete' = 'copy';
+        try {
+          for (const item of transfers) {
+            const condition = item.expected === null ? { IfNoneMatch: '*' as const } : { IfMatch: item.expected };
+            let nextEtag: unknown;
+            if (conditionalCopy) {
+              const copy = await request(controls, () => client.copyObject({ Bucket: bucket, Key: item.key, CopySource: encodeCopySource(bucket, item.source), CopySourceIfMatch: item.etag,
+                MetadataDirective: 'COPY', ...condition }, transportOptions(controls)));
+              copied.push(item.key); detach(item.key);
+              nextEtag = copy.CopyObjectResult?.ETag;
+            } else {
+              const opened = await body({ key: item.source, linked: true, metadata: { ETag: item.etag, ContentLength: item.size } }, controls);
+              const iterator = opened.source[Symbol.asyncIterator]();
+              let started = false, finished = false;
+              const upload = (async function* () {
+                started = true;
+                let length = 0;
+                for await (const chunk of readBytes({ [Symbol.asyncIterator]: () => iterator }, opened.signal)) {
+                  if (chunk.length > item.size - length) throw new FsError('EIO');
+                  length += chunk.length;
+                  for (let offset = 0; offset < chunk.length; offset += 65536) yield chunk.slice(offset, offset + 65536);
+                }
+                if (length !== item.size) throw new FsError('EIO');
+                finished = true;
+              })();
+              try {
+                if (opened.metadata.ContentLength !== undefined && opened.metadata.ContentLength !== item.size) throw new FsError('EIO');
+                const input = { Bucket: bucket, Key: item.key, ...condition, ...(opened.metadata.Metadata === undefined ? {} : { Metadata: { ...opened.metadata.Metadata } }) };
+                const output = streamingCopy
+                  ? await request(controls, () => client.putObjectStream!({ ...input, Body: upload }, transportOptions(controls)))
+                  : await request(controls, async () => client.putObject({ ...input, Body: await collectBytes(upload, { signal: opened.signal, maxBytes: Math.min(maximum, options.maxReadBytes ?? Infinity) }) }, transportOptions(controls)));
+                copied.push(item.key); detach(item.key);
+                if (!finished) throw new FsError('EIO');
+                nextEtag = (output as { ETag?: unknown } | undefined)?.ETag;
+              } finally {
+                opened.close();
+                // Abort readBytes before retiring its iterator; an uncooperative
+                // remote producer must not keep a failed transfer alive.
+                void Promise.resolve().then(() => started ? upload.return(undefined) : iterator.return?.()).catch(() => {});
+              }
+            }
+            if (typeof nextEtag !== 'string' || !nextEtag) throw new FsError('EIO');
+            item.nextEtag = nextEtag;
           }
+          phase = 'delete';
+          for (const item of transfers) {
+            await request(controls, () => client.deleteObject({ Bucket: bucket, Key: item.source, IfMatch: item.etag }, transportOptions(controls)));
+            deleted.push(item.source);
+            const retained = keys.get(item.source);
+            if (retained) {
+              keys.delete(item.source); retained.key = item.key;
+              retained.metadata = { ...retained.metadata, ETag: item.nextEtag }; keys.set(item.key, retained);
+              for (const held of handles.values()) if (held.node === retained && held.metadata.ETag === item.etag) held.metadata = { ...held.metadata, ETag: item.nextEtag };
+            }
+          }
+        } catch (error) {
+          throw new S3RenameError('/' + from.slice(prefix.length), '/' + to.slice(prefix.length), phase, copied, deleted,
+            controls.signal?.aborted ? new FsError('ECANCELED', { cause: controls.signal.reason })
+              : error instanceof FsError ? error : new FsError('EIO', { cause: error }));
         }
         if (source.type === 'directory') for (const [key, retained] of [...keys]) if (key === source.key || key.startsWith(source.key)) {
           const moved = destinationKey + key.slice(source.key.length);
@@ -505,20 +737,77 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
     async opendir(ino, controls = {}) {
       const node = inode(ino); if (node.type !== 'directory') throw new FsError('ENOTDIR');
       return run(node, controls, async () => {
-        const result = await listing(node.key, controls, '/'), children = new Map<string, Node['type']>();
-        for (const item of result.contents) { if (item.Key !== node.key) children.set(item.Key!.slice(node.key.length), 'file'); }
-        for (const item of result.prefixes) { const child = item.slice(node.key.length, -1); if (!children.has(child)) children.set(child, 'directory'); }
-        const entries = [...children].map(([child, type], index) => ({ name: new TextEncoder().encode(child), type, nextOffset: BigInt(index + 1) }));
-        for (const entry of entries) name(entry.name);
         const dh = Object.freeze({}) as FuseDirectoryHandle;
-        directories.set(dh, { node, entries, pending: new Set() }); node.opens++; return dh;
+        directories.set(dh, { node, entries: [], base: 0n, issued: 0n, started: false, eof: false,
+          pages: 0, count: 0, tokens: new Set(), seen: new Map(), pending: new Set(), queue: Promise.resolve() });
+        node.opens++; return dh;
       }, undefined, false, dh => { directories.delete(dh); node.opens--; retire(node); });
     },
     async readdir(ino, dh, offset, maximum, controls = {}) {
+      controls = { ...controls };
       const node = inode(ino), held = directories.get(dh); if (!held || held.node !== node) throw new FsError('EBADF');
-      if (typeof offset !== 'bigint' || offset < 0n || offset > BigInt(held.entries.length) || !Number.isSafeInteger(maximum) || maximum < 0) throw new FsError('EINVAL');
-      return run(node, controls, async () => ({ entries: maximum ? held.entries.slice(Number(offset), Number(offset) + maximum).map(entry => ({ ...entry, name: new Uint8Array(entry.name) })) : [],
-        eof: maximum > 0 && offset + BigInt(maximum) >= BigInt(held.entries.length) }), held);
+      if (typeof offset !== 'bigint' || offset < 0n || !Number.isSafeInteger(maximum) || maximum < 0) throw new FsError('EINVAL');
+      return run(node, controls, () => queued(held, async () => {
+        controls.signal?.throwIfAborted();
+        if (offset > held.issued) throw new FsError('EINVAL');
+        if (!maximum) return { entries: [], eof: false };
+        if (offset < held.base) {
+          held.entries = []; held.base = 0n; held.started = held.eof = false;
+          delete held.token; held.pages = held.count = 0; held.tokens.clear(); held.seen.clear();
+        }
+        while (offset >= held.base + BigInt(held.entries.length)) {
+          if (held.eof) {
+            if (offset > held.base + BigInt(held.entries.length)) throw new FsError('EAGAIN');
+            return { entries: [], eof: true };
+          }
+          const pageSize = Math.min(maximum, options.pageSize ?? 1000);
+          const page = await request(controls, () => client.listObjectsV2({ Bucket: bucket, Prefix: node.key, Delimiter: '/',
+            MaxKeys: pageSize, ...(held.started && held.token ? { ContinuationToken: held.token } : {}) }, transportOptions(controls)));
+          controls.signal?.throwIfAborted();
+          const count = (page.Contents?.length ?? 0) + (page.CommonPrefixes?.length ?? 0);
+          if (count > pageSize || typeof page.IsTruncated !== 'boolean') throw new FsError('EIO');
+          if (++held.pages > (options.maxListEntries ?? Infinity) || (held.count += count) > (options.maxListEntries ?? Infinity)) throw new FsError('EFBIG');
+          const token = page.NextContinuationToken, eof = !page.IsTruncated;
+          if (!eof && (typeof token !== 'string' || !token || held.tokens.has(token))) throw new FsError('EIO');
+          // Copy the service page before any await or caller can mutate it.
+          const candidates: { key: string; type: Node['type'] }[] = [];
+          for (const item of page.Contents ?? []) {
+            if (typeof item.Key !== 'string' || !item.Key.startsWith(node.key)) throw new FsError('EIO');
+            if (item.Key !== node.key) candidates.push({ key: item.Key, type: 'file' });
+          }
+          for (const item of page.CommonPrefixes ?? []) {
+            if (typeof item.Prefix !== 'string' || !item.Prefix.startsWith(node.key) || !item.Prefix.endsWith('/')) throw new FsError('EIO');
+            candidates.push({ key: item.Prefix.slice(0, -1), type: 'directory' });
+          }
+          const entries: FuseDirectoryEntry[] = [];
+          const seen = new Map<string, Node['type']>();
+          const base = held.base + BigInt(held.entries.length);
+          for (const candidate of candidates) {
+            const bytes = new TextEncoder().encode(candidate.key.slice(node.key.length));
+            name(bytes);
+            const previous = seen.get(candidate.key) ?? held.seen.get(candidate.key);
+            if (previous !== undefined) {
+              if (previous !== candidate.type) throw new FsError('ENOTSUP', { message: 'S3 file/prefix collision' });
+              continue;
+            }
+            if (candidate.type === 'file') {
+              const children = await listing(candidate.key + '/', controls, '/', 'first');
+              if (children.contents.length || children.prefixes.length) throw new FsError('ENOTSUP', { message: 'S3 file/prefix collision' });
+            } else if (await head(candidate.key, controls)) throw new FsError('ENOTSUP', { message: 'S3 file/prefix collision' });
+            seen.set(candidate.key, candidate.type);
+            entries.push({ name: bytes, type: candidate.type, nextOffset: base + BigInt(entries.length + 1) });
+          }
+          controls.signal?.throwIfAborted();
+          for (const [key, type] of seen) held.seen.set(key, type);
+          held.entries = entries; held.base = base; held.started = true; held.eof = eof;
+          if (token !== undefined) { held.token = token; held.tokens.add(token); }
+        }
+        const entries = held.entries.slice(Number(offset - held.base), Number(offset - held.base) + maximum)
+          .map(entry => ({ ...entry, name: new Uint8Array(entry.name) }));
+        const next = entries.at(-1)!.nextOffset;
+        if (next > held.issued) held.issued = next;
+        return { entries, eof: held.eof && next === held.base + BigInt(held.entries.length) };
+      }), held);
     },
     async releasedir(ino, dh) { const node = inode(ino), held = directories.get(dh); if (!held || held.node !== node) throw new FsError('EBADF'); directories.delete(dh);
       await run(node, {}, async () => { await Promise.allSettled([...held.pending]); node.opens--; }); retire(node); },

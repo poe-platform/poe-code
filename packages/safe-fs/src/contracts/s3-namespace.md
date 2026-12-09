@@ -1,8 +1,8 @@
 # Bounded transactional S3 namespaces
 
 `createS3NamespaceFileSystem(options)` is an explicit alternative to the flat-key
-`S3FileSystem`, exported from `@poe-platform/safe-fs/fs/s3` and the package root.
-It stores a complete bounded filesystem namespace in **one dedicated manifest
+`createS3FuseFileSystem`, exported from `@poe-platform/safe-fs/fs/s3` and the package root.
+It returns a native `FuseFileSystem` and stores a complete bounded filesystem namespace in **one dedicated manifest
 object**. Directory membership, file bytes and inode generations change together
 in a verified conditional PUT. It never lists a bucket prefix or recursively
 deletes unrelated S3 keys.
@@ -45,17 +45,17 @@ No product environment variables are read. All options are explicit:
 | `maxEntries` | Unlimited; optional positive safe integer for committed nodes including root. |
 | `maxManifestBytes` | Unlimited; optional positive safe integer for serialized reads and writes. Streaming structure and graph-allocation admission precede JSON parsing; a conservative encoding bound precedes serialization. |
 | `maxAttempts` | Unlimited; optional positive safe integer for conditional commit attempts. Exhaustion returns `EAGAIN`, never an unconditional overwrite. |
-| `maxOpenFiles` | Unlimited; shared immutable descriptor admission for this adapter instance. |
-| `maxFileBytes` | Unlimited; independent descriptor file-size ceiling, also subject to an explicit namespace byte quota. |
-| `chunkBytes` | 65,536; descriptor staging page size, positive safe integer. |
-| `maxStagedBytes` | Unlimited; shared descriptor dirty-page budget. |
-| `maxStagedPages` | Unlimited; descriptor staging page-count bound. |
+| `maxOpenFiles` | Unlimited; shared file-handle admission for this adapter instance. |
+| `maxFileBytes` | Unlimited; file-size ceiling for reads and mutations, also subject to an explicit namespace byte quota. |
+| `chunkBytes` | 65,536; read chunk and publication staging page size, positive safe integer. |
+| `maxStagedBytes` | Unlimited; shared atomic-publication page budget, held until commit settles. |
+| `maxStagedPages` | Unlimited; shared atomic-publication page-count bound. |
 
-The latter five options use the existing object-file-descriptor contract.
-All resource limits accept explicit `Infinity`; supplied integer bounds are
-validated before initialization. Namespace limits count
-committed bytes/entries, not total process RSS. Reads, encoding and immutable
-descriptor snapshots also consume bounded host memory. Every mutation reads and
+All resource limits accept explicit `Infinity`; `chunkBytes` must be finite.
+Supplied bounds are validated before initialization. Ordinary inode writes commit
+immediately; staging budgets apply to `publish` producers. Namespace limits count
+committed bytes/entries, not total process RSS. Reads, encoding and retained
+unlinked inodes also consume bounded host memory. Every mutation reads and
 conditionally replaces the manifest: this is intended for bounded workspaces,
 not large buckets or a substitute for a scalable transactional storage service.
 Different clients must agree on the namespace's operational limits.
@@ -72,36 +72,37 @@ serialized manifests, accounting for both encoded and expanded storage.
 ## Filesystem and cleanup semantics
 
 Directories are explicit. Files support binary reads, ordinary/exclusive writes,
-append, copy, rename and versioned descriptors. All namespace mutations,
-including complete tree removal, have a single conditional PUT commit point.
-Concurrent clients retry only a failed conditional commit against fresh state.
-Transport failures with an uncertain commit outcome are reported, not retried as
-an unconditional mutation. Cancellation cannot undo acknowledged effects.
+append, rename, retained handles and conditional atomic publication. Each native
+mutation changes the manifest in one CAS transaction. The shared pathname helpers
+walk retained inodes; multi-operation conveniences such as recursive mkdir and
+whole-file writes can expose completed prefixes. Use `publish(parent, name,
+source, { expected })` for atomic replacement. It stages the source before checking
+the revision at commit; a stale publication cannot replace a competing entry.
 
-Conditional cleanup checks the observed root and parent inode identities in
-the same transaction. Nonrecursive conditional entry removal also checks the
-observed revision and metadata. Missing identity evidence is `ENOTSUP`; a known
-replacement or stale revision is `EAGAIN`. Root removal and terminal `.`/`..`
-entry removal are refused. Resolution checks each traversed directory before
-reducing `..`; a trailing slash cannot name or create a regular file.
+`lookup` returns a retained inode and revision in `entry.attr.revision`. Pass that
+revision to conditional removal or publication; `expected: null` requires an absent
+publication target. `prepareTreeCleanup` retains authority for an owned subtree
+across content changes, while refusing a replacement entry or parent. Ordinary
+`unlink` and recursive removal do not create trash entries.
 
-Inode numbers are durable within the manifest, but observations are scoped to
-the adapter instance that issued them. The partial identity is **not** a claim
-of complete global device/inode identity across arbitrary transports or aliases.
-Do not serialize an observation and treat it as fresh authority in another
-adapter. Cross-view comparisons without authoritative evidence remain unknown.
+Inode numbers are durable within the manifest, but tokens and revisions belong to
+the adapter instance that issued them. Cross-view comparisons without authoritative
+evidence remain unknown. Release file and directory handles, forget lookup tokens,
+and destroy the filesystem when finished. Cleanup leases remain independently
+usable after destruction.
 
-The existing `withObjectFileDescriptors` implementation supplies immutable read
-versions and conditional write publication. An already-open reader retains its
-snapshot after removal; a stale writer cannot resurrect or overwrite a renamed,
-removed or replaced entry. This is explicitly the versioned-descriptor profile,
-not POSIX inode-following writes. Close/sync failures remain observable and
-release owned staging/reader resources through the descriptor lifecycle.
+Open handles follow their retained inode. Unlink or atomic replacement preserves
+the old inode for existing handles; writes through those handles cannot affect a
+replacement pathname. Conditional publication preserves old readers by allocating
+a fresh inode unless `preserveIdentity` is explicitly requested. Ordinary writes
+update the inode immediately and are visible to its other handles. Manifest I/O
+preserves cancellation reasons, and acknowledged mutations return their receipts
+even if cancellation arrives after commit.
 
 Symlinks, hardlinks, enforced POSIX modes, timestamp setters and ZIP staging are
 not advertised. Modes and times are namespace metadata, not OS permissions.
 Readonly, quota and mount composition retain their own policies; the Python
-bridge selects tree cleanup only when the effective path exposes its capability.
+bridge selects tree cleanup only when the effective directory exposes it.
 The ordinary flat-key S3 and stock WebDAV adapters remain unable to provide
 authoritative whole-tree removal and must continue refusing that operation.
 

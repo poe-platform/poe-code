@@ -10,7 +10,7 @@ import { openFuseFile, resolveFusePath, realpathFusePath, readlinkFusePath, read
 import { resolveFuseParent, mkdirFusePath, rmdirFusePath, renameFusePath, linkFusePath, symlinkFusePath, setattrFusePath } from "../fs/fuse-path-mutations.js";
 import { translatePythonOpenFlags } from "./flags.js";
 
-type PythonOpenFile = Awaited<ReturnType<typeof openFuseFile>> & { position: bigint | undefined; append: boolean; tail: Promise<unknown> };
+type PythonOpenFile = Pick<Awaited<ReturnType<typeof openFuseFile>>, "ino" | "fh" | "release"> & { access: "read" | "write" | "readwrite"; position: bigint | undefined; append: boolean; tail: Promise<unknown> };
 
 import { validatePath } from "../contracts/virtual-path.js";
 
@@ -45,6 +45,7 @@ export class PythonFileSystem {
   readonly #limit: number;
   readonly #directoryLimit: number;
   readonly #write: PythonFileSystemOptions["write"];
+  readonly #signal: AbortSignal | undefined;
   readonly #abort = new AbortController();
   readonly #scope: ReturnType<typeof composeAbortSignals>;
   readonly #handles = new Map<number, PythonOpenFile | PythonDirectory>();
@@ -63,6 +64,7 @@ export class PythonFileSystem {
     this.#directoryLimit = options.maxDirectoryEntries ?? Infinity;
     for (const limit of [this.#transfer, options.maxOpenFiles, options.maxDirectoryEntries]) if (limit !== undefined && limit !== Infinity && (!Number.isSafeInteger(limit) || limit < 1)) throw new FsError("EINVAL", { syscall: "python filesystem" });
     this.#write = options.write;
+    this.#signal = options.signal;
     this.#scope = composeAbortSignals([...(options.signal === undefined ? [] : [options.signal]), this.#abort.signal]);
   }
 
@@ -103,7 +105,7 @@ export class PythonFileSystem {
       this.#handles.set(id, handle);
       return id;
     } catch (error) {
-      if (handle) try { await (handle instanceof PythonDirectory ? handle.close() : handle.release()); } catch { /* Preserve acquisition failure. */ }
+      if (handle) try { await (handle instanceof PythonDirectory ? handle.close() : handle.release({ discard: true })); } catch { /* Preserve acquisition failure. */ }
       this.#scope.signal.throwIfAborted();
       throw error;
     } finally { this.#acquiring--; }
@@ -127,7 +129,7 @@ export class PythonFileSystem {
         try {
           if (!this.#scope.signal.aborted) await this.#fs.flush?.(handle.ino, handle.fh, { signal: this.#scope.signal });
         } catch (error) { failed = true; throw error; }
-        finally { await finishCleanup(handle.release, failed); }
+        finally { await finishCleanup(() => handle.release({ discard: failed || this.#scope.signal.aborted }), failed); }
       }
       return;
     }
@@ -140,14 +142,30 @@ export class PythonFileSystem {
         const [path, flags, mode] = request.args;
         const supplied = translatePythonOpenFlags(flags, mode);
         return this.#acquire(async () => {
+          if (supplied.anonymous) {
+            if (!fs.createAnonymous) throw new FsError("ENOTSUP", { syscall: "open", path });
+            const directory = await resolveFusePath(fs, this.#path(path), { signal, followFinal: !supplied.noFollow });
+            try {
+              if (directory.attr.type !== "directory") throw new FsError("ENOTDIR", { syscall: "open", path });
+              const entry = await fs.createAnonymous(directory.ino, supplied.mode!, options);
+              return { ino: entry.ino, fh: entry.fh, access: supplied.access!, position: 0n, append: Boolean(flags & 1024), tail: Promise.resolve(),
+                async release(settings) {
+                  const results = await Promise.allSettled([
+                    () => fs.release(entry.ino, entry.fh, settings), () => fs.forget(entry.ino, 1), directory.forget,
+                  ].map(cleanup => Promise.resolve().then(cleanup)));
+                  for (const result of results) if (result.status === 'rejected') throw result.reason;
+                },
+              };
+            } catch (error) { await directory.forget().catch(() => {}); throw error; }
+          }
           const handle = await openFuseFile(fs, this.#path(path), { ...supplied, signal });
           try {
             if ((flags & 512) && supplied.flag === "r") {
               if (!fs.setattr) throw new FsError("ENOTSUP", { syscall: "open", path });
               await fs.setattr(handle.ino, { size: 0n }, handle.fh, options);
             }
-            return { ...handle, position: 0n, append: Boolean(flags & 1024), tail: Promise.resolve() };
-          } catch (error) { await handle.release().catch(() => {}); throw error; }
+            return { ...handle, access: supplied.access!, position: 0n, append: Boolean(flags & 1024), tail: Promise.resolve() };
+          } catch (error) { await handle.release({ discard: true }).catch(() => {}); throw error; }
         });
       }
 
@@ -177,6 +195,7 @@ export class PythonFileSystem {
         const [id, length, position] = request.args;
         this.#size(length);
         const handle = this.#handle(id);
+        if (handle.access === "write") throw new FsError("EBADF");
         const operation = handle.tail.then(async () => {
           const offset = position === null ? handle.position : fileOffset(position);
           if (offset === undefined) throw new FsError("ENOTSUP");
@@ -194,6 +213,7 @@ export class PythonFileSystem {
         this.#size(data.byteLength);
         const owned = data.slice();
         const handle = this.#handle(id);
+        if (handle.access === "read") throw new FsError("EBADF");
         const operation = handle.tail.then(async () => {
           const perform = async () => {
             let count: number;
@@ -220,6 +240,7 @@ export class PythonFileSystem {
       }
       case "ftruncate": {
         const handle = this.#handle(request.args[0]);
+        if (handle.access === "read") throw new FsError("EBADF");
         await handle.tail;
         if (!fs.setattr) throw new FsError("ENOTSUP");
         await fs.setattr(handle.ino, { size: fileOffset(request.args[1]) }, handle.fh, options);
@@ -294,7 +315,7 @@ export class PythonFileSystem {
         await Promise.allSettled([...this.#pending]);
         const handles = [...this.#handles.values()];
         this.#handles.clear();
-        const results = await Promise.allSettled(handles.map(handle => handle instanceof PythonDirectory ? handle.close() : handle.tail.then(() => handle.release())));
+        const results = await Promise.allSettled(handles.map(handle => handle instanceof PythonDirectory ? handle.close() : handle.tail.then(() => handle.release({ discard: this.#signal?.aborted === true }))));
         this.#scope.dispose();
         const failed = results.find(result => result.status === "rejected");
         if (failed?.status === "rejected") throw failed.reason;

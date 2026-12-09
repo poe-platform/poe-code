@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest';
-import { MemoryFileSystem } from '../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../src/fs/memory/index.js';
 import { readFuseFile, writeFuseFile } from '../src/fs/fuse-runtime.js';
 it('writes through existing readwrite handles without creating or truncating files', async () => {
-    const core = new MemoryFileSystem().fuse!;
+    const core = createMemoryFuseFileSystem();
     await expect(writeFuseFile(core, '/missing', new Uint8Array([65]), { flag: 'r', access: 'readwrite' })).rejects.toMatchObject({ code: 'ENOENT' });
     await writeFuseFile(core, '/file', new Uint8Array([65, 66, 67]));
     await writeFuseFile(core, '/file', new Uint8Array([68]), { flag: 'r', access: 'readwrite' });
@@ -12,7 +12,7 @@ it('writes through existing readwrite handles without creating or truncating fil
     await core.destroy();
 });
 it('streams bounded writes with backpressure through one retained inode', async () => {
-    const core = new MemoryFileSystem().fuse!;
+    const core = createMemoryFuseFileSystem();
     const write = core.write!;
     let consumed = 0;
     const sizes: number[] = [];
@@ -41,7 +41,7 @@ it('streams bounded writes with backpressure through one retained inode', async 
     await core.destroy();
 });
 it.each([false, null, 0, ''])('closes a stream and its handle while preserving cancellation %j', async (reason) => {
-    const core = new MemoryFileSystem().fuse!;
+    const core = createMemoryFuseFileSystem();
     const controller = new AbortController();
     let consumed = 0, closed = false;
     const release = vi.spyOn(core, 'release');

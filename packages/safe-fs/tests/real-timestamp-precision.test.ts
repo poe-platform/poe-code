@@ -1,103 +1,123 @@
-import * as native from "node:fs/promises";
-import { fs, vol } from "memfs";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { RealFileSystem } from "../src/fs/real/index.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { openRealFuseFileSystem } from "../src/fs/real/fuse.js";
+import { loadNativeSeekBinding } from "../src/node/native-seek.js";
+import { nativeRealBinding, nativeRealStat } from "./helpers/native-real-binding.js";
+import type { FuseFileSystem, FuseInode } from "../src/contracts/fuse.js";
+import type { NativeRealBinding } from "../src/native/loader.js";
 
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return { ...fs.promises, utimes: vi.fn() };
+vi.mock("../src/node/native-seek.js", () => ({ loadNativeSeekBinding: vi.fn() }));
+
+function bindingFixture() {
+  return {
+    ...nativeRealBinding(),
+    realSetattr: vi.fn<NativeRealBinding["realSetattr"]>(async () => ({
+      errno: 0, stat: nativeRealStat({ ino: 2n, mode: 0o100644, size: 9n }),
+    })),
+  };
+}
+let binding: ReturnType<typeof bindingFixture>;
+let fs: FuseFileSystem;
+let file: FuseInode;
+
+beforeEach(async () => {
+  binding = bindingFixture();
+  binding.realLookup.mockResolvedValue({
+    errno: 0, fd: 11, stat: nativeRealStat({ ino: 2n, mode: 0o100644, size: 9n }),
+  });
+  vi.mocked(loadNativeSeekBinding).mockResolvedValue(binding);
+  fs = await openRealFuseFileSystem("/machine");
+  file = (await fs.lookup(fs.root, new TextEncoder().encode("file"))).ino;
 });
+afterEach(async () => { await fs?.destroy(); vi.restoreAllMocks(); });
 
-beforeEach(() => {
-  vol.reset();
-  vol.fromJSON({ "/machine/file": "unchanged", "/outside/file": "outside" });
-  fs.symlinkSync("file", "/machine/link");
-  fs.symlinkSync("/outside/file", "/machine/escape");
-  vi.mocked(native.utimes).mockReset().mockResolvedValue(undefined);
-});
-
-describe("real timestamp conversion without Date clipping", () => {
+describe("native FUSE timestamp precision", () => {
   it.each([
-    [1000.75, 2000.5, 1.00075, 2.0005],
-    [0.125, 0.75, 0.000125, 0.00075],
-    [0, 1000, 0, 1],
-    [1788565013695.82, 1788565013695.125, 1788565013.69582, 1788565013.695125],
-  ])("forwards %s/%s milliseconds as numeric seconds", async (atimeMs, mtimeMs, atimeSeconds, mtimeSeconds) => {
-    const filesystem = new RealFileSystem("/machine");
-    await filesystem.utimes("/file", atimeMs!, mtimeMs!);
-    expect(native.utimes).toHaveBeenCalledExactlyOnceWith("/machine/file", atimeSeconds, mtimeSeconds);
-    expect(vol.toJSON()).toMatchObject({ "/machine/file": "unchanged" });
+    [1000750000n, 2000500000n],
+    [125000n, 750000n],
+    [0n, 1000000000n],
+    [1788565013695820000n, 1788565013695125000n],
+    [-1000750000n, -2000500000n],
+    [-125000n, 2000500000n],
+    [1000750000n, -2000500000n],
+    [-9223372036854775808n, 9223372036854775807n],
+  ])("forwards exact %s/%s nanoseconds to the retained inode", async (atimeNs, mtimeNs) => {
+    const result = await fs.setattr!(file, { atimeNs, mtimeNs });
+    expect(binding.realSetattr).toHaveBeenCalledExactlyOnceWith(11, { atimeNs, mtimeNs });
+    expect(binding.realOpen).not.toHaveBeenCalled();
+    expect(result.size).toBe(9n);
   });
 
-  it.each([
-    [-1000, -2000, "-1", "-2"],
-    [-1000.75, -2000.5, "-1.00075", "-2.0005"],
-    [-0.125, 2000.5, "-0.000125", 2.0005],
-    [1000.75, -2000.5, 1.00075, "-2.0005"],
-  ] as const)("preserves pre-epoch %s/%s milliseconds without Node's negative-number now convention", async (atimeMs, mtimeMs, atimeSeconds, mtimeSeconds) => {
-    await new RealFileSystem("/machine").utimes("/file", atimeMs, mtimeMs);
-    expect(native.utimes).toHaveBeenCalledExactlyOnceWith("/machine/file", atimeSeconds, mtimeSeconds);
-  });
-
-  it("resolves an in-root symlink before applying exact fractional values", async () => {
-    await new RealFileSystem("/machine").utimes("/link", 1000.75, 2000.5);
-    expect(native.utimes).toHaveBeenCalledExactlyOnceWith("/machine/file", 1.00075, 2.0005);
-  });
-
-  it.each([NaN, Infinity, -Infinity])("rejects nonfinite %s in either field before the native setter", async invalid => {
-    const filesystem = new RealFileSystem("/machine");
-    for (const [atimeMs, mtimeMs] of [[invalid, 2000.5], [1000.75, invalid]]) {
-      await expect(filesystem.utimes("/file", atimeMs!, mtimeMs!)).rejects.toMatchObject({ code: "EINVAL", syscall: "utimes", path: "/file" });
-    }
-    expect(native.utimes).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    [8640000000000000, 8640000000000],
-    [-8640000000000000, "-8640000000000"],
-    [8639999999999999, 8639999999999.999],
-    [-8639999999999999, "-8639999999999.999"],
-  ] as const)("admits the legacy Date range endpoint or adjacent interior value %s", async (milliseconds, seconds) => {
-    expect(Number.isFinite(new Date(milliseconds).getTime())).toBe(true);
-    await new RealFileSystem("/machine").utimes("/file", milliseconds, milliseconds);
-    expect(native.utimes).toHaveBeenCalledExactlyOnceWith("/machine/file", seconds, seconds);
-  });
-
-  it.each([8640000000000001, -8640000000000001, Number.MAX_VALUE, -Number.MAX_VALUE])("rejects finite %s outside the legacy Date range in either field", async invalid => {
-    expect(Number.isFinite(invalid)).toBe(true);
-    expect(Number.isNaN(new Date(invalid).getTime())).toBe(true);
-    const filesystem = new RealFileSystem("/machine");
-    for (const [atimeMs, mtimeMs] of [[invalid, 2000.5], [1000.75, invalid]]) {
-      await expect(filesystem.utimes("/file", atimeMs!, mtimeMs!)).rejects.toMatchObject({ code: "EINVAL", syscall: "utimes", path: "/file" });
-    }
-    expect(native.utimes).not.toHaveBeenCalled();
-  });
-
-  it.each([["/missing", "ENOENT"], ["/escape", "EACCES"], ["/file/child", "ENOTDIR"]])("preserves path admission for %s", async (path, code) => {
-    await expect(new RealFileSystem("/machine").utimes(path!, 1000.75, 2000.5)).rejects.toMatchObject({ code, syscall: "utimes", path });
-    expect(native.utimes).not.toHaveBeenCalled();
-  });
-
-  it.each(["EACCES", "EPERM", "EROFS", "EINVAL"])("preserves native %s errors", async code => {
-    vi.mocked(native.utimes).mockRejectedValue(Object.assign(new Error("native setter refused"), { code }));
-    await expect(new RealFileSystem("/machine").utimes("/file", 1000.75, 2000.5)).rejects.toMatchObject({ code, syscall: "utimes", path: "/file" });
-    expect(native.utimes).toHaveBeenCalledOnce();
-  });
-
-  it("preserves cancellation before native admission", async () => {
-    const controller = new AbortController();
-    controller.abort(false);
-    await expect(new RealFileSystem("/machine").utimes("/file", 1000.75, 2000.5, { signal: controller.signal })).rejects.toBe(false);
-    expect(native.utimes).not.toHaveBeenCalled();
-  });
-
-  it("preserves cancellation precedence over native setter failure", async () => {
-    const controller = new AbortController();
-    vi.mocked(native.utimes).mockImplementation(async () => {
-      controller.abort(false);
-      throw Object.assign(new Error("secondary setter failure"), { code: "EIO" });
+  it("combines native seconds and nanoseconds exactly, including pre-epoch fractions", async () => {
+    binding.realGetattr.mockResolvedValue({
+      errno: 0, stat: nativeRealStat({
+        ino: 2n, mode: 0o100644, size: 9n,
+        atimeSec: -1n, atimeNsec: 999875000,
+        mtimeSec: 1788565013n, mtimeNsec: 695820001,
+        ctimeSec: 0n, ctimeNsec: 1,
+      }),
     });
-    await expect(new RealFileSystem("/machine").utimes("/file", 1000.75, 2000.5, { signal: controller.signal })).rejects.toBe(false);
-    expect(native.utimes).toHaveBeenCalledOnce();
+    expect(await fs.getattr(file)).toMatchObject({
+      atimeNs: -125000n, mtimeNs: 1788565013695820001n, ctimeNs: 1n, size: 9n,
+    });
+  });
+
+  it.each([NaN, Infinity, -Infinity, 0, 0.125, "1000", undefined, null, false,
+    -9223372036854775809n, 9223372036854775808n])(
+    "rejects invalid timestamp %s in either field before native mutation", async invalid => {
+      for (const changes of [
+        { atimeNs: invalid as unknown as bigint, mtimeNs: 2000500000n },
+        { atimeNs: 1000750000n, mtimeNs: invalid as unknown as bigint },
+      ]) await expect(fs.setattr!(file, changes)).rejects.toMatchObject({ code: "EINVAL" });
+      expect(binding.realSetattr).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([-1, 1000000000, 0.5, NaN])("rejects malformed native subsecond metadata %s", async invalid => {
+    binding.realGetattr.mockResolvedValue({
+      errno: 0, stat: nativeRealStat({ ino: 2n, mode: 0o100644, mtimeNsec: invalid }),
+    });
+    await expect(fs.getattr(file)).rejects.toMatchObject({ code: "EIO" });
+  });
+
+  it.each([[13, "EACCES"], [1, "EPERM"], [30, "EROFS"], [22, "EINVAL"]] as const)(
+    "preserves native errno %s as %s", async (errno, code) => {
+      binding.realSetattr.mockResolvedValue({ errno });
+      await expect(fs.setattr!(file, { atimeNs: 1000750000n, mtimeNs: 2000500000n })).rejects.toMatchObject({ code });
+      expect(binding.realSetattr).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each([false, null, 0, ""])("preserves cancellation before native admission: %s", async reason => {
+    await expect(fs.setattr!(file, { atimeNs: 1000750000n, mtimeNs: 2000500000n }, undefined,
+      { signal: AbortSignal.abort(reason) })).rejects.toBe(reason);
+    expect(binding.realSetattr).not.toHaveBeenCalled();
+  });
+
+  it("preserves cancellation over a failed native setter", async () => {
+    const controller = new AbortController();
+    binding.realSetattr.mockImplementation(async () => {
+      controller.abort(false);
+      return { errno: 5 };
+    });
+    await expect(fs.setattr!(file, { mtimeNs: 2000500000n }, undefined,
+      { signal: controller.signal })).rejects.toBe(false);
+    expect(binding.realSetattr).toHaveBeenCalledOnce();
+  });
+
+  it("returns a settled native timestamp update when cancellation follows its commit", async () => {
+    const controller = new AbortController();
+    binding.realSetattr.mockImplementation(async () => {
+      controller.abort(false);
+      return { errno: 0, stat: nativeRealStat({ ino: 2n, mode: 0o100644, mtimeSec: 2n, mtimeNsec: 500000 }) };
+    });
+    const metadata = await fs.setattr!(file, { mtimeNs: 2000500000n }, undefined, { signal: controller.signal });
+    expect(metadata.mtimeNs).toBe(2000500000n);
+    expect(binding.realSetattr).toHaveBeenCalledOnce();
+  });
+
+  it("refuses a retired inode before reaching the native setter", async () => {
+    await fs.forget(file, 1);
+    await expect(fs.setattr!(file, { mtimeNs: 1n })).rejects.toMatchObject({ code: "EBADF" });
+    expect(binding.realSetattr).not.toHaveBeenCalled();
   });
 });

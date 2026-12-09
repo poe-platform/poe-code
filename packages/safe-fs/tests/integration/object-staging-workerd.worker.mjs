@@ -4,7 +4,7 @@ import lockFileContents from 'pinned-pyodide-lock';
 import trampoline from 'trampoline.wasm';
 import nativeCall from 'native-call.wasm';
 import statResult from 'stat-result.wasm';
-import { withObjectFileDescriptors } from '@poe-code/safe-fs/core';
+import { createObjectPublicationFuseFileSystem, writeFuseFile, statFusePath } from '@poe-code/safe-fs/core';
 import { Shell } from 'qualified-shell';
 import { createPythonJspiExecutor, pythonCommands } from 'qualified-python';
 import { createR2StagingFixture } from './object-staging-workerd.fixture.mjs';
@@ -26,10 +26,11 @@ with open('/output', 'rb') as source:
   digest.update(block)
 print(digest.hexdigest())
 `;
-  await backend.fs.writeFile('/main.py', new TextEncoder().encode(python));
-  const fs = withObjectFileDescriptors(backend.fs, backend.store, {
+    const fs = createObjectPublicationFuseFileSystem(backend.store, {
     chunkBytes, maxStagedBytes: chunkBytes, maxStagedPages: 1, maxFileBytes: size,
   });
+  await writeFuseFile(fs, '/main.py', new TextEncoder().encode(python));
+  for (const name of Object.keys(backend.events)) backend.events[name] = 0;
   let initialWasmMemoryBytes;
   let retired = 0;
   const shell = new Shell({ fs, limits: { maxOutputBytes: size + chunkBytes, maxWallClockMs: 75000, maxCpuMs: 75000 } })
@@ -56,16 +57,20 @@ print(digest.hexdigest())
     } }));
   try {
     const result = await shell.exec('python /main.py');
+    const outputSize = Number((await statFusePath(fs, "/output")).size);
     await shell.dispose();
+    await fs.destroy();
     await backend.dispose();
     return Response.json({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr,
-      size: backend.files.get('/output')?.stat.size, retired, initialWasmMemoryBytes, ...backend.events,
+      size: outputSize, retired, initialWasmMemoryBytes, ...backend.events,
       interpreter: true, runtime: 'workerd static JSPI fixture', productionHost: false, deploymentAttested: false,
       backend: 'R2 private pages and streamed immutable versions; process-local namespace fixture' });
   } catch (error) {
     return Response.json({ error: String(error), stack: error.stack, ...backend.events }, { status: 500 });
   } finally {
     await shell.dispose();
+    await fs.destroy();
+    await backend.dispose();
   }
 }
 

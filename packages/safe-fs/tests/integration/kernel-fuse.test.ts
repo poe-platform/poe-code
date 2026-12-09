@@ -1,9 +1,11 @@
+import { writeFuseFile } from "../../src/fs/fuse-runtime.js";
+import { mkdirFusePath, symlinkFusePath, removeFusePath } from "../../src/fs/fuse-path-mutations.js";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtemp, rm, readFile, readdir, readlink, open, stat, writeFile } from "node:fs/promises";
 import { resolve, relative } from "node:path";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { mountFuseFileSystem } from "../../src/node/fuse.js";
 
 const testRoot = process.env.SAFE_FS_KERNEL_TEST_ROOT;
@@ -12,11 +14,11 @@ await promisify(execFile)("cc", ["-O2", "-Wall", "-Wextra", "-Werror", fileURLTo
 
 test("kernel reads and directories are served by the actual memory core", { timeout: 15000 }, async () => {
   const directory = await mkdtemp(resolve(testRoot, "mount-"));
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/dir");
-  await fs.writeFile("/dir/file", new TextEncoder().encode("hello kernel"));
-  await fs.symlink("dir/file", "/link");
-  const mount = await mountFuseFileSystem(fs.fuse!, directory);
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dir");
+  await writeFuseFile(fs, "/dir/file", new TextEncoder().encode("hello kernel"));
+  await symlinkFusePath(fs, "dir/file", "/link");
+  const mount = await mountFuseFileSystem(fs, directory);
   try {
     assert.deepEqual((await readdir(directory)).sort(), ["dir", "link"]);
     assert.equal((await readFile(directory + "/dir/file")).toString(), "hello kernel");
@@ -28,7 +30,7 @@ test("kernel reads and directories are served by the actual memory core", { time
       const bytes = Buffer.alloc(6);
       assert.equal((await fd.read(bytes, 0, 6, 6)).bytesRead, 6);
       assert.equal(bytes.toString(), "kernel");
-      await fs.unlink("/dir/file");
+      await removeFusePath(fs, "/dir/file");
       assert.equal((await fd.read(bytes, 0, 6, 6)).bytesRead, 6);
       assert.equal(bytes.toString(), "kernel");
     } finally { await fd.close(); }
@@ -37,7 +39,7 @@ test("kernel reads and directories are served by the actual memory core", { time
     await mount.destroy();
     await rm(directory, { recursive: true });
   }
-  await assert.rejects(fs.fuse!.getattr(fs.fuse!.root), { code: "EBADF" });
+  await assert.rejects(fs.getattr(fs.root), { code: "EBADF" });
 });
 
 import { spawn } from "node:child_process";
@@ -58,9 +60,9 @@ function deferred<T = void>() {
 
 test("kernel seekdir revisits a high-bit backend cookie", { timeout: 10000 }, async () => {
   const directory = await mkdtemp(resolve(testRoot, "mount-"));
-  const fs = new MemoryFileSystem();
-  for (const name of ["a", "b", "c"]) await fs.writeFile("/" + name, new Uint8Array());
-  const backing = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  for (const name of ["a", "b", "c"]) await writeFuseFile(fs, "/" + name, new Uint8Array());
+  const backing = fs;
   const high = 1n << 63n;
   const core = new Proxy(backing, { get(target, key) {
     if (key === "readdir") return async (ino: any, dh: any, offset: bigint, count: number, options: any) => {
@@ -82,9 +84,9 @@ test("kernel seekdir revisits a high-bit backend cookie", { timeout: 10000 }, as
 
 test("getattr accepts a retained directory descriptor", { timeout: 10000 }, async () => {
   const directory = await mkdtemp(resolve(testRoot, "mount-"));
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/dir");
-  const mount = await mountFuseFileSystem(fs.fuse!, directory);
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dir");
+  const mount = await mountFuseFileSystem(fs, directory);
   try {
     const fd = await open(directory + "/dir", "r");
     try { assert.equal((await fd.stat()).isDirectory(), true); } finally { await fd.close(); }
@@ -93,9 +95,9 @@ test("getattr accepts a retained directory descriptor", { timeout: 10000 }, asyn
 
 test("an interrupted late open releases its acquired handle once", { timeout: 10000 }, async () => {
   const directory = await mkdtemp(resolve(testRoot, "mount-"));
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/file", new TextEncoder().encode("data"));
-  const backing = fs.fuse!, admitted = deferred(), allow = deferred(), aborted = deferred(), released = deferred();
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", new TextEncoder().encode("data"));
+  const backing = fs, admitted = deferred(), allow = deferred(), aborted = deferred(), released = deferred();
   let releases = 0, child: ReturnType<typeof spawn> | undefined;
   const core = new Proxy(backing, { get(target, key) {
     if (key === "open") return async (ino: any, options: any) => {
@@ -126,9 +128,9 @@ test("an interrupted late open releases its acquired handle once", { timeout: 10
 
 test("interrupt already delivered by the kernel prevents backend admission", { timeout: 10000 }, async () => {
   const directory = await mkdtemp(resolve(testRoot, "mount-"));
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/cancel-before-dispatch", new Uint8Array());
-  const backing = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/cancel-before-dispatch", new Uint8Array());
+  const backing = fs;
   let lookups = 0;
   const core = new Proxy(backing, { get(target, key) {
     if (key === "lookup") return async (...args: Parameters<typeof target.lookup>) => {
@@ -152,9 +154,9 @@ test("interrupt already delivered by the kernel prevents backend admission", { t
 
 test("annotated traversal-domain entries fail closed and release their lookup", { timeout: 10000 }, async () => {
   const directory = await mkdtemp(resolve(testRoot, "mount-"));
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/file", new Uint8Array());
-  const backing = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", new Uint8Array());
+  const backing = fs;
   let acquired = 0, forgotten = 0;
   const core = new Proxy(backing, { get(target, key) {
     if (key === "lookup") return async (...args: Parameters<typeof target.lookup>) => {
@@ -219,9 +221,9 @@ test("actual retained real core preserves raw names, aliases, ranges and revocat
 
 test("destroy detaches pending kernel requests and retires late acquisitions", { timeout: 10000 }, async () => {
   const directory = await mkdtemp(resolve(testRoot, "mount-"));
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/file", new Uint8Array());
-  const backing = fs.fuse!, admitted = deferred(), allow = deferred();
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", new Uint8Array());
+  const backing = fs, admitted = deferred(), allow = deferred();
   let releases = 0, destroys = 0;
   const core = new Proxy(backing, { get(target, key) {
     if (key === "open") return async (...args: Parameters<typeof target.open>) => {
@@ -276,8 +278,8 @@ test("forced worker teardown unmounts and closes native descriptors", { timeout:
 });
 
 test("mount startup failure destroys the exclusively owned core", { timeout: 10000 }, async () => {
-  const fs = new MemoryFileSystem();
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  const core = fs;
   let destroyed = 0;
   const wrapped = new Proxy(core, { get(target, key) {
     if (key === "destroy") return async () => { destroyed++; return target.destroy(); };
@@ -290,10 +292,10 @@ test("mount startup failure destroys the exclusively owned core", { timeout: 100
 
 test("concurrent reads do not serialize through a filesystem-wide lock", { timeout: 10000 }, async () => {
   const directory = await mkdtemp(resolve(testRoot, "mount-"));
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/a", new TextEncoder().encode("a"));
-  await fs.writeFile("/b", new TextEncoder().encode("b"));
-  const backing = fs.fuse!, both = deferred(), allow = deferred();
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a", new TextEncoder().encode("a"));
+  await writeFuseFile(fs, "/b", new TextEncoder().encode("b"));
+  const backing = fs, both = deferred(), allow = deferred();
   let active = 0, maximum = 0;
   const core = new Proxy(backing, { get(target, key) {
     if (key === "read") return async (...args: Parameters<typeof target.read>) => {
@@ -344,9 +346,9 @@ test("real directory continuation survives ancestor rename and buffer truncation
 
 test("destroy cleans an open descriptor even when the kernel sends no release", { timeout: 10000 }, async () => {
   const directory = await mkdtemp(resolve(testRoot, "mount-"));
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/file", new TextEncoder().encode("held"));
-  const backing = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", new TextEncoder().encode("held"));
+  const backing = fs;
   let token: any, handle: any, destroys = 0;
   const core = new Proxy(backing, { get(target, key) {
     if (key === "open") return async (...args: Parameters<typeof target.open>) => {
@@ -369,9 +371,9 @@ test("destroy cleans an open descriptor even when the kernel sends no release", 
 
 test("failed late-acquisition cleanup is reported once by memoized destruction", { timeout: 10000 }, async () => {
   const directory = await mkdtemp(resolve(testRoot, "mount-"));
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/file", new Uint8Array());
-  const backing = fs.fuse!, admitted = deferred(), allow = deferred();
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", new Uint8Array());
+  const backing = fs, admitted = deferred(), allow = deferred();
   const failure = new Error("release failed");
   let releases = 0;
   const core = new Proxy(backing, { get(target, key) {
@@ -402,9 +404,9 @@ test("repeated mounts leave no FUSE descriptor or mount behind", { timeout: 1000
   const before = await Promise.all((await readdir("/proc/self/fd")).map(fd => readlink("/proc/self/fd/" + fd).catch(() => "")));
   for (let i = 0; i < 12; i++) {
     const directory: string = await mkdtemp(resolve(testRoot, "mount-"));
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/file", new Uint8Array([i]));
-    const mount = await mountFuseFileSystem(fs.fuse!, directory);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/file", new Uint8Array([i]));
+    const mount = await mountFuseFileSystem(fs, directory);
     try { assert.equal((await readFile(directory + "/file"))[0], i); }
     finally { await mount.destroy(); await rm(directory, { recursive: true }); }
   }
@@ -431,9 +433,9 @@ test("kernel mmap fills short backend reads instead of terminating with SIGBUS",
 
 test("ordinary reads fill short backend chunks through exact EOF", { timeout: 10000 }, async () => {
   const directory = await mkdtemp(resolve(testRoot, "mount-"));
-  const fs = new MemoryFileSystem(), bytes = new TextEncoder().encode("short chunks must not discard this suffix");
-  await fs.writeFile("/file", bytes);
-  const backing = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), bytes = new TextEncoder().encode("short chunks must not discard this suffix");
+  await writeFuseFile(fs, "/file", bytes);
+  const backing = fs;
   const core = new Proxy(backing, { get(target, key) {
     if (key === "read") return (ino: any, handle: any, offset: bigint, size: number, options: any) =>
       target.read(ino, handle, offset, Math.min(size, 7), options);
@@ -463,8 +465,8 @@ test("directory listing preserves FIFO and socket types without opening them", {
 
 test("release errors ignored by the kernel remain visible through destroy", { timeout: 10000 }, async () => {
   const directory = await mkdtemp(resolve(testRoot, "mount-"));
-  const fs = new MemoryFileSystem(); await fs.writeFile("/file", new Uint8Array());
-  const backing = fs.fuse!, failure = new Error("kernel release failed"), released = deferred();
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/file", new Uint8Array());
+  const backing = fs, failure = new Error("kernel release failed"), released = deferred();
   const core = new Proxy(backing, { get(target, key) {
     if (key === "release") return async (...args: Parameters<typeof target.release>) => {
       await target.release(...args); released.resolve(); throw failure;
@@ -480,7 +482,7 @@ test("release errors ignored by the kernel remain visible through destroy", { ti
 });
 
 function largeDirectoryCore(count: number) {
-  const fs = new MemoryFileSystem(), backing = fs.fuse!, high = 1n << 63n;
+  const fs = createMemoryFuseFileSystem(), backing = fs, high = 1n << 63n;
   return new Proxy(backing, { get(target, key) {
     if (key === "readdir") return async (ino: any, dh: any, offset: bigint, maximum: number, options: any) => {
       await target.getattr(ino, undefined, options);
@@ -641,8 +643,8 @@ test("kernel byte buffers do not rewind a linear ordinal directory backend", { t
 
 test("kernel forget after namespace invalidation releases retained lookup references", { timeout: 10000 }, async () => {
   const directory = await mkdtemp(resolve(testRoot, "mount-"));
-  const fs = new MemoryFileSystem(), backing = fs.fuse!;
-  await fs.writeFile("/file", new TextEncoder().encode("held"));
+  const fs = createMemoryFuseFileSystem(), backing = fs;
+  await writeFuseFile(fs, "/file", new TextEncoder().encode("held"));
   let forgotten = 0;
   const core = new Proxy(backing, { get(target, key) {
     if (key === "forget") return async (ino: any, count: number) => { forgotten += count; await target.forget(ino, count); };
@@ -651,7 +653,7 @@ test("kernel forget after namespace invalidation releases retained lookup refere
   const mount = await mountFuseFileSystem(core, directory);
   try {
     assert.equal((await stat(directory + "/file")).size, 4);
-    await fs.unlink("/file");
+    await removeFusePath(fs, "/file");
     await assert.rejects(stat(directory + "/file"), { code: "ENOENT" });
     for (let attempt = 0; attempt < 50 && forgotten === 0; attempt++) await delay(10);
     assert.ok(forgotten > 0, "kernel never delivered FORGET after invalidating its dentry");
@@ -705,12 +707,12 @@ test("simultaneous host and owner TERM still unmounts", { timeout: 10000 }, asyn
 });
 test("checked cleanup rejects a hidden mount and preserves its topmost replacement", { timeout: 10000 }, async context => {
   const directory = await mkdtemp(resolve(testRoot, "mount-"));
-  const lower = await mountFuseFileSystem(new MemoryFileSystem().fuse!, directory);
-  const upperFs = new MemoryFileSystem();
-  await upperFs.writeFile("/top", new TextEncoder().encode("still live"));
+  const lower = await mountFuseFileSystem(createMemoryFuseFileSystem(), directory);
+  const upperFs = createMemoryFuseFileSystem();
+  await writeFuseFile(upperFs, "/top", new TextEncoder().encode("still live"));
   let upper: Awaited<ReturnType<typeof mountFuseFileSystem>> | undefined;
   try {
-    try { upper = await mountFuseFileSystem(upperFs.fuse!, directory); }
+    try { upper = await mountFuseFileSystem(upperFs, directory); }
     catch (error) {
       if (error instanceof Error && error.message.includes("helper status 256")) { context.skip("fusermount3 refuses stacking on a read-only mount"); return; }
       throw error;
@@ -788,7 +790,7 @@ test("small-buffer replay rejects a revoked directory before serving cached entr
 test("owner startup is bounded even when the helper stops before readiness", { timeout: 14000 }, async () => {
   const directory = await mkdtemp(resolve(testRoot, "mount-"));
   let acquired: Awaited<ReturnType<typeof mountFuseFileSystem>> | undefined;
-  const pending = mountFuseFileSystem(new MemoryFileSystem().fuse!, directory);
+  const pending = mountFuseFileSystem(createMemoryFuseFileSystem(), directory);
   void pending.then(value => { acquired = value; }, () => {});
   let owner: number | undefined;
   try {

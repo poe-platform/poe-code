@@ -1,10 +1,11 @@
 import { FsError, isFsError, toFsError } from "../contracts/errors.js";
 import { finishCleanup } from "../contracts/cleanup.js";
+import { composeAbortSignals, type AbortSignalScope } from "../contracts/abort.js";
 import type { ReadDirectoryOptions, ReadFileOptions, ReadStreamOptions, WriteFileOptions } from "../contracts/filesystem.js";
-import type { FuseAncestorBinding, FuseCreatedEntry, FuseDirectoryEntry, FuseDirectoryHandle, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FusePath, FuseStat, ResolvedFusePath, ResolveFusePathOptions } from "../contracts/fuse.js";
+import type { FuseAncestorBinding, FuseCreatedEntry, FuseDirectoryEntry, FuseDirectoryHandle, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FusePath, FuseStat, FuseReleaseOptions, ResolvedFusePath, ResolveFusePathOptions } from "../contracts/fuse.js";
 import { readBytes, toByteSource, type ByteSource } from "../contracts/io.js";
 import { BytePath } from "../contracts/object.js";
-import { budgetKey } from "../platform/transport-budget.js";
+import { budgetKey, traversalScopeKey, type TraversalOptions } from "../platform/transport-budget.js";
 const arrayType = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag)!.get!;
 const byteLength = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), "byteLength")!.get!;
 
@@ -136,7 +137,8 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
     fail("ENOENT", "resolve");
   }
   if (bytes.includes(0)) fail("EINVAL", "resolve");
-  const controls = { ...(options.removal === undefined ? {} : { removal: options.removal }), [budgetKey]: Reflect.get(options, budgetKey), ...(signal === undefined ? {} : { signal }) };
+  const deadlines: NonNullable<TraversalOptions[typeof traversalScopeKey]> = new Map();
+  const controls = { ...(options.removal === undefined ? {} : { removal: options.removal }), [budgetKey]: Reflect.get(options, budgetKey), [traversalScopeKey]: deadlines, ...(signal === undefined ? {} : { signal }) };
   let pending = components(bytes);
   let pathUnits = bytes.length, pathComponents = pending.length;
   admitPath(fs, pathUnits, pathComponents, options);
@@ -256,6 +258,9 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
     await finishCleanup(forget, true);
     signal?.throwIfAborted();
     throw error;
+  } finally {
+    for (const deadline of deadlines.values()) deadline.dispose();
+    deadlines.clear();
   }
 }
 
@@ -275,7 +280,7 @@ export interface OpenFuseFileOptions extends Omit<WriteFileOptions, "flag"> {
 }
 
 export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
-  options: OpenFuseFileOptions): Promise<FuseCreatedEntry & Pick<ResolvedFusePath, "canonicalPath" | "ancestors"> & { release(): Promise<void> }> {
+  options: OpenFuseFileOptions): Promise<FuseCreatedEntry & Pick<ResolvedFusePath, "canonicalPath" | "ancestors"> & { release(options?: FuseReleaseOptions): Promise<void> }> {
   const { signal, pathLimits, mode, flag, writeOperation, synchronization, access = flag === "r" ? "read" : "write", noFollow, ownCleanup, cleanupFailures } = options;
   const root = Object.prototype.hasOwnProperty.call(options, "root") ? options.root : undefined;
   signal?.throwIfAborted();
@@ -301,16 +306,21 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
   let unclaimedIno: FuseInode | undefined;
   let fh: FuseFileHandle | undefined;
   let releasing: Promise<void> | undefined;
-  const release = () => releasing ??= (async () => {
+  let discard = false;
+  const release = (options?: FuseReleaseOptions) => {
+    if (releasing) return releasing;
+    discard ||= options?.discard === true;
+    return releasing = (async () => {
     const results = await Promise.allSettled([
-      ...(fh === undefined ? [] : [Promise.resolve().then(() => fs.release(openedIno!, fh!))]),
+      ...(fh === undefined ? [] : [Promise.resolve().then(() => fs.release(openedIno!, fh!, discard ? { discard: true } : undefined))]),
       ...(unclaimedIno === undefined ? [] : [Promise.resolve().then(() => fs.forget(unclaimedIno!, 1))]),
       ...(resolved === undefined ? [] : [Promise.resolve().then(() => resolved!.forget())]),
     ]);
     const failures = results.filter(result => result.status === "rejected").map(result => result.reason);
     if (failures.length === 1) throw failures[0];
     if (failures.length > 1) throw new AggregateError(failures, "file cleanup failed");
-  })();
+    })();
+  };
   try {
     resolved = await walkFusePath(fs, bytes, { ...(signal === undefined ? {} : { signal }),
       ...(root === undefined ? {} : { root }), ...(pathLimits === undefined ? {} : { pathLimits }), followFinal: !exclusive && !noFollow }, flag === "r" ? undefined : async (parent, name) => {
@@ -336,8 +346,21 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
     let attr: FuseStat;
     if (flag === "w" && resolved.attr.type === "file") {
       const setattr = fs.setattr!;
+      const fileInfo = fs.fileInfo;
+      let conditional = false;
+      if (fileInfo) {
+        try { conditional = (await fileInfo.call(fs, resolved.ino, fh, options)).publication === "conditional"; }
+        catch (error) { if (!isFsError(error, "ENOTSUP")) throw error; }
+      }
+      const flush = conditional ? fs.flush : undefined;
+      if (conditional && !flush) throw new FsError("ENOTSUP");
       signal?.throwIfAborted();
       attr = await setattr.call(fs, resolved.ino, { size: 0n }, fh, options);
+      if (flush) {
+        signal?.throwIfAborted();
+        await flush.call(fs, resolved.ino, fh, options);
+        attr = await fs.getattr(resolved.ino, fh, options);
+      }
     } else {
       const getattr = fs.getattr;
       signal?.throwIfAborted();
@@ -346,6 +369,7 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
     signal?.throwIfAborted();
     return { ...resolved, attr, fh, creation: flag === "w" && attr.type === "file" ? "truncated" : "opened", release };
   } catch (error) {
+    discard = true;
     try { await created?.cleanup?.remove(); } catch (reason) { cleanupFailures?.push(reason); }
     try { await release(); } catch (reason) { cleanupFailures?.push(reason); }
     signal?.throwIfAborted();
@@ -373,7 +397,22 @@ export async function writeFuseFile(fs: FuseFileSystem, path: FusePath, input: U
   let failed = false;
   let offset = 0n;
   try {
-    for await (const bytes of readBytes(source, controls.signal)) {
+    const iterator = file.attr.type === "character" ? source[Symbol.asyncIterator]() : undefined;
+    let sourceFailed = false;
+    let pulls = 0, pendingBytes = 0;
+    try {
+    // Character-device streams own producer return even after EOF or abort.
+    // Ordinary files retain standard iterator exhaustion semantics.
+    const chunks = iterator ? { [Symbol.asyncIterator]: () => ({ next: iterator.next.bind(iterator) }) } : source;
+    for await (const bytes of readBytes(chunks, controls.signal)) {
+      if (iterator) {
+        pendingBytes += bytes.length;
+        if (++pulls >= 64 || pendingBytes >= 65536) {
+          await new Promise<void>(resolve => setTimeout(resolve, 0));
+          controls.signal?.throwIfAborted();
+          pulls = pendingBytes = 0;
+        }
+      }
       for (let position = 0; position < bytes.length;) {
       controls.signal?.throwIfAborted();
       const chunk = bytes.slice(position, Math.min(bytes.length, position + 65536));
@@ -392,6 +431,14 @@ export async function writeFuseFile(fs: FuseFileSystem, path: FusePath, input: U
       position += count;
       }
     }
+    } catch (error) { sourceFailed = true; throw error; }
+    finally {
+      await finishCleanup(async () => {
+        try { await iterator?.return?.(); }
+        catch (error) { controls.signal?.throwIfAborted(); throw error; }
+        controls.signal?.throwIfAborted();
+      }, sourceFailed);
+    }
     const flush = fs.flush;
     controls.signal?.throwIfAborted();
     if (flush) await flush.call(fs, file.ino, file.fh, controls);
@@ -407,15 +454,15 @@ export async function writeFuseFile(fs: FuseFileSystem, path: FusePath, input: U
     }
     throw error;
   }
-  finally { await finishCleanup(file.release, failed); }
+  finally { await finishCleanup(() => file.release(failed ? { discard: true } : undefined), failed); }
 }
 
 function nonnegative(value: number): boolean { return Number.isSafeInteger(value) && value >= 0; }
 
 function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptions & Pick<OpenFuseFileOptions, "access" | "root" | "noFollow">, maxBytes: number, wholeFile: boolean): AsyncGenerator<Uint8Array> {
   const stopping = wholeFile ? undefined : new AbortController();
-  const signal = stopping === undefined ? options.signal : options.signal === undefined
-    ? stopping.signal : AbortSignal.any([options.signal, stopping.signal]);
+  let signal = options.signal;
+  let signals: AbortSignalScope | undefined;
   let cleanup: Promise<void> | undefined;
   let finished = false;
   const generator = (async function* (): AsyncGenerator<Uint8Array> {
@@ -423,6 +470,10 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
     let fh: FuseFileHandle | undefined;
     let failed = false;
     try {
+      if (stopping) {
+        signals = signal === undefined ? undefined : composeAbortSignals([signal, stopping.signal]);
+        signal = signals?.signal ?? stopping.signal;
+      }
       const controls = signal === undefined ? {} : { signal };
       signal?.throwIfAborted();
       const start = options.start ?? 0;
@@ -453,7 +504,7 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
       }
       signal?.throwIfAborted();
       if (start && info?.seekable !== true) throw new FsError("ESPIPE", { syscall: "readStream" });
-      if (info?.seekable === true && maxBytes !== Infinity && attr.size > BigInt(maxBytes)) fail("EFBIG", "readFile", path);
+      if ((info?.seekable === true || wholeFile && info?.wholeFile === true) && maxBytes !== Infinity && attr.size > BigInt(maxBytes)) fail("EFBIG", "readFile", path);
       const needsStreamBound = wholeFile && maxBytes === Infinity && (info?.seekable !== true && info?.wholeFile !== true || attr.type !== "file");
       let position = BigInt(start), total = 0;
       while (position < BigInt(end)) {
@@ -490,7 +541,7 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
           })();
           await finishCleanup(() => cleanup!, failed);
         }
-      } finally { finished = true; }
+      } finally { finished = true; signals?.dispose(); }
     }
   })();
   if (stopping) {

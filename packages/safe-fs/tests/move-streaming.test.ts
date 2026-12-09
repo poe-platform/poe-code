@@ -1,8 +1,8 @@
-import { createMemoryFileSystem } from "../src/fs/memory/index.js";
-import { createMountFileSystem } from "../src/fs/mount/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../src/fs/mount/index.js";
 import { expect, it } from "vitest";
 import type { CommandContext } from "safe-bash-contracts";
-import { resolveFusePath } from "../src/fs/fuse-runtime.js";
+import { resolveFusePath, writeFuseFile, readFuseFile, readFuseDirectory } from "../src/fs/fuse-runtime.js";
 import { resolveFuseParent } from "../src/fs/fuse-path-mutations.js";
 import { stageMoveReplacement } from "../../safe-bash/src/commands/move-staging.js";
 
@@ -10,9 +10,9 @@ for (const failure of ["none", "read", "write", "publish", "abort"]) it(`native 
   const controller = new AbortController();
   const fault = new Error(failure);
   const size = 1024 * 1024;
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/source", new Uint8Array(size).fill(9));
-  const fs = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/source", new Uint8Array(size).fill(9));
+  const fs = memory;
   const entry = await resolveFusePath(fs, "/source");
   const sourceParent = await resolveFuseParent(fs, "/source");
   const parent = await resolveFuseParent(fs, "/target");
@@ -51,21 +51,21 @@ for (const failure of ["none", "read", "write", "publish", "abort"]) it(`native 
     if (failure === "none") await work; else await expect(work).rejects.toBe(fault);
     expect(published).toBe(failure === "none");
     expect(closes).toBe(1);
-    expect((await memory.readdir("/")).map(entry => entry.name).sort()).toEqual(failure === "none" ? ["source", "target"] : ["source"]);
+    expect((await readFuseDirectory(memory, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(failure === "none" ? ["source", "target"] : ["source"]);
   } finally { await entry.forget(); await parent.forget(); await sourceParent.forget(); await fs.destroy(); }
 });
 
-it("mounted retained staging writers seal receipts that publish through the same mount", async () => {
-  const backend = createMemoryFileSystem();
-  const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/data": backend } });
-  const parent = await fs.stat("/data");
-  expect((await fs.capabilitiesFor("/data", { stagingAncestry: true })).retainedStagingWrite).toBe(true);
-  const staging = await fs.createStagedFile("/data/.stage", "file", { type: "file", data: new Uint8Array() }, { parent, retainCleanup: true });
+it("mounted anonymous staging writers publish through the same mount", async () => {
+  const backend = createMemoryFuseFileSystem(), root = createMemoryFuseFileSystem();
+  const fs = createMountFuseFileSystem([{ path: "/", core: root, readOnly: false }, { path: "/data", core: backend, readOnly: false }]);
+  const parent = await resolveFusePath(fs, "/data");
+  const staging = await fs.createAnonymous!(parent.ino, 0o600);
   try {
-    await staging.writer!.write(Uint8Array.of(1, 2));
-    await staging.writer!.write(Uint8Array.of(3));
-    const stat = await staging.writer!.finish();
-    await fs.publishStagedFile({ ...staging, file: { ...staging.file, stat } }, "/data/output", { parent, destination: null });
-    expect(await backend.readFile("/output")).toEqual(Uint8Array.of(1, 2, 3));
-  } finally { await staging.cleanup!.remove(); await staging.cleanup!.close(); }
+    await fs.write!(staging.ino, staging.fh, 0n, Uint8Array.of(1, 2));
+    await fs.write!(staging.ino, staging.fh, 2n, Uint8Array.of(3));
+    expect(await readFuseDirectory(backend, "/")).toEqual([]);
+    const published = await fs.link!(staging.ino, parent.ino, new TextEncoder().encode("output"));
+    await fs.forget(published.ino, 1);
+    expect(await readFuseFile(backend, "/output")).toEqual(Uint8Array.of(1, 2, 3));
+  } finally { await fs.release(staging.ino, staging.fh); await fs.forget(staging.ino, 1); await parent.forget(); await fs.destroy(); await backend.destroy(); await root.destroy(); }
 });

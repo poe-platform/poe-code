@@ -67,6 +67,7 @@ function nativeSnapshot(stat: NativeRealStat | undefined): FuseStat {
     || [stat.rdevMajor, stat.rdevMinor].some(value => value !== undefined && (typeof value !== "bigint" || value < 0n))
     || (stat.birthtimeSec !== undefined || stat.birthtimeNsec !== undefined)
       && (typeof stat.birthtimeSec !== "bigint" || !Number.isInteger(stat.birthtimeNsec) || stat.birthtimeNsec! < 0 || stat.birthtimeNsec! >= 1e9)) throw new FsError("EIO");
+  if (stat.ino === 0n) throw new FsError("ENOTSUP", { message: "native filesystem requires a non-placeholder inode identity" });
   const type = fileTypes[stat.mode & 0o170000];
   if (!type) throw new FsError("ENOTSUP");
   return { type, size: stat.size, allocatedBytes: stat.blocks * 512n, mode: stat.mode,
@@ -374,7 +375,7 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
         }
       }, undefined, undefined, true);
     },
-    async mkdir(parent, input, mode, controls = {}) {
+    async mkdir(parent, input, mode = 0o777, controls = {}) {
       check();
       const directory = inode(parent), name = component(input);
       if (controls.ownCleanup) throw new FsError("ENOTSUP");

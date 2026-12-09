@@ -1,7 +1,8 @@
+import { readFuseFile } from "../src/fs/fuse-runtime.js";
 import { expect, it, vi } from "vitest";
 import { collect, type WireResponse, type RequestScope } from "../src/fs/s3/http/request.js";
 import { createS3HttpTransport } from "../src/fs/s3/http/transport.js";
-import { S3FileSystem } from "../src/fs/s3/filesystem.js";
+import { createS3FuseFileSystem } from "../src/fs/s3/fuse.js";
 
 const wire = vi.hoisted(() => ({ response: undefined as WireResponse | undefined, bodies: [] as Uint8Array[] }));
 vi.mock("../src/fs/s3/http/request.js", async importOriginal => ({
@@ -29,8 +30,8 @@ it("collects HTTP bodies and reads S3 files without a global Buffer", async () =
     wire.response = response();
     expect((await transport.getObject({ Bucket: "bucket", Key: "file" })).Body).toEqual(Uint8Array.of(0, 255, 65));
     wire.response = response();
-    const fs = new S3FileSystem({ bucket: "bucket", transport: { ...transport, listObjectsV2: async () => ({ Contents: [], CommonPrefixes: [], IsTruncated: false }) } });
-    expect(await fs.readFile("/file")).toEqual(Uint8Array.of(0, 255, 65));
+    const fs = createS3FuseFileSystem({ bucket: "bucket", transport: { ...transport, listObjectsV2: async () => ({ Contents: [], CommonPrefixes: [], IsTruncated: false }) } });
+    expect(await readFuseFile(fs, "/file")).toEqual(Uint8Array.of(0, 255, 65));
     wire.response = response();
     expect(await transport.copyObject!({ Bucket: "bucket", Key: "copy", CopySource: "/bucket/file", IfNoneMatch: "*" })).toMatchObject({ CopyObjectResult: { ETag: '"one"' } });
     expect(wire.bodies.at(-1)).toEqual(Uint8Array.of(0, 255, 65));

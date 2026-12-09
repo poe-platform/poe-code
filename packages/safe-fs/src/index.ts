@@ -1,9 +1,6 @@
 export * from "./contracts/index.js";
 export * from "./bridge/index.js";
-export { ObjectAuthority } from "./fs/object-authority.js";
 export * from "./python/index.js";
-export { openFileDescriptor } from "./fs/descriptor.js";
-export type { DescriptorBackend, DescriptorOpenOptions } from "./fs/descriptor.js";
 export * from "./fs/memory/index.js";
 export * from "./fs/devices/index.js";
 export * from "./fs/real/index.js";
@@ -16,9 +13,7 @@ export * from "./fs/readonly/index.js";
 export * from "./fs/mount/index.js";
 export * from "./fs/overlay/index.js";
 export * from "./fs/quota/index.js";
-export * from "./fs/object-publication/index.js";
-export { scopeFileSystem, retainFileSystemCleanup } from "./fs/scoped.js";
-export type { RetainedFileSystemCleanupView, RetainedFileSystemCleanupOptions } from "./fs/scoped.js";
+export * from "./fs/object-publication/fuse.js";
 export * from "./node/index.js";
 export { createFileSystem, readConfigRecord, validateFileSystemConfig } from "./config.js";
 export type {

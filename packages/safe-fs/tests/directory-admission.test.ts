@@ -1,256 +1,168 @@
-import * as native from "node:fs/promises";
-import type { Dir, Dirent } from "node:fs";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { vol } from "memfs";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
-import { RealFileSystem } from "../src/fs/real/index.js";
-import { FsError } from "../src/contracts/errors.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { openRealFuseFileSystem } from "../src/fs/real/index.js";
+import { mkdirFusePath, setattrFusePath } from "../src/fs/fuse-path-mutations.js";
+import { readFuseDirectory, writeFuseFile } from "../src/fs/fuse-runtime.js";
 import { admitDirectoryEntries, directoryEntryLimit } from "../src/fs/directory-admission.js";
-import type { ReadDirectoryOptions } from "../src/contracts/filesystem.js";
+import { loadNativeSeekBinding } from "../src/node/native-seek.js";
+import { nativeRealBinding } from "./helpers/native-real-binding.js";
+import type { FuseFileSystem } from "../src/contracts/fuse.js";
+vi.mock("../src/node/native-seek.js", () => ({ loadNativeSeekBinding: vi.fn() }));
+const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+const opened: FuseFileSystem[] = [];
+afterEach(async () => { await Promise.all(opened.splice(0).map(fs => fs.destroy())); vi.restoreAllMocks(); });
 
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return { ...fs.promises, readdir: vi.fn(fs.promises.readdir), opendir: vi.fn() };
-});
-
-type DirectoryOptions = ReadDirectoryOptions;
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  vol.reset();
-  vol.fromJSON({ "/machine/a": "a", "/machine/b": "b", "/machine/c": "c" });
-});
-afterEach(() => { vi.restoreAllMocks(); });
-
-function directory(names: readonly string[]) {
-  const values = names.map(name => ({ name, isFile: () => true, isDirectory: () => false, isSymbolicLink: () => false }) as Dirent);
-  const read = vi.fn(async () => values.shift() ?? null);
-  const close = vi.fn(async () => {});
-  const handle = { read, close } as unknown as Dir;
-  vi.mocked(native.opendir).mockResolvedValue(handle);
-  return { handle, read, close };
+async function directory(names: readonly string[]) {
+  const binding = nativeRealBinding();
+  vi.mocked(loadNativeSeekBinding).mockResolvedValue(binding);
+  binding.realReaddir.mockImplementation(async (_fd, offset, maximum) => {
+    const entries = names.slice(Number(offset), Number(offset) + maximum).map((name, index) => ({ name: new TextEncoder().encode(name), mode: 0o100644, nextOffset: offset + BigInt(index + 1) }));
+    return { errno: 0, entries, eof: offset + BigInt(entries.length) === BigInt(names.length) };
+  });
+  const fs = await openRealFuseFileSystem("/machine"); opened.push(fs);
+  return { fs, binding, read: binding.realReaddir, close: binding.realReleasedir };
 }
 
-describe("bounded directory admission", () => {
-  it("Memory rejects before entry iteration, while omission retains sorted legacy output", async () => {
-    const filesystem = new MemoryFileSystem();
-    for (const name of ["c", "a", "b"]) await filesystem.writeFile(`/${name}`, new Uint8Array());
-    const entries = Reflect.get(Reflect.get(filesystem, "root"), "entries") as Map<string, unknown>;
-    expect([...entries.keys()].sort()).toEqual(["a", "b", "c"]);
-    const iterate = entries[Symbol.iterator];
-    let visits = 0;
-    vi.spyOn(entries, Symbol.iterator).mockImplementation(() => {
-      visits++;
-      return iterate.call(entries);
-    });
-    const options: DirectoryOptions = { maxEntries: 2 };
-    await expect(filesystem.readdir("/", options)).rejects.toMatchObject({ code: "EFBIG", syscall: "readdir", path: "/" });
-    expect(visits).toBe(0);
-    expect((await filesystem.readdir("/")).map(entry => entry.name)).toEqual(["a", "b", "c"]);
-    expect(visits).toBe(1);
+describe("bounded native directory admission", () => {
+  it("memory caps requested pages and preserves native entry order", async () => {
+    const fs = createMemoryFuseFileSystem(); opened.push(fs);
+    for (const name of ["c", "a", "b"]) await writeFuseFile(fs, "/" + name, new Uint8Array());
+    const read = vi.spyOn(fs, "readdir");
+    await expect(readFuseDirectory(fs, "/", { maxEntries: 2 })).rejects.toMatchObject({ code: "EFBIG" });
+    expect(read).toHaveBeenCalledOnce(); expect(read.mock.calls[0]![3]).toBe(3);
+    expect((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name))).toEqual(["c", "a", "b"]);
   });
 
-  it("Memory accepts exact limits and empty directories at zero", async () => {
-    const filesystem = new MemoryFileSystem();
-    const zero: DirectoryOptions = { maxEntries: 0 };
-    expect(await filesystem.readdir("/", zero)).toEqual([]);
-    await filesystem.writeFile("/a", new Uint8Array());
-    const exact: DirectoryOptions = { maxEntries: 1 };
-    expect(await filesystem.readdir("/", exact)).toEqual([{ name: "a", type: "file" }]);
-    await expect(filesystem.readdir("/", zero)).rejects.toMatchObject({ code: "EFBIG" });
+  it("memory accepts exact limits and zero for an empty directory", async () => {
+    const fs = createMemoryFuseFileSystem(); opened.push(fs);
+    expect(await readFuseDirectory(fs, "/", { maxEntries: 0 })).toEqual([]);
+    await writeFuseFile(fs, "/a", new Uint8Array());
+    expect((await readFuseDirectory(fs, "/", { maxEntries: 1 })).map(entry => decode(entry.name))).toEqual(["a"]);
+    await expect(readFuseDirectory(fs, "/", { maxEntries: 0 })).rejects.toMatchObject({ code: "EFBIG" });
   });
 
-  for (const adapter of ["Memory", "Real"] as const) {
-    it.each([-1, 1.5, NaN, -Infinity, Number.MAX_SAFE_INTEGER + 1])(`${adapter} rejects invalid maxEntries %s`, async maxEntries => {
-      const filesystem = adapter === "Memory" ? new MemoryFileSystem() : new RealFileSystem("/machine");
-      const options: DirectoryOptions = { maxEntries };
-      await expect(filesystem.readdir("/", options)).rejects.toMatchObject({ code: "EINVAL", syscall: "readdir", path: "/" });
-      expect(native.opendir).not.toHaveBeenCalled();
-      expect(native.readdir).not.toHaveBeenCalled();
+  for (const adapter of ["memory", "native"] as const) {
+    it.each([-1, 1.5, NaN, -Infinity, Number.MAX_SAFE_INTEGER + 1])(`${adapter} rejects invalid maxEntries %s before opening`, async maxEntries => {
+      const fs = adapter === "memory" ? createMemoryFuseFileSystem() : (await directory([])).fs;
+      if (adapter === "memory") opened.push(fs);
+      const open = vi.spyOn(fs, "opendir");
+      await expect(readFuseDirectory(fs, "/", { maxEntries })).rejects.toMatchObject({ code: "EINVAL" });
+      expect(open).not.toHaveBeenCalled();
     });
-
     it.each([false, 0, "", null])(`${adapter} preserves cancellation before invalid admission: %s`, async reason => {
-      const filesystem = adapter === "Memory" ? new MemoryFileSystem() : new RealFileSystem("/machine");
-      const controller = new AbortController();
-      controller.abort(reason);
-      const options: DirectoryOptions = { maxEntries: -1, signal: controller.signal };
-      await expect(filesystem.readdir("/", options)).rejects.toBe(reason);
-      expect(native.opendir).not.toHaveBeenCalled();
-      expect(native.readdir).not.toHaveBeenCalled();
+      const fs = adapter === "memory" ? createMemoryFuseFileSystem() : (await directory([])).fs;
+      if (adapter === "memory") opened.push(fs);
+      const open = vi.spyOn(fs, "opendir");
+      await expect(readFuseDirectory(fs, "/", { maxEntries: -1, signal: AbortSignal.abort(reason) })).rejects.toBe(reason);
+      expect(open).not.toHaveBeenCalled();
     });
   }
 
-  it("Real admits exact N only after EOF and closes once", async () => {
-    const { read, close } = directory(["b", "a"]);
-    const options: DirectoryOptions = { maxEntries: 2 };
-    expect(await new RealFileSystem("/machine").readdir("/", options)).toEqual([{ name: "b", type: "file" }, { name: "a", type: "file" }]);
-    expect(read).toHaveBeenCalledTimes(3);
-    expect(close).toHaveBeenCalledOnce();
-    expect(native.readdir).not.toHaveBeenCalled();
-    expect(native.opendir).toHaveBeenCalledWith("/machine", expect.objectContaining({ bufferSize: 1 }));
+  it("native exact capacity requires EOF and closes once", async () => {
+    const { fs, read, close } = await directory(["b", "a"]);
+    expect((await readFuseDirectory(fs, "/", { maxEntries: 2 })).map(entry => decode(entry.name))).toEqual(["b", "a"]);
+    expect(read).toHaveBeenCalledExactlyOnceWith(20, 0n, 3); expect(close).toHaveBeenCalledExactlyOnceWith(20);
   });
-
-  it("Real rejects after N+1 entries without reading another or returning a prefix", async () => {
-    const { read, close } = directory(["a", "b", "c", "d"]);
-    const options: DirectoryOptions = { maxEntries: 2 };
-    await expect(new RealFileSystem("/machine").readdir("/", options)).rejects.toMatchObject({ code: "EFBIG", syscall: "readdir", path: "/" });
-    expect(read).toHaveBeenCalledTimes(3);
-    expect(close).toHaveBeenCalledOnce();
-    expect(native.readdir).not.toHaveBeenCalled();
+  it("native overflow requests only N+1 entries and returns no prefix", async () => {
+    const { fs, read, close } = await directory(["a", "b", "c", "d"]);
+    await expect(readFuseDirectory(fs, "/", { maxEntries: 2 })).rejects.toMatchObject({ code: "EFBIG" });
+    expect(read).toHaveBeenCalledExactlyOnceWith(20, 0n, 3); expect(close).toHaveBeenCalledOnce();
   });
-
-  it.each([{ names: [] }, { names: ["a"] }])("Real zero limit reads once to establish empty or overflow: $names", async ({ names }) => {
-    const { read, close } = directory(names);
-    const options: DirectoryOptions = { maxEntries: 0 };
-    const operation = new RealFileSystem("/machine").readdir("/", options);
+  it.each([[], ["a"]])("native zero limit establishes empty or overflow: %s", async (...names) => {
+    const { fs, read, close } = await directory(names);
+    const operation = readFuseDirectory(fs, "/", { maxEntries: 0 });
     if (names.length) await expect(operation).rejects.toMatchObject({ code: "EFBIG" });
     else expect(await operation).toEqual([]);
-    expect(read).toHaveBeenCalledOnce();
-    expect(close).toHaveBeenCalledOnce();
+    expect(read).toHaveBeenCalledExactlyOnceWith(20, 0n, 1); expect(close).toHaveBeenCalledOnce();
+  });
+  it("native unlimited listings still use bounded pages", async () => {
+    const { fs, read } = await directory(Array.from({ length: 300 }, (_, i) => String(i)));
+    expect((await readFuseDirectory(fs, "/", { maxEntries: Infinity })).length).toBe(300);
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(read.mock.calls.every(call => call[2] === 128)).toBe(true);
   });
 
-  it("Real omission retains native eager readdir route", async () => {
-    expect((await new RealFileSystem("/machine").readdir("/")).map(entry => entry.name)).toEqual(["a", "b", "c"]);
-    expect(native.readdir).toHaveBeenCalledOnce();
-    expect(native.opendir).not.toHaveBeenCalled();
-  });
-
-  it("shared admission handles omission, zero, exact capacity and overflow", () => {
+  it("shared count admission handles omission, zero, exact capacity and overflow", () => {
     expect(directoryEntryLimit({}, "/directory")).toBeUndefined();
     expect(directoryEntryLimit({ maxEntries: 0 }, "/directory")).toBe(0);
     expect(directoryEntryLimit({ maxEntries: Number.MAX_SAFE_INTEGER }, "/directory")).toBe(Number.MAX_SAFE_INTEGER);
     expect(() => admitDirectoryEntries(3, undefined, "/directory")).not.toThrow();
     expect(() => admitDirectoryEntries(0, 0, "/directory")).not.toThrow();
     expect(() => admitDirectoryEntries(2, 2, "/directory")).not.toThrow();
-    expect(() => admitDirectoryEntries(3, 2, "/directory")).toThrow(expect.objectContaining({ code: "EFBIG", syscall: "readdir", path: "/directory" }));
+    expect(() => admitDirectoryEntries(3, 2, "/directory")).toThrow(expect.objectContaining({ code: "EFBIG" }));
   });
-
-  it("Memory preserves normal path and permission errors before size rejection", async () => {
-    const filesystem = new MemoryFileSystem();
-    await filesystem.mkdir("/private", { mode: 0o700 });
-    await filesystem.writeFile("/private/file", new Uint8Array());
-    await filesystem.chmod("/private", 0o000);
-    await expect(filesystem.readdir("/private", { maxEntries: 0 })).rejects.toMatchObject({ code: "EACCES" });
-    await expect(filesystem.readdir("/absent", { maxEntries: 0 })).rejects.toMatchObject({ code: "ENOENT" });
-    await filesystem.writeFile("/file", new Uint8Array());
-    await expect(filesystem.readdir("/file", { maxEntries: 0 })).rejects.toMatchObject({ code: "ENOTDIR" });
+  it("memory preserves path and permission errors before size rejection", async () => {
+    const fs = createMemoryFuseFileSystem(); opened.push(fs);
+    await mkdirFusePath(fs, "/private", { mode: 0o700 }); await writeFuseFile(fs, "/private/file", new Uint8Array());
+    await setattrFusePath(fs, "/private", { mode: 0 });
+    await expect(readFuseDirectory(fs, "/private", { maxEntries: 0 })).rejects.toMatchObject({ code: "EACCES" });
+    await expect(readFuseDirectory(fs, "/absent", { maxEntries: 0 })).rejects.toMatchObject({ code: "ENOENT" });
+    await writeFuseFile(fs, "/file", new Uint8Array());
+    await expect(readFuseDirectory(fs, "/file", { maxEntries: 0 })).rejects.toMatchObject({ code: "ENOTDIR" });
   });
-
-  it("Real retains confinement and path errors before opening", async () => {
-    const { fs } = await import("memfs");
-    vol.fromJSON({ "/outside/secret": "secret" });
-    fs.symlinkSync("/outside", "/machine/escape");
-    const filesystem = new RealFileSystem("/machine");
-    await expect(filesystem.readdir("/escape", { maxEntries: 0 })).rejects.toMatchObject({ code: "EACCES", syscall: "readdir", path: "/escape" });
-    await expect(filesystem.readdir("/missing", { maxEntries: 0 })).rejects.toMatchObject({ code: "ENOENT", syscall: "readdir", path: "/missing" });
-    expect(native.opendir).not.toHaveBeenCalled();
+  it("native path lookup failure refuses before opening a directory", async () => {
+    const { fs, binding } = await directory([]);
+    await expect(readFuseDirectory(fs, "/missing", { maxEntries: 0 })).rejects.toMatchObject({ code: "ENOENT" });
+    expect(binding.realOpendir).not.toHaveBeenCalled();
   });
-
-  it("Real closes after unsupported entry type", async () => {
-    const { read, close } = directory([]);
-    read.mockResolvedValueOnce({ name: "fifo", isFile: () => false, isDirectory: () => false, isSymbolicLink: () => false } as Dirent);
-    await expect(new RealFileSystem("/machine").readdir("/", { maxEntries: 1 })).rejects.toMatchObject({ code: "ENOTSUP" });
-    expect(read).toHaveBeenCalledOnce();
+  it("native closes after a malformed directory entry", async () => {
+    const { fs, read, close } = await directory([]);
+    read.mockResolvedValueOnce({ errno: 0, entries: [{ name: Uint8Array.of(97), mode: 0, nextOffset: 1n }], eof: true });
+    await expect(readFuseDirectory(fs, "/", { maxEntries: 1 })).rejects.toMatchObject({ code: "ENOTSUP" });
     expect(close).toHaveBeenCalledOnce();
   });
-
-  it("Real does not inspect the excess entry before admission", async () => {
-    const { read, close } = directory([]);
-    const classify = vi.fn(() => { throw new Error("unadmitted entry inspected"); });
-    read.mockResolvedValueOnce({ get name() { return classify(); }, isFile: classify, isDirectory: classify, isSymbolicLink: classify } as unknown as Dirent);
-    await expect(new RealFileSystem("/machine").readdir("/", { maxEntries: 0 })).rejects.toMatchObject({ code: "EFBIG" });
-    expect(classify).not.toHaveBeenCalled();
-    expect(close).toHaveBeenCalledOnce();
+  it("native rejects an oversized page before inspecting its entries", async () => {
+    const { fs, read, close } = await directory([]), inspect = vi.fn(() => { throw new Error("unadmitted entry inspected"); });
+    const entry = { get name() { return inspect(); }, mode: 0o100644, nextOffset: 1n };
+    read.mockResolvedValueOnce({ errno: 0, entries: [entry, entry], eof: true });
+    await expect(readFuseDirectory(fs, "/", { maxEntries: 0 })).rejects.toMatchObject({ code: "EIO" });
+    expect(inspect).not.toHaveBeenCalled(); expect(close).toHaveBeenCalledOnce();
   });
-
-  it("Real surfaces close failure only when listing otherwise succeeded", async () => {
-    const { close } = directory([]);
-    close.mockRejectedValue(new FsError("EACCES", { message: "private host data", path: "/machine" }));
-    const result = new RealFileSystem("/machine").readdir("/", { maxEntries: 0 });
-    await expect(result).rejects.toMatchObject({ code: "EACCES", syscall: "readdir", path: "/" });
+  it("native close errno is reported without exposing host paths", async () => {
+    const { fs, close } = await directory([]); close.mockResolvedValueOnce({ errno: 13 });
+    const result = readFuseDirectory(fs, "/", { maxEntries: 0 });
+    await expect(result).rejects.toMatchObject({ code: "EACCES" });
     await expect(result).rejects.not.toHaveProperty("cause");
-    await expect(result).rejects.not.toHaveProperty("message", expect.stringContaining("private host data"));
+    await expect(result).rejects.not.toHaveProperty("message", expect.stringContaining("/machine"));
     expect(close).toHaveBeenCalledOnce();
   });
-
-  it("Real overflow remains primary over a close failure", async () => {
-    const { close } = directory(["a"]);
-    close.mockRejectedValue(new FsError("EACCES"));
-    await expect(new RealFileSystem("/machine").readdir("/", { maxEntries: 0 })).rejects.toMatchObject({ code: "EFBIG" });
+  it("native overflow remains primary over close failure", async () => {
+    const { fs, close } = await directory(["a"]); close.mockResolvedValueOnce({ errno: 13 });
+    await expect(readFuseDirectory(fs, "/", { maxEntries: 0 })).rejects.toMatchObject({ code: "EFBIG" });
     expect(close).toHaveBeenCalledOnce();
   });
-
-  it.each([undefined, null, false, 0, ""])("Real falsey host read rejection remains primary over close error: %s", async reason => {
-    const { read, close } = directory([]);
-    read.mockRejectedValue(reason);
-    close.mockRejectedValue(new FsError("EACCES"));
-    await expect(new RealFileSystem("/machine").readdir("/", { maxEntries: 1 })).rejects.toMatchObject({ code: "EIO", syscall: "readdir", path: "/" });
-    expect(read).toHaveBeenCalledOnce();
-    expect(close).toHaveBeenCalledOnce();
+  it.each([undefined, null, false, 0, ""])("native falsey binding rejection remains primary over close failure: %s", async reason => {
+    const { fs, read, close } = await directory([]); read.mockRejectedValueOnce(reason); close.mockResolvedValueOnce({ errno: 13 });
+    await expect(readFuseDirectory(fs, "/", { maxEntries: 1 })).rejects.toBe(reason);
+    expect(read).toHaveBeenCalledOnce(); expect(close).toHaveBeenCalledOnce();
   });
-
-  it.each([false, 0, "", null])("Real cancellation after read wins over overflow and close failure: %s", async reason => {
-    const { read, close } = directory(["a"]);
-    const controller = new AbortController();
-    const original = read.getMockImplementation()!;
-    read.mockImplementation(async () => {
-      const entry = await original();
-      controller.abort(reason);
-      return entry;
-    });
-    close.mockRejectedValue(new FsError("EACCES"));
-    await expect(new RealFileSystem("/machine").readdir("/", { maxEntries: 0, signal: controller.signal })).rejects.toBe(reason);
-    expect(read).toHaveBeenCalledOnce();
-    expect(close).toHaveBeenCalledOnce();
+  it.each([false, 0, "", null])("native cancellation after reading remains primary over overflow and close failure: %s", async reason => {
+    const { fs, read, close } = await directory(["a"]), controller = new AbortController(), original = read.getMockImplementation()!;
+    read.mockImplementationOnce(async (...args) => { const page = await original(...args); controller.abort(reason); return page; });
+    close.mockResolvedValueOnce({ errno: 13 });
+    await expect(readFuseDirectory(fs, "/", { maxEntries: 0, signal: controller.signal })).rejects.toBe(reason);
+    expect(read).toHaveBeenCalledOnce(); expect(close).toHaveBeenCalledOnce();
   });
-
-  it("Real closes a handle acquired after cancellation without reading it", async () => {
-    const { handle, read, close } = directory(["a"]);
-    const controller = new AbortController();
-    let entered!: () => void;
-    let acquire!: (value: Dir) => void;
-    const started = new Promise<void>(resolve => { entered = resolve; });
-    const pending = new Promise<Dir>(resolve => { acquire = resolve; });
-    vi.mocked(native.opendir).mockImplementation(() => { entered(); return pending; });
-    const operation = new RealFileSystem("/machine").readdir("/", { maxEntries: 1, signal: controller.signal });
-    const rejected = expect(operation).rejects.toBe(false);
-    await started;
-    controller.abort(false);
-    acquire(handle);
-    await rejected;
-    expect(read).not.toHaveBeenCalled();
-    expect(close).toHaveBeenCalledOnce();
+  it("native closes a directory acquired after cancellation without reading it", async () => {
+    const { fs, binding, read, close } = await directory(["a"]), controller = new AbortController();
+    const entered = Promise.withResolvers<void>(), acquired = Promise.withResolvers<{ errno: number; fd: number }>();
+    binding.realOpendir.mockImplementationOnce(() => { entered.resolve(); return acquired.promise; });
+    const rejected = expect(readFuseDirectory(fs, "/", { maxEntries: 1, signal: controller.signal })).rejects.toBe(false);
+    await entered.promise; controller.abort(false); acquired.resolve({ errno: 0, fd: 22 });
+    await rejected; expect(read).not.toHaveBeenCalled(); expect(close).toHaveBeenCalledExactlyOnceWith(22);
   });
-
-  it("Real waits for close settlement before returning its entries", async () => {
-    const { close } = directory([]);
-    let entered!: () => void;
-    let release!: () => void;
-    const started = new Promise<void>(resolve => { entered = resolve; });
-    const pending = new Promise<void>(resolve => { release = resolve; });
-    close.mockImplementation(() => { entered(); return pending; });
+  it("native waits for close settlement before returning entries", async () => {
+    const { fs, close } = await directory([]), entered = Promise.withResolvers<void>(), released = Promise.withResolvers<void>();
+    close.mockImplementationOnce(async () => { entered.resolve(); await released.promise; return { errno: 0 }; });
     let settled = false;
-    const operation = new RealFileSystem("/machine").readdir("/", { maxEntries: 0 }).then(entries => { settled = true; return entries; });
-    await started;
-    try { expect(settled).toBe(false); } finally { release(); }
-    expect(await operation).toEqual([]);
+    const operation = readFuseDirectory(fs, "/", { maxEntries: 0 }).then(entries => { settled = true; return entries; });
+    await entered.promise; try { expect(settled).toBe(false); } finally { released.resolve(); }
+    expect(await operation).toEqual([]); expect(close).toHaveBeenCalledOnce();
+  });
+  it.each([false, null, 0, "", NaN])("native cancellation during successful close remains exact: %s", async reason => {
+    const { fs, close } = await directory([]), controller = new AbortController();
+    close.mockImplementationOnce(async () => { controller.abort(reason); return { errno: 0 }; });
+    await expect(readFuseDirectory(fs, "/", { maxEntries: 0, signal: controller.signal })).rejects.toBe(reason);
     expect(close).toHaveBeenCalledOnce();
   });
-
-  it("Real cancellation during successful close remains exact", async () => {
-    const { close } = directory([]);
-    const controller = new AbortController();
-    close.mockImplementation(async () => { controller.abort(0); });
-    await expect(new RealFileSystem("/machine").readdir("/", { maxEntries: 0, signal: controller.signal })).rejects.toBe(0);
-    expect(close).toHaveBeenCalledOnce();
-  });
-});
-
-it("Real accepts explicitly unlimited listings and reads", async () => {
-  const fs = new RealFileSystem("/machine");
-  expect((await fs.readdir("/", { maxEntries: Infinity })).map(entry => entry.name)).toEqual(["a", "b", "c"]);
-  expect(native.opendir).not.toHaveBeenCalled();
-  expect(native.readdir).toHaveBeenCalledOnce();
-  expect(await fs.readFile("/a", { maxBytes: Infinity })).toEqual(new TextEncoder().encode("a"));
-  await expect(fs.readFile("/a", { maxBytes: 0 })).rejects.toMatchObject({ code: "EFBIG" });
 });

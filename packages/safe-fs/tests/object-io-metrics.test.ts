@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 import { ObjectIoMetrics, delayObjectIoBackend, createObjectIoReadbackStream, measureObjectIoStore } from "../src/testing/object-io-metrics.js";
+import { createObjectPublicationTestStore } from "./helpers/object-publication.js";
+import { openFuseFile, readFuseFile } from "../src/fs/fuse-runtime.js";
 
 it("attributes overlapping operations to their admission phase and counts failures", async () => {
   let clock = 0;
@@ -83,8 +85,10 @@ it("attributes injected backend latency through staging without treating inclusi
   let clock = 0;
   const metrics = new ObjectIoMetrics(() => clock);
   const backend = delayObjectIoBackend({ async put() {} }, metrics, 7, async duration => { clock += duration; });
+  const fixture = await createObjectPublicationTestStore();
+  delete fixture.store.publishVersion;
   const store = measureObjectIoStore({
-    async acquire() { return undefined; },
+    ...fixture.store,
     async createStaging() {
       return {
         async readPage() { return undefined; },
@@ -94,13 +98,37 @@ it("attributes injected backend latency through staging without treating inclusi
       };
     },
   }, metrics);
-  const stage = await store.createStaging!('/latency', { chunkBytes: 4, maxFileBytes: 4 });
+  const opened = await openFuseFile(store, '/file', { flag: 'r' });
+  const stage = await store.createStaging!(opened.ino, opened.fh, { chunkBytes: 4, maxFileBytes: 4 });
   metrics.phase('guestWrite');
-  await stage.writePage(0, new Uint8Array(4));
+  await stage.writePage(0n, new Uint8Array(4));
   expect(metrics.snapshot().guestWrite).toEqual({ elapsedMs: 7, operations: {
     'staging.writePage': { count: 1, failed: 0, elapsedMs: 7 },
     'backend.put': { count: 1, failed: 0, elapsedMs: 7 },
   } });
-  expect(store.publish).toBeUndefined();
+  expect(store.publishVersion).toBeUndefined();
   await stage.close();
+  await opened.release();
+  await store.destroy();
+});
+
+it("instrumentation preserves native handles, version receipts and backend ownership", async () => {
+  const fixture = await createObjectPublicationTestStore();
+  const metrics = new ObjectIoMetrics();
+  const store = measureObjectIoStore(fixture.store, metrics);
+  const opened = await openFuseFile(store, "/file", { flag: "r", access: "readwrite" });
+  const retained = await store.acquireVersion(opened.ino, opened.fh, {});
+  try {
+    const bytes = Uint8Array.of(42);
+    const published = await store.publishVersion!(opened.ino, opened.fh, retained.stat.revision,
+      (async function* () { yield bytes; })(), { size: 1n, mode: 0o600, previousToken: retained.publicationToken! });
+    try {
+      expect(published.stat.revision).not.toBe(retained.stat.revision);
+      expect(await readFuseFile(store, "/file")).toEqual(bytes);
+      expect(await retained.read(0n, 8)).toEqual(new TextEncoder().encode("original"));
+    } finally { await published.close(); }
+    const operations = metrics.snapshot().setup!.operations;
+    expect(operations["store.acquireVersion"]!.count).toBe(1);
+    expect(operations["store.publishVersion"]!.count).toBe(1);
+  } finally { await retained.close(); await opened.release(); await store.destroy(); }
 });

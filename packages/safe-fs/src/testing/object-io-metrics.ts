@@ -1,4 +1,7 @@
-import type { ObjectFilePublicationStore, ObjectFileVersion } from "../fs/object-publication/index.js";
+import type { ObjectPublicationStore, ObjectPublicationVersion } from "../fs/object-publication/fuse.js";
+import { registerFuseIdentity, resolveFuseIdentity } from "../fs/fuse-identity.js";
+import { inheritFuseRuntimeIdentity } from "../fs/fuse-runtime-identity.js";
+import { fuseAtomicInspections } from "../fs/fuse-atomic.js";
 
 export interface ObjectIoOperationMetrics {
   count: number;
@@ -47,25 +50,23 @@ export class ObjectIoMetrics {
 }
 
 /** Timings are inclusive: store publication can contain staging reads and backend I/O. */
-export function measureObjectIoStore(store: ObjectFilePublicationStore, metrics: ObjectIoMetrics): ObjectFilePublicationStore {
-  const version = (head: ObjectFileVersion): ObjectFileVersion => ({
-    revision: head.revision, stat: head.stat,
+export function measureObjectIoStore(store: ObjectPublicationStore, metrics: ObjectIoMetrics): ObjectPublicationStore {
+  const version = (head: ObjectPublicationVersion): ObjectPublicationVersion => ({
+    stat: head.stat,
     ...(head.publicationToken === undefined ? {} : { publicationToken: head.publicationToken }),
     read: (...args) => metrics.measure("version", "read", () => head.read(...args)),
     close: () => metrics.measure("version", "close", () => head.close()),
   });
-  const publish = store.publish;
+  const publish = store.publishVersion;
   const createStaging = store.createStaging;
-  return {
-    ...(store.noFollow === undefined ? {} : { noFollow: store.noFollow }),
-    async acquire(...args) {
-      const head = await metrics.measure("store", "acquire", () => store.acquire(...args));
-      return head && version(head);
+  const hooks = {
+    async acquireVersion(...args: Parameters<ObjectPublicationStore["acquireVersion"]>) {
+      return version(await metrics.measure("store", "acquireVersion", () => store.acquireVersion(...args)));
     },
-    ...(publish ? { async publish(...args: Parameters<NonNullable<ObjectFilePublicationStore["publish"]>>) {
-      return version(await metrics.measure("store", "publish", () => publish.apply(store, args)));
+    ...(publish ? { async publishVersion(...args: Parameters<NonNullable<ObjectPublicationStore["publishVersion"]>>) {
+      return version(await metrics.measure("store", "publishVersion", () => publish.apply(store, args)));
     } } : {}),
-    ...(createStaging ? { async createStaging(...args: Parameters<NonNullable<ObjectFilePublicationStore["createStaging"]>>) {
+    ...(createStaging ? { async createStaging(...args: Parameters<NonNullable<ObjectPublicationStore["createStaging"]>>) {
       const staging = await metrics.measure("store", "createStaging", () => createStaging.apply(store, args));
       return {
         readPage: (...values: Parameters<typeof staging.readPage>) => metrics.measure("staging", "readPage", () => staging.readPage(...values)),
@@ -75,6 +76,16 @@ export function measureObjectIoStore(store: ObjectFilePublicationStore, metrics:
       };
     } } : {}),
   };
+  const measured = new Proxy(store, { get(target, property) {
+    if (Object.hasOwn(hooks, property)) return Reflect.get(hooks, property);
+    const value: unknown = Reflect.get(target, property, target);
+    return typeof value === "function" ? value.bind(target) : value;
+  } });
+  registerFuseIdentity(measured, (ino, options) => resolveFuseIdentity(store, ino, options));
+  inheritFuseRuntimeIdentity(measured, store);
+  const inspection = fuseAtomicInspections.get(store);
+  if (inspection) fuseAtomicInspections.set(measured, inspection);
+  return measured;
 }
 
 export function delayObjectIoBackend<Backend extends object>(

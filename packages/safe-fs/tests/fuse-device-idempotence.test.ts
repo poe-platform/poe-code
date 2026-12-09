@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
 import { resolveFusePath } from "../src/fs/fuse-runtime.js";
 it("reuses a plain overlay and its inode domain while keeping descriptor and standalone views distinct", async () => {
-  const memory = new MemoryFileSystem().fuse!;
+  const memory = createMemoryFuseFileSystem();
   const device = createDeviceFuseFileSystem(memory);
   expect(createDeviceFuseFileSystem(device)).toBe(device);
   const entry = await resolveFusePath(device, "/dev/null");

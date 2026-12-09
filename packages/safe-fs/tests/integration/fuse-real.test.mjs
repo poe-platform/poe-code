@@ -13,6 +13,88 @@ import { removeFusePath } from "../../src/fs/fuse-path-mutations.ts";
 const bytes = value => new TextEncoder().encode(value);
 const fdDirectory = process.platform === "darwin" ? "/dev/fd" : "/proc/self/fd";
 
+test("native device discovery walks host components once and observes replaced aliases", async context => {
+  const f = await fixture(context), outside = await fixture(context);
+  await mkdir(join(f.root, "a/b/c/d/e"), { recursive: true });
+  await writeFile(join(f.root, "a/b/c/d/e/file"), "content");
+  await writeFile(join(outside.root, "secret"), "secret");
+  await symlink("a/b/c/d/e", join(f.root, "alias"));
+  const core = await f.open();
+  const { createDeviceFuseFileSystem } = await import("../../src/fs/devices/fuse.ts");
+  const { statFusePath, realpathFusePath } = await import("../../src/fs/fuse-runtime.ts");
+  const lookup = core.lookup;
+  let lookups = 0;
+  core.lookup = (...args) => { lookups++; return lookup(...args); };
+  const view = createDeviceFuseFileSystem(core);
+  try {
+    assert.equal((await statFusePath(view, "/a/b/c/d/e/file")).type, "file");
+    assert.equal(lookups, 6);
+    assert.equal(await realpathFusePath(view, "/alias/file"), "/a/b/c/d/e/file");
+    await rename(join(f.root, "a"), join(f.root, "old"));
+    await symlink(outside.root, join(f.root, "a"));
+    // Absolute symlinks are interpreted inside the retained native root.
+    await assert.rejects(readFuseFile(view, "/a/secret"), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(view, "/old/b/c/d/e/file"), bytes("content"));
+  } finally { await view.destroy(); }
+});
+
+test("native device discovery rejects path limits and cancellation before further host lookup", async context => {
+  const f = await fixture(context);
+  await mkdir(join(f.root, "a/b/c"), { recursive: true });
+  const core = await f.open();
+  const { createDeviceFuseFileSystem } = await import("../../src/fs/devices/fuse.ts");
+  const { statFusePath } = await import("../../src/fs/fuse-runtime.ts");
+  const lookup = core.lookup, controller = new AbortController();
+  let lookups = 0;
+  core.lookup = async (...args) => { lookups++; const entry = await lookup(...args); controller.abort(false); return entry; };
+  const view = createDeviceFuseFileSystem(core);
+  try {
+    await assert.rejects(statFusePath(view, "/a/b/c", { pathLimits: { maxPathComponents: 2 } }), { code: "ENAMETOOLONG" });
+    assert.equal(lookups, 0);
+    await assert.rejects(statFusePath(view, "/a/b/c", { signal: controller.signal }), error => error === false);
+    assert.equal(lookups, 1);
+  } finally { await view.destroy(); }
+});
+
+test("native scoped host storage snapshots writable roots and refuses unsupported ancestor guards", async context => {
+  const f = await fixture(context);
+  await mkdir(join(f.root, "allowed"));
+  await mkdir(join(f.root, "outside"));
+  const core = await f.open();
+  const { resolveFusePath } = await import("../../src/fs/fuse-runtime.ts");
+  const { scopeFuseFileSystem } = await import("../../src/fs/fuse-scoped.ts");
+  const { mkdirFusePath } = await import("../../src/fs/fuse-path-mutations.ts");
+  const allowed = await resolveFusePath(core, "/allowed");
+  const ancestors = allowed.ancestors.map(binding => ({ ...binding, name: binding.name.slice() }));
+  const roots = [{ ino: allowed.ino, ancestors }];
+  const view = scopeFuseFileSystem(core, () => {}, new AbortController().signal, { writableRoots: roots });
+  try {
+    roots[0] = { ino: core.root, ancestors: [] };
+    ancestors[0].name.fill(0);
+    ancestors.length = 0;
+    await assert.rejects(mkdirFusePath(view, "/outside/escaped"), { code: "EACCES" });
+    roots.length = 0;
+    await assert.rejects(mkdirFusePath(view, "/allowed/guarded"), { code: "ENOTSUP" });
+    assert.deepEqual(await readdir(join(f.root, "outside")), []);
+    assert.deepEqual(await readdir(join(f.root, "allowed")), []);
+  } finally { await view.destroy(); await allowed.forget(); }
+});
+
+test("native handle operations refuse unsupported atomic ancestry guards before effects", async context => {
+  const f = await fixture(context);
+  await writeFile(join(f.root, "file"), "original");
+  const core = await f.open();
+  const entry = await core.lookup(core.root, bytes("file"));
+  const fh = await core.open(entry.ino, { access: "readwrite" });
+  const controls = { ancestors: [{ parent: core.root, name: bytes("file"), ino: entry.ino }] };
+  try {
+    await assert.rejects(core.open(entry.ino, { access: "write", ...controls }), { code: "ENOTSUP" });
+    await assert.rejects(core.write(entry.ino, fh, 0n, bytes("new"), controls), { code: "ENOTSUP" });
+    await assert.rejects(core.append(entry.ino, fh, bytes("new"), controls), { code: "ENOTSUP" });
+    assert.deepEqual(await readFuseFile(core, "/file"), bytes("original"));
+  } finally { await core.release(entry.ino, fh); await core.forget(entry.ino, 1); }
+});
+
 test("native guarded removal refuses unsupported atomic comparison before mutation", async context => {
   const f = await fixture(context);
   await writeFile(join(f.root, "file"), "unchanged");
@@ -925,12 +1007,12 @@ for (const mounted of [false, true]) for (const named of [false, true]) {
     const native = await f.open();
     let fs = native, cwd = "/work";
     if (mounted) {
-      const { createMemoryFileSystem } = await import("../../src/fs/memory/index.ts");
+      const { createMemoryFuseFileSystem } = await import("../../src/fs/memory/index.ts");
       const { createMountFuseFileSystem } = await import("../../src/fs/mount/fuse.ts");
-      const outer = createMemoryFileSystem();
-      fs = createMountFuseFileSystem([{ path: "/", core: outer.fuse, readOnly: false }, { path: "/host", core: native, readOnly: false }]);
+      const outer = createMemoryFuseFileSystem();
+      fs = createMountFuseFileSystem([{ path: "/", core: outer, readOnly: false }, { path: "/host", core: native, readOnly: false }]);
       cwd = "/host/work";
-      context.after(async () => { await fs.destroy(); await outer.fuse.destroy(); });
+      context.after(async () => { await fs.destroy(); await outer.destroy(); });
     }
     const { createPatchCommand } = await import("../../../safe-bash-command-patch/src/index.ts");
     let stderr = "";
@@ -1085,4 +1167,53 @@ test("native anonymous publication links exclusively without a temporary namespa
   await core.forget(file.ino, 1);
   assert.deepEqual(await readFuseFile(core, "/result"), bytes("complete"));
   assert.deepEqual(await readdir(f.root), ["result"]);
+});
+
+test('native Node bridge confines symlinks to its virtual working root', async context => {
+  const f = await fixture(context);
+  await mkdir(join(f.root, 'work'));
+  await mkdir(join(f.root, 'outside'));
+  await writeFile(join(f.root, 'work/file'), 'inside');
+  await writeFile(join(f.root, 'outside/file'), 'outside');
+  await symlink('/outside', join(f.root, 'work/escape'));
+  await symlink('/outside/file', join(f.root, 'work/file-escape'));
+  const core = await f.open();
+  const { createNodeFsBridge } = await import('../../src/node/filesystem.ts');
+  const bridge = createNodeFsBridge(core, { cwd: '/work' });
+  const read = context.mock.method(core, 'read');
+  const write = context.mock.method(core, 'write');
+  for (const path of ['escape/file', 'escape/new', '../outside/file']) {
+    await assert.rejects(bridge.readFile(path), { code: 'EACCES' });
+    await assert.rejects(bridge.writeFile(path, 'no'), { code: 'EACCES' });
+  }
+  assert.equal(read.mock.callCount(), 0);
+  assert.equal(write.mock.callCount(), 0);
+  assert.equal((await bridge.lstat('escape')).isSymbolicLink(), true);
+  assert.equal(await bridge.readlink('escape'), '/outside');
+  await bridge.rm('escape');
+  await bridge.rm('file-escape');
+  assert.deepEqual(await readFuseFile(core, '/outside/file'), bytes('outside'));
+  await bridge.symlink('file', 'inside');
+  assert.equal(await bridge.readFile('inside', 'utf8'), 'inside');
+});
+
+test('native Node bridge confines converted paths and preserves POSIX backslash names', async context => {
+  const f = await fixture(context);
+  await mkdir(join(f.root, 'work'));
+  await mkdir(join(f.root, 'outside'));
+  await writeFile(join(f.root, 'work/file'), 'inside');
+  await writeFile(join(f.root, 'outside/file'), 'outside');
+  const core = await f.open();
+  const { createNodeFsBridge } = await import('../../src/node/filesystem.ts');
+  const bridge = createNodeFsBridge(core, { cwd: '/work' });
+  assert.equal(await bridge.readFile(Buffer.from('file'), 'utf8'), 'inside');
+  assert.equal(await bridge.readFile(new URL('file:///work/file'), 'utf8'), 'inside');
+  const read = context.mock.method(core, 'read');
+  for (const path of [Buffer.from('../outside/file'), new URL('file:///outside/file'), new URL('file:///work%5c..%5coutside/file')])
+    await assert.rejects(bridge.readFile(path), { code: 'EACCES' });
+  assert.equal(read.mock.callCount(), 0);
+  await bridge.writeFile('..\\outside', 'literal');
+  assert.deepEqual(await readFuseFile(core, '/work/..\\outside'), bytes('literal'));
+  assert.equal(await bridge.readFile('..\\outside', 'utf8'), 'literal');
+  assert.deepEqual(await readFuseFile(core, '/outside/file'), bytes('outside'));
 });

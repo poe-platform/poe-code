@@ -2,12 +2,12 @@ import { FsError } from "../src/contracts/errors.js";
 import { describe, expect, it } from "vitest";
 import type { FuseFileSystem } from "../src/contracts/fuse.js";
 import { readFuseFileStream, writeFuseFile } from "../src/fs/fuse-runtime.js";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 
 async function generated(size: number) {
   let position = 0, closes = 0, reads = 0, outstanding = 0, peak = 0;
   const buffer = new Uint8Array(4096);
-  const backing = new MemoryFileSystem().fuse!;
+  const backing = createMemoryFuseFileSystem();
   await writeFuseFile(backing, "/input", new Uint8Array());
   const fs: FuseFileSystem = {
     ...backing,

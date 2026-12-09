@@ -1,44 +1,36 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { createMemoryFileSystem } from "../src/fs/memory/index.js";
-import { createMountFileSystem } from "../src/fs/mount/index.js";
-import { createDeviceFileSystem } from "../src/fs/devices/index.js";
-import { scopeFileSystem } from "../src/fs/scoped.js";
-import { FsError, type FileSystem } from "../src/contracts/index.js";
-
-function view(base: FileSystem, methods: Partial<FileSystem>): FileSystem {
-  return new Proxy(base, { get(target, key) {
-    const owner = key in methods ? methods : target;
-    const value: unknown = Reflect.get(owner, key);
-    return typeof value === "function" ? value.bind(owner) : value;
-  } });
-}
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../src/fs/mount/fuse.js";
+import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
+import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
+import { FsError } from "../src/contracts/errors.js";
+import { readFuseFile, writeFuseFile, resolveFusePublicationTarget } from "../src/fs/fuse-runtime.js";
+import { mkdirFusePath } from "../src/fs/fuse-path-mutations.js";
+import { toByteSource } from "../src/contracts/io.js";
 
 for (const kind of ["mount", "device"] as const) for (const scoped of [false, true]) {
   for (const failed of [false, true]) test(`${kind} publication preserves ${failed ? "backend failure" : "completed acknowledgement"} after abort: scoped=${scoped}`, async () => {
-    const memory = createMemoryFileSystem(); await memory.mkdir("/work");
-    await memory.writeFile("/work/target", new Uint8Array([42]));
+    const memory = createMemoryFuseFileSystem(); await mkdirFusePath(memory, "/work");
+    await writeFuseFile(memory, "/work/target", new Uint8Array([42]));
     const controller = new AbortController();
-    const backing = view(memory, { publishStagedFile: async (...args) => {
-      await memory.publishStagedFile(...args);
+    const backing = { ...memory, publish: async (...args: Parameters<NonNullable<typeof memory.publish>>) => {
+      const result = await memory.publish!(...args);
       controller.abort(false);
-      if (failed) throw new FsError("EIO");
-    } });
-    const adapter = kind === "mount" ? createMountFileSystem({ root: backing }) : createDeviceFileSystem(backing);
-    const fs = scoped ? scopeFileSystem(adapter, () => {}, controller.signal) : adapter;
-    const parent = await fs.lstat("/work");
-    const staging = await fs.createStagedFile!("/work/.stage", "file", {
-      type: "file", data: new Uint8Array([9]),
-    }, { parent, retainCleanup: true });
+      if (failed) { await memory.forget(result.ino, 1); throw new FsError("EIO"); }
+      return result;
+    } };
+    const adapter = kind === "mount" ? createMountFuseFileSystem([{ path: "/", core: backing, readOnly: false }]) : createDeviceFuseFileSystem(backing);
+    const fs = scoped ? scopeFuseFileSystem(adapter, () => {}, controller.signal) : adapter;
+    const target = await resolveFusePublicationTarget(fs, "/work/target");
     try {
-      const publication = fs.publishStagedFile!(staging, "/work/target", {
-        parent, destination: await fs.lstat("/work/target"), signal: controller.signal,
+      const publication = fs.publish!(target.parent, target.name, toByteSource(new Uint8Array([9])), {
+        expected: target.entry?.attr.revision ?? null, ancestors: target.ancestors, signal: controller.signal,
       });
       if (failed) await assert.rejects(publication, { code: "EIO" });
-      else await publication;
+      else { const result = await publication; await fs.forget(result.ino, 1); }
       assert.equal(controller.signal.aborted, true);
-      assert.deepEqual(await memory.readFile("/work/target"), new Uint8Array([9]));
-      await assert.rejects(memory.lstat(staging.file.path), { code: "ENOENT" });
-    } finally { await staging.cleanup!.remove(); }
+      assert.deepEqual(await readFuseFile(memory, "/work/target"), new Uint8Array([9]));
+    } finally { await target.forget(); await fs.destroy(); if (scoped) await adapter.destroy(); await memory.destroy(); }
   });
 }

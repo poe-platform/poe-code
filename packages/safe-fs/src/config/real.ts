@@ -1,8 +1,8 @@
-import type { FileSystemFactory } from "../contracts/filesystem.js";
+import type { FuseFileSystem } from "../contracts/fuse.js";
 import { readConfigRecord, type FileSystemAdapterDescriptor } from "../config.js";
 
 export function createRealFileSystemAdapter(
-  create: (options: { readonly root: string }) => ReturnType<FileSystemFactory>
+  create: (root: string) => Promise<FuseFileSystem>
 ): FileSystemAdapterDescriptor {
   return {
     validateOptions(options) {
@@ -16,7 +16,7 @@ export function createRealFileSystemAdapter(
       }
     },
     create(options) {
-      return create({ root: options.root as string });
+      return create(options.root as string);
     }
   };
 }

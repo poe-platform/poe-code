@@ -38,23 +38,18 @@ describe("public package boundary", () => {
   it.each([
     [contracts, "FsError"],
     [contracts, "isFsError"],
-    [memory, "MemoryFileSystem"],
-    [memory, "createMemoryFileSystem"],
-    [real, "RealFileSystem"],
-    [real, "createRealFileSystem"],
-    [s3, "S3FileSystem"],
+    [memory, "createMemoryFuseFileSystem"],
+    [real, "openRealFuseFileSystem"],
+    [s3, "createS3FuseFileSystem"],
     [s3, "S3RenameError"],
     [s3, "S3ServiceError"],
     [s3, "MockS3Client"],
     [s3, "createS3Transport"],
     [http, "createS3HttpTransport"],
-    [webdav, "WebDavFileSystem"],
-    [readonly, "ReadOnlyFileSystem"],
-    [readonly, "createReadOnlyFileSystem"],
-    [mount, "MountFileSystem"],
-    [mount, "createMountFileSystem"],
-    [overlay, "OverlayFileSystem"],
-    [overlay, "createOverlayFileSystem"],
+    [webdav, "createWebDavFuseFileSystem"],
+    [readonly, "createReadOnlyFuseFileSystem"],
+    [mount, "createMountFuseFileSystem"],
+    [overlay, "createOverlayFuseFileSystem"],
     [bridge, "createNodeFsBridge"]
   ] as const)("keeps root and subpath identities identical: %s / %s", (entry, name) => {
     expect(Reflect.get(shared, name)).toBeTypeOf("function");
@@ -74,9 +69,20 @@ describe("public package boundary", () => {
     }
   });
 
+  it("exposes only native filesystem authority and lifecycle APIs", () => {
+    for (const entry of [shared, core]) {
+      for (const name of ["MemoryFileSystem", "RealFileSystem", "S3FileSystem", "WebDavFileSystem",
+        "MountFileSystem", "ReadOnlyFileSystem", "OverlayFileSystem", "ObjectAuthority",
+        "createHostFileSystem", "scopeFileSystem", "retainFileSystemCleanup", "openFileDescriptor", "compareIdentity", "compareFileVersion"]) {
+        expect(entry).not.toHaveProperty(name);
+      }
+    }
+  });
+
   it("retains FsError identity through conversion and adapters", async () => {
-    const filesystem = new memory.MemoryFileSystem();
-    const error = await filesystem.stat("/missing").catch((failure: unknown) => failure);
+    const filesystem = memory.createMemoryFuseFileSystem();
+    const error = await shared.statFusePath(filesystem, "/missing").catch((failure: unknown) => failure);
+    await filesystem.destroy();
     expect(error).toBeInstanceOf(shared.FsError);
     expect(contracts.isFsError(error, "ENOENT")).toBe(true);
     expect(shared.toFsError(error)).toBe(error);

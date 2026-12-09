@@ -1,107 +1,83 @@
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "../src/fs/memory/index.js";
-import { createMountFileSystem } from "../src/fs/mount/index.js";
-import { createReadOnlyFileSystem } from "../src/fs/readonly/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../src/fs/mount/fuse.js";
+import { readFuseFile, writeFuseFile, readFuseFileStream, statFusePath } from "../src/fs/fuse-runtime.js";
+import { mkdirFusePath, renameFusePath, symlinkFusePath, rmdirFusePath } from "../src/fs/fuse-path-mutations.js";
 
-for (const operation of ["readFile", "writeFile"] as const) {
+function deferred() { let resolve!: () => void; const promise = new Promise<void>(done => { resolve = done; }); return { promise, resolve }; }
+const bytes = (value: string) => new TextEncoder().encode(value);
+for (const operation of ["read", "write"] as const) {
   it(`confines ${operation} while a guest renames a symlink over its admitted path`, async () => {
-    const backing = createMemoryFileSystem();
-    const bytes = (text: string) => new TextEncoder().encode(text);
-    await backing.mkdir("/out");
-    await backing.mkdir("/private");
-    await backing.writeFile("/private/secret", bytes("protected"));
-    await backing.writeFile("/out/target", bytes("allowed"));
-    const entered = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
-    const root = new Proxy(backing, { get(target, key) {
-      const member: unknown = Reflect.get(target, key, target);
-      if (key === operation) return async (path: string, ...args: unknown[]) => {
-        if (path === "/out/target") { entered.resolve(); await release.promise; }
-        return Reflect.apply(member as (...args: unknown[]) => unknown, target, [path, ...args]);
-      };
-      return typeof member === "function" ? member.bind(target) : member;
-    } });
-    const fs = createMountFileSystem({ root, mounts: {
-      "/private": operation === "writeFile" ? createReadOnlyFileSystem(backing) : createMemoryFileSystem(),
-    } });
-    await fs.symlink("/private/secret", "/out/escape");
-    await expect(operation === "writeFile" ? fs.writeFile("/out/escape", bytes("denied")) : fs.readFile("/out/escape")).rejects.toMatchObject({ code: "EACCES" });
-    const pending = operation === "writeFile"
-      ? fs.writeFile("/out/target", bytes("injected")) : fs.readFile("/out/target");
-    await entered.promise;
-    const rename = fs.rename("/out/escape", "/out/target");
-    // Let the attempted rename run without awaiting a serialized mutation.
-    await new Promise<void>(resolve => setImmediate(resolve));
-    release.resolve();
-    const result = await pending;
-    await rename;
-    if (operation === "readFile") expect(new TextDecoder().decode(result!)).toBe("allowed");
-    expect(new TextDecoder().decode(await backing.readFile("/private/secret"))).toBe("protected");
-    await expect(fs.readFile("/out/target")).rejects.toMatchObject({ code: "EACCES" });
+    const backing = createMemoryFuseFileSystem(), hidden = createMemoryFuseFileSystem();
+    await mkdirFusePath(backing, "/out"); await mkdirFusePath(backing, "/private");
+    await writeFuseFile(backing, "/private/secret", bytes("protected")); await writeFuseFile(backing, "/out/target", bytes("allowed"));
+    const entered = deferred(), release = deferred();
+    let armed = false;
+    const root = { ...backing };
+    if (operation === "read") root.read = async (...args) => { if (armed) { entered.resolve(); await release.promise; } return backing.read(...args); };
+    else root.write = async (...args) => { if (armed) { entered.resolve(); await release.promise; } return backing.write!(...args); };
+    const fs = createMountFuseFileSystem([{ path: "/", core: root, readOnly: false }, { path: "/private", core: hidden, readOnly: true }]);
+    try {
+      await symlinkFusePath(fs, "/private/secret", "/out/escape");
+      await expect(readFuseFile(fs, "/out/escape")).rejects.toMatchObject({ code: "EACCES" });
+      armed = true;
+      const pending = operation === "write" ? writeFuseFile(fs, "/out/target", bytes("injected")) : readFuseFile(fs, "/out/target");
+      await entered.promise;
+      await renameFusePath(fs, "/out/escape", "/out/target"); release.resolve();
+      const result = await pending;
+      if (operation === "read") expect(result).toEqual(bytes("allowed"));
+      expect(await readFuseFile(backing, "/private/secret")).toEqual(bytes("protected"));
+      await expect(readFuseFile(fs, "/out/target")).rejects.toMatchObject({ code: "EACCES" });
+    } finally { release.resolve(); await fs.destroy(); await backing.destroy(); await hidden.destroy(); }
   });
 }
 
-it("allows a mount stream to supply another write while namespace mutations wait", async () => {
-  const backing = createMemoryFileSystem();
-  await backing.writeFile("/source", new TextEncoder().encode("content"));
-  const fs = createMountFileSystem({ root: backing });
-  await fs.writeStream("/destination", fs.readStream("/source"));
-  expect(new TextDecoder().decode(await fs.readFile("/destination"))).toBe("content");
+it("allows a mount stream to supply another write", async () => {
+  const backing = createMemoryFuseFileSystem(); await writeFuseFile(backing, "/source", bytes("content"));
+  const fs = createMountFuseFileSystem([{ path: "/", core: backing, readOnly: false }]);
+  try {
+    await writeFuseFile(fs, "/destination", readFuseFileStream(fs, "/source"));
+    expect(await readFuseFile(fs, "/destination")).toEqual(bytes("content"));
+  } finally { await fs.destroy(); await backing.destroy(); }
 });
 
 it("mount read streams do not hold namespace locks while the consumer is paused", async () => {
-  const backing = createMemoryFileSystem();
-  await backing.writeFile("/archive", new Uint8Array(200_000));
-  await backing.mkdir("/out");
-  await backing.writeFile("/other", new Uint8Array([1]));
-  const fs = createMountFileSystem({ root: backing });
-  const stream = fs.readStream("/archive", { chunkSize: 65_536 })[Symbol.asyncIterator]();
-  await stream.next();
-  await fs.rmdir("/out");
-  await fs.rename("/other", "/renamed");
-  let length = 65_536;
-  for (let item = await stream.next(); !item.done; item = await stream.next()) length += item.value.length;
-  expect(length).toBe(200_000);
-  expect(await backing.stat("/renamed")).toMatchObject({ type: "file" });
-  await expect(backing.stat("/out")).rejects.toMatchObject({ code: "ENOENT" });
+  const backing = createMemoryFuseFileSystem(); await writeFuseFile(backing, "/archive", new Uint8Array(200_000));
+  await mkdirFusePath(backing, "/out"); await writeFuseFile(backing, "/other", Uint8Array.of(1));
+  const fs = createMountFuseFileSystem([{ path: "/", core: backing, readOnly: false }]);
+  try {
+    const stream = readFuseFileStream(fs, "/archive", { chunkSize: 65_536 });
+    let length = (await stream.next()).value!.length;
+    await rmdirFusePath(fs, "/out"); await renameFusePath(fs, "/other", "/renamed");
+    for await (const chunk of stream) length += chunk.length;
+    expect(length).toBe(200_000);
+    expect(await statFusePath(backing, "/renamed")).toMatchObject({ type: "file" });
+    await expect(statFusePath(backing, "/out")).rejects.toMatchObject({ code: "ENOENT" });
+  } finally { await fs.destroy(); await backing.destroy(); }
 });
 
-it("mount read streams refuse a guest rename that reroutes the path between pulls", async () => {
-  const backing = createMemoryFileSystem();
-  await backing.mkdir("/out");
-  await backing.writeFile("/out/target", new Uint8Array(200_000));
-  const fs = createMountFileSystem({ root: backing, mounts: { "/private": createMemoryFileSystem() } });
-  await fs.writeFile("/private/secret", new TextEncoder().encode("protected"));
-  await fs.symlink("/private/secret", "/out/escape");
-  const stream = fs.readStream("/out/target", { chunkSize: 65_536 })[Symbol.asyncIterator]();
-  await stream.next();
-  await fs.rename("/out/escape", "/out/target");
-  await expect(stream.next()).rejects.toMatchObject({ code: "EACCES" });
+it("mount streams retain their inode when a guest reroutes the path between pulls", async () => {
+  const backing = createMemoryFuseFileSystem(), hidden = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/out"); await writeFuseFile(backing, "/out/target", new Uint8Array(200_000));
+  const fs = createMountFuseFileSystem([{ path: "/", core: backing, readOnly: false }, { path: "/private", core: hidden, readOnly: false }]);
+  try {
+    await writeFuseFile(fs, "/private/secret", bytes("protected")); await symlinkFusePath(fs, "/private/secret", "/out/escape");
+    const stream = readFuseFileStream(fs, "/out/target", { chunkSize: 65_536 });
+    let length = (await stream.next()).value!.length;
+    await renameFusePath(fs, "/out/escape", "/out/target");
+    for await (const chunk of stream) { expect(chunk.every(value => value === 0)).toBe(true); length += chunk.length; }
+    expect(length).toBe(200_000);
+    await expect(readFuseFile(fs, "/out/target")).rejects.toMatchObject({ code: "EACCES" });
+  } finally { await fs.destroy(); await backing.destroy(); await hidden.destroy(); }
 });
 
-it("cancels a queued namespace mutation without leaking the lock", async () => {
-  const backing = createMemoryFileSystem();
-  await backing.writeFile("/source", new Uint8Array([1]));
-  const entered = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  const root = new Proxy(backing, { get(target, key) {
-    const member: unknown = Reflect.get(target, key, target);
-    if (key === "readFile") return async (...args: unknown[]) => {
-      entered.resolve(); await release.promise;
-      return Reflect.apply(member as (...args: unknown[]) => unknown, target, args);
-    };
-    return typeof member === "function" ? member.bind(target) : member;
-  } });
-  const fs = createMountFileSystem({ root });
-  const read = fs.readFile("/source");
-  await entered.promise;
-  const controller = new AbortController();
-  const reason = new Error("cancel queued rename");
-  const pending = fs.rename("/source", "/destination", { signal: controller.signal });
-  controller.abort(reason);
-  await expect(pending).rejects.toBe(reason);
-  release.resolve();
-  await read;
-  await fs.rename("/source", "/destination");
-  expect(await fs.readFile("/destination")).toEqual(new Uint8Array([1]));
+it("cancels a namespace mutation without preventing later mutations", async () => {
+  const backing = createMemoryFuseFileSystem(); await writeFuseFile(backing, "/source", Uint8Array.of(1));
+  const fs = createMountFuseFileSystem([{ path: "/", core: backing, readOnly: false }]);
+  try {
+    const controller = new AbortController(), reason = new Error("cancel rename"); controller.abort(reason);
+    await expect(renameFusePath(fs, "/source", "/destination", { signal: controller.signal })).rejects.toBe(reason);
+    await renameFusePath(fs, "/source", "/destination");
+    expect(await readFuseFile(fs, "/destination")).toEqual(Uint8Array.of(1));
+  } finally { await fs.destroy(); await backing.destroy(); }
 });

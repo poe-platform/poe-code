@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { createQuotaFuseFileSystem } from "../src/fs/quota/fuse.js";
 import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 import { openFuseFile, statFusePath, writeFuseFile } from "../src/fs/fuse-runtime.js";
@@ -8,12 +8,12 @@ const bytes = (text: string) => new TextEncoder().encode(text);
 
 for (const name of ["maxBytes", "maxFileBytes", "maxOpenFiles", "maxScanEntries", "maxScanDepth"] as const) {
   test(`quota refuses null ${name} rather than disabling the limit`, () => {
-    expect(() => Reflect.apply(createQuotaFuseFileSystem, undefined, [new MemoryFileSystem().fuse!, { [name]: null }])).toThrow(RangeError);
+    expect(() => Reflect.apply(createQuotaFuseFileSystem, undefined, [createMemoryFuseFileSystem(), { [name]: null }])).toThrow(RangeError);
   });
 }
 
 for (const operation of ["create", "write"] as const) test(`quota preserves inherited cancellation during ${operation}`, async () => {
-  const raw = new MemoryFileSystem().fuse!, controller = new AbortController();
+  const raw = createMemoryFuseFileSystem(), controller = new AbortController();
   const quota = createQuotaFuseFileSystem(raw, { maxBytes: 8 });
   raw.readdir = async (_ino, _dh, _offset, _maximum, controls) => {
     controller.abort(false);
@@ -28,7 +28,7 @@ for (const operation of ["create", "write"] as const) test(`quota preserves inhe
 });
 
 for (const reason of [false, 0, "", null]) test(`canceled directory replies are not inspected: ${JSON.stringify(reason)}`, async () => {
-  const raw = new MemoryFileSystem().fuse!, controller = new AbortController();
+  const raw = createMemoryFuseFileSystem(), controller = new AbortController();
   const scoped = scopeFuseFileSystem(raw, () => {}, new AbortController().signal);
   let inspected = 0;
   raw.readdir = async () => { controller.abort(reason); return { entries: [{ get name() { inspected++; return bytes("a"); }, type: "file", nextOffset: 1n }], eof: true }; };
@@ -41,7 +41,7 @@ for (const reason of [false, 0, "", null]) test(`canceled directory replies are 
 
 for (const method of ["write", "append", "setattr"] as const) for (const size of [-1n, -1, 3.5, NaN, undefined, null]) {
   test(`quota refuses malformed size ${String(size)} before ${method}`, async () => {
-    const raw = new MemoryFileSystem().fuse!; await writeFuseFile(raw, "/file", bytes("abc"));
+    const raw = createMemoryFuseFileSystem(); await writeFuseFile(raw, "/file", bytes("abc"));
     const quota = createQuotaFuseFileSystem(raw, { maxBytes: 6 });
     const file = await openFuseFile(quota, "/file", { flag: "r", access: "readwrite" });
     const stat = await raw.getattr(file.ino, file.fh);

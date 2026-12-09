@@ -24,7 +24,10 @@ impl Drop for Attempt<'_> {
 }
 
 impl MountFuse {
-    pub(super) async fn remove_failed_cleanup(&self, lease: Arc<dyn FuseTreeCleanup>) {
+    pub(super) fn remove_failed_cleanup(
+        &self,
+        lease: Arc<dyn FuseTreeCleanup>,
+    ) -> impl std::future::Future<Output = ()> + '_ {
         {
             let mut state = self.state.lock().unwrap();
             if !state
@@ -35,12 +38,16 @@ impl MountFuse {
                 state.failed_cleanups.push(lease.clone());
             }
         }
-        let mut attempt = Attempt {
-            fs: self,
-            lease,
-            settled: false,
-        };
-        self.record_cleanup(attempt.lease.remove(&Default::default()).await);
-        attempt.settled = true;
+        // Register on the call, before the caller releases acquired handles.
+        // A panic in those synchronous callbacks must leave cleanup owned.
+        async move {
+            let mut attempt = Attempt {
+                fs: self,
+                lease,
+                settled: false,
+            };
+            self.record_cleanup(attempt.lease.remove(&Default::default()).await);
+            attempt.settled = true;
+        }
     }
 }

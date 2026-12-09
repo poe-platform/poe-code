@@ -532,6 +532,7 @@ pub trait FuseFileSystem: Send + Sync {
     /// The returned future drains admitted operations and retires references.
     /// Dropping it never reopens admission; a later call resumes destruction.
     /// Drive or drop outstanding publication futures while awaiting destruction.
+    /// Retire outstanding handles without publishing their private changes.
     fn destroy(&self) -> FuseFuture<'_, ()>;
     fn lookup(
         &self,

@@ -709,7 +709,7 @@ impl FuseFileSystem for MountFuse {
                 let node = &nodes[&file.node];
                 if let Err(reason) = self.mounts[node.mount]
                     .core
-                    .release(node.backing.unwrap(), file.backing, &Default::default())
+                    .release(node.backing.unwrap(), file.backing, &FuseReleaseOptions { discard: true })
                 {
                     failure.get_or_insert(reason);
                 }
@@ -2164,7 +2164,7 @@ impl Drop for MountFuse {
             let node = &state.nodes[&file.node];
             let _ = self.mounts[node.mount]
                 .core
-                .release(node.backing.unwrap(), file.backing, &Default::default());
+                .release(node.backing.unwrap(), file.backing, &FuseReleaseOptions { discard: true });
         }
         for directory in state.directories.values() {
             if let Some(backing) = directory.backing {

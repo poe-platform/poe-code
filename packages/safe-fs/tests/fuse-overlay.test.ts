@@ -12,6 +12,46 @@ import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 import { FsError } from "../src/contracts/errors.js";
 const bytes = (text: string) => new TextEncoder().encode(text);
 const text = (value: Uint8Array) => new TextDecoder().decode(value);
+test.each([true, false])("overlay rejects cyclic directory cookies when lower entries are hidden: %s", async (hidden) => {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    await writeFuseFile(lower, "/shared", bytes("lower"));
+    if (hidden) await writeFuseFile(upper, "/shared", bytes("upper"));
+    let calls = 0;
+    const fs = createOverlayFuseFileSystem({ upper, lower: { ...lower,
+        async readdir(ino, dh, offset, maximum, options) {
+            if (!maximum) return lower.readdir(ino, dh, offset, maximum, options);
+            if (++calls > 16) throw new Error("directory did not stop on repeated cookies");
+            return { entries: [{ name: bytes("shared"), type: "file", nextOffset: offset === 3n ? 1n : offset + 1n }], eof: false };
+        }
+    } });
+    const dh = await fs.opendir(fs.root);
+    try {
+        await assert.rejects(async () => {
+            let offset = 0n;
+            for (;;) {
+                const page = await fs.readdir(fs.root, dh, offset, 1);
+                offset = page.entries.at(-1)?.nextOffset ?? offset;
+                if (page.eof) return;
+            }
+        }, { code: "EIO" });
+        assert.ok(calls <= 16);
+    } finally { await fs.releasedir(fs.root, dh); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay refuses lower hardlink copy-up before creating upper ancestors", async () => {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    await mkdirFusePath(lower, "/dir");
+    await writeFuseFile(lower, "/dir/file", bytes("original"));
+    await linkFusePath(lower, "/dir/file", "/alias");
+    const fs = createOverlayFuseFileSystem({ upper, lower });
+    try {
+        await assert.rejects(writeFuseFile(fs, "/dir/file", bytes("changed")), { code: "ENOTSUP" });
+        assert.equal(text(await readFuseFile(fs, "/dir/file")), "original");
+        assert.equal(text(await readFuseFile(fs, "/alias")), "original");
+        assert.deepEqual(await readFuseDirectory(upper, "/"), []);
+    } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
 test("overlay supports ordinary creation over external lower storage without advertising atomic comparison", async () => {
     const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
     await writeFuseFile(lower, "/existing", bytes("original"));

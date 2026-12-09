@@ -2,6 +2,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import {
   mkdirFusePath,
+  linkFusePath,
   readFuseDirectory,
   readFuseFile,
   readlinkFusePath,
@@ -15,6 +16,20 @@ import {
 import { createConfigTransaction } from "./transaction.js";
 
 const bytes = (value: string) => new TextEncoder().encode(value);
+
+it.each(["write", "metadata", "rename"])("refuses %s of a hardlinked base file without splitting its aliases", async operation => {
+  const { base, transaction, fs } = await fixture();
+  await linkFusePath(base, "/config/first", "/alias");
+  const change = operation === "write" ? writeFuseFile(fs, "/config/first", bytes("changed"))
+    : operation === "metadata" ? setattrFusePath(fs, "/config/first", { mode: 0o600 })
+    : renameFusePath(fs, "/config/first", "/config/moved");
+  await expect(change).rejects.toMatchObject({ code: "ENOTSUP", message: expect.stringContaining("hardlinks") });
+  await transaction.commit();
+  expect(await readFuseFile(base, "/config/first")).toEqual(bytes("original"));
+  expect(await readFuseFile(base, "/alias")).toEqual(bytes("original"));
+  expect((await statFusePath(base, "/config/first")).nlink).toBe(2n);
+  await expect(statFusePath(base, "/config/moved")).rejects.toMatchObject({ code: "ENOENT" });
+});
 
 it.each(["rmdir", "mkdir", "create", "symlink"] as const)(
   "does not commit a refused %s mutation",

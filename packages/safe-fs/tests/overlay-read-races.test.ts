@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
-import { OverlayFileSystem } from "../src/fs/overlay/index.js";
-import type { FileSystem } from "../src/contracts/filesystem.js";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { createOverlayFuseFileSystem } from "../src/fs/overlay/index.js";
+import { mkdirFusePath, renameFusePath, symlinkFusePath } from "../src/fs/fuse-path-mutations.js";
+import { openFuseFile, readFuseFile, readFuseFileStream, writeFuseFile } from "../src/fs/fuse-runtime.js";
 
 const encode = (value: string) => new TextEncoder().encode(value);
 
@@ -9,52 +10,40 @@ describe("overlay read admission", () => {
   for (const kind of ["buffered", "retained", "streaming"] as const) {
     for (const replacement of ["symlink", "directory"] as const) {
       for (const timing of ["before", "after"] as const) {
-        it(`rejects ${replacement} swaps ${timing} ${kind} acquisition`, async () => {
-          const upper = new MemoryFileSystem();
-          const lower = new MemoryFileSystem();
-          for (const fs of [upper, lower]) await fs.mkdir("/secret");
-          await upper.writeFile("/secret/file", encode("visible-upper"));
-          await lower.writeFile("/secret/file", encode("HIDDEN-LOWER-SECRET"));
-          await lower.mkdir("/public");
-          await lower.writeFile("/public/file", encode("public-lower"));
+        it(`retains public authority through ${replacement} swaps ${timing} ${kind} acquisition`, async () => {
+          const upper = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+          const overlay = createOverlayFuseFileSystem({ upper, lower });
+          onTestFinished(async () => { await overlay.destroy(); await lower.destroy(); await upper.destroy(); });
+          for (const fs of [upper, lower]) await mkdirFusePath(fs, "/secret");
+          await writeFuseFile(upper, "/secret/file", encode("visible-upper"));
+          await writeFuseFile(lower, "/secret/file", encode("HIDDEN-LOWER-SECRET"));
+          await mkdirFusePath(lower, "/public");
+          await writeFuseFile(lower, "/public/file", encode("public-lower"));
           let swapped = false;
-          const backend = new Proxy(lower, {
-            get(target, key) {
-              const value = Reflect.get(target, key);
-              if (typeof value !== "function") return value;
-              const invoke = async (...args: unknown[]) => {
-                if (!swapped && args[0] === "/public/file" &&
-                    ["readFile", "readStream", "openReadFile"].includes(String(key))) {
-                  swapped = true;
-                  const acquired = timing === "after" ? await Reflect.apply(value, target, args) : undefined;
-                  await lower.rename("/public", "/old-public");
-                  if (replacement === "symlink") await lower.symlink("/secret", "/public");
-                  else {
-                    await lower.mkdir("/public");
-                    await lower.writeFile("/public/file", encode("HIDDEN-LOWER-SECRET"));
-                  }
-                  if (timing === "after") return acquired;
-                }
-                return Reflect.apply(value, target, args);
-              };
-              if (key === "readStream") return async function* (...args: unknown[]) {
-                yield* (await invoke(...args)) as AsyncIterable<Uint8Array>;
-              };
-              return invoke;
-            },
-          }) as FileSystem;
-          const overlay = new OverlayFileSystem({ upper, lower: backend });
-          const read = async () => {
-            if (kind === "buffered") return overlay.readFile("/public/file");
-            if (kind === "retained") {
-              const handle = await overlay.openReadFile("/public/file");
-              try { return await handle.read(0, 100); } finally { await handle.close(); }
+          const open = lower.open.bind(lower);
+          vi.spyOn(lower, "open").mockImplementation(async (ino, options) => {
+            if (swapped) return open(ino, options);
+            swapped = true;
+            const acquired = timing === "after" ? await open(ino, options) : undefined;
+            await renameFusePath(lower, "/public", "/old-public");
+            if (replacement === "symlink") await symlinkFusePath(lower, "/secret", "/public");
+            else {
+              await mkdirFusePath(lower, "/public");
+              await writeFuseFile(lower, "/public/file", encode("HIDDEN-LOWER-SECRET"));
             }
+            return acquired ?? open(ino, options);
+          });
+          if (kind === "buffered") expect(await readFuseFile(overlay, "/public/file")).toEqual(encode("public-lower"));
+          else if (kind === "retained") {
+            const handle = await openFuseFile(overlay, "/public/file", { flag: "r" });
+            try { expect(await overlay.read(handle.ino, handle.fh, 0n, 100)).toEqual(encode("public-lower")); }
+            finally { await handle.release(); }
+          } else {
             const chunks = [];
-            for await (const chunk of overlay.readStream("/public/file")) chunks.push(chunk);
-            return chunks;
-          };
-          await expect(read()).rejects.toMatchObject({ code: "ENOTSUP" });
+            for await (const chunk of readFuseFileStream(overlay, "/public/file")) chunks.push(chunk);
+            expect(Buffer.concat(chunks)).toEqual(Buffer.from("public-lower"));
+          }
+          expect(swapped).toBe(true);
         });
       }
     }

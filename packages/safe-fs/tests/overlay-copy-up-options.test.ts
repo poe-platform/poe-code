@@ -1,63 +1,53 @@
 import assert from "node:assert/strict";
-import { test } from "vitest";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
-import { OverlayFileSystem } from "../src/fs/overlay/index.js";
+import { test, onTestFinished, vi } from "vitest";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { createOverlayFuseFileSystem } from "../src/fs/overlay/index.js";
+import { mkdirFusePath, removeFusePath } from "../src/fs/fuse-path-mutations.js";
+import { resolveFusePath, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "../src/fs/fuse-runtime.js";
 
 for (const operation of ["rm", "conditional rm", "conditional chmod"] as const) {
-  test(operation === "conditional rm" ? "conditional rm rejects before copying up lower-only ancestors"
-    : `${operation} copies up lower-only ancestors`, async () => {
-    const lower = new MemoryFileSystem(), upper = new MemoryFileSystem();
-    await lower.mkdir("/workspace/docs", { recursive: true });
-    const path = "/workspace/docs/architecture.md";
-    const bytes = new TextEncoder().encode("# Docs\n");
-    await lower.writeFile(path, bytes);
-    const fs = new OverlayFileSystem({ lower, upper });
-    const ancestors = await Promise.all(["/", "/workspace", "/workspace/docs"].map(async path => ({ path, stat: await fs.lstat(path) })));
-    let guarded = 0;
-    const options = {
-      signal: new AbortController().signal,
-      ancestors,
-      parent: ancestors.at(-1)!.stat,
-      expected: await fs.lstat(path),
-      commitGuard: () => { guarded++; return true as const; },
-    };
-    if (operation === "conditional rm") {
-      await assert.rejects(fs.rm(path, { ...options, force: true }), { code: "ENOTSUP" });
-      assert.deepEqual(await fs.readFile(path), bytes);
-      assert.deepEqual(await upper.readdir("/"), []);
-      assert.equal(guarded, 0);
-    } else if (operation === "rm") {
-      await fs.rm(path, { signal: options.signal, force: true });
-      await assert.rejects(fs.lstat(path), { code: "ENOENT" });
-      assert.equal(guarded, 0);
-    } else {
-      await fs.chmod(path, 0o600, options);
-      assert.equal((await fs.stat(path)).mode & 0o7777, 0o600);
-      assert.ok(guarded > 0);
-    }
-    assert.deepEqual(await lower.readFile(path), bytes);
-    assert.equal((await lower.stat(path)).mode & 0o7777, options.expected.mode & 0o7777);
-    if (operation !== "conditional rm") assert.deepEqual((await upper.readdir("/")).map(entry => entry.name), ["workspace"]);
+  test(`${operation} preserves lower data and retained ancestor guards`, async () => {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    const fs = createOverlayFuseFileSystem({ lower, upper });
+    onTestFinished(async () => { await fs.destroy(); await lower.destroy(); await upper.destroy(); });
+    await mkdirFusePath(lower, "/workspace/docs", { recursive: true });
+    const path = "/workspace/docs/architecture.md", bytes = new TextEncoder().encode("# Docs\n");
+    await writeFuseFile(lower, path, bytes);
+    const parent = await resolveFusePath(fs, "/workspace/docs"), file = await resolveFusePath(fs, path);
+    const options = { signal: new AbortController().signal, ancestors: parent.ancestors, expected: file.attr.revision! };
+    try {
+      if (operation === "rm") await removeFusePath(fs, path, { signal: options.signal });
+      else if (operation === "conditional rm") await fs.unlink!(parent.ino, new TextEncoder().encode("architecture.md"), options);
+      else await fs.setattr!(file.ino, { mode: 0o600 }, undefined, options);
+      if (operation === "conditional chmod") {
+        assert.equal((await statFusePath(fs, path)).mode! & 0o7777, 0o600);
+        assert.deepEqual((await readFuseDirectory(upper, "/")).map(entry => new TextDecoder().decode(entry.name)), ["workspace"]);
+      } else {
+        await assert.rejects(statFusePath(fs, path), { code: "ENOENT" });
+        // Lower-only removal needs a whiteout, not materialized upper ancestors.
+        assert.deepEqual(await readFuseDirectory(upper, "/"), []);
+      }
+      assert.deepEqual(await readFuseFile(lower, path), bytes);
+      assert.equal((await statFusePath(lower, path)).mode, file.attr.mode);
+    } finally { await file.forget(); await parent.forget(); }
   });
 }
 
-test("ordinary rm forwards cancellation during copy-up and cleans aborted stages", async () => {
-  const lower = new MemoryFileSystem(), upper = new MemoryFileSystem();
-  await lower.mkdir("/work");
-  await lower.writeFile("/work/file", new Uint8Array([1]));
-  const fs = new OverlayFileSystem({ lower, upper });
-  const controller = new AbortController();
-  const cancelled = new Error("cancel copy-up");
-  const chmod = upper.chmod.bind(upper);
-  let copies = 0;
-  upper.chmod = async (path, mode, options) => {
-    assert.deepEqual(options, { signal: controller.signal });
-    copies++;
+test("ordinary rm forwards cancellation before publishing a lower whiteout", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  onTestFinished(async () => { await fs.destroy(); await lower.destroy(); await upper.destroy(); });
+  await mkdirFusePath(lower, "/work"); await writeFuseFile(lower, "/work/file", Uint8Array.of(1));
+  const controller = new AbortController(), cancelled = new Error("cancel removal");
+  const access = lower.access.bind(lower);
+  const spy = vi.spyOn(lower, "access").mockImplementation((ino, mask, options) => {
     controller.abort(cancelled);
-    return chmod(path, mode, options);
-  };
-  await assert.rejects(fs.rm("/work/file", { signal: controller.signal }), error => error === cancelled);
-  assert.equal(copies, 1);
-  assert.deepEqual(await fs.readFile("/work/file"), new Uint8Array([1]));
-  assert.deepEqual(await upper.readdir("/"), []);
+    assert.equal(options?.signal?.aborted, true);
+    assert.equal(options?.signal?.reason, cancelled);
+    return access(ino, mask, options);
+  });
+  await assert.rejects(removeFusePath(fs, "/work/file", { signal: controller.signal }), error => error === cancelled);
+  assert.equal(spy.mock.calls.length, 1); spy.mockRestore();
+  assert.deepEqual(await readFuseFile(fs, "/work/file"), Uint8Array.of(1));
+  assert.deepEqual(await readFuseDirectory(upper, "/"), []);
 });

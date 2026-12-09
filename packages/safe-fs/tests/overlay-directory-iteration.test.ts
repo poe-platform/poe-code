@@ -1,92 +1,93 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
-import { createOverlayFileSystem } from "../src/fs/overlay/index.js";
-import type { FileSystem } from "../src/contracts/filesystem.js";
+import { expect, it, onTestFinished, vi } from "vitest";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { createOverlayFuseFileSystem } from "../src/fs/overlay/index.js";
+import { mkdirFusePath, removeFusePath, symlinkFusePath } from "../src/fs/fuse-path-mutations.js";
+import { iterateFuseDirectory, readFuseDirectory, statFusePath, writeFuseFile } from "../src/fs/fuse-runtime.js";
 
-it("overlay lazy enumeration merges names with upper precedence and whiteouts", async () => {
-  const upper = new MemoryFileSystem(), lower = new MemoryFileSystem();
-  await upper.mkdir("/shared"); await upper.writeFile("/upper", new Uint8Array());
-  await lower.writeFile("/shared", new Uint8Array()); await lower.writeFile("/lower", new Uint8Array()); await lower.writeFile("/removed", new Uint8Array());
-  const fs: FileSystem = createOverlayFileSystem({ upper, lower });
-  await fs.rm("/removed");
-  upper.readdir = lower.readdir = async () => { throw new Error("eager listing"); };
-  expect(fs.iterateDirectory).toBeTypeOf("function");
-  const rows = [];
-  for await (const entry of fs.iterateDirectory!("/")) rows.push(entry);
-  expect(rows.sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+const bytes = (value: string) => new TextEncoder().encode(value);
+const names = (rows: Awaited<ReturnType<typeof readFuseDirectory>>) => rows.map(({ name, type }) => ({ name: new TextDecoder().decode(name), type }));
+function fixture() {
+  const upper = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+  const fs = createOverlayFuseFileSystem({ upper, lower });
+  onTestFinished(async () => { await fs.destroy(); await lower.destroy(); await upper.destroy(); });
+  return { fs, upper, lower };
+}
+
+it("overlay native enumeration merges names with upper precedence and whiteouts", async () => {
+  const { fs, upper, lower } = fixture();
+  await mkdirFusePath(upper, "/shared"); await writeFuseFile(upper, "/upper", new Uint8Array());
+  await writeFuseFile(lower, "/shared", new Uint8Array()); await writeFuseFile(lower, "/lower", new Uint8Array()); await writeFuseFile(lower, "/removed", new Uint8Array());
+  await removeFusePath(fs, "/removed");
+  const rows = []; for await (const entry of iterateFuseDirectory(fs, "/")) rows.push(entry);
+  expect(names(rows).sort((a, b) => a.name.localeCompare(b.name))).toEqual([
     { name: "lower", type: "file" }, { name: "shared", type: "directory" }, { name: "upper", type: "file" },
   ]);
 });
 
-it("overlay pulls lazily and closes early without retaining the directory", async () => {
-  const upper = new MemoryFileSystem(), lower = new MemoryFileSystem();
-  let pulls = 0, closed = 0;
-  await upper.writeFile("/first", new Uint8Array());
-  upper.iterateDirectory = async function* () {
-    try { pulls++; yield { name: "first", type: "file" }; pulls++; throw new Error("unexpected second pull"); }
-    finally { closed++; }
-  };
-  const fs: FileSystem = createOverlayFileSystem({ upper, lower });
-  expect(fs.iterateDirectory).toBeTypeOf("function");
-  const iterator = fs.iterateDirectory!("/")[Symbol.asyncIterator]();
-  expect(pulls).toBe(0); expect((await iterator.next()).value).toEqual({ name: "first", type: "file" });
-  await iterator.return!(); expect(pulls).toBe(1); expect(closed).toBe(1);
+it("overlay pulls native pages lazily and closes early without retaining the directory", async () => {
+  const { fs, upper } = fixture();
+  await writeFuseFile(upper, "/first", new Uint8Array()); await writeFuseFile(upper, "/second", new Uint8Array());
+  let pulls = 0;
+  const readdir = upper.readdir.bind(upper);
+  vi.spyOn(upper, "readdir").mockImplementation((ino, dh, offset, maximum, options) => {
+    if (maximum && ++pulls > 1) throw new Error("unexpected second pull");
+    return readdir(ino, dh, offset, maximum, options);
+  });
+  const closed = vi.spyOn(upper, "releasedir");
+  const dh = await fs.opendir(fs.root);
+  expect(pulls).toBe(0);
+  expect(names((await fs.readdir(fs.root, dh, 0n, 1)).entries)).toEqual([{ name: "first", type: "file" }]);
+  await fs.releasedir(fs.root, dh);
+  expect(pulls).toBe(1); expect(closed).toHaveBeenCalledOnce();
 });
 
 it("overlay releases its operation queue during consumer pauses and closes on cancellation", async () => {
-  const upper = new MemoryFileSystem(), lower = new MemoryFileSystem();
-  await upper.writeFile("/first", new Uint8Array());
-  let closed = false;
-  upper.iterateDirectory = async function* () { try { yield { name: "first", type: "file" }; } finally { closed = true; } };
-  const fs: FileSystem = createOverlayFileSystem({ upper, lower }), controller = new AbortController();
-  expect(fs.iterateDirectory).toBeTypeOf("function");
-  const iterator = fs.iterateDirectory!("/", { signal: controller.signal })[Symbol.asyncIterator]();
-  await iterator.next(); await fs.stat("/first"); controller.abort(false);
-  await expect(iterator.next()).rejects.toBe(false); expect(closed).toBe(true);
+  const { fs, upper } = fixture();
+  await writeFuseFile(upper, "/first", new Uint8Array()); await writeFuseFile(upper, "/second", new Uint8Array());
+  const closed = vi.spyOn(upper, "releasedir"), controller = new AbortController();
+  const iterator = iterateFuseDirectory(fs, "/", { signal: controller.signal });
+  await iterator.next(); await statFusePath(fs, "/first"); controller.abort(false);
+  await expect(iterator.next()).rejects.toBe(false); expect(closed).toHaveBeenCalledOnce();
 });
 
 it("opaque overlay directories exclude the removed lower directory's children", async () => {
-  const upper = new MemoryFileSystem(), lower = new MemoryFileSystem();
-  await lower.mkdir("/dir"); await lower.writeFile("/dir/old", new Uint8Array());
-  const fs: FileSystem = createOverlayFileSystem({ upper, lower });
-  await fs.rm("/dir", { recursive: true }); await fs.mkdir("/dir"); await fs.writeFile("/dir/new", new Uint8Array());
-  expect(fs.iterateDirectory).toBeTypeOf("function");
-  const rows = []; for await (const entry of fs.iterateDirectory!("/dir")) rows.push(entry);
-  expect(rows).toEqual([{ name: "new", type: "file" }]);
+  const { fs, lower } = fixture();
+  await mkdirFusePath(lower, "/dir"); await writeFuseFile(lower, "/dir/old", new Uint8Array());
+  await removeFusePath(fs, "/dir", { recursive: true }); await mkdirFusePath(fs, "/dir"); await writeFuseFile(fs, "/dir/new", new Uint8Array());
+  expect(names(await readFuseDirectory(fs, "/dir"))).toEqual([{ name: "new", type: "file" }]);
 });
 
-it("overlay closes an iterator acquired concurrently with cancellation", async () => {
-  const upper = new MemoryFileSystem(), lower = new MemoryFileSystem(), controller = new AbortController();
-  let pulls = 0, closed = 0;
-  upper.iterateDirectory = () => ({ [Symbol.asyncIterator]() {
-    controller.abort(0);
-    return { async next() { pulls++; return { done: true as const, value: undefined }; }, async return() { closed++; return { done: true as const, value: undefined }; } };
-  } });
-  const fs: FileSystem = createOverlayFileSystem({ upper, lower });
-  await expect(fs.iterateDirectory!("/", { signal: controller.signal })[Symbol.asyncIterator]().next()).rejects.toBe(0);
-  expect(pulls).toBe(0); expect(closed).toBe(1);
+it("overlay closes a directory acquired concurrently with cancellation", async () => {
+  const { fs, upper } = fixture();
+  const controller = new AbortController(), open = upper.opendir.bind(upper);
+  vi.spyOn(upper, "opendir").mockImplementation(async (ino, options) => {
+    const dh = await open(ino, options); controller.abort(0); return dh;
+  });
+  const closed = vi.spyOn(upper, "releasedir"), pulls = vi.spyOn(upper, "readdir");
+  await expect(iterateFuseDirectory(fs, "/", { signal: controller.signal }).next()).rejects.toBe(0);
+  expect(pulls).not.toHaveBeenCalled(); expect(closed).toHaveBeenCalledOnce();
 });
 
-it("overlay rejects changed symlink routing before another backend pull", async () => {
-  const upper = new MemoryFileSystem(), lower = new MemoryFileSystem();
-  await upper.mkdir("/one"); await upper.mkdir("/two"); await upper.writeFile("/one/a", new Uint8Array()); await upper.symlink("/one", "/alias");
-  let pulls = 0, closed = 0;
-  upper.iterateDirectory = async function* () { try { pulls++; yield { name: "a", type: "file" }; pulls++; } finally { closed++; } };
-  const fs: FileSystem = createOverlayFileSystem({ upper, lower });
-  const iterator = fs.iterateDirectory!("/alias")[Symbol.asyncIterator]();
-  await iterator.next(); await fs.rm("/alias"); await fs.symlink!("/two", "/alias");
-  await expect(iterator.next()).rejects.toMatchObject({ code: "EBUSY" });
-  expect(pulls).toBe(1); expect(closed).toBe(1);
+it("overlay retains directory authority when a symlink is replaced", async () => {
+  const { fs, upper } = fixture();
+  await mkdirFusePath(upper, "/one"); await mkdirFusePath(upper, "/two");
+  await writeFuseFile(upper, "/one/a", new Uint8Array()); await writeFuseFile(upper, "/one/b", new Uint8Array());
+  await symlinkFusePath(upper, "/one", "/alias");
+  const closed = vi.spyOn(upper, "releasedir");
+  const iterator = iterateFuseDirectory(fs, "/alias");
+  expect(new TextDecoder().decode((await iterator.next()).value!.name)).toBe("a");
+  await removeFusePath(upper, "/alias"); await symlinkFusePath(upper, "/two", "/alias");
+  expect(new TextDecoder().decode((await iterator.next()).value!.name)).toBe("b");
+  expect((await iterator.next()).done).toBe(true); expect(closed).toHaveBeenCalledOnce();
 });
 
 it("overlay rejects invalid child names and preserves the primary error during cleanup", async () => {
-  const upper = new MemoryFileSystem(), lower = new MemoryFileSystem();
-  let closed = 0;
-  upper.iterateDirectory = () => ({ [Symbol.asyncIterator]: () => ({
-    async next() { return { done: false, value: { name: "../escape", type: "file" } }; },
-    async return() { closed++; throw new Error("retirement failed"); },
-  }) });
-  const fs: FileSystem = createOverlayFileSystem({ upper, lower });
-  await expect(fs.iterateDirectory!("/")[Symbol.asyncIterator]().next()).rejects.toMatchObject({ code: "EIO" });
-  expect(closed).toBe(1);
+  const { fs, upper } = fixture();
+  vi.spyOn(upper, "readdir").mockImplementation(async (_ino, _dh, _offset, maximum) => ({
+    entries: maximum ? [{ name: bytes("../escape"), type: "file", nextOffset: 1n }] : [], eof: false,
+  }));
+  const release = upper.releasedir.bind(upper);
+  const closed = vi.spyOn(upper, "releasedir").mockImplementation(async (ino, dh) => { await release(ino, dh); throw new Error("retirement failed"); });
+  await expect(iterateFuseDirectory(fs, "/").next()).rejects.toMatchObject({ code: "EIO" });
+  expect(closed).toHaveBeenCalledOnce();
 });

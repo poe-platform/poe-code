@@ -1,23 +1,26 @@
+import { mkdirFusePath, symlinkFusePath, setattrFusePath } from "../src/fs/fuse-path-mutations.js";
+import { writeFuseFile, readFuseFile, statFusePath, readFuseDirectory, readlinkFusePath } from "../src/fs/fuse-runtime.js";
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
-import { OverlayFileSystem } from "../src/fs/overlay/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { createOverlayFuseFileSystem } from "../src/fs/overlay/index.js";
 import { Shell } from "../../safe-bash/src/shell/index.js";
 import { diffPatchCommands } from "../../safe-bash/src/commands/diff-patch/index.js";
 import { createDocxCommand, createDocxCommands, docxCommands } from "../../safe-bash/src/commands/docx/index.js";
 import { createPptxCommand, createPptxCommands, pptxCommands } from "../../safe-bash/src/commands/pptx/index.js";
 
 for (const overlay of [false, true]) test(`patch publishes root files (overlay=${overlay})`, async () => {
-  const lower = new MemoryFileSystem();
-  await lower.writeFile("/in.md", new TextEncoder().encode("old\n"));
-  await lower.writeFile("/change.patch", new TextEncoder().encode("--- /in.md\n+++ /in.md\n@@ -1 +1 @@\n-old\n+new\n"));
-  const fs = overlay ? new OverlayFileSystem({ lower, upper: new MemoryFileSystem() }) : lower;
-  const shell = new Shell({ fs: fs.fuse! }).use(diffPatchCommands());
+  const lower = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/in.md", new TextEncoder().encode("old\n"));
+  await writeFuseFile(lower, "/change.patch", new TextEncoder().encode("--- /in.md\n+++ /in.md\n@@ -1 +1 @@\n-old\n+new\n"));
+  const upper = createMemoryFuseFileSystem();
+  const fs = overlay ? createOverlayFuseFileSystem({ lower, upper }) : lower;
+  const shell = new Shell({ fs: fs }).use(diffPatchCommands());
   try {
     const result = await shell.exec("patch /in.md /change.patch");
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/in.md")), "new\n");
-  } finally { await shell.dispose(); }
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/in.md")), "new\n");
+  } finally { await shell.dispose(); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
 
 test("document factories supply usable default engines", async () => {
@@ -25,7 +28,9 @@ test("document factories supply usable default engines", async () => {
   assert.equal(createDocxCommands().length, 1);
   assert.equal(createPptxCommand().name, "pptx");
   assert.equal(createPptxCommands().length, 1);
-  const shell = new Shell({ fs: (new OverlayFileSystem({ lower: new MemoryFileSystem(), upper: new MemoryFileSystem() })).fuse! })
+  const upper = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  const shell = new Shell({ fs })
     .use(docxCommands()).use(pptxCommands());
   try {
     for (const name of ["docx", "pptx"]) {
@@ -33,7 +38,7 @@ test("document factories supply usable default engines", async () => {
       assert.equal(result.exitCode, 0, result.stderr);
       assert.ok(result.stdout.includes(name));
     }
-  } finally { await shell.dispose(); }
+  } finally { await shell.dispose(); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
 
 import { archiveCommands } from "../../safe-bash/src/commands/archive/index.js";
@@ -45,18 +50,18 @@ import { htmlqCommands } from "../../safe-bash/src/commands/htmlq/index.js";
 import { pandocCommands } from "../../safe-bash/src/commands/pandoc/index.js";
 
 test("overlay supports command output publication and archive extraction", async () => {
-  const lower = new MemoryFileSystem();
+  const lower = createMemoryFuseFileSystem();
   for (const [path, text] of Object.entries({
     "/in.md": "# Hello\nworld\nline3\n",
     "/page.html": '<html><body><h1 class="title">Hi</h1></body></html>\n',
     "/diag.mmd": "graph TD\nA-->B\n",
-  })) await lower.writeFile(path, new TextEncoder().encode(text));
-  await lower.mkdir("/nested");
-  await lower.writeFile("/nested/file", new TextEncoder().encode("nested bytes"));
-  const upper = new MemoryFileSystem();
-  const fs = new OverlayFileSystem({ lower, upper });
-  await fs.mkdir("/out");
-  const shell = new Shell({ fs: fs.fuse! }).use(archiveCommands()).use(csplitCommands()).use(applyPatchCommands())
+  })) await writeFuseFile(lower, path, new TextEncoder().encode(text));
+  await mkdirFusePath(lower, "/nested");
+  await writeFuseFile(lower, "/nested/file", new TextEncoder().encode("nested bytes"));
+  const upper = createMemoryFuseFileSystem();
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  await mkdirFusePath(fs, "/out");
+  const shell = new Shell({ fs: fs }).use(archiveCommands()).use(csplitCommands()).use(applyPatchCommands())
     .use(mmdcCommands()).use(wkhtmltopdfCommands()).use(htmlqCommands()).use(pandocCommands())
     .use(docxCommands()).use(pptxCommands());
   try {
@@ -75,16 +80,16 @@ test("overlay supports command output publication and archive extraction", async
     ]) {
       const result = await shell.exec(command!);
       assert.equal(result.exitCode, 0, `${command}: ${result.stderr} ${result.stdout}`);
-      assert.ok((await fs.readFile(output!)).length > 0, output);
+      assert.ok((await readFuseFile(fs, output!)).length > 0, output);
     }
-    assert.equal(new TextDecoder().decode(await fs.readFile("/out/nested/file")), "nested bytes");
-    const snapshot = async (layer: MemoryFileSystem) => {
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out/nested/file")), "nested bytes");
+    const snapshot = async (layer: ReturnType<typeof createMemoryFuseFileSystem>) => {
       const entries = new Map<string, string | Uint8Array>();
       const directories = ["/"];
       for (const directory of directories) {
-        for (const entry of await layer.readdir(directory)) {
-          const path = `${directory}${entry.name}`;
-          entries.set(path, entry.type === "file" ? (await layer.readFile(path)).slice() : entry.type);
+        for (const entry of await readFuseDirectory(layer, directory)) {
+          const path = `${directory}${new TextDecoder().decode(entry.name)}`;
+          entries.set(path, entry.type === "file" ? (await readFuseFile(layer, path)).slice() : entry.type);
           if (entry.type === "directory") directories.push(`${path}/`);
         }
       }
@@ -99,7 +104,7 @@ test("overlay supports command output publication and archive extraction", async
     assert.deepEqual(await snapshot(lower), lowerBeforePatch);
     upperBeforePatch.set("/in.md", new TextEncoder().encode("# Updated\nworld\nline3\n"));
     assert.deepEqual(await snapshot(upper), upperBeforePatch);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/in.md")), "# Updated\nworld\nline3\n");
-    assert.equal(new TextDecoder().decode(await lower.readFile("/in.md")), "# Hello\nworld\nline3\n");
-  } finally { await shell.dispose(); }
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/in.md")), "# Updated\nworld\nline3\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(lower, "/in.md")), "# Hello\nworld\nline3\n");
+  } finally { await shell.dispose(); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });

@@ -24,7 +24,7 @@ interface Node {
   boundary?: Node;
 }
 interface File { node: Node; side: Side; fh: FuseFileHandle }
-interface DirectoryCursor { ordinal: bigint; phase: 0 | 1 | 2; offset: bigint }
+interface DirectoryCursor { ordinal: bigint; phase: 0 | 1 | 2; offset: bigint; anchor: bigint; distance: bigint; window: bigint }
 interface Directory { node: Node; upper?: { side: Side; dh: FuseDirectoryHandle }; lower?: { side: Side; dh: FuseDirectoryHandle }; cursor: DirectoryCursor; highWater: bigint; invalidated: boolean }
 interface Revision { side: Side; revision: FuseRevision; generation?: number }
 
@@ -235,6 +235,8 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       ...(guard ? { [fuseCommitGuard]: guard } : {}) } as FsOptions;
     const source = entry.lower;
     const before = await source.core.getattr(source.ino, undefined, options);
+    if (before.type !== "directory" && before.nlink !== undefined && before.nlink > 1n)
+      throw new FsError("ENOTSUP", { syscall: "copyUp", message: "Cannot copy a lower file with multiple hardlinks without splitting its aliases" });
     const times = { ...(before.atimeNs === undefined ? {} : { atimeNs: before.atimeNs }),
       ...(before.mtimeNs === undefined ? {} : { mtimeNs: before.mtimeNs }) };
     const parent = await ensureUpper(entry.parent, options);
@@ -290,11 +292,23 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     const result: FuseDirectoryEntry[] = [];
     while (cursor.phase < 2 && result.length < maximum) {
       const layer = cursor.phase === 0 ? held.upper : held.lower;
-      if (!layer) { cursor.phase++; cursor.offset = 0n; continue; }
+      if (!layer) { cursor.phase++; cursor.offset = cursor.anchor = cursor.distance = 0n; cursor.window = 1n; continue; }
       const page = await layer.side.core.readdir(layer.side.ino, layer.dh, cursor.offset, 1, options);
+      if (page.entries.length > 1 || !page.entries.length && !page.eof) fail("EIO");
       for (const entry of page.entries) {
+        if (typeof entry.nextOffset !== "bigint" || entry.nextOffset < 0n || entry.nextOffset >= 2n ** 64n
+          || entry.nextOffset === cursor.offset || entry.nextOffset === cursor.anchor) fail("EIO");
         cursor.offset = entry.nextOffset;
-        const { bytes, name } = component(entry.name), path = childPath(held.node, name);
+        // Brent's cycle detector retains constant space across returned pages,
+        // including entries hidden by the upper layer or whiteouts.
+        cursor.distance++;
+        if (cursor.distance === cursor.window) {
+          cursor.anchor = cursor.offset; cursor.distance = 0n; cursor.window *= 2n;
+        }
+        let parsed: ReturnType<typeof component>;
+        try { parsed = component(entry.name); }
+        catch (error) { if (isFsError(error, "EINVAL") || isFsError(error, "ENAMETOOLONG")) fail("EIO"); throw error; }
+        const { bytes, name } = parsed, path = childPath(held.node, name);
         if (cursor.phase === 1 && !lowerVisible(path)) continue;
         if (cursor.phase === 1) {
           const high = await maybe(held.node.upper, bytes, options);
@@ -303,7 +317,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
         cursor.ordinal++;
         result.push({ ...entry, name: bytes, nextOffset: cursor.ordinal });
       }
-      if (page.eof) { cursor.phase++; cursor.offset = 0n; }
+      if (page.eof) { cursor.phase++; cursor.offset = cursor.anchor = cursor.distance = 0n; cursor.window = 1n; }
     }
     return result;
   };
@@ -335,7 +349,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     const dh = await core.opendir(entry.ino, options);
     const children: FuseDirectoryEntry[] = [];
     try {
-      const held = directory(entry.ino, dh), cursor: DirectoryCursor = { ordinal: 0n, phase: 0, offset: 0n };
+      const held = directory(entry.ino, dh), cursor: DirectoryCursor = { ordinal: 0n, phase: 0, offset: 0n, anchor: 0n, distance: 0n, window: 1n };
       let retainedBytes = 0;
       while (cursor.phase < 2) {
         const page = await readDirectory(held, cursor, 128, options);
@@ -543,7 +557,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     async release(ino, fh) { const held = file(ino, fh); files.delete(fh); try { await held.side.core.release(held.side.ino, held.fh); } finally { held.node.handles--; await retire(held.node); } },
     async readlink(ino, options = {}) { const side = selected(node(ino)); return side.core.readlink(side.ino, options); },
     async opendir(ino, options = {}) {
-      const entry = node(ino), held: Directory = { node: entry, cursor: { ordinal: 0n, phase: 0, offset: 0n }, highWater: 0n, invalidated: false };
+      const entry = node(ino), held: Directory = { node: entry, cursor: { ordinal: 0n, phase: 0, offset: 0n, anchor: 0n, distance: 0n, window: 1n }, highWater: 0n, invalidated: false };
       try {
         if (entry.upper) held.upper = { side: entry.upper, dh: await upper.opendir(entry.upper.ino, options) };
         if (entry.lower && !opaque.has(entry.path)
@@ -559,7 +573,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       for (const layer of [held.upper, held.lower]) if (layer) await layer.side.core.readdir(layer.side.ino, layer.dh, 0n, 0, options);
       if (offset > held.highWater) fail("EINVAL");
       if (!maximum) return { entries: [], eof: false };
-      const cursor = offset === held.cursor.ordinal ? { ...held.cursor } : { ordinal: 0n, phase: 0 as const, offset: 0n };
+      const cursor = offset === held.cursor.ordinal ? { ...held.cursor } : { ordinal: 0n, phase: 0 as const, offset: 0n, anchor: 0n, distance: 0n, window: 1n };
       while (cursor.ordinal < offset && cursor.phase < 2) await readDirectory(held, cursor, Number(offset - cursor.ordinal > 128n ? 128n : offset - cursor.ordinal), options);
       if (cursor.ordinal !== offset) fail("EAGAIN");
       const entries = await readDirectory(held, cursor, maximum, options);

@@ -6,16 +6,18 @@ import {
   mkdir,
   open,
   readdir,
-  realpath,
   rename,
   stat,
   unlink
 } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import {
-  resolvePromptDocument,
+  resolveDocuments,
   type ResolvedPromptDocument
 } from "@poe-code/config-extends";
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/node";
+import { readFuseFile, resolveFusePath, rootFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { ResolvedFusePath } from "@poe-code/safe-fs/contracts";
 import {
   parseCodeReviewProfileMarkdown,
   parseCodeReviewPromptMarkdown,
@@ -212,22 +214,52 @@ export async function resolveCodeReviewRolePrompt(input: {
 }): Promise<ResolvedPromptDocument> {
   const cwd = resolve(input.cwd);
   const relativePath = join(".poe-code", "code-review", "prompts", `${input.role}.md`);
+  const filePath = resolve(cwd, relativePath);
   const builtInPath = resolve("/poe-code/code-review/prompts", `${input.role}.md`);
-  const resolvedPrompt = await resolvePromptDocument({
-    cwd,
-    filePath: relativePath,
-    optional: true,
-    fs: {
-      readFile: async (filePath: string) => await readRegularAssetFile(filePath),
-      realpath: async (filePath: string) => await realpath(filePath)
-    },
-    baseDocuments: [
-      {
-        filePath: builtInPath,
-        content: BUILT_IN_CODE_REVIEW_PROMPTS[input.role]
+  const fs = await openRealFuseFileSystem("/");
+  let root: ResolvedFusePath | undefined;
+  let resolvedPrompt!: ResolvedPromptDocument;
+  let failure: { reason: unknown } | undefined;
+  try {
+    const readDocument = async (documentPath: string): Promise<string> => {
+      if (documentPath === builtInPath) return BUILT_IN_CODE_REVIEW_PROMPTS[input.role];
+      const localPath = relative(cwd, documentPath);
+      if (localPath === ".." || localPath.startsWith(`..${sep}`) || resolve(cwd, localPath) !== documentPath) {
+        throw new Error(`Prompt document path escapes configured root: ${documentPath}`);
       }
-    ]
-  });
+      root ??= await resolveFusePath(fs, cwd);
+      try {
+        return new TextDecoder().decode(await readFuseFile(rootFuseFileSystem(fs, root), `/${localPath}`, { noFollow: true }));
+      } catch (error) {
+        if (hasOwnErrorCode(error, "EISDIR")) throw invalidInstallTargetError(documentPath);
+        if (hasOwnErrorCode(error, "EACCES")) throw new Error(`Prompt document path escapes configured root: ${documentPath}`, { cause: error });
+        throw error;
+      }
+    };
+    let content: string;
+    try { content = await readDocument(filePath); }
+    catch (error) {
+      if (!isMissingFileError(error)) throw error;
+      content = "---\nextends: true\n---\n";
+    }
+    const chain = [
+      { source: "document", filePath, content },
+      { source: "base-1", path: dirname(builtInPath) }
+    ];
+    const composed = await resolveDocuments(chain, { readDocument });
+    const rendered = await resolveDocuments(chain, { readDocument, view: {}, validate: true });
+    const { prompt, ...metadata } = rendered.data;
+    if (typeof composed.data.prompt !== "string" || typeof prompt !== "string")
+      throw new Error(`Prompt document does not resolve to a Markdown prompt: ${filePath}`);
+    resolvedPrompt = { template: composed.data.prompt, prompt, metadata, sources: rendered.sources, source: filePath, chain: rendered.chain };
+  } catch (reason) {
+    failure = { reason };
+  }
+  const cleanup: PromiseSettledResult<void>[] = await Promise.allSettled(root ? [root.forget()] : []);
+  cleanup.push(...await Promise.allSettled([fs.destroy()]));
+  if (failure) throw failure.reason;
+  const cleanupFailure = cleanup.find(result => result.status === "rejected");
+  if (cleanupFailure?.status === "rejected") throw cleanupFailure.reason;
   validateResolvedRolePrompt(resolvedPrompt, input.role);
   return input.role === "agent"
     ? { ...resolvedPrompt, prompt: requireUserFacingOutputContract(resolvedPrompt.prompt) }

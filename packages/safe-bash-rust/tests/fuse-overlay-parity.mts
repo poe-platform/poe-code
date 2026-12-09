@@ -642,3 +642,46 @@ test("overlay publication preserves upper identity and failure keeps old bytes",
     assert.deepEqual(await readFuseFile(fs, "/file"), bytes("new")); await fs.release(file.ino, fh); await fs.forget(file.ino, 2);
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+test("overlay anonymous file is retained without a directory entry", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.createAnonymous!(fs.root, 0o640);
+    assert.equal(file.creation, "created"); assert.equal(file.attr.nlink, 0n); assert.equal(file.attr.mode! & 0o7777, 0o640);
+    await fs.write!(file.ino, file.fh, 0n, bytes("private"));
+    const dh = await fs.opendir(fs.root);
+    assert.deepEqual((await fs.readdir(fs.root, dh, 0n, 10)).entries, []); await fs.releasedir(fs.root, dh);
+    await fs.forget(file.ino, 1); assert.deepEqual(await fs.read(file.ino, file.fh, 0n, 64), bytes("private"));
+    await fs.setattr!(file.ino, { size: 3n }, file.fh); assert.deepEqual(await fs.read(file.ino, file.fh, 0n, 64), bytes("pri"));
+    await fs.release(file.ino, file.fh); await assert.rejects(fs.getattr(file.ino), { code: "EBADF" });
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay anonymous creation checks parent and mode before copy-up", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const created = await lower.mkdir!(lower.root, bytes("parent"), 0o555); await lower.forget(created.ino, 1);
+  await writeFuseFile(lower, "/file", bytes("data"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const parent = await fs.lookup(fs.root, bytes("parent")), file = await fs.lookup(fs.root, bytes("file"));
+    await assert.rejects(fs.createAnonymous!(fs.root, 0o10000), { code: "EINVAL" });
+    await assert.rejects(fs.createAnonymous!(file.ino, 0o600), { code: "ENOTDIR" });
+    await assert.rejects(fs.createAnonymous!(parent.ino, 0o600), { code: "EACCES" });
+    await assert.rejects(upper.lookup(upper.root, bytes("parent")), { code: "ENOENT" });
+    await fs.forget(parent.ino, 1); await fs.forget(file.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay anonymous cancellation after backing acquisition releases private file", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const cancel = new AbortController(); let releases = 0;
+  const create = upper.createAnonymous!, release = upper.release;
+  upper.createAnonymous = async (...args) => { const file = await create(...args); cancel.abort(); return file; };
+  upper.release = async (...args) => { releases++; await release(...args); };
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    await assert.rejects(fs.createAnonymous!(fs.root, 0o600, { signal: cancel.signal }), { name: "AbortError" });
+    assert.equal(releases, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});

@@ -978,6 +978,14 @@ impl FuseFileSystem for OverlayFuse {
     ) -> FuseFuture<'a, FuseCreatedEntry> {
         Box::pin(self.create_file(parent, name, options))
     }
+    fn create_anonymous<'a>(
+        &'a self,
+        parent: FuseInode,
+        mode: u32,
+        options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, FuseCreatedEntry> {
+        Box::pin(self.create_private_file(parent, mode, options))
+    }
     fn publish<'a>(
         &'a self,
         parent: FuseInode,

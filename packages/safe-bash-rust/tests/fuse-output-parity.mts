@@ -152,3 +152,26 @@ test("ordinary create retains parent authority through ancestor rename", async (
   await assert.rejects(readFuseFile(raw, "/dir/file"), { code: "ENOENT" });
   await raw.destroy();
 });
+
+for (const operation of ["create", "setattr"] as const) test(`output ${operation} failure yields to concurrent cancellation`, async () => {
+  const raw = createMemoryFuseFileSystem();
+  if (operation === "setattr") await writeFuseFile(raw, "/file", bytes("old"));
+  const cancel = new AbortController();
+  let releases = 0;
+  const fs = { ...raw,
+    async create(...args: Parameters<NonNullable<typeof raw.create>>) {
+      if (operation === "create") { cancel.abort(); throw new FsError("EIO"); }
+      return raw.create!(...args);
+    },
+    async setattr(...args: Parameters<NonNullable<typeof raw.setattr>>) {
+      if (operation === "setattr") { cancel.abort(); throw new FsError("EIO"); }
+      return raw.setattr!(...args);
+    },
+    async release(...args: Parameters<typeof raw.release>) { releases++; return raw.release(...args); },
+  };
+  await assert.rejects(writeFuseFile(fs, "/file", bytes("new"), { signal: cancel.signal }), { name: "AbortError" });
+  assert.equal(releases, operation === "setattr" ? 1 : 0);
+  if (operation === "setattr") assert.deepEqual(await readFuseFile(raw, "/file"), bytes("old"));
+  else await assert.rejects(raw.lookup(raw.root, bytes("file")), { code: "ENOENT" });
+  await raw.destroy();
+});

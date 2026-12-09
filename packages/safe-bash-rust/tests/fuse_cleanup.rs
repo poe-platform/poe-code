@@ -270,7 +270,7 @@ fn mkdir_atomically_acquires_cleanup_and_destroy_removes_owned_tree() {
     let directory = fuse_async::block_on(fs.mkdir(
         fs.root(),
         b"owned",
-        0o700,
+        Some(0o700),
         &FuseMkdirOptions {
             own_cleanup: true,
             ..Default::default()
@@ -296,21 +296,21 @@ fn mkdir_cleanup_refusals_have_no_effect_and_close_keeps_created_directory() {
         ..Default::default()
     };
     assert!(
-        fuse_async::block_on(fs.mkdir(fs.root(), b"invalid", 0o10000, &options))
+        fuse_async::block_on(fs.mkdir(fs.root(), b"invalid", Some(0o10000), &options))
             .unwrap_err()
             .starts_with("EINVAL:")
     );
     storage.set_max_entries(1);
     assert!(
-        fuse_async::block_on(fs.mkdir(fs.root(), b"full", 0o700, &options))
+        fuse_async::block_on(fs.mkdir(fs.root(), b"full", Some(0o700), &options))
             .unwrap_err()
             .starts_with("ENOSPC:")
     );
     storage.set_max_entries(3);
-    let directory = fuse_async::block_on(fs.mkdir(fs.root(), b"kept", 0o700, &options)).unwrap();
+    let directory = fuse_async::block_on(fs.mkdir(fs.root(), b"kept", Some(0o700), &options)).unwrap();
     fuse_async::block_on(directory.cleanup.unwrap().close()).unwrap();
     assert!(
-        fuse_async::block_on(fs.mkdir(fs.root(), b"kept", 0o700, &options))
+        fuse_async::block_on(fs.mkdir(fs.root(), b"kept", Some(0o700), &options))
             .unwrap_err()
             .starts_with("EEXIST:")
     );
@@ -428,7 +428,7 @@ fn cleanup_rechecks_atomic_observations_and_settles_conflicts() {
             let storage = MemoryVfs::new(); let fs = storage.fuse();
             let other = if same_storage { storage.clone() } else { MemoryVfs::new() };
             let observed = other.fuse();
-            let entry = block_on(fs.mkdir(fs.root(), b"owned", 0o755, &FuseMkdirOptions { own_cleanup: true, ..Default::default() })).unwrap();
+            let entry = block_on(fs.mkdir(fs.root(), b"owned", Some(0o755), &FuseMkdirOptions { own_cleanup: true, ..Default::default() })).unwrap();
             let cleanup = entry.cleanup.unwrap(); fs.forget(entry.entry.ino, 1).unwrap();
             let observation = observed.observe(FuseAtomicCondition::Entry(&FuseEntryBinding { parent: observed.root(), name: b"racer".to_vec(), expected: None })).unwrap();
             match action {

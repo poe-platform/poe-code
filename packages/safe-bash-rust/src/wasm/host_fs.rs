@@ -191,7 +191,7 @@ impl HostFs {
                 _ => VfsEntryKind::File,
             },
             mode,
-            size: size as usize,
+            size: size as u64,
             atime_ms,
             mtime_ms,
             ctime_ms: ctime.is_finite().then_some(ctime),
@@ -971,7 +971,7 @@ impl SafeBashFs for HostFs {
             .ok_or("EIO: invalid move source")?;
         let source_guard = self.own_stamp(id.to_vec())?;
         let st = Self::parse_stat(metadata)?;
-        if st.size > self.max_input {
+        if st.size > self.max_input as u64 {
             return Err(budget.map_or_else(
                 || "EFBIG: file input limit exceeded".into(),
                 |b| {
@@ -1018,9 +1018,9 @@ impl SafeBashFs for HostFs {
         step()?;
         check()?;
         let mut bytes = Vec::new();
-        while bytes.len() < st.size {
+        while (bytes.len() as u64) < st.size {
             step()?;
-            let chunk = reader.read(bytes.len() as u64, (st.size - bytes.len()).min(65536))?;
+            let chunk = reader.read(bytes.len() as u64, (st.size - bytes.len() as u64).min(65536) as usize)?;
             if chunk.is_empty() {
                 return Err(format!("EBUSY: move source changed during read '{source}'"));
             }

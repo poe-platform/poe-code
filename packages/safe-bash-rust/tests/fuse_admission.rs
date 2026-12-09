@@ -46,7 +46,7 @@ fn memory_admission_distinguishes_directories_and_files() {
         admission(&stat(&fs, b"/file")),
         [false, false, false, false, false, true, true]
     );
-    let dir = block_on(fs.mkdir(fs.root(), b"dir", 0o755, &Default::default())).unwrap();
+    let dir = block_on(fs.mkdir(fs.root(), b"dir", Some(0o755), &Default::default())).unwrap();
     assert_eq!(admission(&dir.entry.stat), [true; 7]);
     fs.forget(dir.entry.ino, 1).unwrap();
     block_on(fs.destroy()).unwrap();

@@ -505,7 +505,7 @@ fn mount_destruction_restores_pending_directory_mode_without_destroying_core() {
     let created = fuse_async::block_on(fs.mkdir(
         fs.root(),
         b"dir",
-        0o700,
+        Some(0o700),
         &FuseMkdirOptions {
             restore_mode: Some(0o500),
             ..Default::default()

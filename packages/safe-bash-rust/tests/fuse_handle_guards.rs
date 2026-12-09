@@ -33,7 +33,7 @@ fn providers(test: impl Fn(&dyn FuseFileSystem)) {
 #[test]
 fn every_handle_mutation_rechecks_ancestor_bindings() {
     providers(|fs| {
-        let parent = block_on(fs.mkdir(fs.root(), b"allowed", 0o700, &Default::default())).unwrap();
+        let parent = block_on(fs.mkdir(fs.root(), b"allowed", Some(0o700), &Default::default())).unwrap();
         let created = block_on(fs.create(
             parent.entry.ino,
             b"file",

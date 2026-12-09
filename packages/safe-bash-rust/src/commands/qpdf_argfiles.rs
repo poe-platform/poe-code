@@ -38,7 +38,7 @@ pub(super) fn expand<'a>(
         if stat.kind != VfsEntryKind::File {
             return Err(missing());
         }
-        if stat.size > remaining {
+        if stat.size > remaining as u64 {
             return Err(fs.limit_error("maxInputBytes", limits.max_input_bytes));
         }
         let mut pending = vec![];

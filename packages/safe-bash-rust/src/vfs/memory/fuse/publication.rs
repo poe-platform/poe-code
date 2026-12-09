@@ -259,11 +259,9 @@ impl MemoryFuse {
                 .await?;
                 let Some(chunk) = chunk else { break };
                 let chunk = chunk?;
-                if chunk.len()
-                    > options
-                        .max_bytes
-                        .unwrap_or(usize::MAX)
-                        .saturating_sub(length)
+                if options.max_bytes.is_some_and(|limit| {
+                    chunk.len() as u64 > limit.saturating_sub(length as u64)
+                })
                 {
                     return Err("EFBIG: publication size limit exceeded".into());
                 }

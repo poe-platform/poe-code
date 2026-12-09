@@ -48,10 +48,12 @@ impl<'fs> Context<'fs> {
             .ok_or_else(|| format!("Error: stepping, cannot stat file: {path}\n"))?;
             let data = match stat.kind {
                 VfsEntryKind::File => {
-                    self.account(stat.size)?;
+                    let admitted = usize::try_from(stat.size)
+                        .map_err(|_| self.fs.limit_error("maxInputBytes", self.fs.max_input_bytes()))?;
+                    self.account(admitted)?;
                     let bytes = self.fs.read_file(&full)?;
-                    if bytes.len() > stat.size {
-                        self.account(bytes.len() - stat.size)?;
+                    if bytes.len() > admitted {
+                        self.account(bytes.len() - admitted)?;
                     }
                     sql_blob_value(&bytes)
                 }

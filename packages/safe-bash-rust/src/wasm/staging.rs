@@ -80,7 +80,7 @@ pub unsafe extern "C" fn safe_bash_owned_stage(
             }
             let mut out = Vec::new();
             for (path, stat) in receipt {
-                for field in [path.into_bytes(), stat_bytes(stat)] {
+                for field in [path.into_bytes(), stat_bytes(stat)?] {
                     out.extend_from_slice(&(field.len() as u32).to_le_bytes());
                     out.extend(field);
                 }
@@ -129,7 +129,7 @@ pub unsafe extern "C" fn safe_bash_owned_stage(
                     _ => return Err(invalid.into()),
                 };
                 if let Some(stat) = fs.finish_owned_stage(entries, action)? {
-                    return Ok(stat_bytes(stat));
+                    return stat_bytes(stat);
                 }
             }
             _ => return Err(invalid.into()),

@@ -273,7 +273,7 @@ async fn read_chunks<'a>(
         if info.is_some_and(|info| info.seekable)
             && options
                 .max_bytes
-                .is_some_and(|limit| file.path.entry.stat.metadata.size > limit)
+                .is_some_and(|limit| file.path.entry.stat.metadata.size > limit as u64)
         {
             return Err("EFBIG: file exceeds read byte limit".into());
         }

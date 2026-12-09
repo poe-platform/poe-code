@@ -16,7 +16,7 @@ fn overlay_merges_directories_and_reuses_retained_lookup_identity() {
     let lower = Arc::new(MemoryVfs::new().fuse());
     let upper = Arc::new(MemoryVfs::new().fuse());
     for layer in [&lower, &upper] {
-        let dir = block_on(layer.mkdir(layer.root(), b"dir", 0o755, &Default::default())).unwrap();
+        let dir = block_on(layer.mkdir(layer.root(), b"dir", Some(0o755), &Default::default())).unwrap();
         layer.forget(dir.entry.ino, 1).unwrap();
     }
     seed(lower.as_ref(), b"/dir/lower", b"lower");
@@ -132,7 +132,7 @@ fn overlay_upper_directory_hides_a_lower_file_at_the_same_name() {
     let lower = Arc::new(MemoryVfs::new().fuse());
     let upper = Arc::new(MemoryVfs::new().fuse());
     seed(lower.as_ref(), b"/entry", b"file");
-    let dir = block_on(upper.mkdir(upper.root(), b"entry", 0o755, &Default::default())).unwrap();
+    let dir = block_on(upper.mkdir(upper.root(), b"entry", Some(0o755), &Default::default())).unwrap();
     upper.forget(dir.entry.ino, 1).unwrap();
     seed(upper.as_ref(), b"/entry/child", b"child");
     let fs = OverlayFuse::new(lower, upper).unwrap();
@@ -410,7 +410,7 @@ impl FuseFileSystem for GatedFs {
             self.inner.setattr(ino, attributes, fh, options).await
         })
     }
-    fn mkdir<'a>(&'a self, parent: FuseInode, name: &'a [u8], mode: u32, options: &'a FuseMkdirOptions<'a>) -> FuseFuture<'a, FuseDirectoryCreation> {
+    fn mkdir<'a>(&'a self, parent: FuseInode, name: &'a [u8], mode: Option<u32>, options: &'a FuseMkdirOptions<'a>) -> FuseFuture<'a, FuseDirectoryCreation> {
         Box::pin(async move {
             use std::future::Future;
             let mut ready = Box::pin(self.gate.cancelled());
@@ -870,7 +870,7 @@ fn overlay_read_callbacks_can_retire_the_active_handle_and_forget_its_inode() {
 fn overlay_directory_callbacks_can_retire_the_active_handle_and_forget_its_inode() {
     use std::sync::atomic::Ordering;
     let inner = MemoryVfs::new().fuse();
-    let dir = block_on(inner.mkdir(inner.root(), b"dir", 0o755, &Default::default())).unwrap();
+    let dir = block_on(inner.mkdir(inner.root(), b"dir", Some(0o755), &Default::default())).unwrap();
     inner.forget(dir.entry.ino, 1).unwrap();
     seed(&inner, b"/dir/file", b"data");
     let lower = Arc::new(CallbackFs::new(inner));
@@ -1062,7 +1062,7 @@ fn overlay_copy_up_reuses_its_retained_inode_on_subsequent_and_racing_lookup() {
 fn overlay_rejects_invalid_lower_open_kinds_before_copy_up() {
     let lower = Arc::new(MemoryVfs::new().fuse());
     let upper = Arc::new(MemoryVfs::new().fuse());
-    let dir = block_on(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default())).unwrap();
+    let dir = block_on(lower.mkdir(lower.root(), b"dir", Some(0o755), &Default::default())).unwrap();
     lower.forget(dir.entry.ino, 1).unwrap();
     let link = block_on(lower.symlink(lower.root(), b"link", b"dir", &Default::default())).unwrap();
     lower.forget(link.ino, 1).unwrap();
@@ -1139,9 +1139,9 @@ fn overlay_lookup_during_upper_commit_returns_retry_without_splitting_identity()
 fn overlay_checks_every_copy_up_parent_before_acquiring_the_source() {
     for deny_grandparent in [false, true] {
         let inner = MemoryVfs::new().fuse();
-        let first = block_on(inner.mkdir(inner.root(), b"a", 0o755, &Default::default())).unwrap();
+        let first = block_on(inner.mkdir(inner.root(), b"a", Some(0o755), &Default::default())).unwrap();
         let second =
-            block_on(inner.mkdir(first.entry.ino, b"b", 0o755, &Default::default())).unwrap();
+            block_on(inner.mkdir(first.entry.ino, b"b", Some(0o755), &Default::default())).unwrap();
         seed(&inner, b"/a/b/file", b"original");
         let denied = if deny_grandparent {
             first.entry.ino
@@ -1204,12 +1204,12 @@ fn overlay_checks_every_copy_up_parent_before_acquiring_the_source() {
 fn overlay_mkdir_copies_its_parent_and_invalidates_existing_directory_handles() {
     let lower = Arc::new(MemoryVfs::new().fuse());
     let upper = Arc::new(MemoryVfs::new().fuse());
-    let created = block_on(lower.mkdir(lower.root(), b"parent", 0o755, &Default::default())).unwrap();
+    let created = block_on(lower.mkdir(lower.root(), b"parent", Some(0o755), &Default::default())).unwrap();
     lower.forget(created.entry.ino, 1).unwrap();
     let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
     let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
     let dh = fs.opendir(parent.ino, &Default::default()).unwrap();
-    let created = block_on(fs.mkdir(parent.ino, b"child", 0o700, &Default::default())).unwrap();
+    let created = block_on(fs.mkdir(parent.ino, b"child", Some(0o700), &Default::default())).unwrap();
     assert_eq!(created.entry.stat.metadata.mode, 0o40700);
     let same = fs.lookup(parent.ino, b"child", &Default::default()).unwrap();
     assert_eq!(same.ino, created.entry.ino);
@@ -1230,13 +1230,13 @@ fn overlay_mkdir_copies_its_parent_and_invalidates_existing_directory_handles() 
 fn overlay_mkdir_rejects_a_stale_lower_ancestor_before_copy_up() {
     let lower = Arc::new(MemoryVfs::new().fuse());
     let upper = Arc::new(MemoryVfs::new().fuse());
-    let created = block_on(lower.mkdir(lower.root(), b"parent", 0o755, &Default::default())).unwrap();
+    let created = block_on(lower.mkdir(lower.root(), b"parent", Some(0o755), &Default::default())).unwrap();
     lower.forget(created.entry.ino, 1).unwrap();
     let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
     let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
     let ancestors = [FuseAncestorBinding { parent: fs.root(), name: b"parent".to_vec(), ino: parent.ino }];
     block_on(lower.rename(lower.root(), b"parent", lower.root(), b"moved", &Default::default())).unwrap();
-    let reason = block_on(fs.mkdir(parent.ino, b"child", 0o755, &FuseMkdirOptions {
+    let reason = block_on(fs.mkdir(parent.ino, b"child", Some(0o755), &FuseMkdirOptions {
         mutation: FuseMutationOptions { ancestors: &ancestors, ..Default::default() }, ..Default::default()
     })).unwrap_err();
     assert!(reason.starts_with("EAGAIN:"), "{reason}");
@@ -1249,14 +1249,14 @@ fn overlay_mkdir_rejects_a_stale_lower_ancestor_before_copy_up() {
 #[test]
 fn overlay_mkdir_checks_lower_authority_at_the_backing_commit() {
     let lower = Arc::new(MemoryVfs::new().fuse());
-    let created = block_on(lower.mkdir(lower.root(), b"parent", 0o755, &Default::default())).unwrap();
+    let created = block_on(lower.mkdir(lower.root(), b"parent", Some(0o755), &Default::default())).unwrap();
     lower.forget(created.entry.ino, 1).unwrap();
     let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
     let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
     let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
     let ancestors = [FuseAncestorBinding { parent: fs.root(), name: b"parent".to_vec(), ino: parent.ino }];
     let options = FuseMkdirOptions { mutation: FuseMutationOptions { ancestors: &ancestors, ..Default::default() }, ..Default::default() };
-    let mut pending = fs.mkdir(parent.ino, b"child", 0o755, &options);
+    let mut pending = fs.mkdir(parent.ino, b"child", Some(0o755), &options);
     let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
     assert!(pending.as_mut().poll(&mut cx).is_pending());
     block_on(lower.rename(lower.root(), b"parent", lower.root(), b"moved", &Default::default())).unwrap();
@@ -1277,7 +1277,7 @@ fn overlay_mkdir_cancellation_and_destruction_drain_a_pending_upper() {
         let options = FuseMkdirOptions { mutation: FuseMutationOptions {
             operation: FuseOptions { cancel: Some(&cancel), ..Default::default() }, ..Default::default()
         }, ..Default::default() };
-        let mut pending = fs.mkdir(fs.root(), b"child", 0o755, &options);
+        let mut pending = fs.mkdir(fs.root(), b"child", Some(0o755), &options);
         let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
         assert!(pending.as_mut().poll(&mut cx).is_pending());
         let mut destruction = if destroy { Some(fs.destroy()) } else { cancel.cancel(); None };
@@ -1293,14 +1293,14 @@ fn overlay_mkdir_cancellation_and_destruction_drain_a_pending_upper() {
 #[test]
 fn overlay_mkdir_keeps_forgotten_ancestors_until_commit() {
     let lower = Arc::new(MemoryVfs::new().fuse());
-    let directory = block_on(lower.mkdir(lower.root(), b"parent", 0o755, &Default::default())).unwrap();
+    let directory = block_on(lower.mkdir(lower.root(), b"parent", Some(0o755), &Default::default())).unwrap();
     lower.forget(directory.entry.ino, 1).unwrap();
     let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
     let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
     let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
     let ancestors = [FuseAncestorBinding { parent: fs.root(), name: b"parent".to_vec(), ino: parent.ino }];
     let options = FuseMkdirOptions { mutation: FuseMutationOptions { ancestors: &ancestors, ..Default::default() }, ..Default::default() };
-    let mut pending = fs.mkdir(parent.ino, b"child", 0o755, &options);
+    let mut pending = fs.mkdir(parent.ino, b"child", Some(0o755), &options);
     let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
     assert!(pending.as_mut().poll(&mut cx).is_pending());
     fs.forget(parent.ino, 1).unwrap();
@@ -1314,12 +1314,12 @@ fn overlay_mkdir_keeps_forgotten_ancestors_until_commit() {
 #[test]
 fn overlay_conditional_mkdir_refuses_unobservable_lower_before_copy_up() {
     let lower = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
-    let created = block_on(lower.inner.mkdir(lower.root(), b"parent", 0o755, &Default::default())).unwrap();
+    let created = block_on(lower.inner.mkdir(lower.root(), b"parent", Some(0o755), &Default::default())).unwrap();
     lower.forget(created.entry.ino, 1).unwrap();
     let upper = Arc::new(MemoryVfs::new().fuse());
     let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
     let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
-    let reason = block_on(fs.mkdir(parent.ino, b"child", 0o755, &FuseMkdirOptions {
+    let reason = block_on(fs.mkdir(parent.ino, b"child", Some(0o755), &FuseMkdirOptions {
         expected: FuseExpected::Absent, ..Default::default()
     })).unwrap_err();
     assert!(reason.starts_with("ENOTSUP:"), "{reason}");
@@ -1339,21 +1339,21 @@ fn overlay_mkdir_retires_its_lookup_when_the_backing_callback_destroys_the_view(
         let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
         assert!(destruction.as_mut().poll(&mut cx).is_pending());
     });
-    assert!(block_on(fs.mkdir(fs.root(), b"exists", 0o755, &Default::default())).is_err());
+    assert!(block_on(fs.mkdir(fs.root(), b"exists", Some(0o755), &Default::default())).is_err());
     block_on(fs.destroy()).unwrap();
 }
 
 #[test]
 fn queued_overlay_mkdir_keeps_admitted_parent_after_forget() {
     let lower = Arc::new(MemoryVfs::new().fuse());
-    let original = block_on(lower.mkdir(lower.root(), b"parent", 0o755, &Default::default())).unwrap();
+    let original = block_on(lower.mkdir(lower.root(), b"parent", Some(0o755), &Default::default())).unwrap();
     lower.forget(original.entry.ino, 1).unwrap();
     let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
     let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
     let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
     let options = FuseMkdirOptions::default();
-    let mut first = fs.mkdir(fs.root(), b"block", 0o755, &options);
-    let mut second = fs.mkdir(parent.ino, b"child", 0o755, &options);
+    let mut first = fs.mkdir(fs.root(), b"block", Some(0o755), &options);
+    let mut second = fs.mkdir(parent.ino, b"child", Some(0o755), &options);
     let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
     assert!(first.as_mut().poll(&mut cx).is_pending());
     assert!(second.as_mut().poll(&mut cx).is_pending());
@@ -1370,7 +1370,7 @@ fn queued_overlay_mkdir_keeps_admitted_parent_after_forget() {
 fn overlay_symlink_copies_parent_preserves_target_and_invalidates_directory() {
     let lower = Arc::new(MemoryVfs::new().fuse());
     let upper = Arc::new(MemoryVfs::new().fuse());
-    let dir = block_on(lower.mkdir(lower.root(), b"parent", 0o755, &Default::default())).unwrap();
+    let dir = block_on(lower.mkdir(lower.root(), b"parent", Some(0o755), &Default::default())).unwrap();
     lower.forget(dir.entry.ino, 1).unwrap();
     let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
     let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
@@ -1393,7 +1393,7 @@ fn overlay_symlink_copies_parent_preserves_target_and_invalidates_directory() {
 fn overlay_symlink_rejects_existing_entries_and_invalid_targets_before_copy_up() {
     let lower = Arc::new(MemoryVfs::new().fuse());
     let upper = Arc::new(MemoryVfs::new().fuse());
-    let dir = block_on(lower.mkdir(lower.root(), b"parent", 0o755, &Default::default())).unwrap();
+    let dir = block_on(lower.mkdir(lower.root(), b"parent", Some(0o755), &Default::default())).unwrap();
     lower.forget(dir.entry.ino, 1).unwrap();
     seed(lower.as_ref(), b"/parent/exists", b"original");
     let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
@@ -1411,7 +1411,7 @@ fn overlay_symlink_rejects_existing_entries_and_invalid_targets_before_copy_up()
 fn overlay_symlink_checks_forgotten_ancestor_authority_at_commit() {
     for rename in [false, true] {
         let lower = Arc::new(MemoryVfs::new().fuse());
-        let dir = block_on(lower.mkdir(lower.root(), b"parent", 0o755, &Default::default())).unwrap();
+        let dir = block_on(lower.mkdir(lower.root(), b"parent", Some(0o755), &Default::default())).unwrap();
         lower.forget(dir.entry.ino, 1).unwrap();
         let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
         let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
@@ -1527,7 +1527,7 @@ fn overlay_symlink_refuses_a_lower_entry_created_while_upper_is_pending() {
 #[test]
 fn overlay_symlink_refuses_unobservable_lower_before_copy_up() {
     let lower = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
-    let dir = block_on(lower.inner.mkdir(lower.root(), b"parent", 0o755, &Default::default())).unwrap();
+    let dir = block_on(lower.inner.mkdir(lower.root(), b"parent", Some(0o755), &Default::default())).unwrap();
     lower.forget(dir.entry.ino, 1).unwrap();
     let upper = Arc::new(MemoryVfs::new().fuse());
     let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
@@ -1600,7 +1600,7 @@ fn overlay_mkdir_refuses_a_lower_entry_created_while_upper_is_pending() {
     let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
     let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
     let options = FuseMkdirOptions::default();
-    let mut pending = fs.mkdir(fs.root(), b"directory", 0o755, &options);
+    let mut pending = fs.mkdir(fs.root(), b"directory", Some(0o755), &options);
     let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
     assert!(pending.as_mut().poll(&mut cx).is_pending());
     seed(lower.as_ref(), b"/directory", b"concurrent");
@@ -1683,7 +1683,7 @@ fn overlay_create_refuses_a_lower_entry_created_while_upper_is_pending() {
 fn overlay_create_keeps_a_queued_parent_after_forget() {
     let lower = Arc::new(MemoryVfs::new().fuse());
     let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
-    let parent = block_on(upper.inner.mkdir(upper.root(), b"parent", 0o755, &Default::default())).unwrap();
+    let parent = block_on(upper.inner.mkdir(upper.root(), b"parent", Some(0o755), &Default::default())).unwrap();
     upper.forget(parent.entry.ino, 1).unwrap();
     let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
     let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
@@ -1740,7 +1740,7 @@ fn overlay_create_cancellation_and_destruction_release_acquired_lookup() {
 fn overlay_create_opens_existing_upper_files_in_a_readonly_parent() {
     for flag in [FuseCreateFlag::Write, FuseCreateFlag::Append] {
         let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
-        let dir = block_on(upper.mkdir(upper.root(), b"parent", 0o755, &Default::default())).unwrap();
+        let dir = block_on(upper.mkdir(upper.root(), b"parent", Some(0o755), &Default::default())).unwrap();
         seed(upper.as_ref(), b"/parent/file", b"original");
         let link = block_on(upper.symlink(dir.entry.ino, b"link", b"file", &Default::default())).unwrap();
         upper.forget(link.ino, 1).unwrap();
@@ -1922,7 +1922,7 @@ fn overlay_anonymous_file_is_retained_without_a_directory_entry() {
 #[test]
 fn overlay_anonymous_creation_checks_parent_and_mode_before_copy_up() {
     let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
-    let dir = block_on(lower.mkdir(lower.root(), b"parent", 0o555, &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap();
+    let dir = block_on(lower.mkdir(lower.root(), b"parent", Some(0o555), &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap();
     seed(lower.as_ref(), b"/file", b"data");
     let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
     let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
@@ -1938,7 +1938,7 @@ fn overlay_anonymous_creation_checks_parent_and_mode_before_copy_up() {
 fn overlay_anonymous_creation_keeps_parent_while_pending_and_cleans_on_cancel() {
     for cancel_operation in [false, true] {
         let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
-        let parent = block_on(upper.inner.mkdir(upper.root(), b"parent", 0o755, &Default::default())).unwrap(); upper.forget(parent.entry.ino, 1).unwrap();
+        let parent = block_on(upper.inner.mkdir(upper.root(), b"parent", Some(0o755), &Default::default())).unwrap(); upper.forget(parent.entry.ino, 1).unwrap();
         let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), upper.clone()).unwrap();
         let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
         let cancel = safe_bash_rust::CancellationToken::new(); let options = FuseOptions { cancel: Some(&cancel), ..Default::default() };
@@ -1987,7 +1987,7 @@ fn overlay_symlink_publication_replaces_lower_and_keeps_retained_target() {
 #[test]
 fn overlay_symlink_publication_checks_target_before_copy_up() {
     let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
-    let dir = block_on(lower.mkdir(lower.root(), b"parent", 0o755, &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap();
+    let dir = block_on(lower.mkdir(lower.root(), b"parent", Some(0o755), &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap();
     let fs = OverlayFuse::new(lower, upper.clone()).unwrap(); let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
     for target in [b"".as_slice(), b"invalid\0target".as_slice()] {
         assert!(block_on(fs.publish_symlink(parent.ino, b"link", target, &Default::default())).unwrap_err().starts_with("EINVAL:"));
@@ -2212,7 +2212,7 @@ fn overlay_unlink_hides_lower_and_keeps_retained_readers() {
 #[test]
 fn overlay_unlink_whiteout_survives_parent_retirement_and_filters_readdir() {
     let lower = Arc::new(MemoryVfs::new().fuse());
-    let directory = block_on(lower.mkdir(lower.root(), b"parent", 0o755, &Default::default())).unwrap(); lower.forget(directory.entry.ino, 1).unwrap(); seed(lower.as_ref(), b"/parent/file", b"data");
+    let directory = block_on(lower.mkdir(lower.root(), b"parent", Some(0o755), &Default::default())).unwrap(); lower.forget(directory.entry.ino, 1).unwrap(); seed(lower.as_ref(), b"/parent/file", b"data");
     let fs = OverlayFuse::new(lower, Arc::new(MemoryVfs::new().fuse())).unwrap(); let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
     block_on(fs.unlink(parent.ino, b"file", &Default::default())).unwrap(); fs.forget(parent.ino, 1).unwrap();
     let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
@@ -2300,7 +2300,7 @@ fn overlay_directory_receipts_track_namespace_and_backing_changes() {
 #[test]
 fn overlay_directory_metadata_maps_qualified_receipts_and_refuses_foreign_views() {
     let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
-    let directory = block_on(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default())).unwrap(); lower.forget(directory.entry.ino, 1).unwrap();
+    let directory = block_on(lower.mkdir(lower.root(), b"dir", Some(0o755), &Default::default())).unwrap(); lower.forget(directory.entry.ino, 1).unwrap();
     let first = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
     let second = OverlayFuse::new(lower.clone(), Arc::new(MemoryVfs::new().fuse())).unwrap();
     let dir = first.lookup(first.root(), b"dir", &Default::default()).unwrap(); let foreign = second.lookup(second.root(), b"dir", &Default::default()).unwrap();
@@ -2317,14 +2317,14 @@ fn overlay_directory_metadata_maps_qualified_receipts_and_refuses_foreign_views(
 fn overlay_rmdir_removes_merged_empty_directory_and_recreation_is_opaque() {
     for in_upper in [false, true] {
         let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
-        let low_dir = block_on(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default())).unwrap(); lower.forget(low_dir.entry.ino, 1).unwrap();
-        if in_upper { let high_dir = block_on(upper.mkdir(upper.root(), b"dir", 0o755, &Default::default())).unwrap(); upper.forget(high_dir.entry.ino, 1).unwrap(); }
+        let low_dir = block_on(lower.mkdir(lower.root(), b"dir", Some(0o755), &Default::default())).unwrap(); lower.forget(low_dir.entry.ino, 1).unwrap();
+        if in_upper { let high_dir = block_on(upper.mkdir(upper.root(), b"dir", Some(0o755), &Default::default())).unwrap(); upper.forget(high_dir.entry.ino, 1).unwrap(); }
         let fs = OverlayFuse::new(lower.clone(), upper).unwrap(); let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
         let receipt = block_on(fs.rmdir(fs.root(), b"dir", &FuseRemoveOptions { expected: dir.stat.revision, return_receipt: true, ..Default::default() })).unwrap().unwrap();
         assert_eq!(receipt.entry.metadata.nlink, Some(0)); assert_eq!(receipt.parent.revision, fs.getattr(fs.root(), None, &Default::default()).unwrap().revision);
         assert!(fs.lookup(fs.root(), b"dir", &Default::default()).unwrap_err().starts_with("ENOENT:"));
         seed(lower.as_ref(), b"/dir/later", b"hidden");
-        let recreated = block_on(fs.mkdir(fs.root(), b"dir", 0o700, &Default::default())).unwrap();
+        let recreated = block_on(fs.mkdir(fs.root(), b"dir", Some(0o700), &Default::default())).unwrap();
         let dh = fs.opendir(recreated.entry.ino, &Default::default()).unwrap(); assert!(fs.readdir(recreated.entry.ino, dh, 0, 10, &Default::default()).unwrap().entries.is_empty()); fs.releasedir(recreated.entry.ino, dh).unwrap();
         assert!(fs.lookup(recreated.entry.ino, b"later", &Default::default()).unwrap_err().starts_with("ENOENT:"));
         block_on(fs.rmdir(fs.root(), b"dir", &Default::default())).unwrap();
@@ -2336,7 +2336,7 @@ fn overlay_rmdir_removes_merged_empty_directory_and_recreation_is_opaque() {
 #[test]
 fn overlay_rmdir_checks_merged_emptiness_and_ignores_whiteouted_children() {
     let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
-    let dir = block_on(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap(); seed(lower.as_ref(), b"/dir/file", b"data");
+    let dir = block_on(lower.mkdir(lower.root(), b"dir", Some(0o755), &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap(); seed(lower.as_ref(), b"/dir/file", b"data");
     let fs = OverlayFuse::new(lower, upper.clone()).unwrap(); let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
     assert!(block_on(fs.rmdir(fs.root(), b"dir", &Default::default())).unwrap_err().starts_with("ENOTEMPTY:"));
     assert!(upper.lookup(upper.root(), b"dir", &Default::default()).unwrap_err().starts_with("ENOENT:"));
@@ -2353,7 +2353,7 @@ fn overlay_rmdir_checks_lower_children_at_upper_commit_and_cancels_without_hidin
         let lower = Arc::new(MemoryVfs::new().fuse());
         let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
         for layer in [lower.as_ref(), &upper.inner] {
-            let dir = block_on(layer.mkdir(layer.root(), b"dir", 0o755, &Default::default())).unwrap(); layer.forget(dir.entry.ino, 1).unwrap();
+            let dir = block_on(layer.mkdir(layer.root(), b"dir", Some(0o755), &Default::default())).unwrap(); layer.forget(dir.entry.ino, 1).unwrap();
         }
         let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap(); let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
         let cancel = safe_bash_rust::CancellationToken::new();
@@ -2376,10 +2376,10 @@ fn overlay_rmdir_checks_lower_children_at_upper_commit_and_cancels_without_hidin
 #[test]
 fn overlay_rmdir_matches_merged_permission_error_precedence() {
     let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
-    let parent = block_on(lower.mkdir(lower.root(), b"parent", 0o755, &Default::default())).unwrap();
-    let dir = block_on(lower.mkdir(parent.entry.ino, b"dir", 0o755, &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap(); seed(lower.as_ref(), b"/parent/dir/file", b"data");
+    let parent = block_on(lower.mkdir(lower.root(), b"parent", Some(0o755), &Default::default())).unwrap();
+    let dir = block_on(lower.mkdir(parent.entry.ino, b"dir", Some(0o755), &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap(); seed(lower.as_ref(), b"/parent/dir/file", b"data");
     block_on(lower.setattr(parent.entry.ino, &FuseAttributes { mode: Some(0o555), ..Default::default() }, None, &Default::default())).unwrap(); lower.forget(parent.entry.ino, 1).unwrap();
-    let sealed = block_on(lower.mkdir(lower.root(), b"sealed", 0o300, &Default::default())).unwrap(); lower.forget(sealed.entry.ino, 1).unwrap();
+    let sealed = block_on(lower.mkdir(lower.root(), b"sealed", Some(0o300), &Default::default())).unwrap(); lower.forget(sealed.entry.ino, 1).unwrap();
     let fs = OverlayFuse::new(lower, upper.clone()).unwrap(); let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
     assert!(block_on(fs.rmdir(parent.ino, b"dir", &Default::default())).unwrap_err().starts_with("ENOTEMPTY:"));
     assert!(upper.lookup(upper.root(), b"parent", &Default::default()).unwrap_err().starts_with("ENOENT:"));
@@ -2391,8 +2391,8 @@ fn overlay_rmdir_matches_merged_permission_error_precedence() {
 fn overlay_lower_only_rmdir_rechecks_children_while_parent_copy_up_waits() {
     let lower = Arc::new(MemoryVfs::new().fuse());
     let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
-    let parent = block_on(lower.mkdir(lower.root(), b"parent", 0o755, &Default::default())).unwrap();
-    let dir = block_on(lower.mkdir(parent.entry.ino, b"dir", 0o755, &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap(); lower.forget(parent.entry.ino, 1).unwrap();
+    let parent = block_on(lower.mkdir(lower.root(), b"parent", Some(0o755), &Default::default())).unwrap();
+    let dir = block_on(lower.mkdir(parent.entry.ino, b"dir", Some(0o755), &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap(); lower.forget(parent.entry.ino, 1).unwrap();
     let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap(); let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
     let options = FuseRemoveOptions::default(); let mut pending = fs.rmdir(parent.ino, b"dir", &options); let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
     assert!(pending.as_mut().poll(&mut cx).is_pending()); fs.forget(parent.ino, 1).unwrap();
@@ -2441,7 +2441,7 @@ fn overlay_rename_symlink_does_not_follow_it_and_preserves_alias_noops() {
 #[test]
 fn overlay_rename_reparents_retained_source_and_retires_old_parent() {
     let lower = Arc::new(MemoryVfs::new().fuse());
-    for name in [b"from".as_slice(), b"to".as_slice()] { let dir = block_on(lower.mkdir(lower.root(), name, 0o755, &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap(); }
+    for name in [b"from".as_slice(), b"to".as_slice()] { let dir = block_on(lower.mkdir(lower.root(), name, Some(0o755), &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap(); }
     seed(lower.as_ref(), b"/from/file", b"data");
     let fs = OverlayFuse::new(lower, Arc::new(MemoryVfs::new().fuse())).unwrap(); let from = fs.lookup(fs.root(), b"from", &Default::default()).unwrap(); let to = fs.lookup(fs.root(), b"to", &Default::default()).unwrap(); let file = fs.lookup(from.ino, b"file", &Default::default()).unwrap();
     fs.forget(from.ino, 1).unwrap();
@@ -2542,7 +2542,7 @@ fn overlay_rename_refuses_boundary_crossing_before_effects() {
     use safe_bash_rust::vfs::mount::{FuseMount, MountFuse};
     let sandbox = Arc::new(MemoryVfs::new().fuse()); seed(sandbox.as_ref(), b"/file", b"data");
     let upper = Arc::new(MountFuse::new(vec![FuseMount { path: "/".into(), core: Arc::new(MemoryVfs::new().fuse()), read_only: false }, FuseMount { path: "/sandbox".into(), core: sandbox, read_only: false }]).unwrap());
-    let lower = Arc::new(MemoryVfs::new().fuse()); let dir = block_on(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap();
+    let lower = Arc::new(MemoryVfs::new().fuse()); let dir = block_on(lower.mkdir(lower.root(), b"dir", Some(0o755), &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap();
     let fs = OverlayFuse::new(lower, upper.clone()).unwrap(); let parent = fs.lookup(fs.root(), b"sandbox", &Default::default()).unwrap();
     assert!(block_on(fs.rename(parent.ino, b"file", fs.root(), b"escaped", &Default::default())).unwrap_err().starts_with("EXDEV:"));
     assert_eq!(block_on(read_fuse_file(&fs, b"/sandbox/file", &Default::default())).unwrap(), b"data");
@@ -2571,7 +2571,7 @@ impl FuseFileSystem for ImplicitFs {
     }
     fn getattr(&self, ino: FuseInode, fh: Option<FuseFileHandle>, options: &FuseOptions<'_>) -> Result<FuseStat, String> { self.inner.getattr(ino, fh, options).map(|stat| self.describe(stat)) }
     fn open<'a>(&'a self, ino: FuseInode, open: &'a FuseOpenOptions, options: &'a FuseMutationOptions<'a>) -> FuseFuture<'a, FuseFileHandle> { self.inner.open(ino, open, options) }
-    fn mkdir<'a>(&'a self, parent: FuseInode, name: &'a [u8], mode: u32, options: &'a FuseMkdirOptions<'a>) -> FuseFuture<'a, FuseDirectoryCreation> {
+    fn mkdir<'a>(&'a self, parent: FuseInode, name: &'a [u8], mode: Option<u32>, options: &'a FuseMkdirOptions<'a>) -> FuseFuture<'a, FuseDirectoryCreation> {
         Box::pin(async move {
             if options.materialize && self.implicit.load(std::sync::atomic::Ordering::Relaxed) {
                 self.inner.check_entries(&options.mutation)?;
@@ -2605,17 +2605,17 @@ impl FuseFileSystem for ImplicitFs {
 fn overlay_materializes_lower_and_upper_implicit_directories_without_changing_identity() {
     for in_upper in [false, true] {
         let implicit = Arc::new(ImplicitFs { inner: MemoryVfs::new().fuse(), implicit: std::sync::atomic::AtomicBool::new(true) });
-        let dir = block_on(implicit.inner.mkdir(implicit.root(), b"dir", 0o750, &Default::default())).unwrap(); implicit.forget(dir.entry.ino, 1).unwrap();
+        let dir = block_on(implicit.inner.mkdir(implicit.root(), b"dir", Some(0o750), &Default::default())).unwrap(); implicit.forget(dir.entry.ino, 1).unwrap();
         seed(&implicit.inner, b"/dir/file", b"data");
         let other = Arc::new(MemoryVfs::new().fuse());
         let fs = if in_upper { OverlayFuse::new(other, implicit.clone()) } else { OverlayFuse::new(implicit.clone(), other) }.unwrap();
         let before = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap(); assert!(before.stat.implicit_directory);
-        let materialized = block_on(fs.mkdir(fs.root(), b"dir", 0o700, &FuseMkdirOptions { materialize: true, ..Default::default() })).unwrap();
+        let materialized = block_on(fs.mkdir(fs.root(), b"dir", Some(0o700), &FuseMkdirOptions { materialize: true, ..Default::default() })).unwrap();
         assert_eq!(materialized.entry.ino, before.ino); assert!(!materialized.entry.stat.implicit_directory); assert_eq!(materialized.entry.stat.metadata.mode & 0o7777, 0o750);
         assert_ne!(materialized.entry.stat.revision, before.stat.revision);
         assert_eq!(block_on(read_fuse_file(&fs, b"/dir/file", &Default::default())).unwrap(), b"data");
         assert_eq!(implicit.implicit.load(std::sync::atomic::Ordering::Relaxed), !in_upper);
-        let again = block_on(fs.mkdir(fs.root(), b"dir", 0o700, &FuseMkdirOptions { materialize: true, ..Default::default() })).unwrap();
+        let again = block_on(fs.mkdir(fs.root(), b"dir", Some(0o700), &FuseMkdirOptions { materialize: true, ..Default::default() })).unwrap();
         assert_eq!(again.entry.ino, before.ino); assert_eq!(again.entry.stat.revision, materialized.entry.stat.revision);
         fs.forget(before.ino, 3).unwrap(); block_on(fs.destroy()).unwrap();
     }
@@ -2624,10 +2624,10 @@ fn overlay_materializes_lower_and_upper_implicit_directories_without_changing_id
 #[test]
 fn overlay_implicit_materialization_checks_lower_binding_before_upper_effects() {
     let lower = Arc::new(ImplicitFs { inner: MemoryVfs::new().fuse(), implicit: std::sync::atomic::AtomicBool::new(true) });
-    let dir = block_on(lower.inner.mkdir(lower.root(), b"dir", 0o750, &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap();
+    let dir = block_on(lower.inner.mkdir(lower.root(), b"dir", Some(0o750), &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap();
     let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
     let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
-    let options = FuseMkdirOptions { materialize: true, ..Default::default() }; let mut pending = fs.mkdir(fs.root(), b"dir", 0o700, &options);
+    let options = FuseMkdirOptions { materialize: true, ..Default::default() }; let mut pending = fs.mkdir(fs.root(), b"dir", Some(0o700), &options);
     assert!(pending.as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop())).is_pending());
     seed(&lower.inner, b"/dir/new", b"concurrent"); upper.gate.cancel();
     assert!(block_on(pending).unwrap_err().starts_with("EAGAIN:"));
@@ -2665,7 +2665,7 @@ fn overlay_upper_only_removal_allows_later_lower_names() {
 fn overlay_rmdir_releases_hidden_children_when_lower_directory_disappears() {
     let lower = Arc::new(MemoryVfs::new().fuse());
     let upper = Arc::new(MemoryVfs::new().fuse());
-    let lower_dir = block_on(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default())).unwrap();
+    let lower_dir = block_on(lower.mkdir(lower.root(), b"dir", Some(0o755), &Default::default())).unwrap();
     seed(lower.as_ref(), b"/dir/child", b"old");
     let fs = OverlayFuse::new(lower.clone(), upper).unwrap();
     let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
@@ -2675,7 +2675,7 @@ fn overlay_rmdir_releases_hidden_children_when_lower_directory_disappears() {
     lower.forget(lower_dir.entry.ino, 1).unwrap();
     block_on(fs.rmdir(fs.root(), b"dir", &Default::default())).unwrap();
     fs.forget(dir.ino, 1).unwrap();
-    let recreated = block_on(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default())).unwrap();
+    let recreated = block_on(lower.mkdir(lower.root(), b"dir", Some(0o755), &Default::default())).unwrap();
     lower.forget(recreated.entry.ino, 1).unwrap();
     seed(lower.as_ref(), b"/dir/child", b"new");
     assert_eq!(block_on(read_fuse_file(&fs, b"/dir/child", &Default::default())).unwrap(), b"new");
@@ -2686,10 +2686,10 @@ fn overlay_rmdir_releases_hidden_children_when_lower_directory_disappears() {
 fn overlay_rename_upper_directory_keeps_retained_tree_and_hides_replaced_lower() {
     let lower = Arc::new(MemoryVfs::new().fuse());
     let upper = Arc::new(MemoryVfs::new().fuse());
-    let source = block_on(upper.mkdir(upper.root(), b"source", 0o750, &Default::default())).unwrap();
+    let source = block_on(upper.mkdir(upper.root(), b"source", Some(0o750), &Default::default())).unwrap();
     upper.forget(source.entry.ino, 1).unwrap();
     seed(upper.as_ref(), b"/source/child", b"upper");
-    let target = block_on(lower.mkdir(lower.root(), b"target", 0o755, &Default::default())).unwrap();
+    let target = block_on(lower.mkdir(lower.root(), b"target", Some(0o755), &Default::default())).unwrap();
     lower.forget(target.entry.ino, 1).unwrap();
     seed(lower.as_ref(), b"/target/hidden", b"lower");
     let fs = OverlayFuse::new(lower.clone(), upper).unwrap();
@@ -2714,7 +2714,7 @@ fn overlay_rename_upper_directory_keeps_retained_tree_and_hides_replaced_lower()
 fn overlay_rename_upper_directory_rejects_cycles_types_and_nonempty_targets() {
     let upper = Arc::new(MemoryVfs::new().fuse());
     for name in [b"source".as_slice(), b"target"] {
-        let dir = block_on(upper.mkdir(upper.root(), name, 0o755, &Default::default())).unwrap();
+        let dir = block_on(upper.mkdir(upper.root(), name, Some(0o755), &Default::default())).unwrap();
         upper.forget(dir.entry.ino, 1).unwrap();
     }
     seed(upper.as_ref(), b"/target/child", b"kept");
@@ -2734,11 +2734,11 @@ fn overlay_rename_upper_directory_rejects_cycles_types_and_nonempty_targets() {
 fn overlay_rename_upper_directory_rechecks_lower_children_and_cancellation_at_commit() {
     for action in ["success", "child", "cancel", "drop", "destroy"] {
         let lower = Arc::new(MemoryVfs::new().fuse());
-        let target = block_on(lower.mkdir(lower.root(), b"target", 0o755, &Default::default())).unwrap();
+        let target = block_on(lower.mkdir(lower.root(), b"target", Some(0o755), &Default::default())).unwrap();
         lower.forget(target.entry.ino, 1).unwrap();
         let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
         for name in [b"source".as_slice(), b"target"] {
-            let dir = block_on(upper.inner.mkdir(upper.root(), name, 0o755, &Default::default())).unwrap();
+            let dir = block_on(upper.inner.mkdir(upper.root(), name, Some(0o755), &Default::default())).unwrap();
             upper.forget(dir.entry.ino, 1).unwrap();
         }
         seed(&upper.inner, b"/source/child", b"kept");
@@ -2772,11 +2772,11 @@ fn overlay_rename_materializes_merged_tree_without_resurrecting_hidden_children(
     let lower = Arc::new(MemoryVfs::new().fuse());
     let upper = Arc::new(MemoryVfs::new().fuse());
     for layer in [&lower, &upper] {
-        let dir = block_on(layer.mkdir(layer.root(), b"source", 0o755, &Default::default())).unwrap();
+        let dir = block_on(layer.mkdir(layer.root(), b"source", Some(0o755), &Default::default())).unwrap();
         layer.forget(dir.entry.ino, 1).unwrap();
     }
     let parent = lower.lookup(lower.root(), b"source", &Default::default()).unwrap();
-    let nested = block_on(lower.mkdir(parent.ino, b"nested", 0o755, &Default::default())).unwrap();
+    let nested = block_on(lower.mkdir(parent.ino, b"nested", Some(0o755), &Default::default())).unwrap();
     lower.forget(nested.entry.ino, 1).unwrap(); lower.forget(parent.ino, 1).unwrap();
     seed(lower.as_ref(), b"/source/nested/file", b"lower");
     seed(lower.as_ref(), b"/source/deleted", b"hidden");
@@ -2809,7 +2809,7 @@ fn overlay_merged_rename_rolls_back_copies_and_preserves_concurrent_writers() {
         let lower = Arc::new(MemoryVfs::new().fuse());
         let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
         for layer in [lower.as_ref(), &upper.inner] {
-            let dir = block_on(layer.mkdir(layer.root(), b"source", 0o755, &Default::default())).unwrap(); layer.forget(dir.entry.ino, 1).unwrap();
+            let dir = block_on(layer.mkdir(layer.root(), b"source", Some(0o755), &Default::default())).unwrap(); layer.forget(dir.entry.ino, 1).unwrap();
         }
         seed(lower.as_ref(), b"/source/file", b"original");
         let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
@@ -2821,7 +2821,7 @@ fn overlay_merged_rename_rolls_back_copies_and_preserves_concurrent_writers() {
         match action {
             "lower_write" => seed(lower.as_ref(), b"/source/file", b"concurrent"),
             "lower_child" => seed(lower.as_ref(), b"/source/new", b"concurrent"),
-            "target" => { let dir = block_on(lower.mkdir(lower.root(), b"target", 0o755, &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap(); },
+            "target" => { let dir = block_on(lower.mkdir(lower.root(), b"target", Some(0o755), &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap(); },
             "upper_write" => { seed(&upper.inner, b"/source/file", b"writer"); cancel.cancel(); },
             "cancel" => cancel.cancel(),
             _ => (),
@@ -2855,8 +2855,8 @@ fn overlay_lower_tree_copy_interruption_cleans_directories_and_retains_lower_dat
     for action in ["cancel", "drop", "destroy"] {
         let lower = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
         let upper = Arc::new(MemoryVfs::new().fuse());
-        let source = block_on(lower.inner.mkdir(lower.root(), b"source", 0o755, &Default::default())).unwrap();
-        let nested = block_on(lower.inner.mkdir(source.entry.ino, b"nested", 0o755, &Default::default())).unwrap();
+        let source = block_on(lower.inner.mkdir(lower.root(), b"source", Some(0o755), &Default::default())).unwrap();
+        let nested = block_on(lower.inner.mkdir(source.entry.ino, b"nested", Some(0o755), &Default::default())).unwrap();
         lower.forget(nested.entry.ino, 1).unwrap(); lower.forget(source.entry.ino, 1).unwrap();
         seed(&lower.inner, b"/source/nested/file", b"original");
         let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
@@ -2879,10 +2879,10 @@ fn overlay_rename_does_not_read_upper_only_subtrees() {
     for merged in [false, true] {
         let lower = Arc::new(MemoryVfs::new().fuse());
         let upper = Arc::new(MemoryVfs::new().fuse());
-        let source = block_on(upper.mkdir(upper.root(), b"source", 0o755, &Default::default())).unwrap();
-        let private = block_on(upper.mkdir(source.entry.ino, b"private", 0o000, &Default::default())).unwrap();
+        let source = block_on(upper.mkdir(upper.root(), b"source", Some(0o755), &Default::default())).unwrap();
+        let private = block_on(upper.mkdir(source.entry.ino, b"private", Some(0o000), &Default::default())).unwrap();
         upper.forget(private.entry.ino, 1).unwrap(); upper.forget(source.entry.ino, 1).unwrap();
-        if merged { let dir = block_on(lower.mkdir(lower.root(), b"source", 0o755, &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap(); }
+        if merged { let dir = block_on(lower.mkdir(lower.root(), b"source", Some(0o755), &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap(); }
         let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
         block_on(fs.rename(fs.root(), b"source", fs.root(), b"target", &Default::default())).unwrap();
         let target = upper.lookup(upper.root(), b"target", &Default::default()).unwrap();
@@ -2920,7 +2920,7 @@ fn failed_interrupted_copy_cleanup_does_not_skip_teardown_or_next_mutation() {
         let lower = Arc::new(MemoryVfs::new().fuse());
         let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
         for layer in [lower.as_ref(), &upper.inner] {
-            let dir = block_on(layer.mkdir(layer.root(), b"source", 0o755, &Default::default())).unwrap(); layer.forget(dir.entry.ino, 1).unwrap();
+            let dir = block_on(layer.mkdir(layer.root(), b"source", Some(0o755), &Default::default())).unwrap(); layer.forget(dir.entry.ino, 1).unwrap();
         }
         seed(lower.as_ref(), b"/source/file", b"data");
         let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
@@ -2997,7 +2997,7 @@ fn overlay_cleanup_settlement_and_borrowed_destruction() {
 fn overlay_owns_directory_and_publication_cleanup() {
     let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
     let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
-    let directory = block_on(fs.mkdir(fs.root(), b"owned", 0o755, &FuseMkdirOptions { own_cleanup: true, ..Default::default() })).unwrap();
+    let directory = block_on(fs.mkdir(fs.root(), b"owned", Some(0o755), &FuseMkdirOptions { own_cleanup: true, ..Default::default() })).unwrap();
     seed(&fs, b"/owned/child", b"child");
     fs.forget(directory.entry.ino, 1).unwrap();
     block_on(directory.cleanup.unwrap().remove(&Default::default())).unwrap();
@@ -3015,7 +3015,7 @@ fn overlay_owns_directory_and_publication_cleanup() {
 #[test]
 fn overlay_prepares_cleanup_for_a_merged_directory() {
     let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
-    let dir = block_on(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap();
+    let dir = block_on(lower.mkdir(lower.root(), b"dir", Some(0o755), &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap();
     seed(lower.as_ref(), b"/dir/file", b"lower");
     let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
     let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
@@ -3031,7 +3031,7 @@ fn overlay_prepares_cleanup_for_a_merged_directory() {
 #[test]
 fn overlay_cleanup_refuses_a_renamed_entry_after_its_old_parent_is_forgotten() {
     let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), Arc::new(MemoryVfs::new().fuse())).unwrap();
-    let parent = block_on(fs.mkdir(fs.root(), b"work", 0o755, &Default::default())).unwrap();
+    let parent = block_on(fs.mkdir(fs.root(), b"work", Some(0o755), &Default::default())).unwrap();
     let file = block_on(fs.create(parent.entry.ino, b"file", &FuseCreateOptions { own_cleanup: true, ..Default::default() })).unwrap();
     fs.write(file.entry.ino, file.fh, 0, b"owned", &Default::default()).unwrap();
     fs.release(file.entry.ino, file.fh, &Default::default()).unwrap(); fs.forget(file.entry.ino, 1).unwrap();
@@ -3048,7 +3048,7 @@ fn overlay_directory_restoration_survives_view_drop_and_preserves_foreign_mode()
     for action in ["restore", "drop", "destroy", "foreign"] {
         let upper = Arc::new(MemoryVfs::new().fuse());
         let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), upper.clone()).unwrap();
-        let dir = block_on(fs.mkdir(fs.root(), b"dir", 0o700, &FuseMkdirOptions { restore_mode: Some(0o555), ..Default::default() })).unwrap();
+        let dir = block_on(fs.mkdir(fs.root(), b"dir", Some(0o700), &FuseMkdirOptions { restore_mode: Some(0o555), ..Default::default() })).unwrap();
         let restore = dir.mode_restore.unwrap();
         fs.forget(dir.entry.ino, 1).unwrap();
         let backing = upper.lookup(upper.root(), b"dir", &Default::default()).unwrap();
@@ -3069,13 +3069,13 @@ fn overlay_restoration_retains_ancestor_guards_and_caller_cleanup() {
     for replace in [false, true] {
         let upper = Arc::new(MemoryVfs::new().fuse());
         let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), upper.clone()).unwrap();
-        let parent = block_on(fs.mkdir(fs.root(), b"work", 0o755, &Default::default())).unwrap();
+        let parent = block_on(fs.mkdir(fs.root(), b"work", Some(0o755), &Default::default())).unwrap();
         let ancestors = [FuseAncestorBinding { parent: fs.root(), name: b"work".to_vec(), ino: parent.entry.ino }];
-        let dir = block_on(fs.mkdir(parent.entry.ino, b"dir", 0o700, &FuseMkdirOptions { mutation: FuseMutationOptions { ancestors: &ancestors, ..Default::default() }, restore_mode: Some(0o555), own_cleanup: !replace, ..Default::default() })).unwrap();
+        let dir = block_on(fs.mkdir(parent.entry.ino, b"dir", Some(0o700), &FuseMkdirOptions { mutation: FuseMutationOptions { ancestors: &ancestors, ..Default::default() }, restore_mode: Some(0o555), own_cleanup: !replace, ..Default::default() })).unwrap();
         fs.forget(dir.entry.ino, 1).unwrap(); fs.forget(parent.entry.ino, 1).unwrap();
         if replace {
             block_on(upper.rename(upper.root(), b"work", upper.root(), b"moved", &Default::default())).unwrap();
-            let replacement = block_on(upper.mkdir(upper.root(), b"work", 0o755, &Default::default())).unwrap(); upper.forget(replacement.entry.ino, 1).unwrap();
+            let replacement = block_on(upper.mkdir(upper.root(), b"work", Some(0o755), &Default::default())).unwrap(); upper.forget(replacement.entry.ino, 1).unwrap();
             assert!(block_on(dir.mode_restore.unwrap().restore()).unwrap_err().starts_with("EAGAIN:"));
             block_on(fs.destroy()).unwrap();
         } else {
@@ -3097,21 +3097,21 @@ fn unsupported_restoration_does_not_copy_lower_parent_chain() {
     let lower = Arc::new(MemoryVfs::new().fuse());
     let upper = Arc::new(MemoryVfs::new().fuse());
     for name in [b"parent".as_slice(), b"unrelated"] {
-        let entry = block_on(lower.mkdir(lower.root(), name, 0o755, &Default::default())).unwrap();
+        let entry = block_on(lower.mkdir(lower.root(), name, Some(0o755), &Default::default())).unwrap();
         lower.forget(entry.entry.ino, 1).unwrap();
     }
     let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
     let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
     let unrelated = fs.lookup(fs.root(), b"unrelated", &Default::default()).unwrap();
     let ancestors = [FuseAncestorBinding { parent: fs.root(), name: b"unrelated".to_vec(), ino: unrelated.ino }];
-    let error = block_on(fs.mkdir(parent.ino, b"child", 0o700, &FuseMkdirOptions {
+    let error = block_on(fs.mkdir(parent.ino, b"child", Some(0o700), &FuseMkdirOptions {
         mutation: FuseMutationOptions { ancestors: &ancestors, ..Default::default() },
         restore_mode: Some(0o555), ..Default::default()
     })).unwrap_err();
     assert!(error.starts_with("ENOTSUP:"), "{error}");
     assert!(upper.lookup(upper.root(), b"parent", &Default::default()).unwrap_err().starts_with("ENOENT:"));
     let ancestors = [FuseAncestorBinding { parent: fs.root(), name: b"parent".to_vec(), ino: parent.ino }];
-    let child = block_on(fs.mkdir(parent.ino, b"child", 0o700, &FuseMkdirOptions {
+    let child = block_on(fs.mkdir(parent.ino, b"child", Some(0o700), &FuseMkdirOptions {
         mutation: FuseMutationOptions { ancestors: &ancestors, ..Default::default() },
         restore_mode: Some(0o555), ..Default::default()
     })).unwrap();
@@ -3183,7 +3183,7 @@ fn overlay_cleanup_of_upper_only_entry_allows_later_lower_names() {
         let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
         let fs = OverlayFuse::new(lower.clone(), upper).unwrap();
         let (ino, cleanup) = if directory {
-            let entry = block_on(fs.mkdir(fs.root(), b"owned", 0o755, &FuseMkdirOptions { own_cleanup: true, ..Default::default() })).unwrap();
+            let entry = block_on(fs.mkdir(fs.root(), b"owned", Some(0o755), &FuseMkdirOptions { own_cleanup: true, ..Default::default() })).unwrap();
             (entry.entry.ino, entry.cleanup.unwrap())
         } else {
             let entry = block_on(fs.create(fs.root(), b"owned", &FuseCreateOptions { own_cleanup: true, ..Default::default() })).unwrap();
@@ -3203,7 +3203,7 @@ fn overlay_cleanup_and_unlink_keep_markers_without_lower_atomic_observations() {
         let lower = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
         let upper = Arc::new(MemoryVfs::new().fuse());
         if cleanup {
-            let dir = block_on(upper.mkdir(upper.root(), b"file", 0o755, &Default::default())).unwrap(); upper.forget(dir.entry.ino, 1).unwrap();
+            let dir = block_on(upper.mkdir(upper.root(), b"file", Some(0o755), &Default::default())).unwrap(); upper.forget(dir.entry.ino, 1).unwrap();
         } else { seed(upper.as_ref(), b"/file", b"upper"); }
         let fs = OverlayFuse::new(lower.clone(), upper).unwrap();
         if cleanup {
@@ -3493,7 +3493,7 @@ fn overlay_backup_publication_refuses_invalid_targets_before_consumption() {
         seed(lower.as_ref(), b"/file", b"original"); seed(lower.as_ref(), b"/backup", b"old-backup");
         let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
         let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap(); let backup = fs.lookup(fs.root(), b"backup", &Default::default()).unwrap();
-        let dir = block_on(fs.mkdir(fs.root(), b"dir", 0o755, &Default::default())).unwrap();
+        let dir = block_on(fs.mkdir(fs.root(), b"dir", Some(0o755), &Default::default())).unwrap();
         let closes = std::cell::Cell::new(0);
         let source = OverlaySource { closes: &closes, next: Box::new(|| panic!("input must not be consumed: {action}")) };
         let error = block_on(fs.publish(fs.root(), b"file", Box::new(source), &FusePublicationOptions {

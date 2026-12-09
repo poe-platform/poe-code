@@ -127,13 +127,15 @@ pub(super) fn expand(
                 if stat.mode & 0o400 == 0 {
                     return Err(format!("EACCES: permission denied, readStream '{path}'"));
                 }
-                input_bytes = input_bytes.saturating_add(stat.size);
+                let size = usize::try_from(stat.size)
+                    .map_err(|_| fs.limit_error("maxInputBytes", limits.max_input_bytes))?;
+                input_bytes = input_bytes.saturating_add(size);
                 if input_bytes > limits.max_input_bytes {
                     return Err(fs.limit_error("maxInputBytes", limits.max_input_bytes));
                 }
                 let mut bytes = Vec::new();
                 fs.read_chunks(&entry, &mut |chunk| {
-                    if chunk.len() > stat.size.saturating_sub(bytes.len()) {
+                    if chunk.len() > size.saturating_sub(bytes.len()) {
                         return Err("Argument file grew beyond admitted size".into());
                     }
                     bytes.extend_from_slice(chunk);

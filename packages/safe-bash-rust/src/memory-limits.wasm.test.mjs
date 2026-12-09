@@ -109,7 +109,7 @@ test("Wasm memory options reject malformed records without invoking accessors", 
   const accessor = Object.defineProperty({}, "maxBytes", {get() { reads++; return 0; }});
   const unknownAccessor = Object.defineProperty({}, "unknown", {get() { reads++; return 0; }});
   for (const memoryFsOptions of [null, [], 1, "", true, new Date(), Object.create({maxBytes: 0}),
-    {unknown: 1}, {[Symbol("maxBytes")]: 0}, accessor, unknownAccessor, {maxFiles: 1}]) {
+    {unknown: 1}, {maxBytes: -1, unknown: 1}, {[Symbol("maxBytes")]: 0}, accessor, unknownAccessor, {maxFiles: 1}]) {
     assert.throws(() => new RustWasmBash({memoryFsOptions}), TypeError);
   }
   assert.equal(reads, 0);

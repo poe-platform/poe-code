@@ -587,3 +587,58 @@ test("overlay create opens existing upper files in a readonly parent", async () 
     } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
   }
 });
+
+test("overlay publication replaces lower atomically and keeps old readers", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file")); const old = await fs.open(file.ino, { access: "read" });
+    const published = await fs.publish!(fs.root, bytes("file"), (async function* () { yield bytes("new"); yield bytes(" bytes"); })(), { expected: file.attr.revision!, mode: 0o640 });
+    assert.notEqual(published.ino, file.ino);
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes("new bytes"));
+    assert.deepEqual(await fs.read(file.ino, old, 0n, 64), bytes("original"));
+    assert.deepEqual(await readFuseFile(lower, "/file"), bytes("original"));
+    await fs.release(file.ino, old); await fs.forget(file.ino, 1); await fs.forget(published.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay publication source can create scratch in the same view", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const published = await fs.publish!(fs.root, bytes("output"), (async function* () {
+      const scratch = await fs.create!(fs.root, bytes("scratch"), { flag: "wx", access: "write" });
+      await fs.release(scratch.ino, scratch.fh); await fs.forget(scratch.ino, 1); yield bytes("published");
+    })(), { expected: null });
+    assert.deepEqual(await readFuseFile(fs, "/output"), bytes("published"));
+    assert.deepEqual(await readFuseFile(fs, "/scratch"), bytes("")); await fs.forget(published.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay publication checks lower at commit and preserves intervening write", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file"));
+    await assert.rejects(fs.publish!(fs.root, bytes("file"), (async function* () {
+      await writeFuseFile(lower, "/file", bytes("concurrent")); yield bytes("replacement");
+    })(), { expected: file.attr.revision! }), { code: "EAGAIN" });
+    await assert.rejects(upper.lookup(upper.root, bytes("file")), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes("concurrent")); await fs.forget(file.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay publication preserves upper identity and failure keeps old bytes", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(upper, "/file", bytes("original"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file")); const fh = await fs.open(file.ino, { access: "read" });
+    const published = await fs.publish!(fs.root, bytes("file"), (async function* () { yield bytes("new"); })(), { expected: file.attr.revision!, preserveIdentity: true });
+    assert.equal(published.ino, file.ino); assert.deepEqual(await fs.read(file.ino, fh, 0n, 64), bytes("new"));
+    await assert.rejects(fs.publish!(fs.root, bytes("file"), (async function* () { throw Error("source failed"); })(), { expected: published.attr.revision! }), /source failed/);
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes("new")); await fs.release(file.ino, fh); await fs.forget(file.ino, 2);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});

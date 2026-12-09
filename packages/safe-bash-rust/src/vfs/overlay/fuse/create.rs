@@ -1,22 +1,5 @@
 use super::*;
 
-// A lookup acquired inside a queued mutation must retire even when its future
-// is dropped or destroy has already stopped public admission.
-struct Lookup<'a> {
-    fs: &'a OverlayFuse,
-    ino: FuseInode,
-}
-impl Drop for Lookup<'_> {
-    fn drop(&mut self) {
-        let mut state = self.fs.state.lock().unwrap();
-        state.nodes.get_mut(&self.ino.id).unwrap().references -= 1;
-        let mut retired = Vec::new();
-        self.fs.collect(&mut state, self.ino.id, &mut retired);
-        drop(state);
-        self.fs.record(self.fs.forget_backing(retired));
-    }
-}
-
 impl OverlayFuse {
     pub(super) async fn create_file(
         &self,

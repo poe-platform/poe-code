@@ -8330,13 +8330,14 @@ pub(super) fn cmd_zip(
         let mut raw_entries = Vec::new();
         let visit = if t == "-" && !stored_name {
             if !tar_matches_exclude("-", &excludes) {
-                let stat = match stdin.file.map(|f| f.source) {
-                    Some(super::InputSource::File(handle, _)) if !handle.is_stream() => handle
-                        .stat()
+                let stat = stdin.file.and_then(|input| match input.source {
+                    super::InputSource::File(file, _) if file.regular => file
+                        .fs
+                        .getattr(file.ino, Some(file.fh), &input.operation())
                         .ok()
-                        .filter(|st| st.mode & 0o170000 == 0o100000),
+                        .map(|stat| stat.metadata),
                     _ => None,
-                };
+                });
                 let entry = TarEntry {
                     name: t.clone(),
                     typeflag: b'0',

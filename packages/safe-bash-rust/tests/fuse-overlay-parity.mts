@@ -764,3 +764,48 @@ test("overlay hardlinks publish anonymous files and symlinks without following",
     for (const entry of [named, symbolic, alias]) await fs.forget(entry.ino, 1);
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+test("overlay unlink hides lower and keeps retained readers", async () => {
+  for (const inUpper of [false, true]) {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    await writeFuseFile(lower, "/file", bytes("lower"));
+    if (inUpper) await writeFuseFile(upper, "/file", bytes("upper"));
+    const fs = createOverlayFuseFileSystem({ lower, upper });
+    try {
+      const file = await fs.lookup(fs.root, bytes("file"));
+      const fh = await fs.open(file.ino, { access: "read" });
+      const receipt = await fs.unlink!(fs.root, bytes("file"), { expected: file.attr.revision, returnReceipt: true });
+      assert.equal(receipt?.entry.nlink, 0n);
+      await assert.rejects(fs.lookup(fs.root, bytes("file")), { code: "ENOENT" });
+      await fs.forget(file.ino, 1);
+      assert.deepEqual(await fs.read(file.ino, fh, 0n, 64), bytes(inUpper ? "upper" : "lower")); await fs.release(file.ino, fh);
+      await writeFuseFile(fs, "/file", bytes("new")); assert.deepEqual(await readFuseFile(fs, "/file"), bytes("new"));
+      await fs.unlink!(fs.root, bytes("file")); await assert.rejects(fs.lookup(fs.root, bytes("file")), { code: "ENOENT" });
+      assert.deepEqual(await readFuseFile(lower, "/file"), bytes("lower"));
+    } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+  }
+});
+
+test("overlay publication cannot restore a lower name unlinked by its producer", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("data"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file"));
+    const source = async function* () { await fs.unlink!(fs.root, bytes("file")); yield bytes("replacement"); };
+    await assert.rejects(fs.publish!(fs.root, bytes("file"), source(), { expected: file.attr.revision! }), { code: "EAGAIN" });
+    await assert.rejects(fs.lookup(fs.root, bytes("file")), { code: "ENOENT" }); await fs.forget(file.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay removed lower inode cannot resurrect after replacement is unlinked", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const original = await fs.lookup(fs.root, bytes("file"));
+    await fs.unlink!(fs.root, bytes("file")); await writeFuseFile(fs, "/file", bytes("replacement")); await fs.unlink!(fs.root, bytes("file"));
+    await assert.rejects(fs.open(original.ino, { access: "write" }), { code: "ENOENT" });
+    await assert.rejects(fs.lookup(fs.root, bytes("file")), { code: "ENOENT" }); await fs.forget(original.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});

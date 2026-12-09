@@ -322,6 +322,18 @@ impl FuseFileSystem for GatedFs {
             self.inner.open(ino, open, options).await
         })
     }
+    fn unlink<'a>(&'a self, parent: FuseInode, name: &'a [u8], options: &'a FuseRemoveOptions<'a>) -> FuseFuture<'a, Option<FuseRemovalReceipt>> {
+        Box::pin(async move {
+            use std::future::Future;
+            let mut ready = Box::pin(self.gate.cancelled());
+            let mut cancel = options.mutation.operation.cancel.map(|token| Box::pin(token.cancelled()));
+            std::future::poll_fn(|cx| {
+                if cancel.as_mut().is_some_and(|cancel| cancel.as_mut().poll(cx).is_ready()) { return std::task::Poll::Ready(options.mutation.operation.check()); }
+                ready.as_mut().poll(cx).map(|_| Ok(()))
+            }).await?;
+            self.inner.unlink(parent, name, options).await
+        })
+    }
     fn link<'a>(&'a self, ino: FuseInode, parent: FuseInode, name: &'a [u8], options: &'a FuseLinkOptions<'a>) -> FuseFuture<'a, FuseEntry> {
         Box::pin(async move {
             use std::future::Future;
@@ -2126,4 +2138,96 @@ fn overlay_publication_drops_its_closed_producer_before_reserving_the_namespace(
     let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), Arc::new(MemoryVfs::new().fuse())).unwrap();
     let published = block_on(fs.publish(fs.root(), b"published", Box::new(Source(&fs)), &Default::default())).unwrap(); fs.forget(published.entry.ino, 1).unwrap();
     let scratch = fs.lookup(fs.root(), b"scratch", &Default::default()).unwrap(); fs.forget(scratch.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_unlink_hides_lower_and_keeps_retained_readers() {
+    for in_upper in [false, true] {
+        let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+        seed(lower.as_ref(), b"/file", b"lower"); if in_upper { seed(upper.as_ref(), b"/file", b"upper"); }
+        let fs = OverlayFuse::new(lower.clone(), upper).unwrap(); let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+        let fh = block_on(fs.open(file.ino, &FuseOpenOptions { access: FuseAccess::Read, synchronization: None, write_operation: None, special: None }, &Default::default())).unwrap();
+        let receipt = block_on(fs.unlink(fs.root(), b"file", &FuseRemoveOptions { expected: file.stat.revision, return_receipt: true, ..Default::default() })).unwrap().unwrap();
+        assert_eq!(receipt.entry.metadata.nlink, Some(0));
+        assert!(fs.lookup(fs.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+        fs.forget(file.ino, 1).unwrap(); assert_eq!(fs.read(file.ino, fh, 0, 64, &Default::default()).unwrap(), if in_upper { b"upper" } else { b"lower" }); fs.release(file.ino, fh).unwrap();
+        seed(&fs, b"/file", b"new");
+        assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), b"new");
+        block_on(fs.unlink(fs.root(), b"file", &Default::default())).unwrap();
+        assert!(fs.lookup(fs.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+        assert_eq!(block_on(read_fuse_file(lower.as_ref(), b"/file", &Default::default())).unwrap(), b"lower"); block_on(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn overlay_unlink_whiteout_survives_parent_retirement_and_filters_readdir() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let directory = block_on(lower.mkdir(lower.root(), b"parent", 0o755, &Default::default())).unwrap(); lower.forget(directory.entry.ino, 1).unwrap(); seed(lower.as_ref(), b"/parent/file", b"data");
+    let fs = OverlayFuse::new(lower, Arc::new(MemoryVfs::new().fuse())).unwrap(); let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
+    block_on(fs.unlink(parent.ino, b"file", &Default::default())).unwrap(); fs.forget(parent.ino, 1).unwrap();
+    let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
+    assert!(fs.lookup(parent.ino, b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    let dh = fs.opendir(parent.ino, &Default::default()).unwrap(); assert!(fs.readdir(parent.ino, dh, 0, 10, &Default::default()).unwrap().entries.is_empty()); fs.releasedir(parent.ino, dh).unwrap();
+    fs.forget(parent.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_unlink_does_not_require_reading_lower_file_and_rejects_stale_receipts() {
+    let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse()); seed(lower.as_ref(), b"/file", b"data");
+    let file = lower.lookup(lower.root(), b"file", &Default::default()).unwrap(); block_on(lower.setattr(file.ino, &FuseAttributes { mode: Some(0), ..Default::default() }, None, &Default::default())).unwrap(); lower.forget(file.ino, 1).unwrap();
+    let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap(); let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    let underlying = lower.lookup(lower.root(), b"file", &Default::default()).unwrap(); block_on(lower.setattr(underlying.ino, &FuseAttributes { mode: Some(0o200), ..Default::default() }, None, &Default::default())).unwrap(); lower.forget(underlying.ino, 1).unwrap();
+    assert!(block_on(fs.unlink(fs.root(), b"file", &FuseRemoveOptions { expected: file.stat.revision, ..Default::default() })).unwrap_err().starts_with("EAGAIN:"));
+    block_on(fs.unlink(fs.root(), b"file", &Default::default())).unwrap();
+    assert!(upper.lookup(upper.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    fs.forget(file.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_publication_cannot_restore_a_lower_name_unlinked_by_its_producer() {
+    let lower = Arc::new(MemoryVfs::new().fuse()); seed(lower.as_ref(), b"/file", b"data");
+    let fs = OverlayFuse::new(lower, Arc::new(MemoryVfs::new().fuse())).unwrap(); let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    let closes = std::cell::Cell::new(0); let mut removed = false;
+    let source = OverlaySource { closes: &closes, next: Box::new(|| {
+        if removed { return Ok(None); } removed = true;
+        block_on(fs.unlink(fs.root(), b"file", &Default::default()))?; Ok(Some(b"replacement".to_vec()))
+    }) };
+    assert!(block_on(fs.publish(fs.root(), b"file", Box::new(source), &FusePublicationOptions { expected: file.stat.revision, ..Default::default() })).unwrap_err().starts_with("EAGAIN:"));
+    assert_eq!(closes.get(), 1); assert!(fs.lookup(fs.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    fs.forget(file.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_unlink_pending_visibility_and_cancellation_preserve_the_binding() {
+    for cancel_operation in [false, true] {
+        let lower = Arc::new(MemoryVfs::new().fuse()); seed(lower.as_ref(), b"/file", b"lower");
+        let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() }); seed(&upper.inner, b"/file", b"upper");
+        let fs = OverlayFuse::new(lower, upper.clone()).unwrap(); let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+        let dh = fs.opendir(fs.root(), &Default::default()).unwrap();
+        let cancel = safe_bash_rust::CancellationToken::new();
+        let options = FuseRemoveOptions { mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&cancel), ..Default::default() }, ..Default::default() }, expected: file.stat.revision, ..Default::default() };
+        let mut pending = fs.unlink(fs.root(), b"file", &options); let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        assert!(pending.as_mut().poll(&mut cx).is_pending()); fs.forget(file.ino, 1).unwrap();
+        assert!(fs.lookup(fs.root(), b"file", &Default::default()).unwrap_err().starts_with("EAGAIN:"));
+        assert!(fs.readdir(fs.root(), dh, 0, 10, &Default::default()).unwrap_err().starts_with("EAGAIN:")); fs.releasedir(fs.root(), dh).unwrap();
+        if cancel_operation { cancel.cancel(); } else { upper.gate.cancel(); }
+        let result = block_on(pending);
+        if cancel_operation {
+            assert!(result.unwrap_err().starts_with("ECANCELED:"));
+            upper.gate.cancel(); assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), b"upper");
+        } else { result.unwrap(); assert!(fs.lookup(fs.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:")); }
+        block_on(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn overlay_removed_lower_inode_cannot_resurrect_after_replacement_is_unlinked() {
+    let lower = Arc::new(MemoryVfs::new().fuse()); seed(lower.as_ref(), b"/file", b"original");
+    let fs = OverlayFuse::new(lower, Arc::new(MemoryVfs::new().fuse())).unwrap(); let original = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    block_on(fs.unlink(fs.root(), b"file", &Default::default())).unwrap(); seed(&fs, b"/file", b"replacement"); block_on(fs.unlink(fs.root(), b"file", &Default::default())).unwrap();
+    let open = FuseOpenOptions { access: FuseAccess::Write, synchronization: None, write_operation: None, special: None };
+    assert!(block_on(fs.open(original.ino, &open, &Default::default())).unwrap_err().starts_with("ENOENT:"));
+    assert!(block_on(fs.link(original.ino, fs.root(), b"alias", &Default::default())).unwrap_err().starts_with("ENOENT:"));
+    assert!(fs.lookup(fs.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    fs.forget(original.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
 }

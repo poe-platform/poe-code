@@ -3,11 +3,12 @@ mod create;
 mod link;
 mod metadata;
 mod publication;
+mod removal;
 mod namespace;
 use crate::CancellationToken;
 use crate::vfs::fuse::*;
 use crate::vfs::{EntryIdentity, VfsEntryKind};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -101,6 +102,8 @@ struct Borrow {
 struct State {
     next: u64,
     generation: u64,
+    whiteouts: HashSet<Vec<Vec<u8>>>,
+    removing: Option<Vec<Vec<u8>>>,
     nodes: HashMap<u64, Node>,
     files: HashMap<u64, File>,
     directories: HashMap<u64, Directory>,
@@ -485,6 +488,7 @@ impl OverlayFuse {
                 validate_name(&entry.name)?;
                 cursor.advance(entry.cookie)?;
                 if cursor.phase == 1 {
+                    if !self.lower_visible(dir.node, &entry.name) { continue; }
                     if let Some((parent, _)) = dir.layers[0] {
                         if let Some(high) = self.maybe(0, Some(parent), &entry.name, options)? {
                             self.layers[0].forget(high.ino, 1)?;
@@ -584,6 +588,10 @@ impl OverlayFuse {
             options.check()?;
             let (node, generation) = {
                 let state = self.state.lock().unwrap();
+                let path = Self::child_path(&state, parent.id, name);
+                if state.removing.as_ref().is_some_and(|removing| path.starts_with(removing)) {
+                    return Err("EAGAIN: overlay entry removal pending".into());
+                }
                 (state.nodes[&parent.id].clone(), state.generation)
             };
             let (layer, ino) = node.selected();
@@ -604,7 +612,7 @@ impl OverlayFuse {
                 },
             )?;
             let high = self.maybe(0, node.upper, name, options)?;
-            let mut low = if high
+            let mut low = if self.lower_visible(parent.id, name) && high
                 .as_ref()
                 .is_none_or(|entry| entry.stat.metadata.kind == VfsEntryKind::Directory)
             {
@@ -1008,6 +1016,14 @@ impl FuseFileSystem for OverlayFuse {
                 .await.map(|published| published.entry)
         })
     }
+    fn unlink<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &'a [u8],
+        options: &'a FuseRemoveOptions<'a>,
+    ) -> FuseFuture<'a, Option<FuseRemovalReceipt>> {
+        Box::pin(self.remove_file(parent, name, options))
+    }
     fn link<'a>(
         &'a self,
         ino: FuseInode,
@@ -1161,6 +1177,7 @@ impl FuseFileSystem for OverlayFuse {
     ) -> Result<FuseDirectoryHandle, String> {
         options.check()?;
         let (node, _operation) = self.admit(ino)?;
+        if self.state.lock().unwrap().removing.is_some() { return Err("EAGAIN: overlay removal pending".into()); }
         let mut directory = Directory {
             node: ino.id,
             generation: self.state.lock().unwrap().generation,
@@ -1219,8 +1236,11 @@ impl FuseFileSystem for OverlayFuse {
             let operation = self.operation(&mut state, vec![ino], Some(dh.id))?;
             (held, operation)
         };
-        if held.generation != self.state.lock().unwrap().generation {
-            return Err("EAGAIN: overlay directory changed".into());
+        {
+            let state = self.state.lock().unwrap();
+            if held.generation != state.generation || state.removing.is_some() {
+                return Err("EAGAIN: overlay directory changed".into());
+            }
         }
         for (layer, backing) in held.layers.iter().enumerate() {
             if let Some((ino, dh)) = backing {
@@ -1251,7 +1271,7 @@ impl FuseFileSystem for OverlayFuse {
         let entries = self.page(&held, &mut cursor, maximum, options)?;
         {
             let mut state = self.state.lock().unwrap();
-            if held.generation != state.generation {
+            if held.generation != state.generation || state.removing.is_some() {
                 return Err("EAGAIN: overlay directory changed".into());
             }
             if let Some(held) = state.directories.get_mut(&dh.id) {

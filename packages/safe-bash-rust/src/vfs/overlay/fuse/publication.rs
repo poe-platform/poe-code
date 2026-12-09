@@ -109,7 +109,7 @@ impl OverlayFuse {
             let original_upper = existing_node.as_ref().and_then(|node| node.upper);
             if options.preserve_identity {
                 let Some((_, entry)) = &existing else { return Err("ENOTSUP: preserve-identity requires an existing file".into()); };
-                if original_upper.is_none() {
+                if original_upper.is_none() && self.lower_visible(parent.id, name) {
                     return Err("ENOTSUP: lower identity publication requires a cleanup lease".into());
                 }
                 self.check_access(entry.ino.id, existing_node.as_ref().unwrap(), 2, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })?;
@@ -117,7 +117,7 @@ impl OverlayFuse {
                 self.check_access(parent.id, &parent_node, 3, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })?;
             }
             let mut observations = guards.observations.to_vec();
-            if original_upper.is_none() {
+            if original_upper.is_none() && self.lower_visible(parent.id, name) {
                 if let Some(lower) = parent_node.lower {
                     observations.push(self.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding {
                         parent: lower, name: name.to_vec(), expected: options.expected.clone(),

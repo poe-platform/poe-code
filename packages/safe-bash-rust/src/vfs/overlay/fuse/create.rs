@@ -72,7 +72,7 @@ impl OverlayFuse {
                 node.upper
             } else { None };
             let mut observations = guards.observations.to_vec();
-            if original_upper.is_none() {
+            if original_upper.is_none() && self.lower_visible(parent.id, name) {
                 if let Some(lower) = parent_node.lower {
                     let expected = existing.as_ref().map(|(_, entry)| entry.stat.revision.clone().ok_or("ENOTSUP: overlay source revisions unavailable")).transpose()?;
                     observations.push(self.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding {

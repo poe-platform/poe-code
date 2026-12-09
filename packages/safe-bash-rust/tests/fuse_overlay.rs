@@ -2289,6 +2289,8 @@ fn overlay_rmdir_removes_merged_empty_directory_and_recreation_is_opaque() {
         let recreated = block_on(fs.mkdir(fs.root(), b"dir", 0o700, &Default::default())).unwrap();
         let dh = fs.opendir(recreated.entry.ino, &Default::default()).unwrap(); assert!(fs.readdir(recreated.entry.ino, dh, 0, 10, &Default::default()).unwrap().entries.is_empty()); fs.releasedir(recreated.entry.ino, dh).unwrap();
         assert!(fs.lookup(recreated.entry.ino, b"later", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+        block_on(fs.rmdir(fs.root(), b"dir", &Default::default())).unwrap();
+        assert!(fs.lookup(fs.root(), b"dir", &Default::default()).unwrap_err().starts_with("ENOENT:"));
         fs.forget(dir.ino, 1).unwrap(); fs.forget(recreated.entry.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
     }
 }
@@ -2331,4 +2333,33 @@ fn overlay_rmdir_checks_lower_children_at_upper_commit_and_cancels_without_hidin
         }
         block_on(fs.destroy()).unwrap();
     }
+}
+
+#[test]
+fn overlay_rmdir_matches_merged_permission_error_precedence() {
+    let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+    let parent = block_on(lower.mkdir(lower.root(), b"parent", 0o755, &Default::default())).unwrap();
+    let dir = block_on(lower.mkdir(parent.entry.ino, b"dir", 0o755, &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap(); seed(lower.as_ref(), b"/parent/dir/file", b"data");
+    block_on(lower.setattr(parent.entry.ino, &FuseAttributes { mode: Some(0o555), ..Default::default() }, None, &Default::default())).unwrap(); lower.forget(parent.entry.ino, 1).unwrap();
+    let sealed = block_on(lower.mkdir(lower.root(), b"sealed", 0o300, &Default::default())).unwrap(); lower.forget(sealed.entry.ino, 1).unwrap();
+    let fs = OverlayFuse::new(lower, upper.clone()).unwrap(); let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
+    assert!(block_on(fs.rmdir(parent.ino, b"dir", &Default::default())).unwrap_err().starts_with("ENOTEMPTY:"));
+    assert!(upper.lookup(upper.root(), b"parent", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    assert!(block_on(fs.rmdir(fs.root(), b"sealed", &Default::default())).unwrap_err().starts_with("EACCES:"));
+    let sealed = fs.lookup(fs.root(), b"sealed", &Default::default()).unwrap(); fs.forget(sealed.ino, 1).unwrap(); fs.forget(parent.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_lower_only_rmdir_rechecks_children_while_parent_copy_up_waits() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
+    let parent = block_on(lower.mkdir(lower.root(), b"parent", 0o755, &Default::default())).unwrap();
+    let dir = block_on(lower.mkdir(parent.entry.ino, b"dir", 0o755, &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap(); lower.forget(parent.entry.ino, 1).unwrap();
+    let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap(); let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
+    let options = FuseRemoveOptions::default(); let mut pending = fs.rmdir(parent.ino, b"dir", &options); let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(pending.as_mut().poll(&mut cx).is_pending()); fs.forget(parent.ino, 1).unwrap();
+    seed(lower.as_ref(), b"/parent/dir/new", b"concurrent"); upper.gate.cancel();
+    assert!(block_on(pending).unwrap_err().starts_with("EAGAIN:"));
+    assert!(upper.lookup(upper.root(), b"parent", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    assert_eq!(block_on(read_fuse_file(&fs, b"/parent/dir/new", &Default::default())).unwrap(), b"concurrent"); block_on(fs.destroy()).unwrap();
 }

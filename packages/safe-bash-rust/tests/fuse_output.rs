@@ -208,6 +208,8 @@ struct PartialFs {
     writes: std::sync::Mutex<Vec<usize>>,
     releases: std::sync::atomic::AtomicUsize,
     syncs: std::sync::atomic::AtomicUsize,
+    sync_supported: bool,
+    move_parent: bool,
 }
 impl PartialFs {
     fn new(storage: &MemoryVfs) -> Self {
@@ -220,6 +222,8 @@ impl PartialFs {
             writes: Default::default(),
             releases: 0.into(),
             syncs: 0.into(),
+            sync_supported: true,
+            move_parent: false,
         }
     }
 }
@@ -241,7 +245,6 @@ impl FuseFileSystem for PartialFs {
         access(ino: FuseInode, mask: u32, options: &FuseOptions<'_>) -> Result<(), String>;
         getattr(ino: FuseInode, fh: Option<FuseFileHandle>, options: &FuseOptions<'_>) -> Result<FuseStat, String>;
         open(ino: FuseInode, open: &FuseOpenOptions, options: &FuseOptions<'_>) -> Result<FuseFileHandle, String>;
-        create(parent: FuseInode, name: &[u8], options: &FuseCreateOptions<'_>) -> Result<FuseCreatedEntry, String>;
         unlink(parent: FuseInode, name: &[u8], options: &FuseRemoveOptions<'_>) -> Result<Option<FuseRemovalReceipt>, String>;
         setattr(ino: FuseInode, changes: &FuseAttributes, fh: Option<FuseFileHandle>, options: &FuseSetattrOptions<'_>) -> Result<FuseStat, String>;
         file_info(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseFileInfo, String>;
@@ -252,7 +255,18 @@ impl FuseFileSystem for PartialFs {
         opendir(ino: FuseInode, options: &FuseOptions<'_>) -> Result<FuseDirectoryHandle, String>;
         readdir(ino: FuseInode, dh: FuseDirectoryHandle, offset: u64, max_entries: usize, options: &FuseOptions<'_>) -> Result<FuseDirectoryPage, String>;
         releasedir(ino: FuseInode, dh: FuseDirectoryHandle) -> Result<(), String>;
-        flush(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<(), String>;
+    }
+    fn create(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseCreateOptions<'_>,
+    ) -> Result<FuseCreatedEntry, String> {
+        if self.move_parent {
+            self.storage.rename("/dir", "/moved", false).unwrap();
+            self.storage.mkdir_all("/dir").unwrap();
+        }
+        self.inner.create(parent, name, options)
     }
     fn write(
         &self,
@@ -289,6 +303,9 @@ impl FuseFileSystem for PartialFs {
         self.inner
             .append(ino, fh, &bytes[..bytes.len().min(self.maximum)], options)
     }
+    fn supports_fsync(&self) -> bool {
+        self.sync_supported
+    }
     fn fsync(
         &self,
         ino: FuseInode,
@@ -296,6 +313,9 @@ impl FuseFileSystem for PartialFs {
         data_only: bool,
         options: &FuseOptions<'_>,
     ) -> Result<(), String> {
+        if !self.sync_supported {
+            return Err("ENOTSUP: synchronization unavailable".into());
+        }
         self.syncs
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.inner.fsync(ino, fh, data_only, options)
@@ -556,4 +576,88 @@ fn pending_output_close_is_cancellable_and_owned_creation_is_removed() {
     };
     assert!(result.unwrap_err().starts_with("ECANCELED:"));
     assert!(storage.lstat("/file").is_err());
+}
+
+#[test]
+fn absent_optional_flush_keeps_successful_normal_and_owned_writes() {
+    for owned in [false, true] {
+        let storage = MemoryVfs::new();
+        let fs = PartialFs::new(&storage);
+        write_fuse_file(
+            &fs,
+            b"/file",
+            b"data",
+            &OpenFuseOutputOptions {
+                own_cleanup: owned,
+                flag: FuseCreateFlag::WriteExclusive,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        fuse_async::block_on(fs.destroy()).unwrap();
+        assert_eq!(storage.read_file("/file").unwrap(), b"data");
+    }
+}
+
+#[test]
+fn unsupported_synchronization_refuses_before_create_truncate_or_source_pull() {
+    struct Untouched;
+    impl FuseByteSource for Untouched {
+        fn poll_next(
+            &mut self,
+            _: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<Option<Result<Vec<u8>, String>>> {
+            panic!("source must not be pulled");
+        }
+        fn poll_close(
+            &mut self,
+            _: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<Result<(), String>> {
+            panic!("source was not acquired");
+        }
+    }
+    for existing in [false, true] {
+        let storage = MemoryVfs::new();
+        if existing {
+            storage.write_file("/file", b"old").unwrap();
+        }
+        let mut fs = PartialFs::new(&storage);
+        fs.sync_supported = false;
+        let options = OpenFuseOutputOptions {
+            sync: true,
+            ..Default::default()
+        };
+        assert!(
+            write_fuse_file(&fs, b"/file", b"new", &options)
+                .unwrap_err()
+                .starts_with("ENOTSUP:")
+        );
+        if existing {
+            assert_eq!(storage.read_file("/file").unwrap(), b"old");
+        } else {
+            assert!(!storage.exists("/file"));
+        }
+        assert!(
+            fuse_async::block_on(write_fuse_file_stream(
+                &fs,
+                b"/file",
+                Box::new(Untouched),
+                &options
+            ))
+            .unwrap_err()
+            .starts_with("ENOTSUP:")
+        );
+        assert_eq!(fs.releases.load(std::sync::atomic::Ordering::Relaxed), 0);
+    }
+}
+
+#[test]
+fn ordinary_create_follows_retained_parent_through_ancestor_rename() {
+    let storage = MemoryVfs::new();
+    storage.mkdir_all("/dir").unwrap();
+    let mut fs = PartialFs::new(&storage);
+    fs.move_parent = true;
+    write_fuse_file(&fs, b"/dir/file", b"data", &Default::default()).unwrap();
+    assert_eq!(storage.read_file("/moved/file").unwrap(), b"data");
+    assert!(!storage.exists("/dir/file"));
 }

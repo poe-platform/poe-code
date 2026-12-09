@@ -178,6 +178,7 @@ struct IoFs {
     oversized: bool,
     fail_release: bool,
     cancel_after_open: Option<CancellationToken>,
+    fail_admission: Option<(&'static str, CancellationToken)>,
 }
 impl IoFs {
     fn new(storage: &MemoryVfs, whole_file: bool) -> Self {
@@ -195,6 +196,7 @@ impl IoFs {
             oversized: false,
             fail_release: false,
             cancel_after_open: None,
+            fail_admission: None,
         }
     }
 }
@@ -235,6 +237,12 @@ impl FuseFileSystem for IoFs {
         fh: Option<FuseFileHandle>,
         options: &FuseOptions<'_>,
     ) -> Result<FuseStat, String> {
+        if fh.is_some()
+            && let Some(("getattr", token)) = &self.fail_admission
+        {
+            token.cancel();
+            return Err("EIO: admission failed".into());
+        }
         self.inner.getattr(ino, fh, options)
     }
     fn open(
@@ -243,6 +251,10 @@ impl FuseFileSystem for IoFs {
         open: &FuseOpenOptions,
         options: &FuseOptions<'_>,
     ) -> Result<FuseFileHandle, String> {
+        if let Some(("open", token)) = &self.fail_admission {
+            token.cancel();
+            return Err("EIO: admission failed".into());
+        }
         let fh = self.inner.open(ino, open, options)?;
         if let Some(cancel) = &self.cancel_after_open {
             cancel.cancel();
@@ -464,4 +476,63 @@ fn runtime_open_admits_character_devices_from_retained_metadata() {
         vec![0; 3]
     );
     opened.release().unwrap();
+}
+
+#[test]
+fn completed_range_finishes_before_late_cancellation() {
+    let storage = MemoryVfs::new();
+    storage.write_file("/file", b"abc").unwrap();
+    let fs = IoFs::new(&storage, true);
+    let cancel = CancellationToken::new();
+    let mut stream = read_fuse_file_stream(
+        &fs,
+        b"/file",
+        &FuseReadOptions {
+            resolution: ResolveFusePathOptions {
+                operation: FuseOptions {
+                    cancel: Some(&cancel),
+                },
+                ..Default::default()
+            },
+            end_exclusive: Some(3),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(stream.next().unwrap().unwrap(), b"abc");
+    cancel.cancel();
+    assert!(stream.next().is_none());
+    assert_eq!(fs.releases.load(std::sync::atomic::Ordering::Relaxed), 1);
+}
+
+#[test]
+fn stream_admission_failure_remains_primary_over_concurrent_cancellation() {
+    for operation in ["open", "getattr"] {
+        let storage = MemoryVfs::new();
+        storage.write_file("/file", b"abc").unwrap();
+        let mut fs = IoFs::new(&storage, true);
+        let cancel = CancellationToken::new();
+        fs.fail_admission = Some((operation, cancel.clone()));
+        let error = read_fuse_file_stream(
+            &fs,
+            b"/file",
+            &FuseReadOptions {
+                resolution: ResolveFusePathOptions {
+                    operation: FuseOptions {
+                        cancel: Some(&cancel),
+                    },
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        )
+        .err()
+        .unwrap();
+        assert!(error.starts_with("EIO:"), "{operation}: {error}");
+        assert_eq!(
+            fs.releases.load(std::sync::atomic::Ordering::Relaxed),
+            usize::from(operation == "getattr")
+        );
+        assert_eq!(fs.forgets.load(std::sync::atomic::Ordering::Relaxed), 1);
+    }
 }

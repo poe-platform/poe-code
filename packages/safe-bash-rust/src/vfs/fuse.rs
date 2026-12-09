@@ -597,13 +597,19 @@ pub trait FuseFileSystem: Send + Sync {
     ) -> Result<FuseStat, String> {
         Err("ENOTSUP: metadata mutation unavailable".into())
     }
+    /// Optional close-time flush. Providers without buffered state need no work.
     fn flush(
         &self,
         _ino: FuseInode,
         _fh: FuseFileHandle,
         _options: &FuseOptions<'_>,
     ) -> Result<(), String> {
-        Err("ENOTSUP: flush unavailable".into())
+        _options.check()
+    }
+    /// Declares whether the optional fsync operation is implemented. Runtime
+    /// writes check this before creating, truncating or pulling producer data.
+    fn supports_fsync(&self) -> bool {
+        false
     }
     fn fsync(
         &self,

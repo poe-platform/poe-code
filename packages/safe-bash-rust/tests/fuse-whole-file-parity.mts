@@ -22,3 +22,37 @@ test("whole-object sequential handles collect without granting seek or bypassing
     assert.deepEqual(await readFuseFile(unknown, "/file", { maxBytes: 6 }), bytes("abcdef"));
   } finally { await raw.destroy(); }
 });
+
+
+test("completed range finishes before late cancellation", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", bytes("abc"));
+  const cancel = new AbortController();
+  const stream = readFuseFileStream(fs, "/file", { endExclusive: 3, signal: cancel.signal });
+  assert.deepEqual((await stream.next()).value, bytes("abc"));
+  cancel.abort();
+  assert.equal((await stream.next()).done, true);
+  await fs.destroy();
+});
+
+for (const operation of ["open", "getattr"] as const) test(`stream ${operation} failure precedes concurrent cancellation`, async () => {
+  const raw = createMemoryFuseFileSystem();
+  await writeFuseFile(raw, "/file", bytes("abc"));
+  const cancel = new AbortController();
+  const primary = Object.assign(new Error("admission failed"), { code: "EIO" });
+  let releases = 0;
+  const fs = { ...raw,
+    async open(...args: Parameters<typeof raw.open>) {
+      if (operation === "open") { cancel.abort(); throw primary; }
+      return raw.open(...args);
+    },
+    async getattr(...args: Parameters<typeof raw.getattr>) {
+      if (operation === "getattr" && args[1] !== undefined) { cancel.abort(); throw primary; }
+      return raw.getattr(...args);
+    },
+    async release(...args: Parameters<typeof raw.release>) { releases++; return raw.release(...args); },
+  };
+  await assert.rejects(readFuseFileStream(fs, "/file", { signal: cancel.signal }).next(), (error) => error === primary);
+  assert.equal(releases, operation === "getattr" ? 1 : 0);
+  await raw.destroy();
+});

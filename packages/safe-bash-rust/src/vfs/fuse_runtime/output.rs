@@ -66,7 +66,8 @@ pub fn open_fuse_output<'a>(
                     special: None,
                 },
                 controls,
-            );
+            )
+            .map_err(|error| controls.check().err().unwrap_or(error));
         }
     };
     let FusePublicationTarget {
@@ -98,7 +99,8 @@ pub fn open_fuse_output<'a>(
                 special: None,
             },
             controls,
-        )?;
+        )
+        .map_err(|error| controls.check().err().unwrap_or(error))?;
         if options.flag == FuseCreateFlag::Write
             && file.path.entry.stat.metadata.mode & 0o170000 == 0o100000
         {
@@ -140,8 +142,7 @@ pub fn open_fuse_output<'a>(
                 operation: FuseOptions {
                     cancel: controls.cancel,
                 },
-                ancestors: &ancestors,
-                entries: &[],
+                ..Default::default()
             },
             flag: options.flag,
             access: options.access,
@@ -185,6 +186,9 @@ pub fn write_fuse_file(
 ) -> Result<(), String> {
     if options.access == FuseAccess::Read {
         return Err("EINVAL: output requires write access".into());
+    }
+    if options.sync && !fs.supports_fsync() {
+        return Err("ENOTSUP: synchronization unavailable".into());
     }
     let mut file = open_fuse_output(fs, path, options)?;
     let mut offset = 0;
@@ -287,6 +291,9 @@ pub fn write_fuse_file_stream<'a>(
     Box::pin(async move {
         if options.access == FuseAccess::Read {
             return Err("EINVAL: output requires write access".into());
+        }
+        if options.sync && !fs.supports_fsync() {
+            return Err("ENOTSUP: synchronization unavailable".into());
         }
         let mut file = open_fuse_output(fs, path, options)?;
         // Retire source resources before the handle if this future is dropped.

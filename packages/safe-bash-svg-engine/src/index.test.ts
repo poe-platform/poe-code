@@ -18,6 +18,20 @@ test("preserves dashed strokes", async () => {
   expect(JSON.stringify(page.evaluateDisplayList())).toContain('"dashArray":[3,2]');
 });
 
+test("parses adjacent decimals in compact icon paths", async () => {
+  const compact = '<svg width="10" height="10"><path d="M.5.5L9.5.5 9.5 9.5z"/></svg>';
+  const separated = '<svg width="10" height="10"><path d="M0.5 0.5L9.5 0.5 9.5 9.5z"/></svg>';
+  expect(await renderSvgDocument(compact, "png")).toEqual(await renderSvgDocument(separated, "png"));
+});
+
+test("resolves inherited currentColor for icon fill and stroke", async () => {
+  const source = '<svg width="12" height="4" color="red" fill="currentColor"><rect width="4" height="4"/><g style="color:#247a42"><rect x="4" width="4" height="4"/><path d="M10 0V4" stroke="currentColor" stroke-width="2"/></g></svg>';
+  const png = decodePng(await renderSvgDocument(source, "png"));
+  expect(Array.from(png.data.slice(0, 3))).toEqual([255, 0, 0]);
+  expect(Array.from(png.data.slice(5 * 4, 5 * 4 + 3))).toEqual([36, 122, 66]);
+  expect(Array.from(png.data.slice(10 * 4, 10 * 4 + 3))).toEqual([36, 122, 66]);
+});
+
 test.each([
   '<svg><text><tspan>missing</tspan></text></svg>',
   '<svg><rect width="10" height="10" opacity="0.5"/></svg>',

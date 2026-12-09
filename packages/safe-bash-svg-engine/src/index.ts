@@ -13,8 +13,13 @@ function tokens(source: string): (string | number)[] {
     const char = source[i]!;
     if (char.trim() === "" || char === ",") { i++; continue; }
     if (!"0123456789.+-".includes(char)) { result.push(char); i++; continue; }
-    const start = i++;
-    while (i < source.length && "0123456789.".includes(source[i]!)) i++;
+    const start = i;
+    if (source[i] === "+" || source[i] === "-") i++;
+    while (i < source.length && "0123456789".includes(source[i]!)) i++;
+    if (source[i] === ".") {
+      i++;
+      while (i < source.length && "0123456789".includes(source[i]!)) i++;
+    }
     if (source[i] === "e" || source[i] === "E") {
       i++; if (source[i] === "+" || source[i] === "-") i++;
       while (i < source.length && "0123456789".includes(source[i]!)) i++;
@@ -117,7 +122,11 @@ export async function renderSvgDocument(source: string, format: "pdf" | "png", o
   const pixels = Math.ceil(width * dpi / 96) * Math.ceil(height * dpi / 96);
   if (!(width > 0 && height > 0 && dpi > 0) || !Number.isFinite(pixels) || pixels > (options.maxPixels ?? 16_000_000)) throw new RangeError("SVG pixel limit exceeded");
   const doc = PdfDocument.create(); const page = doc.addPage([width * 0.75, height * 0.75]);
-  const color = (value: string) => { const c = parseColor(Object.hasOwn(namedColors, value.trim().toLowerCase()) ? namedColors[value.trim().toLowerCase()]! : value); return { r: c.r / 255, g: c.g / 255, b: c.b / 255 }; };
+  const color = (value: string, current = "black") => {
+    if (value.trim().toLowerCase() === "currentcolor") value = current;
+    const c = parseColor(Object.hasOwn(namedColors, value.trim().toLowerCase()) ? namedColors[value.trim().toLowerCase()]! : value);
+    return { r: c.r / 255, g: c.g / 255, b: c.b / 255 };
+  };
   const visit = async (node: XmlElement, inherited: Record<string, string>): Promise<PdfContentNode[]> => {
     await yieldTurn(signal);
     const own = attributes(node); const a = { ...inherited, ...own };
@@ -197,22 +206,22 @@ export async function renderSvgDocument(source: string, format: "pdf" | "png", o
         const size = n("font-size", 16); const font = doc.embedStandardFont("Helvetica");
         const anchor = a["text-anchor"]; const advance = font.widthOfTextAtSize(node.text, size);
         const x = n("x") - (anchor === "middle" ? advance / 2 : anchor === "end" ? advance : 0);
-        page.setContentAst([]); page.drawText(node.text, { x, y: -n("y"), size, font, color: color(a.fill ?? "black") });
+        page.setContentAst([]); page.drawText(node.text, { x, y: -n("y"), size, font, color: color(a.fill ?? "black", a.color) });
         ops.push({ kind: "graphics-group", ops: [matrix([1, 0, 0, -1, 0, 0]), ...page.getContentAst()] });
         break;
       }
       default: throw new SyntaxError(`Unsupported SVG element ${node.localName}`);
     }
     if (segments) {
-      const fill = a.fill === "none" || node.localName === "line" ? undefined : color(a.fill ?? "black");
-      const stroke = !a.stroke || a.stroke === "none" ? undefined : color(a.stroke);
+      const fill = a.fill === "none" || node.localName === "line" ? undefined : color(a.fill ?? "black", a.color);
+      const stroke = !a.stroke || a.stroke === "none" ? undefined : color(a.stroke, a.color);
       if (fill || stroke) {
         page.setContentAst([]); page.drawPath(segments, { fill, stroke, strokeWidth: n("stroke-width", 1), fillRule: a["fill-rule"] === "evenodd" ? "evenodd" : "nonzero" });
         ops.push(...page.getContentAst());
       }
     }
     const styles: Record<string, string> = {};
-    for (const key of ["fill", "stroke", "stroke-width", "fill-rule", "font-size", "text-anchor", "visibility", "stroke-dasharray", "stroke-dashoffset", "stroke-linecap", "stroke-linejoin"]) if (a[key] !== undefined) styles[key] = a[key]!;
+    for (const key of ["color", "fill", "stroke", "stroke-width", "fill-rule", "font-size", "text-anchor", "visibility", "stroke-dasharray", "stroke-dashoffset", "stroke-linecap", "stroke-linejoin"]) if (a[key] !== undefined) styles[key] = a[key]!;
     if (node.localName !== "text") for (const child of node.children) ops.push(...await visit(child, styles));
     return [{ kind: "graphics-group", ops }];
   };

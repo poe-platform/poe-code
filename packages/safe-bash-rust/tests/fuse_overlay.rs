@@ -2999,3 +2999,18 @@ fn overlay_prepares_cleanup_for_a_merged_directory() {
     assert_eq!(block_on(read_fuse_file(lower.as_ref(), b"/dir/file", &Default::default())).unwrap(), b"lower");
     block_on(fs.destroy()).unwrap();
 }
+
+#[test]
+fn overlay_cleanup_refuses_a_renamed_entry_after_its_old_parent_is_forgotten() {
+    let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), Arc::new(MemoryVfs::new().fuse())).unwrap();
+    let parent = block_on(fs.mkdir(fs.root(), b"work", 0o755, &Default::default())).unwrap();
+    let file = block_on(fs.create(parent.entry.ino, b"file", &FuseCreateOptions { own_cleanup: true, ..Default::default() })).unwrap();
+    fs.write(file.entry.ino, file.fh, 0, b"owned", &Default::default()).unwrap();
+    fs.release(file.entry.ino, file.fh).unwrap(); fs.forget(file.entry.ino, 1).unwrap();
+    block_on(fs.rename(parent.entry.ino, b"file", fs.root(), b"moved", &Default::default())).unwrap();
+    fs.forget(parent.entry.ino, 1).unwrap();
+    assert!(block_on(file.cleanup.unwrap().remove(&Default::default())).unwrap_err().starts_with("EAGAIN:"));
+    assert_eq!(block_on(read_fuse_file(&fs, b"/moved", &Default::default())).unwrap(), b"owned");
+    block_on(fs.symlink(fs.root(), b"after", b"missing", &Default::default())).unwrap();
+    block_on(fs.destroy()).unwrap();
+}

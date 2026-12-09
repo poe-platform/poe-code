@@ -107,20 +107,19 @@ impl OverlayFuse {
                 }
             };
             let retained = Lookup { fs: self, ino: entry.ino };
-            let id = {
+            let handle = {
                 let mut state = self.shared.state.lock().unwrap();
-                match state.allocate() {
-                    Ok(id) => {
-                        state.nodes.get_mut(&entry.ino.id).unwrap().opens += 1;
-                        state.files.insert(id, File { node: entry.ino.id, layer: 0, ino: backing, fh: created.fh });
-                        id
-                    }
-                    Err(reason) => {
-                        drop(state);
-                        self.record(self.shared.layers[0].release(backing, created.fh));
-                        if let Some(cleanup) = created.cleanup { self.discard_cleanup(cleanup).await; }
-                        return Err(reason);
-                    }
+                state.allocate().inspect(|&id| {
+                    state.nodes.get_mut(&entry.ino.id).unwrap().opens += 1;
+                    state.files.insert(id, File { node: entry.ino.id, layer: 0, ino: backing, fh: created.fh });
+                })
+            };
+            let id = match handle {
+                Ok(id) => id,
+                Err(reason) => {
+                    self.record(self.shared.layers[0].release(backing, created.fh));
+                    if let Some(cleanup) = created.cleanup { self.discard_cleanup(cleanup).await; }
+                    return Err(reason);
                 }
             };
             let cleanup = created.cleanup.map(|cleanup| self.own_cleanup(id, parent, name, &entry, cleanup));

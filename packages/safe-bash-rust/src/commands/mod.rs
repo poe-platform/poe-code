@@ -21,9 +21,69 @@ pub mod spreadsheet;
 pub mod text;
 
 use crate::shell::builtins::BuiltinOutcome;
+use crate::vfs::fuse::FuseFileSystem;
+use crate::ExecutionBudget;
+#[cfg(test)]
 use crate::vfs::SafeBashFs;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
+
+/// Collect a command operand with the execution's input cap, retaining its inode until EOF.
+fn collect_operand(
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    path: &str,
+) -> Result<Vec<u8>, String> {
+    use crate::vfs::fuse_runtime::{FuseReadOptions, read_fuse_file, run_fuse_future};
+    let limit = budget.limits.max_input_bytes;
+    let options = FuseReadOptions {
+        resolution: budget.fuse_path_options(path)?,
+        max_bytes: Some(limit),
+        ..Default::default()
+    };
+    run_fuse_future(read_fuse_file(
+        fs,
+        &crate::vfs::stream_string_to_bytes(path),
+        &options,
+    ))
+    .map_err(|error| {
+        if error.starts_with("EFBIG: file exceeds read byte limit")
+            || error.starts_with("EFBIG: read byte limit exceeded")
+        {
+            let message =
+                budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit));
+            match error.split_once("; ") {
+                Some((_, cleanup)) => format!("{message}; {cleanup}"),
+                None => message,
+            }
+        } else {
+            error
+        }
+    })
+}
+
+/// Named command output charges bytes before opening or mutating the destination.
+fn write_operand(
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    path: &str,
+    bytes: &[u8],
+    flag: crate::vfs::fuse::FuseCreateFlag,
+) -> Result<(), String> {
+    use crate::vfs::fuse_runtime::{OpenFuseOutputOptions, run_fuse_future, write_fuse_file};
+    let options = OpenFuseOutputOptions {
+        resolution: budget.fuse_path_options(path)?,
+        flag,
+        ..Default::default()
+    };
+    budget.add_output_bytes(bytes.len())?;
+    run_fuse_future(write_fuse_file(
+        fs,
+        &crate::vfs::stream_string_to_bytes(path),
+        bytes,
+        &options,
+    ))
+}
 
 fn js_number(value: &str, empty: f64) -> f64 {
     let s = value.trim_matches(|c: char| c == '\u{feff}' || c != '\u{85}' && c.is_whitespace());
@@ -980,7 +1040,8 @@ pub fn try_run_command<F>(
     stdin: &str,
     cwd: &mut String,
     env: &mut BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     mut exec_sub: F,
 ) -> Option<BuiltinOutcome>
 where
@@ -996,6 +1057,7 @@ where
         cwd,
         env,
         fs,
+        budget,
         false,
         &mut capture_write,
         |words, input, cwd, env, io| Ok(io.captured(exec_sub(words, input, cwd, env))),
@@ -1055,7 +1117,8 @@ pub(crate) fn try_run_command_with_input<F>(
     input: CommandInput,
     cwd: &mut String,
     env: &mut BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     seekable_stdout: bool,
     write: &mut CommandWriter<'_>,
     mut exec_sub: F,
@@ -1084,6 +1147,7 @@ where
             cwd,
             env,
             fs,
+            budget,
             |words, input, cwd, env, stderr_before| {
                 exec_sub(words, input, cwd, env, ChildIo::Inherit { stderr_before })
                     .unwrap_or_else(std::convert::identity)
@@ -1117,12 +1181,13 @@ where
         cwd,
         env,
         fs,
+        budget,
         write,
     )? {
         return Ok(Some(out));
     }
     if let Some(out) =
-        fs::try_run_fs_with_input(cmd, args, CommandInput { text: stdin, file }, cwd, env, fs)
+        fs::try_run_fs_with_input(cmd, args, CommandInput { text: stdin, file }, cwd, env, fs, budget)
     {
         return Ok(Some(out));
     }
@@ -1133,6 +1198,7 @@ where
             cwd,
             env,
             fs,
+            budget,
             write,
         )));
     }
@@ -1144,12 +1210,13 @@ where
             cwd,
             env,
             fs,
+            budget,
             write,
         )
         .map(Some);
     }
     if cmd == "ssh" {
-        return Ok(Some(archive::cmd_ssh(args, fs)));
+        return Ok(Some(archive::cmd_ssh(args, fs, budget)));
     }
     if archive::is_compression_command(cmd) {
         return Ok(Some(archive::cmd_gzip(
@@ -1158,6 +1225,7 @@ where
             CommandInput { text: stdin, file },
             cwd,
             fs,
+            budget,
         )));
     }
     if let Some(algorithm) = archive::checksum_algorithm(cmd) {
@@ -1167,6 +1235,7 @@ where
             CommandInput { text: stdin, file },
             cwd,
             fs,
+            budget,
             write,
         )));
     }
@@ -1177,6 +1246,7 @@ where
             CommandInput { text: stdin, file },
             cwd,
             fs,
+            budget,
             write,
         )));
     }
@@ -1184,7 +1254,7 @@ where
         return Ok(Some(col::run(
             args,
             CommandInput { text: stdin, file },
-            fs,
+            budget,
             write,
         )));
     }
@@ -1194,6 +1264,7 @@ where
             CommandInput { text: stdin, file },
             cwd,
             fs,
+            budget,
             write,
         )));
     }
@@ -1204,6 +1275,7 @@ where
             cwd,
             env,
             fs,
+            budget,
             write,
         )));
     }
@@ -1213,6 +1285,7 @@ where
             CommandInput { text: stdin, file },
             cwd,
             fs,
+            budget,
         )));
     }
     if cmd == "ffprobe" {
@@ -1221,6 +1294,7 @@ where
             CommandInput { text: stdin, file },
             cwd,
             fs,
+            budget,
         )));
     }
     if cmd == "pdfdetach" {
@@ -1229,6 +1303,7 @@ where
             CommandInput { text: stdin, file },
             cwd,
             fs,
+            budget,
         )));
     }
     if cmd == "rsvg-convert" {
@@ -1237,6 +1312,7 @@ where
             CommandInput { text: stdin, file },
             cwd,
             fs,
+            budget,
         )));
     }
     if cmd == "xmllint" {
@@ -1245,6 +1321,7 @@ where
             CommandInput { text: stdin, file },
             cwd,
             fs,
+            budget,
         )));
     }
     if !search::is_known_command(cmd) {
@@ -1257,6 +1334,7 @@ where
         cwd,
         env,
         fs,
+        budget,
         write,
         &mut exec_sub,
     ) {
@@ -1273,6 +1351,7 @@ where
             CommandInput { text: stdin, file },
             cwd,
             fs,
+            budget,
             seekable_stdout,
             write,
             &mut |words| {
@@ -1296,17 +1375,18 @@ where
         cwd,
         env,
         fs,
+        budget,
         &mut exec_with_copy,
     ) {
         return Ok(Some(res));
     }
-    if let Some(res) = text::try_run_text_command(cmd, args, stdin, cwd, env, fs) {
+    if let Some(res) = text::try_run_text_command(cmd, args, stdin, cwd, env, fs, budget) {
         return Ok(Some(res));
     }
-    if let Some(res) = structured::try_run_structured_command(cmd, args, stdin, cwd, env, fs) {
+    if let Some(res) = structured::try_run_structured_command(cmd, args, stdin, cwd, env, fs, budget) {
         return Ok(Some(res));
     }
-    if let Some(res) = archive::try_run_archive_command(cmd, args, stdin, cwd, env, fs) {
+    if let Some(res) = archive::try_run_archive_command(cmd, args, stdin, cwd, env, fs, budget) {
         return Ok(Some(res));
     }
     Ok(None)
@@ -1510,7 +1590,8 @@ fn run_env_command<F>(
     stdin: &mut String,
     cwd: &mut String,
     env: &mut BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     mut exec_sub: F,
 ) -> BuiltinOutcome
 where
@@ -1642,22 +1723,37 @@ where
         if parsed.debug {
             debug_stderr.push_str(&format!("chdir:    '{directory}'\n"));
         }
-        let resolved = crate::vfs::resolve_posix_path(cwd, &directory);
-        if !fs.exists(&resolved) {
-            return finish_err(
-                EnvError::Fs(format!(
-                    "ENOENT: no such file or directory, stat '{resolved}'"
-                )),
-                debug_stderr,
-            );
-        }
-        if !fs.is_dir(&resolved) {
-            return finish_err(
-                EnvError::Fs(format!("ENOTDIR: not a directory '{resolved}'")),
-                debug_stderr,
-            );
-        }
-        exec_cwd = match fs.access_path(&resolved, true) {
+        let spelling = crate::vfs::path::absolute_operand(cwd, &directory);
+        let enter = (|| {
+            let options = budget.fuse_path_options(&spelling)?;
+            let mut path = crate::vfs::fuse_runtime::resolve_fuse_path(
+                fs,
+                &crate::vfs::stream_string_to_bytes(&spelling),
+                &options,
+            )
+            .map_err(|error| {
+                if error.starts_with("ENOENT:") {
+                    format!("ENOENT: no such file or directory, stat '{spelling}'")
+                } else {
+                    error
+                }
+            })?;
+            if path.entry.stat.metadata.kind != crate::vfs::VfsEntryKind::Directory {
+                return Err(format!("ENOTDIR: not a directory '{spelling}'"));
+            }
+            fs.access(
+                path.entry.ino,
+                1,
+                &crate::vfs::fuse::FuseAccessOptions {
+                    operation: options.operation,
+                    ..Default::default()
+                },
+            )?;
+            let canonical = crate::vfs::bytes_to_stream_string(&path.canonical_path);
+            path.forget()?;
+            Ok(canonical)
+        })();
+        exec_cwd = match enter {
             Ok(path) => path,
             Err(error) => return finish_err(EnvError::Fs(error), debug_stderr),
         };

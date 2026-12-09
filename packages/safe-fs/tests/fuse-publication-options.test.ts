@@ -68,7 +68,7 @@ test("invalid publication metadata refuses producer acquisition and preserves by
     const original = await fs.lookup(fs.root, bytes("file"));
     let acquired = false;
     const source = { [Symbol.asyncIterator]() { acquired = true; return (async function* () { yield bytes("wrong"); })(); } };
-    await assert.rejects(fs.publish!(fs.root, bytes("file"), source, { expected: original.attr.revision!, mtimeNs: 1n << 100n }), code("ENOTSUP"));
+    await assert.rejects(fs.publish!(fs.root, bytes("file"), source, { expected: original.attr.revision!, mtimeNs: 1 as unknown as bigint }), code("EINVAL"));
     assert.equal(acquired, false);
     assert.deepEqual(await readFuseFile(fs, "/file"), bytes("before"));
     await fs.forget(original.ino, 1);

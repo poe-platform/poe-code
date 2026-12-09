@@ -40,6 +40,11 @@ interface Handle {
   pending: Set<Promise<unknown>>; queue: Promise<void>;
   failure?: { error: unknown };
 }
+interface DirectoryHandle {
+  node: Node; entries: FuseDirectoryEntry[]; base: bigint; issued: bigint;
+  token?: string; started: boolean; eof: boolean; pages: number; count: number;
+  tokens: Set<string>; pending: Set<Promise<unknown>>; queue: Promise<void>;
+}
 
 /** S3 keys and validators are native transport authority. No operation calls
  * the pathname FileSystem facade. Read handles own the acquired response body;
@@ -90,7 +95,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
   const nodes = new Map<FuseInode, Node>();
   const keys = new Map<string, Node>();
   const handles = new Map<FuseFileHandle, Handle>();
-  const directories = new Map<FuseDirectoryHandle, { node: Node; entries: FuseDirectoryEntry[]; pending: Set<Promise<unknown>> }>();
+  const directories = new Map<FuseDirectoryHandle, DirectoryHandle>();
   const revisions = new WeakMap<FuseRevision, { key: string; etag: string }>();
   const metadataRevisions = new WeakMap<Node, Map<string, FuseRevision>>();
   const pending = new Set<Promise<unknown>>();
@@ -293,7 +298,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
       held.node.metadata = held.metadata = current; held.dirty = false;
     } catch (error) { held.failure = { error }; throw error; }
   };
-  const queued = <Value>(held: Handle, operation: () => Promise<Value>) => {
+  const queued = <Value>(held: Pick<Handle, 'queue'>, operation: () => Promise<Value>) => {
     const result = held.queue.then(operation); held.queue = result.then(() => {}, () => {}); return result;
   };
   const acquire = async (node: Node, access: Handle['access'], controls: FsOptions, initial?: Uint8Array) => {
@@ -700,20 +705,68 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
     async opendir(ino, controls = {}) {
       const node = inode(ino); if (node.type !== 'directory') throw new FsError('ENOTDIR');
       return run(node, controls, async () => {
-        const result = await listing(node.key, controls, '/'), children = new Map<string, Node['type']>();
-        for (const item of result.contents) { if (item.Key !== node.key) children.set(item.Key!.slice(node.key.length), 'file'); }
-        for (const item of result.prefixes) { const child = item.slice(node.key.length, -1); if (!children.has(child)) children.set(child, 'directory'); }
-        const entries = [...children].map(([child, type], index) => ({ name: new TextEncoder().encode(child), type, nextOffset: BigInt(index + 1) }));
-        for (const entry of entries) name(entry.name);
         const dh = Object.freeze({}) as FuseDirectoryHandle;
-        directories.set(dh, { node, entries, pending: new Set() }); node.opens++; return dh;
+        directories.set(dh, { node, entries: [], base: 0n, issued: 0n, started: false, eof: false,
+          pages: 0, count: 0, tokens: new Set(), pending: new Set(), queue: Promise.resolve() });
+        node.opens++; return dh;
       }, undefined, false, dh => { directories.delete(dh); node.opens--; retire(node); });
     },
     async readdir(ino, dh, offset, maximum, controls = {}) {
+      controls = { ...controls };
       const node = inode(ino), held = directories.get(dh); if (!held || held.node !== node) throw new FsError('EBADF');
-      if (typeof offset !== 'bigint' || offset < 0n || offset > BigInt(held.entries.length) || !Number.isSafeInteger(maximum) || maximum < 0) throw new FsError('EINVAL');
-      return run(node, controls, async () => ({ entries: maximum ? held.entries.slice(Number(offset), Number(offset) + maximum).map(entry => ({ ...entry, name: new Uint8Array(entry.name) })) : [],
-        eof: maximum > 0 && offset + BigInt(maximum) >= BigInt(held.entries.length) }), held);
+      if (typeof offset !== 'bigint' || offset < 0n || !Number.isSafeInteger(maximum) || maximum < 0) throw new FsError('EINVAL');
+      return run(node, controls, () => queued(held, async () => {
+        controls.signal?.throwIfAborted();
+        if (offset > held.issued) throw new FsError('EINVAL');
+        if (!maximum) return { entries: [], eof: false };
+        if (offset < held.base) {
+          held.entries = []; held.base = 0n; held.started = held.eof = false;
+          delete held.token; held.pages = held.count = 0; held.tokens.clear();
+        }
+        while (offset >= held.base + BigInt(held.entries.length)) {
+          if (held.eof) {
+            if (offset > held.base + BigInt(held.entries.length)) throw new FsError('EAGAIN');
+            return { entries: [], eof: true };
+          }
+          const pageSize = options.pageSize ?? 1000;
+          const page = await request(controls, () => client.listObjectsV2({ Bucket: bucket, Prefix: node.key, Delimiter: '/',
+            MaxKeys: pageSize, ...(held.started && held.token ? { ContinuationToken: held.token } : {}) }, transportOptions(controls)));
+          const count = (page.Contents?.length ?? 0) + (page.CommonPrefixes?.length ?? 0);
+          if (count > pageSize || typeof page.IsTruncated !== 'boolean') throw new FsError('EIO');
+          if (++held.pages > (options.maxListEntries ?? Infinity) || (held.count += count) > (options.maxListEntries ?? Infinity)) throw new FsError('EFBIG');
+          const token = page.NextContinuationToken, eof = !page.IsTruncated;
+          if (!eof && (typeof token !== 'string' || !token || held.tokens.has(token))) throw new FsError('EIO');
+          // Copy the service page before any await or caller can mutate it.
+          const candidates: { key: string; type: Node['type'] }[] = [];
+          for (const item of page.Contents ?? []) {
+            if (typeof item.Key !== 'string' || !item.Key.startsWith(node.key)) throw new FsError('EIO');
+            if (item.Key !== node.key) candidates.push({ key: item.Key, type: 'file' });
+          }
+          for (const item of page.CommonPrefixes ?? []) {
+            if (typeof item.Prefix !== 'string' || !item.Prefix.startsWith(node.key) || !item.Prefix.endsWith('/')) throw new FsError('EIO');
+            candidates.push({ key: item.Prefix.slice(0, -1), type: 'directory' });
+          }
+          const entries: FuseDirectoryEntry[] = [];
+          const base = held.base + BigInt(held.entries.length);
+          for (const candidate of candidates) {
+            const bytes = new TextEncoder().encode(candidate.key.slice(node.key.length));
+            name(bytes);
+            if (candidate.type === 'file') {
+              const children = await listing(candidate.key + '/', controls, '/', 'first');
+              if (children.contents.length || children.prefixes.length) throw new FsError('ENOTSUP', { message: 'S3 file/prefix collision' });
+            } else if (await head(candidate.key, controls)) throw new FsError('ENOTSUP', { message: 'S3 file/prefix collision' });
+            entries.push({ name: bytes, type: candidate.type, nextOffset: base + BigInt(entries.length + 1) });
+          }
+          controls.signal?.throwIfAborted();
+          held.entries = entries; held.base = base; held.started = true; held.eof = eof;
+          if (token !== undefined) { held.token = token; held.tokens.add(token); }
+        }
+        const entries = held.entries.slice(Number(offset - held.base), Number(offset - held.base) + maximum)
+          .map(entry => ({ ...entry, name: new Uint8Array(entry.name) }));
+        const next = entries.at(-1)!.nextOffset;
+        if (next > held.issued) held.issued = next;
+        return { entries, eof: held.eof && next === held.base + BigInt(held.entries.length) };
+      }), held);
     },
     async releasedir(ino, dh) { const node = inode(ino), held = directories.get(dh); if (!held || held.node !== node) throw new FsError('EBADF'); directories.delete(dh);
       await run(node, {}, async () => { await Promise.allSettled([...held.pending]); node.opens--; }); retire(node); },

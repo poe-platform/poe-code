@@ -3,8 +3,8 @@ import { inheritFuseRuntimeIdentity } from "../fuse-runtime-identity.js";
 import { FsError } from "../../contracts/errors.js";
 import { composeAbortSignals } from "../../contracts/abort.js";
 import { budgetKey } from "../../platform/transport-budget.js";
-import type { FuseAppendResult, FuseAttributes, FuseDirectoryEntry, FuseDirectoryHandle, FuseDirectoryPage, ResolvedFusePath, FuseEntry, FuseFileHandle, FuseFileInfo, FuseFileSystem, FuseInode, FuseReadiness, FuseStat, FuseModeRestore, FuseMutationOptions, FuseReleaseOptions } from "../../contracts/fuse.js";
-import type { ExactFileStat, OpenFileObjectOptions } from "../../contracts/object.js";
+import type { FuseAppendResult, FuseAttributes, FuseDirectoryEntry, FuseDirectoryHandle, FuseDirectoryPage, ResolvedFusePath, FuseEntry, FuseFileHandle, FuseFileInfo, FuseFileSystem, FuseInode, FuseReadiness, FuseStat, FuseModeRestore, FuseMutationOptions, FuseReleaseOptions, FuseOpenOptions } from "../../contracts/fuse.js";
+import type { ExactFileStat } from "../../contracts/object.js";
 import { BytePath, fileOffset } from "../../contracts/object.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
 import { resolveFusePath } from "../fuse-runtime.js";
@@ -15,9 +15,9 @@ const deviceNames = ["null", "zero", "random", "urandom"] as const;
 export interface FuseDescriptorSource {
   readonly identity: object;
   getattr(options?: FsOptions): Promise<FuseStat>;
-  access(mask: number, options?: FsOptions & Pick<OpenFileObjectOptions, "synchronization">): Promise<void>;
+  access(mask: number, options?: FsOptions & Pick<FuseOpenOptions, "synchronization">): Promise<void>;
   /** Honor synchronization admission before acquiring the descriptor. */
-  open(options?: OpenFileObjectOptions): Promise<{
+  open(options?: FuseOpenOptions): Promise<{
     fileInfo?(options?: FsOptions): Promise<FuseFileInfo>;
     seekEnd?(options?: FsOptions): Promise<bigint>;
     probeRead?(options?: FsOptions): Promise<FuseReadiness>;
@@ -48,7 +48,7 @@ interface Handle {
   node: Node;
   backing?: FuseFileHandle;
   descriptor?: Awaited<ReturnType<FuseDescriptorSource["open"]>>;
-  access: OpenFileObjectOptions["access"];
+  access: FuseOpenOptions["access"];
   yield: ReturnType<typeof createDeviceYield>;
   pending: Set<Promise<void>>;
   closing?: Promise<void>;

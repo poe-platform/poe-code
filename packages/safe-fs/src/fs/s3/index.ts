@@ -1,5 +1,4 @@
-export { S3FileSystem, S3RenameError } from "./filesystem.js";
-export type { S3FileSystemOptions } from "./filesystem.js";
+export { S3RenameError } from "./rename-error.js";
 export { createS3FuseFileSystem } from "./fuse.js";
 export type { S3FuseOptions } from "./fuse.js";
 export { createS3NamespaceFileSystem } from './namespace.js';

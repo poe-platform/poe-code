@@ -486,13 +486,13 @@ for name in ('replace_root', 'replace_dep', 'replace_orphan'):
  const manifestTransfer={chunks:0,maximum:0,commits:0,reads:0};
  const manifestInodes=new WeakSet();
  const manifestFs=new Proxy(backend,{get(target,key){
-  if(directoryMode&&key==='lookup')return async(parent,name,...args)=>{const entry=await target.lookup(parent,name,...args);if(new TextDecoder().decode(name).endsWith('-environment'))manifestInodes.add(entry.ino);return entry;};
+  if(key==='lookup')return async(parent,name,...args)=>{const entry=await target.lookup(parent,name,...args);const text=new TextDecoder().decode(name);if(text.endsWith('-environment')||text.endsWith('.json'))manifestInodes.add(entry.ino);return entry;};
   if(directoryMode&&key==='open')return async(ino,...args)=>{
    const handle=await target.open(ino,...args);
    if(manifestInodes.has(ino))manifestTransfer.reads++;
    return handle;
   };
-  if(key==='read')return (ino,fh,offset,count,...args)=>{if(count>65536)throw new Error('Unbounded manifest read');return target.read(ino,fh,offset,count,...args);};
+  if(key==='read')return (ino,fh,offset,count,...args)=>{if(manifestInodes.has(ino)&&count>65536)throw new Error('Unbounded manifest read');return target.read(ino,fh,offset,count,...args);};
   if(key==='publish')return async(parent,name,source,options)=>{
    const result=await target.publish(parent,name,(async function*(){for await(const chunk of source){manifestTransfer.chunks++;manifestTransfer.maximum=Math.max(manifestTransfer.maximum,chunk.length);if(chunk.length>65536)throw new Error('Unbounded manifest publication');yield chunk;}})(),options);
    manifestTransfer.commits++;return result;

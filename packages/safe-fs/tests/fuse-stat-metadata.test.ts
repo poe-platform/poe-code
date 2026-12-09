@@ -77,7 +77,7 @@ test("independent memory stores have distinct display identity domains", async (
         await second.destroy();
     }
 });
-test("native memory timestamps retain supported fractional milliseconds without rounding extra precision", async () => {
+test("native memory timestamps retain exact nanoseconds beyond millisecond precision", async () => {
     const memory = createMemoryFuseFileSystem();
     const core = memory;
     try {
@@ -89,10 +89,12 @@ test("native memory timestamps retain supported fractional milliseconds without 
         const changed = await core.setattr!(file.ino, { atimeNs: -123456789n, mtimeNs: 456789123n }, file.fh);
         assert.equal(changed.atimeNs, -123456789n);
         assert.equal(changed.mtimeNs, 456789123n);
-        await assert.rejects(core.setattr!(file.ino, { mode: 0, mtimeNs: 1700000000000000001n }, file.fh), { code: "ENOTSUP" });
-        const unchanged = await core.getattr(file.ino, file.fh);
-        assert.equal(unchanged.mode, changed.mode);
-        assert.equal(unchanged.mtimeNs, changed.mtimeNs);
+        await core.setattr!(file.ino, { mtimeNs: 1700000000000000001n }, file.fh);
+        const precise = await core.getattr(file.ino, file.fh);
+        assert.equal(precise.mode, changed.mode);
+        assert.equal(precise.mtimeNs, 1700000000000000001n);
+        await assert.rejects(core.setattr!(file.ino, { mode: 0, mtimeNs: 1 as unknown as bigint }, file.fh), { code: "EINVAL" });
+        assert.equal((await core.getattr(file.ino, file.fh)).mode, precise.mode);
     }
     finally {
         await core.destroy();

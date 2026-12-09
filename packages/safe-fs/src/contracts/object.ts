@@ -1,5 +1,5 @@
 import { FsError } from "./errors.js";
-import type { FileType, FsOptions, ReadDirectoryOptions } from "./filesystem.js";
+import type { FileType, FsOptions } from "./filesystem.js";
 
 /** Owned Unix path bytes. No decoding, normalization, or namespace authorization. */
 export class BytePath {
@@ -82,81 +82,10 @@ export interface ObjectMetadata {
   readonly mtimeNs?: bigint;
 }
 
-export interface ExactFileReadHandle {
-  stat(options?: FsOptions): Promise<ExactFileStat>;
-  read(position: bigint, maxBytes: number, options?: FsOptions): Promise<Uint8Array>;
-}
-
-export interface ExactFileResizeHandle {
-  stat(options?: FsOptions): Promise<ExactFileStat>;
-  truncate(length: bigint, options?: FsOptions): Promise<void>;
-}
-
 /** Cursor operation on the same retained open description. Aliases share its
  * cursor; close ownership remains with the enclosing handle. No numeric fallback. */
 export interface ExactFileSeekHandle {
   seek(position: bigint, options?: FsOptions): Promise<void>;
-}
-
-export type OpenFileObjectOptions = import("./fuse.js").FuseOpenOptions;
-
-/** Native creation admission on the same object that is returned. Exclusive
- * flags refuse every existing entry, including a symlink, without mutation.
- * w truncates during acquisition; a preserves existing bytes. Failure after a
- * completed truncation does not roll it back. Backend root/mount/readonly/quota
- * policy applies before acquisition; no caller-side existence or stat probe. */
-export type CreateFileObjectOptions = import("./fuse.js").FuseCreateOptions;
-
-export interface RetainedFileObject {
-  /** Qualified retained identity: aliases share this token while any retain exists.
-   * Tokens cannot collide across unrelated backend/mount authorities and are never
-   * derived from paths or unqualified stat tuples. They are NOT wire identifiers. */
-  readonly identity: object | symbol;
-  readonly type: ObjectFileType;
-  stat(options?: FsOptions): Promise<ExactFileStat>;
-  read?(position: bigint, maxBytes: number, options?: FsOptions): Promise<Uint8Array>;
-  write?(position: bigint, bytes: Uint8Array, options?: FsOptions): Promise<number>;
-  /** Choose EOF and append on this retained object as one backend operation.
-   * Return actual settled byte progress; never implement with caller-side stat/write. */
-  append?(bytes: Uint8Array, options?: FsOptions): Promise<number>;
-  truncate?(length: bigint, options?: FsOptions): Promise<void>;
-  /** Each field requires backend support; unsupported fields reject ENOTSUP. */
-  metadata?(changes: ObjectMetadata, options?: FsOptions): Promise<void>;
-  /** Link the retained object, not its former pathname. Preserve EXDEV/EPERM. */
-  link?(destination: BytePath, options?: FsOptions): Promise<void>;
-  close(): Promise<void>;
-}
-
-export interface CreatedFileObject extends RetainedFileObject {
-  /** Receipt from acquisition, never inferred from a later pathname probe. */
-  readonly creation: "created" | "opened" | "truncated";
-}
-
-/** Optional stronger byte namespace. Absence is unsupported, not string fallback.
- * Implementations retain objects atomically, enforce mount/root permissions and
- * validate requested endpoint kinds before any potentially blocking acquisition. */
-export interface ObjectFileSystem {
-  readonly specialFiles?: Readonly<Partial<Record<SpecialFileType, boolean>>>;
-  open(path: BytePath, options?: OpenFileObjectOptions): Promise<RetainedFileObject>;
-  /** Optional qualified create/open/truncate primitive. Mode is used for newly
-   * created files only. Defaults for access/mode belong to the backend. a/ax
-   * do not synthesize retained append support or an append cursor. */
-  create?(path: BytePath, options: CreateFileObjectOptions): Promise<CreatedFileObject>;
-  /** A receipt describes this operation's actual namespace effect, not a later
-   * pathname probe. Omission means unknown; identical-object renames may be no-ops. */
-  rename?(source: BytePath, destination: BytePath, options?: FsOptions): Promise<void | { readonly moved: boolean }>;
-  unlink?(path: BytePath, options?: FsOptions): Promise<void>;
-  readdir?(path: BytePath, options?: ReadDirectoryOptions): Promise<readonly { readonly name: BytePath; readonly type: ObjectFileType }[]>;
-}
-
-export interface WireObjectDirectoryEntry {
-  readonly name: readonly number[];
-  readonly type: ObjectFileType;
-}
-
-export interface WireObjectHandle {
-  readonly handle: string;
-  readonly object: string;
 }
 
 export type WireExactFileStat = Omit<ExactFileStat, "size" | "allocatedBytes" | "nlink" | "atimeNs" | "mtimeNs" | "ctimeNs"> & {

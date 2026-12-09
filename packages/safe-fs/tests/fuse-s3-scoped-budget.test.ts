@@ -73,8 +73,20 @@ it("keeps read-only handle acquisition available and charges paginated directory
     await scoped.release(file.ino, fh);
     const start = charges, before = client.requests.length;
     const dh = await scoped.opendir(dir.ino);
-    expect(client.requests.length - before).toBe(3);
-    expect(charges - start).toBe(3);
+    expect(client.requests.length - before).toBe(0);
+    expect(charges - start).toBe(1);
+    const readStart = charges;
+    let offset = 0n;
+    const names = [];
+    for (;;) {
+      const page = await scoped.readdir(dir.ino, dh, offset, 1);
+      names.push(...page.entries.map(entry => new TextDecoder().decode(entry.name)));
+      if (page.eof) break;
+      offset = page.entries.at(-1)!.nextOffset;
+    }
+    expect(names).toEqual(['a', 'b', 'c']);
+    expect(client.requests.length - before).toBe(6);
+    expect(charges - readStart).toBe(6);
     await scoped.releasedir(dir.ino, dh);
   } finally { await scoped.destroy(); await readonly.destroy(); await backing.destroy(); }
 });

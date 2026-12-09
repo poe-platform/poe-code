@@ -183,6 +183,12 @@ pub struct FuseCreatedEntry {
     pub creation: FuseCreation,
 }
 
+#[derive(Clone, Debug)]
+pub struct FuseDirectoryCreation {
+    pub entry: FuseEntry,
+    pub cleanup: Option<std::sync::Arc<dyn FuseTreeCleanup>>,
+}
+
 #[derive(Default)]
 pub struct FuseMkdirOptions<'a> {
     pub mutation: FuseMutationOptions<'a>,
@@ -229,6 +235,8 @@ pub struct FuseRemoveOptions<'a> {
 
 /// One-shot ownership of a previously acquired tree. Close keeps its data;
 /// remove checks the retained binding. Repeated calls return settled results.
+/// Explicit filesystem destruction removes every active owned tree; close its
+/// lease first to preserve data. Leases may outlive a dropped borrowed view.
 pub trait FuseTreeCleanup: std::fmt::Debug + Send + Sync {
     fn remove(&self, options: &FuseOptions<'_>) -> Result<(), String>;
     fn close(&self) -> Result<(), String>;
@@ -407,7 +415,7 @@ pub trait FuseFileSystem: Send + Sync {
         _name: &[u8],
         _mode: u32,
         _options: &FuseMkdirOptions<'_>,
-    ) -> Result<FuseEntry, String> {
+    ) -> Result<FuseDirectoryCreation, String> {
         Err("ENOTSUP: directory creation unavailable".into())
     }
     fn unlink(

@@ -86,3 +86,28 @@ test("destruction drains caller cancellation without reporting it twice", async 
   await fs.destroy();
   await assert.rejects(removing, error => error === reason);
 });
+
+
+test("mkdir acquires cleanup atomically and destroy removes the owned tree", async () => {
+  const memory = new MemoryFileSystem();
+  const fs = memory.fuse!;
+  const directory = await fs.mkdir!(fs.root, encode("owned"), 0o700, { ownCleanup: true });
+  await fs.checkTreeCleanup!(directory.cleanup!, directory.ino);
+  await memory.writeFile("/owned/file", encode("private"));
+  await fs.forget(directory.ino, 1);
+  await fs.destroy();
+  await directory.cleanup!.remove();
+  await assert.rejects(memory.lstat("/owned"), { code: "ENOENT" });
+});
+
+test("mkdir cleanup validation refuses before effects and close preserves data", async () => {
+  const memory = new MemoryFileSystem();
+  const fs = memory.fuse!;
+  await assert.rejects(fs.mkdir!(fs.root, encode("invalid"), 0o10000, { ownCleanup: true }), { code: "EINVAL" });
+  const directory = await fs.mkdir!(fs.root, encode("kept"), 0o700, { ownCleanup: true });
+  await directory.cleanup!.close();
+  await assert.rejects(fs.mkdir!(fs.root, encode("kept"), 0o700, { ownCleanup: true }), { code: "EEXIST" });
+  await fs.destroy();
+  await memory.stat("/kept");
+  await assert.rejects(memory.lstat("/invalid"), { code: "ENOENT" });
+});

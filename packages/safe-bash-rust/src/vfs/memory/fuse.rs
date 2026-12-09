@@ -51,7 +51,9 @@ struct Session {
 }
 
 /// One FUSE admission/lifetime domain borrowing a MemoryVfs storage core.
-/// Destruction retires this session's pins without destroying shared storage.
+/// Explicit destruction removes active owned cleanup trees and retires this
+/// session's pins without destroying shared storage. Dropping the view alone
+/// leaves externally held cleanup leases live; call destroy to drain them.
 pub struct MemoryFuse {
     storage: MemoryVfs,
     scope: u64,
@@ -921,7 +923,7 @@ impl FuseFileSystem for MemoryFuse {
         name: &[u8],
         mode: u32,
         options: &FuseMkdirOptions<'_>,
-    ) -> Result<FuseEntry, String> {
+    ) -> Result<FuseDirectoryCreation, String> {
         let mut session = self.admit()?;
         let mut storage = self
             .storage
@@ -931,8 +933,8 @@ impl FuseFileSystem for MemoryFuse {
         let (path, current) =
             self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
         self.check_expected(current.as_ref(), &options.expected)?;
-        if options.own_cleanup || options.restore_mode.is_some() {
-            return Err("ENOTSUP: directory restoration/cleanup lease unavailable".into());
+        if options.restore_mode.is_some() {
+            return Err("ENOTSUP: directory mode restoration unavailable".into());
         }
         if mode > 0o7777 {
             return Err("EINVAL: invalid directory mode".into());
@@ -943,9 +945,39 @@ impl FuseFileSystem for MemoryFuse {
         if storage.entry_count() >= storage.limits.max_entries {
             return Err("ENOSPC: inode limit exceeded".into());
         }
+        let mut registry = if options.own_cleanup {
+            Some(
+                self.cleanups
+                    .lock()
+                    .map_err(|_| "EIO: cleanup registry poisoned")?,
+            )
+        } else {
+            None
+        };
         storage.create_directory(path.clone(), 0o40000 | mode);
         self.storage.bump_generation();
-        self.retain(&mut session, &mut storage, &path)
+        let entry = self.retain(&mut session, &mut storage, &path)?;
+        let cleanup = if let Some(registry) = &mut registry {
+            let Pin::Directory(directory) = &self.inode(&session, parent)?.pin else {
+                unreachable!()
+            };
+            let parent = directory.location.clone();
+            let identity = session.inodes[&entry.ino.id].identity.clone();
+            let id = session.allocate();
+            let cleanup = Arc::new(MemoryTreeCleanup::new(
+                id,
+                self.storage.clone(),
+                Arc::downgrade(&self.cleanups),
+                parent,
+                identity,
+                path.rsplit('/').next().unwrap().to_owned(),
+            ));
+            registry.insert(id, cleanup.clone());
+            Some(cleanup as Arc<dyn FuseTreeCleanup>)
+        } else {
+            None
+        };
+        Ok(FuseDirectoryCreation { entry, cleanup })
     }
 
     fn unlink(

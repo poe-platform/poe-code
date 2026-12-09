@@ -1,27 +1,5 @@
 use super::*;
-use std::future::{Future, poll_fn};
-use std::pin::pin;
 
-struct Publication<'a> {
-    fs: &'a MountFuse,
-    id: u64,
-    pins: Vec<u64>,
-}
-impl Drop for Publication<'_> {
-    fn drop(&mut self) {
-        let done = {
-            let mut state = self.fs.state.lock().unwrap();
-            for id in &self.pins {
-                state.nodes.get_mut(id).unwrap().pending -= 1;
-                if let Err(reason) = self.fs.collect(&mut state, *id) {
-                    state.cleanup_failure.get_or_insert(reason);
-                }
-            }
-            state.publications.remove(&self.id).unwrap()
-        };
-        done.cancel();
-    }
-}
 impl MountFuse {
     pub(super) async fn publish_file<'a>(
         &'a self,
@@ -30,7 +8,7 @@ impl MountFuse {
         source: Box<dyn FuseByteSource + 'a>,
         options: &'a FusePublicationOptions<'a>,
     ) -> Result<FusePublishedEntry, String> {
-        let (node, entries, ancestors, remove, backup, _publication) = {
+        let (node, entries, ancestors, remove, backup, publication) = {
             let mut state = self.live()?;
             options.mutation.operation.check()?;
             let node = self.mutation_parent(&state, parent, name)?;
@@ -55,47 +33,20 @@ impl MountFuse {
                 None
             };
             let mut pins = vec![parent];
-            for binding in options.mutation.entries.iter().chain(options.remove) {
-                pins.push(binding.parent);
-            }
-            for binding in options.mutation.ancestors {
-                pins.extend([binding.parent, binding.ino]);
-            }
+            Self::mutation_pins(&mut pins, &options.mutation);
+            pins.extend(options.remove.iter().map(|binding| binding.parent));
             if let Some(backup) = &options.backup {
                 pins.push(backup.parent);
-                for binding in backup.mutation.entries {
-                    pins.push(binding.parent);
-                }
-                for binding in backup.mutation.ancestors {
-                    pins.extend([binding.parent, binding.ino]);
-                }
+                Self::mutation_pins(&mut pins, &backup.mutation);
             }
-            pins.sort_unstable_by_key(|ino| ino.id);
-            pins.dedup();
-            for ino in &pins {
-                self.node(&state, *ino)?;
-            }
-            let id = state.allocate()?;
-            for ino in &pins {
-                state.nodes.get_mut(&ino.id).unwrap().pending += 1;
-            }
-            state
-                .publications
-                .insert(id, crate::CancellationToken::new());
-            let publication = Publication {
-                fs: self,
-                id,
-                pins: pins.into_iter().map(|ino| ino.id).collect(),
-            };
+            let publication = self.operation(&mut state, pins, None)?;
             (node, entries, ancestors, remove, backup, publication)
         };
-        let combined = crate::CancellationToken::new();
-        let mut abort = pin!(self.publication_abort.cancelled());
-        let mut cancel = options
-            .mutation
-            .operation
-            .cancel
-            .map(|token| Box::pin(token.cancelled()));
+        let combined = crate::CancellationToken::linked(
+            [Some(&self.abort), options.mutation.operation.cancel]
+                .into_iter()
+                .flatten(),
+        );
         let mapped = FusePublicationOptions {
             mutation: FuseMutationOptions {
                 operation: FuseOptions {
@@ -127,43 +78,27 @@ impl MountFuse {
             ),
         };
         let core = &self.mounts[node.mount].core;
-        let mut publication = core.publish(node.backing.unwrap(), name, source, &mapped);
-        let result = poll_fn(|cx| {
-            if abort.as_mut().poll(cx).is_ready()
-                || cancel
-                    .as_mut()
-                    .is_some_and(|cancel| cancel.as_mut().poll(cx).is_ready())
-            {
-                combined.cancel();
-            }
-            publication.as_mut().poll(cx)
-        })
-        .await;
-        let published = result.map_err(|reason| {
-            if self.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") {
-                error("EBADF", "mount view destroyed")
-            } else {
-                reason
-            }
-        })?;
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| error("EIO", "mount state poisoned"))?;
+        let published = publication
+            .await_backing(core.publish(node.backing.unwrap(), name, source, &mapped))
+            .await?;
         let backing = published.entry.ino;
-        match self.acquired(&mut state, &node, published.entry) {
+        let acquired = {
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| error("EIO", "mount state poisoned"))?;
+            self.acquired(&mut state, &node, published.entry)
+        };
+        match acquired {
             Ok(entry) => Ok(FusePublishedEntry {
                 entry,
                 cleanup: published.cleanup,
             }),
             Err(reason) => {
-                if let Some(lease) = published.cleanup {
-                    if let Err(cleanup) = lease.remove(&Default::default()) {
-                        state.cleanup_failure.get_or_insert(cleanup);
-                    }
-                }
-                if let Err(cleanup) = core.forget(backing, 1) {
-                    state.cleanup_failure.get_or_insert(cleanup);
+                let cleanup = published.cleanup.map(|lease| self.remove_failed_cleanup(lease));
+                self.record_cleanup(core.forget(backing, 1));
+                if let Some(cleanup) = cleanup {
+                    cleanup.await;
                 }
                 Err(reason)
             }

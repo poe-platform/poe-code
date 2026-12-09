@@ -1,3 +1,5 @@
+#[path = "support/fuse_async.rs"]
+mod fuse_async;
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::{MemoryVfs, SafeBashFs};
 
@@ -27,7 +29,7 @@ fn shared_symlink_publication_fixtures_compare_before_replacement() {
             storage.write_file("/entry", b"foreign").unwrap();
         }
         let before = storage.export_entries().unwrap();
-        let result = fs.publish_symlink(
+        let result = fuse_async::block_on(fs.publish_symlink(
             fs.root(),
             b"entry",
             b"target",
@@ -35,7 +37,7 @@ fn shared_symlink_publication_fixtures_compare_before_replacement() {
                 expected,
                 ..Default::default()
             },
-        );
+        ));
         if *outcome == "OK" {
             let published = result.unwrap();
             assert_eq!(
@@ -77,34 +79,32 @@ fn symlink_publication_preserves_old_handles_aliases_and_retained_parent_authori
         .lookup(fs.root(), b"parent", &Default::default())
         .unwrap();
     let file = fs.lookup(parent.ino, b"file", &Default::default()).unwrap();
-    let fh = fs
-        .open(
-            file.ino,
-            &FuseOpenOptions {
-                synchronization: None,
-                access: FuseAccess::ReadWrite,
-                write_operation: None,
-                special: None,
-            },
-            &Default::default(),
-        )
-        .unwrap();
+    let fh = fuse_async::block_on(fs.open(
+        file.ino,
+        &FuseOpenOptions {
+            synchronization: None,
+            access: FuseAccess::ReadWrite,
+            write_operation: None,
+            special: None,
+        },
+        &Default::default(),
+    ))
+    .unwrap();
     storage.rename("/parent", "/moved", false).unwrap();
     storage.mkdir_all("/parent").unwrap();
-    let published = fs
-        .publish_symlink(
-            parent.ino,
-            b"file",
-            b"missing",
-            &FusePublicationOptions {
-                expected: file.stat.revision,
-                mode: Some(0o700),
-                atime_ns: Some(-123_000_000),
-                mtime_ns: Some(456_000_000),
-                ..Default::default()
-            },
-        )
-        .unwrap();
+    let published = fuse_async::block_on(fs.publish_symlink(
+        parent.ino,
+        b"file",
+        b"missing",
+        &FusePublicationOptions {
+            expected: file.stat.revision,
+            mode: Some(0o700),
+            atime_ns: Some(-123_000_000),
+            mtime_ns: Some(456_000_000),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     assert_eq!(storage.readlink("/moved/file").unwrap(), "missing");
     assert!(storage.lstat("/parent/file").is_err());
     assert_eq!(
@@ -158,14 +158,14 @@ fn symlink_publication_validation_and_unsupported_options_have_no_effects() {
             ..options
         };
         assert!(
-            fs.publish_symlink(fs.root(), b"entry", b"target", &options)
+            fuse_async::block_on(fs.publish_symlink(fs.root(), b"entry", b"target", &options))
                 .is_err()
         );
         assert_eq!(storage.read_file("/entry").unwrap(), b"original");
     }
     for target in [b"".as_slice(), b"invalid\0target", &[0xff]] {
         assert!(
-            fs.publish_symlink(
+            fuse_async::block_on(fs.publish_symlink(
                 fs.root(),
                 b"entry",
                 target,
@@ -173,7 +173,7 @@ fn symlink_publication_validation_and_unsupported_options_have_no_effects() {
                     expected: entry.stat.revision.clone(),
                     ..Default::default()
                 }
-            )
+            ))
             .is_err()
         );
         assert_eq!(storage.read_file("/entry").unwrap(), b"original");
@@ -204,7 +204,7 @@ fn symlink_publication_guards_cancellation_and_quota_fail_before_replacement() {
         ..Default::default()
     };
     assert!(
-        fs.publish_symlink(fs.root(), b"entry", b"target", &guarded)
+        fuse_async::block_on(fs.publish_symlink(fs.root(), b"entry", b"target", &guarded))
             .unwrap_err()
             .starts_with("ECANCELED:")
     );
@@ -222,19 +222,18 @@ fn symlink_publication_guards_cancellation_and_quota_fail_before_replacement() {
         ..Default::default()
     };
     assert!(
-        fs.publish_symlink(fs.root(), b"entry", b"target", &guarded)
+        fuse_async::block_on(fs.publish_symlink(fs.root(), b"entry", b"target", &guarded))
             .unwrap_err()
             .starts_with("EAGAIN:")
     );
     storage.set_max_entries(1);
     assert!(
-        fs.publish_symlink(fs.root(), b"entry", b"target", &options)
+        fuse_async::block_on(fs.publish_symlink(fs.root(), b"entry", b"target", &options))
             .unwrap_err()
             .starts_with("ENOSPC:")
     );
     assert_eq!(storage.read_file("/entry").unwrap(), b"original");
     storage.set_max_entries(2);
-    fs.publish_symlink(fs.root(), b"entry", b"target", &options)
-        .unwrap();
+    fuse_async::block_on(fs.publish_symlink(fs.root(), b"entry", b"target", &options)).unwrap();
     assert_eq!(storage.readlink("/entry").unwrap(), "target");
 }

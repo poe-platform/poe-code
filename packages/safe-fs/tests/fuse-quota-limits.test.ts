@@ -11,7 +11,7 @@ test('queued creation does not steal admission from the active publication reade
     const core = createQuotaFuseFileSystem(backing, { maxOpenFiles: 1 });
     let resume!: () => void, enter!: () => void;
     const gate = new Promise<void>(resolve => { resume = resolve; });
-    let entered = new Promise<void>(resolve => { enter = resolve; });
+    const entered = new Promise<void>(resolve => { enter = resolve; });
     const publishing = core.publish!(core.root, bytes('copy'), { async *[Symbol.asyncIterator]() {
             enter();
             await gate;

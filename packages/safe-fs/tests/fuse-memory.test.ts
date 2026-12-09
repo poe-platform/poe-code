@@ -201,6 +201,28 @@ test("fractional timestamps retain nanosecond precision without rejecting valid 
     assert.equal(entry.attr.mtimeNs, -1500000n);
     await entry.forget();
 });
+test("native timestamps preserve arbitrary nanoseconds in attributes and publication", async () => {
+    const fs = await fixture();
+    const atimeNs = 1796813515123456789n, mtimeNs = -1796813515987654321n;
+    await setattrFusePath(fs, "/dir", { atimeNs, mtimeNs });
+    const directory = await resolveFusePath(fs, "/dir");
+    assert.equal(directory.attr.atimeNs, atimeNs);
+    assert.equal(directory.attr.mtimeNs, mtimeNs);
+    const file = await fs.publish!(directory.ino, bytes("new"), (async function* () {
+        yield bytes("value");
+    })(), { expected: null, maxBytes: 10, atimeNs, mtimeNs });
+    assert.equal(file.attr.atimeNs, atimeNs);
+    assert.equal(file.attr.mtimeNs, mtimeNs);
+    const link = await fs.publishSymlink!(directory.ino, bytes("link"), bytes("new"), {
+        expected: null, atimeNs, mtimeNs
+    });
+    assert.equal(link.attr.atimeNs, atimeNs);
+    assert.equal(link.attr.mtimeNs, mtimeNs);
+    await fs.forget(file.ino, 1);
+    await fs.forget(link.ino, 1);
+    await directory.forget();
+    await fs.destroy();
+});
 test("a borrowed root remains alive and dotdot cannot escape it", async () => {
     const fs = await fixture();
     await writeFuseFile(fs, "/outside", bytes("private"));

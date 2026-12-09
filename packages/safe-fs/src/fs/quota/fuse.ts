@@ -6,6 +6,7 @@ import type { ByteSource } from '../../contracts/io.js';
 import { readBytes } from '../../contracts/io.js';
 import { scopeFuseFileSystem } from '../fuse-scoped.js';
 import { fuseAtomicInspections, fuseCommitGuard } from '../fuse-atomic.js';
+import { budgetKey } from '../../platform/transport-budget.js';
 export interface FuseQuotaOptions {
   readonly maxBytes?: number;
   readonly maxFileBytes?: number;
@@ -235,7 +236,17 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     },
     async open(ino, controls = {}) {
       check();
-      const settings = { ...controls };
+      const { access, special, signal, writeOperation, synchronization, pathLimits, removal } = controls;
+      const settings = {
+        ...(access === undefined ? {} : { access }),
+        ...(special === undefined ? {} : { special }),
+        ...(signal === undefined ? {} : { signal }),
+        ...(writeOperation === undefined ? {} : { writeOperation }),
+        ...(synchronization === undefined ? {} : { synchronization }),
+        ...(pathLimits === undefined ? {} : { pathLimits }),
+        ...(removal === undefined ? {} : { removal }),
+        [budgetKey]: Reflect.get(controls, budgetKey)
+      };
       check(settings);
       return acquire(async () => {
         const fh = await owned.open(ino, settings);

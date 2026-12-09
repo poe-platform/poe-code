@@ -17,6 +17,7 @@ use crate::commands::structured::xml;
 use std::collections::BTreeMap;
 
 #[path = "office_xlsx_groups.rs"]
+#[cfg_attr(test, expect(clippy::duplicate_mod, reason = "Legacy import tests compile this helper against their separate workbook model"))]
 mod groups;
 
 const LIMIT: &str = "Error: conversion failed: worksheet exceeds byte limit\n";

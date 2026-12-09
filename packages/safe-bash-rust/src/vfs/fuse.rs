@@ -312,8 +312,9 @@ pub struct FusePublicationOptions<'a> {
     pub preserve_identity: bool,
 }
 
-/// Publication polls one chunk at a time; implementations must never block a
-/// poll. The first poll acquires the producer, after argument validation. Close
+/// Publication polls one chunk at a time. A poll may suspend for host I/O, but
+/// must return Pending with a registered waker to wait on an in-process event.
+/// The first poll acquires the producer, after argument validation. Close
 /// retires it once, including after a read failure or cancellation, and must
 /// tolerate cancellation before the first acquisition. Drop must
 /// release resources synchronously when the owning publication future is dropped
@@ -363,17 +364,22 @@ pub struct FuseRemoveOptions<'a> {
 /// lease first to preserve data. Leases may outlive a dropped borrowed view.
 /// Dropping the caller's Arc does not settle a registered lease: its retained
 /// bytes remain charged until close, remove or explicit filesystem destruction.
+/// Concurrent calls share the first settlement. Dropping a pending future keeps
+/// the lease active for another call or destruction to resume. Providers keep
+/// required authority across suspension and subscribe to cancellation wakeups.
 pub trait FuseTreeCleanup: std::fmt::Debug + Send + Sync {
-    fn remove(&self, options: &FuseOptions<'_>) -> Result<(), String>;
-    fn close(&self) -> Result<(), String>;
+    fn remove<'a>(&'a self, options: &'a FuseOptions<'a>) -> FuseFuture<'a, ()>;
+    fn close(&self) -> FuseFuture<'_, ()>;
 }
 
 /// One-shot restoration of the acquired directory's mode. Restoration ignores
 /// the creation signal, revalidates retained ancestors and refuses foreign mode
 /// changes. Destruction restores outstanding leases before removing owned trees.
-/// A restoration lease can outlive a dropped borrowed filesystem view.
+/// A restoration lease can outlive a dropped borrowed filesystem view. Concurrent
+/// calls await one restoration. Dropping a pending future retains the lease for
+/// a later call or destruction to resume; no filesystem lock spans suspension.
 pub trait FuseModeRestore: std::fmt::Debug + Send + Sync {
-    fn restore(&self) -> Result<(), String>;
+    fn restore(&self) -> FuseFuture<'_, ()>;
 }
 
 pub struct FuseTreeRemoveOptions<'a> {
@@ -465,16 +471,21 @@ pub struct FuseAncestorBinding {
     pub ino: FuseInode,
 }
 
-/// Provider operations. Publication and destruction may suspend. Closing rejects
-/// new admissions before draining
-/// existing operations. Cleanup transfers ownership once, including on failure.
+/// Provider operations. Future-returning operations may wait for in-process
+/// readiness. When given a cancellation token, a pending provider must subscribe
+/// through `cancelled()` as well as its readiness source, then drain on cancel.
+/// Synchronous operations may suspend for host I/O but cannot wait for in-process
+/// events. Closing rejects new admissions before draining existing operations.
+/// Cleanup transfers ownership once, including on failure.
 /// Unsupported operations return ENOTSUP; consumers must not retry by pathname.
 pub trait FuseFileSystem: Send + Sync {
     fn root(&self) -> FuseInode;
     fn path_limits(&self) -> Option<FusePathLimits> {
         None
     }
-    /// Cancel and drain admitted operations, then retire retained references.
+    /// Close admission and cancel pending work synchronously on this call.
+    /// The returned future drains admitted operations and retires references.
+    /// Dropping it never reopens admission; a later call resumes destruction.
     /// Drive or drop outstanding publication futures while awaiting destruction.
     fn destroy(&self) -> FuseFuture<'_, ()>;
     fn lookup(
@@ -484,19 +495,24 @@ pub trait FuseFileSystem: Send + Sync {
         options: &FuseOptions<'_>,
     ) -> Result<FuseEntry, String>;
     fn forget(&self, ino: FuseInode, count: u64) -> Result<(), String>;
-    fn access(&self, ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String>;
+    fn access(
+        &self,
+        ino: FuseInode,
+        mask: u32,
+        options: &FuseAccessOptions<'_>,
+    ) -> Result<(), String>;
     fn getattr(
         &self,
         ino: FuseInode,
         fh: Option<FuseFileHandle>,
         options: &FuseOptions<'_>,
     ) -> Result<FuseStat, String>;
-    fn open(
-        &self,
+    fn open<'a>(
+        &'a self,
         ino: FuseInode,
-        open: &FuseOpenOptions,
-        options: &FuseOptions<'_>,
-    ) -> Result<FuseFileHandle, String>;
+        open: &'a FuseOpenOptions,
+        options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, FuseFileHandle>;
     fn file_info(
         &self,
         ino: FuseInode,
@@ -541,47 +557,47 @@ pub trait FuseFileSystem: Send + Sync {
     fn check_entries(&self, _options: &FuseMutationOptions<'_>) -> Result<(), String> {
         Err("ENOTSUP: atomic guards unavailable".into())
     }
-    fn create(
-        &self,
+    fn create<'a>(
+        &'a self,
         _parent: FuseInode,
-        _name: &[u8],
-        _options: &FuseCreateOptions<'_>,
-    ) -> Result<FuseCreatedEntry, String> {
-        Err("ENOTSUP: file creation unavailable".into())
+        _name: &'a [u8],
+        _options: &'a FuseCreateOptions<'a>,
+    ) -> FuseFuture<'a, FuseCreatedEntry> {
+        Box::pin(async move { Err("ENOTSUP: file creation unavailable".into()) })
     }
-    fn mkdir(
-        &self,
+    fn mkdir<'a>(
+        &'a self,
         _parent: FuseInode,
-        _name: &[u8],
+        _name: &'a [u8],
         _mode: u32,
-        _options: &FuseMkdirOptions<'_>,
-    ) -> Result<FuseDirectoryCreation, String> {
-        Err("ENOTSUP: directory creation unavailable".into())
+        _options: &'a FuseMkdirOptions<'a>,
+    ) -> FuseFuture<'a, FuseDirectoryCreation> {
+        Box::pin(async move { Err("ENOTSUP: directory creation unavailable".into()) })
     }
-    fn unlink(
-        &self,
+    fn unlink<'a>(
+        &'a self,
         _parent: FuseInode,
-        _name: &[u8],
-        _options: &FuseRemoveOptions<'_>,
-    ) -> Result<Option<FuseRemovalReceipt>, String> {
-        Err("ENOTSUP: file removal unavailable".into())
+        _name: &'a [u8],
+        _options: &'a FuseRemoveOptions<'a>,
+    ) -> FuseFuture<'a, Option<FuseRemovalReceipt>> {
+        Box::pin(async move { Err("ENOTSUP: file removal unavailable".into()) })
     }
-    fn rmdir(
-        &self,
+    fn rmdir<'a>(
+        &'a self,
         _parent: FuseInode,
-        _name: &[u8],
-        _options: &FuseRemoveOptions<'_>,
-    ) -> Result<Option<FuseRemovalReceipt>, String> {
-        Err("ENOTSUP: directory removal unavailable".into())
+        _name: &'a [u8],
+        _options: &'a FuseRemoveOptions<'a>,
+    ) -> FuseFuture<'a, Option<FuseRemovalReceipt>> {
+        Box::pin(async move { Err("ENOTSUP: directory removal unavailable".into()) })
     }
-    fn prepare_tree_cleanup(
-        &self,
+    fn prepare_tree_cleanup<'a>(
+        &'a self,
         _parent: FuseInode,
-        _name: &[u8],
+        _name: &'a [u8],
         _ino: FuseInode,
-        _options: &FuseMutationOptions<'_>,
-    ) -> Result<std::sync::Arc<dyn FuseTreeCleanup>, String> {
-        Err("ENOTSUP: tree cleanup unavailable".into())
+        _options: &'a FuseMutationOptions<'a>,
+    ) -> FuseFuture<'a, std::sync::Arc<dyn FuseTreeCleanup>> {
+        Box::pin(async move { Err("ENOTSUP: tree cleanup unavailable".into()) })
     }
     fn check_tree_cleanup(
         &self,
@@ -593,31 +609,31 @@ pub trait FuseFileSystem: Send + Sync {
     }
     /// Ordinary non-atomic snapshot removal. Providers reserve configured
     /// aggregate budgets before effects and observe operation.removal liveness.
-    fn remove_recursive(
-        &self,
+    fn remove_recursive<'a>(
+        &'a self,
         _parent: FuseInode,
-        _name: &[u8],
-        _options: &FuseRemoveOptions<'_>,
-    ) -> Result<(), String> {
-        Err("ENOTSUP: recursive removal unavailable".into())
+        _name: &'a [u8],
+        _options: &'a FuseRemoveOptions<'a>,
+    ) -> FuseFuture<'a, ()> {
+        Box::pin(async move { Err("ENOTSUP: recursive removal unavailable".into()) })
     }
     /// Atomically remove the observed directory tree without invoking trash.
-    fn remove_tree(
-        &self,
+    fn remove_tree<'a>(
+        &'a self,
         _parent: FuseInode,
-        _name: &[u8],
-        _options: &FuseTreeRemoveOptions<'_>,
-    ) -> Result<(), String> {
-        Err("ENOTSUP: atomic tree removal unavailable".into())
+        _name: &'a [u8],
+        _options: &'a FuseTreeRemoveOptions<'a>,
+    ) -> FuseFuture<'a, ()> {
+        Box::pin(async move { Err("ENOTSUP: atomic tree removal unavailable".into()) })
     }
-    fn symlink(
-        &self,
+    fn symlink<'a>(
+        &'a self,
         _parent: FuseInode,
-        _name: &[u8],
-        _target: &[u8],
-        _options: &FuseMutationOptions<'_>,
-    ) -> Result<FuseEntry, String> {
-        Err("ENOTSUP: symlink creation unavailable".into())
+        _name: &'a [u8],
+        _target: &'a [u8],
+        _options: &'a FuseMutationOptions<'a>,
+    ) -> FuseFuture<'a, FuseEntry> {
+        Box::pin(async move { Err("ENOTSUP: symlink creation unavailable".into()) })
     }
     /// Consume privately with backpressure, then compare and publish atomically.
     /// Source callbacks run without filesystem locks. Pending reads are cancelled
@@ -632,50 +648,50 @@ pub trait FuseFileSystem: Send + Sync {
         Box::pin(async { Err("ENOTSUP: file publication unavailable".into()) })
     }
     /// Atomically replace the observed entry with a symlink without following it.
-    fn publish_symlink(
-        &self,
+    fn publish_symlink<'a>(
+        &'a self,
         _parent: FuseInode,
-        _name: &[u8],
-        _target: &[u8],
-        _options: &FusePublicationOptions<'_>,
-    ) -> Result<FuseEntry, String> {
-        Err("ENOTSUP: symlink publication unavailable".into())
+        _name: &'a [u8],
+        _target: &'a [u8],
+        _options: &'a FusePublicationOptions<'a>,
+    ) -> FuseFuture<'a, FuseEntry> {
+        Box::pin(async move { Err("ENOTSUP: symlink publication unavailable".into()) })
     }
-    fn rename(
-        &self,
+    fn rename<'a>(
+        &'a self,
         _parent: FuseInode,
-        _name: &[u8],
+        _name: &'a [u8],
         _destination: FuseInode,
-        _new_name: &[u8],
-        _options: &FuseRenameOptions<'_>,
-    ) -> Result<(), String> {
-        Err("ENOTSUP: rename unavailable".into())
+        _new_name: &'a [u8],
+        _options: &'a FuseRenameOptions<'a>,
+    ) -> FuseFuture<'a, ()> {
+        Box::pin(async move { Err("ENOTSUP: rename unavailable".into()) })
     }
-    fn link(
-        &self,
+    fn link<'a>(
+        &'a self,
         _ino: FuseInode,
         _parent: FuseInode,
-        _name: &[u8],
-        _options: &FuseLinkOptions<'_>,
-    ) -> Result<FuseEntry, String> {
-        Err("ENOTSUP: hardlinks unavailable".into())
+        _name: &'a [u8],
+        _options: &'a FuseLinkOptions<'a>,
+    ) -> FuseFuture<'a, FuseEntry> {
+        Box::pin(async move { Err("ENOTSUP: hardlinks unavailable".into()) })
     }
-    fn create_anonymous(
-        &self,
+    fn create_anonymous<'a>(
+        &'a self,
         _parent: FuseInode,
         _mode: u32,
-        _options: &FuseOptions<'_>,
-    ) -> Result<FuseCreatedEntry, String> {
-        Err("ENOTSUP: anonymous files unavailable".into())
+        _options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, FuseCreatedEntry> {
+        Box::pin(async move { Err("ENOTSUP: anonymous files unavailable".into()) })
     }
-    fn setattr(
-        &self,
+    fn setattr<'a>(
+        &'a self,
         _ino: FuseInode,
-        _changes: &FuseAttributes,
+        _changes: &'a FuseAttributes,
         _fh: Option<FuseFileHandle>,
-        _options: &FuseSetattrOptions<'_>,
-    ) -> Result<FuseStat, String> {
-        Err("ENOTSUP: metadata mutation unavailable".into())
+        _options: &'a FuseSetattrOptions<'a>,
+    ) -> FuseFuture<'a, FuseStat> {
+        Box::pin(async move { Err("ENOTSUP: metadata mutation unavailable".into()) })
     }
     /// Optional close-time flush. Providers without buffered state need no work.
     fn flush(

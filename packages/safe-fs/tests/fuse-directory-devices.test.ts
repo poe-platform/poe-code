@@ -238,7 +238,7 @@ it("revisits evicted view cookies with unchanged results across page bounds and 
         const start = offset === 0n ? 0 : Number(offset - base), end = Math.min(300, start + maximum);
         return { entries: Array.from({ length: end - start }, (_, i) => ({ name: bytes(`file-${start + i}`), type: "file" as const, nextOffset: base + BigInt(start + i + 1) })), eof: end === 300 };
     });
-    let first = await core.readdir(entry.ino, dh, 0n, 6), saved = first.entries[4]!.nextOffset;
+    const first = await core.readdir(entry.ino, dh, 0n, 6), saved = first.entries[4]!.nextOffset;
     const expected = await core.readdir(entry.ino, dh, saved, 3);
     let offset = expected.entries.at(-1)!.nextOffset;
     for (let i = 0; i < 50; i++) {

@@ -1,6 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { resolve } from "@poe-code/config-extends";
+import { resolveDocuments } from "@poe-code/config-extends";
 import { hasOwnErrorCode } from "./errors.js";
 import type { AutomationDefinition } from "./types.js";
 
@@ -86,7 +86,7 @@ async function readAutomation(
 ): Promise<AutomationDefinition> {
   const filePath = join(dir, fileName);
   const content = await readFile(filePath, "utf8");
-  const resolved = await resolve(
+  const resolved = await resolveDocuments(
     [
       {
         source: "document",
@@ -106,7 +106,7 @@ async function readAutomation(
       }
     ],
     {
-      fs: { readFile }
+      readDocument: filePath => readFile(filePath, "utf8")
     }
   );
   const name = stripPrefix(fileName.slice(0, -3));

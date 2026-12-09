@@ -70,7 +70,8 @@
     "toolcraft": "^0.0.51",
     "yaml": "^2.8.2",
     "@noble/hashes": "2.4.0",
-    "saxes": "6.0.0"
+    "saxes": "6.0.0",
+    "@poe-code/safe-fs": "*"
   },
   "bundleDependencies": [
     "@poe-code/agent-skill-config",
@@ -97,7 +98,6 @@
     "@poe-code/user-error": "*",
     "toolcraft-design": "*",
     "@poe-code/frontmatter": "*",
-    "@poe-code/safe-fs": "*",
     "@poe-code/xml-ast": "0.0.1",
     "@poe-code/terminal-text": "*"
   },

@@ -26,10 +26,10 @@ interface Metadata {
   mode: number;
   ino: number;
   nlink: number;
-  atimeMs: number;
-  mtimeMs: number;
-  ctimeMs: number;
-  birthtimeMs: number;
+  atimeNs: bigint;
+  mtimeNs: bigint;
+  ctimeNs: bigint;
+  birthtimeNs: bigint;
   references: number;
 }
 
@@ -48,10 +48,10 @@ class MemoryFileNode implements FileNode {
   declare mode: number;
   declare ino: number;
   declare nlink: number;
-  declare atimeMs: number;
-  declare mtimeMs: number;
-  declare ctimeMs: number;
-  declare birthtimeMs: number;
+  declare atimeNs: bigint;
+  declare mtimeNs: bigint;
+  declare ctimeNs: bigint;
+  declare birthtimeNs: bigint;
   declare references: number;
   declare byteLength: number;
   declare view: Uint8Array | undefined;
@@ -59,15 +59,15 @@ class MemoryFileNode implements FileNode {
   // A fresh view of owned content identifies this write, never a caller buffer.
   declare sourceRef?: Uint8Array | undefined;
 
-  constructor(mode: number, ino: number, now: number, byteLength: number, allocation: MemoryAllocation, view?: Uint8Array, sourceRef?: Uint8Array) {
+  constructor(mode: number, ino: number, now: bigint, byteLength: number, allocation: MemoryAllocation, view?: Uint8Array, sourceRef?: Uint8Array) {
     this.revision = 0;
     this.mode = mode;
     this.ino = ino;
     this.nlink = 1;
-    this.atimeMs = now;
-    this.mtimeMs = now;
-    this.ctimeMs = now;
-    this.birthtimeMs = now;
+    this.atimeNs = now;
+    this.mtimeNs = now;
+    this.ctimeNs = now;
+    this.birthtimeNs = now;
     this.references = 0;
     this.byteLength = byteLength;
     this.allocation = allocation;
@@ -99,9 +99,9 @@ const DUMMY_POOL_LEDGER = new MemoryLedger(normalizeMemoryFileSystemLimits({}));
 
 const DUMMY_POOL_ALLOCATION = new MemoryAllocation(EMPTY_ALLOC_BYTES, DUMMY_POOL_LEDGER);
 
-const DUMMY_POOL_FILE_NODE = new MemoryFileNode(0, 0, null as unknown as number, 0, DUMMY_POOL_ALLOCATION, DUMMY_POOL_ALLOCATION.data);
+const DUMMY_POOL_FILE_NODE = new MemoryFileNode(0, 0, 0n, 0, DUMMY_POOL_ALLOCATION, DUMMY_POOL_ALLOCATION.data);
 
-DUMMY_POOL_FILE_NODE.atimeMs = DUMMY_POOL_FILE_NODE.mtimeMs = DUMMY_POOL_FILE_NODE.ctimeMs = DUMMY_POOL_FILE_NODE.birthtimeMs = 1700000000000;
+DUMMY_POOL_FILE_NODE.atimeNs = DUMMY_POOL_FILE_NODE.mtimeNs = DUMMY_POOL_FILE_NODE.ctimeNs = DUMMY_POOL_FILE_NODE.birthtimeNs = 1700000000000000000n;
 
 const EMPTY_DIR_TABLE = new Int16Array(0);
 
@@ -416,10 +416,10 @@ function collectRemovedChild(child: MemoryNode, name: string): void {
 
 function replenishSharedMemoryPools(): void {
   while (sharedFileNodePoolLen < 112) {
-    sharedFileNodePool[sharedFileNodePoolLen++] = new MemoryFileNode(0, 0, 0, 0, DUMMY_POOL_ALLOCATION, undefined);
+    sharedFileNodePool[sharedFileNodePoolLen++] = new MemoryFileNode(0, 0, 0n, 0, DUMMY_POOL_ALLOCATION, undefined);
   }
   while (sharedDirectoryNodePoolLen < 16) {
-    sharedDirectoryNodePool[sharedDirectoryNodePoolLen++] = new MemoryDirectoryNode(0, 0, 0);
+    sharedDirectoryNodePool[sharedDirectoryNodePoolLen++] = new MemoryDirectoryNode(0, 0, 0n);
   }
 }
 
@@ -437,24 +437,24 @@ class MemoryDirectoryNode implements DirectoryNode {
   declare nlink: number;
   declare references: number;
   declare revision: number;
-  declare atimeMs: number;
-  declare mtimeMs: number;
-  declare ctimeMs: number;
-  declare birthtimeMs: number;
+  declare atimeNs: bigint;
+  declare mtimeNs: bigint;
+  declare ctimeNs: bigint;
+  declare birthtimeNs: bigint;
   declare entries: Map<string, MemoryNode>;
   declare cachedNlink?: number;
   declare cachedNlinkRev?: number;
 
-  constructor(mode: number, ino: number, now: number) {
+  constructor(mode: number, ino: number, now: bigint) {
     this.revision = 0;
     this.mode = mode;
     this.ino = ino;
     this.nlink = 1;
     this.references = 0;
-    this.atimeMs = now;
-    this.mtimeMs = now;
-    this.ctimeMs = now;
-    this.birthtimeMs = now;
+    this.atimeNs = now;
+    this.mtimeNs = now;
+    this.ctimeNs = now;
+    this.birthtimeNs = now;
     this.entries = new FastDirectoryEntriesMap();
     this.cachedNlink = 2;
     this.cachedNlinkRev = 0;
@@ -470,9 +470,9 @@ Object.assign(MemoryDirectoryNode.prototype, {
   cachedNlinkRev: 0,
 });
 
-const DUMMY_POOL_DIR_NODE = new MemoryDirectoryNode(0, 0, null as unknown as number);
+const DUMMY_POOL_DIR_NODE = new MemoryDirectoryNode(0, 0, 0n);
 
-DUMMY_POOL_DIR_NODE.atimeMs = DUMMY_POOL_DIR_NODE.mtimeMs = DUMMY_POOL_DIR_NODE.ctimeMs = DUMMY_POOL_DIR_NODE.birthtimeMs = 1700000000000;
+DUMMY_POOL_DIR_NODE.atimeNs = DUMMY_POOL_DIR_NODE.mtimeNs = DUMMY_POOL_DIR_NODE.ctimeNs = DUMMY_POOL_DIR_NODE.birthtimeNs = 1700000000000000000n;
 
 interface SymlinkNode extends Metadata {
   type: "symlink";
@@ -548,13 +548,9 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
       if (!opened || opened.ino !== ino) return fail("EBADF", syscall);
       return opened.inode;
     };
-    const nanoseconds = (milliseconds: number): bigint => BigInt(Math.trunc(milliseconds)) * 1000000n + BigInt(Math.round((milliseconds % 1) * 1000000));
-    const publicationTime = (value: bigint | undefined): number | undefined => {
-      if (value === undefined) return undefined;
-      if (typeof value !== "bigint") return fail("EINVAL", "publish");
-      const milliseconds = Number(value / 1000000n) + Number(value % 1000000n) / 1000000;
-      if (!Number.isFinite(milliseconds) || nanoseconds(milliseconds) !== value) return fail("ENOTSUP", "publish");
-      return milliseconds;
+    const publicationTime = (value: bigint | undefined): bigint | undefined => {
+      if (value !== undefined && typeof value !== "bigint") return fail("EINVAL", "publish");
+      return value;
     };
     const revision = (node: MemoryNode): FuseRevision => {
       const previous = revisionCache.get(node), captured = previous && revisions.get(previous);
@@ -572,10 +568,10 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
       filesystemType: "memory", ioBlockSize: BigInt(preferredIoBlockSize), preferredIoBlockSize: 4096n,
       size: BigInt(node.type === "file" ? node.byteLength : node.type === "symlink" ? encoder.encode(node.target).length : 0),
       nlink: BigInt(node.type === "directory" && node.nlink !== 0 ? this.directoryNlink(node) : node.nlink), mode: node.mode,
-      atimeNs: nanoseconds(node.atimeMs),
-      mtimeNs: nanoseconds(node.mtimeMs),
-      ctimeNs: nanoseconds(node.ctimeMs),
-      birthtimeNs: nanoseconds(node.birthtimeMs),
+      atimeNs: node.atimeNs,
+      mtimeNs: node.mtimeNs,
+      ctimeNs: node.ctimeNs,
+      birthtimeNs: node.birthtimeNs,
     });
     const retire = (ino: FuseInode, retained: Inode): void => {
       if (ino !== root && retained.lookups === 0 && retained.handles === 0 && retained.operations === 0) {
@@ -739,7 +735,7 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
             node = this.addNode(target.parent, target.name, (): FileNode => {
               const allocation = new MemoryAllocation(new Uint8Array(), this.ledger);
               const meta = this.metadata(typeModes.file | mode);
-              return new MemoryFileNode(meta.mode, meta.ino, meta.atimeMs, 0, allocation, allocation.data);
+              return new MemoryFileNode(meta.mode, meta.ino, meta.atimeNs, 0, allocation, allocation.data);
             }, "create", target.name);
           }
         } catch (error) { this.ledger.release(0, 1); throw error; }
@@ -761,7 +757,7 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         let node: FileNode;
         try {
           const allocation = new MemoryAllocation(new Uint8Array(), this.ledger);
-          node = new MemoryFileNode(typeModes.file | permissions, this.nextInode++, Date.now(), 0, allocation, allocation.data);
+          node = new MemoryFileNode(typeModes.file | permissions, this.nextInode++, BigInt(Date.now()) * 1000000n, 0, allocation, allocation.data);
           node.nlink = 0;
           anonymous.add(node);
         } catch (error) { this.ledger.release(0, 2); throw error; }
@@ -804,7 +800,7 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
               if (node.mode !== originalMode) fail("EAGAIN", "restoreMode");
               memoryCaches.get(this.ledger)!.clearWrites();
               node.mode = (node.mode & ~0o7777) | restoreMode;
-              node.ctimeMs = Date.now();
+              node.ctimeNs = BigInt(Date.now()) * 1000000n;
               node.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, node.revision + 1);
             }).finally(() => {
               for (const retained of held) { retained.references--; this.releaseNode(retained); }
@@ -903,12 +899,12 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         if (target.node) {
           this.ledger.release(origin.name.length * 2, 1);
           target.node.nlink--;
-          target.node.ctimeMs = Date.now();
+          target.node.ctimeNs = BigInt(Date.now()) * 1000000n;
           target.node.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, target.node.revision + 1);
           this.releaseNode(target.node);
         } else if (growth < 0) this.ledger.release(-growth, 0);
         this.changed(origin.parent); this.changed(target.parent);
-        node.ctimeMs = Date.now();
+        node.ctimeNs = BigInt(Date.now()) * 1000000n;
         node.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, node.revision + 1);
         if (node.type === "directory") this.directoryLocations.set(node, { parent: target.parent, name: target.name });
       },
@@ -925,12 +921,12 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         try { target.parent.entries.set(target.name, node); }
         catch (error) { this.ledger.release(target.node ? 0 : target.name.length * 2, target.node ? 0 : 1); throw error; }
         if (target.node) {
-          target.node.nlink--; target.node.ctimeMs = Date.now();
+          target.node.nlink--; target.node.ctimeNs = BigInt(Date.now()) * 1000000n;
           target.node.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, target.node.revision + 1);
           this.releaseNode(target.node);
         }
         anonymous.delete(node);
-        node.nlink++; node.ctimeMs = Date.now();
+        node.nlink++; node.ctimeNs = BigInt(Date.now()) * 1000000n;
         node.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, node.revision + 1);
         this.changed(target.parent);
         return retain(node);
@@ -972,7 +968,7 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         const { expected, maxBytes = Infinity } = options;
         if (options.ownCleanup !== undefined && typeof options.ownCleanup !== "boolean") return fail("EINVAL", "publish");
         const mode = this.mode(options.mode, 0o666, "publish", target.name);
-        const atimeMs = publicationTime(options.atimeNs), mtimeMs = publicationTime(options.mtimeNs);
+        const atimeNs = publicationTime(options.atimeNs), mtimeNs = publicationTime(options.mtimeNs);
         if (options.preserveIdentity !== undefined && typeof options.preserveIdentity !== "boolean") return fail("EINVAL", "publish");
         const preserveIdentity = options.preserveIdentity === true;
         if (preserveIdentity && (expected === null || target.node?.type !== "file")) return fail("EINVAL", "publish");
@@ -1049,7 +1045,7 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
             const reservedBytes = (current ? 0 : target.name.length * 2) + (backupTarget && !backupTarget.node ? backupTarget.name.length * 2 : 0);
             const reservedNodes = (current ? 1 : 2) + (backupTarget && !backupTarget.node ? 1 : 0);
             this.ledger.reserve(reservedBytes, reservedNodes, "publish", target.name);
-            node = new MemoryFileNode(typeModes.file | mode, this.nextInode++, Date.now(), length, allocation);
+            node = new MemoryFileNode(typeModes.file | mode, this.nextInode++, BigInt(Date.now()) * 1000000n, length, allocation);
             try {
               if (backupTarget) backupTarget.parent.entries.set(backupTarget.name, backupNode!);
               target.parent.entries.set(target.name, node);
@@ -1065,18 +1061,18 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
             this.totalBytes += length;
             if (current) {
               current.nlink--;
-              current.ctimeMs = Date.now();
+              current.ctimeNs = BigInt(Date.now()) * 1000000n;
               current.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, current.revision + 1);
               this.releaseNode(current);
             }
             if (backupTarget?.node) {
-              backupTarget.node.nlink--; backupTarget.node.ctimeMs = Date.now();
+              backupTarget.node.nlink--; backupTarget.node.ctimeNs = BigInt(Date.now()) * 1000000n;
               backupTarget.node.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, backupTarget.node.revision + 1);
               this.releaseNode(backupTarget.node);
             }
           }
-          if (atimeMs !== undefined) node.atimeMs = atimeMs;
-          if (mtimeMs !== undefined) node.mtimeMs = mtimeMs;
+          if (atimeNs !== undefined) node.atimeNs = atimeNs;
+          if (mtimeNs !== undefined) node.mtimeNs = mtimeNs;
           memoryCaches.get(this.ledger)!.clearWrites();
           this.changed(target.parent);
           for (const companion of removed) if (companion.node) this.removeLocation(companion, companion.name, "publish", false);
@@ -1105,7 +1101,7 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         try { link = decoder.decode(targetBytes); } catch { return fail("ENOTSUP", "publishSymlink"); }
         this.validatePath(link, "publishSymlink");
         const mode = this.mode(options.mode, 0o777, "publishSymlink", target.name);
-        const atimeMs = publicationTime(options.atimeNs), mtimeMs = publicationTime(options.mtimeNs);
+        const atimeNs = publicationTime(options.atimeNs), mtimeNs = publicationTime(options.mtimeNs);
         const { expected, maxBytes = Infinity } = options;
         if (maxBytes !== Infinity && (!Number.isSafeInteger(maxBytes) || maxBytes < 0)) return fail("EINVAL", "publishSymlink");
         if (targetBytes.length > maxBytes) return fail("EFBIG", "publishSymlink");
@@ -1116,13 +1112,13 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         const reservedBytes = (current ? 0 : target.name.length * 2) + link.length * 2;
         this.ledger.reserve(reservedBytes, current ? 1 : 2, "publishSymlink", target.name);
         const node: SymlinkNode = { ...this.metadata(typeModes.symlink | mode), type: "symlink", target: link };
-        if (atimeMs !== undefined) node.atimeMs = atimeMs;
-        if (mtimeMs !== undefined) node.mtimeMs = mtimeMs;
+        if (atimeNs !== undefined) node.atimeNs = atimeNs;
+        if (mtimeNs !== undefined) node.mtimeNs = mtimeNs;
         try { target.parent.entries.set(target.name, node); }
         catch (error) { this.ledger.release(reservedBytes, current ? 1 : 2); throw error; }
         this.symlinkCount++;
         if (current) {
-          current.nlink--; current.ctimeMs = Date.now();
+          current.nlink--; current.ctimeNs = BigInt(Date.now()) * 1000000n;
           current.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, current.revision + 1);
           this.releaseNode(current);
         }
@@ -1203,7 +1199,7 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         if (typeof offset !== "bigint") return fail("EINVAL", "read");
         fileOffset(offset);
         if (!Number.isSafeInteger(size) || size < 0) return fail("EINVAL", "read");
-        node.atimeMs = Date.now();
+        node.atimeNs = BigInt(Date.now()) * 1000000n;
         if (offset >= BigInt(node.byteLength)) return new Uint8Array();
         const start = Number(offset);
         return node.data.slice(start, start + Math.min(size, node.byteLength - start));
@@ -1242,8 +1238,6 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         if (!changes || typeof changes !== "object" || Array.isArray(changes)) return fail("EINVAL", "setattr");
         const attributes = { ...changes };
         if (!Object.keys(attributes).length) return stat(node);
-        // Preserve the numeric millisecond clock's supported fractions, refusing
-        // precision it cannot round-trip rather than silently rounding it.
         for (const [key, value] of Object.entries(attributes)) {
           if (key === "size") {
             if (typeof value !== "bigint") return fail("EINVAL", "setattr");
@@ -1255,8 +1249,6 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
           }
           else if (key === "atimeNs" || key === "mtimeNs") {
             if (typeof value !== "bigint") return fail("EINVAL", "setattr");
-            const milliseconds = Number(value / 1000000n) + Number(value % 1000000n) / 1000000;
-            if (!Number.isFinite(milliseconds) || nanoseconds(milliseconds) !== value) return fail("ENOTSUP", "setattr");
           } else return fail("ENOTSUP", "setattr");
         }
         if (attributes.size !== undefined) {
@@ -1269,9 +1261,9 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
           if (node.type === "directory") memoryCaches.get(this.ledger)!.clearWrites();
           node.mode = (node.mode & ~0o7777) | attributes.mode;
         }
-        if (attributes.atimeNs !== undefined) node.atimeMs = Number(attributes.atimeNs / 1000000n) + Number(attributes.atimeNs % 1000000n) / 1000000;
-        if (attributes.mtimeNs !== undefined) node.mtimeMs = Number(attributes.mtimeNs / 1000000n) + Number(attributes.mtimeNs % 1000000n) / 1000000;
-        node.ctimeMs = Date.now();
+        if (attributes.atimeNs !== undefined) node.atimeNs = attributes.atimeNs;
+        if (attributes.mtimeNs !== undefined) node.mtimeNs = attributes.mtimeNs;
+        node.ctimeNs = BigInt(Date.now()) * 1000000n;
         node.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, node.revision + 1);
         if (ownership) ownership.revision = node.revision;
         return stat(node);
@@ -1429,7 +1421,7 @@ private releaseNode(node: MemoryNode): void {
 private permission(node: MemoryNode, mask: number, syscall: string, path: string): void {
     if (((node.mode >> 6) & mask) !== mask) this.fail("EACCES", syscall, path);
   }
-private removeLocation(location: Location, path: string, syscall: string, recursive: boolean, now = Date.now()): void {
+private removeLocation(location: Location, path: string, syscall: string, recursive: boolean, now = BigInt(Date.now()) * 1000000n): void {
     const node = location.node!;
     if (this.terminalDot(path)) this.fail("EINVAL", syscall, path);
     if (node === this.root) this.fail("EBUSY", syscall, path);
@@ -1461,7 +1453,7 @@ private removeLocation(location: Location, path: string, syscall: string, recurs
         }
         entry.nlink--;
         if (entry.nlink !== 0 || entry.references !== 0) {
-          entry.ctimeMs = now;
+          entry.ctimeNs = now;
           entry.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, entry.revision + 1);
         }
         this.releaseNode(entry);
@@ -1505,14 +1497,14 @@ private addNode<Node extends MemoryNode>(parent: DirectoryNode, name: string, cr
     }
   }
 private metadata(mode: number): Metadata {
-    const now = Date.now();
+    const now = BigInt(Date.now()) * 1000000n;
     return {
       mode, ino: this.nextInode++, nlink: 1, references: 0, revision: 0,
-      atimeMs: now, mtimeMs: now, ctimeMs: now, birthtimeMs: now,
+      atimeNs: now, mtimeNs: now, ctimeNs: now, birthtimeNs: now,
     };
   }
 private nextInode = 1;
-private addDirectoryNode(parent: DirectoryNode, name: string, mode: number, syscall: string, path: string, now = Date.now()): DirectoryNode {
+private addDirectoryNode(parent: DirectoryNode, name: string, mode: number, syscall: string, path: string, now = BigInt(Date.now()) * 1000000n): DirectoryNode {
     const bytes = name.length * 2;
     this.ledger.reserve(bytes, 2, syscall, path);
     try {
@@ -1525,10 +1517,10 @@ private addDirectoryNode(parent: DirectoryNode, name: string, mode: number, sysc
       throw error;
     }
   }
-private changed(node: MemoryNode, now = Date.now()): void {
+private changed(node: MemoryNode, now = BigInt(Date.now()) * 1000000n): void {
     this.mutationTick = (this.mutationTick + 1) | 0;
     node.revision = node.revision < 1073741823 ? (node.revision + 1) | 0 : Math.min(Number.MAX_SAFE_INTEGER + 1, node.revision + 1);
-    node.mtimeMs = node.ctimeMs = now;
+    node.mtimeNs = node.ctimeNs = now;
   }
 private validatePath(path: string, syscall: string): void {
     if (typeof path !== "string" || path.includes("\0")) this.fail("EINVAL", syscall, path);
@@ -1552,11 +1544,11 @@ private snapshotBackup(original: FileNode | SymlinkNode, syscall: string, path: 
     let allocation: MemoryAllocation | undefined;
     try {
       const node = original.type === "file"
-        ? new MemoryFileNode(original.mode, this.nextInode++, Date.now(), original.byteLength,
+        ? new MemoryFileNode(original.mode, this.nextInode++, BigInt(Date.now()) * 1000000n, original.byteLength,
           allocation = this.bytes(original.data, syscall, path))
         : { ...this.metadata(original.mode), type: "symlink" as const, target: original.target };
-      node.atimeMs = original.atimeMs;
-      node.mtimeMs = original.mtimeMs;
+      node.atimeNs = original.atimeNs;
+      node.mtimeNs = original.mtimeNs;
       if (node.type === "file") this.totalBytes += node.byteLength;
       else this.symlinkCount++;
       return node;
@@ -1599,10 +1591,10 @@ private replaceData(node: FileNode, allocation: MemoryAllocation, length = alloc
 private totalBytes = 0;
 symlinkCount = 0;
 private writeAt(node: FileNode, data: Uint8Array, position: number, syscall: string, path: string): void {
-    this.writeAtRange(node, data, data.byteLength, position, syscall, path, Date.now());
+    this.writeAtRange(node, data, data.byteLength, position, syscall, path, BigInt(Date.now()) * 1000000n);
   }
 readonly _cache: MemoryCache;
-private directory(mode: number, now = Date.now()): DirectoryNode {
+private directory(mode: number, now = BigInt(Date.now()) * 1000000n): DirectoryNode {
     const fullMode = typeModes.directory | mode;
     const ino = this.nextInode++;
     let pooled: MemoryDirectoryNode | undefined;
@@ -1618,10 +1610,10 @@ private directory(mode: number, now = Date.now()): DirectoryNode {
       pooled.nlink = 1;
       pooled.references = 0;
       pooled.revision = 0;
-      pooled.atimeMs = now;
-      pooled.mtimeMs = now;
-      pooled.ctimeMs = now;
-      pooled.birthtimeMs = now;
+      pooled.atimeNs = now;
+      pooled.mtimeNs = now;
+      pooled.ctimeNs = now;
+      pooled.birthtimeNs = now;
       pooled.cachedNlink = 2;
       pooled.cachedNlinkRev = 0;
       return pooled;
@@ -1639,7 +1631,7 @@ private terminalDot(path: string): boolean {
     return /(?:^|\/)\.{1,2}\/*$/.test(path);
   }
 mutationTick = 0;
-private writeAtRange(node: FileNode, data: Uint8Array, dataLen: number, position: number, syscall: string, path: string, now: number): void {
+private writeAtRange(node: FileNode, data: Uint8Array, dataLen: number, position: number, syscall: string, path: string, now: bigint): void {
     if (dataLen === 0) {
       this.changed(node, now);
       return;

@@ -1,10 +1,12 @@
+import { createMemoryFs } from "toolcraft/testing";
+import { mkdirFusePath, readFuseFile, writeFuseFile, statFusePath, symlinkFusePath, resolveFusePath, renameFusePath } from "@poe-code/safe-fs/runtime-core";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
-import type { FileSystem } from "@poe-code/config-mutations";
-import { UserError } from "toolcraft";
+import { describe, expect, it, vi, onTestFinished } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { UserError, type RuntimeLogger, type HandlerFs } from "toolcraft";
 import {
   closeSession,
   createTerminalPilotGroup,
@@ -131,29 +133,23 @@ describe("terminal-pilot commands", () => {
     env: Record<string, string | undefined> = {}
   ): TerminalPilotCommandServices & {
     fetch: typeof globalThis.fetch;
-    fs: {
-      exists(path: string): Promise<boolean>;
-      readFile(path: string, encoding?: BufferEncoding): Promise<string>;
-      writeFile(path: string, contents: string): Promise<void>;
-    };
+    fs: HandlerFs;
     env: { get(key: string): string | undefined };
     progress(message: string): void;
     secrets: Record<string, never>;
+    diagnostics: RuntimeLogger;
   } {
     return {
       terminalPilotRuntime: runtime,
       fetch: globalThis.fetch,
-      fs: {
-        exists: async () => false,
-        readFile: async () => "",
-        writeFile: async () => undefined
-      },
+      fs: createMemoryFs(),
       env: {
         get(key: string): string | undefined {
           return env[key];
         }
       },
       progress: () => undefined,
+      diagnostics: { level: "silent", emit() {} } satisfies RuntimeLogger,
       secrets: {}
     };
   }
@@ -199,6 +195,7 @@ describe("terminal-pilot commands", () => {
 
   it("prevents consumers from removing built-in commands", () => {
     expect(() => {
+      // @ts-expect-error The command group is immutable at the type and runtime boundaries.
       terminalPilotGroup.children = terminalPilotGroup.children.filter(
         (command) => command.name !== "create-session"
       ) as typeof terminalPilotGroup.children;
@@ -798,10 +795,10 @@ describe("terminal-pilot commands", () => {
 const HOME_DIR = "/home/test";
 const CWD = "/project";
 
-function createMemFs(): { fs: FileSystem; vol: Volume } {
-  const vol = new Volume();
-  const fs = createFsFromVolume(vol).promises as unknown as FileSystem;
-  return { fs, vol };
+function createMemFs(): { fs: FuseFileSystem } {
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  return { fs };
 }
 
 async function withObjectPrototypeProperties<T>(
@@ -832,14 +829,10 @@ async function withObjectPrototypeProperties<T>(
 }
 
 describe("terminal-pilot install/uninstall commands", () => {
-  function createCommandContext(fileSystem: FileSystem) {
+  function createCommandContext(fileSystem: FuseFileSystem) {
     return {
       fetch: globalThis.fetch,
-      fs: {
-        exists: async () => false,
-        readFile: async () => "",
-        writeFile: async () => undefined
-      },
+      fs: createMemoryFs(),
       env: {
         get(): string | undefined {
           return undefined;
@@ -848,6 +841,7 @@ describe("terminal-pilot install/uninstall commands", () => {
       progress(): void {
         return undefined;
       },
+      diagnostics: { level: "silent", emit() {} } satisfies RuntimeLogger,
       secrets: {},
       terminalPilotInstaller: {
         cwd: CWD,
@@ -859,9 +853,9 @@ describe("terminal-pilot install/uninstall commands", () => {
   }
 
   it("installs the terminal-pilot skill for an explicit local agent install", async () => {
-    const { fs, vol } = createMemFs();
-    vol.mkdirSync(HOME_DIR, { recursive: true });
-    vol.mkdirSync(CWD, { recursive: true });
+    const { fs } = createMemFs();
+    await mkdirFusePath(fs, HOME_DIR, { recursive: true });
+    await mkdirFusePath(fs, CWD, { recursive: true });
 
     await expect(
       install.handler({
@@ -877,23 +871,20 @@ describe("terminal-pilot install/uninstall commands", () => {
       skillPath: ".claude/skills/terminal-pilot/SKILL.md"
     });
 
-    const skill = await fs.readFile(
-      path.join(CWD, ".claude/skills/terminal-pilot/SKILL.md"),
-      "utf8"
-    );
+    const skill = await readFuseFile(fs, path.join(CWD, ".claude/skills/terminal-pilot/SKILL.md")).then(bytes => new TextDecoder().decode(bytes));
     expect(skill).toContain("name: terminal-pilot");
     expect(skill).toContain("terminal-pilot create-session");
     expect(skill).not.toContain("MCP");
 
-    await expect(fs.readFile(path.join(HOME_DIR, ".claude.json"), "utf8")).rejects.toThrow(
+    await expect(readFuseFile(fs, path.join(HOME_DIR, ".claude.json")).then(bytes => new TextDecoder().decode(bytes))).rejects.toThrow(
       "ENOENT"
     );
   });
 
   it("defaults install scope to local when no scope flag is provided", async () => {
-    const { fs, vol } = createMemFs();
-    vol.mkdirSync(HOME_DIR, { recursive: true });
-    vol.mkdirSync(CWD, { recursive: true });
+    const { fs } = createMemFs();
+    await mkdirFusePath(fs, HOME_DIR, { recursive: true });
+    await mkdirFusePath(fs, CWD, { recursive: true });
 
     await expect(
       install.handler({
@@ -910,9 +901,9 @@ describe("terminal-pilot install/uninstall commands", () => {
   });
 
   it("installs into the global skill directory when --global is selected", async () => {
-    const { fs, vol } = createMemFs();
-    vol.mkdirSync(HOME_DIR, { recursive: true });
-    vol.mkdirSync(CWD, { recursive: true });
+    const { fs } = createMemFs();
+    await mkdirFusePath(fs, HOME_DIR, { recursive: true });
+    await mkdirFusePath(fs, CWD, { recursive: true });
 
     await expect(
       install.handler({
@@ -929,14 +920,14 @@ describe("terminal-pilot install/uninstall commands", () => {
     });
 
     await expect(
-      fs.readFile(path.join(HOME_DIR, ".claude/skills/terminal-pilot/SKILL.md"), "utf8")
+      readFuseFile(fs, path.join(HOME_DIR, ".claude/skills/terminal-pilot/SKILL.md")).then(bytes => new TextDecoder().decode(bytes))
     ).resolves.toContain("terminal-pilot create-session");
   });
 
   it("rejects conflicting local/global scope flags", async () => {
-    const { fs, vol } = createMemFs();
-    vol.mkdirSync(HOME_DIR, { recursive: true });
-    vol.mkdirSync(CWD, { recursive: true });
+    const { fs } = createMemFs();
+    await mkdirFusePath(fs, HOME_DIR, { recursive: true });
+    await mkdirFusePath(fs, CWD, { recursive: true });
 
     await expect(
       install.handler({
@@ -951,9 +942,9 @@ describe("terminal-pilot install/uninstall commands", () => {
   });
 
   it("rejects unsupported agents even when the handler is invoked directly", async () => {
-    const { fs, vol } = createMemFs();
-    vol.mkdirSync(HOME_DIR, { recursive: true });
-    vol.mkdirSync(CWD, { recursive: true });
+    const { fs } = createMemFs();
+    await mkdirFusePath(fs, HOME_DIR, { recursive: true });
+    await mkdirFusePath(fs, CWD, { recursive: true });
 
     await expect(
       install.handler({
@@ -966,17 +957,13 @@ describe("terminal-pilot install/uninstall commands", () => {
   });
 
   it("removes both terminal-pilot skill folders", async () => {
-    const { fs, vol } = createMemFs();
-    vol.mkdirSync(path.join(HOME_DIR, ".claude/skills/terminal-pilot"), { recursive: true });
-    vol.mkdirSync(path.join(CWD, ".claude/skills/terminal-pilot"), { recursive: true });
-    vol.mkdirSync(CWD, { recursive: true });
-    vol.mkdirSync(HOME_DIR, { recursive: true });
-    await fs.writeFile(path.join(HOME_DIR, ".claude/skills/terminal-pilot/SKILL.md"), "global", {
-      encoding: "utf8"
-    });
-    await fs.writeFile(path.join(CWD, ".claude/skills/terminal-pilot/SKILL.md"), "local", {
-      encoding: "utf8"
-    });
+    const { fs } = createMemFs();
+    await mkdirFusePath(fs, path.join(HOME_DIR, ".claude/skills/terminal-pilot"), { recursive: true });
+    await mkdirFusePath(fs, path.join(CWD, ".claude/skills/terminal-pilot"), { recursive: true });
+    await mkdirFusePath(fs, CWD, { recursive: true });
+    await mkdirFusePath(fs, HOME_DIR, { recursive: true });
+    await writeFuseFile(fs, path.join(HOME_DIR, ".claude/skills/terminal-pilot/SKILL.md"), new TextEncoder().encode("global"));
+    await writeFuseFile(fs, path.join(CWD, ".claude/skills/terminal-pilot/SKILL.md"), new TextEncoder().encode("local"));
     await expect(
       uninstall.handler({
         ...createCommandContext(fs),
@@ -989,18 +976,18 @@ describe("terminal-pilot install/uninstall commands", () => {
       removedSkillPaths: [".claude/skills/terminal-pilot", "~/.claude/skills/terminal-pilot"]
     });
 
-    await expect(fs.stat(path.join(CWD, ".claude/skills/terminal-pilot"))).rejects.toThrow(
+    await expect(statFusePath(fs, path.join(CWD, ".claude/skills/terminal-pilot"))).rejects.toThrow(
       "ENOENT"
     );
-    await expect(fs.stat(path.join(HOME_DIR, ".claude/skills/terminal-pilot"))).rejects.toThrow(
+    await expect(statFusePath(fs, path.join(HOME_DIR, ".claude/skills/terminal-pilot"))).rejects.toThrow(
       "ENOENT"
     );
   });
 
   it("is a no-op when uninstalling an agent without terminal-pilot configured", async () => {
-    const { fs, vol } = createMemFs();
-    vol.mkdirSync(HOME_DIR, { recursive: true });
-    vol.mkdirSync(CWD, { recursive: true });
+    const { fs } = createMemFs();
+    await mkdirFusePath(fs, HOME_DIR, { recursive: true });
+    await mkdirFusePath(fs, CWD, { recursive: true });
 
     await expect(
       uninstall.handler({
@@ -1016,17 +1003,17 @@ describe("terminal-pilot install/uninstall commands", () => {
   });
 
   it("does not hide uninstall path check errors with inherited missing-file codes", async () => {
-    const { fs: rawFs, vol } = createMemFs();
-    vol.mkdirSync(HOME_DIR, { recursive: true });
-    vol.mkdirSync(CWD, { recursive: true });
+    const { fs: rawFs } = createMemFs();
+    await mkdirFusePath(rawFs, HOME_DIR, { recursive: true });
+    await mkdirFusePath(rawFs, CWD, { recursive: true });
     const fs = {
       ...rawFs,
-      lstat: async (folderPath: string) => {
-        if (folderPath.includes("terminal-pilot")) {
+      lookup: async (...args: Parameters<FuseFileSystem["lookup"]>) => {
+        if (new TextDecoder().decode(args[1]) === ".codex") {
           throw new Error("skill lstat denied");
         }
 
-        return await rawFs.lstat(folderPath);
+        return await rawFs.lookup(...args);
       }
     };
 
@@ -1041,18 +1028,18 @@ describe("terminal-pilot install/uninstall commands", () => {
   });
 
   it("does not hide uninstall folder stat errors with inherited missing-file codes", async () => {
-    const { fs: rawFs, vol } = createMemFs();
-    vol.mkdirSync(HOME_DIR, { recursive: true });
-    vol.mkdirSync(CWD, { recursive: true });
-    const localSkill = path.join(CWD, ".codex/skills/terminal-pilot");
+    const { fs: rawFs } = createMemFs();
+    await mkdirFusePath(rawFs, HOME_DIR, { recursive: true });
+    await mkdirFusePath(rawFs, CWD, { recursive: true });
+    await mkdirFusePath(rawFs, path.join(CWD, ".codex/skills"), { recursive: true });
     const fs = {
       ...rawFs,
-      stat: async (folderPath: string) => {
-        if (folderPath === localSkill) {
+      lookup: async (...args: Parameters<FuseFileSystem["lookup"]>) => {
+        if (new TextDecoder().decode(args[1]) === "terminal-pilot") {
           throw new Error("skill stat denied");
         }
 
-        return await rawFs.stat(folderPath);
+        return await rawFs.lookup(...args);
       }
     };
 
@@ -1067,20 +1054,22 @@ describe("terminal-pilot install/uninstall commands", () => {
   });
 
   it("preserves local installation when global uninstall staging fails", async () => {
-    const { fs: rawFs, vol } = createMemFs();
+    const { fs: rawFs } = createMemFs();
     const localSkill = path.join(CWD, ".claude/skills/terminal-pilot");
     const globalSkill = path.join(HOME_DIR, ".claude/skills/terminal-pilot");
-    vol.mkdirSync(localSkill, { recursive: true });
-    vol.mkdirSync(globalSkill, { recursive: true });
-    await rawFs.writeFile(path.join(localSkill, "SKILL.md"), "local", { encoding: "utf8" });
-    await rawFs.writeFile(path.join(globalSkill, "SKILL.md"), "global", { encoding: "utf8" });
+    await mkdirFusePath(rawFs, localSkill, { recursive: true });
+    await mkdirFusePath(rawFs, globalSkill, { recursive: true });
+    await writeFuseFile(rawFs, path.join(localSkill, "SKILL.md"), new TextEncoder().encode("local"));
+    await writeFuseFile(rawFs, path.join(globalSkill, "SKILL.md"), new TextEncoder().encode("global"));
+    const globalParent = await resolveFusePath(rawFs, path.dirname(globalSkill));
+    onTestFinished(() => globalParent.forget());
     const fs = {
       ...rawFs,
-      rename: async (fromPath: string, toPath: string) => {
-        if (fromPath === globalSkill) {
+      rename: async (...args: Parameters<NonNullable<FuseFileSystem["rename"]>>) => {
+        if (args[0] === globalParent.ino) {
           throw new Error("simulated global staging failure");
         }
-        await rawFs.rename(fromPath, toPath);
+        await rawFs.rename!(...args);
       }
     };
 
@@ -1091,20 +1080,20 @@ describe("terminal-pilot install/uninstall commands", () => {
       })
     ).rejects.toThrow("simulated global staging failure");
 
-    await expect(rawFs.readFile(path.join(localSkill, "SKILL.md"), "utf8")).resolves.toBe("local");
-    await expect(rawFs.readFile(path.join(globalSkill, "SKILL.md"), "utf8")).resolves.toBe(
+    await expect(readFuseFile(rawFs, path.join(localSkill, "SKILL.md")).then(bytes => new TextDecoder().decode(bytes))).resolves.toBe("local");
+    await expect(readFuseFile(rawFs, path.join(globalSkill, "SKILL.md")).then(bytes => new TextDecoder().decode(bytes))).resolves.toBe(
       "global"
     );
   });
 
   it("rejects uninstall through a symlinked local skill directory", async () => {
-    const { fs, vol } = createMemFs();
+    const { fs } = createMemFs();
     const externalSkill = path.join("/outside/skills", "terminal-pilot");
-    vol.mkdirSync(path.join(CWD, ".codex"), { recursive: true });
-    vol.mkdirSync(externalSkill, { recursive: true });
-    vol.mkdirSync(HOME_DIR, { recursive: true });
-    vol.symlinkSync("/outside/skills", path.join(CWD, ".codex/skills"));
-    await fs.writeFile(path.join(externalSkill, "SKILL.md"), "external", { encoding: "utf8" });
+    await mkdirFusePath(fs, path.join(CWD, ".codex"), { recursive: true });
+    await mkdirFusePath(fs, externalSkill, { recursive: true });
+    await mkdirFusePath(fs, HOME_DIR, { recursive: true });
+    await symlinkFusePath(fs, "/outside/skills", path.join(CWD, ".codex/skills"));
+    await writeFuseFile(fs, path.join(externalSkill, "SKILL.md"), new TextEncoder().encode("external"));
 
     await expect(
       uninstall.handler({
@@ -1113,26 +1102,69 @@ describe("terminal-pilot install/uninstall commands", () => {
       })
     ).rejects.toThrow("symbolic link");
 
-    await expect(fs.readFile(path.join(externalSkill, "SKILL.md"), "utf8")).resolves.toBe(
+    await expect(readFuseFile(fs, path.join(externalSkill, "SKILL.md")).then(bytes => new TextDecoder().decode(bytes))).resolves.toBe(
       "external"
     );
   });
 
+  it("preserves a symlink refusal when retiring its lookup fails", async () => {
+    const { fs } = createMemFs();
+    const skill = path.join(CWD, ".codex/skills/terminal-pilot");
+    await mkdirFusePath(fs, path.dirname(skill), { recursive: true });
+    await symlinkFusePath(fs, "/outside", skill);
+    const link = await resolveFusePath(fs, skill, { followFinal: false });
+    const forget = fs.forget.bind(fs);
+    vi.spyOn(fs, "forget").mockImplementation(async (ino, count) => {
+      await forget(ino, count);
+      if (ino === link.ino) throw new Error("lookup cleanup failed");
+    });
+    try {
+      await expect(uninstall.handler({ ...createCommandContext(fs), params: { agent: "codex" } })).rejects.toThrow("symbolic link");
+    } finally { await forget(link.ino, 1); }
+  });
+
+  it("keeps uninstall cleanup on the retained parent after a pathname replacement", async () => {
+    const { fs: rawFs } = createMemFs();
+    const parentPath = path.join(CWD, ".codex/skills");
+    await mkdirFusePath(rawFs, `${parentPath}/terminal-pilot`, { recursive: true });
+    await mkdirFusePath(rawFs, "/outside/terminal-pilot", { recursive: true });
+    await writeFuseFile(rawFs, "/outside/terminal-pilot/SKILL.md", new TextEncoder().encode("outside"));
+    let replaced = false;
+    const fs: FuseFileSystem = {
+      ...rawFs,
+      async rename(...args) {
+        if (!replaced) {
+          replaced = true;
+          await renameFusePath(rawFs, parentPath, path.join(CWD, ".codex/old-skills"));
+          await symlinkFusePath(rawFs, "/outside", parentPath);
+        }
+        await rawFs.rename!(...args);
+      }
+    };
+    await expect(uninstall.handler({ ...createCommandContext(fs), params: { agent: "codex" } })).resolves.toEqual({
+      agent: "codex", removedSkillPaths: [".codex/skills/terminal-pilot"]
+    });
+    await expect(statFusePath(rawFs, path.join(CWD, ".codex/old-skills/terminal-pilot"))).rejects.toHaveProperty("code", "ENOENT");
+    expect(new TextDecoder().decode(await readFuseFile(rawFs, "/outside/terminal-pilot/SKILL.md"))).toBe("outside");
+  });
+
   it("deactivates both installations when staged cleanup fails", async () => {
-    const { fs: rawFs, vol } = createMemFs();
+    const { fs: rawFs } = createMemFs();
     const localSkill = path.join(CWD, ".claude/skills/terminal-pilot");
     const globalSkill = path.join(HOME_DIR, ".claude/skills/terminal-pilot");
-    vol.mkdirSync(localSkill, { recursive: true });
-    vol.mkdirSync(globalSkill, { recursive: true });
-    await rawFs.writeFile(path.join(localSkill, "SKILL.md"), "local", { encoding: "utf8" });
-    await rawFs.writeFile(path.join(globalSkill, "SKILL.md"), "global", { encoding: "utf8" });
+    await mkdirFusePath(rawFs, localSkill, { recursive: true });
+    await mkdirFusePath(rawFs, globalSkill, { recursive: true });
+    await writeFuseFile(rawFs, path.join(localSkill, "SKILL.md"), new TextEncoder().encode("local"));
+    await writeFuseFile(rawFs, path.join(globalSkill, "SKILL.md"), new TextEncoder().encode("global"));
+    const globalParent = await resolveFusePath(rawFs, path.dirname(globalSkill));
+    onTestFinished(() => globalParent.forget());
     const fs = {
       ...rawFs,
-      rm: async (folderPath: string, options?: { recursive?: boolean; force?: boolean }) => {
-        if (folderPath.startsWith(`${globalSkill}.removing-`)) {
+      removeRecursive: async (...args: Parameters<NonNullable<FuseFileSystem["removeRecursive"]>>) => {
+        if (args[0] === globalParent.ino) {
           throw new Error("simulated cleanup failure");
         }
-        await rawFs.rm(folderPath, options);
+        await rawFs.removeRecursive!(...args);
       }
     };
 
@@ -1146,7 +1178,7 @@ describe("terminal-pilot install/uninstall commands", () => {
       removedSkillPaths: [".claude/skills/terminal-pilot", "~/.claude/skills/terminal-pilot"]
     });
 
-    await expect(rawFs.stat(localSkill)).rejects.toThrow("ENOENT");
-    await expect(rawFs.stat(globalSkill)).rejects.toThrow("ENOENT");
+    await expect(statFusePath(rawFs, localSkill)).rejects.toThrow("ENOENT");
+    await expect(statFusePath(rawFs, globalSkill)).rejects.toThrow("ENOENT");
   });
 });

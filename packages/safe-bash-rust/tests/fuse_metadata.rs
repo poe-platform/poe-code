@@ -10,15 +10,15 @@ fn anonymous_files_never_get_names_and_own_independent_lookup_and_handle_lifetim
         max_total_bytes: 3,
         max_entries: 2,
         ..Default::default()
-    }).unwrap();
+    })
+    .unwrap();
     let fs = storage.fuse();
     let dh = fs.opendir(fs.root(), &Default::default()).unwrap();
     let before = fs
         .readdir(fs.root(), dh, 0, 20, &Default::default())
         .unwrap();
-    let file = fs
-        .create_anonymous(fs.root(), 0o600, &Default::default())
-        .unwrap();
+    let file =
+        fuse_async::block_on(fs.create_anonymous(fs.root(), 0o600, &Default::default())).unwrap();
     assert_eq!(file.entry.stat.metadata.nlink, Some(0));
     assert_eq!(file.creation, FuseCreation::Created);
     fs.write(file.entry.ino, file.fh, 0, b"abc", &Default::default())
@@ -29,20 +29,19 @@ fn anonymous_files_never_get_names_and_own_independent_lookup_and_handle_lifetim
         before
     );
     assert!(
-        fs.create_anonymous(fs.root(), 0o600, &Default::default())
+        fuse_async::block_on(fs.create_anonymous(fs.root(), 0o600, &Default::default()))
             .unwrap_err()
             .starts_with("ENOSPC:")
     );
     fs.release(file.entry.ino, file.fh).unwrap();
     assert!(
-        fs.create_anonymous(fs.root(), 0o600, &Default::default())
+        fuse_async::block_on(fs.create_anonymous(fs.root(), 0o600, &Default::default()))
             .unwrap_err()
             .starts_with("ENOSPC:")
     );
     fs.forget(file.entry.ino, 1).unwrap();
-    let file = fs
-        .create_anonymous(fs.root(), 0o600, &Default::default())
-        .unwrap();
+    let file =
+        fuse_async::block_on(fs.create_anonymous(fs.root(), 0o600, &Default::default())).unwrap();
     fs.forget(file.entry.ino, 1).unwrap();
     fs.write(file.entry.ino, file.fh, 0, b"abc", &Default::default())
         .unwrap();
@@ -60,24 +59,23 @@ fn anonymous_linking_publishes_once_and_cannot_resurrect_after_unlink() {
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_entries: 2,
         ..Default::default()
-    }).unwrap();
+    })
+    .unwrap();
     let fs = storage.fuse();
-    let file = fs
-        .create_anonymous(fs.root(), 0o600, &Default::default())
-        .unwrap();
+    let file =
+        fuse_async::block_on(fs.create_anonymous(fs.root(), 0o600, &Default::default())).unwrap();
     fs.write(file.entry.ino, file.fh, 0, b"private", &Default::default())
         .unwrap();
     storage.replace_entries(&[]).unwrap();
-    let linked = fs
-        .link(file.entry.ino, fs.root(), b"published", &Default::default())
-        .unwrap();
+    let linked =
+        fuse_async::block_on(fs.link(file.entry.ino, fs.root(), b"published", &Default::default()))
+            .unwrap();
     assert_eq!(linked.ino, file.entry.ino);
     assert_eq!(linked.stat.metadata.nlink, Some(1));
     assert_eq!(storage.read_file("/published").unwrap(), b"private");
-    fs.unlink(fs.root(), b"published", &Default::default())
-        .unwrap();
+    fuse_async::block_on(fs.unlink(fs.root(), b"published", &Default::default())).unwrap();
     assert!(
-        fs.link(file.entry.ino, fs.root(), b"resurrect", &Default::default())
+        fuse_async::block_on(fs.link(file.entry.ino, fs.root(), b"resurrect", &Default::default()))
             .unwrap_err()
             .starts_with("ENOENT:")
     );
@@ -96,12 +94,12 @@ fn anonymous_storage_charges_cross_sessions_and_destroy_reclaims_it() {
         max_entries: 2,
         max_total_bytes: 4,
         ..Default::default()
-    }).unwrap();
+    })
+    .unwrap();
     let a = storage.fuse();
     let b = storage.fuse();
-    let private = a
-        .create_anonymous(a.root(), 0o600, &Default::default())
-        .unwrap();
+    let private =
+        fuse_async::block_on(a.create_anonymous(a.root(), 0o600, &Default::default())).unwrap();
     a.write(
         private.entry.ino,
         private.fh,
@@ -111,19 +109,18 @@ fn anonymous_storage_charges_cross_sessions_and_destroy_reclaims_it() {
     )
     .unwrap();
     assert!(
-        b.create_anonymous(b.root(), 0o600, &Default::default())
+        fuse_async::block_on(b.create_anonymous(b.root(), 0o600, &Default::default()))
             .unwrap_err()
             .starts_with("ENOSPC:")
     );
     assert!(
-        b.link(private.entry.ino, b.root(), b"foreign", &Default::default())
+        fuse_async::block_on(b.link(private.entry.ino, b.root(), b"foreign", &Default::default()))
             .unwrap_err()
             .starts_with("EBADF:")
     );
     block_on(a.destroy()).unwrap();
-    let private = b
-        .create_anonymous(b.root(), 0o600, &Default::default())
-        .unwrap();
+    let private =
+        fuse_async::block_on(b.create_anonymous(b.root(), 0o600, &Default::default())).unwrap();
     b.write(
         private.entry.ino,
         private.fh,
@@ -140,30 +137,28 @@ fn metadata_validation_is_atomic_and_resizing_uses_captured_access() {
     storage.write_file("/file", b"abc").unwrap();
     let fs = storage.fuse();
     let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
-    let writable = fs
-        .open(
-            file.ino,
-            &FuseOpenOptions {
-                synchronization: None,
-                access: FuseAccess::ReadWrite,
-                write_operation: None,
-                special: None,
-            },
-            &Default::default(),
-        )
-        .unwrap();
-    let read_only = fs
-        .open(
-            file.ino,
-            &FuseOpenOptions {
-                synchronization: None,
-                access: FuseAccess::Read,
-                write_operation: None,
-                special: None,
-            },
-            &Default::default(),
-        )
-        .unwrap();
+    let writable = fuse_async::block_on(fs.open(
+        file.ino,
+        &FuseOpenOptions {
+            synchronization: None,
+            access: FuseAccess::ReadWrite,
+            write_operation: None,
+            special: None,
+        },
+        &Default::default(),
+    ))
+    .unwrap();
+    let read_only = fuse_async::block_on(fs.open(
+        file.ino,
+        &FuseOpenOptions {
+            synchronization: None,
+            access: FuseAccess::Read,
+            write_operation: None,
+            special: None,
+        },
+        &Default::default(),
+    ))
+    .unwrap();
     for changes in [
         FuseAttributes {
             size: Some(1),
@@ -182,13 +177,18 @@ fn metadata_validation_is_atomic_and_resizing_uses_captured_access() {
         },
     ] {
         assert!(
-            fs.setattr(file.ino, &changes, Some(writable), &Default::default())
-                .is_err()
+            fuse_async::block_on(fs.setattr(
+                file.ino,
+                &changes,
+                Some(writable),
+                &Default::default()
+            ))
+            .is_err()
         );
         assert_eq!(storage.read_file("/file").unwrap(), b"abc");
     }
     assert!(
-        fs.setattr(
+        fuse_async::block_on(fs.setattr(
             file.ino,
             &FuseAttributes {
                 size: Some(1),
@@ -196,11 +196,11 @@ fn metadata_validation_is_atomic_and_resizing_uses_captured_access() {
             },
             Some(read_only),
             &Default::default()
-        )
+        ))
         .unwrap_err()
         .starts_with("EBADF:")
     );
-    fs.setattr(
+    fuse_async::block_on(fs.setattr(
         file.ino,
         &FuseAttributes {
             mode: Some(0),
@@ -208,10 +208,10 @@ fn metadata_validation_is_atomic_and_resizing_uses_captured_access() {
         },
         None,
         &Default::default(),
-    )
+    ))
     .unwrap();
     assert!(
-        fs.setattr(
+        fuse_async::block_on(fs.setattr(
             file.ino,
             &FuseAttributes {
                 size: Some(1),
@@ -219,24 +219,23 @@ fn metadata_validation_is_atomic_and_resizing_uses_captured_access() {
             },
             None,
             &Default::default()
-        )
+        ))
         .unwrap_err()
         .starts_with("EACCES:")
     );
-    fs.unlink(fs.root(), b"file", &Default::default()).unwrap();
-    let stat = fs
-        .setattr(
-            file.ino,
-            &FuseAttributes {
-                size: Some(2),
-                atime_ns: Some(123_456_789),
-                mtime_ns: Some(456_000_000),
-                ..Default::default()
-            },
-            Some(writable),
-            &Default::default(),
-        )
-        .unwrap();
+    fuse_async::block_on(fs.unlink(fs.root(), b"file", &Default::default())).unwrap();
+    let stat = fuse_async::block_on(fs.setattr(
+        file.ino,
+        &FuseAttributes {
+            size: Some(2),
+            atime_ns: Some(123_456_789),
+            mtime_ns: Some(456_000_000),
+            ..Default::default()
+        },
+        Some(writable),
+        &Default::default(),
+    ))
+    .unwrap();
     assert_eq!(stat.metadata.nlink, Some(0));
     assert_eq!(stat.metadata.size, 2);
     assert_eq!(stat.metadata.atime_ms, 123.456789);
@@ -256,20 +255,18 @@ fn metadata_on_symlink_aliases_and_detached_directories_uses_retained_inode() {
     storage.mkdir_all("/dir").unwrap();
     let fs = storage.fuse();
     let link = fs.lookup(fs.root(), b"link", &Default::default()).unwrap();
-    let alias = fs
-        .link(link.ino, fs.root(), b"alias", &Default::default())
-        .unwrap();
+    let alias =
+        fuse_async::block_on(fs.link(link.ino, fs.root(), b"alias", &Default::default())).unwrap();
     let attrs = FuseAttributes {
         mode: Some(0o700),
         atime_ns: Some(123_000_000),
         mtime_ns: Some(456_000_000),
         ..Default::default()
     };
-    fs.setattr(link.ino, &attrs, None, &Default::default())
-        .unwrap();
+    fuse_async::block_on(fs.setattr(link.ino, &attrs, None, &Default::default())).unwrap();
     assert_eq!(storage.lstat("/alias").unwrap().atime_ms, 123.0);
-    fs.unlink(fs.root(), b"link", &Default::default()).unwrap();
-    fs.unlink(fs.root(), b"alias", &Default::default()).unwrap();
+    fuse_async::block_on(fs.unlink(fs.root(), b"link", &Default::default())).unwrap();
+    fuse_async::block_on(fs.unlink(fs.root(), b"alias", &Default::default())).unwrap();
     let stat = fs.getattr(alias.ino, None, &Default::default()).unwrap();
     assert_eq!(
         (
@@ -281,25 +278,23 @@ fn metadata_on_symlink_aliases_and_detached_directories_uses_retained_inode() {
     );
     let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
     let dh = fs.opendir(dir.ino, &Default::default()).unwrap();
-    fs.setattr(dir.ino, &attrs, None, &Default::default())
-        .unwrap();
+    fuse_async::block_on(fs.setattr(dir.ino, &attrs, None, &Default::default())).unwrap();
     assert!(
         fs.readdir(dir.ino, dh, 0, 10, &Default::default())
             .unwrap()
             .eof
     );
-    fs.rmdir(fs.root(), b"dir", &Default::default()).unwrap();
-    let stat = fs
-        .setattr(
-            dir.ino,
-            &FuseAttributes {
-                mode: Some(0o500),
-                ..Default::default()
-            },
-            None,
-            &Default::default(),
-        )
-        .unwrap();
+    fuse_async::block_on(fs.rmdir(fs.root(), b"dir", &Default::default())).unwrap();
+    let stat = fuse_async::block_on(fs.setattr(
+        dir.ino,
+        &FuseAttributes {
+            mode: Some(0o500),
+            ..Default::default()
+        },
+        None,
+        &Default::default(),
+    ))
+    .unwrap();
     assert_eq!(
         (stat.metadata.mode, stat.metadata.nlink),
         (0o40500, Some(0))
@@ -314,21 +309,25 @@ fn metadata_guards_and_flush_observe_retained_handles_without_reacquisition() {
     storage.write_file("/file", b"abc").unwrap();
     let fs = storage.fuse();
     let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
-    let fh = fs
-        .open(
-            file.ino,
-            &FuseOpenOptions {
-                synchronization: None,
-                access: FuseAccess::ReadWrite,
-                write_operation: None,
-                special: None,
-            },
-            &Default::default(),
-        )
-        .unwrap();
+    let fh = fuse_async::block_on(fs.open(
+        file.ino,
+        &FuseOpenOptions {
+            synchronization: None,
+            access: FuseAccess::ReadWrite,
+            write_operation: None,
+            special: None,
+        },
+        &Default::default(),
+    ))
+    .unwrap();
     assert_eq!(
-        fs.setattr(file.ino, &Default::default(), Some(fh), &Default::default())
-            .unwrap(),
+        fuse_async::block_on(fs.setattr(
+            file.ino,
+            &Default::default(),
+            Some(fh),
+            &Default::default()
+        ))
+        .unwrap(),
         file.stat
     );
     storage.write_file("/file", b"foreign").unwrap();
@@ -337,7 +336,7 @@ fn metadata_guards_and_flush_observe_retained_handles_without_reacquisition() {
         ..Default::default()
     };
     assert!(
-        fs.setattr(
+        fuse_async::block_on(fs.setattr(
             file.ino,
             &FuseAttributes {
                 size: Some(1),
@@ -345,11 +344,11 @@ fn metadata_guards_and_flush_observe_retained_handles_without_reacquisition() {
             },
             Some(fh),
             &options
-        )
+        ))
         .unwrap_err()
         .starts_with("EAGAIN:")
     );
-    fs.unlink(fs.root(), b"file", &Default::default()).unwrap();
+    fuse_async::block_on(fs.unlink(fs.root(), b"file", &Default::default())).unwrap();
     fs.forget(file.ino, 1).unwrap();
     fs.flush(file.ino, fh, &Default::default()).unwrap();
     fs.fsync(file.ino, fh, true, &Default::default()).unwrap();
@@ -403,7 +402,8 @@ fn shared_metadata_fixtures_validate_before_mutation() {
         if *expected != "OK" && *field != "size" {
             changes.size = Some(1);
         }
-        let result = fs.setattr(entry.ino, &changes, None, &Default::default());
+        let result =
+            fuse_async::block_on(fs.setattr(entry.ino, &changes, None, &Default::default()));
         if *expected != "OK" {
             assert!(
                 result.unwrap_err().starts_with(&format!("{expected}:")),
@@ -444,12 +444,13 @@ fn anonymous_and_existing_scratch_share_quota_through_snapshot_replacement() {
         max_entries: 2,
         max_total_bytes: 3,
         ..Default::default()
-    }).unwrap();
+    })
+    .unwrap();
     let fs = storage.fuse();
     let scratch = storage.scratch_file("/").unwrap();
     scratch.write_at(Some(0), b"abc").unwrap();
     assert!(
-        fs.create_anonymous(fs.root(), 0o600, &Default::default())
+        fuse_async::block_on(fs.create_anonymous(fs.root(), 0o600, &Default::default()))
             .unwrap_err()
             .starts_with("ENOSPC:")
     );
@@ -457,9 +458,8 @@ fn anonymous_and_existing_scratch_share_quota_through_snapshot_replacement() {
     assert_eq!(scratch.read_at(0, 10).unwrap(), b"abc");
     assert!(storage.scratch_file("/").is_err());
     drop(scratch);
-    let file = fs
-        .create_anonymous(fs.root(), 0o600, &Default::default())
-        .unwrap();
+    let file =
+        fuse_async::block_on(fs.create_anonymous(fs.root(), 0o600, &Default::default())).unwrap();
     fs.write(file.entry.ino, file.fh, 0, b"abc", &Default::default())
         .unwrap();
 }
@@ -469,35 +469,35 @@ fn anonymous_admission_and_failed_link_leave_namespace_and_eligibility_unchanged
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_entries: 3,
         ..Default::default()
-    }).unwrap();
+    })
+    .unwrap();
     storage.write_file("/exists", b"old").unwrap();
     let fs = storage.fuse();
     assert!(
-        fs.create_anonymous(fs.root(), 0o10000, &Default::default())
+        fuse_async::block_on(fs.create_anonymous(fs.root(), 0o10000, &Default::default()))
             .unwrap_err()
             .starts_with("EINVAL:")
     );
     let cancellation = safe_bash_rust::CancellationToken::new();
     cancellation.cancel();
     assert!(
-        fs.create_anonymous(
+        fuse_async::block_on(fs.create_anonymous(
             fs.root(),
             0o600,
             &FuseOptions {
                 cancel: Some(&cancellation),
                 ..Default::default()
             }
-        )
+        ))
         .unwrap_err()
         .starts_with("ECANCELED:")
     );
-    let file = fs
-        .create_anonymous(fs.root(), 0o600, &Default::default())
-        .unwrap();
+    let file =
+        fuse_async::block_on(fs.create_anonymous(fs.root(), 0o600, &Default::default())).unwrap();
     fs.write(file.entry.ino, file.fh, 0, b"new", &Default::default())
         .unwrap();
     assert!(
-        fs.link(file.entry.ino, fs.root(), b"exists", &Default::default())
+        fuse_async::block_on(fs.link(file.entry.ino, fs.root(), b"exists", &Default::default()))
             .unwrap_err()
             .starts_with("EEXIST:")
     );
@@ -512,24 +512,23 @@ fn anonymous_admission_and_failed_link_leave_namespace_and_eligibility_unchanged
     let previous = fs
         .lookup(fs.root(), b"exists", &Default::default())
         .unwrap();
-    let linked = fs
-        .link(
-            file.entry.ino,
-            fs.root(),
-            b"exists",
-            &FuseLinkOptions {
-                expected: FuseExpected::Revision(previous.stat.revision.unwrap()),
-                ..Default::default()
-            },
-        )
-        .unwrap();
+    let linked = fuse_async::block_on(fs.link(
+        file.entry.ino,
+        fs.root(),
+        b"exists",
+        &FuseLinkOptions {
+            expected: FuseExpected::Revision(previous.stat.revision.unwrap()),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     assert_eq!(linked.ino, file.entry.ino);
     assert_eq!(storage.read_file("/exists").unwrap(), b"new");
     storage.mkdir_all("/dir").unwrap();
     let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
-    fs.rmdir(fs.root(), b"dir", &Default::default()).unwrap();
+    fuse_async::block_on(fs.rmdir(fs.root(), b"dir", &Default::default())).unwrap();
     assert!(
-        fs.create_anonymous(dir.ino, 0o600, &Default::default())
+        fuse_async::block_on(fs.create_anonymous(dir.ino, 0o600, &Default::default()))
             .unwrap_err()
             .starts_with("ENOENT:")
     );

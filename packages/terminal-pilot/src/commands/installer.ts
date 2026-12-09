@@ -2,32 +2,14 @@ import os from "node:os";
 import path from "node:path";
 import * as nodeFs from "node:fs/promises";
 import { UserError } from "toolcraft";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
 import {
   getAgentConfig,
   resolveAgentSupport as resolveSkillAgentSupport,
   supportedAgents as skillSupportedAgents
 } from "@poe-code/agent-skill-config";
 import { hasOwnErrorCode } from "../errors.js";
-
-export type TerminalPilotInstallerFileSystem = {
-  readFile(path: string, encoding: "utf8"): Promise<string>;
-  writeFile(
-    path: string,
-    content: string,
-    options?: { encoding: "utf8" }
-  ): Promise<void>;
-  mkdir(path: string, options?: { recursive: boolean }): Promise<void>;
-  rename(oldPath: string, newPath: string): Promise<void>;
-  unlink(path: string): Promise<void>;
-  rm?(
-    path: string,
-    options?: { recursive?: boolean; force?: boolean }
-  ): Promise<void>;
-  stat(path: string): Promise<{ mode?: number }>;
-  lstat(path: string): Promise<{ isSymbolicLink(): boolean }>;
-  readdir(path: string): Promise<string[]>;
-  chmod?(path: string, mode: number): Promise<void>;
-};
 
 export type TerminalPilotInstallScope = "global" | "local";
 export type TerminalPilotInstallerPlatform = "darwin" | "linux" | "win32";
@@ -38,7 +20,7 @@ export const TERMINAL_PILOT_SKILL_NAME = "terminal-pilot";
 export const installableAgents = skillSupportedAgents;
 
 export type TerminalPilotInstallerServices = {
-  fs?: TerminalPilotInstallerFileSystem;
+  fs?: FuseFileSystem;
   cwd?: string;
   homeDir?: string;
   platform?: TerminalPilotInstallerPlatform;
@@ -48,11 +30,11 @@ function isNotFoundError(error: unknown): boolean {
   return hasOwnErrorCode(error, "ENOENT");
 }
 
-export function resolveInstallerServices(
+export async function resolveInstallerServices(
   installer: TerminalPilotInstallerServices | undefined
-): Required<TerminalPilotInstallerServices> {
+): Promise<Required<TerminalPilotInstallerServices>> {
   return {
-    fs: installer?.fs ?? (nodeFs as TerminalPilotInstallerFileSystem),
+    fs: installer?.fs ?? await openRealFuseFileSystem("/"),
     cwd: installer?.cwd ?? process.cwd(),
     homeDir: installer?.homeDir ?? os.homedir(),
     platform: installer?.platform ?? (process.platform as TerminalPilotInstallerPlatform)
@@ -158,47 +140,3 @@ export function getSkillFolderWithHome(
   };
 }
 
-export async function removeSkillFolder(
-  fs: TerminalPilotInstallerFileSystem,
-  folderPath: string
-): Promise<boolean> {
-  await assertNoSymbolicLinkPath(fs, folderPath);
-
-  try {
-    await fs.stat(folderPath);
-  } catch (error) {
-    if (isNotFoundError(error)) {
-      return false;
-    }
-    throw error;
-  }
-
-  if (typeof fs.rm !== "function") {
-    throw new UserError("The configured filesystem does not support removing directories.");
-  }
-
-  await fs.rm(folderPath, { recursive: true, force: true });
-  return true;
-}
-
-export async function assertNoSymbolicLinkPath(
-  fs: Pick<TerminalPilotInstallerFileSystem, "lstat">,
-  targetPath: string
-): Promise<void> {
-  const rootPath = path.parse(targetPath).root;
-  let currentPath = targetPath;
-
-  while (currentPath !== rootPath) {
-    try {
-      if ((await fs.lstat(currentPath)).isSymbolicLink()) {
-        throw new UserError(`Refusing terminal-pilot skill operation through symbolic link: ${currentPath}`);
-      }
-    } catch (error) {
-      if (!isNotFoundError(error)) {
-        throw error;
-      }
-    }
-
-    currentPath = path.dirname(currentPath);
-  }
-}

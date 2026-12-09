@@ -39,7 +39,16 @@ export function createReadOnlyFuseFileSystem(backing: FuseFileSystem): FuseFileS
         if (access !== "read" || Reflect.ownKeys(options).some(key => key !== "access" && key !== "special" && key !== "synchronization" && key !== "signal" && key !== "pathLimits" && key !== budgetKey)) {
           throw new FsError("EROFS", { syscall: "open" });
         }
-        return owned.open(ino, { ...options, access });
+        const { special, synchronization, signal, pathLimits } = options;
+        const settings = {
+          access,
+          ...(special === undefined ? {} : { special }),
+          ...(synchronization === undefined ? {} : { synchronization }),
+          ...(signal === undefined ? {} : { signal }),
+          ...(pathLimits === undefined ? {} : { pathLimits }),
+          [budgetKey]: Reflect.get(options, budgetKey)
+        };
+        return owned.open(ino, settings);
       },
     };
     const inspection = fuseAtomicInspections.get(owned);

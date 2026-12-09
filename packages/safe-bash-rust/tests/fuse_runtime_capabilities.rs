@@ -1,3 +1,5 @@
+#[path = "support/fuse_async.rs"]
+mod fuse_async;
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::vfs::{MemoryVfs, SafeBashFs, VfsEntryKind};
@@ -50,6 +52,15 @@ macro_rules! delegate {
     )*};
 }
 impl FuseFileSystem for Provider {
+    fn open<'a>(
+        &'a self,
+        ino: FuseInode,
+        open: &'a FuseOpenOptions,
+        options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, FuseFileHandle> {
+        Box::pin(async move { self.inner.open(ino, open, options).await })
+    }
+
     fn root(&self) -> FuseInode {
         self.inner.root()
     }
@@ -67,7 +78,12 @@ impl FuseFileSystem for Provider {
             .getattr(ino, fh, options)
             .map(|stat| self.capabilities(stat))
     }
-    fn access(&self, ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String> {
+    fn access(
+        &self,
+        ino: FuseInode,
+        mask: u32,
+        options: &FuseAccessOptions<'_>,
+    ) -> Result<(), String> {
         self.observe(&options.operation);
         self.inner.access(ino, mask, options)
     }
@@ -94,56 +110,62 @@ impl FuseFileSystem for Provider {
             Ok(())
         }
     }
-    fn mkdir(
-        &self,
+    fn mkdir<'a>(
+        &'a self,
         parent: FuseInode,
-        name: &[u8],
+        name: &'a [u8],
         mode: u32,
-        options: &FuseMkdirOptions<'_>,
-    ) -> Result<FuseDirectoryCreation, String> {
-        if options.materialize {
-            self.materialized
-                .lock()
-                .unwrap()
-                .push((name.to_vec(), mode));
-            let entry = self
-                .inner
-                .lookup(parent, name, &options.mutation.operation)?;
-            Ok(FuseDirectoryCreation {
-                entry,
-                cleanup: None,
-                mode_restore: None,
-            })
-        } else {
-            self.inner.mkdir(parent, name, mode, options)
-        }
+        options: &'a FuseMkdirOptions<'a>,
+    ) -> FuseFuture<'a, FuseDirectoryCreation> {
+        Box::pin(async move {
+            if options.materialize {
+                self.materialized
+                    .lock()
+                    .unwrap()
+                    .push((name.to_vec(), mode));
+                let entry = self
+                    .inner
+                    .lookup(parent, name, &options.mutation.operation)?;
+                Ok(FuseDirectoryCreation {
+                    entry,
+                    cleanup: None,
+                    mode_restore: None,
+                })
+            } else {
+                self.inner.mkdir(parent, name, mode, options).await
+            }
+        })
     }
-    fn remove_recursive(
-        &self,
+    fn remove_recursive<'a>(
+        &'a self,
         parent: FuseInode,
-        name: &[u8],
-        options: &FuseRemoveOptions<'_>,
-    ) -> Result<(), String> {
-        self.observe(&options.mutation.operation);
-        *self.native_calls.lock().unwrap() += 1;
-        if self.refuse {
-            return Err("ENOTSUP: native removal refused".into());
-        }
-        if let Some(cancel) = &self.cancel {
-            cancel.cancel();
-            return options.mutation.operation.check();
-        }
-        self.inner.rmdir(parent, name, options).map(|_| ())
+        name: &'a [u8],
+        options: &'a FuseRemoveOptions<'a>,
+    ) -> FuseFuture<'a, ()> {
+        Box::pin(async move {
+            self.observe(&options.mutation.operation);
+            *self.native_calls.lock().unwrap() += 1;
+            if self.refuse {
+                return Err("ENOTSUP: native removal refused".into());
+            }
+            if let Some(cancel) = &self.cancel {
+                cancel.cancel();
+                return options.mutation.operation.check();
+            }
+            self.inner.rmdir(parent, name, options).await.map(|_| ())
+        })
     }
-    fn remove_tree(
-        &self,
+    fn remove_tree<'a>(
+        &'a self,
         parent: FuseInode,
-        name: &[u8],
-        options: &FuseTreeRemoveOptions<'_>,
-    ) -> Result<(), String> {
-        self.observe(&options.mutation.operation);
-        *self.atomic_calls.lock().unwrap() += 1;
-        self.inner.remove_tree(parent, name, options)
+        name: &'a [u8],
+        options: &'a FuseTreeRemoveOptions<'a>,
+    ) -> FuseFuture<'a, ()> {
+        Box::pin(async move {
+            self.observe(&options.mutation.operation);
+            *self.atomic_calls.lock().unwrap() += 1;
+            self.inner.remove_tree(parent, name, options).await
+        })
     }
     fn opendir(
         &self,
@@ -168,26 +190,29 @@ impl FuseFileSystem for Provider {
         self.observe(options);
         self.inner.readdir(ino, dh, offset, max_entries, options)
     }
-    fn unlink(
-        &self,
+    fn unlink<'a>(
+        &'a self,
         parent: FuseInode,
-        name: &[u8],
-        options: &FuseRemoveOptions<'_>,
-    ) -> Result<Option<FuseRemovalReceipt>, String> {
-        self.observe(&options.mutation.operation);
-        self.inner.unlink(parent, name, options)
+        name: &'a [u8],
+        options: &'a FuseRemoveOptions<'a>,
+    ) -> FuseFuture<'a, Option<FuseRemovalReceipt>> {
+        Box::pin(async move {
+            self.observe(&options.mutation.operation);
+            self.inner.unlink(parent, name, options).await
+        })
     }
-    fn rmdir(
-        &self,
+    fn rmdir<'a>(
+        &'a self,
         parent: FuseInode,
-        name: &[u8],
-        options: &FuseRemoveOptions<'_>,
-    ) -> Result<Option<FuseRemovalReceipt>, String> {
-        self.observe(&options.mutation.operation);
-        self.inner.rmdir(parent, name, options)
+        name: &'a [u8],
+        options: &'a FuseRemoveOptions<'a>,
+    ) -> FuseFuture<'a, Option<FuseRemovalReceipt>> {
+        Box::pin(async move {
+            self.observe(&options.mutation.operation);
+            self.inner.rmdir(parent, name, options).await
+        })
     }
     delegate! {
-        open(ino: FuseInode, open: &FuseOpenOptions, options: &FuseOptions<'_>) -> Result<FuseFileHandle, String>;
         file_info(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseFileInfo, String>;
         seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;
         probe_read(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseReadiness, String>;
@@ -210,7 +235,7 @@ fn recursive_mkdir_materializes_implicit_ancestors_using_observed_modes() {
     let mut fs = Provider::new(&storage);
     fs.implicit = true;
     assert_eq!(
-        mkdir_fuse_path(
+        fuse_async::block_on(mkdir_fuse_path(
             &fs,
             b"/alias",
             &FuseMkdirPathOptions {
@@ -218,7 +243,7 @@ fn recursive_mkdir_materializes_implicit_ancestors_using_observed_modes() {
                 mode: 0o777,
                 ..Default::default()
             }
-        )
+        ))
         .unwrap(),
         None
     );
@@ -241,7 +266,7 @@ fn recursive_removal_dispatches_native_operation_and_retires_its_invocation() {
         if outcome == "cancel" {
             fs.cancel = Some(cancel.clone());
         }
-        let result = remove_fuse_path(
+        let result = fuse_async::block_on(remove_fuse_path(
             &fs,
             b"/parent/child",
             &FuseRemovePathOptions {
@@ -255,7 +280,7 @@ fn recursive_removal_dispatches_native_operation_and_retires_its_invocation() {
                 recursive: true,
                 ..Default::default()
             },
-        );
+        ));
         match outcome {
             "success" => result.unwrap(),
             "refusal" => assert!(result.unwrap_err().starts_with("ENOTSUP:")),
@@ -286,14 +311,14 @@ fn fallback_removal_shares_one_context_and_separate_calls_get_fresh_contexts() {
         .write_file("/parent/tree/sub/file", b"data")
         .unwrap();
     let fs = Provider::new(&storage);
-    remove_fuse_path(
+    fuse_async::block_on(remove_fuse_path(
         &fs,
         b"/parent/tree",
         &FuseRemovePathOptions {
             recursive: true,
             ..Default::default()
         },
-    )
+    ))
     .unwrap();
     let first = {
         let mut contexts = fs.contexts.lock().unwrap();
@@ -307,14 +332,14 @@ fn fallback_removal_shares_one_context_and_separate_calls_get_fresh_contexts() {
         contexts.clear();
         first
     };
-    remove_fuse_path(
+    fuse_async::block_on(remove_fuse_path(
         &fs,
         b"/parent/missing/child",
         &FuseRemovePathOptions {
             force: true,
             ..Default::default()
         },
-    )
+    ))
     .unwrap();
     let contexts = fs.contexts.lock().unwrap();
     assert!(!contexts.is_empty());
@@ -334,7 +359,7 @@ fn revision_guarded_recursive_removal_stays_atomic_even_with_native_capability()
     let mut observed = resolve_fuse_path(&fs, b"/tree", &Default::default()).unwrap();
     let expected = observed.entry.stat.revision.clone();
     observed.forget().unwrap();
-    remove_fuse_path(
+    fuse_async::block_on(remove_fuse_path(
         &fs,
         b"/tree",
         &FuseRemovePathOptions {
@@ -342,7 +367,7 @@ fn revision_guarded_recursive_removal_stays_atomic_even_with_native_capability()
             expected,
             ..Default::default()
         },
-    )
+    ))
     .unwrap();
     assert!(!storage.exists("/tree"));
     assert_eq!(*fs.native_calls.lock().unwrap(), 0);

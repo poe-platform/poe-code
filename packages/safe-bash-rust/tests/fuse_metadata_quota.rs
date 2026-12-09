@@ -44,9 +44,9 @@ fn names_and_retained_inodes_have_separate_metadata_lifetimes() {
         let entry = fs.lookup(fs.root(), b"a", &Default::default()).unwrap();
         assert!(storage.mkdir_all("/b").unwrap_err().starts_with("ENOSPC:"));
         if kind == "directory" {
-            fs.rmdir(fs.root(), b"a", &Default::default()).unwrap();
+            fuse_async::block_on(fs.rmdir(fs.root(), b"a", &Default::default())).unwrap();
         } else {
-            fs.unlink(fs.root(), b"a", &Default::default()).unwrap();
+            fuse_async::block_on(fs.unlink(fs.root(), b"a", &Default::default())).unwrap();
         }
         assert!(storage.mkdir_all("/b").unwrap_err().starts_with("ENOSPC:"));
         fs.forget(entry.ino, 1).unwrap();
@@ -81,10 +81,9 @@ fn handle_quota_is_shared_across_sessions_and_refuses_truncation_before_effects(
     let b = other
         .lookup(other.root(), b"a", &Default::default())
         .unwrap();
-    let handle = fs.open(a.ino, &READ, &Default::default()).unwrap();
+    let handle = fuse_async::block_on(fs.open(a.ino, &READ, &Default::default())).unwrap();
     assert!(
-        other
-            .open(b.ino, &READ, &Default::default())
+        fuse_async::block_on(other.open(b.ino, &READ, &Default::default()))
             .unwrap_err()
             .starts_with("ENOSPC:")
     );
@@ -93,14 +92,14 @@ fn handle_quota_is_shared_across_sessions_and_refuses_truncation_before_effects(
             .unwrap_err()
             .starts_with("ENOSPC:")
     );
-    let result = other.create(
+    let result = fuse_async::block_on(other.create(
         other.root(),
         b"a",
         &FuseCreateOptions {
             flag: FuseCreateFlag::Write,
             ..Default::default()
         },
-    );
+    ));
     assert!(result.err().unwrap().starts_with("ENOSPC:"));
     assert_eq!(storage.read_file("/a").unwrap(), b"keep");
     fs.release(a.ino, handle).unwrap();
@@ -108,9 +107,9 @@ fn handle_quota_is_shared_across_sessions_and_refuses_truncation_before_effects(
     assert!(storage.open_stream_reader("/a").is_err());
     other.releasedir(other.root(), dir).unwrap();
     let stream = storage.open_stream_reader("/a").unwrap();
-    assert!(fs.open(a.ino, &READ, &Default::default()).is_err());
+    assert!(fuse_async::block_on(fs.open(a.ino, &READ, &Default::default())).is_err());
     drop(stream);
-    let handle = fs.open(a.ino, &READ, &Default::default()).unwrap();
+    let handle = fuse_async::block_on(fs.open(a.ino, &READ, &Default::default())).unwrap();
     fs.release(a.ino, handle).unwrap();
     fs.forget(a.ino, 1).unwrap();
     other.forget(b.ino, 1).unwrap();
@@ -121,15 +120,14 @@ fn failed_creation_refunds_its_handle_reservation() {
     let storage = limited(3);
     let fs = storage.fuse();
     assert!(
-        fs.create(fs.root(), b"a", &Default::default())
+        fuse_async::block_on(fs.create(fs.root(), b"a", &Default::default()))
             .err()
             .unwrap()
             .starts_with("ENOSPC:")
     );
     assert!(!storage.exists("/a"));
-    let file = fs
-        .create_anonymous(fs.root(), 0o600, &Default::default())
-        .unwrap();
+    let file =
+        fuse_async::block_on(fs.create_anonymous(fs.root(), 0o600, &Default::default())).unwrap();
     fs.forget(file.entry.ino, 1).unwrap();
     assert!(fs.opendir(fs.root(), &Default::default()).is_err());
     fs.release(file.entry.ino, file.fh).unwrap();
@@ -215,9 +213,9 @@ fn publication_admits_metadata_before_replacement_and_refunds_abandoned_streams(
     );
     let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
     assert!(future.as_mut().poll(&mut cx).is_pending());
-    assert!(fs.open(entry.ino, &READ, &Default::default()).is_err());
+    assert!(fuse_async::block_on(fs.open(entry.ino, &READ, &Default::default())).is_err());
     drop(future);
-    let handle = fs.open(entry.ino, &READ, &Default::default()).unwrap();
+    let handle = fuse_async::block_on(fs.open(entry.ino, &READ, &Default::default())).unwrap();
     fs.release(entry.ino, handle).unwrap();
     fs.forget(entry.ino, 2).unwrap();
 }

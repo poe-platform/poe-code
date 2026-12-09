@@ -8,17 +8,16 @@ use safe_bash_rust::vfs::{MemoryVfs, MemoryVfsLimits, SafeBashFs};
 fn owned_output_tracks_each_write_append_and_metadata_revision() {
     let storage = MemoryVfs::new();
     let fs = storage.fuse();
-    let file = fs
-        .create(
-            fs.root(),
-            b"owned",
-            &FuseCreateOptions {
-                own_cleanup: true,
-                access: FuseAccess::ReadWrite,
-                ..Default::default()
-            },
-        )
-        .unwrap();
+    let file = fuse_async::block_on(fs.create(
+        fs.root(),
+        b"owned",
+        &FuseCreateOptions {
+            own_cleanup: true,
+            access: FuseAccess::ReadWrite,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     let cleanup = file.cleanup.unwrap();
     fs.check_tree_cleanup(&cleanup, file.entry.ino, &Default::default())
         .unwrap();
@@ -26,7 +25,7 @@ fn owned_output_tracks_each_write_append_and_metadata_revision() {
         .unwrap();
     fs.append(file.entry.ino, file.fh, b"d", &Default::default())
         .unwrap();
-    fs.setattr(
+    fuse_async::block_on(fs.setattr(
         file.entry.ino,
         &FuseAttributes {
             size: Some(3),
@@ -35,12 +34,12 @@ fn owned_output_tracks_each_write_append_and_metadata_revision() {
         },
         Some(file.fh),
         &Default::default(),
-    )
+    ))
     .unwrap();
     fs.write(file.entry.ino, file.fh, 0, b"z", &Default::default())
         .unwrap();
     assert_eq!(storage.read_file("/owned").unwrap(), b"zbc");
-    cleanup.remove(&Default::default()).unwrap();
+    fuse_async::block_on(cleanup.remove(&Default::default())).unwrap();
     assert!(storage.lstat("/owned").is_err());
     assert_eq!(
         fs.read(file.entry.ino, file.fh, 0, 10, &Default::default())
@@ -56,65 +55,55 @@ fn owned_output_refuses_external_writes_and_replaced_bindings_without_effects() 
     for replacement in [false, true] {
         let storage = MemoryVfs::new();
         let fs = storage.fuse();
-        let file = fs
-            .create(
-                fs.root(),
-                b"owned",
-                &FuseCreateOptions {
-                    own_cleanup: true,
-                    access: FuseAccess::ReadWrite,
-                    ..Default::default()
-                },
-            )
-            .unwrap();
+        let file = fuse_async::block_on(fs.create(
+            fs.root(),
+            b"owned",
+            &FuseCreateOptions {
+                own_cleanup: true,
+                access: FuseAccess::ReadWrite,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
         fs.write(file.entry.ino, file.fh, 0, b"original", &Default::default())
             .unwrap();
         if replacement {
             storage.rename("/owned", "/moved", false).unwrap();
         }
         storage.write_file("/owned", b"foreign").unwrap();
-        assert!(
-            fs.write(file.entry.ino, file.fh, 0, b"bad", &Default::default())
-                .unwrap_err()
-                .starts_with("EAGAIN:")
-        );
-        assert!(
-            fs.append(file.entry.ino, file.fh, b"bad", &Default::default())
-                .unwrap_err()
-                .starts_with("EAGAIN:")
-        );
-        assert!(
-            fs.write(file.entry.ino, file.fh, 0, b"", &Default::default())
-                .unwrap_err()
-                .starts_with("EAGAIN:")
-        );
-        assert!(
-            fs.setattr(
-                file.entry.ino,
-                &Default::default(),
-                Some(file.fh),
-                &Default::default()
-            )
+        assert!(fs
+            .write(file.entry.ino, file.fh, 0, b"bad", &Default::default())
             .unwrap_err()
-            .starts_with("EAGAIN:")
-        );
-        assert!(
-            fs.setattr(
-                file.entry.ino,
-                &FuseAttributes {
-                    size: Some(1),
-                    ..Default::default()
-                },
-                Some(file.fh),
-                &Default::default()
-            )
+            .starts_with("EAGAIN:"));
+        assert!(fs
+            .append(file.entry.ino, file.fh, b"bad", &Default::default())
             .unwrap_err()
-            .starts_with("EAGAIN:")
-        );
+            .starts_with("EAGAIN:"));
+        assert!(fs
+            .write(file.entry.ino, file.fh, 0, b"", &Default::default())
+            .unwrap_err()
+            .starts_with("EAGAIN:"));
+        assert!(fuse_async::block_on(fs.setattr(
+            file.entry.ino,
+            &Default::default(),
+            Some(file.fh),
+            &Default::default()
+        ))
+        .unwrap_err()
+        .starts_with("EAGAIN:"));
+        assert!(fuse_async::block_on(fs.setattr(
+            file.entry.ino,
+            &FuseAttributes {
+                size: Some(1),
+                ..Default::default()
+            },
+            Some(file.fh),
+            &Default::default()
+        ))
+        .unwrap_err()
+        .starts_with("EAGAIN:"));
         assert!(
-            file.cleanup
-                .unwrap()
-                .remove(&Default::default())
+            fuse_async::block_on(file.cleanup.unwrap().remove(&Default::default()))
                 .unwrap_err()
                 .starts_with("EAGAIN:")
         );
@@ -131,30 +120,28 @@ fn cleanup_pin_keeps_unlinked_output_bytes_charged_until_retirement() {
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_total_bytes: 3,
         ..Default::default()
-    }).unwrap();
+    })
+    .unwrap();
     let fs = storage.fuse();
-    let file = fs
-        .create(
-            fs.root(),
-            b"owned",
-            &FuseCreateOptions {
-                own_cleanup: true,
-                ..Default::default()
-            },
-        )
-        .unwrap();
+    let file = fuse_async::block_on(fs.create(
+        fs.root(),
+        b"owned",
+        &FuseCreateOptions {
+            own_cleanup: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     fs.write(file.entry.ino, file.fh, 0, b"abc", &Default::default())
         .unwrap();
-    fs.unlink(fs.root(), b"owned", &Default::default()).unwrap();
+    fuse_async::block_on(fs.unlink(fs.root(), b"owned", &Default::default())).unwrap();
     fs.release(file.entry.ino, file.fh).unwrap();
     fs.forget(file.entry.ino, 1).unwrap();
-    assert!(
-        storage
-            .write_file("/new", b"abc")
-            .unwrap_err()
-            .starts_with("ENOSPC")
-    );
-    file.cleanup.unwrap().close().unwrap();
+    assert!(storage
+        .write_file("/new", b"abc")
+        .unwrap_err()
+        .starts_with("ENOSPC"));
+    fuse_async::block_on(file.cleanup.unwrap().close()).unwrap();
     storage.write_file("/new", b"abc").unwrap();
 }
 
@@ -166,8 +153,8 @@ fn owned_output_close_keeps_content_and_destroy_removes_active_outputs() {
         own_cleanup: true,
         ..Default::default()
     };
-    let keep = fs.create(fs.root(), b"keep", &options).unwrap();
-    let remove = fs.create(fs.root(), b"remove", &options).unwrap();
+    let keep = fuse_async::block_on(fs.create(fs.root(), b"keep", &options)).unwrap();
+    let remove = fuse_async::block_on(fs.create(fs.root(), b"remove", &options)).unwrap();
     fs.write(keep.entry.ino, keep.fh, 0, b"kept", &Default::default())
         .unwrap();
     fs.write(
@@ -178,9 +165,9 @@ fn owned_output_close_keeps_content_and_destroy_removes_active_outputs() {
         &Default::default(),
     )
     .unwrap();
-    keep.cleanup.unwrap().close().unwrap();
+    fuse_async::block_on(keep.cleanup.unwrap().close()).unwrap();
     block_on(fs.destroy()).unwrap();
     assert_eq!(storage.read_file("/keep").unwrap(), b"kept");
     assert!(storage.lstat("/remove").is_err());
-    remove.cleanup.unwrap().remove(&Default::default()).unwrap();
+    fuse_async::block_on(remove.cleanup.unwrap().remove(&Default::default())).unwrap();
 }

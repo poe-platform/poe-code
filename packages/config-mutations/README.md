@@ -30,6 +30,7 @@ await runMutations(
 ## Public API
 
 - `runMutations(mutations, context)`: applies mutations in order.
+- `createConfigTransaction(fs)`: stages changes in a native overlay. Pass its `fs` to mutations, call `commit()` to apply them, and always call `destroy()` to retire the staging view. Failed commits attempt rollback through retained directory authority; the supplied filesystem stays caller-owned.
 - `configMutation`: builders for config merge, prune, and transform mutations.
 - `fileMutation`: builders for directory, file, backup, restore, and mode mutations.
 - `templateMutation`: builders for template writes and template-backed config merges.

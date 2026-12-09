@@ -200,7 +200,7 @@ test("output requests payload support before create or truncate", async () => {
       if (existing) assert.deepEqual(await readFuseFile(fs, "/file"), bytes("original"));
       else await assert.rejects(fs.lookup(fs.root, bytes("file")), { code: "ENOENT" });
       assert.equal(acquisitions, 0);
-      const source = { async *[Symbol.asyncIterator]() { assert.fail("source must not be pulled"); } };
+      const source = { [Symbol.asyncIterator]() { return { async next() { assert.fail("source must not be pulled"); } }; } };
       await assert.rejects(writeFuseFile(refusing, "/file", source, { flag }), { code: "ENOTSUP" });
       assert.equal(acquisitions, 0);
     } finally { await fs.destroy(); }

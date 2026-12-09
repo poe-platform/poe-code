@@ -1,15 +1,24 @@
 import { removeFusePath } from '../src/fs/fuse-path-mutations.js';
 import { writeFuseFile } from '../src/fs/fuse-runtime.js';
-import type { FuseFileSystem } from "../src/contracts/fuse.js";
+import type { FuseFileSystem, FuseOpenOptions } from "../src/contracts/fuse.js";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import type { FileSystem } from "../src/contracts/filesystem.js";
-import type { OpenFileObjectOptions } from "../src/contracts/object.js";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { createReadOnlyFuseFileSystem } from "../src/fs/readonly/index.js";
 import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 import { readFuseFile } from "../src/fs/fuse-runtime.js";
 const encode = (value: string) => new TextEncoder().encode(value);
+it("composes quota reads over a readonly filesystem without adding mutation controls", async () => {
+    const memory = createMemoryFuseFileSystem();
+    const readonly = createReadOnlyFuseFileSystem(memory);
+    const quota = createQuotaFuseFileSystem(readonly, { maxBytes: 3 });
+    onTestFinished(async () => { await quota.destroy(); await readonly.destroy(); await memory.destroy(); });
+    await writeFuseFile(memory, "/value", encode("abc"));
+    expect(await readFuseFile(quota, "/value")).toEqual(encode("abc"));
+    const entry = await quota.lookup(quota.root, encode("value"));
+    await expect(quota.open(entry.ino, { access: "write" })).rejects.toMatchObject({ code: "EROFS" });
+    await quota.forget(entry.ino, 1);
+});
 const policies = [
     { name: "readonly", code: "EROFS", wrap: (fs: FuseFileSystem) => createReadOnlyFuseFileSystem(fs) },
     { name: "quota", code: "ENOTSUP", wrap: (fs: FuseFileSystem) => createQuotaFuseFileSystem((fs), { maxBytes: 3 }) }
@@ -17,7 +26,7 @@ const policies = [
 for (const { name, code, wrap } of policies)
     describe(name, () => {
         async function fixture() {
-            let memory = createMemoryFuseFileSystem();
+            const memory = createMemoryFuseFileSystem();
             await writeFuseFile(memory, "/value", encode("abc"));
             const backing = memory;
             const view = wrap(memory);
@@ -48,7 +57,7 @@ for (const { name, code, wrap } of policies)
                 const { core, backing, memory } = await fixture();
                 const entry = await core.lookup(core.root, encode("value"));
                 const open = vi.spyOn(backing, "open");
-                await expect(core.open(entry.ino, settings as OpenFileObjectOptions)).rejects.toMatchObject({ code });
+                await expect(core.open(entry.ino, settings as FuseOpenOptions)).rejects.toMatchObject({ code });
                 expect(open).not.toHaveBeenCalled();
                 expect(await readFuseFile(memory, "/value")).toEqual(encode("abc"));
             });
@@ -89,6 +98,26 @@ for (const { name, code, wrap } of policies)
                 await core.release(entry.ino, writable);
             }
         });
+        it("preserves inherited cancellation before acquiring an open handle", async () => {
+            const { core, backing } = await fixture();
+            const entry = await core.lookup(core.root, encode("value"));
+            const reason = new Error("caller cancelled");
+            const open = vi.spyOn(backing, "open");
+            await expect(core.open(entry.ino, Object.create({ signal: AbortSignal.abort(reason) }))).rejects.toBe(reason);
+            expect(open).not.toHaveBeenCalled();
+        });
+        it("reads an own access getter once and forwards inherited synchronization", async () => {
+            const { core, backing } = await fixture();
+            const entry = await core.lookup(core.root, encode("value"));
+            const settings = Object.create({ synchronization: "all" });
+            let reads = 0;
+            Object.defineProperty(settings, "access", { enumerable: true, get() { reads++; return "read"; } });
+            const open = vi.spyOn(backing, "open");
+            const fh = await core.open(entry.ino, settings);
+            expect(reads).toBe(1);
+            expect(open.mock.calls[0]![1]).toMatchObject({ access: "read", synchronization: "all" });
+            await core.release(entry.ino, fh);
+        });
         it("snapshots open controls before pending work and preserves special-file opt-in", async () => {
             const { core, backing } = await fixture();
             const entry = await core.lookup(core.root, encode("value"));
@@ -96,7 +125,7 @@ for (const { name, code, wrap } of policies)
             const entered = new Promise<void>(resolve => { enter = resolve; });
             const gate = new Promise<void>(resolve => { resume = resolve; });
             const open = backing.open.bind(backing);
-            const observed: OpenFileObjectOptions[] = [];
+            const observed: FuseOpenOptions[] = [];
             vi.spyOn(backing, "open").mockImplementationOnce(async (ino, options) => {
                 enter();
                 await gate;
@@ -229,7 +258,7 @@ for (const { name, code, wrap } of policies)
             expect(release).toHaveBeenCalledOnce();
         });
         it("retains backing scoped cancellation and budget authority", async () => {
-            let memory = createMemoryFuseFileSystem();
+            const memory = createMemoryFuseFileSystem();
             const controller = new AbortController();
             const charge = vi.fn();
             const backing = scopeFuseFileSystem(memory, charge, controller.signal);
@@ -243,7 +272,7 @@ for (const { name, code, wrap } of policies)
         });
     });
 it("rejects native readonly write access before calling the backing", async () => {
-    let memory = createMemoryFuseFileSystem();
+    const memory = createMemoryFuseFileSystem();
     const backing = memory;
     const core = createReadOnlyFuseFileSystem(memory);
     const access = vi.spyOn(backing, "access");

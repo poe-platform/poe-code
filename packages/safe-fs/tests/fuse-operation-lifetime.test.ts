@@ -16,9 +16,8 @@ function operation(fs: FuseFileSystem) {
         stdout: { async write() { } }, stderr: { async write() { } }, });
 }
 it("rejects cached native operations after compression retirement has cleaned up", async () => {
-    let memory = createMemoryFuseFileSystem();
+    const memory = createMemoryFuseFileSystem();
     await writeFuseFile(memory, "/file", bytes("native"));
-    memory = memory;
     const work = operation(memory), core = work.fs;
     const entry = await core.lookup(core.root, bytes("file"));
     const fh = await core.open(entry.ino);
@@ -85,7 +84,7 @@ it("retirement waits for cleanup of a native open acquired after cancellation", 
     await expect(core.forget(entry.ino, 1)).rejects.toMatchObject({ code: "EBADF" });
 });
 it("owns a Buffer lookup name before deferring the compression operation", async () => {
-    let memory = createMemoryFuseFileSystem();
+    const memory = createMemoryFuseFileSystem();
     await writeFuseFile(memory, "/file", bytes("native"));
     const work = operation(memory), core = work.fs;
     const name = Buffer.from("file");
@@ -97,7 +96,7 @@ it("owns a Buffer lookup name before deferring the compression operation", async
     await work.close();
 });
 it("snapshots native compression options before deferring admission", async () => {
-    let memory = createMemoryFuseFileSystem();
+    const memory = createMemoryFuseFileSystem();
     await writeFuseFile(memory, "/file", bytes("native"));
     const work = operation(memory), core = work.fs;
     const controls = { signal: new AbortController().signal };
@@ -116,7 +115,7 @@ it("snapshots native compression options before deferring admission", async () =
     await work.close();
 });
 it("decoded command input cannot bypass decompression through the backing native core", async () => {
-    let memory = createMemoryFuseFileSystem();
+    const memory = createMemoryFuseFileSystem();
     await writeFuseFile(memory, "/file.gz", gzipSync(bytes("needle\n")));
     const context = decodedContext({
         command: "probe", args: createCommandArguments([]).args, fs: memory, cwd: "/", env: {},
@@ -126,7 +125,7 @@ it("decoded command input cannot bypass decompression through the backing native
     expect(await collect(input(context, "/file.gz"), context.signal)).toEqual(bytes("needle\n"));
 });
 it("decoded directory listing retains native pages without decoding unopened files", async () => {
-    let memory = createMemoryFuseFileSystem();
+    const memory = createMemoryFuseFileSystem();
     await mkdirFusePath(memory, "/directory");
     await writeFuseFile(memory, "/directory/first.gz", gzipSync(bytes("first")));
     await writeFuseFile(memory, "/directory/second.gz", gzipSync(bytes("second")));
@@ -149,7 +148,7 @@ it("decoded directory listing retains native pages without decoding unopened fil
     expect(destroy).not.toHaveBeenCalled();
 });
 it("native compression destruction releases owned pins but preserves its shared backend", async () => {
-    let memory = createMemoryFuseFileSystem();
+    const memory = createMemoryFuseFileSystem();
     await writeFuseFile(memory, "/file", bytes("native"));
     const raw = memory, destroy = vi.spyOn(raw, "destroy");
     const release = vi.spyOn(raw, "release"), forget = vi.spyOn(raw, "forget");
@@ -169,7 +168,7 @@ it("native compression destruction releases owned pins but preserves its shared 
     await raw.forget(independent.ino, 1);
 });
 it("compression owns directory handles and retires only its own native authority", async () => {
-    let memory = createMemoryFuseFileSystem();
+    const memory = createMemoryFuseFileSystem();
     await writeFuseFile(memory, "/file", bytes("native"));
     const raw = memory, releasedir = vi.spyOn(raw, "releasedir");
     const independent = await raw.opendir(raw.root);
@@ -186,7 +185,8 @@ it("compression owns directory handles and retires only its own native authority
     await raw.releasedir(raw.root, independent);
 });
 it("compression retirement drains a directory acquisition and its delayed cleanup", async () => {
-    let memory = createMemoryFuseFileSystem(), raw = memory;
+    let memory = createMemoryFuseFileSystem();
+const raw = memory;
     let entered!: () => void, proceed!: () => void, releasing!: () => void, complete!: () => void;
     const ready = new Promise<void>(resolve => { entered = resolve; });
     const gate = new Promise<void>(resolve => { proceed = resolve; });

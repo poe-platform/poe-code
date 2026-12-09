@@ -19,7 +19,7 @@ for (const wrapper of ["memory", "scope", "mount", "devices"] as const) {
                 : wrapper === "devices" ? createDeviceFuseFileSystem(backing) : backing;
         try {
             const entry = await core.lookup(core.root, bytes("file"));
-            let first = await core.open(entry.ino, { access: "readwrite" });
+            const first = await core.open(entry.ino, { access: "readwrite" });
             const second = await core.open(entry.ino, { access: "readwrite" });
             await core.forget(entry.ino, 1);
             await removeFusePath(memory, "/file");

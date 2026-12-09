@@ -12,7 +12,7 @@ const sink = { async write() { } };
 const failInputLimit = (): never => { throw new FsError("EFBIG"); };
 function io(stdin: ByteSource = (async function* () { })()) { return { stdin, stdout: sink, stderr: sink }; }
 it("routes ordinary native reads and descriptor aliases without pathname reads", async () => {
-    let backing = createMemoryFuseFileSystem();
+    const backing = createMemoryFuseFileSystem();
     await writeFuseFile(backing, "/file", bytes("native"));
     await mkdirFusePath(backing, "/dev");
     await writeFuseFile(backing, "/dev/stdin", bytes("historical"));
@@ -53,7 +53,7 @@ it("bounds sequential descriptor reads and releases only the borrowed iterator",
     expect(finalized).toBe(1);
 });
 it("rejects missing, closed and wrong-access descriptors and never overlays provided devices", async () => {
-    let backing = createMemoryFuseFileSystem();
+    const backing = createMemoryFuseFileSystem();
     await mkdirFusePath(backing, "/dev");
     await writeFuseFile(backing, "/dev/null", bytes("provided"));
     const descriptors = new Map([[0, { closed: true, input: io().stdin }], [1, { output: sink }]]);

@@ -7,14 +7,15 @@ import type { FuseFileSystem } from "../../src/contracts/fuse.js";
 export const memoryLedgers = new WeakMap<FuseFileSystem, MemoryLedger>();
 
 export function createTrackedMemoryFuseFileSystem(options: MemoryFileSystemOptions = {}): FuseFileSystem {
-  let ledger: MemoryLedger | undefined;
+  const captured: MemoryLedger[] = [];
   const reserve = MemoryLedger.prototype.reserve;
   const capture = vi.spyOn(MemoryLedger.prototype, "reserve").mockImplementation(function(this: MemoryLedger, ...args) {
-    ledger = this;
+    captured[0] = this;
     return reserve.apply(this, args);
   });
   try {
     const core = createMemoryFuseFileSystem(options);
+    const ledger = captured[0];
     if (!ledger) throw new Error("Memory construction did not reserve its root");
     memoryLedgers.set(core, ledger);
     return core;

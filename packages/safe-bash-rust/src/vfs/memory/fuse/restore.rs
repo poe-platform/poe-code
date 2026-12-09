@@ -169,7 +169,7 @@ impl MemoryModeRestore {
 }
 
 impl FuseModeRestore for MemoryModeRestore {
-    fn restore(&self) -> Result<(), String> {
-        self.retire(false)
+    fn restore(&self) -> FuseFuture<'_, ()> {
+        Box::pin(async move { self.retire(false) })
     }
 }

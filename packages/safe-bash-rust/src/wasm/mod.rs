@@ -270,12 +270,27 @@ pub unsafe extern "C" fn safe_bash_dealloc(ptr: *mut u8, size: usize) {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn safe_bash_create_session() -> u32 {
-    let vfs = MemoryVfs::new();
+pub extern "C" fn safe_bash_create_session(
+    max_bytes: f64,
+    max_file_bytes: f64,
+    max_retained_bytes: f64,
+    max_metadata_units: f64,
+) -> u32 {
+    if [max_bytes, max_file_bytes, max_retained_bytes, max_metadata_units]
+        .iter().any(|value| *value != f64::INFINITY && (!value.is_finite() || *value < 0. || value.fract() != 0. || *value > 9_007_199_254_740_991.)) {
+        return 0;
+    }
+    let Ok(vfs) = MemoryVfs::with_limits(crate::vfs::MemoryVfsLimits {
+        max_total_bytes: max_bytes as usize,
+        max_file_bytes: max_file_bytes as usize,
+        max_retained_bytes: max_retained_bytes as usize,
+        max_metadata_units: max_metadata_units as usize,
+        ..Default::default()
+    }) else { return 0 };
     vfs.set_devices(crate::vfs::memory::Devices::Null);
-    let _ = vfs.mkdir_all("/workspace");
-    let _ = vfs.mkdir_all("/tmp");
-    let _ = vfs.mkdir_all("/home/user");
+    for path in ["/workspace", "/tmp", "/home/user"] {
+        if vfs.mkdir_all(path).is_err() { return 0; }
+    }
     let fs_arc: Arc<dyn SafeBashFs> = Arc::new(vfs.clone());
     let shell = Shell::new(
         fs_arc,
@@ -354,7 +369,7 @@ pub extern "C" fn safe_bash_configure_profile(id: u32, profile: u32) -> i32 {
     };
     sess.profile = match profile {
         1 => {
-            let upper = Arc::new(MemoryVfs::new());
+            let upper = Arc::new(MemoryVfs::with_limits(sess.memory_vfs.limits()).expect("existing limits admit root"));
             upper.set_devices(crate::vfs::memory::Devices::None);
             sess.shell.fs = Arc::new(OverlayVfs::new(sess.shell.fs.clone(), upper));
             Profile::Overlay
@@ -451,16 +466,18 @@ pub unsafe extern "C" fn safe_bash_fs_mkdir(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn safe_bash_mkdir_all(id: u32, path_ptr: *const u8, path_len: usize) -> i32 {
     let path = unsafe { str_from_raw(path_ptr, path_len) };
-    let Ok(map) = sessions().lock() else {
+    let Ok(mut map) = sessions().lock() else {
         return -1;
     };
-    let Some(sess) = map.get(&id) else {
+    let Some(sess) = map.get_mut(&id) else {
         return -1;
     };
-    if sess.shell.fs.mkdir_all(path).is_ok() {
-        0
-    } else {
-        -1
+    match sess.shell.fs.mkdir_all(path) {
+        Ok(()) => 0,
+        Err(error) => {
+            sess.last_output_buf = error.into_bytes();
+            -(sess.last_output_buf.len() as i32)
+        }
     }
 }
 
@@ -474,16 +491,18 @@ pub unsafe extern "C" fn safe_bash_write_file(
 ) -> i32 {
     let path = unsafe { str_from_raw(path_ptr, path_len) };
     let data = unsafe { slice_from_raw(data_ptr, data_len) };
-    let Ok(map) = sessions().lock() else {
+    let Ok(mut map) = sessions().lock() else {
         return -1;
     };
-    let Some(sess) = map.get(&id) else {
+    let Some(sess) = map.get_mut(&id) else {
         return -1;
     };
-    if sess.shell.fs.write_file(path, data).is_ok() {
-        0
-    } else {
-        -1
+    match sess.shell.fs.write_file(path, data) {
+        Ok(()) => 0,
+        Err(error) => {
+            sess.last_output_buf = error.into_bytes();
+            -(sess.last_output_buf.len() as i32)
+        }
     }
 }
 
@@ -1893,8 +1912,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn memory_limits_admit_the_initial_namespace_before_creating_a_session() {
+        let unlimited = f64::INFINITY;
+        assert_eq!(safe_bash_create_session(unlimited, unlimited, unlimited, 0.), 0);
+        assert_eq!(safe_bash_create_session(unlimited, unlimited, unlimited, 8.), 0);
+        assert_eq!(safe_bash_create_session(unlimited, unlimited, 39., unlimited), 0);
+        let id = safe_bash_create_session(unlimited, unlimited, 40., 9.);
+        assert_ne!(id, 0);
+        let map = sessions().lock().unwrap();
+        let session = map.get(&id).unwrap();
+        assert!(session.memory_vfs.write_file("/x", b"").unwrap_err().starts_with("ENOSPC:"));
+        assert!(session.memory_vfs.open_chunks("/dev/null").is_err());
+        drop(map);
+        safe_bash_destroy_session(id);
+    }
+
+    #[test]
     fn unit_wasm_ffi_session_lifecycle_limits_and_exec() {
-        let id = safe_bash_create_session();
+        let id = safe_bash_create_session(f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::INFINITY);
         assert!(id > 0);
 
         let path = b"/workspace/ffi.txt";
@@ -1941,7 +1976,7 @@ mod tests {
 
     #[test]
     fn unit_wasm_ffi_mkdir_symlink_export_vfs_and_elapsed_ms() {
-        let id = safe_bash_create_session();
+        let id = safe_bash_create_session(f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::INFINITY);
         unsafe {
             let dir = b"/workspace/sub";
             assert_eq!(safe_bash_mkdir_all(id, dir.as_ptr(), dir.len()), 0);

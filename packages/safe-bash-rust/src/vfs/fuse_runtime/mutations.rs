@@ -94,7 +94,7 @@ impl Default for FuseMkdirPathOptions<'_> {
 
 /// Recursive creation returns the spelling of the first new directory. That
 /// spelling is display data; every creation acquires its parent independently.
-pub fn mkdir_fuse_path(
+pub async fn mkdir_fuse_path(
     fs: &dyn FuseFileSystem,
     path: &[u8],
     options: &FuseMkdirPathOptions<'_>,
@@ -106,7 +106,7 @@ pub fn mkdir_fuse_path(
         loop {
             match walk_fuse_path(fs, current, resolution, WalkMode::OptionalPath)? {
                 Resolution::Path(mut entry) => {
-                    let result = (|| {
+                    let result = (async {
                         if entry.entry.stat.metadata.kind != VfsEntryKind::Directory {
                             return Err("EEXIST: mkdir target is not a directory".into());
                         }
@@ -122,24 +122,27 @@ pub fn mkdir_fuse_path(
                                 {
                                     continue;
                                 }
-                                let materialized = fs.mkdir(
-                                    binding.parent,
-                                    &binding.name,
-                                    stat.metadata.mode & 0o7777,
-                                    &FuseMkdirOptions {
-                                        mutation: FuseMutationOptions {
-                                            operation: resolution.operation.clone(),
+                                let materialized = fs
+                                    .mkdir(
+                                        binding.parent,
+                                        &binding.name,
+                                        stat.metadata.mode & 0o7777,
+                                        &FuseMkdirOptions {
+                                            mutation: FuseMutationOptions {
+                                                operation: resolution.operation.clone(),
+                                                ..Default::default()
+                                            },
+                                            materialize: true,
                                             ..Default::default()
                                         },
-                                        materialize: true,
-                                        ..Default::default()
-                                    },
-                                )?;
+                                    )
+                                    .await?;
                                 fs.forget(materialized.entry.ino, 1)?;
                             }
                         }
                         Ok(())
-                    })();
+                    })
+                    .await;
                     combine_cleanup(result, entry.forget())?;
                     break;
                 }
@@ -175,20 +178,22 @@ pub fn mkdir_fuse_path(
             continue;
         }
         let mut parent = resolve_fuse_parent(fs, path, resolution)?;
-        let result = (|| {
+        let result = (async {
             resolution.operation.check()?;
-            let created = fs.mkdir(
-                parent.path.entry.ino,
-                &parent.name,
-                options.mode,
-                &FuseMkdirOptions {
-                    mutation: FuseMutationOptions {
-                        operation: resolution.operation.clone(),
+            let created = fs
+                .mkdir(
+                    parent.path.entry.ino,
+                    &parent.name,
+                    options.mode,
+                    &FuseMkdirOptions {
+                        mutation: FuseMutationOptions {
+                            operation: resolution.operation.clone(),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
-                    ..Default::default()
-                },
-            );
+                )
+                .await;
             match created {
                 Ok(created) => {
                     if options.recursive && first.is_none() {
@@ -212,13 +217,14 @@ pub fn mkdir_fuse_path(
                     combine_cleanup(result, fs.forget(entry.ino, 1))
                 }
             }
-        })();
+        })
+        .await;
         combine_cleanup(result, parent.path.forget())?;
     }
     Ok(first)
 }
 
-pub fn rmdir_fuse_path(
+pub async fn rmdir_fuse_path(
     fs: &dyn FuseFileSystem,
     path: &[u8],
     expected: Option<&FuseRevision>,
@@ -238,11 +244,12 @@ pub fn rmdir_fuse_path(
                 ..Default::default()
             },
         )
+        .await
         .map(|_| ());
     combine_cleanup(result, parent.path.forget())
 }
 
-pub fn rename_fuse_path(
+pub async fn rename_fuse_path(
     fs: &dyn FuseFileSystem,
     source: &[u8],
     destination: &[u8],
@@ -250,9 +257,9 @@ pub fn rename_fuse_path(
     options: &ResolveFusePathOptions<'_>,
 ) -> Result<(), String> {
     let mut from = resolve_fuse_parent(fs, source, options)?;
-    let result = (|| {
+    let result = (async {
         let mut to = resolve_fuse_parent(fs, destination, options)?;
-        let result = (|| {
+        let result = (async {
             if from.trailing_slash || to.trailing_slash {
                 let entry = fs.lookup(from.path.entry.ino, &from.name, &options.operation)?;
                 let result = if entry.stat.metadata.kind == VfsEntryKind::Directory {
@@ -275,13 +282,16 @@ pub fn rename_fuse_path(
                     no_replace,
                 },
             )
-        })();
+            .await
+        })
+        .await;
         combine_cleanup(result, to.path.forget())
-    })();
+    })
+    .await;
     combine_cleanup(result, from.path.forget())
 }
 
-pub fn link_fuse_path(
+pub async fn link_fuse_path(
     fs: &dyn FuseFileSystem,
     source: &[u8],
     destination: &[u8],
@@ -299,75 +309,84 @@ pub fn link_fuse_path(
             root: options.root,
         },
     )?;
-    let result = (|| {
+    let result = (async {
         let mut to = resolve_fuse_parent(fs, destination, options)?;
-        let result = (|| {
+        let result = (async {
             if to.trailing_slash {
                 return Err("ENOTDIR: link destination has a trailing slash".into());
             }
-            let entry = fs.link(
-                from.entry.ino,
-                to.path.entry.ino,
-                &to.name,
-                &FuseLinkOptions {
-                    mutation: FuseMutationOptions {
-                        operation: options.operation.clone(),
+            let entry = fs
+                .link(
+                    from.entry.ino,
+                    to.path.entry.ino,
+                    &to.name,
+                    &FuseLinkOptions {
+                        mutation: FuseMutationOptions {
+                            operation: options.operation.clone(),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
-                    ..Default::default()
-                },
-            )?;
+                )
+                .await?;
             fs.forget(entry.ino, 1)
-        })();
+        })
+        .await;
         combine_cleanup(result, to.path.forget())
-    })();
+    })
+    .await;
     combine_cleanup(result, from.forget())
 }
 
-pub fn symlink_fuse_path(
+pub async fn symlink_fuse_path(
     fs: &dyn FuseFileSystem,
     target: &[u8],
     path: &[u8],
     options: &ResolveFusePathOptions<'_>,
 ) -> Result<(), String> {
     let mut parent = resolve_fuse_parent(fs, path, options)?;
-    let result = (|| {
+    let result = (async {
         if parent.trailing_slash {
             return Err("ENOTDIR: symlink destination has a trailing slash".into());
         }
-        let entry = fs.symlink(
-            parent.path.entry.ino,
-            &parent.name,
-            target,
-            &FuseMutationOptions {
-                operation: options.operation.clone(),
-                ..Default::default()
-            },
-        )?;
+        let entry = fs
+            .symlink(
+                parent.path.entry.ino,
+                &parent.name,
+                target,
+                &FuseMutationOptions {
+                    operation: options.operation.clone(),
+                    ..Default::default()
+                },
+            )
+            .await?;
         fs.forget(entry.ino, 1)
-    })();
+    })
+    .await;
     combine_cleanup(result, parent.path.forget())
 }
 
-pub fn setattr_fuse_path(
+pub async fn setattr_fuse_path(
     fs: &dyn FuseFileSystem,
     path: &[u8],
     changes: &FuseAttributes,
     options: &ResolveFusePathOptions<'_>,
 ) -> Result<FuseStat, String> {
     let mut entry = resolve_fuse_path(fs, path, options)?;
-    let result = fs.setattr(
-        entry.entry.ino,
-        changes,
-        None,
-        &FuseSetattrOptions {
-            mutation: FuseMutationOptions {
-                operation: options.operation.clone(),
+    let result = fs
+        .setattr(
+            entry.entry.ino,
+            changes,
+            None,
+            &FuseSetattrOptions {
+                mutation: FuseMutationOptions {
+                    operation: options.operation.clone(),
+                    ..Default::default()
+                },
                 ..Default::default()
             },
-            ..Default::default()
-        },
-    );
+        )
+        .await;
     combine_cleanup(result, entry.forget())
 }
 
@@ -408,7 +427,7 @@ impl Drop for RemovalInvocation {
 /// Ordinary POSIX removal never creates trash. Unconditional recursive removal
 /// deletes bounded batches under retained directory authority; a revision-guarded
 /// tree removal is delegated to the separate atomic provider operation.
-pub fn remove_fuse_path(
+pub async fn remove_fuse_path(
     fs: &dyn FuseFileSystem,
     path: &[u8],
     options: &FuseRemovePathOptions<'_>,
@@ -469,17 +488,19 @@ pub fn remove_fuse_path(
         }
     };
     let result = if options.recursive && options.expected.is_some() {
-        let removing = fs.remove_tree(
-            parent.path.entry.ino,
-            &parent.name,
-            &FuseTreeRemoveOptions {
-                mutation: FuseMutationOptions {
-                    operation: controls.clone(),
-                    ..Default::default()
+        let removing = fs
+            .remove_tree(
+                parent.path.entry.ino,
+                &parent.name,
+                &FuseTreeRemoveOptions {
+                    mutation: FuseMutationOptions {
+                        operation: controls.clone(),
+                        ..Default::default()
+                    },
+                    expected: options.expected.clone().unwrap(),
                 },
-                expected: options.expected.clone().unwrap(),
-            },
-        );
+            )
+            .await;
         allow_missing(removing, false)
     } else {
         let mut stack = vec![RemovalStep::Visit {
@@ -488,7 +509,7 @@ pub fn remove_fuse_path(
             trailing: parent.trailing_slash,
             child: false,
         }];
-        let removing = (|| {
+        let removing = (async {
             while let Some(step) = stack.pop() {
                 controls.check()?;
                 let removing = FuseRemoveOptions {
@@ -535,7 +556,7 @@ pub fn remove_fuse_path(
                                 );
                             }
                             if entry.stat.recursive_removal {
-                                let result = fs.remove_recursive(parent, &name, &removing);
+                                let result = fs.remove_recursive(parent, &name, &removing).await;
                                 combine_cleanup(allow_missing(result, child), references.forget())?;
                                 continue;
                             }
@@ -547,7 +568,7 @@ pub fn remove_fuse_path(
                                 child,
                             });
                         } else {
-                            let result = fs.unlink(parent, &name, &removing).map(|_| ());
+                            let result = fs.unlink(parent, &name, &removing).await.map(|_| ());
                             combine_cleanup(allow_missing(result, child), references.forget())?;
                         }
                     }
@@ -609,7 +630,7 @@ pub fn remove_fuse_path(
                             Ok(Some(_)) => {
                                 combine_cleanup(
                                     allow_missing(
-                                        fs.rmdir(parent, &name, &removing).map(|_| ()),
+                                        fs.rmdir(parent, &name, &removing).await.map(|_| ()),
                                         child,
                                     ),
                                     references.forget(),
@@ -622,7 +643,8 @@ pub fn remove_fuse_path(
                 }
             }
             Ok(())
-        })();
+        })
+        .await;
         let mut result = removing;
         for step in stack.into_iter().rev() {
             if let RemovalStep::Directory { mut references, .. } = step {

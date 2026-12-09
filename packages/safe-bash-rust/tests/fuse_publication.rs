@@ -1,12 +1,14 @@
-use safe_bash_rust::CancellationToken;
+#[path = "support/fuse_async.rs"]
+mod fuse_async;
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::{MemoryVfs, SafeBashFs};
+use safe_bash_rust::CancellationToken;
 use std::collections::VecDeque;
 use std::future::Future;
 use std::pin::pin;
 use std::sync::{
-    Arc,
     atomic::{AtomicUsize, Ordering},
+    Arc,
 };
 use std::task::{Context, Poll, Wake, Waker};
 
@@ -64,18 +66,17 @@ fn publication_is_private_and_keeps_replaced_handles_alive() {
     storage.write_file("/file", b"old").unwrap();
     let fs = storage.fuse();
     let old = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
-    let fh = fs
-        .open(
-            old.ino,
-            &FuseOpenOptions {
-                synchronization: None,
-                access: FuseAccess::ReadWrite,
-                write_operation: None,
-                special: None,
-            },
-            &Default::default(),
-        )
-        .unwrap();
+    let fh = fuse_async::block_on(fs.open(
+        old.ino,
+        &FuseOpenOptions {
+            synchronization: None,
+            access: FuseAccess::ReadWrite,
+            write_operation: None,
+            special: None,
+        },
+        &Default::default(),
+    ))
+    .unwrap();
     let (input, polls, closes) = source(&[b"new", b" contents"], false);
     let published = ready(fs.publish(
         fs.root(),
@@ -96,11 +97,7 @@ fn publication_is_private_and_keeps_replaced_handles_alive() {
     );
     assert_eq!(polls.load(Ordering::Relaxed), 3);
     assert_eq!(closes.load(Ordering::Relaxed), 1);
-    published
-        .cleanup
-        .unwrap()
-        .remove(&Default::default())
-        .unwrap();
+    fuse_async::block_on(published.cleanup.unwrap().remove(&Default::default())).unwrap();
     assert!(storage.lstat("/file").is_err());
 }
 
@@ -126,8 +123,9 @@ fn cancellation_wakes_pending_source_and_destruction_drains_it() {
         let waker = Waker::from(wakes.clone());
         let mut cx = Context::from_waker(&waker);
         assert!(publication.as_mut().poll(&mut cx).is_pending());
-        let mut destruction = fs.destroy();
-        if destroying {
+        let mut destruction = destroying.then(|| fs.destroy());
+        if let Some(destruction) = destruction.as_mut() {
+            assert!(wakes.0.load(Ordering::Relaxed) > 0);
             assert!(destruction.as_mut().poll(&mut cx).is_pending());
         } else {
             cancel.cancel();
@@ -145,7 +143,7 @@ fn cancellation_wakes_pending_source_and_destruction_drains_it() {
         assert_eq!(polls.load(Ordering::Relaxed), 1);
         assert_eq!(closes.load(Ordering::Relaxed), 1);
         assert!(storage.lstat("/file").is_err());
-        ready(destruction).unwrap();
+        ready(destruction.unwrap_or_else(|| fs.destroy())).unwrap();
     }
 }
 
@@ -321,18 +319,17 @@ fn backup_uses_independent_bytes_and_preserve_identity_updates_aliases() {
         let old_backup = fs
             .lookup(fs.root(), b"backup", &Default::default())
             .unwrap();
-        let fh = fs
-            .open(
-                entry.ino,
-                &FuseOpenOptions {
-                    synchronization: None,
-                    access: FuseAccess::ReadWrite,
-                    write_operation: None,
-                    special: None,
-                },
-                &Default::default(),
-            )
-            .unwrap();
+        let fh = fuse_async::block_on(fs.open(
+            entry.ino,
+            &FuseOpenOptions {
+                synchronization: None,
+                access: FuseAccess::ReadWrite,
+                write_operation: None,
+                special: None,
+            },
+            &Default::default(),
+        ))
+        .unwrap();
         let (input, _, _) = source(&[b"new", b" data"], false);
         let result = ready(fs.publish(
             fs.root(),
@@ -456,7 +453,10 @@ fn publication_size_limits_stop_pulls_and_logical_capacity_checks_at_commit() {
                 .unwrap_err()
                 .starts_with(if storage_limit { "ENOSPC:" } else { "EFBIG:" })
         );
-        assert_eq!(polls.load(Ordering::Relaxed), if storage_limit { 4 } else { 2 });
+        assert_eq!(
+            polls.load(Ordering::Relaxed),
+            if storage_limit { 4 } else { 2 }
+        );
         assert_eq!(closes.load(Ordering::Relaxed), 1);
         assert!(storage.lstat("/file").is_err());
         storage.write_file("/reuse", b"abc").unwrap();
@@ -702,16 +702,13 @@ fn owned_publication_refuses_foreign_writes_and_detached_parent_without_deleting
         ))
         .unwrap();
         if detach {
-            fs.unlink(parent.ino, b"file", &Default::default()).unwrap();
-            fs.rmdir(fs.root(), b"parent", &Default::default()).unwrap();
+            fuse_async::block_on(fs.unlink(parent.ino, b"file", &Default::default())).unwrap();
+            fuse_async::block_on(fs.rmdir(fs.root(), b"parent", &Default::default())).unwrap();
             storage.mkdir_all("/parent").unwrap();
         }
         storage.write_file("/parent/file", b"foreign").unwrap();
         assert!(
-            result
-                .cleanup
-                .unwrap()
-                .remove(&Default::default())
+            fuse_async::block_on(result.cleanup.unwrap().remove(&Default::default()))
                 .unwrap_err()
                 .starts_with("EAGAIN:")
         );

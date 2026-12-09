@@ -69,6 +69,7 @@ impl Default for ShellLimits {
 #[derive(Default)]
 struct CancellationState {
     cancelled: AtomicBool,
+    sources: Vec<Arc<CancellationState>>,
     waiters: Mutex<Vec<std::sync::Weak<Mutex<Option<std::task::Waker>>>>>,
 }
 
@@ -80,6 +81,22 @@ pub struct CancellationToken {
 impl CancellationToken {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// A live view of every source, including cancellation during a provider poll.
+    /// Keep the sources flat so nested filesystem views need no recursive checks.
+    pub(crate) fn linked<'a>(tokens: impl IntoIterator<Item = &'a Self>) -> Self {
+        let mut sources = Vec::new();
+        for token in tokens {
+            sources.push(token.state.clone());
+            sources.extend(token.state.sources.iter().cloned());
+        }
+        Self {
+            state: Arc::new(CancellationState {
+                sources,
+                ..Default::default()
+            }),
+        }
     }
 
     pub fn cancel(&self) {
@@ -95,21 +112,26 @@ impl CancellationToken {
 
     pub fn is_cancelled(&self) -> bool {
         self.state.cancelled.load(Ordering::Acquire)
+            || self
+                .state
+                .sources
+                .iter()
+                .any(|source| source.cancelled.load(Ordering::Acquire))
     }
 
     /// A pending operation can subscribe without polling or a timer. Dropping
     /// the future retires its waker; cancellation never calls it under a lock.
     pub fn cancelled(&self) -> impl std::future::Future<Output = ()> + Send + use<> {
-        let state = self.state.clone();
+        let token = self.clone();
         let waiter = Arc::new(Mutex::new(None::<std::task::Waker>));
-        {
+        for state in std::iter::once(&token.state).chain(&token.state.sources) {
             let mut waiters = state.waiters.lock().unwrap();
             waiters.retain(|waiter| waiter.strong_count() != 0);
             waiters.push(Arc::downgrade(&waiter));
         }
         std::future::poll_fn(move |cx| {
             *waiter.lock().unwrap() = Some(cx.waker().clone());
-            if state.cancelled.load(Ordering::Acquire) {
+            if token.is_cancelled() {
                 std::task::Poll::Ready(())
             } else {
                 std::task::Poll::Pending
@@ -342,6 +364,55 @@ impl ExecutionBudget {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn linked_cancellation_reads_live_sources_and_wakes_nested_waiters() {
+        use std::future::Future;
+        use std::sync::atomic::AtomicUsize;
+        use std::task::{Context, Poll, Wake, Waker};
+        struct Count(AtomicUsize);
+        impl Wake for Count {
+            fn wake(self: Arc<Self>) {
+                self.0.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        for source in 0..3 {
+            let first = CancellationToken::new();
+            let second = CancellationToken::new();
+            let linked = CancellationToken::linked([&first, &second]);
+            let nested = CancellationToken::linked([&linked]);
+            let wakes = Arc::new(Count(AtomicUsize::new(0)));
+            let dropped_wakes = Arc::new(Count(AtomicUsize::new(0)));
+            let waker = Waker::from(wakes.clone());
+            let dropped_waker = Waker::from(dropped_wakes.clone());
+            let mut cx = Context::from_waker(&waker);
+            let mut waiting = std::pin::pin!(nested.cancelled());
+            assert!(waiting.as_mut().poll(&mut cx).is_pending());
+            {
+                let mut dropped = std::pin::pin!(nested.cancelled());
+                assert!(
+                    dropped
+                        .as_mut()
+                        .poll(&mut Context::from_waker(&dropped_waker))
+                        .is_pending()
+                );
+            }
+            let token = match source {
+                0 => first.clone(),
+                1 => second.clone(),
+                _ => linked.clone(),
+            };
+            std::thread::spawn(move || token.cancel()).join().unwrap();
+            // No repoll of the joined token is needed to observe cancellation.
+            assert!(linked.is_cancelled());
+            assert!(nested.is_cancelled());
+            assert_eq!(first.is_cancelled(), source == 0);
+            assert_eq!(second.is_cancelled(), source == 1);
+            assert_eq!(wakes.0.load(Ordering::Relaxed), 1);
+            assert_eq!(dropped_wakes.0.load(Ordering::Relaxed), 0);
+            assert_eq!(waiting.as_mut().poll(&mut cx), Poll::Ready(()));
+        }
+    }
+
     use super::*;
 
     #[test]

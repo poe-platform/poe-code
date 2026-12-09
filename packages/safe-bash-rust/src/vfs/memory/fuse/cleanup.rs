@@ -176,10 +176,10 @@ impl MemoryTreeCleanup {
 }
 
 impl FuseTreeCleanup for MemoryTreeCleanup {
-    fn remove(&self, options: &FuseOptions<'_>) -> Result<(), String> {
-        self.retire(true, options, false)
+    fn remove<'a>(&'a self, options: &'a FuseOptions<'a>) -> FuseFuture<'a, ()> {
+        Box::pin(async move { self.retire(true, options, false) })
     }
-    fn close(&self) -> Result<(), String> {
-        self.retire(false, &FuseOptions::default(), false)
+    fn close(&self) -> FuseFuture<'_, ()> {
+        Box::pin(async move { self.retire(false, &FuseOptions::default(), false) })
     }
 }

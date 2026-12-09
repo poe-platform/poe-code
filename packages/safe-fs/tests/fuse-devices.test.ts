@@ -59,7 +59,7 @@ it("masks historical device files through aliases while keeping ordinary /dev ch
     await expect(readFuseFile(fs, "/dev/null/..")).rejects.toMatchObject({ code: "ENOTDIR" });
 });
 it("qualifies native inodes and handles to the device view and balances virtual references", async () => {
-    let memory = createMemoryFuseFileSystem();
+    const memory = createMemoryFuseFileSystem();
     await writeFuseFile(memory, "/file", bytes("x"));
     const fs = createDeviceFuseFileSystem(memory);
     expect(fs).toBeDefined();
@@ -139,9 +139,9 @@ it("keeps an admitted inode until an in-flight open has acquired its independent
     await fs.release(entry.ino, fh);
 });
 it("preserves root search permission and virtual device access policy", async () => {
-    let memory = createMemoryFuseFileSystem();
+    const memory = createMemoryFuseFileSystem();
     const fs = createDeviceFuseFileSystem(memory);
-    let directory = await fs.lookup(fs.root, bytes("dev"));
+    const directory = await fs.lookup(fs.root, bytes("dev"));
     const device = await fs.lookup(directory.ino, bytes("zero"));
     await expect(fs.access(directory.ino, 2)).rejects.toMatchObject({ code: "EACCES" });
     await expect(fs.access(device.ino, 1)).rejects.toMatchObject({ code: "EACCES" });
@@ -163,7 +163,7 @@ it("snapshots special-file authorization before deferred device open", async () 
     await entry.forget();
 });
 it("destroy retires owned device resources without closing the borrowed backend", async () => {
-    let memory = createMemoryFuseFileSystem();
+    const memory = createMemoryFuseFileSystem();
     await writeFuseFile(memory, "/file", bytes("native"));
     const raw = memory, backingDestroy = vi.spyOn(raw, "destroy");
     const independent = await raw.lookup(raw.root, bytes("file"));

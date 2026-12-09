@@ -23,7 +23,7 @@ for (const kind of kinds)
     describe(kind, () => {
         it("validates zero-entry reads without changing the next page or end state", async () => {
             const { core, probe } = await fixture(kind), dh = await core.opendir(core.root);
-            let first = await core.readdir(core.root, dh, 0n, 1), offset = first.entries[0]!.nextOffset;
+            const first = await core.readdir(core.root, dh, 0n, 1), offset = first.entries[0]!.nextOffset;
             probe.mockClear();
             expect(await core.readdir(core.root, dh, offset, 0)).toEqual({ entries: [], eof: false });
             expect(probe).toHaveBeenCalledOnce();
@@ -40,7 +40,7 @@ for (const kind of kinds)
         });
         it("preserves backing authority errors and rejects unknown or closed handles", async () => {
             const { core, probe } = await fixture(kind), dh = await core.opendir(core.root);
-            let first = await core.readdir(core.root, dh, 0n, 1), offset = first.entries[0]!.nextOffset;
+            const first = await core.readdir(core.root, dh, 0n, 1), offset = first.entries[0]!.nextOffset;
             probe.mockRejectedValueOnce(new FsError("EACCES"));
             await expect(core.readdir(core.root, dh, offset, 0)).rejects.toMatchObject({ code: "EACCES" });
             await core.releasedir(core.root, dh);

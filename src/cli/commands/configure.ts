@@ -1,8 +1,6 @@
+import { createConfigTransaction } from "@poe-code/config-mutations";
 import type { Command } from "commander";
-import path from "node:path";
 import { setHelpGuidance } from "./help-guidance.js";
-import type { Stats } from "node:fs";
-import { randomUUID } from "node:crypto";
 import type { AgentDefinition } from "@poe-code/agent-defs";
 import type { CliContainer } from "../container.js";
 import { resolveApiShape, type ApiShapeId, type AuthProvider } from "@poe-code/providers";
@@ -29,8 +27,6 @@ import {
 import type { MutationObservers } from "@poe-code/config-mutations";
 import type { CommandContext } from "../context.js";
 import { createConfigurePayload } from "./configure-payload.js";
-import { hasOwnErrorCode } from "../../utils/error-codes.js";
-import type { FileSystem } from "../../utils/file-system.js";
 
 const serviceSelectionPrompt = (action: string) => `Pick a tool to ${action}:`;
 const apiShapeLabels: Record<ApiShapeId, string> = {
@@ -39,17 +35,6 @@ const apiShapeLabels: Record<ApiShapeId, string> = {
   "anthropic-messages": "messages",
   "google-generations": "generations"
 };
-
-type OverlayEntry =
-  | { kind: "file"; content: string }
-  | { kind: "delete" }
-  | { kind: "symlink"; target: string };
-
-type BaseEntry =
-  | { kind: "missing" }
-  | { kind: "file"; content: string }
-  | { kind: "symlink"; target: string }
-  | { kind: "other" };
 
 export interface ConfigureCommandOptions {
   apiKey?: string;
@@ -82,16 +67,14 @@ export function registerConfigureCommand(program: Command, container: CliContain
       collectRepeatedOption
     )
     .option("--skip-if-configured", "Exit without writes when current config already matches")
-    .action(async (
-      service: string | undefined,
-      options: ConfigureCommandOptions,
-      command: Command
-    ) => {
-      const resolved = await resolveServiceArgument(command, container, service, {
-        action: "configure"
-      });
-      await executeConfigure(command, container, resolved, options);
-    });
+    .action(
+      async (service: string | undefined, options: ConfigureCommandOptions, command: Command) => {
+        const resolved = await resolveServiceArgument(command, container, service, {
+          action: "configure"
+        });
+        await executeConfigure(command, container, resolved, options);
+      }
+    );
 
   setHelpGuidance(configureCommand, {
     examples: [
@@ -186,105 +169,118 @@ export async function executeConfigure(
     const isolated = adapter.isolatedEnv;
     const transaction =
       !flags.dryRun && isolated && isolated.requiresConfig !== false
-        ? createOverlayFileSystem(providerContext.command.fs)
+        ? createConfigTransaction(providerContext.command.fs)
         : undefined;
-    const executionCommand = transaction
-      ? createSilentDryRunCommand(providerContext.command, transaction.fs)
-      : providerContext.command;
-    const executionProviderContext = transaction
-      ? { ...providerContext, command: executionCommand }
-      : providerContext;
-    let stagedCredentialFallback:
-      | { providerId: string; credential: string; previousCredential?: string }
-      | undefined;
-
-    await entry.configure(
-      {
-        fs: executionCommand.fs,
-        env: providerContext.env,
-        command: executionCommand,
-        options: payload
-      },
-      observers
-        ? {
-            observers
-          }
-        : undefined
-    );
-
-    if (!flags.dryRun) {
-      const configuredPayload = payload as {
-        model?: unknown;
-        reasoningEffort?: unknown;
-        provider?: { credential?: unknown };
-      };
-      await saveConfiguredService({
-        fs: executionCommand.fs,
-        filePath: providerContext.env.configPath,
-        projectFilePath: providerContext.env.projectConfigPath,
-        service: canonicalService,
-        metadata: {
-          files: tracker.files(),
-          provider: providerId ?? "none",
-          model: typeof configuredPayload.model === "string" ? configuredPayload.model : undefined,
-          reasoningEffort:
-            typeof configuredPayload.reasoningEffort === "string"
-              ? configuredPayload.reasoningEffort
-              : undefined,
-          baseUrl: options.baseUrl,
-          shapeBaseUrl: options.shapeBaseUrl
-        }
-      });
-
-      if (transaction && providerId && options.apiKey !== undefined) {
-        const store = container.createPreviewProviderStore(providerId, transaction.fs);
-        const credential = configuredPayload.provider?.credential;
-        if (store && typeof credential === "string") {
-          await store.set(credential);
-        } else if (typeof credential === "string") {
-          stagedCredentialFallback = {
-            providerId,
-            credential,
-            previousCredential: await container.providerRegistry
-              .resolveCredential(providerId, {}, { envVars: {} })
-              .catch(() => undefined)
-          };
-        }
-      }
-    }
-
-    if (isolated && isolated.requiresConfig !== false) {
-      const isolatedTracker = createMutationTracker();
-      const isolatedLogger = createMutationReporter(resources.logger);
-      const isolatedObservers = combineMutationObservers(isolatedTracker.observers, isolatedLogger);
-      await applyIsolatedConfiguration({
-        adapter: entry,
-        providerContext: executionProviderContext,
-        payload,
-        isolated,
-        providerName: adapter.name,
-        observers: isolatedObservers
-      });
-    }
-
-    if (stagedCredentialFallback) {
-      await container.providerRegistry.login(stagedCredentialFallback.providerId, {
-        apiKey: stagedCredentialFallback.credential
-      });
-    }
+    let transactionFailed = false;
     try {
-      await transaction?.commit();
-    } catch (error) {
-      if (stagedCredentialFallback) {
-        if (stagedCredentialFallback.previousCredential === undefined) {
-          await container.providerRegistry.logout(stagedCredentialFallback.providerId);
-        } else {
-          await container.providerRegistry.login(stagedCredentialFallback.providerId, {
-            apiKey: stagedCredentialFallback.previousCredential
-          });
+      const executionCommand = transaction
+        ? createSilentDryRunCommand(providerContext.command, transaction.fs)
+        : providerContext.command;
+      const executionProviderContext = transaction
+        ? { ...providerContext, command: executionCommand }
+        : providerContext;
+      let stagedCredentialFallback:
+        | { providerId: string; credential: string; previousCredential?: string }
+        | undefined;
+
+      await entry.configure(
+        {
+          fs: executionCommand.fs,
+          env: providerContext.env,
+          command: executionCommand,
+          options: payload
+        },
+        observers
+          ? {
+              observers
+            }
+          : undefined
+      );
+
+      if (!flags.dryRun) {
+        const configuredPayload = payload as {
+          model?: unknown;
+          reasoningEffort?: unknown;
+          provider?: { credential?: unknown };
+        };
+        await saveConfiguredService({
+          fs: executionCommand.fs,
+          filePath: providerContext.env.configPath,
+          projectFilePath: providerContext.env.projectConfigPath,
+          service: canonicalService,
+          metadata: {
+            files: tracker.files(),
+            provider: providerId ?? "none",
+            model:
+              typeof configuredPayload.model === "string" ? configuredPayload.model : undefined,
+            reasoningEffort:
+              typeof configuredPayload.reasoningEffort === "string"
+                ? configuredPayload.reasoningEffort
+                : undefined,
+            baseUrl: options.baseUrl,
+            shapeBaseUrl: options.shapeBaseUrl
+          }
+        });
+
+        if (transaction && providerId && options.apiKey !== undefined) {
+          const store = container.createPreviewProviderStore(providerId, transaction.fs);
+          const credential = configuredPayload.provider?.credential;
+          if (store && typeof credential === "string") {
+            await store.set(credential);
+          } else if (typeof credential === "string") {
+            stagedCredentialFallback = {
+              providerId,
+              credential,
+              previousCredential: await container.providerRegistry
+                .resolveCredential(providerId, {}, { envVars: {} })
+                .catch(() => undefined)
+            };
+          }
         }
       }
+
+      if (isolated && isolated.requiresConfig !== false) {
+        const isolatedTracker = createMutationTracker();
+        const isolatedLogger = createMutationReporter(resources.logger);
+        const isolatedObservers = combineMutationObservers(
+          isolatedTracker.observers,
+          isolatedLogger
+        );
+        await applyIsolatedConfiguration({
+          adapter: entry,
+          providerContext: executionProviderContext,
+          payload,
+          isolated,
+          providerName: adapter.name,
+          observers: isolatedObservers
+        });
+      }
+
+      if (stagedCredentialFallback) {
+        await container.providerRegistry.login(stagedCredentialFallback.providerId, {
+          apiKey: stagedCredentialFallback.credential
+        });
+      }
+      try {
+        await transaction?.commit();
+      } catch (error) {
+        if (stagedCredentialFallback) {
+          if (stagedCredentialFallback.previousCredential === undefined) {
+            await container.providerRegistry.logout(stagedCredentialFallback.providerId);
+          } else {
+            await container.providerRegistry.login(stagedCredentialFallback.providerId, {
+              apiKey: stagedCredentialFallback.previousCredential
+            });
+          }
+        }
+        throw error;
+      }
+    } catch (error) {
+      transactionFailed = true;
       throw error;
+    } finally {
+      if (transactionFailed) await transaction?.destroy().catch(() => undefined);
+      else await transaction?.destroy();
     }
   });
 
@@ -310,489 +306,6 @@ function createSilentDryRunCommand(base: CommandContext, fs: CommandContext["fs"
     complete() {},
     finalize() {}
   };
-}
-
-export function createOverlayFileSystem(base: FileSystem): {
-  fs: FileSystem;
-  hasMaterialChange(): Promise<boolean>;
-  commit(): Promise<void>;
-} {
-  const writes = new Map<string, OverlayEntry>();
-  const directories = new Set<string>();
-  const modes = new Map<string, number>();
-
-  const readOverlayText = async (filePath: string, seen = new Set<string>()): Promise<string> => {
-    if (writes.has(filePath)) {
-      const value = writes.get(filePath);
-      if (!value || value.kind === "delete") {
-        throw createNotFoundError(filePath);
-      }
-      if (value.kind === "file") {
-        return value.content;
-      }
-      if (seen.has(filePath)) {
-        throw createFsError("ELOOP", filePath);
-      }
-      seen.add(filePath);
-      return readOverlayText(resolveSymlinkTarget(filePath, value.target), seen);
-    }
-    return base.readFile(filePath, "utf8");
-  };
-
-  const readOverlayEntry = async (filePath: string): Promise<OverlayEntry> => {
-    const value = writes.get(filePath);
-    if (value) {
-      if (value.kind === "delete") {
-        throw createNotFoundError(filePath);
-      }
-      return { ...value };
-    }
-    const stats = await base.lstat(filePath);
-    if (stats.isSymbolicLink()) {
-      return { kind: "symlink", target: await base.readlink(filePath) };
-    }
-    return { kind: "file", content: await base.readFile(filePath, "utf8") };
-  };
-
-  async function readFile(filePath: string, encoding: BufferEncoding): Promise<string>;
-  async function readFile(filePath: string): Promise<Buffer>;
-  async function readFile(filePath: string, encoding?: BufferEncoding): Promise<string | Buffer> {
-    const content = await readOverlayText(filePath);
-    return encoding ? content : Buffer.from(content);
-  }
-
-  const fs: FileSystem = {
-    readFile,
-    async writeFile(filePath, content, options) {
-      await assertOverlayParentDirectory(filePath);
-      if (options?.flag === "wx" && (await overlayPathExists(filePath))) {
-        throw createFsError("EEXIST", filePath);
-      }
-      writes.set(filePath, { kind: "file", content: stringifyFileContent(content) });
-    },
-    async mkdir(directoryPath, options) {
-      if (await overlayPathExists(directoryPath)) {
-        if ((await fs.stat(directoryPath)).isDirectory()) {
-          return;
-        }
-        throw createFsError("EEXIST", directoryPath);
-      }
-      if (options?.recursive !== true) {
-        await assertOverlayParentDirectory(directoryPath);
-      } else {
-        await assertNoOverlayFileAncestor(directoryPath);
-        let currentPath = directoryPath;
-        while (!(await overlayPathExists(currentPath))) {
-          directories.add(currentPath);
-          const parentPath = path.dirname(currentPath);
-          if (parentPath === currentPath) {
-            break;
-          }
-          currentPath = parentPath;
-        }
-        return;
-      }
-      directories.add(directoryPath);
-    },
-    async unlink(filePath) {
-      if (!(await overlayPathExists(filePath))) {
-        throw createNotFoundError(filePath);
-      }
-      writes.set(filePath, { kind: "delete" });
-    },
-    async stat(filePath) {
-      if (directories.has(filePath)) {
-        return createOverlayStats(true);
-      }
-      const value = writes.get(filePath);
-      if (value) {
-        if (value.kind === "delete") {
-          throw createNotFoundError(filePath);
-        }
-        if (value.kind === "file") {
-          return createOverlayStats(false);
-        }
-        return fs.stat(resolveSymlinkTarget(filePath, value.target));
-      }
-      return base.stat(filePath);
-    },
-    async lstat(filePath) {
-      if (directories.has(filePath)) {
-        return createOverlayStats(true);
-      }
-      const value = writes.get(filePath);
-      if (value) {
-        if (value.kind === "delete") {
-          throw createNotFoundError(filePath);
-        }
-        return createOverlayStats(false, value.kind === "symlink");
-      }
-      return base.lstat(filePath);
-    },
-    async symlink(target, filePath) {
-      await assertOverlayParentDirectory(filePath);
-      if (await overlayPathExists(filePath)) {
-        throw createFsError("EEXIST", filePath);
-      }
-      writes.set(filePath, { kind: "symlink", target });
-    },
-    async readlink(filePath) {
-      const value = writes.get(filePath);
-      if (value) {
-        if (value.kind === "symlink") {
-          return value.target;
-        }
-        throw createFsError(value.kind === "delete" ? "ENOENT" : "EINVAL", filePath);
-      }
-      return base.readlink(filePath);
-    },
-    async realpath(filePath) {
-      return base.realpath(filePath);
-    },
-    async rename(from, to) {
-      await assertOverlayParentDirectory(to);
-      writes.set(to, await readOverlayEntry(from));
-      writes.set(from, { kind: "delete" });
-      const mode = modes.get(from);
-      if (mode !== undefined) {
-        modes.set(to, mode);
-        modes.delete(from);
-      }
-    },
-    async readdir(directoryPath) {
-      const entries = new Set(await base.readdir(directoryPath).catch((error) => {
-        if (isNotFoundError(error)) {
-          return [];
-        }
-        throw error;
-      }));
-      for (const directory of directories) {
-        if (path.dirname(directory) === directoryPath) {
-          entries.add(path.basename(directory));
-        }
-      }
-      for (const [filePath, content] of writes) {
-        if (path.dirname(filePath) !== directoryPath) {
-          continue;
-        }
-        if (content.kind === "delete") {
-          entries.delete(path.basename(filePath));
-        } else {
-          entries.add(path.basename(filePath));
-        }
-      }
-      return [...entries];
-    },
-    async rm(filePath) {
-      writes.set(filePath, { kind: "delete" });
-    },
-    async chmod(filePath, mode) {
-      modes.set(filePath, mode);
-    }
-  };
-
-  const overlayPathExists = async (filePath: string): Promise<boolean> => {
-    try {
-      await fs.lstat(filePath);
-      return true;
-    } catch (error) {
-      if (isNotFoundError(error)) {
-        return false;
-      }
-      throw error;
-    }
-  };
-
-  const assertOverlayParentDirectory = async (filePath: string): Promise<void> => {
-    const parentPath = path.dirname(filePath);
-    try {
-      const parent = await fs.stat(parentPath);
-      if (!parent.isDirectory()) {
-        throw createFsError("ENOTDIR", parentPath);
-      }
-    } catch (error) {
-      if (isNotFoundError(error)) {
-        throw createNotFoundError(parentPath);
-      }
-      throw error;
-    }
-  };
-
-  const assertNoOverlayFileAncestor = async (directoryPath: string): Promise<void> => {
-    let currentPath = directoryPath;
-    while (currentPath !== path.dirname(currentPath)) {
-      if (await overlayPathExists(currentPath)) {
-        if (!(await fs.stat(currentPath)).isDirectory()) {
-          throw createFsError("ENOTDIR", currentPath);
-        }
-        return;
-      }
-      currentPath = path.dirname(currentPath);
-    }
-  };
-
-  return {
-    fs,
-    async hasMaterialChange() {
-      for (const directoryPath of directories) {
-        if (!(await pathExists(base, directoryPath))) {
-          return true;
-        }
-      }
-      for (const [filePath, content] of writes) {
-        if (isBackupPath(filePath)) {
-          continue;
-        }
-        const current = await readBaseEntry(base, filePath);
-        if (content.kind === "delete") {
-          if (current.kind !== "missing") {
-            return true;
-          }
-          continue;
-        }
-        if (!baseEntryMatchesOverlay(current, content)) {
-          return true;
-        }
-      }
-      return false;
-    },
-    async commit() {
-      const sortedDirectories = [...directories].sort(
-        (left, right) => left.split(path.sep).length - right.split(path.sep).length
-      );
-      const createdDirectories: string[] = [];
-      const originals = new Map<string, BaseEntry>();
-      const originalModes = new Map<string, number>();
-      try {
-        for (const directoryPath of sortedDirectories) {
-          if (!(await pathExists(base, directoryPath))) {
-            createdDirectories.push(directoryPath);
-          }
-          await base.mkdir(directoryPath, { recursive: true });
-        }
-        for (const [filePath, content] of writes) {
-          if (filePath.includes(".mutation-tmp-") && content.kind === "delete") {
-            continue;
-          }
-          originals.set(filePath, await readBaseEntry(base, filePath));
-          if (content.kind === "delete") {
-            await base.unlink(filePath).catch((error) => {
-              if (!isNotFoundError(error)) {
-                throw error;
-              }
-            });
-          } else if (content.kind === "file") {
-            await writeBaseTextAtomically(base, filePath, content.content);
-          } else {
-            await replaceBaseWithSymlink(base, filePath, content.target);
-          }
-        }
-        for (const [filePath, mode] of modes) {
-          originalModes.set(filePath, (await base.stat(filePath)).mode);
-          await base.chmod?.(filePath, mode);
-        }
-      } catch (error) {
-        for (const [filePath, mode] of [...originalModes].reverse()) {
-          await base.chmod?.(filePath, mode).catch(() => undefined);
-        }
-        for (const [filePath, original] of [...originals].reverse()) {
-          await restoreBaseEntry(base, filePath, original).catch(() => undefined);
-        }
-        for (const directoryPath of createdDirectories.reverse()) {
-          await base.rm?.(directoryPath, { recursive: true, force: true }).catch(() => undefined);
-        }
-        throw error;
-      }
-    }
-  };
-}
-
-function stringifyFileContent(content: string | NodeJS.ArrayBufferView): string {
-  if (typeof content === "string") {
-    return content;
-  }
-  return Buffer.from(content.buffer, content.byteOffset, content.byteLength).toString("utf8");
-}
-
-function resolveSymlinkTarget(linkPath: string, target: string): string {
-  return path.isAbsolute(target) ? target : path.resolve(path.dirname(linkPath), target);
-}
-
-async function readBaseEntry(fs: FileSystem, filePath: string): Promise<BaseEntry> {
-  try {
-    const stats = await fs.lstat(filePath);
-    if (stats.isSymbolicLink()) {
-      return { kind: "symlink", target: await fs.readlink(filePath) };
-    }
-    if (!stats.isFile()) {
-      return { kind: "other" };
-    }
-    return { kind: "file", content: await fs.readFile(filePath, "utf8") };
-  } catch (error) {
-    if (isNotFoundError(error)) {
-      return { kind: "missing" };
-    }
-    throw error;
-  }
-}
-
-function baseEntryMatchesOverlay(baseEntry: BaseEntry, overlayEntry: OverlayEntry): boolean {
-  if (overlayEntry.kind === "file") {
-    return baseEntry.kind === "file" && baseEntry.content === overlayEntry.content;
-  }
-  if (overlayEntry.kind === "symlink") {
-    return baseEntry.kind === "symlink" && baseEntry.target === overlayEntry.target;
-  }
-  return baseEntry.kind === "missing";
-}
-
-async function writeBaseTextAtomically(
-  fs: FileSystem,
-  filePath: string,
-  content: string
-): Promise<void> {
-  await replaceBasePathAtomically(fs, filePath, async (temporaryPath) => {
-    await fs.writeFile(temporaryPath, content, { encoding: "utf8", flag: "wx" });
-  });
-}
-
-async function replaceBaseWithSymlink(
-  fs: FileSystem,
-  filePath: string,
-  target: string
-): Promise<void> {
-  const parentPath = path.dirname(filePath);
-  const parentRealPath = await fs.realpath(parentPath);
-  await assertStableParentDirectory(fs, parentPath, parentRealPath);
-  await removeBasePathIfPresent(fs, filePath);
-  await assertStableParentDirectory(fs, parentPath, parentRealPath);
-  await fs.symlink(target, filePath);
-}
-
-async function replaceBasePathAtomically(
-  fs: FileSystem,
-  filePath: string,
-  createTemporaryPath: (temporaryPath: string) => Promise<void>
-): Promise<void> {
-  const parentPath = path.dirname(filePath);
-  const parentRealPath = await fs.realpath(parentPath);
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    const temporaryPath = createOverlayTempPath(filePath);
-    let temporaryCreated = false;
-    try {
-      await createTemporaryPath(temporaryPath);
-      temporaryCreated = true;
-      await assertStableParentDirectory(fs, parentPath, parentRealPath);
-      await fs.rename(temporaryPath, filePath);
-      temporaryCreated = false;
-      return;
-    } catch (error) {
-      if (isAlreadyExistsError(error) && !temporaryCreated) {
-        continue;
-      }
-      if (temporaryCreated || !isAlreadyExistsError(error)) {
-        await fs.unlink(temporaryPath).catch((cleanupError) => {
-          if (!isNotFoundError(cleanupError)) {
-            throw cleanupError;
-          }
-        });
-      }
-      throw error;
-    }
-  }
-
-  throw new Error(`Unable to create temporary overlay file for ${filePath}.`);
-}
-
-function createOverlayTempPath(filePath: string): string {
-  return `${filePath}.overlay-tmp-${process.pid}-${randomUUID()}`;
-}
-
-async function assertStableParentDirectory(
-  fs: FileSystem,
-  parentPath: string,
-  expectedRealPath: string
-): Promise<void> {
-  const currentRealPath = await fs.realpath(parentPath);
-  if (currentRealPath !== expectedRealPath) {
-    throw new Error(`Refusing overlay commit after parent directory changed: ${parentPath}`);
-  }
-}
-
-async function restoreBaseEntry(
-  fs: FileSystem,
-  filePath: string,
-  entry: BaseEntry
-): Promise<void> {
-  if (entry.kind === "missing") {
-    await removeBasePathIfPresent(fs, filePath);
-    return;
-  }
-  if (entry.kind === "file") {
-    await writeBaseTextAtomically(fs, filePath, entry.content);
-    return;
-  }
-  if (entry.kind === "symlink") {
-    await replaceBaseWithSymlink(fs, filePath, entry.target);
-  }
-}
-
-async function removeBasePathIfPresent(fs: FileSystem, filePath: string): Promise<void> {
-  await fs.unlink(filePath).catch((error) => {
-    if (!isNotFoundError(error)) {
-      throw error;
-    }
-  });
-}
-
-function isAlreadyExistsError(error: unknown): boolean {
-  return hasOwnErrorCode(error, "EEXIST");
-}
-
-function createOverlayStats(directory: boolean, symbolicLink = false): Stats {
-  return {
-    isFile: () => !directory && !symbolicLink,
-    isDirectory: () => directory,
-    isBlockDevice: () => false,
-    isCharacterDevice: () => false,
-    isSymbolicLink: () => symbolicLink,
-    isFIFO: () => false,
-    isSocket: () => false
-  } as Stats;
-}
-
-function createFsError(code: string, filePath: string): NodeJS.ErrnoException {
-  const error = new Error(`${code}: operation failed, '${filePath}'`) as NodeJS.ErrnoException;
-  error.code = code;
-  return error;
-}
-
-async function pathExists(fs: FileSystem, filePath: string): Promise<boolean> {
-  try {
-    await fs.stat(filePath);
-    return true;
-  } catch (error) {
-    if (isNotFoundError(error)) {
-      return false;
-    }
-    throw error;
-  }
-}
-
-function isBackupPath(filePath: string): boolean {
-  return filePath.includes(".backup-");
-}
-
-function createNotFoundError(filePath: string): NodeJS.ErrnoException {
-  const error = new Error(
-    `ENOENT: no such file or directory, open '${filePath}'`
-  ) as NodeJS.ErrnoException;
-  error.code = "ENOENT";
-  return error;
-}
-
-function isNotFoundError(error: unknown): boolean {
-  return hasOwnErrorCode(error, "ENOENT");
 }
 
 async function resolveProvider(

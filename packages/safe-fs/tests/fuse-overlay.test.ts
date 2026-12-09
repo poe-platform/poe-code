@@ -1,4 +1,4 @@
-import { mkdirFusePath, renameFusePath, linkFusePath, setattrFusePath } from '../src/fs/fuse-path-mutations.js';
+import { mkdirFusePath, renameFusePath, linkFusePath, setattrFusePath, symlinkFusePath } from '../src/fs/fuse-path-mutations.js';
 import { writeFuseFile } from '../src/fs/fuse-runtime.js';
 import assert from "node:assert/strict";
 import { test } from "vitest";
@@ -148,6 +148,23 @@ test("overlay publication compares lower revisions at commit and preserves retai
     assert.equal(text(await fs.read(before.ino, reader, 0n, 20)), "raced");
     assert.notEqual(published.ino, before.ino);
     await fs.destroy();
+});
+test.each(["file", "symlink"])("an upper directory hides a lower %s when enumerating", async (kind) => {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    if (kind === "file") await writeFuseFile(lower, "/entry", bytes("hidden"));
+    else await symlinkFusePath(lower, "/outside", "/entry");
+    await mkdirFusePath(upper, "/entry");
+    await writeFuseFile(upper, "/entry/child", bytes("visible"));
+    const fs = createOverlayFuseFileSystem({ lower, upper });
+    const entry = await fs.lookup(fs.root, bytes("entry"));
+    const dh = await fs.opendir(entry.ino);
+    const page = await fs.readdir(entry.ino, dh, 0n, 10);
+    assert.deepEqual(page.entries.map(entry => text(entry.name)), ["child"]);
+    await fs.releasedir(entry.ino, dh);
+    await fs.forget(entry.ino, 1);
+    await fs.destroy();
+    await upper.destroy();
+    await lower.destroy();
 });
 test("overlay copy-up from a readonly lower preserves metadata and allows upper writes", async () => {
     const storage = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();

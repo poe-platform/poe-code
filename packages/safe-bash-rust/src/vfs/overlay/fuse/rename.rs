@@ -1,7 +1,7 @@
 use super::*;
 
 impl OverlayFuse {
-    pub(super) async fn rename_file(
+    pub(super) async fn rename_entry(
         &self,
         parent: FuseInode,
         name: &[u8],
@@ -31,8 +31,15 @@ impl OverlayFuse {
             if parent == destination && name == new_name {
                 return if options.no_replace { Err("EEXIST: rename destination exists".into()) } else { Ok(()) };
             }
-            if !matches!(entry.stat.metadata.kind, VfsEntryKind::File | VfsEntryKind::Symlink) {
-                return Err("ENOTSUP: overlay directory and special-file rename unavailable".into());
+            let directory = entry.stat.metadata.kind == VfsEntryKind::Directory;
+            if directory {
+                let state = self.state.lock().unwrap();
+                let before = Self::child_path(&state, parent.id, name);
+                if Self::child_path(&state, destination.id, new_name).starts_with(&before) {
+                    return Err("EINVAL: directory rename would create a cycle".into());
+                }
+            } else if !matches!(entry.stat.metadata.kind, VfsEntryKind::File | VfsEntryKind::Symlink) {
+                return Err("ENOTSUP: overlay special-file rename unavailable".into());
             }
             let replaced = match self.lookup_pinned(destination, new_name, &controls) {
                 Ok(entry) => Some((Lookup { fs: self, ino: entry.ino }, entry)),
@@ -40,13 +47,33 @@ impl OverlayFuse {
                 Err(reason) => return Err(reason),
             };
             if replaced.is_some() && options.no_replace { return Err("EEXIST: rename destination exists".into()); }
-            if replaced.as_ref().is_some_and(|(_, entry)| entry.stat.metadata.kind == VfsEntryKind::Directory) {
-                return Err("EISDIR: file rename destination is a directory".into());
+            let mut directory_observed = Vec::new();
+            if let Some((_, replaced)) = &replaced {
+                let target_directory = replaced.stat.metadata.kind == VfsEntryKind::Directory;
+                if directory && !target_directory { return Err("ENOTDIR: directory rename destination is not a directory".into()); }
+                if !directory && target_directory { return Err("EISDIR: file rename destination is a directory".into()); }
+                if directory {
+                    let lower = self.state.lock().unwrap().nodes[&replaced.ino.id].lower;
+                    if let Some(lower) = lower {
+                        let before = self.layers[1].getattr(lower, None, &controls)?;
+                        directory_observed.push(self.layers[1].observe(FuseAtomicCondition::Revision {
+                            ino: lower, expected: before.revision.as_ref().ok_or("ENOTSUP: directory rename requires lower revisions")?,
+                        })?);
+                    }
+                    let dh = self.opendir(replaced.ino, &controls)?;
+                    let page = self.readdir(replaced.ino, dh, 0, 1, &controls);
+                    let cleanup = self.releasedir(replaced.ino, dh);
+                    let page = match page { Ok(page) => { cleanup?; page }, Err(reason) => { self.record(cleanup); return Err(reason); } };
+                    if !page.entries.is_empty() { return Err("ENOTEMPTY: rename destination is not empty".into()); }
+                }
             }
             let (origin, target, source_node, replaced_node) = {
                 let state = self.state.lock().unwrap();
                 (state.nodes[&parent.id].clone(), state.nodes[&destination.id].clone(), state.nodes[&entry.ino.id].clone(), replaced.as_ref().map(|(_, entry)| state.nodes[&entry.ino.id].clone()))
             };
+            if directory && source_node.lower.is_some() {
+                return Err("ENOTSUP: merged directory rename requires tree materialization".into());
+            }
             if source_node.boundary != target.boundary { return Err("EXDEV: rename crosses overlay boundary".into()); }
             if let Some((_, replaced)) = &replaced {
                 if source_node.selected().0 == replaced_node.as_ref().unwrap().selected().0
@@ -56,6 +83,7 @@ impl OverlayFuse {
             self.check_access(parent.id, &origin, 3, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })?;
             self.check_access(destination.id, &target, 3, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })?;
             let mut observed = guards.observations.to_vec();
+            observed.extend(directory_observed);
             if source_node.upper.is_none() {
                 if entry.stat.metadata.nlink.is_some_and(|count| count > 1) { return Err("ENOTSUP: rename cannot split a lower hardlink group".into()); }
                 let expected = entry.stat.revision.clone().ok_or("ENOTSUP: rename source revisions unavailable")?;
@@ -64,21 +92,25 @@ impl OverlayFuse {
                 }))?);
             }
             let replaced_upper = replaced_node.as_ref().and_then(|node| node.upper);
-            let expected = replaced.as_ref().map(|(_, entry)| entry.stat.revision.clone().ok_or("ENOTSUP: rename destination revisions unavailable")).transpose()?;
+            let expected = replaced.as_ref().map(|(_, entry)| {
+                let revision = if directory { entry.stat.revision.as_ref().and_then(|revision| revision.backing.as_deref()).cloned() } else { entry.stat.revision.clone() };
+                revision.ok_or("ENOTSUP: rename destination revisions unavailable")
+            }).transpose()?;
             if replaced_upper.is_none() && self.lower_visible(destination.id, new_name) {
                 if let Some(lower) = target.lower {
                     observed.push(self.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding { parent: lower, name: new_name.to_vec(), expected: expected.clone() }))?);
                 }
             }
-            let origin_whiteout = self.prepare_whiteout(parent, name, false, &mut observed, &controls)?;
-            let target_whiteout = self.prepare_whiteout(destination, new_name, false, &mut observed, &controls)?;
+            let origin_whiteout = self.prepare_whiteout(parent, name, directory, &mut observed, &controls)?;
+            let target_whiteout = self.prepare_whiteout(destination, new_name, directory, &mut observed, &controls)?;
             let guards = FuseMutationOptions { observations: &observed, ..guards };
             self.observations(&guards)?;
             let added: usize = [origin_whiteout.as_ref(), target_whiteout.as_ref()].into_iter().flatten().map(|(_, bytes)| *bytes).sum();
             {
                 let mut state = self.state.lock().unwrap();
-                if added > removal::MAX_WHITEOUT_BYTES.saturating_sub(state.whiteout_bytes) { return Err("ENOSPC: overlay whiteout metadata limit".into()); }
                 let before = Self::child_path(&state, parent.id, name); let after = Self::child_path(&state, destination.id, new_name);
+                let reclaimed: usize = if directory { state.whiteouts.iter().filter(|(path, _)| path.len() > before.len() && path.starts_with(&before) || path.len() > after.len() && path.starts_with(&after)).map(|(_, bytes)| *bytes).sum() } else { 0 };
+                if added > removal::MAX_WHITEOUT_BYTES.saturating_sub(state.whiteout_bytes - reclaimed) { return Err("ENOSPC: overlay whiteout metadata limit".into()); }
                 state.removing = vec![before, after];
                 state.generation = state.generation.wrapping_add(1);
             }
@@ -125,8 +157,8 @@ impl OverlayFuse {
                     self.layers[0].publish_symlink(upper_target, new_name, link_target.as_ref().unwrap(), &mapped).await?.ino
                 }
             };
-            self.hide_entry(parent, name, entry.ino, origin_whiteout, false);
-            self.hide_entry(destination, new_name, replaced.as_ref().map_or(entry.ino, |(_, entry)| entry.ino), target_whiteout, false);
+            self.hide_entry(parent, name, entry.ino, origin_whiteout, directory);
+            self.hide_entry(destination, new_name, replaced.as_ref().map_or(entry.ino, |(_, entry)| entry.ino), target_whiteout, directory);
             let lower = {
                 let mut state = self.state.lock().unwrap();
                 state.nodes.get_mut(&parent.id).unwrap().dependents -= 1;

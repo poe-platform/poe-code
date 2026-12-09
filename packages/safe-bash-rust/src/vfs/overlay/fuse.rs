@@ -1033,7 +1033,7 @@ impl FuseFileSystem for OverlayFuse {
         new_name: &'a [u8],
         options: &'a FuseRenameOptions<'a>,
     ) -> FuseFuture<'a, ()> {
-        Box::pin(self.rename_file(parent, name, destination, new_name, options))
+        Box::pin(self.rename_entry(parent, name, destination, new_name, options))
     }
     fn unlink<'a>(
         &'a self,

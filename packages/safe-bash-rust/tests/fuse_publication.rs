@@ -751,3 +751,36 @@ fn cancellation_during_pending_close_retires_source_without_waiting_on_producer(
     assert!(storage.lstat("/file").is_err());
     ready(fs.destroy()).unwrap();
 }
+
+#[test]
+fn preserve_identity_revalidates_file_kind_even_with_a_provider_constructed_receipt() {
+    let storage = MemoryVfs::new();
+    storage.write_file("/file", b"old").unwrap();
+    storage.symlink("missing", "/link").unwrap();
+    let fs = storage.fuse();
+    let link = fs.lookup(fs.root(), b"link", &Default::default()).unwrap();
+    let mut future_stat = link.stat.metadata;
+    future_stat.revision = future_stat.revision.map(|revision| revision + 1);
+    let expected = FuseStat::new(fs.root().scope, future_stat).revision;
+    let input = Hook {
+        read: || {
+            storage.rename("/link", "/file", false).unwrap();
+            Poll::Ready(None)
+        },
+        close: || Poll::Ready(Ok(())),
+    };
+    let result = ready(fs.publish(
+        fs.root(),
+        b"file",
+        Box::new(input),
+        &FusePublicationOptions {
+            expected,
+            preserve_identity: true,
+            ..Default::default()
+        },
+    ));
+    assert!(result.unwrap_err().starts_with("EINVAL:"));
+    assert_eq!(storage.readlink("/file").unwrap(), "missing");
+    storage.write_file("/usable", b"still usable").unwrap();
+    ready(fs.destroy()).unwrap();
+}

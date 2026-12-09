@@ -55,6 +55,7 @@ pub fn open_fuse_file<'a>(
 ) -> Result<OpenedFuseFile<'a>, String> {
     let path = resolve_fuse_path(fs, path, options)?;
     open_resolved(fs, path, open, &options.operation)
+        .map_err(|error| options.operation.check().err().unwrap_or(error))
 }
 
 pub(super) fn open_resolved<'a>(
@@ -80,7 +81,7 @@ pub(super) fn open_resolved<'a>(
     let fh = match opening {
         Ok(fh) => fh,
         Err(error) => {
-            return combine_cleanup(Err(controls.check().err().unwrap_or(error)), path.forget());
+            return combine_cleanup(Err(error), path.forget());
         }
     };
     let mut file = OpenedFuseFile {
@@ -99,7 +100,7 @@ pub(super) fn open_resolved<'a>(
         Ok(())
     })();
     if let Err(error) = observing {
-        return combine_cleanup(Err(controls.check().err().unwrap_or(error)), file.release());
+        return combine_cleanup(Err(error), file.release());
     }
     Ok(file)
 }
@@ -157,10 +158,10 @@ impl Iterator for FuseReadStream<'_> {
             let controls = FuseOptions {
                 cancel: self.cancel.as_ref(),
             };
-            controls.check()?;
             if self.position >= self.end {
                 return Ok(Vec::new());
             }
+            controls.check()?;
             let mut maximum = (self.chunk_size as u64).min(self.end - self.position) as usize;
             if self.needs_bound {
                 maximum = maximum.min(1);
@@ -217,14 +218,15 @@ fn read_chunks<'a>(
     if end < options.start || options.chunk_size == 0 {
         return Err("EINVAL: invalid read range or chunk size".into());
     }
-    let mut file = open_fuse_file(
+    let resolved = resolve_fuse_path(fs, path, &options.resolution)?;
+    let mut file = open_resolved(
         fs,
-        path,
+        resolved,
         &FuseOpenOptions {
             access: FuseAccess::Read,
             special: None,
         },
-        &options.resolution,
+        controls,
     )?;
     let admission = (|| {
         controls.check()?;

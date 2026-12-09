@@ -118,3 +118,37 @@ test("successful streaming append consumes every chunk before synchronization", 
   assert.deepEqual(await readFuseFile(raw, "/file"), bytes("prefixabc+"));
   await raw.destroy();
 });
+
+test("absent optional flush preserves a successful ordinary write", async () => {
+  const raw = createMemoryFuseFileSystem();
+  const fs = { ...raw, flush: undefined };
+  await writeFuseFile(fs, "/file", bytes("data"), { flag: "wx" });
+  assert.deepEqual(await readFuseFile(raw, "/file"), bytes("data"));
+  await raw.destroy();
+});
+for (const existing of [false, true]) test(`unsupported sync has no effects (existing=${existing})`, async () => {
+  const raw = createMemoryFuseFileSystem();
+  if (existing) await writeFuseFile(raw, "/file", bytes("old"));
+  const fs = { ...raw, fsync: undefined };
+  await assert.rejects(writeFuseFile(fs, "/file", bytes("new"), { flush: true }), { code: "ENOTSUP" });
+  const untouched = { [Symbol.asyncIterator]() { throw new Error("source must not be acquired"); } };
+  await assert.rejects(writeFuseFile(fs, "/file", untouched, { flush: true }), { code: "ENOTSUP" });
+  if (existing) assert.deepEqual(await readFuseFile(raw, "/file"), bytes("old"));
+  else await assert.rejects(raw.lookup(raw.root, bytes("file")), { code: "ENOENT" });
+  await raw.destroy();
+});
+test("ordinary create retains parent authority through ancestor rename", async () => {
+  const raw = createMemoryFuseFileSystem();
+  const dir = await raw.mkdir!(raw.root, bytes("dir"), 0o755);
+  await raw.forget(dir.ino, 1);
+  const fs = { ...raw, async create(...args: Parameters<NonNullable<typeof raw.create>>) {
+    await raw.rename!(raw.root, bytes("dir"), raw.root, bytes("moved"));
+    const replacement = await raw.mkdir!(raw.root, bytes("dir"), 0o755);
+    await raw.forget(replacement.ino, 1);
+    return raw.create!(...args);
+  } };
+  await writeFuseFile(fs, "/dir/file", bytes("data"));
+  assert.deepEqual(await readFuseFile(raw, "/moved/file"), bytes("data"));
+  await assert.rejects(readFuseFile(raw, "/dir/file"), { code: "ENOENT" });
+  await raw.destroy();
+});

@@ -1712,6 +1712,9 @@ impl FuseFileSystem for MemoryFuse {
         options.check()
     }
 
+    fn supports_fsync(&self) -> bool {
+        true
+    }
     fn fsync(
         &self,
         ino: FuseInode,

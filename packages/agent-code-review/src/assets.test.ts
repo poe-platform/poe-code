@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, afterEach, describe, expect, it } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { mkdirFusePath, renameFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { vol } from "memfs";
 import {
   discoverCodeReviewProfiles,
@@ -10,6 +12,10 @@ vi.mock("node:fs/promises", async () => {
   const { fs } = await import("memfs");
   return fs.promises;
 });
+let nativeFs: ReturnType<typeof createMemoryFuseFileSystem>;
+vi.mock("@poe-code/safe-fs/node", () => ({ openRealFuseFileSystem: async () => nativeFs }));
+beforeEach(() => { nativeFs = createMemoryFuseFileSystem(); });
+afterEach(() => nativeFs.destroy());
 
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
@@ -171,10 +177,9 @@ describe("discoverCodeReviewProfiles", () => {
   });
 
   it("extends the built-in role prompt and reports provenance", async () => {
-    vol.fromJSON({
-      "/repo/.poe-code/code-review/prompts/orchestrator.md":
-        "---\nextends: true\n---\nProject policy\n\n{{yield}}"
-    });
+    await mkdirFusePath(nativeFs, "/repo/.poe-code/code-review/prompts", { recursive: true });
+    await writeFuseFile(nativeFs, "/repo/.poe-code/code-review/prompts/orchestrator.md",
+      new TextEncoder().encode("---\nextends: true\n---\nProject policy\n\n{{yield}}"));
 
     const resolved = await resolveCodeReviewRolePrompt({ cwd: "/repo", role: "orchestrator" });
 
@@ -185,9 +190,8 @@ describe("discoverCodeReviewProfiles", () => {
   });
 
   it("keeps full role prompt overrides backward compatible", async () => {
-    vol.fromJSON({
-      "/repo/.poe-code/code-review/prompts/orchestrator.md": "Full project override"
-    });
+    await mkdirFusePath(nativeFs, "/repo/.poe-code/code-review/prompts", { recursive: true });
+    await writeFuseFile(nativeFs, "/repo/.poe-code/code-review/prompts/orchestrator.md", new TextEncoder().encode("Full project override"));
 
     const resolved = await resolveCodeReviewRolePrompt({ cwd: "/repo", role: "orchestrator" });
 
@@ -196,13 +200,69 @@ describe("discoverCodeReviewProfiles", () => {
   });
 
   it("keeps validating declared role prompt metadata", async () => {
-    vol.fromJSON({
-      "/repo/.poe-code/code-review/prompts/orchestrator.md":
-        "---\nversion: 1\nrole: subagent\n---\nWrong role"
-    });
+    await mkdirFusePath(nativeFs, "/repo/.poe-code/code-review/prompts", { recursive: true });
+    await writeFuseFile(nativeFs, "/repo/.poe-code/code-review/prompts/orchestrator.md", new TextEncoder().encode("---\nversion: 1\nrole: subagent\n---\nWrong role"));
 
     await expect(
       resolveCodeReviewRolePrompt({ cwd: "/repo", role: "orchestrator" })
     ).rejects.toThrow("frontmatter.role must equal orchestrator");
+  });
+
+  it("uses the built-in prompt when the optional project directory is absent and closes its core", async () => {
+    const destroy = vi.spyOn(nativeFs, "destroy");
+    const result = await resolveCodeReviewRolePrompt({ cwd: "/missing", role: "orchestrator" });
+    expect(result.prompt).toContain("Review this pull request");
+    expect(destroy).toHaveBeenCalledOnce();
+  });
+
+  it("refuses a final prompt symlink", async () => {
+    await mkdirFusePath(nativeFs, "/repo/.poe-code/code-review/prompts", { recursive: true });
+    await writeFuseFile(nativeFs, "/repo/target.md", new TextEncoder().encode("target"));
+    await symlinkFusePath(nativeFs, "/repo/target.md", "/repo/.poe-code/code-review/prompts/orchestrator.md");
+    await expect(resolveCodeReviewRolePrompt({ cwd: "/repo", role: "orchestrator" })).rejects.toMatchObject({ code: "ELOOP" });
+  });
+
+  it("refuses an intermediate symlink outside the retained root", async () => {
+    await mkdirFusePath(nativeFs, "/repo");
+    await mkdirFusePath(nativeFs, "/outside/code-review/prompts", { recursive: true });
+    await writeFuseFile(nativeFs, "/outside/code-review/prompts/orchestrator.md", new TextEncoder().encode("outside policy"));
+    await symlinkFusePath(nativeFs, "/outside", "/repo/.poe-code");
+    await expect(resolveCodeReviewRolePrompt({ cwd: "/repo", role: "orchestrator" })).rejects.toThrow("escapes configured root");
+  });
+
+  it("refuses prompt inheritance outside the retained project root", async () => {
+    await mkdirFusePath(nativeFs, "/repo/.poe-code/code-review/prompts", { recursive: true });
+    await writeFuseFile(nativeFs, "/outside.md", new TextEncoder().encode("outside"));
+    await writeFuseFile(nativeFs, "/repo/.poe-code/code-review/prompts/orchestrator.md", new TextEncoder().encode("---\nextends: ../../../../outside.md\n---\n{{yield}}"));
+    await expect(resolveCodeReviewRolePrompt({ cwd: "/repo", role: "orchestrator" })).rejects.toThrow("escapes configured root");
+  });
+
+  it("reads through the retained project inode after its pathname is replaced", async () => {
+    await mkdirFusePath(nativeFs, "/repo/.poe-code/code-review/prompts", { recursive: true });
+    await writeFuseFile(nativeFs, "/repo/.poe-code/code-review/prompts/orchestrator.md", new TextEncoder().encode("retained project"));
+    const lookup = nativeFs.lookup.bind(nativeFs);
+    let moved = false;
+    const spy = vi.spyOn(nativeFs, "lookup").mockImplementation(async (parent, name, options) => {
+      const entry = await lookup(parent, name, options);
+      if (!moved && parent === nativeFs.root && new TextDecoder().decode(name) === "repo") {
+        moved = true;
+        await renameFusePath(nativeFs, "/repo", "/saved");
+        await mkdirFusePath(nativeFs, "/repo/.poe-code/code-review/prompts", { recursive: true });
+        await writeFuseFile(nativeFs, "/repo/.poe-code/code-review/prompts/orchestrator.md", new TextEncoder().encode("replacement"));
+      }
+      return entry;
+    });
+    try {
+      expect((await resolveCodeReviewRolePrompt({ cwd: "/repo", role: "orchestrator" })).prompt).toBe("retained project");
+    } finally { spy.mockRestore(); }
+  });
+
+  it("keeps a prompt read failure when core cleanup also rejects", async () => {
+    await mkdirFusePath(nativeFs, "/repo/.poe-code/code-review/prompts/orchestrator.md", { recursive: true });
+    const destroy = nativeFs.destroy.bind(nativeFs);
+    const spy = vi.spyOn(nativeFs, "destroy").mockImplementation(async () => { await destroy(); throw false; });
+    try {
+      await expect(resolveCodeReviewRolePrompt({ cwd: "/repo", role: "orchestrator" })).rejects.toThrow("not a regular file");
+    } finally { spy.mockRestore(); }
   });
 });

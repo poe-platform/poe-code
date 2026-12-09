@@ -1,4 +1,5 @@
-import { lstat, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { homedir } from "node:os";
 import {
   type ConfigStoreOptions,
@@ -52,17 +53,6 @@ const poeCoreAgentScope = defineScope("core", {
   }
 });
 
-const nativeConfigFs: ConfigStoreOptions["fs"] = {
-  readFile: (filePath, encoding) => readFile(filePath, encoding),
-  writeFile: (filePath, content, options) => writeFile(filePath, content, options),
-  mkdir: (filePath, options) => mkdir(filePath, options).then(() => undefined),
-  unlink,
-  rename: (oldPath, newPath) => rename(oldPath, newPath),
-  lstat: (filePath) => lstat(filePath),
-  stat: (filePath) => stat(filePath),
-  readdir
-};
-
 function getOwnEntry(record: Record<string, unknown>, key: string): unknown {
   return Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
 }
@@ -91,7 +81,9 @@ async function validatePersistedCodeReviewConfig(options: ConfigStoreOptions): P
     if (!filePath) continue;
     let content: string;
     try {
-      content = await options.fs.readFile(filePath, "utf8");
+      content = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+        await readFuseFile(options.fs, filePath)
+      );
     } catch (error) {
       if (isMissingFileError(error)) continue;
       throw error;
@@ -179,20 +171,43 @@ export async function resolveCodeReviewRuntimeOptions(
     getOwnEntry(input as unknown as Record<string, unknown>, "cwd"),
     "cwd"
   );
-  return resolveCodeReviewRunOptions(input, runtimeConfigOptions(cwd));
+  const fs = await openRealFuseFileSystem("/");
+  let failed = false;
+  try {
+    return await resolveCodeReviewRunOptions(input, {
+      fs,
+      filePath: resolveConfigPath(homedir()),
+      projectFilePath: resolveProjectConfigPath(cwd),
+      env: process.env
+    });
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    await fs.destroy().catch((error) => {
+      if (!failed) throw error;
+    });
+  }
 }
 
 export async function loadCodeReviewRuntimeConfig(cwd: string): Promise<CodeReviewConfig> {
-  return loadCodeReviewConfig(runtimeConfigOptions(cwd));
-}
-
-function runtimeConfigOptions(cwd: string): ConfigStoreOptions {
-  return {
-    fs: nativeConfigFs,
-    filePath: resolveConfigPath(homedir()),
-    projectFilePath: resolveProjectConfigPath(cwd),
-    env: process.env
-  };
+  const fs = await openRealFuseFileSystem("/");
+  let failed = false;
+  try {
+    return await loadCodeReviewConfig({
+      fs,
+      filePath: resolveConfigPath(homedir()),
+      projectFilePath: resolveProjectConfigPath(cwd),
+      env: process.env
+    });
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    await fs.destroy().catch((error) => {
+      if (!failed) throw error;
+    });
+  }
 }
 
 export async function loadDefaultPoeCodeAgent(input: {
@@ -205,16 +220,28 @@ export async function loadDefaultPoeCodeAgent(input: {
   const cwd = requireNonEmptyString(getOwnEntry(inputRecord, "cwd"), "cwd");
   const home = getOwnEntry(inputRecord, "homeDir");
   const env = getOwnEntry(inputRecord, "env") as Record<string, string | undefined> | undefined;
-  const fs = getOwnEntry(inputRecord, "fs") as ConfigStoreOptions["fs"] | undefined;
-  const agent = await createConfigStore({
-    fs: fs ?? nativeConfigFs,
-    filePath: resolveConfigPath(typeof home === "string" ? home : homedir()),
-    projectFilePath: resolveProjectConfigPath(cwd),
-    env: env ?? process.env
-  })
-    .scope(poeCoreAgentScope)
-    .get("defaultAgent");
-  return agent.trim() || undefined;
+  const suppliedFs = getOwnEntry(inputRecord, "fs") as ConfigStoreOptions["fs"] | undefined;
+  const fs = suppliedFs ?? (await openRealFuseFileSystem("/"));
+  let failed = false;
+  try {
+    const agent = await createConfigStore({
+      fs,
+      filePath: resolveConfigPath(typeof home === "string" ? home : homedir()),
+      projectFilePath: resolveProjectConfigPath(cwd),
+      env: env ?? process.env
+    })
+      .scope(poeCoreAgentScope)
+      .get("defaultAgent");
+    return agent.trim() || undefined;
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    if (!suppliedFs)
+      await fs.destroy().catch((error) => {
+        if (!failed) throw error;
+      });
+  }
 }
 
 function optionalNonEmptyString(value: unknown): string | undefined {

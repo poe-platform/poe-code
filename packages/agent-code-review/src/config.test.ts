@@ -1,4 +1,5 @@
-import { createMockFs } from "@poe-code/config-mutations/testing";
+import { createFs as createMockFs } from "../../config-mutations/testing/native.js";
+
 import { createConfigStore } from "@poe-code/poe-code-config/core";
 import { describe, expect, it } from "vitest";
 import { codeReviewConfigScope, parseCodeReviewConfigDocument } from "./config-scope.js";
@@ -36,7 +37,7 @@ async function withObjectPrototypeProperties<T>(
 
 describe("codeReview config", () => {
   it("uses code review defaults without introducing an agent override", async () => {
-    const fs = createMockFs();
+    const fs = await createMockFs();
 
     await expect(loadCodeReviewConfig({ fs, filePath: homeConfigPath })).resolves.toEqual({
       draftStore: ".poe-code/code-review/reviews",
@@ -46,7 +47,7 @@ describe("codeReview config", () => {
   });
 
   it("ignores inherited persisted codeReview blocks", async () => {
-    const fs = createMockFs({
+    const fs = await createMockFs({
       [projectConfigPath]: "{}"
     });
 
@@ -69,14 +70,11 @@ describe("codeReview config", () => {
   });
 
   it("does not ignore config read errors with inherited missing-file codes", async () => {
-    const baseFs = createMockFs();
+    const baseFs = await createMockFs();
     const fs = {
       ...baseFs,
-      readFile: async (filePath: string, encoding: "utf8") => {
-        if (filePath === homeConfigPath) {
-          throw new Error("config read denied");
-        }
-        return await baseFs.readFile(filePath, encoding);
+      lookup: async () => {
+        throw new Error("config read denied");
       }
     };
 
@@ -109,7 +107,7 @@ describe("codeReview config", () => {
   });
 
   it("resolves configured values through the shared config store", async () => {
-    const fs = createMockFs({
+    const fs = await createMockFs({
       [projectConfigPath]: JSON.stringify({
         codeReview: {
           agent: "codex",
@@ -134,7 +132,7 @@ describe("codeReview config", () => {
   });
 
   it("ignores inherited SDK run option overrides", async () => {
-    const fs = createMockFs();
+    const fs = await createMockFs();
 
     await withObjectPrototypeProperties(
       {
@@ -166,7 +164,7 @@ describe("codeReview config", () => {
   });
 
   it("lets SDK run input override project config", async () => {
-    const fs = createMockFs({
+    const fs = await createMockFs({
       [projectConfigPath]: JSON.stringify({
         codeReview: {
           agent: "claude-code",
@@ -201,7 +199,7 @@ describe("codeReview config", () => {
   });
 
   it("rejects non-array SDK profile filters", async () => {
-    const fs = createMockFs();
+    const fs = await createMockFs();
 
     await expect(
       resolveCodeReviewRunOptions(
@@ -216,7 +214,7 @@ describe("codeReview config", () => {
   });
 
   it("rejects relative external profile directories", async () => {
-    const fs = createMockFs({
+    const fs = await createMockFs({
       [projectConfigPath]: JSON.stringify({
         codeReview: { profileDirectories: ["../catalog"] }
       })

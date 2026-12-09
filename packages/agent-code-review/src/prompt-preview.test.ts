@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { dirname, mkdirFusePath, scopeFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { vol } from "memfs";
 import { previewCodeReviewSpawnPrompt } from "./prompt-preview.js";
 
@@ -6,16 +8,30 @@ vi.mock("node:fs/promises", async () => {
   const { fs } = await import("memfs");
   return fs.promises;
 });
+let nativeFs: ReturnType<typeof createMemoryFuseFileSystem>;
+vi.mock("@poe-code/safe-fs/node", () => ({
+  openRealFuseFileSystem: async () => scopeFuseFileSystem(nativeFs, () => {}, new AbortController().signal)
+}));
 
 describe("previewCodeReviewSpawnPrompt", () => {
-  beforeEach(() => vol.reset());
+  beforeEach(async () => {
+    vol.reset();
+    nativeFs = createMemoryFuseFileSystem();
+    await mkdirFusePath(nativeFs, "/repo");
+  });
+  afterEach(() => nativeFs.destroy());
 
   it("previews an orchestrator spawn with composed prompt provenance", async () => {
-    vol.fromJSON({
+    const files = {
       "/repo/.poe-code/code-review/prompts/orchestrator.md":
         "---\nextends: true\n---\nRepository policy\n\n{{yield}}",
       "/repo/.poe-code/code-review/profiles/security.md": "Find security regressions."
-    });
+    };
+    vol.fromJSON(files);
+    for (const [path, content] of Object.entries(files)) {
+      await mkdirFusePath(nativeFs, dirname(path), { recursive: true });
+      await writeFuseFile(nativeFs, path, new TextEncoder().encode(content));
+    }
 
     const preview = await previewCodeReviewSpawnPrompt({
       cwd: "/repo",

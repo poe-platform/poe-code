@@ -82,6 +82,7 @@ fn symlink_publication_preserves_old_handles_aliases_and_retained_parent_authori
             file.ino,
             &FuseOpenOptions {
                 access: FuseAccess::ReadWrite,
+                write_operation: None,
                 special: None,
             },
             &Default::default(),

@@ -183,3 +183,26 @@ for (const operation of ["create", "setattr", "lookup", "getattr"] as const) tes
   else await assert.rejects(raw.lookup(raw.root, bytes("file")), { code: "ENOENT" });
   await raw.destroy();
 });
+
+
+test("output requests payload support before create or truncate", async () => {
+  for (const flag of ["w", "a"] as const) for (const existing of [true, false]) for (const data of [bytes("new"), bytes("")]) {
+    const fs = createMemoryFuseFileSystem(); if (existing) await writeFuseFile(fs, "/file", bytes("original"));
+    let acquisitions = 0;
+    const required = flag === "a" ? "append" : "write";
+    const refusing = { ...fs,
+      async open(ino, options) { if (options?.writeOperation === required) throw new FsError("ENOTSUP"); acquisitions++; return fs.open(ino, options); },
+      async create(parent, name, options) { if (options?.writeOperation === required) throw new FsError("ENOTSUP"); acquisitions++; return fs.create!(parent, name, options); },
+      async write() { throw new FsError("ENOTSUP"); }, async append() { throw new FsError("ENOTSUP"); },
+    };
+    try {
+      await assert.rejects(writeFuseFile(refusing, "/file", data, { flag }), { code: "ENOTSUP" });
+      if (existing) assert.deepEqual(await readFuseFile(fs, "/file"), bytes("original"));
+      else await assert.rejects(fs.lookup(fs.root, bytes("file")), { code: "ENOENT" });
+      assert.equal(acquisitions, 0);
+      const source = { async *[Symbol.asyncIterator]() { assert.fail("source must not be pulled"); } };
+      await assert.rejects(writeFuseFile(refusing, "/file", source, { flag }), { code: "ENOTSUP" });
+      assert.equal(acquisitions, 0);
+    } finally { await fs.destroy(); }
+  }
+});

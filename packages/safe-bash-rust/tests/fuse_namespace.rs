@@ -19,6 +19,7 @@ fn rename_moves_retained_directory_authority_without_retargeting_replaced_handle
             old.ino,
             &FuseOpenOptions {
                 access: FuseAccess::Read,
+                write_operation: None,
                 special: None,
             },
             &Default::default(),

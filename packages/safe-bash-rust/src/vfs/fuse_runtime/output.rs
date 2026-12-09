@@ -1,7 +1,10 @@
 use super::io::{combine_cleanup, open_resolved};
 use super::*;
 
+#[derive(Clone)]
 pub struct OpenFuseOutputOptions<'a> {
+    /// Required payload capability; absent for metadata-only acquisition.
+    pub write_operation: Option<FuseWriteOperation>,
     pub resolution: ResolveFusePathOptions<'a>,
     pub flag: FuseCreateFlag,
     pub access: FuseAccess,
@@ -15,6 +18,7 @@ pub struct OpenFuseOutputOptions<'a> {
 impl Default for OpenFuseOutputOptions<'_> {
     fn default() -> Self {
         Self {
+            write_operation: None,
             resolution: ResolveFusePathOptions::default(),
             flag: FuseCreateFlag::Write,
             access: FuseAccess::Write,
@@ -64,6 +68,7 @@ pub fn open_fuse_output<'a>(
                 path,
                 &FuseOpenOptions {
                     access: options.access,
+                    write_operation: options.write_operation,
                     special: None,
                 },
                 controls,
@@ -97,6 +102,7 @@ pub fn open_fuse_output<'a>(
             path,
             &FuseOpenOptions {
                 access: options.access,
+                write_operation: options.write_operation,
                 special: None,
             },
             controls,
@@ -140,6 +146,7 @@ pub fn open_fuse_output<'a>(
         parent,
         &name,
         &FuseCreateOptions {
+            write_operation: options.write_operation,
             mutation: FuseMutationOptions {
                 operation: controls.clone(),
                 ..Default::default()
@@ -193,7 +200,14 @@ pub fn write_fuse_file(
     if options.sync && !fs.supports_fsync() {
         return Err("ENOTSUP: synchronization unavailable".into());
     }
-    let mut file = open_fuse_output(fs, path, options)?;
+    let acquisition = OpenFuseOutputOptions {
+        write_operation: Some(match options.flag {
+            FuseCreateFlag::Append | FuseCreateFlag::AppendExclusive => FuseWriteOperation::Append,
+            FuseCreateFlag::Write | FuseCreateFlag::WriteExclusive => FuseWriteOperation::Write,
+        }),
+        ..options.clone()
+    };
+    let mut file = open_fuse_output(fs, path, &acquisition)?;
     let mut offset = 0;
     let result = write_output_chunk(&file, bytes, &mut offset, options);
     finish_output(&mut file, offset, result, options)
@@ -298,7 +312,16 @@ pub fn write_fuse_file_stream<'a>(
         if options.sync && !fs.supports_fsync() {
             return Err("ENOTSUP: synchronization unavailable".into());
         }
-        let mut file = open_fuse_output(fs, path, options)?;
+        let acquisition = OpenFuseOutputOptions {
+            write_operation: Some(match options.flag {
+                FuseCreateFlag::Append | FuseCreateFlag::AppendExclusive => {
+                    FuseWriteOperation::Append
+                }
+                FuseCreateFlag::Write | FuseCreateFlag::WriteExclusive => FuseWriteOperation::Write,
+            }),
+            ..options.clone()
+        };
+        let mut file = open_fuse_output(fs, path, &acquisition)?;
         // Retire source resources before the handle if this future is dropped.
         let mut source = source;
         let mut cancel = options

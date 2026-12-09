@@ -1822,14 +1822,14 @@ fn overlay_publication_preserves_upper_identity_and_failure_keeps_old_bytes() {
 }
 
 #[test]
-fn overlay_publication_checks_guards_and_limits_without_partial_destination() {
-    for limit in [false, true] {
+fn overlay_publication_checks_limits_with_or_without_owned_cleanup() {
+    for own_cleanup in [false, true] {
         let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), Arc::new(MemoryVfs::new().fuse())).unwrap();
         let closes = std::cell::Cell::new(0); let polls = std::cell::Cell::new(0);
         let source = OverlaySource { closes: &closes, next: Box::new(|| { polls.set(polls.get()+1); Ok(Some(b"too large".to_vec())) }) };
-        let reason = block_on(fs.publish(fs.root(), b"new", Box::new(source), &FusePublicationOptions { max_bytes: Some(3), own_cleanup: !limit, ..Default::default() })).unwrap_err();
-        assert!(reason.starts_with(if limit { "EFBIG:" } else { "ENOTSUP:" }), "{reason}");
-        assert_eq!(polls.get(), if limit { 1 } else { 0 }); assert_eq!(closes.get(), if limit { 1 } else { 0 });
+        let reason = block_on(fs.publish(fs.root(), b"new", Box::new(source), &FusePublicationOptions { max_bytes: Some(3), own_cleanup, ..Default::default() })).unwrap_err();
+        assert!(reason.starts_with("EFBIG:"), "{reason}");
+        assert_eq!(polls.get(), 1); assert_eq!(closes.get(), 1);
         assert!(fs.lookup(fs.root(), b"new", &Default::default()).unwrap_err().starts_with("ENOENT:"));
         block_on(fs.destroy()).unwrap();
     }
@@ -2915,4 +2915,87 @@ fn failed_interrupted_copy_cleanup_does_not_skip_teardown_or_next_mutation() {
         assert!(upper.getattr(high.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
         assert!(lower.getattr(low.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
     }
+}
+
+
+#[test]
+fn overlay_owned_file_cleanup_hides_lower_and_survives_dropped_view() {
+    for drop_view in [false, true] {
+        let lower = Arc::new(MemoryVfs::new().fuse());
+        let upper = Arc::new(MemoryVfs::new().fuse());
+        seed(lower.as_ref(), b"/file", b"lower");
+        let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+        let created = block_on(fs.create(fs.root(), b"file", &FuseCreateOptions { own_cleanup: true, ..Default::default() })).unwrap();
+        fs.write(created.entry.ino, created.fh, 0, b"owned", &Default::default()).unwrap();
+        let cleanup = created.cleanup.unwrap();
+        fs.check_tree_cleanup(&cleanup, created.entry.ino, &Default::default()).unwrap();
+        fs.release(created.entry.ino, created.fh).unwrap(); fs.forget(created.entry.ino, 1).unwrap();
+        if drop_view { drop(fs); block_on(cleanup.remove(&Default::default())).unwrap(); }
+        else {
+            block_on(cleanup.remove(&Default::default())).unwrap();
+            assert!(fs.lookup(fs.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+            block_on(cleanup.remove(&Default::default())).unwrap();
+            block_on(fs.destroy()).unwrap();
+        }
+        assert!(upper.lookup(upper.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+        assert_eq!(block_on(read_fuse_file(lower.as_ref(), b"/file", &Default::default())).unwrap(), b"lower");
+    }
+}
+
+#[test]
+fn overlay_cleanup_close_cancel_replace_and_destroy_settle_ownership() {
+    for action in ["close", "cancel", "replace", "destroy"] {
+        let upper = Arc::new(MemoryVfs::new().fuse());
+        let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), upper.clone()).unwrap();
+        let file = block_on(fs.create(fs.root(), b"file", &FuseCreateOptions { own_cleanup: true, ..Default::default() })).unwrap();
+        fs.write(file.entry.ino, file.fh, 0, b"owned", &Default::default()).unwrap();
+        let lease = file.cleanup.unwrap(); fs.release(file.entry.ino, file.fh).unwrap(); fs.forget(file.entry.ino, 1).unwrap();
+        if action == "close" { block_on(lease.close()).unwrap(); assert!(block_on(lease.remove(&Default::default())).unwrap_err().starts_with("EBADF:")); }
+        if action == "cancel" {
+            let cancel = safe_bash_rust::CancellationToken::new(); cancel.cancel();
+            assert!(block_on(lease.remove(&FuseOptions { cancel: Some(&cancel), ..Default::default() })).unwrap_err().starts_with("ECANCELED:"));
+        }
+        if action == "replace" {
+            seed(upper.as_ref(), b"/other", b"foreign");
+            block_on(upper.rename(upper.root(), b"other", upper.root(), b"file", &Default::default())).unwrap();
+            assert!(block_on(lease.remove(&Default::default())).unwrap_err().starts_with("EAGAIN:"));
+        }
+        drop(lease);
+        block_on(fs.destroy()).unwrap();
+        if action == "destroy" { assert!(upper.lookup(upper.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:")); }
+        else { assert_eq!(block_on(read_fuse_file(upper.as_ref(), b"/file", &Default::default())).unwrap(), if action == "replace" { b"foreign".as_slice() } else { b"owned" }); }
+    }
+}
+
+#[test]
+fn overlay_owns_directory_and_publication_cleanup() {
+    let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+    let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
+    let directory = block_on(fs.mkdir(fs.root(), b"owned", 0o755, &FuseMkdirOptions { own_cleanup: true, ..Default::default() })).unwrap();
+    seed(&fs, b"/owned/child", b"child");
+    fs.forget(directory.entry.ino, 1).unwrap();
+    block_on(directory.cleanup.unwrap().remove(&Default::default())).unwrap();
+    assert!(fs.lookup(fs.root(), b"owned", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    let closes = std::cell::Cell::new(0); let mut bytes = Some(b"owned".to_vec());
+    let published = block_on(fs.publish(fs.root(), b"published", Box::new(OverlaySource { next: Box::new(|| Ok(bytes.take())), closes: &closes }), &FusePublicationOptions { own_cleanup: true, ..Default::default() })).unwrap();
+    fs.check_tree_cleanup(published.cleanup.as_ref().unwrap(), published.entry.ino, &Default::default()).unwrap();
+    fs.forget(published.entry.ino, 1).unwrap();
+    block_on(fs.destroy()).unwrap();
+    assert!(upper.lookup(upper.root(), b"published", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+}
+
+#[test]
+fn overlay_prepares_cleanup_for_a_merged_directory() {
+    let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+    let dir = block_on(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap();
+    seed(lower.as_ref(), b"/dir/file", b"lower");
+    let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+    let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+    let lease = block_on(fs.prepare_tree_cleanup(fs.root(), b"dir", dir.ino, &Default::default())).unwrap();
+    fs.check_tree_cleanup(&lease, dir.ino, &Default::default()).unwrap(); fs.forget(dir.ino, 1).unwrap();
+    block_on(lease.remove(&Default::default())).unwrap();
+    assert!(fs.lookup(fs.root(), b"dir", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    assert!(upper.lookup(upper.root(), b"dir", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    assert_eq!(block_on(read_fuse_file(lower.as_ref(), b"/dir/file", &Default::default())).unwrap(), b"lower");
+    block_on(fs.destroy()).unwrap();
 }

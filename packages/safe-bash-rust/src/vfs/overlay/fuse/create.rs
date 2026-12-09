@@ -13,9 +13,6 @@ impl OverlayFuse {
             if options.mode > 0o7777 {
                 return Err("EINVAL: invalid creation mode".into());
             }
-            if options.own_cleanup {
-                return Err("ENOTSUP: overlay file cleanup leases unavailable".into());
-            }
             options.mutation.operation.check()?;
             let _operation = {
                 let mut state = self.live()?;
@@ -26,7 +23,7 @@ impl OverlayFuse {
                 self.operation(&mut state, pins, None)?
             };
             let cancel = CancellationToken::linked(
-                [Some(&self.abort), options.mutation.operation.cancel].into_iter().flatten(),
+                [Some(&self.shared.abort), options.mutation.operation.cancel].into_iter().flatten(),
             );
             let controls = FuseOptions {
                 cancel: Some(&cancel),
@@ -49,7 +46,7 @@ impl OverlayFuse {
             if exclusive && existing.is_some() {
                 return Err("EEXIST: overlay entry exists".into());
             }
-            let parent_node = self.state.lock().unwrap().nodes[&parent.id].clone();
+            let parent_node = self.shared.state.lock().unwrap().nodes[&parent.id].clone();
             if existing.is_none() {
                 self.check_access(parent.id, &parent_node, 3, &FuseAccessOptions {
                     operation: controls.clone(), synchronization: options.synchronization,
@@ -62,7 +59,7 @@ impl OverlayFuse {
                     VfsEntryKind::File => (),
                     _ => return Err("EISDIR: expected a regular file".into()),
                 }
-                let node = self.state.lock().unwrap().nodes[&entry.ino.id].clone();
+                let node = self.shared.state.lock().unwrap().nodes[&entry.ino.id].clone();
                 let mask = match options.access { FuseAccess::Read => 4, FuseAccess::Write => 2, FuseAccess::ReadWrite => 6 }
                     | if matches!(options.flag, FuseCreateFlag::Write | FuseCreateFlag::WriteExclusive) { 2 } else { 0 };
                 self.check_access(entry.ino.id, &node, mask, &FuseAccessOptions {
@@ -75,7 +72,7 @@ impl OverlayFuse {
             if original_upper.is_none() && self.lower_visible(parent.id, name) {
                 if let Some(lower) = parent_node.lower {
                     let expected = existing.as_ref().map(|(_, entry)| entry.stat.revision.clone().ok_or("ENOTSUP: overlay source revisions unavailable")).transpose()?;
-                    observations.push(self.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding {
+                    observations.push(self.shared.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding {
                         parent: lower, name: name.to_vec(), expected,
                     }))?);
                 }
@@ -94,23 +91,24 @@ impl OverlayFuse {
                 } else { copied_revision.ok_or("ENOTSUP: overlay upper revisions unavailable")? }),
             };
             let observations = self.observations(&guards)?;
-            let created = self.layers[0].create(upper, name, &FuseCreateOptions {
+            let created = self.shared.layers[0].create(upper, name, &FuseCreateOptions {
                 mutation: FuseMutationOptions { operation: controls, observations: &observations, ..Default::default() },
                 expected, synchronization: options.synchronization, write_operation: options.write_operation,
-                flag: options.flag, access: options.access, mode: options.mode, own_cleanup: false,
+                flag: options.flag, access: options.access, mode: options.mode, own_cleanup: options.own_cleanup,
             }).await?;
             let backing = created.entry.ino;
             let entry = match self.adopt_upper(parent, name, created.entry) {
                 Ok(entry) => entry,
                 Err(reason) => {
-                    self.record(self.layers[0].release(backing, created.fh));
-                    self.record(self.layers[0].forget(backing, 1));
+                    self.record(self.shared.layers[0].release(backing, created.fh));
+                    self.record(self.shared.layers[0].forget(backing, 1));
+                    if let Some(cleanup) = created.cleanup { self.discard_cleanup(cleanup).await; }
                     return Err(reason);
                 }
             };
             let retained = Lookup { fs: self, ino: entry.ino };
             let id = {
-                let mut state = self.state.lock().unwrap();
+                let mut state = self.shared.state.lock().unwrap();
                 match state.allocate() {
                     Ok(id) => {
                         state.nodes.get_mut(&entry.ino.id).unwrap().opens += 1;
@@ -119,18 +117,20 @@ impl OverlayFuse {
                     }
                     Err(reason) => {
                         drop(state);
-                        self.record(self.layers[0].release(backing, created.fh));
+                        self.record(self.shared.layers[0].release(backing, created.fh));
+                        if let Some(cleanup) = created.cleanup { self.discard_cleanup(cleanup).await; }
                         return Err(reason);
                     }
                 }
             };
+            let cleanup = created.cleanup.map(|cleanup| self.own_cleanup(id, parent, name, &entry, cleanup));
             std::mem::forget(retained);
             Ok(FuseCreatedEntry {
-                entry, fh: FuseFileHandle { scope: self.scope, id }, creation: created.creation, cleanup: None,
+                entry, fh: FuseFileHandle { scope: self.shared.scope, id }, creation: created.creation, cleanup,
             })
         }.await;
         result.map_err(|reason: String| {
-            if self.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") {
+            if self.shared.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") {
                 "EBADF: overlay destroyed".into()
             } else { reason }
         })
@@ -148,28 +148,28 @@ impl OverlayFuse {
             options.check()?;
             if mode > 0o7777 { return Err("EINVAL: invalid anonymous file mode".into()); }
             let (_, _operation) = self.admit(parent)?;
-            let cancel = CancellationToken::linked([Some(&self.abort), options.cancel].into_iter().flatten());
+            let cancel = CancellationToken::linked([Some(&self.shared.abort), options.cancel].into_iter().flatten());
             let controls = FuseOptions { cancel: Some(&cancel), removal: options.removal.clone() };
             let _mutation = self.mutation(&controls).await?;
-            let node = self.state.lock().unwrap().nodes[&parent.id].clone();
+            let node = self.shared.state.lock().unwrap().nodes[&parent.id].clone();
             let (layer, backing) = node.selected();
-            if self.layers[layer].getattr(backing, None, &controls)?.metadata.kind != VfsEntryKind::Directory {
+            if self.shared.layers[layer].getattr(backing, None, &controls)?.metadata.kind != VfsEntryKind::Directory {
                 return Err("ENOTDIR: anonymous file parent must be a directory".into());
             }
             self.check_access(parent.id, &node, 3, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })?;
             let (id, handle) = {
-                let mut state = self.state.lock().unwrap();
+                let mut state = self.shared.state.lock().unwrap();
                 (state.allocate()?, state.allocate()?)
             };
             let (upper, _) = self.copy_up(parent.id, &controls, &Default::default()).await?;
-            let created = self.layers[0].create_anonymous(upper, mode, &controls).await?;
+            let created = self.shared.layers[0].create_anonymous(upper, mode, &controls).await?;
             if let Err(reason) = controls.check() {
-                self.record(self.layers[0].release(created.entry.ino, created.fh));
-                self.record(self.layers[0].forget(created.entry.ino, 1));
+                self.record(self.shared.layers[0].release(created.entry.ino, created.fh));
+                self.record(self.shared.layers[0].forget(created.entry.ino, 1));
                 return Err(reason);
             }
             {
-                let mut state = self.state.lock().unwrap();
+                let mut state = self.shared.state.lock().unwrap();
                 if let Some(boundary) = node.boundary { state.nodes.get_mut(&boundary).unwrap().dependents += 1; }
                 state.nodes.insert(id, Node {
                     parent: node.boundary, name: Vec::new(), upper: Some(created.entry.ino), lower: None,
@@ -180,12 +180,12 @@ impl OverlayFuse {
             }
             Ok(FuseCreatedEntry {
                 entry: FuseEntry { ino: self.inode(id), stat: self.qualify(id, created.entry.stat), boundary: node.boundary.map(|id| self.inode(id)) },
-                fh: FuseFileHandle { scope: self.scope, id: handle },
+                fh: FuseFileHandle { scope: self.shared.scope, id: handle },
                 creation: created.creation, cleanup: created.cleanup,
             })
         }.await;
         result.map_err(|reason: String| {
-            if self.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") { "EBADF: overlay destroyed".into() } else { reason }
+            if self.shared.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") { "EBADF: overlay destroyed".into() } else { reason }
         })
     }
 }

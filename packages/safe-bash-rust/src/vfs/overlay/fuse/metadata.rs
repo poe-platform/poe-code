@@ -20,7 +20,7 @@ impl OverlayFuse {
                         *state
                             .files
                             .get(&fh.id)
-                            .filter(|file| fh.scope == self.scope && file.node == ino.id)
+                            .filter(|file| fh.scope == self.shared.scope && file.node == ino.id)
                             .ok_or("EBADF: invalid overlay file handle")?,
                     ),
                     None => None,
@@ -35,7 +35,7 @@ impl OverlayFuse {
                 return Err("EBADF: lower overlay handle is not writable".into());
             }
             let cancel = CancellationToken::linked(
-                [Some(&self.abort), options.mutation.operation.cancel]
+                [Some(&self.shared.abort), options.mutation.operation.cancel]
                     .into_iter()
                     .flatten(),
             );
@@ -44,16 +44,16 @@ impl OverlayFuse {
                 removal: options.mutation.operation.removal.clone(),
             };
             let _mutation = self.mutation(&controls).await?;
-            let node = self.state.lock().unwrap().nodes[&ino.id].clone();
+            let node = self.shared.state.lock().unwrap().nodes[&ino.id].clone();
             let (layer, backing) = node.selected();
             let mut observations = options.mutation.observations.to_vec();
             let expected_backing = if let Some(expected) = &options.expected {
-                let before = self.layers[layer].getattr(backing, None, &controls)?;
+                let before = self.shared.layers[layer].getattr(backing, None, &controls)?;
                 if self.qualify(ino.id, before.clone()).revision.as_ref() != Some(expected) {
                     return Err("EAGAIN: overlay metadata changed".into());
                 }
                 if layer == 1 {
-                    observations.push(self.layers[1].observe(FuseAtomicCondition::Revision {
+                    observations.push(self.shared.layers[1].observe(FuseAtomicCondition::Revision {
                         ino: backing,
                         expected: before.revision.as_ref().ok_or("ENOTSUP: overlay source revisions unavailable")?,
                     })?);
@@ -73,7 +73,7 @@ impl OverlayFuse {
                 expected_backing
             };
             let observations = self.observations(&guards)?;
-            let stat = self.layers[0]
+            let stat = self.shared.layers[0]
                 .setattr(
                     upper,
                     attributes,
@@ -92,7 +92,7 @@ impl OverlayFuse {
         }
         .await;
         result.map_err(|reason: String| {
-            if self.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") {
+            if self.shared.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") {
                 "EBADF: overlay destroyed".into()
             } else {
                 reason

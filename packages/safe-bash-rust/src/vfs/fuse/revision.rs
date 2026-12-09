@@ -11,7 +11,6 @@ const TOO_DEEP: &str = "E2BIG: too many FUSE revision layers";
 impl FuseRevision {
     // A host returns the token from its observation table. The inode scope
     // identifies the host session; no display-stat revision is involved.
-    #[cfg(any(test, target_arch = "wasm32"))]
     pub(crate) fn from_host_token(ino: super::FuseInode, token: u64) -> Self {
         Self {
             scope: ino.scope,
@@ -25,7 +24,6 @@ impl FuseRevision {
         }
     }
 
-    #[cfg(any(test, target_arch = "wasm32"))]
     pub(crate) fn host_token(&self, session: u64) -> Result<u64, String> {
         if self.scope == session
             && self.backing.is_none()

@@ -2,6 +2,7 @@
 mod directory;
 mod driver;
 mod io;
+pub(crate) use io::combine_cleanup;
 mod mutations;
 mod output;
 pub use directory::{

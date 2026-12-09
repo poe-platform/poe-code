@@ -638,7 +638,7 @@ test("overlay publication preserves upper identity and failure keeps old bytes",
     const file = await fs.lookup(fs.root, bytes("file")); const fh = await fs.open(file.ino, { access: "read" });
     const published = await fs.publish!(fs.root, bytes("file"), (async function* () { yield bytes("new"); })(), { expected: file.attr.revision!, preserveIdentity: true });
     assert.equal(published.ino, file.ino); assert.deepEqual(await fs.read(file.ino, fh, 0n, 64), bytes("new"));
-    await assert.rejects(fs.publish!(fs.root, bytes("file"), (async function* () { throw Error("source failed"); })(), { expected: published.attr.revision! }), /source failed/);
+    await assert.rejects(fs.publish!(fs.root, bytes("file"), (async function* () { yield await Promise.reject<Uint8Array>(Error("source failed")); })(), { expected: published.attr.revision! }), /source failed/);
     assert.deepEqual(await readFuseFile(fs, "/file"), bytes("new")); await fs.release(file.ino, fh); await fs.forget(file.ino, 2);
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });

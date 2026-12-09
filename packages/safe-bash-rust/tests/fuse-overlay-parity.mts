@@ -809,3 +809,33 @@ test("overlay removed lower inode cannot resurrect after replacement is unlinked
     await assert.rejects(fs.lookup(fs.root, bytes("file")), { code: "ENOENT" }); await fs.forget(original.ino, 1);
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+test("overlay directory receipts track namespace and backing changes", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const before = await fs.getattr(fs.root); assert.ok(before.revision);
+    assert.equal(before.revision, (await fs.getattr(fs.root)).revision);
+    await writeFuseFile(fs, "/file", bytes("data"));
+    const after = await fs.getattr(fs.root); assert.notEqual(before.revision, after.revision);
+    const receipt = await fs.unlink!(fs.root, bytes("file"), { returnReceipt: true });
+    const removed = await fs.getattr(fs.root); assert.notEqual(after.revision, removed.revision); assert.equal(receipt?.parent.revision, removed.revision);
+    await writeFuseFile(upper, "/external", bytes("data"));
+    assert.notEqual(removed.revision, (await fs.getattr(fs.root)).revision);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay directory metadata maps qualified receipts and refuses foreign views", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem(), otherUpper = createMemoryFuseFileSystem();
+  const directory = await lower.mkdir!(lower.root, bytes("dir"), 0o755); await lower.forget(directory.ino, 1);
+  const first = createOverlayFuseFileSystem({ lower, upper }), second = createOverlayFuseFileSystem({ lower, upper: otherUpper });
+  try {
+    const dir = await first.lookup(first.root, bytes("dir")), foreign = await second.lookup(second.root, bytes("dir"));
+    assert.ok(dir.attr.revision); assert.notEqual(dir.attr.revision, foreign.attr.revision);
+    await assert.rejects(first.setattr!(dir.ino, { mode: 0o700 }, undefined, { expected: foreign.attr.revision }), { code: "EAGAIN" });
+    await assert.rejects(upper.lookup(upper.root, bytes("dir")), { code: "ENOENT" });
+    const updated = await first.setattr!(dir.ino, { mode: 0o700 }, undefined, { expected: dir.attr.revision }); assert.notEqual(updated.revision, dir.attr.revision);
+    await assert.rejects(first.setattr!(dir.ino, { mode: 0o700 }, undefined, { expected: dir.attr.revision }), { code: "EAGAIN" });
+    await first.forget(dir.ino, 1); await second.forget(foreign.ino, 1);
+  } finally { await first.destroy(); await second.destroy(); await lower.destroy(); await upper.destroy(); await otherUpper.destroy(); }
+});

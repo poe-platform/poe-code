@@ -2231,3 +2231,34 @@ fn overlay_removed_lower_inode_cannot_resurrect_after_replacement_is_unlinked() 
     assert!(fs.lookup(fs.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
     fs.forget(original.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
 }
+
+#[test]
+fn overlay_directory_receipts_track_namespace_and_backing_changes() {
+    let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+    let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
+    let before = fs.getattr(fs.root(), None, &Default::default()).unwrap(); assert!(before.revision.is_some());
+    assert_eq!(before.revision, fs.getattr(fs.root(), None, &Default::default()).unwrap().revision);
+    seed(&fs, b"/file", b"data");
+    let after = fs.getattr(fs.root(), None, &Default::default()).unwrap(); assert_ne!(before.revision, after.revision);
+    let receipt = block_on(fs.unlink(fs.root(), b"file", &FuseRemoveOptions { return_receipt: true, ..Default::default() })).unwrap().unwrap();
+    let removed = fs.getattr(fs.root(), None, &Default::default()).unwrap(); assert_ne!(after.revision, removed.revision); assert_eq!(receipt.parent.revision, removed.revision);
+    seed(upper.as_ref(), b"/external", b"data");
+    assert_ne!(removed.revision, fs.getattr(fs.root(), None, &Default::default()).unwrap().revision);
+    block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_directory_metadata_maps_qualified_receipts_and_refuses_foreign_views() {
+    let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+    let directory = block_on(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default())).unwrap(); lower.forget(directory.entry.ino, 1).unwrap();
+    let first = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+    let second = OverlayFuse::new(lower.clone(), Arc::new(MemoryVfs::new().fuse())).unwrap();
+    let dir = first.lookup(first.root(), b"dir", &Default::default()).unwrap(); let foreign = second.lookup(second.root(), b"dir", &Default::default()).unwrap();
+    assert!(dir.stat.revision.is_some()); assert_ne!(dir.stat.revision, foreign.stat.revision);
+    let mode = FuseAttributes { mode: Some(0o700), ..Default::default() };
+    assert!(block_on(first.setattr(dir.ino, &mode, None, &FuseSetattrOptions { expected: foreign.stat.revision, ..Default::default() })).unwrap_err().starts_with("EAGAIN:"));
+    assert!(upper.lookup(upper.root(), b"dir", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    let updated = block_on(first.setattr(dir.ino, &mode, None, &FuseSetattrOptions { expected: dir.stat.revision.clone(), ..Default::default() })).unwrap(); assert_ne!(updated.revision, dir.stat.revision);
+    assert!(block_on(first.setattr(dir.ino, &mode, None, &FuseSetattrOptions { expected: dir.stat.revision, ..Default::default() })).unwrap_err().starts_with("EAGAIN:"));
+    first.forget(dir.ino, 1).unwrap(); second.forget(foreign.ino, 1).unwrap(); block_on(first.destroy()).unwrap(); block_on(second.destroy()).unwrap();
+}

@@ -411,6 +411,7 @@ fn cancelled_recursive_removal_retires_all_pending_directory_lookups() {
             resolution: ResolveFusePathOptions {
                 operation: FuseOptions {
                     cancel: Some(&cancel),
+                    ..Default::default()
                 },
                 ..Default::default()
             },
@@ -585,6 +586,7 @@ fn removal_root_admission_preserves_cancellation_precedence() {
                 resolution: ResolveFusePathOptions {
                     operation: FuseOptions {
                         cancel: Some(&cancel),
+                        ..Default::default()
                     },
                     ..Default::default()
                 },

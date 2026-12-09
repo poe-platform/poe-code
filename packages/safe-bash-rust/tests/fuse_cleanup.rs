@@ -98,7 +98,8 @@ fn cleanup_close_cancellation_and_foreign_leases_preserve_data() {
     assert!(
         cleanup
             .remove(&FuseOptions {
-                cancel: Some(&cancel)
+                cancel: Some(&cancel),
+                ..Default::default()
             })
             .unwrap_err()
             .starts_with("ECANCELED:")
@@ -160,6 +161,7 @@ fn destruction_drains_caller_cleanup_without_reporting_its_cancellation_again() 
                 barrier.wait();
                 cleanup.remove(&FuseOptions {
                     cancel: Some(&cancel),
+                    ..Default::default()
                 })
             });
             barrier.wait();
@@ -221,7 +223,8 @@ fn cleanup_admission_checks_binding_type_guards_and_cancellation() {
             &cleanup,
             tree.ino,
             &FuseOptions {
-                cancel: Some(&cancelled)
+                cancel: Some(&cancelled),
+                ..Default::default()
             }
         )
         .unwrap_err()

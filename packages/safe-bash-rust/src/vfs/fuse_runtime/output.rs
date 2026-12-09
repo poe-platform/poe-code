@@ -44,9 +44,7 @@ pub fn open_fuse_output<'a>(
         return Err("EINVAL: invalid output acquisition options".into());
     }
     let resolution = ResolveFusePathOptions {
-        operation: FuseOptions {
-            cancel: controls.cancel,
-        },
+        operation: controls.clone(),
         follow_final: !exclusive && options.resolution.follow_final,
         max_symlinks: options.resolution.max_symlinks,
         path_limits: options.resolution.path_limits,
@@ -118,9 +116,7 @@ pub fn open_fuse_output<'a>(
                     Some(file.fh),
                     &FuseSetattrOptions {
                         mutation: FuseMutationOptions {
-                            operation: FuseOptions {
-                                cancel: controls.cancel,
-                            },
+                            operation: controls.clone(),
                             ..Default::default()
                         },
                         ..Default::default()
@@ -145,9 +141,7 @@ pub fn open_fuse_output<'a>(
         &name,
         &FuseCreateOptions {
             mutation: FuseMutationOptions {
-                operation: FuseOptions {
-                    cancel: controls.cancel,
-                },
+                operation: controls.clone(),
                 ..Default::default()
             },
             flag: options.flag,

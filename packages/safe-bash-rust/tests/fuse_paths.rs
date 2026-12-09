@@ -280,6 +280,7 @@ fn failed_and_cancelled_walks_retire_each_lookup_even_when_cleanup_fails() {
     let options = ResolveFusePathOptions {
         operation: FuseOptions {
             cancel: Some(&cancel),
+            ..Default::default()
         },
         ..Default::default()
     };
@@ -468,6 +469,7 @@ fn publication_target_failures_preserve_primary_error_and_retire_all_lookups() {
         let options = ResolveFusePathOptions {
             operation: FuseOptions {
                 cancel: Some(&cancel),
+                ..Default::default()
             },
             ..Default::default()
         };
@@ -493,6 +495,7 @@ fn publication_target_failures_preserve_primary_error_and_retire_all_lookups() {
     let options = ResolveFusePathOptions {
         operation: FuseOptions {
             cancel: Some(&cancel),
+            ..Default::default()
         },
         ..Default::default()
     };
@@ -559,6 +562,7 @@ fn root_observation_cancellation_has_the_same_precedence_as_lookup_failure() {
         let options = ResolveFusePathOptions {
             operation: FuseOptions {
                 cancel: Some(&cancel),
+                ..Default::default()
             },
             ..Default::default()
         };

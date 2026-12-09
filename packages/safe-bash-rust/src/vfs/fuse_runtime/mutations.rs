@@ -57,9 +57,7 @@ pub fn resolve_fuse_parent<'a>(
         fs,
         parent,
         &ResolveFusePathOptions {
-            operation: FuseOptions {
-                cancel: options.operation.cancel,
-            },
+            operation: options.operation.clone(),
             follow_final: true,
             max_symlinks: options.max_symlinks,
             path_limits: options.path_limits,
@@ -108,11 +106,40 @@ pub fn mkdir_fuse_path(
         loop {
             match resolve_fuse_path(fs, current, resolution) {
                 Ok(mut entry) => {
-                    let result = if entry.entry.stat.metadata.kind == VfsEntryKind::Directory {
+                    let result = (|| {
+                        if entry.entry.stat.metadata.kind != VfsEntryKind::Directory {
+                            return Err("EEXIST: mkdir target is not a directory".into());
+                        }
+                        if entry.entry.stat.implicit_directory {
+                            for binding in &entry.ancestors {
+                                let stat = if binding.ino == entry.entry.ino {
+                                    entry.entry.stat.clone()
+                                } else {
+                                    fs.getattr(binding.ino, None, &resolution.operation)?
+                                };
+                                if stat.metadata.kind != VfsEntryKind::Directory
+                                    || !stat.implicit_directory
+                                {
+                                    continue;
+                                }
+                                let materialized = fs.mkdir(
+                                    binding.parent,
+                                    &binding.name,
+                                    stat.metadata.mode & 0o7777,
+                                    &FuseMkdirOptions {
+                                        mutation: FuseMutationOptions {
+                                            operation: resolution.operation.clone(),
+                                            ..Default::default()
+                                        },
+                                        materialize: true,
+                                        ..Default::default()
+                                    },
+                                )?;
+                                fs.forget(materialized.entry.ino, 1)?;
+                            }
+                        }
                         Ok(())
-                    } else {
-                        Err("EEXIST: mkdir target is not a directory".into())
-                    };
+                    })();
                     combine_cleanup(result, entry.forget())?;
                     break;
                 }
@@ -155,9 +182,7 @@ pub fn mkdir_fuse_path(
                 options.mode,
                 &FuseMkdirOptions {
                     mutation: FuseMutationOptions {
-                        operation: FuseOptions {
-                            cancel: resolution.operation.cancel,
-                        },
+                        operation: resolution.operation.clone(),
                         ..Default::default()
                     },
                     ..Default::default()
@@ -205,9 +230,7 @@ pub fn rmdir_fuse_path(
             &parent.name,
             &FuseRemoveOptions {
                 mutation: FuseMutationOptions {
-                    operation: FuseOptions {
-                        cancel: options.operation.cancel,
-                    },
+                    operation: options.operation.clone(),
                     ..Default::default()
                 },
                 expected: expected.cloned(),
@@ -245,9 +268,7 @@ pub fn rename_fuse_path(
                 &to.name,
                 &FuseRenameOptions {
                     mutation: FuseMutationOptions {
-                        operation: FuseOptions {
-                            cancel: options.operation.cancel,
-                        },
+                        operation: options.operation.clone(),
                         ..Default::default()
                     },
                     no_replace,
@@ -270,9 +291,7 @@ pub fn link_fuse_path(
         fs,
         source,
         &ResolveFusePathOptions {
-            operation: FuseOptions {
-                cancel: options.operation.cancel,
-            },
+            operation: options.operation.clone(),
             follow_final: follow_source,
             max_symlinks: options.max_symlinks,
             path_limits: options.path_limits,
@@ -291,9 +310,7 @@ pub fn link_fuse_path(
                 &to.name,
                 &FuseLinkOptions {
                     mutation: FuseMutationOptions {
-                        operation: FuseOptions {
-                            cancel: options.operation.cancel,
-                        },
+                        operation: options.operation.clone(),
                         ..Default::default()
                     },
                     ..Default::default()
@@ -322,9 +339,7 @@ pub fn symlink_fuse_path(
             &parent.name,
             target,
             &FuseMutationOptions {
-                operation: FuseOptions {
-                    cancel: options.operation.cancel,
-                },
+                operation: options.operation.clone(),
                 ..Default::default()
             },
         )?;
@@ -346,9 +361,7 @@ pub fn setattr_fuse_path(
         None,
         &FuseSetattrOptions {
             mutation: FuseMutationOptions {
-                operation: FuseOptions {
-                    cancel: options.operation.cancel,
-                },
+                operation: options.operation.clone(),
                 ..Default::default()
             },
             ..Default::default()
@@ -382,6 +395,15 @@ enum RemovalStep<'a> {
     },
 }
 
+struct RemovalInvocation(std::sync::Arc<FuseRemovalContext>);
+impl Drop for RemovalInvocation {
+    fn drop(&mut self) {
+        self.0
+            .active
+            .store(false, std::sync::atomic::Ordering::Release);
+    }
+}
+
 /// Ordinary POSIX removal never creates trash. Unconditional recursive removal
 /// deletes bounded batches under retained directory authority; a revision-guarded
 /// tree removal is delegated to the separate atomic provider operation.
@@ -390,8 +412,14 @@ pub fn remove_fuse_path(
     path: &[u8],
     options: &FuseRemovePathOptions<'_>,
 ) -> Result<(), String> {
-    let controls = &options.resolution.operation;
-    controls.check()?;
+    options.resolution.operation.check()?;
+    let invocation = RemovalInvocation(std::sync::Arc::new(FuseRemovalContext {
+        active: std::sync::atomic::AtomicBool::new(true),
+    }));
+    let controls = &FuseOptions {
+        cancel: options.resolution.operation.cancel,
+        removal: Some(invocation.0.clone()),
+    };
     let (directory, name, trailing_slash) = match split_path(fs, path, &options.resolution, false) {
         Ok(parts) => parts,
         Err(error) if options.force && error.starts_with("ENOENT:") => return Ok(()),
@@ -401,9 +429,7 @@ pub fn remove_fuse_path(
         fs,
         directory,
         &ResolveFusePathOptions {
-            operation: FuseOptions {
-                cancel: controls.cancel,
-            },
+            operation: controls.clone(),
             follow_final: true,
             max_symlinks: options.resolution.max_symlinks,
             path_limits: options.resolution.path_limits,
@@ -447,9 +473,7 @@ pub fn remove_fuse_path(
             &parent.name,
             &FuseTreeRemoveOptions {
                 mutation: FuseMutationOptions {
-                    operation: FuseOptions {
-                        cancel: controls.cancel,
-                    },
+                    operation: controls.clone(),
                     ..Default::default()
                 },
                 expected: options.expected.clone().unwrap(),
@@ -468,9 +492,7 @@ pub fn remove_fuse_path(
                 controls.check()?;
                 let removing = FuseRemoveOptions {
                     mutation: FuseMutationOptions {
-                        operation: FuseOptions {
-                            cancel: controls.cancel,
-                        },
+                        operation: controls.clone(),
                         ..Default::default()
                     },
                     expected: options.expected.clone(),
@@ -510,6 +532,11 @@ pub fn remove_fuse_path(
                                     Err("EISDIR: recursive removal required".into()),
                                     references.forget(),
                                 );
+                            }
+                            if entry.stat.recursive_removal {
+                                let result = fs.remove_recursive(parent, &name, &removing);
+                                combine_cleanup(allow_missing(result, child), references.forget())?;
+                                continue;
                             }
                             stack.push(RemovalStep::Directory {
                                 parent,

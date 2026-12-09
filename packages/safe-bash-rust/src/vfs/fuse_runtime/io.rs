@@ -132,6 +132,7 @@ impl Default for FuseReadOptions<'_> {
 pub struct FuseReadStream<'a> {
     file: OpenedFuseFile<'a>,
     cancel: Option<CancellationToken>,
+    removal: Option<std::sync::Arc<FuseRemovalContext>>,
     position: u64,
     end: u64,
     chunk_size: usize,
@@ -157,6 +158,7 @@ impl Iterator for FuseReadStream<'_> {
         let reading = (|| {
             let controls = FuseOptions {
                 cancel: self.cancel.as_ref(),
+                removal: self.removal.clone(),
             };
             if self.position >= self.end {
                 return Ok(Vec::new());
@@ -261,6 +263,7 @@ fn read_chunks<'a>(
     Ok(FuseReadStream {
         file,
         cancel: controls.cancel.cloned(),
+        removal: controls.removal.clone(),
         position: options.start,
         end,
         chunk_size: options.chunk_size,

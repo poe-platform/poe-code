@@ -140,9 +140,7 @@ impl MemoryFuse {
             session,
             storage,
             &FuseMutationOptions {
-                operation: FuseOptions {
-                    cancel: options.mutation.operation.cancel,
-                },
+                operation: options.mutation.operation.clone(),
                 entries: options.remove,
                 ancestors: &[],
             },

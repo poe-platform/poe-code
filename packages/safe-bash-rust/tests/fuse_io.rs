@@ -141,6 +141,7 @@ fn cancellation_and_early_drop_retire_stream_acquisitions() {
         resolution: ResolveFusePathOptions {
             operation: FuseOptions {
                 cancel: Some(&token),
+                ..Default::default()
             },
             ..Default::default()
         },
@@ -384,6 +385,7 @@ fn cleanup_attempts_both_acquisitions_and_preserves_read_error() {
             resolution: ResolveFusePathOptions {
                 operation: FuseOptions {
                     cancel: Some(&token),
+                    ..Default::default()
                 },
                 ..Default::default()
             },
@@ -491,6 +493,7 @@ fn completed_range_finishes_before_late_cancellation() {
             resolution: ResolveFusePathOptions {
                 operation: FuseOptions {
                     cancel: Some(&cancel),
+                    ..Default::default()
                 },
                 ..Default::default()
             },
@@ -520,6 +523,7 @@ fn stream_admission_failure_remains_primary_over_concurrent_cancellation() {
                 resolution: ResolveFusePathOptions {
                     operation: FuseOptions {
                         cancel: Some(&cancel),
+                        ..Default::default()
                     },
                     ..Default::default()
                 },

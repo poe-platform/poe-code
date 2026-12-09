@@ -437,6 +437,15 @@ pub struct FuseTreeRemoveOptions<'a> {
     pub expected: FuseRevision,
 }
 
+/// Listing metadata for an explicitly trashed entry. Only `item` selects the
+/// provider's retained restore authority; displayed paths grant no authority.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FuseTrashItem {
+    pub item: String,
+    pub path: String,
+    pub deletion_date: String,
+}
+
 #[derive(Clone, Debug)]
 pub struct FuseRemovalReceipt {
     pub entry: FuseStat,
@@ -766,6 +775,31 @@ pub trait FuseFileSystem: Send + Sync {
         _options: &'a FuseTreeRemoveOptions<'a>,
     ) -> FuseFuture<'a, ()> {
         Box::pin(async move { Err("ENOTSUP: atomic tree removal unavailable".into()) })
+    }
+    /// Explicit recoverable removal. Ordinary removal never invokes trash.
+    fn trash_put<'a>(
+        &'a self,
+        _parent: FuseInode,
+        _name: &'a [u8],
+        _options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, ()> {
+        Box::pin(async { Err("ENOTSUP: explicit trash unavailable".into()) })
+    }
+    /// A retained directory selects the provider; paths are display metadata.
+    fn trash_list<'a>(
+        &'a self,
+        _directory: FuseInode,
+        _options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, Vec<FuseTrashItem>> {
+        Box::pin(async { Err("ENOTSUP: trash listing unavailable".into()) })
+    }
+    fn trash_restore<'a>(
+        &'a self,
+        _directory: FuseInode,
+        _item: &'a str,
+        _options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, ()> {
+        Box::pin(async { Err("ENOTSUP: trash restoration unavailable".into()) })
     }
     fn symlink<'a>(
         &'a self,

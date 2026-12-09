@@ -1,3 +1,8 @@
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { openDefaultFileSystem } from "#superintendent-filesystem";
+import type { SuperintendentCommandRuntime } from "../filesystem.js";
+import { posixPath as path } from "@poe-code/safe-fs";
 import { host } from "#superintendent-command-platform";
 import { S, UserError, defineCommand, defineGroup } from "toolcraft/runtime";
 import { text } from "#superintendent-command-platform";
@@ -11,14 +16,19 @@ export type BuilderGroupRunners = {
 
 const builderRunParams = S.Object({
   path: S.String({ description: "Path to the superintendent markdown document" }),
-  dryRun: S.Optional(S.Boolean({
-    description: "Preview the builder run without launching an agent",
-    scope: ["cli", "sdk"],
-    global: true
-  }))
+  dryRun: S.Optional(
+    S.Boolean({
+      description: "Preview the builder run without launching an agent",
+      scope: ["cli", "sdk"],
+      global: true
+    })
+  )
 });
 
-export function createBuilderRunCommand(runners?: BuilderGroupRunners) {
+export function createBuilderRunCommand(
+  runners?: BuilderGroupRunners,
+  runtime?: SuperintendentCommandRuntime
+) {
   const runBuilderImpl = runners?.runBuilder ?? runBuilder;
 
   return defineCommand({
@@ -27,23 +37,33 @@ export function createBuilderRunCommand(runners?: BuilderGroupRunners) {
     positional: ["path"],
     params: builderRunParams,
     scope: ["cli", "mcp", "sdk"],
-    handler: async ({ params, fs }) => {
-      const content = await readDocument(params.path, fs);
-      const { document } = await resolveSuperintendentDoc(
-        params.path,
-        content,
-        fs
-      );
+    handler: async ({ params }) => {
+      const fs = runtime?.fs ?? (await openDefaultFileSystem("/"));
+      let failed = false;
+      try {
+        const docPath = path.resolve(runtime?.cwd ?? host.cwd(), params.path);
 
-      if (params.dryRun === true) {
-        return {
-          summary: `Would run builder agent ${document.frontmatter.builder.agent}.`,
-          log: document.frontmatter.builder.prompt,
-          log_path: ""
-        };
+        const content = await readDocument(docPath, fs);
+        const { document } = await resolveSuperintendentDoc(docPath, content, fs);
+
+        if (params.dryRun === true) {
+          return {
+            summary: `Would run builder agent ${document.frontmatter.builder.agent}.`,
+            log: document.frontmatter.builder.prompt,
+            log_path: ""
+          };
+        }
+
+        return await runBuilderImpl(document, {}, { defaultCwd: runtime?.cwd ?? host.cwd() });
+      } catch (error) {
+        failed = true;
+        throw error;
+      } finally {
+        if (!runtime)
+          await fs.destroy().catch((error) => {
+            if (!failed) throw error;
+          });
       }
-
-      return runBuilderImpl(document, {}, { defaultCwd: host.cwd() });
     },
     render: {
       rich: (result, { logger }) => {
@@ -61,23 +81,23 @@ export function createBuilderRunCommand(runners?: BuilderGroupRunners) {
 
 export const builderRunCommand = createBuilderRunCommand();
 
-export function createBuilderGroup(runners?: BuilderGroupRunners) {
+export function createBuilderGroup(
+  runners?: BuilderGroupRunners,
+  runtime?: SuperintendentCommandRuntime
+) {
   return defineGroup({
     name: "builder",
     description: "Builder commands.",
     scope: ["cli", "mcp", "sdk"],
-    children: [createBuilderRunCommand(runners)]
+    children: [createBuilderRunCommand(runners, runtime)]
   });
 }
 
 export const builderGroup = createBuilderGroup();
 
-async function readDocument(
-  filePath: string,
-  fs: { readFile(path: string, encoding?: BufferEncoding): Promise<string> }
-): Promise<string> {
+async function readDocument(filePath: string, fs: FuseFileSystem): Promise<string> {
   try {
-    return await fs.readFile(filePath, "utf8");
+    return new TextDecoder("utf-8", { ignoreBOM: true }).decode(await readFuseFile(fs, filePath));
   } catch (error) {
     if (hasCode(error, "ENOENT")) {
       throw new UserError(`Superintendent document not found: ${filePath}`);

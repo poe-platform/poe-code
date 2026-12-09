@@ -1,3 +1,10 @@
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import {
+  mkdirFusePath,
+  rmdirFusePath,
+  writeFuseFile,
+  removeFusePath
+} from "@poe-code/safe-fs/runtime-core";
 import { posixPath as path } from "@poe-code/safe-fs";
 import { UserError } from "toolcraft/user-error";
 import { hasOwnErrorCode } from "../error-codes.js";
@@ -5,20 +12,9 @@ import { hasOwnErrorCode } from "../error-codes.js";
 const STATUS_LOCK_TIMEOUT_MS = 5_000;
 const STATUS_LOCK_RETRY_MS = 10;
 
-type StatusLockFs = {
-  writeFile(
-    path: string,
-    content: string,
-    options?: { encoding?: BufferEncoding; flag?: string }
-  ): Promise<void>;
-  unlink?(path: string): Promise<void>;
-  mkdir?(path: string): Promise<void>;
-  rmdir?(path: string): Promise<void>;
-};
-
 export async function withDocumentStatusLock<T>(
   docPath: string,
-  fs: StatusLockFs,
+  fs: FuseFileSystem,
   operation: () => Promise<T>
 ): Promise<T> {
   const lockPath = path.join(path.dirname(docPath), `.${path.basename(docPath)}.status.lock`);
@@ -29,8 +25,8 @@ export async function withDocumentStatusLock<T>(
   const deadline = Date.now() + STATUS_LOCK_TIMEOUT_MS;
   for (;;) {
     try {
-      if (directoryLock) await fs.mkdir!(lockPath);
-      else await fs.writeFile(lockPath, "", { flag: "wx", encoding: "utf8" });
+      if (directoryLock) await mkdirFusePath(fs, lockPath);
+      else await writeFuseFile(fs, lockPath, new Uint8Array(), { flag: "wx" });
       break;
     } catch (error) {
       if (!hasOwnErrorCode(error, "EEXIST") && !hasOwnErrorCode(error, "EISDIR")) throw error;
@@ -50,8 +46,8 @@ export async function withDocumentStatusLock<T>(
     outcome = { error };
   }
   try {
-    if (directoryLock) await fs.rmdir!(lockPath);
-    else await fs.unlink!(lockPath);
+    if (directoryLock) await rmdirFusePath(fs, lockPath);
+    else await removeFusePath(fs, lockPath);
   } catch (error) {
     if ("error" in outcome)
       throw new AggregateError(

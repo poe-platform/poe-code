@@ -1,5 +1,7 @@
-import { superintendentFileSystem } from "../filesystem.js";
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
+import type { SuperintendentCommandRuntime } from "../filesystem.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { openDefaultFileSystem } from "#superintendent-filesystem";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type { Dashboard, DashboardOptions } from "toolcraft-design";
 import type { AcpSpawnContext, SpawnMode } from "@poe-code/agent-spawn";
 import { host } from "#superintendent-command-platform";
@@ -27,7 +29,7 @@ import {
   spawnLog,
   spawnStreaming,
   usageCapture,
-  streamAcpEventsToDashboard,
+  streamAcpEventsToDashboard
 } from "#superintendent-command-platform";
 import { parseAgentSpecifier } from "@poe-code/agent-defs";
 import {
@@ -47,7 +49,7 @@ import {
   isCancel,
   resolveOutputFormat,
   select,
-  shouldUseInteractiveDashboard,
+  shouldUseInteractiveDashboard
 } from "#superintendent-command-platform";
 import {
   planConfigScope,
@@ -66,14 +68,15 @@ import {
   type AgentRunResult,
   type LoopCallbacks,
   type RunLoopOptions,
-  type SuperintendentFileSystem,
   type SuperintendentRunResult
 } from "../runtime/loop.js";
 import { createLoopState, type LoopState } from "../state/machine.js";
 import { parseTaskBoard } from "../document/tasks.js";
-import { runSuperintendentSequence, type SuperintendentSequenceOptions, type SuperintendentSequenceResult } from "../runtime/sequence.js";
-
-type SharedDiscoverPlansFs = NonNullable<Parameters<typeof discoverPlans>[0]["fs"]>;
+import {
+  runSuperintendentSequence,
+  type SuperintendentSequenceOptions,
+  type SuperintendentSequenceResult
+} from "../runtime/sequence.js";
 
 type WorktreeExecutionOptions = boolean;
 
@@ -113,7 +116,7 @@ export type RunCommandOptions = {
   useDashboard?: boolean;
   dryRun?: boolean;
   env?: Record<string, string | undefined>;
-  fs?: SuperintendentFileSystem | FileSystem;
+  fs?: FuseFileSystem;
   now?: () => number;
   createDashboard?: (options?: DashboardOptions) => Dashboard;
   selectPrompt?: typeof select;
@@ -192,7 +195,9 @@ const runParams = S.Object({
   tui: S.Optional(
     S.Boolean({ description: "Show a live dashboard while Superintendent is running" })
   ),
-  afterPlan: S.Optional(S.Array(S.String(), { description: "Queue a message after every completed plan (repeatable)" })),
+  afterPlan: S.Optional(
+    S.Array(S.String(), { description: "Queue a message after every completed plan (repeatable)" })
+  ),
   dryRun: S.Optional(
     S.Boolean({
       description: "Preview the loop without launching agents or writing changes",
@@ -207,91 +212,128 @@ const runParams = S.Object({
   )
 });
 
-export const runCommand = defineCommand({
-  name: "run",
-  description: "Run the full superintendent loop.",
-  positional: ["docs"],
-  params: runParams,
-  scope: ["cli", "sdk"],
-  handler: async ({ params }) => {
-    const cwd = host.cwd();
-    const homeDir = host.env.HOME ?? host.env.USERPROFILE ?? cwd;
-    const commandConfig = await resolveSuperintendentCommandConfig(cwd, homeDir, host.env);
-    const tuiEnabled = params.tui ?? commandConfig.tui;
+export function createRunCommand(runtime?: SuperintendentCommandRuntime) {
+  return defineCommand({
+    name: "run",
+    description: "Run the full superintendent loop.",
+    positional: ["docs"],
+    params: runParams,
+    scope: ["cli", "sdk"],
+    handler: async ({ params }) => {
+      const fs = runtime?.fs ?? (await openDefaultFileSystem("/"));
+      let failed = false;
+      try {
+        const cwd = runtime?.cwd ?? host.cwd();
+        const homeDir = runtime?.homeDir ?? host.env.HOME ?? host.env.USERPROFILE ?? cwd;
+        const env = runtime?.env ?? host.env;
+        const commandConfig = await resolveSuperintendentCommandConfig(cwd, homeDir, env, fs);
+        const tuiEnabled = params.tui ?? commandConfig.tui;
 
-    const docs = params.docs?.length ? params.docs : params.doc ? [params.doc] : undefined;
-    const runOptions: RunCommandOptions = {
-      cwd,
-      homeDir,
-      docs,
-      afterEachPlan: params.afterPlan,
-      ...(params.agent ? { builderAgent: params.agent } : {}),
-      ...(params.runtime ? { runtime: params.runtime } : {}),
-      ...(params.runtimeImage ? { runtimeImage: params.runtimeImage } : {}),
-      ...(params.detach ? { detach: params.detach } : {}),
-      ...(params.runnerSync ? { runnerSync: params.runnerSync } : {}),
-      configuredDefaultAgent: commandConfig.configuredDefaultAgent,
-      assumeYes: host.argv.includes("--yes"),
-      interactive: Boolean(host.stdin.isTTY),
-      useDashboard:
-        shouldUseInteractiveDashboard(tuiEnabled) && resolveOutputFormat() === "terminal",
-      dryRun: params.dryRun === true,
-      worktree: pickWorktreeOptions(params),
-      env: host.env,
-      ...(commandConfig.planDirectory ? { planDirectory: commandConfig.planDirectory } : {})
-    };
-    const result = await runSuperintendentCommand(runOptions);
-    if (result.queue?.status === "failed") host.exitCode = 1;
-    else if (result.queue?.status === "cancelled" || result.stopReason === "aborted") host.exitCode = 130;
-    return result;
-  },
-  render: {
-    rich: (result, { logger }) => {
-      if (result.stopReason === "dry_run") {
-        logger.message("Superintendent preview");
-        const plans = result.plans ?? [result];
-        let index = 0;
-        for (const item of result.queue?.items ?? [{ kind: "plan" as const, path: result.docPath }]) {
-          if (item.kind === "plan") {
-            logger.message(`${++index}. ${path.basename(item.path)} · ${plans[index - 1]?.builderAgent ?? result.builderAgent}`);
-          } else {
-            logger.message(`   ↳ ${item.text}`);
-          }
-        }
-        return;
+        const docs = params.docs?.length ? params.docs : params.doc ? [params.doc] : undefined;
+        const runOptions: RunCommandOptions = {
+          cwd,
+          homeDir,
+          docs,
+          afterEachPlan: params.afterPlan,
+          ...(params.agent ? { builderAgent: params.agent } : {}),
+          ...(params.runtime ? { runtime: params.runtime } : {}),
+          ...(params.runtimeImage ? { runtimeImage: params.runtimeImage } : {}),
+          ...(params.detach ? { detach: params.detach } : {}),
+          ...(params.runnerSync ? { runnerSync: params.runnerSync } : {}),
+          configuredDefaultAgent: commandConfig.configuredDefaultAgent,
+          assumeYes: host.argv.includes("--yes"),
+          interactive: Boolean(host.stdin.isTTY),
+          useDashboard:
+            shouldUseInteractiveDashboard(tuiEnabled) && resolveOutputFormat() === "terminal",
+          dryRun: params.dryRun === true,
+          worktree: pickWorktreeOptions(params),
+          env,
+          fs,
+          ...(commandConfig.planDirectory ? { planDirectory: commandConfig.planDirectory } : {})
+        };
+        const result = await runSuperintendentCommand(runOptions);
+        if (result.queue?.status === "failed") host.exitCode = 1;
+        else if (result.queue?.status === "cancelled" || result.stopReason === "aborted")
+          host.exitCode = 130;
+        return result;
+      } catch (error) {
+        failed = true;
+        throw error;
+      } finally {
+        if (!runtime)
+          await fs.destroy().catch((error) => {
+            if (!failed) throw error;
+          });
       }
-      if (result.queue?.status === "failed") logger.error("Superintendent stopped: a queued follow-up failed.");
-      else if (result.queue?.status === "cancelled" || result.stopReason === "aborted") logger.warn("Superintendent run cancelled.");
-      else if (result.stopReason === "max_rounds") logger.warn("Superintendent stopped at the round limit.");
-      else if (result.queue?.status === "paused" || result.stopReason === "paused" || result.stopReason === "stopped") logger.warn("Superintendent run stopped.");
-      else logger.success("Superintendent completed.");
-      if (result.queue) logger.message(formatRunQueueSummary(result.queue));
-      logger.message(`${path.basename(result.docPath)} · ${result.builderAgent} · ${result.round} ${result.round === 1 ? "round" : "rounds"}`);
     },
-    markdown: (result) => {
-      const lines = [
-        "## Superintendent run",
-        "",
-        `- Plan: ${result.docPath}`,
-        `- Builder agent: ${result.builderAgent}`,
-        `- Stop reason: ${result.stopReason}`,
-        `- State: ${result.state}`,
-        `- Round: ${result.round}`,
-        `- Review turn: ${result.reviewTurn}`
-      ];
-      if (result.queue) lines.push(`- Queue: ${result.queue.status} · ${formatRunQueueSummary(result.queue)}`);
+    render: {
+      rich: (result, { logger }) => {
+        if (result.stopReason === "dry_run") {
+          logger.message("Superintendent preview");
+          const plans = result.plans ?? [result];
+          let index = 0;
+          for (const item of result.queue?.items ?? [
+            { kind: "plan" as const, path: result.docPath }
+          ]) {
+            if (item.kind === "plan") {
+              logger.message(
+                `${++index}. ${path.basename(item.path)} · ${plans[index - 1]?.builderAgent ?? result.builderAgent}`
+              );
+            } else {
+              logger.message(`   ↳ ${item.text}`);
+            }
+          }
+          return;
+        }
+        if (result.queue?.status === "failed")
+          logger.error("Superintendent stopped: a queued follow-up failed.");
+        else if (result.queue?.status === "cancelled" || result.stopReason === "aborted")
+          logger.warn("Superintendent run cancelled.");
+        else if (result.stopReason === "max_rounds")
+          logger.warn("Superintendent stopped at the round limit.");
+        else if (
+          result.queue?.status === "paused" ||
+          result.stopReason === "paused" ||
+          result.stopReason === "stopped"
+        )
+          logger.warn("Superintendent run stopped.");
+        else logger.success("Superintendent completed.");
+        if (result.queue) logger.message(formatRunQueueSummary(result.queue));
+        logger.message(
+          `${path.basename(result.docPath)} · ${result.builderAgent} · ${result.round} ${result.round === 1 ? "round" : "rounds"}`
+        );
+      },
+      markdown: (result) => {
+        const lines = [
+          "## Superintendent run",
+          "",
+          `- Plan: ${result.docPath}`,
+          `- Builder agent: ${result.builderAgent}`,
+          `- Stop reason: ${result.stopReason}`,
+          `- State: ${result.state}`,
+          `- Round: ${result.round}`,
+          `- Review turn: ${result.reviewTurn}`
+        ];
+        if (result.queue)
+          lines.push(`- Queue: ${result.queue.status} · ${formatRunQueueSummary(result.queue)}`);
 
-      return lines.join("\n");
-    },
-    json: (result) => result
-  }
-});
+        return lines.join("\n");
+      },
+      json: (result) => result
+    }
+  });
+}
+
+export const runCommand = createRunCommand();
 
 export type RunMcpCommandRunners = {
   runLoop?: (options: RunLoopOptions) => Promise<SuperintendentRunResult>;
 };
 
-export function createRunMcpCommand(runners?: RunMcpCommandRunners) {
+export function createRunMcpCommand(
+  runners?: RunMcpCommandRunners,
+  runtime?: SuperintendentCommandRuntime
+) {
   return defineCommand({
     name: "run",
     description: "Run the full superintendent loop without the dashboard UI.",
@@ -299,31 +341,45 @@ export function createRunMcpCommand(runners?: RunMcpCommandRunners) {
     params: runParams,
     scope: ["mcp"],
     handler: async ({ params }) => {
-      const cwd = host.cwd();
-      const homeDir = host.env.HOME ?? host.env.USERPROFILE ?? cwd;
-      const commandConfig = await resolveSuperintendentCommandConfig(cwd, homeDir, host.env);
+      const fs = runtime?.fs ?? (await openDefaultFileSystem("/"));
+      let failed = false;
+      try {
+        const cwd = runtime?.cwd ?? host.cwd();
+        const homeDir = runtime?.homeDir ?? host.env.HOME ?? host.env.USERPROFILE ?? cwd;
+        const env = runtime?.env ?? host.env;
+        const commandConfig = await resolveSuperintendentCommandConfig(cwd, homeDir, env, fs);
 
-      const runOptions: RunCommandOptions = {
-        cwd,
-        homeDir,
-        docPath: params.doc,
-        docs: params.docs,
-        afterEachPlan: params.afterPlan,
-        ...(params.agent ? { builderAgent: params.agent } : {}),
-        ...(params.runtime ? { runtime: params.runtime } : {}),
-        ...(params.runtimeImage ? { runtimeImage: params.runtimeImage } : {}),
-        ...(params.detach ? { detach: params.detach } : {}),
-        ...(params.runnerSync ? { runnerSync: params.runnerSync } : {}),
-        configuredDefaultAgent: commandConfig.configuredDefaultAgent,
-        assumeYes: true,
-        interactive: false,
-        useDashboard: false,
-        env: host.env,
-        worktree: pickWorktreeOptions(params),
-        ...(commandConfig.planDirectory ? { planDirectory: commandConfig.planDirectory } : {}),
-        ...(runners?.runLoop ? { runLoop: runners.runLoop } : {})
-      };
-      return await runSuperintendentCommand(runOptions);
+        const runOptions: RunCommandOptions = {
+          cwd,
+          homeDir,
+          docPath: params.doc,
+          docs: params.docs,
+          afterEachPlan: params.afterPlan,
+          ...(params.agent ? { builderAgent: params.agent } : {}),
+          ...(params.runtime ? { runtime: params.runtime } : {}),
+          ...(params.runtimeImage ? { runtimeImage: params.runtimeImage } : {}),
+          ...(params.detach ? { detach: params.detach } : {}),
+          ...(params.runnerSync ? { runnerSync: params.runnerSync } : {}),
+          configuredDefaultAgent: commandConfig.configuredDefaultAgent,
+          assumeYes: true,
+          interactive: false,
+          useDashboard: false,
+          env,
+          fs,
+          worktree: pickWorktreeOptions(params),
+          ...(commandConfig.planDirectory ? { planDirectory: commandConfig.planDirectory } : {}),
+          ...(runners?.runLoop ? { runLoop: runners.runLoop } : {})
+        };
+        return await runSuperintendentCommand(runOptions);
+      } catch (error) {
+        failed = true;
+        throw error;
+      } finally {
+        if (!runtime)
+          await fs.destroy().catch((error) => {
+            if (!failed) throw error;
+          });
+      }
     },
     render: runCommand.render
   });
@@ -335,7 +391,7 @@ async function resolveSuperintendentCommandConfig(
   cwd: string,
   homeDir: string,
   env: Record<string, string | undefined>,
-  fs?: SuperintendentFileSystem
+  fs: FuseFileSystem
 ): Promise<{
   configDoc: ConfigDocument;
   configuredDefaultAgent: string | null;
@@ -344,11 +400,7 @@ async function resolveSuperintendentCommandConfig(
 }> {
   const configPath = resolveConfigPath(homeDir);
   const projectConfigPath = resolveProjectConfigPath(cwd);
-  const document = await readSuperintendentCommandConfigDocument(
-    createConfigResolutionFs(fs),
-    configPath,
-    projectConfigPath
-  );
+  const document = await readSuperintendentCommandConfigDocument(fs, configPath, projectConfigPath);
   const planDirectory = resolveScope(
     planConfigScope.schema,
     document.plan,
@@ -369,7 +421,7 @@ async function resolveSuperintendentCommandConfig(
 }
 
 async function readSuperintendentCommandConfigDocument(
-  fs: ReturnType<typeof createConfigResolutionFs>,
+  fs: FuseFileSystem,
   configPath: string,
   projectConfigPath: string
 ): Promise<ConfigDocument> {
@@ -385,244 +437,609 @@ async function resolveSuperintendentPlanDirectory(
   cwd: string,
   homeDir: string,
   env: Record<string, string | undefined>,
-  fs?: SuperintendentFileSystem
+  fs: FuseFileSystem
 ): Promise<string> {
   const configPath = resolveConfigPath(homeDir);
   const projectConfigPath = resolveProjectConfigPath(cwd);
-  const document = await readMergedDocument(
-    createConfigResolutionFs(fs),
-    configPath,
-    projectConfigPath
-  );
+  const document = await readMergedDocument(fs, configPath, projectConfigPath);
   return resolveScope(planConfigScope.schema, document.plan, env).plan_directory;
-}
-
-const configFs = {
-  readFile: (filePath: string, encoding: "utf8") => fsPromises.readFile(filePath, encoding),
-  writeFile: async (
-    filePath: string,
-    content: string,
-    options?: { encoding: "utf8" }
-  ): Promise<void> => {
-    await fsPromises.writeFile(filePath, content, options ?? { encoding: "utf8" });
-  },
-  mkdir: async (filePath: string, options?: { recursive: boolean }): Promise<void> => {
-    await fsPromises.mkdir(filePath, options);
-  },
-  unlink: (filePath: string) => fsPromises.unlink(filePath),
-  rename: (oldPath: string, newPath: string) => fsPromises.rename(oldPath, newPath),
-  stat: async (filePath: string) => {
-    const stat = await fsPromises.stat(filePath);
-    return { mode: stat.mode };
-  },
-  lstat: async (filePath: string) => {
-    const stat = await fsPromises.lstat(filePath);
-    return { isSymbolicLink: () => stat.isSymbolicLink() };
-  },
-  readdir: (filePath: string) => fsPromises.readdir(filePath) as Promise<string[]>
-};
-
-function createConfigResolutionFs(fs?: SuperintendentFileSystem): typeof configFs {
-  if (!fs) {
-    return configFs;
-  }
-
-  return {
-    ...configFs,
-    readFile: (filePath: string, encoding: "utf8") => fs.readFile(filePath, encoding),
-    writeFile: async (
-      filePath: string,
-      content: string,
-      options?: { encoding: "utf8" }
-    ): Promise<void> => {
-      await fs.writeFile(filePath, content, options);
-    },
-    mkdir: async (filePath: string, options?: { recursive: boolean }): Promise<void> => {
-      await fs.mkdir(filePath, options);
-    },
-    rename: (oldPath: string, newPath: string) => fs.rename(oldPath, newPath),
-    lstat: async (filePath: string) => {
-      return fs.lstat(filePath);
-    }
-  };
 }
 
 export async function runSuperintendentCommand(
   options: RunCommandOptions
 ): Promise<SuperintendentRunCommandResult> {
-  const fs = superintendentFileSystem(options.fs);
-  const now = options.now ?? Date.now;
-  const selectPrompt = options.selectPrompt ?? select;
-  const dashboardFactory = options.createDashboard ?? createDashboard;
-  const runLoopImpl = options.runLoop ?? runLoop;
-  const setIntervalImpl = options.setInterval ?? globalThis.setInterval;
-  const clearIntervalImpl = options.clearInterval ?? globalThis.clearInterval;
-  const env = options.env ?? host.env;
-  const interactive = options.interactive ?? Boolean(host.stdin.isTTY);
-  const assumeYes = options.assumeYes ?? false;
-  const useDashboard = options.useDashboard ?? resolveOutputFormat() === "terminal";
-  const stderr = options.stderr ?? host.stderr;
-  const exitProcess = options.exit ?? ((code: number) => host.exit(code));
+  const fs = options.fs ?? (await openDefaultFileSystem("/"));
+  let failed = false;
+  try {
+    const now = options.now ?? Date.now;
+    const selectPrompt = options.selectPrompt ?? select;
+    const dashboardFactory = options.createDashboard ?? createDashboard;
+    const runLoopImpl = options.runLoop ?? runLoop;
+    const setIntervalImpl = options.setInterval ?? globalThis.setInterval;
+    const clearIntervalImpl = options.clearInterval ?? globalThis.clearInterval;
+    const env = options.env ?? host.env;
+    const interactive = options.interactive ?? Boolean(host.stdin.isTTY);
+    const assumeYes = options.assumeYes ?? false;
+    const useDashboard = options.useDashboard ?? resolveOutputFormat() === "terminal";
+    const stderr = options.stderr ?? host.stderr;
+    const exitProcess = options.exit ?? ((code: number) => host.exit(code));
 
-
-  let selectedDocPath = await resolveDocPath({
-    cwd: options.cwd,
-    homeDir: options.homeDir,
-    docPath: options.docPath ?? options.docs?.[0] ?? options.queue?.getSnapshot().items.find((item) => item.kind === "plan")?.path,
-    planDirectory: options.planDirectory,
-    assumeYes,
-    interactive,
-    env,
-    fs,
-    selectPrompt
-  });
-  const documentContent = await fs.readFile(selectedDocPath, "utf8");
-  const { document, frontmatterData } = await resolveSuperintendentDoc(
-    selectedDocPath,
-    documentContent,
-    fs
-  );
-  const selectedBuilder = await resolveLoopAgent({
-    providedAgent: normalizeAgentSelection(options.builderAgent),
-    frontmatterAgent: normalizeAgentSelection(readConfiguredBuilderAgent(frontmatterData)),
-    configuredDefaultAgent: normalizeAgentSelection(options.configuredDefaultAgent) ?? null,
-    assumeYes,
-    fallbackAgent: "claude-code",
-    message: "Select agent to run Superintendent builder with:",
-    select: selectPrompt,
-    isCancel
-  });
-
-  if ("cancelled" in selectedBuilder) {
-    cancel("Operation cancelled.");
-    throw new UserError("Operation cancelled.");
-  }
-
-  const initialBuilderAgent = selectedBuilder.agent;
-  let selectedBuilderAgent = initialBuilderAgent;
-
-  if (options.dryRun === true) {
-    const previewQueue = options.queue ?? createRunQueue({
-      plans: options.docs?.length ? options.docs : [selectedDocPath],
-      afterEachPlan: options.afterEachPlan,
-      cwd: options.cwd
+    let selectedDocPath = await resolveDocPath({
+      cwd: options.cwd,
+      homeDir: options.homeDir,
+      docPath:
+        options.docPath ??
+        options.docs?.[0] ??
+        options.queue?.getSnapshot().items.find((item) => item.kind === "plan")?.path,
+      planDirectory: options.planDirectory,
+      assumeYes,
+      interactive,
+      env,
+      fs,
+      selectPrompt
     });
-    const snapshot = previewQueue.getSnapshot();
-    const plans: SuperintendentSequenceResult["plans"] = [];
-    for (const item of snapshot.items) {
-      if (item.kind !== "plan") continue;
-      const docPath = resolveWorkflowPath(item.path, options.cwd, options.homeDir);
-      const resolved = docPath === selectedDocPath
-        ? { document, frontmatterData }
-        : await resolveSuperintendentDoc(docPath, await fs.readFile(docPath, "utf8"), fs);
-      plans.push({
-        ...createLoopState(resolved.document),
-        stopReason: "dry_run",
-        docPath,
-        builderAgent: normalizeAgentSelection(options.builderAgent)
-          ?? normalizeAgentSelection(readConfiguredBuilderAgent(resolved.frontmatterData))
-          ?? normalizeAgentSelection(options.configuredDefaultAgent) ?? initialBuilderAgent
+    const documentContent = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+      await readFuseFile(fs, selectedDocPath)
+    );
+    const { document, frontmatterData } = await resolveSuperintendentDoc(
+      selectedDocPath,
+      documentContent,
+      fs
+    );
+    const selectedBuilder = await resolveLoopAgent({
+      providedAgent: normalizeAgentSelection(options.builderAgent),
+      frontmatterAgent: normalizeAgentSelection(readConfiguredBuilderAgent(frontmatterData)),
+      configuredDefaultAgent: normalizeAgentSelection(options.configuredDefaultAgent) ?? null,
+      assumeYes,
+      fallbackAgent: "claude-code",
+      message: "Select agent to run Superintendent builder with:",
+      select: selectPrompt,
+      isCancel
+    });
+
+    if ("cancelled" in selectedBuilder) {
+      cancel("Operation cancelled.");
+      throw new UserError("Operation cancelled.");
+    }
+
+    const initialBuilderAgent = selectedBuilder.agent;
+    let selectedBuilderAgent = initialBuilderAgent;
+
+    if (options.dryRun === true) {
+      const previewQueue =
+        options.queue ??
+        createRunQueue({
+          plans: options.docs?.length ? options.docs : [selectedDocPath],
+          afterEachPlan: options.afterEachPlan,
+          cwd: options.cwd
+        });
+      const snapshot = previewQueue.getSnapshot();
+      const plans: SuperintendentSequenceResult["plans"] = [];
+      for (const item of snapshot.items) {
+        if (item.kind !== "plan") continue;
+        const docPath = resolveWorkflowPath(item.path, options.cwd, options.homeDir);
+        const resolved =
+          docPath === selectedDocPath
+            ? { document, frontmatterData }
+            : await resolveSuperintendentDoc(
+                docPath,
+                new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+                  await readFuseFile(fs, docPath)
+                ),
+                fs
+              );
+        plans.push({
+          ...createLoopState(resolved.document),
+          stopReason: "dry_run",
+          docPath,
+          builderAgent:
+            normalizeAgentSelection(options.builderAgent) ??
+            normalizeAgentSelection(readConfiguredBuilderAgent(resolved.frontmatterData)) ??
+            normalizeAgentSelection(options.configuredDefaultAgent) ??
+            initialBuilderAgent
+        });
+      }
+      return {
+        ...plans[0]!,
+        ...(snapshot.items.length > 1 ? { plans, messages: [], queue: snapshot } : {})
+      };
+    }
+
+    if (isWorktreeEnabled(options.worktree)) {
+      return await runSuperintendentInWorktree({
+        options: { ...options, fs },
+        selectedDocPath,
+        selectedBuilderAgent
       });
     }
-    return {
-      ...plans[0]!,
-      ...(snapshot.items.length > 1 ? { plans, messages: [], queue: snapshot } : {})
-    };
-  }
 
-  if (isWorktreeEnabled(options.worktree)) {
-    return await runSuperintendentInWorktree({
-      options,
-      selectedDocPath,
-      selectedBuilderAgent
+    let runLogDir = await ensureSafeRunLogDir({
+      planPath: selectedDocPath,
+      runner: "superintendent",
+      homeDir: options.homeDir,
+      fs
     });
-  }
 
-  let runLogDir = await ensureSafeRunLogDir({
-    planPath: selectedDocPath,
-    runner: "superintendent",
-    homeDir: options.homeDir,
-    fs
-  });
-
-  const queue = options.queue ?? createRunQueue({
-    plans: options.docs?.length ? options.docs : [selectedDocPath], afterEachPlan: options.afterEachPlan, cwd: options.cwd
-  });
-  async function executeSequence(runtime: Pick<SuperintendentSequenceOptions, "signal" | "callbacks" | "runAgent" | "runPlan" | "onPlanResolved">): Promise<SuperintendentRunCommandResult> {
-    const result = await runSuperintendentSequence({
-      cwd: options.cwd, homeDir: options.homeDir, queue, ...(options.fs ? { fs } : {}),
-      sourceCwd: options.sourceCwd,
-      ...runtime,
-      async preparePlan(nextDocument) {
-        if (nextDocument.filePath !== selectedDocPath) {
-          selectedDocPath = nextDocument.filePath;
-          const content = await fs.readFile(selectedDocPath, "utf8");
-          const resolved = await resolveSuperintendentDoc(selectedDocPath, content, fs);
-          selectedBuilderAgent = normalizeAgentSelection(options.builderAgent)
-            ?? normalizeAgentSelection(readConfiguredBuilderAgent(resolved.frontmatterData))
-            ?? normalizeAgentSelection(options.configuredDefaultAgent) ?? initialBuilderAgent;
-          runLogDir = await ensureSafeRunLogDir({ planPath: selectedDocPath, runner: "superintendent", homeDir: options.homeDir, fs });
+    const queue =
+      options.queue ??
+      createRunQueue({
+        plans: options.docs?.length ? options.docs : [selectedDocPath],
+        afterEachPlan: options.afterEachPlan,
+        cwd: options.cwd
+      });
+    async function executeSequence(
+      runtime: Pick<
+        SuperintendentSequenceOptions,
+        "signal" | "callbacks" | "runAgent" | "runPlan" | "onPlanResolved"
+      >
+    ): Promise<SuperintendentRunCommandResult> {
+      const result = await runSuperintendentSequence({
+        cwd: options.cwd,
+        homeDir: options.homeDir,
+        queue,
+        fs,
+        sourceCwd: options.sourceCwd,
+        ...runtime,
+        async preparePlan(nextDocument) {
+          if (nextDocument.filePath !== selectedDocPath) {
+            selectedDocPath = nextDocument.filePath;
+            const content = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+              await readFuseFile(fs, selectedDocPath)
+            );
+            const resolved = await resolveSuperintendentDoc(selectedDocPath, content, fs);
+            selectedBuilderAgent =
+              normalizeAgentSelection(options.builderAgent) ??
+              normalizeAgentSelection(readConfiguredBuilderAgent(resolved.frontmatterData)) ??
+              normalizeAgentSelection(options.configuredDefaultAgent) ??
+              initialBuilderAgent;
+            runLogDir = await ensureSafeRunLogDir({
+              planPath: selectedDocPath,
+              runner: "superintendent",
+              homeDir: options.homeDir,
+              fs
+            });
+          }
+          return { builderAgent: selectedBuilderAgent, logDir: runLogDir };
         }
-        return { builderAgent: selectedBuilderAgent, logDir: runLogDir };
-      }
-    });
-    const last = result.plans.at(-1);
-    if (!last) return { ...createLoopState(document), docPath: selectedDocPath, builderAgent: selectedBuilderAgent, stopReason: "aborted", queue: result.queue };
-    const queueUsed = result.queue.items.length > 1;
-    return {
-      ...last,
-      ...(result.status === "cancelled" ? { stopReason: "aborted" as const } : {}),
-      ...(result.status === "paused" && last.stopReason === "completed" ? { stopReason: "stopped" as const } : {}),
-      ...(queueUsed ? { plans: result.plans, messages: result.messages, queue: result.queue } : {})
-    };
-  }
+      });
+      const last = result.plans.at(-1);
+      if (!last)
+        return {
+          ...createLoopState(document),
+          docPath: selectedDocPath,
+          builderAgent: selectedBuilderAgent,
+          stopReason: "aborted",
+          queue: result.queue
+        };
+      const queueUsed = result.queue.items.length > 1;
+      return {
+        ...last,
+        ...(result.status === "cancelled" ? { stopReason: "aborted" as const } : {}),
+        ...(result.status === "paused" && last.stopReason === "completed"
+          ? { stopReason: "stopped" as const }
+          : {}),
+        ...(queueUsed
+          ? { plans: result.plans, messages: result.messages, queue: result.queue }
+          : {})
+      };
+    }
 
-  if (!useDashboard) {
-    let activeStage: RunSession["activeStage"] = undefined;
-    const headlessAbort = new AbortController();
-    const headlessSigint = () => {
-      headlessAbort.abort();
+    if (!useDashboard) {
+      let activeStage: RunSession["activeStage"] = undefined;
+      const headlessAbort = new AbortController();
+      const headlessSigint = () => {
+        headlessAbort.abort();
+        exitProcess(130);
+      };
+      if (!options.signal) host.on("SIGINT", headlessSigint);
+      try {
+        return await executeSequence({
+          runPlan: runLoopImpl,
+          signal: options.signal ?? headlessAbort.signal,
+          callbacks: {
+            onBuilderStart: () => {
+              activeStage = "builder";
+            },
+            onBuilderComplete: () => {
+              activeStage = undefined;
+            },
+            onBuilderFailed: () => {
+              activeStage = undefined;
+            },
+            onInspectorStart: (name) => {
+              activeStage = { inspector: name };
+            },
+            onInspectorComplete: () => {
+              activeStage = undefined;
+            },
+            onInspectorFailed: () => {
+              activeStage = undefined;
+            },
+            onSuperintendentStart: () => {
+              activeStage = "superintendent";
+            },
+            onSuperintendentComplete: () => {
+              activeStage = undefined;
+            },
+            onOwnerStart: () => {
+              activeStage = "owner";
+            },
+            onOwnerComplete: () => {
+              activeStage = undefined;
+            }
+          },
+          runAgent: createAgentRunner({
+            session: undefined,
+            executeAgent: options.executeAgent,
+            selectedBuilderAgent: () => selectedBuilderAgent,
+            runtime: {
+              runtime: options.runtime,
+              runtimeImage: options.runtimeImage,
+              detach: options.detach,
+              mountPoeCode: options.mountPoeCode,
+              runnerSync: options.runnerSync
+            },
+            activeStage: () => activeStage,
+            now,
+            stderr
+          })
+        });
+      } finally {
+        host.off("SIGINT", headlessSigint);
+      }
+    }
+
+    const session: RunSession = {
+      dashboard: dashboardFactory({
+        title: "Superintendent",
+        appearance: "conversation",
+        keymap: { pause: ["Space"] },
+        async onSubmit(input) {
+          if (input.kind === "message") queue.enqueueMessage(input.text, input.afterPlanId);
+          else {
+            const resolvedPath = resolveWorkflowPath(input.text, options.cwd, options.homeDir);
+            const planPath = options.sourceCwd
+              ? mapSourcePathIntoWorktree(options.sourceCwd, resolvedPath, options.cwd)
+              : resolvedPath;
+            await queue.enqueueValidatedPlan(planPath, async (path) => {
+              await resolveSuperintendentDoc(
+                path,
+                new TextDecoder("utf-8", { ignoreBOM: true }).decode(await readFuseFile(fs, path)),
+                fs
+              );
+              return path;
+            });
+          }
+        },
+        statsTitle: "Loop",
+        rightPaneWidth: 32,
+        hints: [
+          { key: "i", label: "Message" },
+          { key: "p", label: "Add plan" },
+          { key: "v", label: "Tasks & plans" },
+          { key: "Space", label: "Pause" },
+          { key: "q", label: "Quit" },
+          { key: "e", label: "Edit" },
+          { key: "l", label: "Log" },
+          { key: "↑↓", label: "Scroll" },
+          { key: "F", label: "Follow" }
+        ]
+      }),
+      startedAt: now(),
+      state: createLoopState(document),
+      currentAction: undefined,
+      stopRequested: false,
+      pauseRequested: false,
+      paused: false,
+      activeStage: undefined,
+      tokensIn: 0,
+      tokensOut: 0,
+      resumeWaiters: []
+    };
+
+    let taskBoard = parseTaskBoard(document.body);
+    const abortController = new AbortController();
+    const runSignal = options.signal
+      ? AbortSignal.any([options.signal, abortController.signal])
+      : abortController.signal;
+
+    const syncStats = () => {
+      const snapshot = queue.getSnapshot();
+      const activeItem = snapshot.items.find((item) => item.id === snapshot.activeItemId);
+      session.dashboard?.updateStats({
+        status: session.paused
+          ? "paused"
+          : snapshot.status === "running"
+            ? "running"
+            : snapshot.status === "failed"
+              ? "error"
+              : snapshot.status === "paused" || snapshot.status === "cancelled"
+                ? "paused"
+                : readDashboardStatus(session),
+        iterations: session.state.round,
+        tokensIn: session.tokensIn,
+        tokensOut: session.tokensOut,
+        usageAvailable: session.usageAvailable ?? false,
+        elapsedMs: Math.max(0, now() - session.startedAt),
+        currentAction: formatCurrentAction(session),
+        run: {
+          agent: selectedBuilderAgent,
+          cwd: options.cwd,
+          queue: snapshot.items,
+          activePlanId: snapshot.activePlanId,
+          phase: activeItem?.kind === "message" ? "Follow-up" : formatCurrentAction(session),
+          activity: session.activity,
+          tasks: taskBoard.tasks.map((task, index) => ({
+            id: `task-${index}`,
+            title: task.text,
+            status: task.done ? "completed" : "pending"
+          }))
+        }
+      });
+    };
+    session.syncStats = syncStats;
+
+    const unsubscribeQueue = queue.onChange((snapshot) => {
+      const active = snapshot.items.find((item) => item.id === snapshot.activeItemId);
+      if (active?.kind === "message" && active.status === "running") {
+        session.dashboard.appendOutput({
+          id: active.id,
+          kind: "info",
+          role: "user",
+          text: active.text,
+          ts: now()
+        });
+      }
+      syncStats();
+    });
+
+    const appendEvent = (kind: OutputKind, message: string) => {
+      session.dashboard?.appendOutput({
+        kind,
+        text: message,
+        ts: now()
+      });
+    };
+
+    const callbacks: LoopCallbacks = {
+      async onPause() {
+        session.paused = true;
+        session.pauseRequested = false;
+        syncStats();
+        await waitForResume(session, runSignal);
+      },
+      async runRole(_role, _name, run) {
+        try {
+          return await run();
+        } finally {
+          try {
+            const updated = await resolveSuperintendentDoc(
+              selectedDocPath,
+              new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+                await readFuseFile(fs, selectedDocPath)
+              ),
+              fs
+            );
+            taskBoard = parseTaskBoard(updated.document.body);
+          } catch (error) {
+            appendEvent("error", `Task list could not refresh: ${toError(error).message}`);
+          }
+          syncStats();
+        }
+      },
+      onBuilderStart: () => {
+        session.activeStage = "builder";
+        session.currentAction = "Builder";
+        appendEvent("status", "Builder starting");
+        syncStats();
+      },
+      onBuilderComplete: (result) => {
+        session.activeStage = undefined;
+        session.currentAction = undefined;
+        if (result.log_path) session.latestLogFile = result.log_path;
+        appendEvent("success", "Builder completed");
+        syncStats();
+      },
+      onBuilderFailed: (error) => {
+        session.activeStage = undefined;
+        session.currentAction = undefined;
+        appendEvent("error", `Builder failed: ${error.message}`);
+        syncStats();
+      },
+      onInspectorStart: (name) => {
+        session.activeStage = { inspector: name };
+        session.currentAction = `Inspector · ${name}`;
+        appendEvent("status", `Inspector ${name} starting`);
+        syncStats();
+      },
+      onInspectorComplete: (result) => {
+        session.activeStage = undefined;
+        session.currentAction = undefined;
+        if (result.log_path) session.latestLogFile = result.log_path;
+        appendEvent("info", `Inspector ${result.name} completed`);
+        syncStats();
+      },
+      onInspectorFailed: (name, error) => {
+        session.activeStage = undefined;
+        session.currentAction = undefined;
+        appendEvent("error", `Inspector ${name} failed: ${error.message}`);
+        syncStats();
+      },
+      onSuperintendentStart: () => {
+        session.activeStage = "superintendent";
+        session.currentAction = "Superintendent";
+        appendEvent("status", "Superintendent reviewing");
+        syncStats();
+      },
+      onSuperintendentComplete: (result) => {
+        session.activeStage = undefined;
+        session.currentAction = undefined;
+        if (result.log_path) session.latestLogFile = result.log_path;
+        appendEvent(
+          "info",
+          result.transition?.action === "request_review"
+            ? "Superintendent requested owner review"
+            : "Superintendent reviewed round"
+        );
+        syncStats();
+      },
+      onOwnerStart: () => {
+        session.activeStage = "owner";
+        session.currentAction = "Owner review";
+        appendEvent("status", "Owner reviewing");
+        syncStats();
+      },
+      onOwnerComplete: (result) => {
+        session.activeStage = undefined;
+        session.currentAction = undefined;
+        if (result.log_path) session.latestLogFile = result.log_path;
+        appendEvent(
+          result.transition.action === "approve_completion" ? "success" : "info",
+          result.transition.action === "approve_completion"
+            ? "Owner approved"
+            : "Owner requested changes"
+        );
+        syncStats();
+      },
+      onRoundComplete: (round) => {
+        appendEvent("success", `Round ${round} completed`);
+        syncStats();
+      },
+      onLoopComplete: (result) => {
+        session.state = stripStopReason(result);
+        session.activeStage = undefined;
+        session.currentAction = undefined;
+        if (result.stopReason === "completed") {
+          appendEvent("success", "Loop completed");
+        } else if (result.stopReason === "stopped") {
+          appendEvent("info", "Loop stopped");
+        } else if (result.stopReason === "max_rounds") {
+          appendEvent("info", "Loop stopped at max rounds");
+        } else if (result.stopReason === "aborted") {
+          appendEvent("error", "Loop aborted");
+        }
+        syncStats();
+      },
+      onStateChange: (state) => {
+        session.state = { ...state };
+        syncStats();
+      },
+      shouldPause: () => session.pauseRequested,
+      shouldStop: () => session.stopRequested
+    };
+
+    const intervalId = setIntervalImpl(() => {
+      syncStats();
+    }, 1_000);
+
+    const forceQuit = () => {
+      abortController.abort();
+      session.dashboard.stop();
+      session.dashboard.destroy();
       exitProcess(130);
     };
-    if (!options.signal) host.on("SIGINT", headlessSigint);
+
+    const handleDashboardCommand = (command: string) => {
+      if (command === "forceQuit") {
+        forceQuit();
+        return;
+      }
+
+      if (command === "quit") {
+        if (!session.stopRequested) {
+          session.stopRequested = true;
+          session.pauseRequested = false;
+          session.paused = false;
+          appendEvent("status", "Graceful stop requested");
+          releaseWaiters(session);
+          syncStats();
+        }
+        return;
+      }
+
+      if (command === "pause") {
+        if (session.paused) {
+          session.paused = false;
+          session.pauseRequested = false;
+          appendEvent("status", "Resuming loop");
+          releaseWaiters(session);
+          syncStats();
+          return;
+        }
+
+        session.pauseRequested = !session.pauseRequested;
+        appendEvent(
+          "status",
+          session.pauseRequested ? "Pause requested" : "Pause request cancelled"
+        );
+        syncStats();
+        return;
+      }
+
+      if (command === "edit") {
+        const editor = resolveEditor(env);
+        if (editor.mode === "tty") {
+          session.pauseRequested = true;
+        }
+        editPlan(session.dashboard, selectedDocPath, env, options.openInEditor);
+        appendEvent("info", "Plan reopened in $EDITOR");
+        syncStats();
+      }
+
+      if (command === "view-log") {
+        if (!session.latestLogFile) {
+          appendEvent("info", "No log file available yet");
+          syncStats();
+          return;
+        }
+
+        const editor = resolveEditor(env);
+        if (editor.mode === "tty") {
+          session.pauseRequested = true;
+        }
+        editPlan(session.dashboard, session.latestLogFile, env, options.openInEditor);
+        appendEvent("info", `Log opened: ${path.basename(session.latestLogFile)}`);
+        syncStats();
+      }
+    };
+
+    session.dashboard.onCommand(handleDashboardCommand);
+    session.dashboard.start();
+    syncStats();
+
+    const sigintHandler = () => {
+      forceQuit();
+    };
+    host.on("SIGINT", sigintHandler);
+
+    let caughtError: unknown;
     try {
       return await executeSequence({
-        runPlan: runLoopImpl,
-        signal: options.signal ?? headlessAbort.signal,
-        callbacks: {
-          onBuilderStart: () => {
-            activeStage = "builder";
-          },
-          onBuilderComplete: () => {
-            activeStage = undefined;
-          },
-          onBuilderFailed: () => {
-            activeStage = undefined;
-          },
-          onInspectorStart: (name) => {
-            activeStage = { inspector: name };
-          },
-          onInspectorComplete: () => {
-            activeStage = undefined;
-          },
-          onInspectorFailed: () => {
-            activeStage = undefined;
-          },
-          onSuperintendentStart: () => {
-            activeStage = "superintendent";
-          },
-          onSuperintendentComplete: () => {
-            activeStage = undefined;
-          },
-          onOwnerStart: () => {
-            activeStage = "owner";
-          },
-          onOwnerComplete: () => {
-            activeStage = undefined;
+        callbacks,
+        signal: runSignal,
+        onPlanResolved(nextDocument) {
+          session.state = createLoopState(nextDocument);
+          session.currentAction = undefined;
+          taskBoard = parseTaskBoard(nextDocument.body);
+          syncStats();
+        },
+        async runPlan(loopOptions) {
+          while (true) {
+            session.paused = false;
+            syncStats();
+            const result = await runLoopImpl(loopOptions);
+            session.state = stripStopReason(result);
+            if (result.stopReason !== "paused") return result;
+            session.paused = true;
+            session.pauseRequested = false;
+            syncStats();
+            if (session.stopRequested) return { ...result, stopReason: "stopped" };
+            await waitForResume(session, runSignal);
+            if (runSignal.aborted) return { ...result, stopReason: "aborted" };
           }
         },
         runAgent: createAgentRunner({
-          session: undefined,
+          session,
           executeAgent: options.executeAgent,
           selectedBuilderAgent: () => selectedBuilderAgent,
           runtime: {
@@ -632,370 +1049,46 @@ export async function runSuperintendentCommand(
             mountPoeCode: options.mountPoeCode,
             runnerSync: options.runnerSync
           },
-          activeStage: () => activeStage,
+          activeStage: () => session.activeStage,
           now,
           stderr
         })
       });
-
+    } catch (error) {
+      caughtError = error;
+      session.currentAction = undefined;
+      session.dashboard.appendOutput({
+        kind: "error",
+        text: toError(error).message,
+        ts: now()
+      });
+      session.dashboard.updateStats({
+        status: "error",
+        elapsedMs: Math.max(0, now() - session.startedAt)
+      });
     } finally {
-      host.off("SIGINT", headlessSigint);
-    }
-  }
-
-  const session: RunSession = {
-    dashboard: dashboardFactory({
-      title: "Superintendent",
-      appearance: "conversation",
-      keymap: { pause: ["Space"] },
-      async onSubmit(input) {
-        if (input.kind === "message") queue.enqueueMessage(input.text, input.afterPlanId);
-        else {
-          const resolvedPath = resolveWorkflowPath(input.text, options.cwd, options.homeDir);
-          const planPath = options.sourceCwd ? mapSourcePathIntoWorktree(options.sourceCwd, resolvedPath, options.cwd) : resolvedPath;
-          await queue.enqueueValidatedPlan(planPath, async (path) => {
-            await resolveSuperintendentDoc(path, await fs.readFile(path, "utf8"), fs);
-            return path;
-          });
-        }
-      },
-      statsTitle: "Loop",
-      rightPaneWidth: 32,
-      hints: [
-        { key: "i", label: "Message" },
-        { key: "p", label: "Add plan" },
-        { key: "v", label: "Tasks & plans" },
-        { key: "Space", label: "Pause" },
-        { key: "q", label: "Quit" },
-        { key: "e", label: "Edit" },
-        { key: "l", label: "Log" },
-        { key: "↑↓", label: "Scroll" },
-        { key: "F", label: "Follow" }
-      ]
-    }),
-    startedAt: now(),
-    state: createLoopState(document),
-    currentAction: undefined,
-    stopRequested: false,
-    pauseRequested: false,
-    paused: false,
-    activeStage: undefined,
-    tokensIn: 0,
-    tokensOut: 0,
-    resumeWaiters: []
-  };
-
-  let taskBoard = parseTaskBoard(document.body);
-  const abortController = new AbortController();
-  const runSignal = options.signal ? AbortSignal.any([options.signal, abortController.signal]) : abortController.signal;
-
-  const syncStats = () => {
-    const snapshot = queue.getSnapshot();
-    const activeItem = snapshot.items.find((item) => item.id === snapshot.activeItemId);
-    session.dashboard?.updateStats({
-      status: session.paused ? "paused" : snapshot.status === "running" ? "running"
-        : snapshot.status === "failed" ? "error" : snapshot.status === "paused" || snapshot.status === "cancelled" ? "paused" : readDashboardStatus(session),
-      iterations: session.state.round,
-      tokensIn: session.tokensIn,
-      tokensOut: session.tokensOut,
-      usageAvailable: session.usageAvailable ?? false,
-      elapsedMs: Math.max(0, now() - session.startedAt),
-      currentAction: formatCurrentAction(session),
-      run: {
-        agent: selectedBuilderAgent, cwd: options.cwd, queue: snapshot.items, activePlanId: snapshot.activePlanId,
-        phase: activeItem?.kind === "message" ? "Follow-up" : formatCurrentAction(session),
-        activity: session.activity,
-        tasks: taskBoard.tasks.map((task, index) => ({ id: `task-${index}`, title: task.text, status: task.done ? "completed" : "pending" }))
-      }
-    });
-  };
-  session.syncStats = syncStats;
-
-  const unsubscribeQueue = queue.onChange((snapshot) => {
-    const active = snapshot.items.find((item) => item.id === snapshot.activeItemId);
-    if (active?.kind === "message" && active.status === "running") {
-      session.dashboard.appendOutput({ id: active.id, kind: "info", role: "user", text: active.text, ts: now() });
-    }
-    syncStats();
-  });
-
-  const appendEvent = (kind: OutputKind, message: string) => {
-    session.dashboard?.appendOutput({
-      kind,
-      text: message,
-      ts: now()
-    });
-  };
-
-  const callbacks: LoopCallbacks = {
-    async onPause() {
-      session.paused = true;
-      session.pauseRequested = false;
-      syncStats();
-      await waitForResume(session, runSignal);
-    },
-    async runRole(_role, _name, run) {
-      try { return await run(); }
-      finally {
-        try {
-          const updated = await resolveSuperintendentDoc(selectedDocPath, await fs.readFile(selectedDocPath, "utf8"), fs);
-          taskBoard = parseTaskBoard(updated.document.body);
-        } catch (error) {
-          appendEvent("error", `Task list could not refresh: ${toError(error).message}`);
-        }
-        syncStats();
-      }
-    },
-    onBuilderStart: () => {
-      session.activeStage = "builder";
-      session.currentAction = "Builder";
-      appendEvent("status", "Builder starting");
-      syncStats();
-    },
-    onBuilderComplete: (result) => {
-      session.activeStage = undefined;
-      session.currentAction = undefined;
-      if (result.log_path) session.latestLogFile = result.log_path;
-      appendEvent("success", "Builder completed");
-      syncStats();
-    },
-    onBuilderFailed: (error) => {
-      session.activeStage = undefined;
-      session.currentAction = undefined;
-      appendEvent("error", `Builder failed: ${error.message}`);
-      syncStats();
-    },
-    onInspectorStart: (name) => {
-      session.activeStage = { inspector: name };
-      session.currentAction = `Inspector · ${name}`;
-      appendEvent("status", `Inspector ${name} starting`);
-      syncStats();
-    },
-    onInspectorComplete: (result) => {
-      session.activeStage = undefined;
-      session.currentAction = undefined;
-      if (result.log_path) session.latestLogFile = result.log_path;
-      appendEvent("info", `Inspector ${result.name} completed`);
-      syncStats();
-    },
-    onInspectorFailed: (name, error) => {
-      session.activeStage = undefined;
-      session.currentAction = undefined;
-      appendEvent("error", `Inspector ${name} failed: ${error.message}`);
-      syncStats();
-    },
-    onSuperintendentStart: () => {
-      session.activeStage = "superintendent";
-      session.currentAction = "Superintendent";
-      appendEvent("status", "Superintendent reviewing");
-      syncStats();
-    },
-    onSuperintendentComplete: (result) => {
-      session.activeStage = undefined;
-      session.currentAction = undefined;
-      if (result.log_path) session.latestLogFile = result.log_path;
-      appendEvent(
-        "info",
-        result.transition?.action === "request_review"
-          ? "Superintendent requested owner review"
-          : "Superintendent reviewed round"
-      );
-      syncStats();
-    },
-    onOwnerStart: () => {
-      session.activeStage = "owner";
-      session.currentAction = "Owner review";
-      appendEvent("status", "Owner reviewing");
-      syncStats();
-    },
-    onOwnerComplete: (result) => {
-      session.activeStage = undefined;
-      session.currentAction = undefined;
-      if (result.log_path) session.latestLogFile = result.log_path;
-      appendEvent(
-        result.transition.action === "approve_completion" ? "success" : "info",
-        result.transition.action === "approve_completion"
-          ? "Owner approved"
-          : "Owner requested changes"
-      );
-      syncStats();
-    },
-    onRoundComplete: (round) => {
-      appendEvent("success", `Round ${round} completed`);
-      syncStats();
-    },
-    onLoopComplete: (result) => {
-      session.state = stripStopReason(result);
-      session.activeStage = undefined;
-      session.currentAction = undefined;
-      if (result.stopReason === "completed") {
-        appendEvent("success", "Loop completed");
-      } else if (result.stopReason === "stopped") {
-        appendEvent("info", "Loop stopped");
-      } else if (result.stopReason === "max_rounds") {
-        appendEvent("info", "Loop stopped at max rounds");
-      } else if (result.stopReason === "aborted") {
-        appendEvent("error", "Loop aborted");
-      }
-      syncStats();
-    },
-    onStateChange: (state) => {
-      session.state = { ...state };
-      syncStats();
-    },
-    shouldPause: () => session.pauseRequested,
-    shouldStop: () => session.stopRequested
-  };
-
-  const intervalId = setIntervalImpl(() => {
-    syncStats();
-  }, 1_000);
-
-  const forceQuit = () => {
-    abortController.abort();
-    session.dashboard.stop();
-    session.dashboard.destroy();
-    exitProcess(130);
-  };
-
-  const handleDashboardCommand = (command: string) => {
-    if (command === "forceQuit") {
-      forceQuit();
-      return;
+      unsubscribeQueue();
+      clearIntervalImpl(intervalId);
+      host.off("SIGINT", sigintHandler);
+      session.dashboard.stop();
+      session.dashboard.destroy();
     }
 
-    if (command === "quit") {
-      if (!session.stopRequested) {
-        session.stopRequested = true;
-        session.pauseRequested = false;
-        session.paused = false;
-        appendEvent("status", "Graceful stop requested");
-        releaseWaiters(session);
-        syncStats();
-      }
-      return;
+    const error = toError(caughtError);
+    stderr.write(`Superintendent run failed: ${error.message}\n`);
+    if (error.stack) {
+      stderr.write(`${error.stack}\n`);
     }
-
-    if (command === "pause") {
-      if (session.paused) {
-        session.paused = false;
-        session.pauseRequested = false;
-        appendEvent("status", "Resuming loop");
-        releaseWaiters(session);
-        syncStats();
-        return;
-      }
-
-      session.pauseRequested = !session.pauseRequested;
-      appendEvent("status", session.pauseRequested ? "Pause requested" : "Pause request cancelled");
-      syncStats();
-      return;
-    }
-
-    if (command === "edit") {
-      const editor = resolveEditor(env);
-      if (editor.mode === "tty") {
-        session.pauseRequested = true;
-      }
-      editPlan(session.dashboard, selectedDocPath, env, options.openInEditor);
-      appendEvent("info", "Plan reopened in $EDITOR");
-      syncStats();
-    }
-
-    if (command === "view-log") {
-      if (!session.latestLogFile) {
-        appendEvent("info", "No log file available yet");
-        syncStats();
-        return;
-      }
-
-      const editor = resolveEditor(env);
-      if (editor.mode === "tty") {
-        session.pauseRequested = true;
-      }
-      editPlan(session.dashboard, session.latestLogFile, env, options.openInEditor);
-      appendEvent("info", `Log opened: ${path.basename(session.latestLogFile)}`);
-      syncStats();
-    }
-  };
-
-  session.dashboard.onCommand(handleDashboardCommand);
-  session.dashboard.start();
-  syncStats();
-
-  const sigintHandler = () => {
-    forceQuit();
-  };
-  host.on("SIGINT", sigintHandler);
-
-  let caughtError: unknown;
-  try {
-    return await executeSequence({
-      callbacks,
-      signal: runSignal,
-      onPlanResolved(nextDocument) {
-        session.state = createLoopState(nextDocument);
-        session.currentAction = undefined;
-        taskBoard = parseTaskBoard(nextDocument.body);
-        syncStats();
-      },
-      async runPlan(loopOptions) {
-        while (true) {
-          session.paused = false;
-          syncStats();
-          const result = await runLoopImpl(loopOptions);
-          session.state = stripStopReason(result);
-          if (result.stopReason !== "paused") return result;
-          session.paused = true;
-          session.pauseRequested = false;
-          syncStats();
-          if (session.stopRequested) return { ...result, stopReason: "stopped" };
-          await waitForResume(session, runSignal);
-          if (runSignal.aborted) return { ...result, stopReason: "aborted" };
-        }
-      },
-      runAgent: createAgentRunner({
-        session,
-        executeAgent: options.executeAgent,
-        selectedBuilderAgent: () => selectedBuilderAgent,
-        runtime: {
-          runtime: options.runtime,
-          runtimeImage: options.runtimeImage,
-          detach: options.detach,
-          mountPoeCode: options.mountPoeCode,
-          runnerSync: options.runnerSync
-        },
-        activeStage: () => session.activeStage,
-        now,
-        stderr
-      })
-    });
+    throw caughtError;
   } catch (error) {
-    caughtError = error;
-    session.currentAction = undefined;
-    session.dashboard.appendOutput({
-      kind: "error",
-      text: toError(error).message,
-      ts: now()
-    });
-    session.dashboard.updateStats({
-      status: "error",
-      elapsedMs: Math.max(0, now() - session.startedAt)
-    });
+    failed = true;
+    throw error;
   } finally {
-    unsubscribeQueue();
-    clearIntervalImpl(intervalId);
-    host.off("SIGINT", sigintHandler);
-    session.dashboard.stop();
-    session.dashboard.destroy();
+    if (!options.fs)
+      await fs.destroy().catch((error) => {
+        if (!failed) throw error;
+      });
   }
-
-  const error = toError(caughtError);
-  stderr.write(`Superintendent run failed: ${error.message}\n`);
-  if (error.stack) {
-    stderr.write(`${error.stack}\n`);
-  }
-  throw caughtError;
 }
 
 async function runSuperintendentInWorktree(input: {
@@ -1045,10 +1138,18 @@ async function runSuperintendentInWorktree(input: {
     throw error;
   }
 
-  if (result.queue?.status === "failed" || result.queue?.status === "cancelled" || result.stopReason === "aborted") {
+  if (
+    result.queue?.status === "failed" ||
+    result.queue?.status === "cancelled" ||
+    result.stopReason === "aborted"
+  ) {
     await markFailedSuperintendentWorktree({
-      sourceCwd: input.options.cwd, worktree, selectedBuilderAgent: input.selectedBuilderAgent,
-      worktreeOptions, deps, signal: input.options.signal
+      sourceCwd: input.options.cwd,
+      worktree,
+      selectedBuilderAgent: input.selectedBuilderAgent,
+      worktreeOptions,
+      deps,
+      signal: input.options.signal
     });
     return result;
   }
@@ -1253,7 +1354,7 @@ async function resolveDocPath(options: {
   assumeYes: boolean;
   interactive: boolean;
   env: Record<string, string | undefined>;
-  fs: SuperintendentFileSystem;
+  fs: FuseFileSystem;
   selectPrompt: typeof select;
 }): Promise<string> {
   if (options.docPath) {
@@ -1273,7 +1374,7 @@ async function resolveDocPath(options: {
     homeDir: options.homeDir,
     planDirectory: planDirectory ?? "docs/plans",
     kinds: ["superintendent"],
-    fs: options.fs as unknown as SharedDiscoverPlansFs
+    fs: options.fs
   });
 
   if (docs.length === 0) {
@@ -1517,11 +1618,14 @@ async function executeSpawnAgentStreaming(
 
   const stream = session
     ? streamAcpEventsToDashboard({
-      events: middlewareContext.eventStream ?? rawEvents,
-      signal: input.signal,
-      onOutput: (item) => session.dashboard.appendOutput(item),
-      onActivity(activity) { session.activity = activity; session.syncStats?.(); }
-    })
+        events: middlewareContext.eventStream ?? rawEvents,
+        signal: input.signal,
+        onOutput: (item) => session.dashboard.appendOutput(item),
+        onActivity(activity) {
+          session.activity = activity;
+          session.syncStats?.();
+        }
+      })
     : acp.withAcpWriter(writer, () => renderAcpStream(middlewareContext.eventStream ?? rawEvents));
   const [completion, rendered] = await Promise.allSettled([done, stream]);
   if (completion.status === "rejected") throw completion.reason;
@@ -1587,8 +1691,13 @@ function formatCurrentAction(session: RunSession): string {
   }
   if (session.stopRequested) return "Stopping after current action";
   if (session.pauseRequested) return "Pausing after current action";
-  const action = session.currentAction
-    ?? (session.state.state === "completed" ? "Plan completed" : session.state.state === "review" ? "Owner review" : "Preparing");
+  const action =
+    session.currentAction ??
+    (session.state.state === "completed"
+      ? "Plan completed"
+      : session.state.state === "review"
+        ? "Owner review"
+        : "Preparing");
   return session.state.round > 0 ? `Round ${session.state.round} · ${action}` : action;
 }
 
@@ -1699,8 +1808,6 @@ function readConfiguredBuilderAgent(frontmatter: Record<string, unknown>): strin
   const agent = (builder as Record<string, unknown>).agent;
   return typeof agent === "string" ? agent : undefined;
 }
-
-
 
 function toError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));

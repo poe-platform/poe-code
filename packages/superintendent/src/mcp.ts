@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-import * as fsPromises from "node:fs/promises";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { openDefaultFileSystem } from "#superintendent-filesystem";
 import { createMCPServer } from "toolcraft/mcp";
 import { createServer, type Server } from "tiny-stdio-mcp-server";
 import { isDirectExecution } from "./direct-execution.js";
@@ -38,6 +40,7 @@ export type SuperintendentToolsPayload = {
 };
 
 export type McpRunners = {
+  fs?: FuseFileSystem;
   superintendentMcpGroup?: typeof superintendentMcpGroup;
   runBuilder?: typeof runBuilder;
   runInspector?: typeof runInspector;
@@ -48,10 +51,11 @@ export type McpRunners = {
 };
 
 type ResolvedMcpRunners = {
+  fs?: FuseFileSystem;
   superintendentMcpGroup: typeof superintendentMcpGroup;
   runBuilder: typeof runBuilder;
   runInspector: typeof runInspector;
-  parseSuperintendentDoc: (
+  parseSuperintendentDoc?: (
     docPath: string,
     content: string
   ) => SuperintendentDoc | Promise<SuperintendentDoc>;
@@ -66,10 +70,8 @@ function resolveMcpRunners(overrides?: McpRunners): ResolvedMcpRunners {
     superintendentMcpGroup: overrides?.superintendentMcpGroup ?? superintendentMcpGroup,
     runBuilder: overrides?.runBuilder ?? runBuilder,
     runInspector: overrides?.runInspector ?? runInspector,
-    parseSuperintendentDoc:
-      overrides?.parseSuperintendentDoc ??
-      (async (docPath, content) =>
-        (await resolveSuperintendentDoc(docPath, content, fsPromises)).document)
+    fs: overrides?.fs,
+    parseSuperintendentDoc: overrides?.parseSuperintendentDoc
   };
 }
 
@@ -144,29 +146,41 @@ async function runWorkflowTransitionServer(encodedTool: string | undefined): Pro
 }
 
 function registerWorkflowToolDefinition(server: Server, tool: WorkflowToolDefinition): void {
-  server.tool(tool.name, tool.description, tool.inputSchema, async (input) => {
-    const transition = parseWorkflowCall(input);
-    assertAllowedAction(tool, transition.action);
-    return { recorded: { action: transition.action } };
-  }, tool.outputSchema);
+  server.tool(
+    tool.name,
+    tool.description,
+    tool.inputSchema,
+    async (input) => {
+      const transition = parseWorkflowCall(input);
+      assertAllowedAction(tool, transition.action);
+      return { recorded: { action: transition.action } };
+    },
+    tool.outputSchema
+  );
 }
 
-function registerBuilderTool(
-  server: Server,
-  docPath: string,
-  runners: ResolvedMcpRunners
-): void {
+function registerBuilderTool(server: Server, docPath: string, runners: ResolvedMcpRunners): void {
   const tool = createBuilderTool();
 
-  server.tool(tool.name, tool.description, tool.inputSchema, async (input) => {
-    const { prompt } = parseBuilderRunInput(input);
-    const freshDoc = await readSuperintendentDoc(docPath, runners);
-    const result = await runners.runBuilder(freshDoc, {}, {
-      promptOverride: prompt,
-      defaultCwd: process.cwd()
-    });
-    return result;
-  }, tool.outputSchema);
+  server.tool(
+    tool.name,
+    tool.description,
+    tool.inputSchema,
+    async (input) => {
+      const { prompt } = parseBuilderRunInput(input);
+      const freshDoc = await readSuperintendentDoc(docPath, runners);
+      const result = await runners.runBuilder(
+        freshDoc,
+        {},
+        {
+          promptOverride: prompt,
+          defaultCwd: process.cwd()
+        }
+      );
+      return result;
+    },
+    tool.outputSchema
+  );
 }
 
 function registerInspectorTool(
@@ -177,35 +191,57 @@ function registerInspectorTool(
 ): void {
   const tool = createInspectorTool(inspectorNames);
 
-  server.tool(tool.name, tool.description, tool.inputSchema, async (input) => {
-    const parsed = parseInspectorRunInput(input, inspectorNames);
-    const freshDoc = await readSuperintendentDoc(docPath, runners);
-    const config = freshDoc.frontmatter.inspectors?.[parsed.name];
+  server.tool(
+    tool.name,
+    tool.description,
+    tool.inputSchema,
+    async (input) => {
+      const parsed = parseInspectorRunInput(input, inspectorNames);
+      const freshDoc = await readSuperintendentDoc(docPath, runners);
+      const config = freshDoc.frontmatter.inspectors?.[parsed.name];
 
-    if (!config) {
-      throw new Error(`Inspector "${parsed.name}" is not configured in ${docPath}`);
-    }
-
-    const result = await runners.runInspector(
-      parsed.name,
-      config,
-      freshDoc,
-      {},
-      {
-        defaultCwd: process.cwd(),
-        ...(parsed.prompt ? { promptOverride: parsed.prompt } : {})
+      if (!config) {
+        throw new Error(`Inspector "${parsed.name}" is not configured in ${docPath}`);
       }
-    );
-    return result;
-  }, tool.outputSchema);
+
+      const result = await runners.runInspector(
+        parsed.name,
+        config,
+        freshDoc,
+        {},
+        {
+          defaultCwd: process.cwd(),
+          ...(parsed.prompt ? { promptOverride: parsed.prompt } : {})
+        }
+      );
+      return result;
+    },
+    tool.outputSchema
+  );
 }
 
 async function readSuperintendentDoc(
   docPath: string,
   runners: ResolvedMcpRunners
 ): Promise<SuperintendentDoc> {
-  const content = await fsPromises.readFile(docPath, "utf8");
-  return runners.parseSuperintendentDoc(docPath, content);
+  const fs = runners.fs ?? (await openDefaultFileSystem("/"));
+  let failed = false;
+  try {
+    const content = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+      await readFuseFile(fs, docPath)
+    );
+    return runners.parseSuperintendentDoc
+      ? await runners.parseSuperintendentDoc(docPath, content)
+      : (await resolveSuperintendentDoc(docPath, content, fs)).document;
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    if (!runners.fs)
+      await fs.destroy().catch((error) => {
+        if (!failed) throw error;
+      });
+  }
 }
 
 function decodeSuperintendentToolsPayload(

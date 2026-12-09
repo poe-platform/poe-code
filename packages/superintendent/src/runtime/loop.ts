@@ -1,7 +1,12 @@
+import {
+  readFuseFile,
+  writeFuseFile,
+  renameFusePath,
+  removeFusePath
+} from "@poe-code/safe-fs/runtime-core";
 import { posixPath as path } from "@poe-code/safe-fs";
-import { defaultCwd, defaultHome } from "#superintendent-filesystem";
-import { superintendentFileSystem } from "../filesystem.js";
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
+import { defaultCwd, defaultHome, openDefaultFileSystem } from "#superintendent-filesystem";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { makeRunLogFileName, resolveWorkflowPath } from "@poe-code/agent-harness-tools";
 import { resolveSuperintendentDoc, type SuperintendentDoc } from "../document/parse.js";
 import { parseTaskBoard } from "../document/tasks.js";
@@ -27,29 +32,6 @@ export type SuperintendentStopReason =
 export type SuperintendentRunResult = LoopState & {
   stopReason: SuperintendentStopReason;
 };
-
-export interface SuperintendentFileStat {
-  isFile(): boolean;
-  isDirectory(): boolean;
-  mtimeMs: number;
-}
-
-export interface SuperintendentFileSystem {
-  readFile(path: string, encoding: BufferEncoding): Promise<string>;
-  writeFile(
-    path: string,
-    data: string,
-    options?: { encoding?: BufferEncoding; flag?: string }
-  ): Promise<void>;
-  realpath?(path: string): Promise<string>;
-  readdir(path: string): Promise<string[]>;
-  stat(path: string): Promise<SuperintendentFileStat>;
-  lstat(path: string): Promise<{ isSymbolicLink(): boolean }>;
-  mkdir(path: string, options?: { recursive?: boolean }): Promise<void>;
-  rmdir(path: string): Promise<void>;
-  rename(oldPath: string, newPath: string): Promise<void>;
-  unlink?(path: string): Promise<void>;
-}
 
 export interface AgentRunInput {
   agent: string;
@@ -118,7 +100,7 @@ export type RunLoopOptions = {
   docPath: string;
   cwd: string;
   homeDir: string;
-  fs?: SuperintendentFileSystem | FileSystem;
+  fs?: FuseFileSystem;
   callbacks?: LoopCallbacks;
   runAgent?: (input: AgentRunInput) => Promise<AgentRunResult>;
   builderAgent?: string;
@@ -138,7 +120,7 @@ type LoopRuntime = {
   docPath: string;
   cwd: string;
   homeDir: string;
-  fs: SuperintendentFileSystem;
+  fs: FuseFileSystem;
   callbacks: LoopCallbacks;
   runAgent?: (input: AgentRunInput) => Promise<AgentRunResult>;
   builderAgent?: string;
@@ -172,119 +154,69 @@ export async function runLoop(
   input: string | RunLoopOptions,
   callbacks?: LoopCallbacks
 ): Promise<SuperintendentRunResult> {
-  const options = normalizeOptions(input, callbacks);
-  return (async () => {
-    let state = createLoopState(await readDocument(options.fs, options.docPath));
-    let context: TemplateLoopContext = {
-      inspectors: {},
-      inspectorLogs: {}
-    };
+  const injected = typeof input === "string" ? undefined : input.fs;
+  const fs = injected ?? (await openDefaultFileSystem("/"));
+  let failed = false;
+  try {
+    const options = normalizeOptions(input, callbacks, fs);
+    return await (async () => {
+      let state = createLoopState(await readDocument(options.fs, options.docPath));
+      let context: TemplateLoopContext = {
+        inspectors: {},
+        inspectorLogs: {}
+      };
 
-    while (true) {
-      const stopReason = await readLoopStopReason(options, state);
-
-      if (stopReason) {
-        return finishLoop(options.callbacks, state, stopReason);
-      }
-
-      if (state.state === "in_progress") {
-        const roundStartState = { ...state };
-        const roundSnapshot = await readDocumentContent(options.fs, options.docPath);
-        state = beginRound(state);
-        await writeLoopState(options.fs, options.docPath, state);
-        emitStateChange(options.callbacks, state);
-
-        options.callbacks.onBuilderStart?.();
-
-        let builderResult: BuilderResult;
-        try {
-          const builderDoc = await readDocument(options.fs, options.docPath);
-          builderResult = await runRole(options, "builder", undefined, () =>
-            options.runners.builder(
-              options.builderAgent
-                ? {
-                    ...builderDoc,
-                    frontmatter: {
-                      ...builderDoc.frontmatter,
-                      builder: { ...builderDoc.frontmatter.builder, agent: options.builderAgent }
-                    }
-                  }
-                : builderDoc,
-              createTemplateContext(context),
-              buildRoleOptions(options, "builder")
-            )
-          );
-        } catch (error) {
-          const normalizedError = await preserveFailedRoleDocument(
-            options.fs,
-            options.docPath,
-            roundSnapshot,
-            error
-          );
-          options.callbacks.onBuilderFailed?.(normalizedError);
-          throw normalizedError;
-        }
-
-        options.callbacks.onBuilderComplete?.(builderResult);
-        context = {
-          ...context,
-          builder: builderResult,
-          inspectors: {},
-          inspectorLogs: {}
-        };
-        await writeLoopState(options.fs, options.docPath, state);
-
-        const stopReason = await readInterruptionReason(options, state);
+      while (true) {
+        const stopReason = await readLoopStopReason(options, state);
 
         if (stopReason) {
-          if (stopReason === "aborted") {
-            state = await rollbackRoundStatus(options, roundStartState);
-          }
           return finishLoop(options.callbacks, state, stopReason);
         }
 
-        const docForInspectors = await readDocument(options.fs, options.docPath);
-        const inspectorEntries = filterAutoRunInspectors(docForInspectors);
+        if (state.state === "in_progress") {
+          const roundStartState = { ...state };
+          const roundSnapshot = await readDocumentContent(options.fs, options.docPath);
+          state = beginRound(state);
+          await writeLoopState(options.fs, options.docPath, state);
+          emitStateChange(options.callbacks, state);
 
-        for (const [name, config] of inspectorEntries) {
-          options.callbacks.onInspectorStart?.(name);
-          const inspectorSnapshot = await readDocumentContent(options.fs, options.docPath);
+          options.callbacks.onBuilderStart?.();
 
-          let inspectorResult: InspectorResult;
+          let builderResult: BuilderResult;
           try {
-            inspectorResult = await runRole(options, "inspector", name, async () =>
-              options.runners.inspector(
-                name,
-                config,
-                await readDocument(options.fs, options.docPath),
+            const builderDoc = await readDocument(options.fs, options.docPath);
+            builderResult = await runRole(options, "builder", undefined, () =>
+              options.runners.builder(
+                options.builderAgent
+                  ? {
+                      ...builderDoc,
+                      frontmatter: {
+                        ...builderDoc.frontmatter,
+                        builder: { ...builderDoc.frontmatter.builder, agent: options.builderAgent }
+                      }
+                    }
+                  : builderDoc,
                 createTemplateContext(context),
-                buildRoleOptions(options, `inspector-${name}`)
+                buildRoleOptions(options, "builder")
               )
             );
           } catch (error) {
             const normalizedError = await preserveFailedRoleDocument(
               options.fs,
               options.docPath,
-              inspectorSnapshot,
+              roundSnapshot,
               error
             );
-            options.callbacks.onInspectorFailed?.(name, normalizedError);
+            options.callbacks.onBuilderFailed?.(normalizedError);
             throw normalizedError;
           }
 
-          options.callbacks.onInspectorComplete?.(inspectorResult);
+          options.callbacks.onBuilderComplete?.(builderResult);
           context = {
             ...context,
-            inspectors: {
-              ...context.inspectors,
-              [inspectorResult.name]: inspectorResult.summary
-            },
-            inspectorLogs: {
-              ...context.inspectorLogs,
-              ...(inspectorResult.log_path
-                ? { [inspectorResult.name]: inspectorResult.log_path }
-                : {})
-            }
+            builder: builderResult,
+            inspectors: {},
+            inspectorLogs: {}
           };
           await writeLoopState(options.fs, options.docPath, state);
 
@@ -296,71 +228,154 @@ export async function runLoop(
             }
             return finishLoop(options.callbacks, state, stopReason);
           }
-        }
 
-        const superintendentResult = await executeSuperintendent(options, context);
-        context = {
-          ...context,
-          superintendentSummary: superintendentResult.summary,
-          ...(superintendentResult.log_path
-            ? { superintendentLogPath: superintendentResult.log_path }
-            : {})
-        };
+          const docForInspectors = await readDocument(options.fs, options.docPath);
+          const inspectorEntries = filterAutoRunInspectors(docForInspectors);
 
-        if (superintendentResult.transition?.action === "request_review") {
+          for (const [name, config] of inspectorEntries) {
+            options.callbacks.onInspectorStart?.(name);
+            const inspectorSnapshot = await readDocumentContent(options.fs, options.docPath);
+
+            let inspectorResult: InspectorResult;
+            try {
+              inspectorResult = await runRole(options, "inspector", name, async () =>
+                options.runners.inspector(
+                  name,
+                  config,
+                  await readDocument(options.fs, options.docPath),
+                  createTemplateContext(context),
+                  buildRoleOptions(options, `inspector-${name}`)
+                )
+              );
+            } catch (error) {
+              const normalizedError = await preserveFailedRoleDocument(
+                options.fs,
+                options.docPath,
+                inspectorSnapshot,
+                error
+              );
+              options.callbacks.onInspectorFailed?.(name, normalizedError);
+              throw normalizedError;
+            }
+
+            options.callbacks.onInspectorComplete?.(inspectorResult);
+            context = {
+              ...context,
+              inspectors: {
+                ...context.inspectors,
+                [inspectorResult.name]: inspectorResult.summary
+              },
+              inspectorLogs: {
+                ...context.inspectorLogs,
+                ...(inspectorResult.log_path
+                  ? { [inspectorResult.name]: inspectorResult.log_path }
+                  : {})
+              }
+            };
+            await writeLoopState(options.fs, options.docPath, state);
+
+            const stopReason = await readInterruptionReason(options, state);
+
+            if (stopReason) {
+              if (stopReason === "aborted") {
+                state = await rollbackRoundStatus(options, roundStartState);
+              }
+              return finishLoop(options.callbacks, state, stopReason);
+            }
+          }
+
+          const superintendentResult = await executeSuperintendent(options, context);
           context = {
             ...context,
+            superintendentSummary: superintendentResult.summary,
+            ...(superintendentResult.log_path
+              ? { superintendentLogPath: superintendentResult.log_path }
+              : {})
+          };
+
+          if (superintendentResult.transition?.action === "request_review") {
+            context = {
+              ...context,
+              ownerFeedback: undefined
+            };
+            state = {
+              ...state,
+              state: "review",
+              reviewTurn: 0
+            };
+          }
+
+          await writeLoopState(options.fs, options.docPath, state);
+          if (superintendentResult.transition?.action === "request_review") {
+            emitStateChange(options.callbacks, state);
+          }
+
+          if (state.state === "in_progress") {
+            options.callbacks.onRoundComplete?.(state.round);
+          }
+
+          {
+            const stopReason = await readLoopStopReason(options, state);
+
+            if (stopReason) {
+              if (stopReason === "aborted" && state.state === "in_progress") {
+                state = await rollbackRoundStatus(options, roundStartState);
+              }
+              return finishLoop(options.callbacks, state, stopReason);
+            }
+          }
+
+          continue;
+        }
+
+        if (
+          context.ownerFeedback &&
+          shouldContinueReview(await readDocument(options.fs, options.docPath))
+        ) {
+          const superintendentResult = await executeSuperintendent(options, context);
+
+          if (superintendentResult.transition?.action !== "request_review") {
+            throw new Error(
+              "Superintendent must call request_review to continue a review exchange"
+            );
+          }
+
+          context = {
+            ...context,
+            superintendentSummary: superintendentResult.summary,
+            ...(superintendentResult.log_path
+              ? { superintendentLogPath: superintendentResult.log_path }
+              : {}),
             ownerFeedback: undefined
           };
-          state = {
-            ...state,
-            state: "review",
-            reviewTurn: 0
-          };
-        }
+          await writeLoopState(options.fs, options.docPath, state);
 
-        await writeLoopState(options.fs, options.docPath, state);
-        if (superintendentResult.transition?.action === "request_review") {
-          emitStateChange(options.callbacks, state);
-        }
+          {
+            const stopReason = await readInterruptionReason(options, state);
 
-        if (state.state === "in_progress") {
-          options.callbacks.onRoundComplete?.(state.round);
-        }
-
-        {
-          const stopReason = await readLoopStopReason(options, state);
-
-          if (stopReason) {
-            if (stopReason === "aborted" && state.state === "in_progress") {
-              state = await rollbackRoundStatus(options, roundStartState);
+            if (stopReason) {
+              return finishLoop(options.callbacks, state, stopReason);
             }
-            return finishLoop(options.callbacks, state, stopReason);
           }
+
+          continue;
         }
 
-        continue;
-      }
-
-      if (
-        context.ownerFeedback &&
-        shouldContinueReview(await readDocument(options.fs, options.docPath))
-      ) {
-        const superintendentResult = await executeSuperintendent(options, context);
-
-        if (superintendentResult.transition?.action !== "request_review") {
-          throw new Error("Superintendent must call request_review to continue a review exchange");
+        options.callbacks.onOwnerStart?.();
+        const ownerSnapshot = await readDocumentContent(options.fs, options.docPath);
+        let ownerResult: OwnerResult;
+        try {
+          ownerResult = await runRole(options, "owner", undefined, async () =>
+            options.runners.ownerReview(
+              await readDocument(options.fs, options.docPath),
+              createTemplateContext(context),
+              buildRoleOptions(options, "owner")
+            )
+          );
+        } catch (error) {
+          throw await preserveFailedRoleDocument(options.fs, options.docPath, ownerSnapshot, error);
         }
-
-        context = {
-          ...context,
-          superintendentSummary: superintendentResult.summary,
-          ...(superintendentResult.log_path
-            ? { superintendentLogPath: superintendentResult.log_path }
-            : {}),
-          ownerFeedback: undefined
-        };
-        await writeLoopState(options.fs, options.docPath, state);
+        options.callbacks.onOwnerComplete?.(ownerResult);
 
         {
           const stopReason = await readInterruptionReason(options, state);
@@ -370,83 +385,69 @@ export async function runLoop(
           }
         }
 
-        continue;
-      }
+        if (ownerResult.transition.action === "approve_completion") {
+          context = {
+            ...context,
+            ...(ownerResult.log_path ? { ownerLogPath: ownerResult.log_path } : {})
+          };
+          state = {
+            ...state,
+            state: "completed"
+          };
+        } else {
+          context = {
+            ...context,
+            ownerFeedback: ownerResult.transition.feedback,
+            ...(ownerResult.log_path ? { ownerLogPath: ownerResult.log_path } : {})
+          };
+          state = applyOwnerFeedback(
+            state,
+            shouldContinueReview(await readDocument(options.fs, options.docPath))
+          );
+        }
 
-      options.callbacks.onOwnerStart?.();
-      const ownerSnapshot = await readDocumentContent(options.fs, options.docPath);
-      let ownerResult: OwnerResult;
-      try {
-        ownerResult = await runRole(options, "owner", undefined, async () =>
-          options.runners.ownerReview(
-            await readDocument(options.fs, options.docPath),
-            createTemplateContext(context),
-            buildRoleOptions(options, "owner")
-          )
-        );
-      } catch (error) {
-        throw await preserveFailedRoleDocument(options.fs, options.docPath, ownerSnapshot, error);
-      }
-      options.callbacks.onOwnerComplete?.(ownerResult);
+        await writeLoopState(options.fs, options.docPath, state);
+        emitStateChange(options.callbacks, state);
 
-      {
-        const stopReason = await readInterruptionReason(options, state);
+        if (state.state !== "review") {
+          options.callbacks.onRoundComplete?.(state.round);
+        }
 
-        if (stopReason) {
-          return finishLoop(options.callbacks, state, stopReason);
+        {
+          const stopReason = await readLoopStopReason(options, state);
+
+          if (stopReason) {
+            return finishLoop(options.callbacks, state, stopReason);
+          }
         }
       }
-
-      if (ownerResult.transition.action === "approve_completion") {
-        context = {
-          ...context,
-          ...(ownerResult.log_path ? { ownerLogPath: ownerResult.log_path } : {})
-        };
-        state = {
-          ...state,
-          state: "completed"
-        };
-      } else {
-        context = {
-          ...context,
-          ownerFeedback: ownerResult.transition.feedback,
-          ...(ownerResult.log_path ? { ownerLogPath: ownerResult.log_path } : {})
-        };
-        state = applyOwnerFeedback(
-          state,
-          shouldContinueReview(await readDocument(options.fs, options.docPath))
-        );
-      }
-
-      await writeLoopState(options.fs, options.docPath, state);
-      emitStateChange(options.callbacks, state);
-
-      if (state.state !== "review") {
-        options.callbacks.onRoundComplete?.(state.round);
-      }
-
-      {
-        const stopReason = await readLoopStopReason(options, state);
-
-        if (stopReason) {
-          return finishLoop(options.callbacks, state, stopReason);
-        }
-      }
-    }
-  })().catch((error: unknown) => {
-    if (!(error instanceof DocumentCompleted)) throw error;
-    emitStateChange(options.callbacks, error.state);
-    return finishLoop(options.callbacks, error.state, "completed");
-  });
+    })().catch((error: unknown) => {
+      if (!(error instanceof DocumentCompleted)) throw error;
+      emitStateChange(options.callbacks, error.state);
+      return finishLoop(options.callbacks, error.state, "completed");
+    });
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    if (!injected)
+      await fs.destroy().catch((error) => {
+        if (!failed) throw error;
+      });
+  }
 }
 
-function normalizeOptions(input: string | RunLoopOptions, callbacks?: LoopCallbacks): LoopRuntime {
+function normalizeOptions(
+  input: string | RunLoopOptions,
+  callbacks: LoopCallbacks | undefined,
+  fs: FuseFileSystem
+): LoopRuntime {
   if (typeof input !== "string") {
     return {
       docPath: resolveWorkflowPath(input.docPath, input.cwd, input.homeDir),
       cwd: input.cwd,
       homeDir: input.homeDir,
-      fs: superintendentFileSystem(input.fs),
+      fs,
       callbacks: input.callbacks ?? {},
       runners: resolveRunners(input.runners),
       ...(input.runAgent ? { runAgent: input.runAgent } : {}),
@@ -463,7 +464,7 @@ function normalizeOptions(input: string | RunLoopOptions, callbacks?: LoopCallba
     docPath: resolveWorkflowPath(input, cwd, homeDir),
     cwd,
     homeDir,
-    fs: superintendentFileSystem(),
+    fs,
     callbacks: callbacks ?? {},
     runners: resolveRunners()
   };
@@ -478,27 +479,24 @@ function resolveRunners(overrides?: LoopRunners): ResolvedRunners {
   };
 }
 
-
-
-async function readDocument(
-  fs: SuperintendentFileSystem,
-  docPath: string
-): Promise<SuperintendentDoc> {
+async function readDocument(fs: FuseFileSystem, docPath: string): Promise<SuperintendentDoc> {
   const content = await readDocumentContent(fs, docPath);
   return (await resolveSuperintendentDoc(docPath, content, fs)).document;
 }
 
-async function readDocumentContent(fs: SuperintendentFileSystem, docPath: string): Promise<string> {
-  return fs.readFile(docPath, "utf8");
+async function readDocumentContent(fs: FuseFileSystem, docPath: string): Promise<string> {
+  return new TextDecoder("utf-8", { ignoreBOM: true }).decode(await readFuseFile(fs, docPath));
 }
 
 async function writeLoopState(
-  fs: SuperintendentFileSystem,
+  fs: FuseFileSystem,
   docPath: string,
   state: LoopState
 ): Promise<void> {
   await withDocumentStatusLock(docPath, fs, async () => {
-    const content = await fs.readFile(docPath, "utf8");
+    const content = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+      await readFuseFile(fs, docPath)
+    );
     const { document } = await resolveSuperintendentDoc(docPath, content, fs);
     if (document.frontmatter.status.state === "completed") {
       throw new DocumentCompleted(createLoopState(document));
@@ -513,7 +511,7 @@ async function writeLoopState(
 }
 
 async function preserveFailedRoleDocument(
-  fs: SuperintendentFileSystem,
+  fs: FuseFileSystem,
   docPath: string,
   content: string,
   error: unknown
@@ -522,7 +520,7 @@ async function preserveFailedRoleDocument(
   const failure = toError(error);
   const recoveryPath = `${docPath}.recovery-${crypto.randomUUID()}.bak`;
   try {
-    await fs.writeFile(recoveryPath, content, { encoding: "utf8", flag: "wx" });
+    await writeFuseFile(fs, recoveryPath, new TextEncoder().encode(content), { flag: "wx" });
   } catch (recoveryError) {
     return new Error(
       `${failure.message}\nDocument was not rolled back.\nCould not save the pre-role snapshot:\n${recoveryPath}\nSnapshot error: ${toError(recoveryError).message}`,
@@ -536,7 +534,7 @@ async function preserveFailedRoleDocument(
 }
 
 async function writeDocumentContent(
-  fs: SuperintendentFileSystem,
+  fs: FuseFileSystem,
   docPath: string,
   content: string
 ): Promise<void> {
@@ -544,9 +542,9 @@ async function writeDocumentContent(
     const tempPath = createDocumentTempPath(docPath);
     let tempCreated = false;
     try {
-      await fs.writeFile(tempPath, content, { encoding: "utf8", flag: "wx" });
+      await writeFuseFile(fs, tempPath, new TextEncoder().encode(content), { flag: "wx" });
       tempCreated = true;
-      await fs.rename(tempPath, docPath);
+      await renameFusePath(fs, tempPath, docPath);
       tempCreated = false;
       return;
     } catch (error) {
@@ -555,7 +553,7 @@ async function writeDocumentContent(
         continue;
       }
       if (tempCreated || !alreadyExists) {
-        await fs.unlink?.(tempPath).catch(() => undefined);
+        await removeFusePath(fs, tempPath).catch(() => undefined);
       }
       throw error;
     }
@@ -565,10 +563,7 @@ async function writeDocumentContent(
 }
 
 function createDocumentTempPath(docPath: string): string {
-  return path.join(
-    path.dirname(docPath),
-    `.${path.basename(docPath)}.${crypto.randomUUID()}.tmp`
-  );
+  return path.join(path.dirname(docPath), `.${path.basename(docPath)}.${crypto.randomUUID()}.tmp`);
 }
 
 function isAlreadyExists(error: unknown): boolean {

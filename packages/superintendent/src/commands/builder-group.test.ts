@@ -1,3 +1,4 @@
+import { createFs } from "../../testing/filesystem.js";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -47,21 +48,18 @@ describe("superintendent builder run", () => {
       log: "Implemented builder run\nUpdated tests"
     });
 
-    const { builderRunCommand } = await import("./builder-group.js");
+    const { createBuilderRunCommand } = await import("./builder-group.js");
     const targetPath = "docs/plans/feature.md";
 
-    const result = await builderRunCommand.handler({
+    const result = await createBuilderRunCommand(undefined, {
+      fs: await createFs({ [path.resolve("docs/plans/feature.md")]: document }),
+      cwd: process.cwd(),
+      homeDir: "/home/test"
+    }).handler({
       params: { path: targetPath },
       secrets: {},
       fetch: globalThis.fetch,
-      fs: {
-        readFile: vi.fn(async (inputPath: string) => {
-          expect(inputPath).toBe(targetPath);
-          return document;
-        }),
-        writeFile: vi.fn(async () => undefined),
-        exists: vi.fn(async () => true)
-      },
+
       env: {
         get: vi.fn(() => undefined)
       },
@@ -83,42 +81,40 @@ describe("superintendent builder run", () => {
   });
 
   it("surfaces a missing document as a user-facing error", async () => {
-    const { builderRunCommand } = await import("./builder-group.js");
+    const { createBuilderRunCommand } = await import("./builder-group.js");
 
     await expect(
-      builderRunCommand.handler({
+      createBuilderRunCommand(undefined, {
+        fs: await createFs({ [path.resolve("docs/plans/feature.md")]: document }),
+        cwd: process.cwd(),
+        homeDir: "/home/test"
+      }).handler({
         params: { path: "docs/plans/missing.md" },
         secrets: {},
         fetch: globalThis.fetch,
-        fs: {
-          readFile: vi.fn(async () => {
-            const error = new Error("missing");
-            Object.assign(error, { code: "ENOENT" });
-            throw error;
-          }),
-          writeFile: vi.fn(async () => undefined),
-          exists: vi.fn(async () => false)
-        },
+
         env: {
           get: vi.fn(() => undefined)
         },
         progress: vi.fn()
       })
-    ).rejects.toThrow("Superintendent document not found: docs/plans/missing.md");
+    ).rejects.toThrow(
+      `Superintendent document not found: ${path.resolve("docs/plans/missing.md")}`
+    );
   });
 
   it("previews a dry-run builder without launching the agent", async () => {
-    const { builderRunCommand } = await import("./builder-group.js");
+    const { createBuilderRunCommand } = await import("./builder-group.js");
 
-    const result = await builderRunCommand.handler({
+    const result = await createBuilderRunCommand(undefined, {
+      fs: await createFs({ [path.resolve("docs/plans/feature.md")]: document }),
+      cwd: process.cwd(),
+      homeDir: "/home/test"
+    }).handler({
       params: { path: "docs/plans/feature.md", dryRun: true },
       secrets: {},
       fetch: globalThis.fetch,
-      fs: {
-        readFile: vi.fn(async () => document),
-        writeFile: vi.fn(async () => undefined),
-        exists: vi.fn(async () => true)
-      },
+
       env: { get: vi.fn(() => undefined) },
       progress: vi.fn()
     });
@@ -130,10 +126,12 @@ describe("superintendent builder run", () => {
   it("renders markdown output with summary and log sections", async () => {
     const { builderRunCommand } = await import("./builder-group.js");
 
-    expect(builderRunCommand.render.markdown?.({
-      summary: "Implemented builder run",
-      log: "Implemented builder run\nUpdated tests"
-    })).toBe(
+    expect(
+      builderRunCommand.render.markdown?.({
+        summary: "Implemented builder run",
+        log: "Implemented builder run\nUpdated tests"
+      })
+    ).toBe(
       [
         "## Builder result",
         "",

@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { createFs } from "../../testing/filesystem.js";
+import { mkdirFusePath, symlinkFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { ensurePlanDirectory, installCommand, type InstallResult } from "./install.js";
 
 const renderPrimitives = {
@@ -41,7 +42,10 @@ async function withObjectPrototypeCode<T>(code: string, callback: () => Promise<
 
 describe("superintendent install command", () => {
   it("ships canonical superintendent frontmatter instructions in the skill template", async () => {
-    const template = await readFile(new URL("../templates/SKILL_superintendent.md", import.meta.url), "utf8");
+    const template = await readFile(
+      new URL("../templates/SKILL_superintendent.md", import.meta.url),
+      "utf8"
+    );
 
     expect(template).toContain("<plan-directory>/<name>.md");
     expect(template).toContain("$schema:");
@@ -147,35 +151,20 @@ describe("superintendent install command", () => {
   });
 
   it("rejects a symlinked parent while scaffolding the plan directory", async () => {
-    const volume = Volume.fromJSON({ "/outside/.keep": "" }, "/");
-    volume.mkdirSync("/repo/docs", { recursive: true });
-    volume.symlinkSync("/outside", "/repo/docs/plans");
-    const fs = createFsFromVolume(volume).promises;
-
-    await expect(ensurePlanDirectory("/repo/docs/plans/superintendent-new", {
-      lstat: async (targetPath) => {
-        const stat = await fs.lstat(targetPath);
-        return { isSymbolicLink: () => stat.isSymbolicLink() };
-      },
-      mkdir: async (targetPath, options) => {
-        await fs.mkdir(targetPath, options);
-      }
-    })).rejects.toThrow(/symbolic link/i);
-    await expect(fs.stat("/outside/superintendent-new"))
-      .rejects.toThrow();
+    const fs = await createFs({ "/outside/.keep": "" });
+    await mkdirFusePath(fs, "/repo/docs", { recursive: true });
+    await symlinkFusePath(fs, "/outside", "/repo/docs/plans");
+    await expect(ensurePlanDirectory("/repo/docs/plans/superintendent-new", fs)).rejects.toThrow(
+      /symbolic link/i
+    );
+    await expect(statFusePath(fs, "/outside/superintendent-new")).rejects.toThrow();
   });
 
   it("does not create a missing plan directory during dry run", async () => {
-    const mkdir = vi.fn(async () => undefined);
+    const fs = await createFs();
+    const mkdir = vi.spyOn(fs, "mkdir");
     const result = await withObjectPrototypeCode("ENOENT", () =>
-      ensurePlanDirectory("/repo/docs/plans", {
-        lstat: async () => {
-          const error = new Error("missing") as Error & { code?: string };
-          error.code = "ENOENT";
-          throw error;
-        },
-        mkdir
-      }, true)
+      ensurePlanDirectory("/repo/docs/plans", fs, true)
     );
 
     expect(result).toBe(true);

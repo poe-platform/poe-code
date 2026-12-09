@@ -1,3 +1,4 @@
+import { createFs } from "../../testing/filesystem.js";
 import path from "node:path";
 import { UserError } from "toolcraft";
 import { describe, expect, it } from "vitest";
@@ -245,10 +246,8 @@ status:
 
 - [ ] Build it
 `;
-    const fs = {
-      readFile: async (target: string) => {
-        expect(target).toBe(path.resolve("docs/plans/_bases/coding.md"));
-        return `---
+    const fs = await createFs({
+      [path.resolve("docs/plans/_bases/coding.md")]: `---
 kind: superintendent-base
 version: 1
 builder:
@@ -269,9 +268,8 @@ owner:
   prompt: Approve from base.
 max_rounds: 25
 ---
-`;
-      }
-    };
+`
+    });
 
     const { document: result } = await resolveSuperintendentDoc(
       "docs/plans/feature.md",
@@ -337,11 +335,7 @@ status:
 
 greps the output for \`{{\`
 `;
-    const fs = {
-      readFile: async () => {
-        throw new Error("readFile should not be called");
-      }
-    };
+    const fs = await createFs();
 
     const error = await resolveSuperintendentDoc("docs/plans/feature.md", content, fs).catch(
       (thrown: unknown) => thrown
@@ -390,11 +384,11 @@ status:
 
 - [ ] Build it
 `;
-    const fs = {
-      readFile: async () => `---
+    const fs = await createFs({
+      [path.resolve("docs/plans/_bases/coding.md")]: `---
 ${baseFrontmatter}---
 `
-    };
+    });
 
     await expect(resolveSuperintendentDoc("docs/plans/feature.md", content, fs)).rejects.toThrow(
       message
@@ -423,7 +417,9 @@ status:
 Body
 `;
 
-    expect(() => parseSuperintendentDoc("plan.md", content)).toThrow(/builder\.cwd must be a non-empty string/i);
+    expect(() => parseSuperintendentDoc("plan.md", content)).toThrow(
+      /builder\.cwd must be a non-empty string/i
+    );
   });
 
   it("parses inline mcp on a role in addition to global mcp", () => {
@@ -624,7 +620,8 @@ Body
   });
 
   it("parses CRLF-delimited frontmatter without corrupting the last value", () => {
-    const content = "---\r\nkind: superintendent\r\nversion: 1\r\nbuilder:\r\n  agent: claude-code\r\n  prompt: build\r\nsuperintendent:\r\n  agent: claude-code\r\n  prompt: review\r\nowner:\r\n  agent: claude-code\r\n  prompt: approve\r\nstatus:\r\n  state: review\r\n  round: 3\r\n  review_turn: 2\r\n---\r\nBody\r\n";
+    const content =
+      "---\r\nkind: superintendent\r\nversion: 1\r\nbuilder:\r\n  agent: claude-code\r\n  prompt: build\r\nsuperintendent:\r\n  agent: claude-code\r\n  prompt: review\r\nowner:\r\n  agent: claude-code\r\n  prompt: approve\r\nstatus:\r\n  state: review\r\n  round: 3\r\n  review_turn: 2\r\n---\r\nBody\r\n";
 
     const result = parseSuperintendentDoc("plan.md", content);
 
@@ -977,7 +974,11 @@ Body
   it.each([
     ["", "builder.agnet", "  agnet: codex\n"],
     ["", "builder.cwwd", "  cwwd: packages/core\n"],
-    ["", "builder.mcp.helper.argz", "  mcp:\n    helper:\n      command: node\n      argz: [server.mjs]\n"]
+    [
+      "",
+      "builder.mcp.helper.argz",
+      "  mcp:\n    helper:\n      command: node\n      argz: [server.mjs]\n"
+    ]
   ])("rejects unknown execution configuration key %s", (topLevel, fieldName, builderExtra = "") => {
     const content = `---
 kind: superintendent
@@ -1031,7 +1032,10 @@ Body
     ["agent: ''\n", "builder.agent must be a non-empty string"],
     ["cwd: ''\n", "builder.cwd must be a non-empty string"],
     ["prompt: ''\n", "builder.prompt must be a non-empty string"],
-    ["mcp:\n    helper:\n      command: ''\n", "builder.mcp.helper.command must be a non-empty string"]
+    [
+      "mcp:\n    helper:\n      command: ''\n",
+      "builder.mcp.helper.command must be a non-empty string"
+    ]
   ])("rejects empty role execution configuration", (builderField, message) => {
     const prompt = builderField.startsWith("prompt:") ? "" : "  prompt: build\n";
     const content = `---

@@ -1,9 +1,17 @@
+import {
+  writeFuseFile,
+  removeFusePath,
+  symlinkFusePath,
+  statFusePath,
+  readFuseDirectory
+} from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { createFs, readText } from "../../testing/filesystem.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { parseSuperintendentDoc } from "../document/parse.js";
 import type { LoopState } from "../state/machine.js";
-import { runLoop, type LoopRunners, type SuperintendentFileSystem } from "./loop.js";
+import { runLoop, type LoopRunners } from "./loop.js";
 import type { runBuilder } from "./run-builder.js";
 import type { runInspector } from "./run-inspector.js";
 import type { runSuperintendent } from "./run-superintendent.js";
@@ -38,58 +46,6 @@ async function withObjectPrototypeCode<T>(code: string, callback: () => Promise<
       delete (Object.prototype as { code?: unknown }).code;
     }
   }
-}
-
-type TestFs = {
-  rawFs: ReturnType<typeof createFsFromVolume>["promises"];
-  fs: SuperintendentFileSystem;
-};
-
-function createFs(files: Record<string, string>): TestFs {
-  const volume = Volume.fromJSON(files, "/");
-  const rawFs = createFsFromVolume(volume).promises;
-
-  return {
-    rawFs,
-    fs: {
-      readFile: (filePath: string, encoding: BufferEncoding) =>
-        rawFs.readFile(filePath, encoding) as Promise<string>,
-      writeFile: async (
-        filePath: string,
-        content: string,
-        options?: { encoding?: BufferEncoding; flag?: string }
-      ) => {
-        await rawFs.mkdir(path.dirname(filePath), { recursive: true });
-        await rawFs.writeFile(filePath, content, { encoding: "utf8", ...options });
-      },
-      readdir: (filePath: string) => rawFs.readdir(filePath) as Promise<string[]>,
-      stat: async (filePath: string) => {
-        const stat = await rawFs.stat(filePath);
-        return {
-          isFile: () => stat.isFile(),
-          isDirectory: () => stat.isDirectory(),
-          mtimeMs: Number(stat.mtimeMs)
-        };
-      },
-      mkdir: async (filePath: string, options?: { recursive?: boolean }) => {
-        await rawFs.mkdir(filePath, options);
-      },
-      lstat: async (filePath: string) => {
-        const stat = await rawFs.lstat(filePath);
-        return { isSymbolicLink: () => stat.isSymbolicLink() };
-      },
-      rmdir: async (filePath: string) => {
-        await rawFs.rmdir(filePath);
-      },
-      rename: async (oldPath: string, newPath: string) => {
-        await rawFs.mkdir(path.dirname(newPath), { recursive: true });
-        await rawFs.rename(oldPath, newPath);
-      },
-      unlink: async (filePath: string) => {
-        await rawFs.unlink(filePath);
-      }
-    } as SuperintendentFileSystem
-  };
 }
 
 type InspectorSpec = {
@@ -166,8 +122,8 @@ function createDocument(
   ].join("\n");
 }
 
-async function readDoc(fs: TestFs["rawFs"], docPath: string) {
-  return parseSuperintendentDoc(docPath, (await fs.readFile(docPath, "utf8")) as string);
+async function readDoc(fs: FuseFileSystem, docPath: string) {
+  return parseSuperintendentDoc(docPath, (await readText(fs, docPath)) as string);
 }
 
 describe("runLoop", () => {
@@ -180,7 +136,7 @@ describe("runLoop", () => {
 
   it("passes logPath through the autonomous runner into AgentRunInput", async () => {
     const docPath = "/repo/docs/plans/feature.md";
-    const { fs } = createFs({ [docPath]: createDocument({ withInspectors: false }) });
+    const fs = await createFs({ [docPath]: createDocument({ withInspectors: false }) });
     const runAgent = vi.fn(async () => ({
       stdout: "Builder completed",
       stderr: "",
@@ -243,7 +199,7 @@ describe("runLoop", () => {
 
   it("uses an injected builder agent override without changing other roles", async () => {
     const docPath = "/repo/docs/plans/feature.md";
-    const { fs } = createFs({ [docPath]: createDocument({ withInspectors: false }) });
+    const fs = await createFs({ [docPath]: createDocument({ withInspectors: false }) });
 
     runBuilderMock.mockImplementation(async (doc) => {
       expect(doc.frontmatter.builder.agent).toBe("codex");
@@ -262,7 +218,7 @@ describe("runLoop", () => {
 
   it("runs the full lifecycle, writes status updates, and preserves agent body edits", async () => {
     const docPath = "/repo/docs/plans/feature.md";
-    const { fs, rawFs } = createFs({ [docPath]: createDocument() });
+    const fs = await createFs({ [docPath]: createDocument() });
     const events: string[] = [];
     const stateChanges: Array<Pick<LoopState, "state" | "round" | "reviewTurn">> = [];
 
@@ -272,10 +228,10 @@ describe("runLoop", () => {
         round: 1,
         review_turn: 0
       });
-      const updated = (await rawFs.readFile(docPath, "utf8"))
+      const updated = (await readText(fs, docPath))
         .toString()
         .replace("- [ ] Task 1", "- [x] Task 1");
-      await rawFs.writeFile(docPath, updated, { encoding: "utf8" });
+      await writeFuseFile(fs, docPath, new TextEncoder().encode(updated));
       events.push("builder");
       return {
         summary: "Builder finished round 1",
@@ -411,7 +367,7 @@ describe("runLoop", () => {
       { state: "completed", round: 1, reviewTurn: 0 }
     ]);
 
-    const finalDoc = await readDoc(rawFs, docPath);
+    const finalDoc = await readDoc(fs, docPath);
     expect(finalDoc.body).toContain("- [x] Task 1");
     expect(finalDoc.frontmatter.status).toEqual({
       state: "completed",
@@ -423,23 +379,24 @@ describe("runLoop", () => {
   it("does not follow a document symlink inserted before status publish", async () => {
     const docPath = "/repo/docs/plans/feature.md";
     const outsidePath = "/outside/feature.md";
-    const { fs, rawFs } = createFs({
+    const fs = await createFs({
       [docPath]: createDocument({ withInspectors: false }),
       [outsidePath]: "outside-state\n"
     });
-    const realWriteFile = fs.writeFile.bind(fs);
+    const create = fs.create!.bind(fs);
     let plantedSymlink = false;
-    vi.spyOn(fs, "writeFile").mockImplementation(async (filePath, content, options) => {
-      await realWriteFile(filePath, content, options);
+    vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
+      const opened = await create(parent, name, options);
       if (
         !plantedSymlink &&
-        filePath.startsWith("/repo/docs/plans/.feature.md.") &&
-        filePath.endsWith(".tmp")
+        new TextDecoder().decode(name).startsWith(".feature.md.") &&
+        new TextDecoder().decode(name).endsWith(".tmp")
       ) {
         plantedSymlink = true;
-        await rawFs.unlink(docPath);
-        await rawFs.symlink(outsidePath, docPath);
+        await removeFusePath(fs, docPath);
+        await symlinkFusePath(fs, outsidePath, docPath);
       }
+      return opened;
     });
 
     runBuilderMock.mockResolvedValue({
@@ -469,28 +426,38 @@ describe("runLoop", () => {
 
     expect(result.stopReason).toBe("completed");
     expect(plantedSymlink).toBe(true);
-    expect((await rawFs.lstat(docPath)).isSymbolicLink()).toBe(false);
-    expect((await rawFs.readFile(outsidePath, "utf8")).toString()).toBe("outside-state\n");
+    expect((await statFusePath(fs, docPath, { followFinal: false })).type === "symlink").toBe(
+      false
+    );
+    expect((await readText(fs, outsidePath)).toString()).toBe("outside-state\n");
   });
 
   it("removes a partial temporary document when status publish fails", async () => {
     const docPath = "/repo/docs/plans/feature.md";
     const original = createDocument({ withInspectors: false });
-    const { fs, rawFs } = createFs({ [docPath]: original });
-    const realWriteFile = fs.writeFile.bind(fs);
+    const fs = await createFs({ [docPath]: original });
+    const create = fs.create!.bind(fs);
+    const write = fs.write!.bind(fs);
     let partialTempPath: string | undefined;
-
-    vi.spyOn(fs, "writeFile").mockImplementation(async (filePath, content, options) => {
+    let partialHandle: unknown;
+    vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
+      const opened = await create(parent, name, options);
       if (
         !partialTempPath &&
-        filePath.startsWith("/repo/docs/plans/.feature.md.") &&
-        filePath.endsWith(".tmp")
+        new TextDecoder().decode(name).startsWith(".feature.md.") &&
+        new TextDecoder().decode(name).endsWith(".tmp")
       ) {
-        partialTempPath = filePath;
-        await rawFs.writeFile(filePath, "partial\n", { encoding: "utf8", ...options });
+        partialTempPath = path.join(path.dirname(docPath), new TextDecoder().decode(name));
+        partialHandle = opened.fh;
+      }
+      return opened;
+    });
+    vi.spyOn(fs, "write").mockImplementation(async (ino, handle, offset, bytes, options) => {
+      if (handle === partialHandle) {
+        await write(ino, handle, offset, new TextEncoder().encode("partial\n"), options);
         throw new Error("status write failed");
       }
-      await realWriteFile(filePath, content, options);
+      return write(ino, handle, offset, bytes, options);
     });
 
     runBuilderMock.mockResolvedValue({
@@ -512,16 +479,13 @@ describe("runLoop", () => {
 
     expect(runBuilderMock).not.toHaveBeenCalled();
     expect(partialTempPath).toBeDefined();
-    await expect(rawFs.readFile(partialTempPath ?? "", "utf8")).rejects.toHaveProperty(
-      "code",
-      "ENOENT"
-    );
-    expect((await rawFs.readFile(docPath, "utf8")).toString()).toBe(original);
+    await expect(readText(fs, partialTempPath ?? "")).rejects.toHaveProperty("code", "ENOENT");
+    expect((await readText(fs, docPath)).toString()).toBe(original);
   });
 
   it("wraps each role execution through callbacks", async () => {
     const docPath = "/repo/docs/plans/plan.md";
-    const { fs } = createFs({
+    const fs = await createFs({
       [docPath]: createDocument({ withInspectors: true })
     });
     const roles: string[] = [];
@@ -558,7 +522,7 @@ describe("runLoop", () => {
 
   it("stores owner feedback and passes it to the next builder round", async () => {
     const docPath = "/repo/docs/plans/feature.md";
-    const { fs, rawFs } = createFs({ [docPath]: createDocument({ withInspectors: false }) });
+    const fs = await createFs({ [docPath]: createDocument({ withInspectors: false }) });
 
     runBuilderMock
       .mockResolvedValueOnce({
@@ -569,10 +533,10 @@ describe("runLoop", () => {
         expect(context.owner).toEqual({
           feedback: "Task 2 is not done"
         });
-        const updated = (await rawFs.readFile(docPath, "utf8"))
+        const updated = (await readText(fs, docPath))
           .toString()
           .replace("- [ ] Task 2", "- [x] Task 2");
-        await rawFs.writeFile(docPath, updated, { encoding: "utf8" });
+        await writeFuseFile(fs, docPath, new TextEncoder().encode(updated));
         return {
           summary: "Builder round 2",
           log: "Finished Task 2"
@@ -627,7 +591,7 @@ describe("runLoop", () => {
     expect(runBuilderMock).toHaveBeenCalledTimes(2);
     expect(runOwnerReviewMock).toHaveBeenCalledTimes(2);
 
-    const finalDoc = await readDoc(rawFs, docPath);
+    const finalDoc = await readDoc(fs, docPath);
     expect(finalDoc.body).toContain("- [x] Task 2");
     expect(finalDoc.frontmatter.status).toEqual({
       state: "completed",
@@ -639,14 +603,14 @@ describe("runLoop", () => {
   it("fires the builder failure callback, saves the last valid document, and halts the round", async () => {
     const docPath = "/repo/docs/plans/feature.md";
     const original = createDocument({ withInspectors: false });
-    const { fs, rawFs } = createFs({ [docPath]: original });
+    const fs = await createFs({ [docPath]: original });
     const onBuilderFailed = vi.fn();
 
     runBuilderMock.mockImplementation(async () => {
-      const updated = (await rawFs.readFile(docPath, "utf8"))
+      const updated = (await readText(fs, docPath))
         .toString()
         .replace("- [ ] Task 1", "- [x] Task 1");
-      await rawFs.writeFile(docPath, updated, { encoding: "utf8" });
+      await writeFuseFile(fs, docPath, new TextEncoder().encode(updated));
       throw new Error("builder failed");
     });
 
@@ -667,28 +631,28 @@ describe("runLoop", () => {
     expect(runInspectorMock).not.toHaveBeenCalled();
     expect(runSuperintendentMock).not.toHaveBeenCalled();
     expect(runOwnerReviewMock).not.toHaveBeenCalled();
-    expect((await rawFs.readFile(docPath, "utf8")).toString()).toContain("- [x] Task 1");
-    const backups = (await rawFs.readdir(path.dirname(docPath))).filter((name) =>
-      String(name).endsWith(".bak")
-    );
+    expect((await readText(fs, docPath)).toString()).toContain("- [x] Task 1");
+    const backups = (
+      await readFuseDirectory(fs, path.dirname(docPath)).then((entries) =>
+        entries.map((entry) => new TextDecoder().decode(entry.name))
+      )
+    ).filter((name) => String(name).endsWith(".bak"));
     expect(backups).toHaveLength(1);
     expect(
-      (
-        await rawFs.readFile(path.join(path.dirname(docPath), String(backups[0])), "utf8")
-      ).toString()
+      (await readText(fs, path.join(path.dirname(docPath), String(backups[0])))).toString()
     ).toBe(original);
   });
 
   it("fires the inspector failure callback and saves builder changes without overwriting the live document", async () => {
     const docPath = "/repo/docs/plans/feature.md";
-    const { fs, rawFs } = createFs({ [docPath]: createDocument() });
+    const fs = await createFs({ [docPath]: createDocument() });
     const onInspectorFailed = vi.fn();
 
     runBuilderMock.mockImplementation(async () => {
-      const updated = (await rawFs.readFile(docPath, "utf8"))
+      const updated = (await readText(fs, docPath))
         .toString()
         .replace("- [ ] Task 1", "- [x] Task 1");
-      await rawFs.writeFile(docPath, updated, { encoding: "utf8" });
+      await writeFuseFile(fs, docPath, new TextEncoder().encode(updated));
 
       return {
         summary: "Builder finished round 1",
@@ -697,10 +661,10 @@ describe("runLoop", () => {
     });
 
     runInspectorMock.mockImplementationOnce(async (name) => {
-      const updated = (await rawFs.readFile(docPath, "utf8"))
+      const updated = (await readText(fs, docPath))
         .toString()
         .replace("- [ ] Task 2", "- [x] Task 2");
-      await rawFs.writeFile(docPath, updated, { encoding: "utf8" });
+      await writeFuseFile(fs, docPath, new TextEncoder().encode(updated));
       throw new Error(`inspector failed: ${name}`);
     });
 
@@ -721,15 +685,17 @@ describe("runLoop", () => {
     expect(runSuperintendentMock).not.toHaveBeenCalled();
     expect(runOwnerReviewMock).not.toHaveBeenCalled();
 
-    const finalDoc = await readDoc(rawFs, docPath);
+    const finalDoc = await readDoc(fs, docPath);
     expect(finalDoc.body).toContain("- [x] Task 1");
     expect(finalDoc.body).toContain("- [x] Task 2");
-    const backups = (await rawFs.readdir(path.dirname(docPath))).filter((name) =>
-      String(name).endsWith(".bak")
-    );
+    const backups = (
+      await readFuseDirectory(fs, path.dirname(docPath)).then((entries) =>
+        entries.map((entry) => new TextDecoder().decode(entry.name))
+      )
+    ).filter((name) => String(name).endsWith(".bak"));
     expect(backups).toHaveLength(1);
     const snapshot = (
-      await rawFs.readFile(path.join(path.dirname(docPath), String(backups[0])), "utf8")
+      await readText(fs, path.join(path.dirname(docPath), String(backups[0])))
     ).toString();
     expect(snapshot).toContain("- [x] Task 1");
     expect(snapshot).toContain("- [ ] Task 2");
@@ -742,7 +708,7 @@ describe("runLoop", () => {
 
   it("stops after max_rounds without entering review when the superintendent keeps planning", async () => {
     const docPath = "/repo/docs/plans/feature.md";
-    const { fs, rawFs } = createFs({
+    const fs = await createFs({
       [docPath]: createDocument({ maxRounds: 2, withInspectors: false })
     });
     const rounds: number[] = [];
@@ -777,7 +743,7 @@ describe("runLoop", () => {
     expect(runOwnerReviewMock).not.toHaveBeenCalled();
     expect(rounds).toEqual([1, 2]);
 
-    const finalDoc = await readDoc(rawFs, docPath);
+    const finalDoc = await readDoc(fs, docPath);
     expect(finalDoc.frontmatter.status).toEqual({
       state: "in_progress",
       round: 2,
@@ -787,7 +753,7 @@ describe("runLoop", () => {
 
   it("returns the current state without starting work when paused", async () => {
     const docPath = "/repo/docs/plans/feature.md";
-    const { fs } = createFs({ [docPath]: createDocument({ withInspectors: false }) });
+    const fs = await createFs({ [docPath]: createDocument({ withInspectors: false }) });
 
     const result = await runLoop({
       docPath,
@@ -815,33 +781,60 @@ describe("runLoop", () => {
 
   it("resumes the same round after a live pause without rerunning the builder or spending another round", async () => {
     const docPath = "/repo/docs/plans/feature.md";
-    const { fs } = createFs({ [docPath]: createDocument({ withInspectors: false, maxRounds: 1 }) });
+    const fs = await createFs({
+      [docPath]: createDocument({ withInspectors: false, maxRounds: 1 })
+    });
     let paused = false;
-    const onPause = vi.fn(async () => { paused = false; });
+    const onPause = vi.fn(async () => {
+      paused = false;
+    });
     runBuilderMock.mockImplementation(async () => {
       paused = true;
       return { summary: "Builder result survives pause", log: "builder log" };
     });
-    runSuperintendentMock.mockResolvedValue({ summary: "Ready", transition: { action: "request_review", summary: "Ready for review" } });
+    runSuperintendentMock.mockResolvedValue({
+      summary: "Ready",
+      transition: { action: "request_review", summary: "Ready for review" }
+    });
     runOwnerReviewMock.mockResolvedValue({ transition: { action: "approve_completion" } });
     const result = await runLoop({
-      docPath, cwd: "/repo", homeDir: "/home/test", fs, runners,
+      docPath,
+      cwd: "/repo",
+      homeDir: "/home/test",
+      fs,
+      runners,
       callbacks: { shouldPause: () => paused, onPause }
     });
     expect(onPause).toHaveBeenCalledTimes(1);
     expect(result).toMatchObject({ stopReason: "completed", round: 1 });
     expect(runBuilderMock).toHaveBeenCalledTimes(1);
-    expect(runSuperintendentMock).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ builder: expect.objectContaining({ summary: "Builder result survives pause" }) }), expect.anything());
+    expect(runSuperintendentMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        builder: expect.objectContaining({ summary: "Builder result survives pause" })
+      }),
+      expect.anything()
+    );
     expect(runOwnerReviewMock).toHaveBeenCalledTimes(1);
   });
 
   it("honors a graceful stop requested while a live pause is waiting", async () => {
     const docPath = "/repo/docs/plans/feature.md";
-    const { fs } = createFs({ [docPath]: createDocument({ withInspectors: false }) });
+    const fs = await createFs({ [docPath]: createDocument({ withInspectors: false }) });
     let stopped = false;
     const result = await runLoop({
-      docPath, cwd: "/repo", homeDir: "/home/test", fs, runners,
-      callbacks: { shouldPause: () => true, shouldStop: () => stopped, onPause: async () => { stopped = true; } }
+      docPath,
+      cwd: "/repo",
+      homeDir: "/home/test",
+      fs,
+      runners,
+      callbacks: {
+        shouldPause: () => true,
+        shouldStop: () => stopped,
+        onPause: async () => {
+          stopped = true;
+        }
+      }
     });
     expect(result.stopReason).toBe("stopped");
     expect(runBuilderMock).not.toHaveBeenCalled();
@@ -849,14 +842,14 @@ describe("runLoop", () => {
 
   it("stops after the current agent run when shouldStop becomes true", async () => {
     const docPath = "/repo/docs/plans/feature.md";
-    const { fs, rawFs } = createFs({ [docPath]: createDocument() });
+    const fs = await createFs({ [docPath]: createDocument() });
     let shouldStop = false;
 
     runBuilderMock.mockImplementation(async () => {
-      const updated = (await rawFs.readFile(docPath, "utf8"))
+      const updated = (await readText(fs, docPath))
         .toString()
         .replace("- [ ] Task 1", "- [x] Task 1");
-      await rawFs.writeFile(docPath, updated, { encoding: "utf8" });
+      await writeFuseFile(fs, docPath, new TextEncoder().encode(updated));
       shouldStop = true;
 
       return {
@@ -888,7 +881,7 @@ describe("runLoop", () => {
     expect(runSuperintendentMock).not.toHaveBeenCalled();
     expect(runOwnerReviewMock).not.toHaveBeenCalled();
 
-    const finalDoc = await readDoc(rawFs, docPath);
+    const finalDoc = await readDoc(fs, docPath);
     expect(finalDoc.body).toContain("- [x] Task 1");
     expect(finalDoc.frontmatter.status).toEqual({
       state: "in_progress",
@@ -899,7 +892,7 @@ describe("runLoop", () => {
 
   it("skips inspectors that are not referenced in the superintendent prompt", async () => {
     const docPath = "/repo/docs/plans/feature.md";
-    const { fs } = createFs({
+    const fs = await createFs({
       [docPath]: createDocument({
         inspectors: [
           { name: "code-quality", prompt: "Check {{builder.summary}}" },
@@ -933,7 +926,7 @@ describe("runLoop", () => {
 
   it("auto-runs inspectors transitively referenced through other inspector prompts", async () => {
     const docPath = "/repo/docs/plans/feature.md";
-    const { fs } = createFs({
+    const fs = await createFs({
       [docPath]: createDocument({
         inspectors: [
           { name: "code-quality", prompt: "Check {{builder.summary}}" },
@@ -971,7 +964,7 @@ describe("runLoop", () => {
 
   it("threads log_path from each role into the downstream template context", async () => {
     const docPath = "/repo/docs/plans/feature.md";
-    const { fs } = createFs({
+    const fs = await createFs({
       [docPath]: createDocument({
         inspectors: [
           { name: "code-quality", prompt: "Check {{builder.log_path}}" },
@@ -1040,7 +1033,7 @@ describe("runLoop", () => {
 
   it("skips every inspector when the superintendent prompt references none", async () => {
     const docPath = "/repo/docs/plans/feature.md";
-    const { fs } = createFs({
+    const fs = await createFs({
       [docPath]: createDocument({
         inspectors: [{ name: "code-quality", prompt: "Check {{builder.summary}}" }],
         superintendentPrompt: "Review {{builder.summary}}"
@@ -1063,7 +1056,7 @@ describe("runLoop", () => {
 
   it("reports abort instead of completion when approval aborts in flight", async () => {
     const docPath = "/repo/docs/plans/feature.md";
-    const { fs, rawFs } = createFs({ [docPath]: createDocument({ withInspectors: false }) });
+    const fs = await createFs({ [docPath]: createDocument({ withInspectors: false }) });
     const controller = new AbortController();
 
     runBuilderMock.mockResolvedValue({ summary: "Done", log: "log" });
@@ -1086,7 +1079,7 @@ describe("runLoop", () => {
     });
 
     expect(result).toMatchObject({ state: "review", stopReason: "aborted" });
-    const finalDoc = await readDoc(rawFs, docPath);
+    const finalDoc = await readDoc(fs, docPath);
     expect(finalDoc.frontmatter.status.state).toBe("review");
   });
 });

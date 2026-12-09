@@ -1,3 +1,5 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { defaultCwd } from "#superintendent-filesystem";
 import { posixPath as path } from "@poe-code/safe-fs";
 import {
@@ -41,10 +43,6 @@ export type SuperintendentDoc = {
   body: string;
   filePath: string;
 };
-
-export interface SuperintendentDocumentFileSystem {
-  readFile(path: string, encoding: BufferEncoding): Promise<string>;
-}
 
 export type ResolvedSuperintendentDoc = {
   document: SuperintendentDoc;
@@ -300,7 +298,7 @@ export function parseSuperintendentDoc(filePath: string, content: string): Super
 export async function resolveSuperintendentDoc(
   filePath: string,
   content: string,
-  fs: SuperintendentDocumentFileSystem
+  fs: FuseFileSystem
 ): Promise<ResolvedSuperintendentDoc> {
   const resolvedFilePath = path.resolve(defaultCwd(), filePath);
   const { body } = parseSuperintendentFrontmatterDocument(resolvedFilePath, content);
@@ -338,7 +336,7 @@ export async function resolveSuperintendentDoc(
 async function assertSuperintendentBaseChain(
   filePath: string,
   content: string,
-  fs: SuperintendentDocumentFileSystem
+  fs: FuseFileSystem
 ): Promise<void> {
   let currentPath = filePath;
   let currentContent = content;
@@ -357,7 +355,9 @@ async function assertSuperintendentBaseChain(
       return;
     }
 
-    const baseContent = await fs.readFile(basePath, "utf8");
+    const baseContent = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+      await readFuseFile(fs, basePath)
+    );
     const baseDocument = parseConfigDocument(baseContent, basePath);
     assertSuperintendentBaseFrontmatter(basePath, baseDocument.data);
 
@@ -478,9 +478,7 @@ function parseFrontmatter(filePath: string, value: unknown): SuperintendentFront
     kind,
     version: expectPositiveInteger(frontmatter.version, "version", filePath),
     readiness:
-      frontmatter.readiness === undefined
-        ? undefined
-        : parsePlanReadiness(frontmatter.readiness),
+      frontmatter.readiness === undefined ? undefined : parsePlanReadiness(frontmatter.readiness),
     mcp: parseMcpMap(frontmatter.mcp, filePath),
     builder: parseRequiredRole(frontmatter.builder, "builder", filePath),
     inspectors: parseInspectorMap(frontmatter.inspectors, filePath),
@@ -535,10 +533,7 @@ function parseInspectorMap(
   return Object.fromEntries(
     Object.entries(inspectors).map(([name, config]) => {
       assertValidInspectorName(name, filePath);
-      return [
-        name,
-        parseRequiredRole(config, `inspectors.${name}`, filePath)
-      ];
+      return [name, parseRequiredRole(config, `inspectors.${name}`, filePath)];
     })
   );
 }

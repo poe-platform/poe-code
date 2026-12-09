@@ -1,16 +1,26 @@
-import { createFsFromVolume, Volume } from "memfs";
+import { createFs, readText } from "../../testing/filesystem.js";
 import { describe, expect, it, vi } from "vitest";
 import { parseSuperintendentDoc } from "../document/parse.js";
 import { withAutonomousAgentRunner } from "./agent-runner.js";
-import { runLoop, type AgentRunInput, type AgentRunResult, type SuperintendentFileSystem } from "./loop.js";
+import { runLoop, type AgentRunInput, type AgentRunResult } from "./loop.js";
 
-const external = vi.hoisted(() => ({ run: vi.fn(async () => { throw new Error("Unexpected external execution"); }) }));
+const external = vi.hoisted(() => ({
+  run: vi.fn(async () => {
+    throw new Error("Unexpected external execution");
+  })
+}));
 vi.mock("@poe-code/agent-harness-tools", async (importOriginal) => ({
-  ...await importOriginal<typeof import("@poe-code/agent-harness-tools")>(),
+  ...(await importOriginal<typeof import("@poe-code/agent-harness-tools")>()),
   runPoeCommand: external.run
 }));
 
-const roles = ["builder", "inspector-first", "inspector-second", "superintendent", "owner"] as const;
+const roles = [
+  "builder",
+  "inspector-first",
+  "inspector-second",
+  "superintendent",
+  "owner"
+] as const;
 type Role = (typeof roles)[number];
 
 function taskPrompt(input: AgentRunInput): string {
@@ -19,11 +29,13 @@ function taskPrompt(input: AgentRunInput): string {
 
 function deferred() {
   let resolve!: () => void;
-  const promise = new Promise<void>((done) => { resolve = done; });
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
   return { promise, resolve };
 }
 
-function fixture(name: string, blockedRole: Role = "builder", withSignal = true) {
+async function fixture(name: string, blockedRole: Role = "builder", withSignal = true) {
   const docPath = `/repo-${name}/docs/plans/loop.md`;
   const content = `---
 kind: superintendent
@@ -56,7 +68,7 @@ status:
 
 - [ ] Keep the task for ${name} unchanged.
 `;
-  const rawFs = createFsFromVolume(Volume.fromJSON({ [docPath]: content }, "/")).promises;
+  const rawFs = await createFs({ [docPath]: content });
   const controller = new AbortController();
   const entered = deferred();
   const release = deferred();
@@ -66,35 +78,54 @@ status:
       entered.resolve();
       await release.promise;
     }
-    const role = roles.find(candidate => prompt.split(" ")[0].endsWith(`:${candidate}`));
+    const role = roles.find((candidate) => prompt.split(" ")[0].endsWith(`:${candidate}`));
     if (!role) throw new Error(`Unknown fixture role: ${input.prompt}`);
     return {
       exitCode: 0,
       stdout: `${role} result`,
       stderr: "",
-      ...(role === "superintendent" ? {
-        toolCalls: [{ name: "workflow_transition", arguments: { action: "request_review", summary: "Ready" } }]
-      } : {}),
-      ...(role === "owner" ? {
-        toolCalls: [{ name: "workflow_transition", arguments: { action: "approve_completion" } }]
-      } : {})
+      ...(role === "superintendent"
+        ? {
+            toolCalls: [
+              {
+                name: "workflow_transition",
+                arguments: { action: "request_review", summary: "Ready" }
+              }
+            ]
+          }
+        : {}),
+      ...(role === "owner"
+        ? {
+            toolCalls: [
+              { name: "workflow_transition", arguments: { action: "approve_completion" } }
+            ]
+          }
+        : {})
     };
   });
   return {
-    name, rawFs, controller, entered, release, runAgent,
+    name,
+    rawFs,
+    controller,
+    entered,
+    release,
+    runAgent,
     options: {
       docPath,
       cwd: `/repo-${name}`,
       homeDir: "/home/fixture",
       logDir: `/logs/${name}`,
-      fs: rawFs as unknown as SuperintendentFileSystem,
+      fs: rawFs,
       runAgent,
       ...(withSignal ? { signal: controller.signal } : {})
     }
   };
 }
 
-function assertOwnedCalls(current: ReturnType<typeof fixture>, count: number = roles.length) {
+function assertOwnedCalls(
+  current: Awaited<ReturnType<typeof fixture>>,
+  count: number = roles.length
+) {
   expect(current.runAgent).toHaveBeenCalledTimes(count);
   for (const [input] of current.runAgent.mock.calls) {
     expect(taskPrompt(input).startsWith(`${current.name}:`)).toBe(true);
@@ -105,22 +136,33 @@ function assertOwnedCalls(current: ReturnType<typeof fixture>, count: number = r
 }
 
 async function withOverlappingLoops(
-  first: ReturnType<typeof fixture>,
-  second: ReturnType<typeof fixture>,
-  operation: (runs: { first: ReturnType<typeof runLoop>; second: ReturnType<typeof runLoop> }) => Promise<void>
+  first: Awaited<ReturnType<typeof fixture>>,
+  second: Awaited<ReturnType<typeof fixture>>,
+  operation: (runs: {
+    first: ReturnType<typeof runLoop>;
+    second: ReturnType<typeof runLoop>;
+  }) => Promise<void>
 ) {
-  const fallback = vi.fn(async () => { throw new Error("Unexpected outer runner"); });
+  const fallback = vi.fn(async () => {
+    throw new Error("Unexpected outer runner");
+  });
   await withAutonomousAgentRunner(fallback, async () => {
     const firstRun = runLoop(first.options);
     let secondRun: ReturnType<typeof runLoop> | undefined;
     try {
-      await Promise.race([first.entered.promise, firstRun.then(() => {
-        throw new Error("First loop finished before entering its blocked role");
-      })]);
+      await Promise.race([
+        first.entered.promise,
+        firstRun.then(() => {
+          throw new Error("First loop finished before entering its blocked role");
+        })
+      ]);
       secondRun = runLoop(second.options);
-      await Promise.race([second.entered.promise, secondRun.then(() => {
-        throw new Error("Second loop finished before entering its blocked role");
-      })]);
+      await Promise.race([
+        second.entered.promise,
+        secondRun.then(() => {
+          throw new Error("Second loop finished before entering its blocked role");
+        })
+      ]);
       await operation({ first: firstRun, second: secondRun });
       expect(fallback).not.toHaveBeenCalled();
       expect(external.run).not.toHaveBeenCalled();
@@ -135,45 +177,62 @@ async function withOverlappingLoops(
 }
 
 describe("independent Superintendent loop contexts", () => {
-  it.each(roles)("keeps every role on its own runner while another loop's %s is pending", async (role) => {
-    const first = fixture("A");
-    const second = fixture("B", role);
-    await withOverlappingLoops(first, second, async (runs) => {
-      first.release.resolve();
-      await expect(runs.first).resolves.toMatchObject({ state: "completed", stopReason: "completed" });
-      assertOwnedCalls(first);
-      expect(second.runAgent).toHaveBeenCalledTimes(roles.indexOf(role) + 1);
-      second.release.resolve();
-      await expect(runs.second).resolves.toMatchObject({ state: "completed", stopReason: "completed" });
-      assertOwnedCalls(second);
-      for (const current of [first, second]) {
-        const text = await current.rawFs.readFile(current.options.docPath, "utf8");
-        expect(parseSuperintendentDoc(current.options.docPath, String(text)).frontmatter.status.state).toBe("completed");
-        expect(String(text)).toContain(`- [ ] Keep the task for ${current.name} unchanged.`);
-      }
-    });
-  });
+  it.each(roles)(
+    "keeps every role on its own runner while another loop's %s is pending",
+    async (role) => {
+      const first = await fixture("A");
+      const second = await fixture("B", role);
+      await withOverlappingLoops(first, second, async (runs) => {
+        first.release.resolve();
+        await expect(runs.first).resolves.toMatchObject({
+          state: "completed",
+          stopReason: "completed"
+        });
+        assertOwnedCalls(first);
+        expect(second.runAgent).toHaveBeenCalledTimes(roles.indexOf(role) + 1);
+        second.release.resolve();
+        await expect(runs.second).resolves.toMatchObject({
+          state: "completed",
+          stopReason: "completed"
+        });
+        assertOwnedCalls(second);
+        for (const current of [first, second]) {
+          const text = await readText(current.rawFs, current.options.docPath);
+          expect(
+            parseSuperintendentDoc(current.options.docPath, String(text)).frontmatter.status.state
+          ).toBe("completed");
+          expect(String(text)).toContain(`- [ ] Keep the task for ${current.name} unchanged.`);
+        }
+      });
+    }
+  );
 
-  it.each(["first", "second"] as const)("aborting the %s loop does not cancel or replace the other runner", async (abortedName) => {
-    const first = fixture("A");
-    const second = fixture("B");
-    const fixtures = { first, second };
-    const survivorName = abortedName === "first" ? "second" : "first";
-    await withOverlappingLoops(first, second, async (runs) => {
-      fixtures[abortedName].controller.abort();
-      fixtures[abortedName].release.resolve();
-      await expect(runs[abortedName]).resolves.toMatchObject({ stopReason: "aborted" });
-      assertOwnedCalls(fixtures[abortedName], 1);
-      expect(fixtures[survivorName].controller.signal.aborted).toBe(false);
-      fixtures[survivorName].release.resolve();
-      await expect(runs[survivorName]).resolves.toMatchObject({ state: "completed", stopReason: "completed" });
-      assertOwnedCalls(fixtures[survivorName]);
-    });
-  });
+  it.each(["first", "second"] as const)(
+    "aborting the %s loop does not cancel or replace the other runner",
+    async (abortedName) => {
+      const first = await fixture("A");
+      const second = await fixture("B");
+      const fixtures = { first, second };
+      const survivorName = abortedName === "first" ? "second" : "first";
+      await withOverlappingLoops(first, second, async (runs) => {
+        fixtures[abortedName].controller.abort();
+        fixtures[abortedName].release.resolve();
+        await expect(runs[abortedName]).resolves.toMatchObject({ stopReason: "aborted" });
+        assertOwnedCalls(fixtures[abortedName], 1);
+        expect(fixtures[survivorName].controller.signal.aborted).toBe(false);
+        fixtures[survivorName].release.resolve();
+        await expect(runs[survivorName]).resolves.toMatchObject({
+          state: "completed",
+          stopReason: "completed"
+        });
+        assertOwnedCalls(fixtures[survivorName]);
+      });
+    }
+  );
 
   it("does not borrow another loop's signal when a caller omitted cancellation", async () => {
-    const first = fixture("A");
-    const second = fixture("B", "builder", false);
+    const first = await fixture("A");
+    const second = await fixture("B", "builder", false);
     await withOverlappingLoops(first, second, async (runs) => {
       first.release.resolve();
       await expect(runs.first).resolves.toMatchObject({ state: "completed" });

@@ -1,36 +1,20 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { setImmediate } from "node:timers/promises";
-import { createFsFromVolume, Volume } from "memfs";
+import { createFs, readText } from "../../testing/filesystem.js";
 import { expect, it, vi } from "vitest";
 import { withDocumentStatusLock } from "./status-lock.js";
 
 const docPath = "/repo/plan.md";
 const lockPath = "/repo/.plan.md.status.lock";
 
-function fixture() {
-  const raw = createFsFromVolume(Volume.fromJSON({ [docPath]: "Original plan" }, "/")).promises;
-  const file = {
-    writeFile: async (filename: string, contents: string, options?: { flag?: string }) => {
-      await raw.writeFile(filename, contents, options);
-    },
-    unlink: async (filename: string) => {
-      await raw.unlink(filename);
-    }
-  };
-  const directory = {
-    writeFile: file.writeFile,
-    mkdir: async (filename: string) => {
-      await raw.mkdir(filename);
-    },
-    rmdir: async (filename: string) => {
-      await raw.rmdir(filename);
-    }
-  };
-  return { raw, file, directory };
+async function fixture() {
+  const raw = await createFs({ [docPath]: "Original plan" });
+  return { raw, file: { ...raw, mkdir: undefined, rmdir: undefined }, directory: raw };
 }
 
 for (const firstKind of ["file", "directory"] as const) {
   it(`serializes separate adapters when the first status lock is a ${firstKind}`, async () => {
-    const current = fixture();
+    const current = await fixture();
     const calls: string[] = [];
     let release!: () => void;
     let started!: () => void;
@@ -60,12 +44,16 @@ for (const firstKind of ["file", "directory"] as const) {
     release();
     await expect(Promise.all([first, second])).resolves.toEqual(["first result", "second result"]);
     expect(calls).toEqual(["first", "second"]);
-    expect(await current.raw.readdir("/repo")).toEqual(["plan.md"]);
+    expect(
+      await readFuseDirectory(current.raw, "/repo").then((entries) =>
+        entries.map((entry) => new TextDecoder().decode(entry.name))
+      )
+    ).toEqual(["plan.md"]);
   });
 }
 
 it("releases status ownership when the operation fails", async () => {
-  const current = fixture();
+  const current = await fixture();
   const failure = new Error("Write failed");
   await expect(
     withDocumentStatusLock(docPath, current.file, async () => {
@@ -75,11 +63,15 @@ it("releases status ownership when the operation fails", async () => {
   await expect(
     withDocumentStatusLock(docPath, current.directory, async () => "retry")
   ).resolves.toBe("retry");
-  expect(await current.raw.readdir("/repo")).toEqual(["plan.md"]);
+  expect(
+    await readFuseDirectory(current.raw, "/repo").then((entries) =>
+      entries.map((entry) => new TextDecoder().decode(entry.name))
+    )
+  ).toEqual(["plan.md"]);
 });
 
 it("reports both the operation and lock cleanup failures", async () => {
-  const current = fixture();
+  const current = await fixture();
   const failure = new Error("Write failed");
   const cleanup = new Error("Cleanup failed");
   const result = await withDocumentStatusLock(
@@ -96,12 +88,12 @@ it("reports both the operation and lock cleanup failures", async () => {
   ).catch((error: unknown) => error);
   expect(result).toBeInstanceOf(AggregateError);
   expect((result as AggregateError).errors).toEqual([failure, cleanup]);
-  expect(await current.raw.readFile(docPath, "utf8")).toBe("Original plan");
+  expect(await readText(current.raw, docPath)).toBe("Original plan");
 });
 
 it("bounds contention and names an abandoned lock without removing it", async () => {
-  const current = fixture();
-  await current.raw.writeFile(lockPath, "existing owner");
+  const current = await fixture();
+  await writeFuseFile(current.raw, lockPath, new TextEncoder().encode("existing owner"));
   vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
   try {
     const operation = vi.fn(async () => undefined);
@@ -115,7 +107,7 @@ it("bounds contention and names an abandoned lock without removing it", async ()
       expect.stringContaining("If no loop or completion process is running")
     );
     expect(operation).not.toHaveBeenCalled();
-    expect(await current.raw.readFile(lockPath, "utf8")).toBe("existing owner");
+    expect(await readText(current.raw, lockPath)).toBe("existing owner");
   } finally {
     vi.useRealTimers();
   }

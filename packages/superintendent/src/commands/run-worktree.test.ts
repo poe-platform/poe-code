@@ -1,8 +1,7 @@
-import path from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Volume, createFsFromVolume } from "memfs";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createFs } from "../../testing/filesystem.js";
 import type { CreateWorktreeOptions } from "@poe-code/worktree";
-import type { SuperintendentFileSystem } from "../runtime/loop.js";
 
 const worktreeMocks = vi.hoisted(() => ({
   createWorktree: vi.fn(),
@@ -53,49 +52,6 @@ function createDoc(builderAgent: string): string {
   ].join("\n");
 }
 
-function createFs(files: Record<string, string>): SuperintendentFileSystem {
-  const volume = Volume.fromJSON(files, "/");
-  const rawFs = createFsFromVolume(volume).promises;
-  return {
-    readFile: (filePath: string, encoding: BufferEncoding) =>
-      rawFs.readFile(filePath, encoding) as Promise<string>,
-    writeFile: async (
-      filePath: string,
-      content: string,
-      options?: { encoding?: BufferEncoding; flag?: string }
-    ) => {
-      await rawFs.mkdir(path.dirname(filePath), { recursive: true });
-      await rawFs.writeFile(filePath, content, { encoding: "utf8", ...options });
-    },
-    readdir: (filePath: string) => rawFs.readdir(filePath) as Promise<string[]>,
-    stat: async (filePath: string) => {
-      const stat = await rawFs.stat(filePath);
-      return {
-        isFile: () => stat.isFile(),
-        isDirectory: () => stat.isDirectory(),
-        mtimeMs: Number(stat.mtimeMs)
-      };
-    },
-    lstat: async (filePath: string) => {
-      const stat = await rawFs.lstat(filePath);
-      return { isSymbolicLink: () => stat.isSymbolicLink() };
-    },
-    mkdir: async (filePath: string, options?: { recursive?: boolean }) => {
-      await rawFs.mkdir(filePath, options);
-    },
-    rmdir: async (filePath: string) => {
-      await rawFs.rmdir(filePath);
-    },
-    rename: async (oldPath: string, newPath: string) => {
-      await rawFs.mkdir(path.dirname(newPath), { recursive: true });
-      await rawFs.rename(oldPath, newPath);
-    },
-    unlink: async (filePath: string) => {
-      await rawFs.unlink(filePath);
-    }
-  } as SuperintendentFileSystem;
-}
-
 describe("superintendent run worktree mode", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -123,7 +79,7 @@ describe("superintendent run worktree mode", () => {
   });
 
   it("wraps the whole superintendent loop in one managed worktree", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/docs/plans/superintendent.md": createDoc("codex"),
       "/repo/.poe-code/worktrees/sup-wt/docs/plans/superintendent.md": createDoc("codex")
     });
@@ -199,7 +155,7 @@ describe("superintendent run worktree mode", () => {
   });
 
   it("supports registry lock cleanup through the default Node worktree adapter", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/docs/plans/superintendent.md": createDoc("codex"),
       "/repo/.poe-code/worktrees/sup-wt/docs/plans/superintendent.md": createDoc("codex")
     });
@@ -240,7 +196,7 @@ describe("superintendent run worktree mode", () => {
   });
 
   it("lets the shared spawn boundary choose failed-run cleanup mode", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/docs/plans/superintendent.md": createDoc("codex"),
       "/repo/.poe-code/worktrees/sup-wt/docs/plans/superintendent.md": createDoc("codex")
     });
@@ -295,21 +251,36 @@ describe("superintendent run worktree mode", () => {
   });
 
   it("preserves the worktree when a queued follow-up fails", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/plan.md": createDoc("codex"),
       "/repo/.poe-code/worktrees/sup-wt/plan.md": createDoc("codex")
     });
     const deps = {
       fs,
       exec: vi.fn(async (command: string) => ({
-        stdout: command === "git rev-parse HEAD" ? "new-head\n" : " M src/feature.ts\0", stderr: ""
+        stdout: command === "git rev-parse HEAD" ? "new-head\n" : " M src/feature.ts\0",
+        stderr: ""
       }))
     };
     const { runSuperintendentCommand } = await import("./run.js");
     const result = await runSuperintendentCommand({
-      cwd: "/repo", homeDir: "/home/test", docs: ["plan.md"], afterEachPlan: ["Review", "Verify"],
-      assumeYes: true, useDashboard: false, fs, worktree: true, worktreeDeps: deps as never,
-      runLoop: async () => ({ state: "completed", round: 1, reviewTurn: 0, maxRounds: 2, maxReviewTurns: 5, stopReason: "completed" }),
+      cwd: "/repo",
+      homeDir: "/home/test",
+      docs: ["plan.md"],
+      afterEachPlan: ["Review", "Verify"],
+      assumeYes: true,
+      useDashboard: false,
+      fs,
+      worktree: true,
+      worktreeDeps: deps as never,
+      runLoop: async () => ({
+        state: "completed",
+        round: 1,
+        reviewTurn: 0,
+        maxRounds: 2,
+        maxReviewTurns: 5,
+        stopReason: "completed"
+      }),
       executeAgent: async () => ({ stdout: "", stderr: "Review failed", exitCode: 1 })
     });
     expect(result.queue?.status).toBe("failed");

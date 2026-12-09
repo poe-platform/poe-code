@@ -1083,6 +1083,7 @@ impl FuseFileSystem for RealFuse {
         options.check()?;
         self.handle(&state, ino, fh)?;
         Ok(FuseFileInfo {
+            publication: None,
             seekable: true,
             append_position: true,
             whole_file: false,

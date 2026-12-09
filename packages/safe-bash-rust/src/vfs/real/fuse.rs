@@ -217,18 +217,20 @@ impl std::fmt::Debug for RealModeRestore {
     }
 }
 impl FuseModeRestore for RealModeRestore {
-    fn restore(&self) -> Result<(), String> {
-        let mut state = self
-            .session
-            .lock()
-            .map_err(|_| "EIO: filesystem lock poisoned")?;
-        state.restore(self.id);
-        self.result
-            .lock()
-            .map_err(|_| "EIO: mode restoration lock poisoned")?
-            .as_ref()
-            .expect("registered restoration settled")
-            .clone()
+    fn restore(&self) -> FuseFuture<'_, ()> {
+        Box::pin(async move {
+            let mut state = self
+                .session
+                .lock()
+                .map_err(|_| "EIO: filesystem lock poisoned")?;
+            state.restore(self.id);
+            self.result
+                .lock()
+                .map_err(|_| "EIO: mode restoration lock poisoned")?
+                .as_ref()
+                .expect("registered restoration settled")
+                .clone()
+        })
     }
 }
 #[derive(Default)]
@@ -747,59 +749,61 @@ impl FuseFileSystem for RealFuse {
             FuseCreation::Created,
         )
     }
-    fn mkdir(
-        &self,
+    fn mkdir<'a>(
+        &'a self,
         parent: FuseInode,
-        name: &[u8],
+        name: &'a [u8],
         mode: u32,
-        options: &FuseMkdirOptions<'_>,
-    ) -> Result<FuseDirectoryCreation, String> {
-        let mut state = self.admit()?;
-        let name = component(name)?;
-        let directory = self.node(&state, parent)?.file.as_raw_fd();
-        mutation(&options.mutation)?;
-        if options.own_cleanup || matches!(options.expected, FuseExpected::Revision(_)) {
-            return Err("ENOTSUP: owned or guarded real mkdir unavailable".into());
-        }
-        if mode > 0o7777 || options.restore_mode.is_some_and(|mode| mode > 0o7777) {
-            return Err("EINVAL: invalid directory mode".into());
-        }
-        status(
-            unsafe { mkdirat(directory, name.as_ptr(), mode) },
-            &options.mutation.operation,
-        )?;
-        let file = opened(unsafe {
-            openat(
-                directory,
-                name.as_ptr(),
-                0o10000000 | O_DIRECTORY | O_NOFOLLOW | 0o2000000,
-                0,
-            )
-        })?;
-        let entry = self.retain(&mut state, file)?;
-        let mode_restore = options.restore_mode.map(|mode| {
-            let id = state.allocate();
-            let result = Arc::new(Mutex::new(None));
-            state.nodes.get_mut(&entry.ino.id).unwrap().references += 1;
-            state.restores.insert(
-                id,
-                Restore {
-                    ino: entry.ino.id,
-                    original: entry.stat.metadata.mode,
-                    mode,
-                    result: result.clone(),
-                },
-            );
-            Arc::new(RealModeRestore {
-                session: self.session.clone(),
-                id,
-                result,
-            }) as Arc<dyn FuseModeRestore>
-        });
-        Ok(FuseDirectoryCreation {
-            entry,
-            cleanup: None,
-            mode_restore,
+        options: &'a FuseMkdirOptions<'a>,
+    ) -> FuseFuture<'a, FuseDirectoryCreation> {
+        Box::pin(async move {
+            let mut state = self.admit()?;
+            let name = component(name)?;
+            let directory = self.node(&state, parent)?.file.as_raw_fd();
+            mutation(&options.mutation)?;
+            if options.own_cleanup || matches!(options.expected, FuseExpected::Revision(_)) {
+                return Err("ENOTSUP: owned or guarded real mkdir unavailable".into());
+            }
+            if mode > 0o7777 || options.restore_mode.is_some_and(|mode| mode > 0o7777) {
+                return Err("EINVAL: invalid directory mode".into());
+            }
+            status(
+                unsafe { mkdirat(directory, name.as_ptr(), mode) },
+                &options.mutation.operation,
+            )?;
+            let file = opened(unsafe {
+                openat(
+                    directory,
+                    name.as_ptr(),
+                    0o10000000 | O_DIRECTORY | O_NOFOLLOW | 0o2000000,
+                    0,
+                )
+            })?;
+            let entry = self.retain(&mut state, file)?;
+            let mode_restore = options.restore_mode.map(|mode| {
+                let id = state.allocate();
+                let result = Arc::new(Mutex::new(None));
+                state.nodes.get_mut(&entry.ino.id).unwrap().references += 1;
+                state.restores.insert(
+                    id,
+                    Restore {
+                        ino: entry.ino.id,
+                        original: entry.stat.metadata.mode,
+                        mode,
+                        result: result.clone(),
+                    },
+                );
+                Arc::new(RealModeRestore {
+                    session: self.session.clone(),
+                    id,
+                    result,
+                }) as Arc<dyn FuseModeRestore>
+            });
+            Ok(FuseDirectoryCreation {
+                entry,
+                cleanup: None,
+                mode_restore,
+            })
         })
     }
     fn unlink(

@@ -237,17 +237,16 @@ fn cleanup_admission_checks_binding_type_guards_and_cancellation() {
 fn mkdir_atomically_acquires_cleanup_and_destroy_removes_owned_tree() {
     let storage = MemoryVfs::new();
     let fs = storage.fuse();
-    let directory = fs
-        .mkdir(
-            fs.root(),
-            b"owned",
-            0o700,
-            &FuseMkdirOptions {
-                own_cleanup: true,
-                ..Default::default()
-            },
-        )
-        .unwrap();
+    let directory = fuse_async::block_on(fs.mkdir(
+        fs.root(),
+        b"owned",
+        0o700,
+        &FuseMkdirOptions {
+            own_cleanup: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     let cleanup = directory.cleanup.unwrap();
     fs.check_tree_cleanup(&cleanup, directory.entry.ino, &Default::default())
         .unwrap();
@@ -267,21 +266,21 @@ fn mkdir_cleanup_refusals_have_no_effect_and_close_keeps_created_directory() {
         ..Default::default()
     };
     assert!(
-        fs.mkdir(fs.root(), b"invalid", 0o10000, &options)
+        fuse_async::block_on(fs.mkdir(fs.root(), b"invalid", 0o10000, &options))
             .unwrap_err()
             .starts_with("EINVAL:")
     );
     storage.set_max_entries(1);
     assert!(
-        fs.mkdir(fs.root(), b"full", 0o700, &options)
+        fuse_async::block_on(fs.mkdir(fs.root(), b"full", 0o700, &options))
             .unwrap_err()
             .starts_with("ENOSPC:")
     );
     storage.set_max_entries(3);
-    let directory = fs.mkdir(fs.root(), b"kept", 0o700, &options).unwrap();
+    let directory = fuse_async::block_on(fs.mkdir(fs.root(), b"kept", 0o700, &options)).unwrap();
     directory.cleanup.unwrap().close().unwrap();
     assert!(
-        fs.mkdir(fs.root(), b"kept", 0o700, &options)
+        fuse_async::block_on(fs.mkdir(fs.root(), b"kept", 0o700, &options))
             .unwrap_err()
             .starts_with("EEXIST:")
     );

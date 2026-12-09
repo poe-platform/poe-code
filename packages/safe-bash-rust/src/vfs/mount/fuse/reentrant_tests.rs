@@ -5,6 +5,7 @@ type Callback = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
 struct CallbackFuse {
     inner: crate::vfs::memory::MemoryFuse,
     callback: Mutex<Option<Callback>>,
+    mkdir_wait: Mutex<Option<crate::CancellationToken>>,
 }
 impl CallbackFuse {
     fn call(&self, operation: &str) -> Result<(), String> {
@@ -42,6 +43,37 @@ impl FuseFileSystem for CallbackFuse {
     fn destroy(&self) -> FuseFuture<'_, ()> {
         self.inner.destroy()
     }
+    fn mkdir<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &'a [u8],
+        mode: u32,
+        options: &'a FuseMkdirOptions<'a>,
+    ) -> FuseFuture<'a, FuseDirectoryCreation> {
+        Box::pin(async move {
+            self.call("mkdir")?;
+            let wait = self.mkdir_wait.lock().unwrap().clone();
+            if let Some(wait) = wait {
+                let mut ready = Box::pin(wait.cancelled());
+                let mut cancel = options
+                    .mutation
+                    .operation
+                    .cancel
+                    .map(|token| Box::pin(token.cancelled()));
+                std::future::poll_fn(|cx| {
+                    if cancel
+                        .as_mut()
+                        .is_some_and(|cancel| cancel.as_mut().poll(cx).is_ready())
+                    {
+                        return std::task::Poll::Ready(options.mutation.operation.check());
+                    }
+                    ready.as_mut().poll(cx).map(|_| Ok(()))
+                })
+                .await?;
+            }
+            self.inner.mkdir(parent, name, mode, options).await
+        })
+    }
     forward! {
         check_entries(options: &FuseMutationOptions<'_>) -> Result<(), String>;
         create_anonymous(parent: FuseInode, mode: u32, options: &FuseOptions<'_>) -> Result<FuseCreatedEntry, String>;
@@ -51,7 +83,6 @@ impl FuseFileSystem for CallbackFuse {
         remove_tree(parent: FuseInode, name: &[u8], options: &FuseTreeRemoveOptions<'_>) -> Result<(), String>;
         publish_symlink(parent: FuseInode, name: &[u8], target: &[u8], options: &FusePublicationOptions<'_>) -> Result<FuseEntry, String>;
         create(parent: FuseInode, name: &[u8], options: &FuseCreateOptions<'_>) -> Result<FuseCreatedEntry, String>;
-        mkdir(parent: FuseInode, name: &[u8], mode: u32, options: &FuseMkdirOptions<'_>) -> Result<FuseDirectoryCreation, String>;
         unlink(parent: FuseInode, name: &[u8], options: &FuseRemoveOptions<'_>) -> Result<Option<FuseRemovalReceipt>, String>;
         rmdir(parent: FuseInode, name: &[u8], options: &FuseRemoveOptions<'_>) -> Result<Option<FuseRemovalReceipt>, String>;
         symlink(parent: FuseInode, name: &[u8], target: &[u8], options: &FuseMutationOptions<'_>) -> Result<FuseEntry, String>;
@@ -87,6 +118,7 @@ fn fixture() -> (Arc<MountFuse>, Arc<CallbackFuse>) {
     let core = Arc::new(CallbackFuse {
         inner: storage.fuse(),
         callback: Mutex::new(None),
+        mkdir_wait: Mutex::new(None),
     });
     let fs = Arc::new(
         MountFuse::new(vec![FuseMount {
@@ -149,14 +181,14 @@ fn inode_callbacks_can_forget_their_inputs_and_destroy_drains_them() {
 #[derive(Debug)]
 struct PanicRestore;
 impl FuseModeRestore for PanicRestore {
-    fn restore(&self) -> Result<(), String> {
-        panic!("backing restore panicked")
+    fn restore(&self) -> FuseFuture<'_, ()> {
+        Box::pin(async move { panic!("backing restore panicked") })
     }
 }
 #[test]
 fn panicking_destruction_settles_later_destroyers() {
     let (fs, _) = fixture();
-    let _lease = fs.own_restore(1, Arc::new(PanicRestore));
+    let _lease = fs.own_restore(1, Arc::new(PanicRestore), None);
     let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
     assert!(
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -786,17 +818,16 @@ fn mutations_retain_inputs_and_guards_across_reentrant_callbacks() {
                     },
                 )
                 .map(|_| ()),
-            "mkdir" => fs
-                .mkdir(
-                    parent.ino,
-                    b"new",
-                    0o755,
-                    &FuseMkdirOptions {
-                        mutation,
-                        ..Default::default()
-                    },
-                )
-                .map(|_| ()),
+            "mkdir" => fuse_async::block_on(fs.mkdir(
+                parent.ino,
+                b"new",
+                0o755,
+                &FuseMkdirOptions {
+                    mutation,
+                    ..Default::default()
+                },
+            ))
+            .map(|_| ()),
             "unlink" => fs
                 .unlink(
                     parent.ino,
@@ -906,4 +937,35 @@ fn mounted_root_accessor_runs_outside_state_lock() {
         !locked.load(Ordering::Relaxed),
         "root accessor ran under mount state lock"
     );
+}
+
+#[test]
+fn pending_directory_creation_retains_inputs_and_observes_destruction() {
+    let (fs, core) = fixture();
+    let parent = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+    *core.mkdir_wait.lock().unwrap() = Some(crate::CancellationToken::new());
+    let options = FuseMkdirOptions::default();
+    let mut creation = fs.mkdir(parent.ino, b"new", 0o700, &options);
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(creation.as_mut().poll(&mut cx).is_pending());
+    fs.forget(parent.ino, 1).unwrap();
+    let mut destruction = fs.destroy();
+    assert!(destruction.as_mut().poll(&mut cx).is_pending());
+    assert!(matches!(creation.as_mut().poll(&mut cx),
+        std::task::Poll::Ready(Err(reason)) if reason.starts_with("EBADF:")));
+    assert!(matches!(
+        destruction.as_mut().poll(&mut cx),
+        std::task::Poll::Ready(Ok(()))
+    ));
+    let dir = core
+        .inner
+        .lookup(core.inner.root(), b"dir", &Default::default())
+        .unwrap();
+    assert!(
+        core.inner
+            .lookup(dir.ino, b"new", &Default::default())
+            .unwrap_err()
+            .starts_with("ENOENT:")
+    );
+    core.inner.forget(dir.ino, 1).unwrap();
 }

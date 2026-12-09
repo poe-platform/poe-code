@@ -94,7 +94,7 @@ impl Default for FuseMkdirPathOptions<'_> {
 
 /// Recursive creation returns the spelling of the first new directory. That
 /// spelling is display data; every creation acquires its parent independently.
-pub fn mkdir_fuse_path(
+pub async fn mkdir_fuse_path(
     fs: &dyn FuseFileSystem,
     path: &[u8],
     options: &FuseMkdirPathOptions<'_>,
@@ -106,7 +106,7 @@ pub fn mkdir_fuse_path(
         loop {
             match walk_fuse_path(fs, current, resolution, WalkMode::OptionalPath)? {
                 Resolution::Path(mut entry) => {
-                    let result = (|| {
+                    let result = (async {
                         if entry.entry.stat.metadata.kind != VfsEntryKind::Directory {
                             return Err("EEXIST: mkdir target is not a directory".into());
                         }
@@ -122,24 +122,27 @@ pub fn mkdir_fuse_path(
                                 {
                                     continue;
                                 }
-                                let materialized = fs.mkdir(
-                                    binding.parent,
-                                    &binding.name,
-                                    stat.metadata.mode & 0o7777,
-                                    &FuseMkdirOptions {
-                                        mutation: FuseMutationOptions {
-                                            operation: resolution.operation.clone(),
+                                let materialized = fs
+                                    .mkdir(
+                                        binding.parent,
+                                        &binding.name,
+                                        stat.metadata.mode & 0o7777,
+                                        &FuseMkdirOptions {
+                                            mutation: FuseMutationOptions {
+                                                operation: resolution.operation.clone(),
+                                                ..Default::default()
+                                            },
+                                            materialize: true,
                                             ..Default::default()
                                         },
-                                        materialize: true,
-                                        ..Default::default()
-                                    },
-                                )?;
+                                    )
+                                    .await?;
                                 fs.forget(materialized.entry.ino, 1)?;
                             }
                         }
                         Ok(())
-                    })();
+                    })
+                    .await;
                     combine_cleanup(result, entry.forget())?;
                     break;
                 }
@@ -175,20 +178,22 @@ pub fn mkdir_fuse_path(
             continue;
         }
         let mut parent = resolve_fuse_parent(fs, path, resolution)?;
-        let result = (|| {
+        let result = (async {
             resolution.operation.check()?;
-            let created = fs.mkdir(
-                parent.path.entry.ino,
-                &parent.name,
-                options.mode,
-                &FuseMkdirOptions {
-                    mutation: FuseMutationOptions {
-                        operation: resolution.operation.clone(),
+            let created = fs
+                .mkdir(
+                    parent.path.entry.ino,
+                    &parent.name,
+                    options.mode,
+                    &FuseMkdirOptions {
+                        mutation: FuseMutationOptions {
+                            operation: resolution.operation.clone(),
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
-                    ..Default::default()
-                },
-            );
+                )
+                .await;
             match created {
                 Ok(created) => {
                     if options.recursive && first.is_none() {
@@ -212,7 +217,8 @@ pub fn mkdir_fuse_path(
                     combine_cleanup(result, fs.forget(entry.ino, 1))
                 }
             }
-        })();
+        })
+        .await;
         combine_cleanup(result, parent.path.forget())?;
     }
     Ok(first)

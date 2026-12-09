@@ -3,31 +3,94 @@ use std::sync::Weak;
 
 type Registry = Mutex<HashMap<u64, Arc<MountModeRestore>>>;
 
-#[derive(Debug)]
+#[derive(Default)]
+struct RestoreState {
+    running: bool,
+    result: Option<Result<(), String>>,
+    cleanup: Option<Arc<dyn FuseTreeCleanup>>,
+    done: crate::CancellationToken,
+}
+
 pub(super) struct MountModeRestore {
     id: u64,
     backing: Arc<dyn FuseModeRestore>,
     registry: Weak<Registry>,
-    result: Mutex<Option<Result<(), String>>>,
+    state: Mutex<RestoreState>,
 }
+
+impl std::fmt::Debug for MountModeRestore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MountModeRestore")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
+    }
+}
+
+struct Attempt<'a> {
+    lease: &'a MountModeRestore,
+    result: Option<Result<(), String>>,
+}
+impl Drop for Attempt<'_> {
+    fn drop(&mut self) {
+        let mut state = self.lease.state.lock().unwrap_or_else(|p| p.into_inner());
+        state.running = false;
+        // A dropped future releases its attempt for the next caller. A panic
+        // settles a terminal error so destruction cannot wait forever.
+        state.result = self.result.take().or_else(|| {
+            std::thread::panicking().then(|| Err(error("EIO", "mount restoration interrupted")))
+        });
+        let done = state.done.clone();
+        let settled = state.result.is_some();
+        drop(state);
+        if settled && !std::thread::panicking() {
+            if let Some(registry) = self.lease.registry.upgrade() {
+                registry.lock().unwrap().remove(&self.lease.id);
+            }
+        }
+        done.cancel();
+    }
+}
+
 impl MountModeRestore {
-    pub(super) fn retire(&self, destruction: bool) -> Result<(), String> {
-        let mut result = self
-            .result
-            .lock()
-            .map_err(|_| error("EIO", "mount restoration poisoned"))?;
-        if let Some(result) = result.as_ref() {
-            return if destruction { Ok(()) } else { result.clone() };
+    pub(super) async fn retire(&self) -> Result<(), String> {
+        let previous = loop {
+            let pending = {
+                let mut state = self
+                    .state
+                    .lock()
+                    .map_err(|_| error("EIO", "mount restoration poisoned"))?;
+                if !state.running && state.cleanup.is_none() {
+                    if let Some(result) = &state.result {
+                        return result.clone();
+                    }
+                }
+                if state.running {
+                    Some(state.done.clone())
+                } else {
+                    state.running = true;
+                    state.done = crate::CancellationToken::new();
+                    break state.result.clone();
+                }
+            };
+            if let Some(done) = pending {
+                done.cancelled().await;
+            }
+        };
+        let mut attempt = Attempt {
+            lease: self,
+            result: None,
+        };
+        let mut result = match previous {
+            Some(result) => result,
+            None => self.backing.restore().await,
+        };
+        let cleanup = self.state.lock().unwrap().cleanup.take();
+        if let Some(cleanup) = cleanup {
+            let removed = cleanup.remove(&Default::default());
+            result = result.and(removed);
         }
-        let restored = self.backing.restore();
-        *result = Some(restored.clone());
-        if let Some(registry) = self.registry.upgrade() {
-            registry
-                .lock()
-                .map_err(|_| error("EIO", "mount restoration registry poisoned"))?
-                .remove(&self.id);
-        }
-        restored
+        attempt.result = Some(result.clone());
+        result
     }
 }
 impl MountFuse {
@@ -35,20 +98,213 @@ impl MountFuse {
         &self,
         id: u64,
         backing: Arc<dyn FuseModeRestore>,
+        cleanup: Option<Arc<dyn FuseTreeCleanup>>,
     ) -> Arc<dyn FuseModeRestore> {
         let lease = Arc::new(MountModeRestore {
             id,
             backing,
             registry: Arc::downgrade(&self.restores),
-            result: Mutex::new(None),
+            state: Mutex::new(RestoreState {
+                cleanup,
+                ..Default::default()
+            }),
         });
         self.restores.lock().unwrap().insert(id, lease.clone());
         lease
     }
 }
-
 impl FuseModeRestore for MountModeRestore {
-    fn restore(&self) -> Result<(), String> {
-        self.retire(false)
+    fn restore(&self) -> FuseFuture<'_, ()> {
+        Box::pin(self.retire())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct ReentrantRestore(Weak<MountFuse>);
+    impl std::fmt::Debug for ReentrantRestore {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("ReentrantRestore")
+        }
+    }
+    impl FuseModeRestore for ReentrantRestore {
+        fn restore(&self) -> FuseFuture<'_, ()> {
+            Box::pin(async move {
+                let fs = self.0.upgrade().unwrap();
+                let lease = fs.restores.lock().unwrap().get(&1).unwrap().clone();
+                // Diagnose the old lock cycle without hanging the test process.
+                if lease.state.try_lock().is_err() {
+                    return Err("EIO: restoration callback holds its result lock".into());
+                }
+                let mut destruction = fs.destroy();
+                let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+                assert!(destruction.as_mut().poll(&mut cx).is_pending());
+                Ok(())
+            })
+        }
+    }
+    #[test]
+    fn explicit_restoration_can_request_destruction() {
+        let fs = Arc::new(
+            MountFuse::new(vec![FuseMount {
+                path: "/".into(),
+                core: Arc::new(crate::MemoryVfs::new().fuse()),
+                read_only: false,
+            }])
+            .unwrap(),
+        );
+        let lease = fs.own_restore(1, Arc::new(ReentrantRestore(Arc::downgrade(&fs))), None);
+        fuse_async::block_on(lease.restore()).unwrap();
+        let mut destruction = fs.destroy();
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        assert!(matches!(
+            destruction.as_mut().poll(&mut cx),
+            std::task::Poll::Ready(Ok(()))
+        ));
+    }
+    struct PendingRestore {
+        ready: crate::CancellationToken,
+        attempts: std::sync::atomic::AtomicUsize,
+        fail: bool,
+    }
+    impl std::fmt::Debug for PendingRestore {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("PendingRestore")
+        }
+    }
+    impl FuseModeRestore for PendingRestore {
+        fn restore(&self) -> FuseFuture<'_, ()> {
+            Box::pin(async move {
+                self.attempts.fetch_add(1, Ordering::Relaxed);
+                self.ready.cancelled().await;
+                if self.fail {
+                    Err("EIO: pending restore failed".into())
+                } else {
+                    Ok(())
+                }
+            })
+        }
+    }
+    #[derive(Debug)]
+    struct OwnedCleanup(std::sync::atomic::AtomicUsize);
+    impl FuseTreeCleanup for OwnedCleanup {
+        fn remove(&self, _: &FuseOptions<'_>) -> Result<(), String> {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            Ok(())
+        }
+        fn close(&self) -> Result<(), String> {
+            panic!("failed creation must be removed")
+        }
+    }
+    struct WakeCount(std::sync::atomic::AtomicUsize);
+    impl std::task::Wake for WakeCount {
+        fn wake(self: Arc<Self>) {
+            self.0.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+    #[test]
+    fn restoration_waiters_resume_a_dropped_attempt_and_share_its_result() {
+        for fail in [false, true] {
+            let fs = Arc::new(
+                MountFuse::new(vec![FuseMount {
+                    path: "/".into(),
+                    core: Arc::new(crate::MemoryVfs::new().fuse()),
+                    read_only: false,
+                }])
+                .unwrap(),
+            );
+            let backing = Arc::new(PendingRestore {
+                ready: crate::CancellationToken::new(),
+                attempts: std::sync::atomic::AtomicUsize::new(0),
+                fail,
+            });
+            let cleanup = Arc::new(OwnedCleanup(std::sync::atomic::AtomicUsize::new(0)));
+            let lease = fs.own_restore(1, backing.clone(), Some(cleanup.clone()));
+            let wakes = Arc::new(WakeCount(std::sync::atomic::AtomicUsize::new(0)));
+            let waker = std::task::Waker::from(wakes.clone());
+            let mut cx = std::task::Context::from_waker(&waker);
+            let mut first = lease.restore();
+            let mut second = lease.restore();
+            assert!(first.as_mut().poll(&mut cx).is_pending());
+            assert!(second.as_mut().poll(&mut cx).is_pending());
+            let mut destruction = fs.destroy();
+            assert!(destruction.as_mut().poll(&mut cx).is_pending());
+            assert_eq!(backing.attempts.load(Ordering::Relaxed), 1);
+            drop(first);
+            assert!(wakes.0.load(Ordering::Relaxed) >= 2);
+            assert_eq!(cleanup.0.load(Ordering::Relaxed), 0);
+            assert!(second.as_mut().poll(&mut cx).is_pending());
+            assert_eq!(backing.attempts.load(Ordering::Relaxed), 2);
+            backing.ready.cancel();
+            let result = if fail {
+                Err("EIO: pending restore failed".into())
+            } else {
+                Ok(())
+            };
+            assert_eq!(
+                second.as_mut().poll(&mut cx),
+                std::task::Poll::Ready(result.clone())
+            );
+            assert_eq!(
+                destruction.as_mut().poll(&mut cx),
+                std::task::Poll::Ready(result.clone())
+            );
+            assert_eq!(fuse_async::block_on(fs.destroy()), result);
+            assert_eq!(fuse_async::block_on(lease.restore()), result);
+            assert_eq!(cleanup.0.load(Ordering::Relaxed), 1);
+            assert_eq!(backing.attempts.load(Ordering::Relaxed), 2);
+        }
+    }
+    #[test]
+    fn dropped_destruction_preserves_handles_until_restoration_finishes() {
+        use crate::SafeBashFs;
+        let storage = crate::MemoryVfs::new();
+        storage.set_max_total_bytes(4);
+        storage.write_file("/file", b"data").unwrap();
+        let fs = Arc::new(
+            MountFuse::new(vec![FuseMount {
+                path: "/".into(),
+                core: Arc::new(storage.fuse()),
+                read_only: false,
+            }])
+            .unwrap(),
+        );
+        let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+        let _fh = fs
+            .open(
+                file.ino,
+                &FuseOpenOptions {
+                    access: FuseAccess::Read,
+                    synchronization: None,
+                    write_operation: None,
+                    special: None,
+                },
+                &Default::default(),
+            )
+            .unwrap();
+        fs.forget(file.ino, 1).unwrap();
+        storage.remove_path("/file").unwrap();
+        let backing = Arc::new(PendingRestore {
+            ready: crate::CancellationToken::new(),
+            attempts: std::sync::atomic::AtomicUsize::new(0),
+            fail: false,
+        });
+        let _lease = fs.own_restore(1, backing.clone(), None);
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        let mut first = fs.destroy();
+        assert!(first.as_mut().poll(&mut cx).is_pending());
+        drop(first);
+        assert!(
+            storage
+                .write_file("/new", b"data")
+                .unwrap_err()
+                .starts_with("ENOSPC:")
+        );
+        backing.ready.cancel();
+        fuse_async::block_on(fs.destroy()).unwrap();
+        assert_eq!(backing.attempts.load(Ordering::Relaxed), 2);
+        storage.write_file("/new", b"data").unwrap();
     }
 }

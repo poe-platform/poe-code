@@ -1,3 +1,5 @@
+#[path = "support/fuse_async.rs"]
+mod fuse_async;
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::vfs::{MemoryVfs, SafeBashFs, VfsEntryKind};
@@ -67,7 +69,12 @@ impl FuseFileSystem for Provider {
             .getattr(ino, fh, options)
             .map(|stat| self.capabilities(stat))
     }
-    fn access(&self, ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String> {
+    fn access(
+        &self,
+        ino: FuseInode,
+        mask: u32,
+        options: &FuseAccessOptions<'_>,
+    ) -> Result<(), String> {
         self.observe(&options.operation);
         self.inner.access(ino, mask, options)
     }
@@ -94,29 +101,31 @@ impl FuseFileSystem for Provider {
             Ok(())
         }
     }
-    fn mkdir(
-        &self,
+    fn mkdir<'a>(
+        &'a self,
         parent: FuseInode,
-        name: &[u8],
+        name: &'a [u8],
         mode: u32,
-        options: &FuseMkdirOptions<'_>,
-    ) -> Result<FuseDirectoryCreation, String> {
-        if options.materialize {
-            self.materialized
-                .lock()
-                .unwrap()
-                .push((name.to_vec(), mode));
-            let entry = self
-                .inner
-                .lookup(parent, name, &options.mutation.operation)?;
-            Ok(FuseDirectoryCreation {
-                entry,
-                cleanup: None,
-                mode_restore: None,
-            })
-        } else {
-            self.inner.mkdir(parent, name, mode, options)
-        }
+        options: &'a FuseMkdirOptions<'a>,
+    ) -> FuseFuture<'a, FuseDirectoryCreation> {
+        Box::pin(async move {
+            if options.materialize {
+                self.materialized
+                    .lock()
+                    .unwrap()
+                    .push((name.to_vec(), mode));
+                let entry = self
+                    .inner
+                    .lookup(parent, name, &options.mutation.operation)?;
+                Ok(FuseDirectoryCreation {
+                    entry,
+                    cleanup: None,
+                    mode_restore: None,
+                })
+            } else {
+                self.inner.mkdir(parent, name, mode, options).await
+            }
+        })
     }
     fn remove_recursive(
         &self,
@@ -210,7 +219,7 @@ fn recursive_mkdir_materializes_implicit_ancestors_using_observed_modes() {
     let mut fs = Provider::new(&storage);
     fs.implicit = true;
     assert_eq!(
-        mkdir_fuse_path(
+        fuse_async::block_on(mkdir_fuse_path(
             &fs,
             b"/alias",
             &FuseMkdirPathOptions {
@@ -218,7 +227,7 @@ fn recursive_mkdir_materializes_implicit_ancestors_using_observed_modes() {
                 mode: 0o777,
                 ..Default::default()
             }
-        )
+        ))
         .unwrap(),
         None
     );

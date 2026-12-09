@@ -372,9 +372,11 @@ pub trait FuseTreeCleanup: std::fmt::Debug + Send + Sync {
 /// One-shot restoration of the acquired directory's mode. Restoration ignores
 /// the creation signal, revalidates retained ancestors and refuses foreign mode
 /// changes. Destruction restores outstanding leases before removing owned trees.
-/// A restoration lease can outlive a dropped borrowed filesystem view.
+/// A restoration lease can outlive a dropped borrowed filesystem view. Concurrent
+/// calls await one restoration. Dropping a pending future retains the lease for
+/// a later call or destruction to resume; no filesystem lock spans suspension.
 pub trait FuseModeRestore: std::fmt::Debug + Send + Sync {
-    fn restore(&self) -> Result<(), String>;
+    fn restore(&self) -> FuseFuture<'_, ()>;
 }
 
 pub struct FuseTreeRemoveOptions<'a> {
@@ -487,7 +489,12 @@ pub trait FuseFileSystem: Send + Sync {
         options: &FuseOptions<'_>,
     ) -> Result<FuseEntry, String>;
     fn forget(&self, ino: FuseInode, count: u64) -> Result<(), String>;
-    fn access(&self, ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String>;
+    fn access(
+        &self,
+        ino: FuseInode,
+        mask: u32,
+        options: &FuseAccessOptions<'_>,
+    ) -> Result<(), String>;
     fn getattr(
         &self,
         ino: FuseInode,
@@ -552,14 +559,14 @@ pub trait FuseFileSystem: Send + Sync {
     ) -> Result<FuseCreatedEntry, String> {
         Err("ENOTSUP: file creation unavailable".into())
     }
-    fn mkdir(
-        &self,
+    fn mkdir<'a>(
+        &'a self,
         _parent: FuseInode,
-        _name: &[u8],
+        _name: &'a [u8],
         _mode: u32,
-        _options: &FuseMkdirOptions<'_>,
-    ) -> Result<FuseDirectoryCreation, String> {
-        Err("ENOTSUP: directory creation unavailable".into())
+        _options: &'a FuseMkdirOptions<'a>,
+    ) -> FuseFuture<'a, FuseDirectoryCreation> {
+        Box::pin(async move { Err("ENOTSUP: directory creation unavailable".into()) })
     }
     fn unlink(
         &self,

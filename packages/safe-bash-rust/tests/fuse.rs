@@ -806,3 +806,41 @@ fn fuse_failed_snapshot_preserves_root_metadata_and_directory_cookies() {
     assert_eq!(replaced.metadata.atime_ms, root.metadata.atime_ms);
     assert_eq!(replaced.metadata.birthtime_ms, root.metadata.birthtime_ms);
 }
+
+#[test]
+fn whole_file_collection_capability_is_independent_of_seekability() {
+    let storage = MemoryVfs::new();
+    storage.write_file("/file", b"contents").unwrap();
+    let fs = storage.fuse();
+    let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    let fh = fs
+        .open(
+            file.ino,
+            &FuseOpenOptions {
+                access: FuseAccess::Read,
+                special: None,
+            },
+            &Default::default(),
+        )
+        .unwrap();
+    assert!(
+        fs.file_info(file.ino, fh, &Default::default())
+            .unwrap()
+            .whole_file
+    );
+    let dev = fs.lookup(fs.root(), b"dev", &Default::default()).unwrap();
+    let zero = fs.lookup(dev.ino, b"zero", &Default::default()).unwrap();
+    let fh = fs
+        .open(
+            zero.ino,
+            &FuseOpenOptions {
+                access: FuseAccess::Read,
+                special: Some(FuseSpecialType::Character),
+            },
+            &Default::default(),
+        )
+        .unwrap();
+    let info = fs.file_info(zero.ino, fh, &Default::default()).unwrap();
+    assert!(info.seekable);
+    assert!(!info.whole_file);
+}

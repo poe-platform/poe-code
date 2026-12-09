@@ -329,6 +329,9 @@ pub struct FuseEntry {
 pub struct FuseFileInfo {
     pub seekable: bool,
     pub append_position: bool,
+    /// Collection to EOF is allowed for a whole-object handle even if it is
+    /// sequential. This never overrides an explicit caller byte bound.
+    pub whole_file: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

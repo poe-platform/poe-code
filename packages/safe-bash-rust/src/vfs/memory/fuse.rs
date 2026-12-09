@@ -770,6 +770,7 @@ impl FuseFileSystem for MemoryFuse {
         Ok(FuseFileInfo {
             seekable: matches!(inode.pin, Pin::File(_) | Pin::Device { .. }),
             append_position: regular,
+            whole_file: regular,
         })
     }
 

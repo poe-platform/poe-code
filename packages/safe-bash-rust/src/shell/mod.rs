@@ -1,5 +1,6 @@
 pub mod builtins;
 pub mod eval;
+mod file;
 pub mod expand;
 pub mod lexer;
 pub mod parser;

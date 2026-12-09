@@ -1,3 +1,4 @@
+pub use super::file::ShellFile;
 use crate::backend::{
     BackendMode, CommandContext, CommandFailure, CommandResult, HybridBackend, RustCommand,
 };

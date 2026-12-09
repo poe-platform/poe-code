@@ -26,11 +26,11 @@ export class FileSystemQuotaError extends Error {
  * acquisitions remain charged until their final cleanup completes. */
 export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: FuseQuotaOptions): FuseFileSystem {
   const limits = {
-    maxBytes: options.maxBytes ?? Infinity,
-    maxFileBytes: options.maxFileBytes ?? Infinity,
-    maxOpenFiles: options.maxOpenFiles ?? Infinity,
-    maxScanEntries: options.maxScanEntries ?? Infinity,
-    maxScanDepth: options.maxScanDepth ?? Infinity,
+    maxBytes: options.maxBytes === undefined ? Infinity : options.maxBytes,
+    maxFileBytes: options.maxFileBytes === undefined ? Infinity : options.maxFileBytes,
+    maxOpenFiles: options.maxOpenFiles === undefined ? Infinity : options.maxOpenFiles,
+    maxScanEntries: options.maxScanEntries === undefined ? Infinity : options.maxScanEntries,
+    maxScanDepth: options.maxScanDepth === undefined ? Infinity : options.maxScanDepth,
   };
   for (const [name, value] of Object.entries(limits)) {
     if (value !== undefined && value !== Infinity && (!Number.isSafeInteger(value) || value < 0))
@@ -54,6 +54,9 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
   const check = (controls: FsOptions = {}) => { if (closed) throw new FsError('EBADF'); controls.signal?.throwIfAborted(); };
   const retain = <Entry extends FuseEntry>(entry: Entry): Entry => { references.set(entry.ino, (references.get(entry.ino) ?? 0) + 1); return entry; };
   const live = (ino: FuseInode) => references.has(ino) || [...handles.values()].includes(ino);
+  const checkSize = (size: bigint) => {
+    if (typeof size !== 'bigint' || size < 0n) throw new FsError('EIO');
+  };
   const scan = async (controls: FsOptions) => {
     const sizes = new Map<FuseInode, bigint>(), counts = new Map<FuseInode, bigint>();
     const acquired: FuseInode[] = [];
@@ -79,7 +82,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
             acquired.push(child.ino);
               if (child.attr.type === 'directory') await visit(child.ino, depth + 1, new Set([...ancestors, ino]));
               else {
-                if (child.attr.size < 0n) throw new FsError('EIO');
+                checkSize(child.attr.size);
                 sizes.set(child.ino, child.attr.size);
                 counts.set(child.ino, (counts.get(child.ino) ?? 0n) + 1n);
               }
@@ -102,7 +105,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       if (!opened.length && !references.has(ino)) continue;
       const metadata = opened.length ? await Promise.all(opened.map(([fh]) => owned.getattr(ino, fh, controls))) : [await owned.getattr(ino, undefined, controls)];
       for (const attr of metadata) if (attr.type !== 'directory') {
-        if (attr.size < 0n) throw new FsError('EIO');
+        checkSize(attr.size);
         sizes.set(ino, attr.size > (sizes.get(ino) ?? 0n) ? attr.size : sizes.get(ino) ?? 0n);
       }
     }
@@ -122,6 +125,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
   };
   const assertTotal = (total: bigint) => { if (limits.maxBytes !== Infinity && total > BigInt(limits.maxBytes)) throw new FileSystemQuotaError(limits.maxBytes); };
   const assertFileSize = (size: bigint) => {
+    checkSize(size);
     if (limits.maxFileBytes !== Infinity && size > BigInt(limits.maxFileBytes)) throw new FsError('EFBIG');
   };
   const acquire = async <Value>(operation: () => Promise<Value>): Promise<Value> => {
@@ -268,7 +272,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     },
   };
   if (owned.create) core.create = (parent, name, controls) => {
-    name = name.slice(); controls = { ...controls };
+    name = name.slice(); controls = { ...controls, ...(controls.signal === undefined ? {} : { signal: controls.signal }) };
     return wrap(controls, () => acquire(async () => {
       await creation(parent, 0n, controls);
       const entry = await owned.create!(parent, name, controls);
@@ -285,13 +289,14 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     return wrap(controls, async () => {
       if (typeof offset !== 'bigint' || offset < 0n) throw new FsError('EINVAL');
       const current = await owned.getattr(ino, fh, controls);
+      checkSize(current.size);
       if (bytes.length) await resize(ino, current.size > offset + BigInt(bytes.length) ? current.size : offset + BigInt(bytes.length), controls);
       return owned.write!(ino, fh, offset, bytes, controls);
     });
   };
   if (owned.append) core.append = (ino, fh, input, controls = {}) => {
     const bytes = input.slice();
-    return wrap(controls, async () => { const current = await owned.getattr(ino, fh, controls); if (bytes.length) await resize(ino, current.size + BigInt(bytes.length), controls); return owned.append!(ino, fh, bytes, controls); });
+    return wrap(controls, async () => { const current = await owned.getattr(ino, fh, controls); checkSize(current.size); if (bytes.length) await resize(ino, current.size + BigInt(bytes.length), controls); return owned.append!(ino, fh, bytes, controls); });
   };
   if (owned.setattr) core.setattr = (ino, attributes, fh, controls = {}) => {
     attributes = { ...attributes };

@@ -2,26 +2,6 @@ use super::*;
 use std::future::{Future, poll_fn};
 use std::pin::pin;
 
-struct Publication<'a> {
-    fs: &'a MountFuse,
-    id: u64,
-    pins: Vec<u64>,
-}
-impl Drop for Publication<'_> {
-    fn drop(&mut self) {
-        let done = {
-            let mut state = self.fs.state.lock().unwrap();
-            for id in &self.pins {
-                state.nodes.get_mut(id).unwrap().pending -= 1;
-                if let Err(reason) = self.fs.collect(&mut state, *id) {
-                    state.cleanup_failure.get_or_insert(reason);
-                }
-            }
-            state.publications.remove(&self.id).unwrap()
-        };
-        done.cancel();
-    }
-}
 impl MountFuse {
     pub(super) async fn publish_file<'a>(
         &'a self,
@@ -70,23 +50,7 @@ impl MountFuse {
                     pins.extend([binding.parent, binding.ino]);
                 }
             }
-            pins.sort_unstable_by_key(|ino| ino.id);
-            pins.dedup();
-            for ino in &pins {
-                self.node(&state, *ino)?;
-            }
-            let id = state.allocate()?;
-            for ino in &pins {
-                state.nodes.get_mut(&ino.id).unwrap().pending += 1;
-            }
-            state
-                .publications
-                .insert(id, crate::CancellationToken::new());
-            let publication = Publication {
-                fs: self,
-                id,
-                pins: pins.into_iter().map(|ino| ino.id).collect(),
-            };
+            let publication = self.operation(&mut state, pins)?;
             (node, entries, ancestors, remove, backup, publication)
         };
         let combined = crate::CancellationToken::new();
@@ -157,13 +121,14 @@ impl MountFuse {
                 cleanup: published.cleanup,
             }),
             Err(reason) => {
+                drop(state);
                 if let Some(lease) = published.cleanup {
                     if let Err(cleanup) = lease.remove(&Default::default()) {
-                        state.cleanup_failure.get_or_insert(cleanup);
+                        self.record_cleanup(Err(cleanup));
                     }
                 }
                 if let Err(cleanup) = core.forget(backing, 1) {
-                    state.cleanup_failure.get_or_insert(cleanup);
+                    self.record_cleanup(Err(cleanup));
                 }
                 Err(reason)
             }

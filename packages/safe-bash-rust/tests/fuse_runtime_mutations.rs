@@ -450,35 +450,43 @@ fn recursive_removal_reopens_bounded_batches_after_namespace_changes() {
 
 #[test]
 fn recursive_mkdir_stops_when_its_root_has_disappeared() {
-    let storage = MemoryVfs::new();
-    let fs = RacingRemoval {
-        inner: storage.fuse(),
-        storage,
-        cancel: None,
-        disappear_on_open: false,
-        sub: Default::default(),
-        missing_root: true,
-        fail_child_cleanup: None,
-        cleanup_code: "EIO",
-        fail_walk_cleanup: false,
-        root_attempts: 0.into(),
-        lookups: 0.into(),
-        forgets: 0.into(),
-    };
-    let error = mkdir_fuse_path(
-        &fs,
-        b"missing",
-        &FuseMkdirPathOptions {
-            recursive: true,
-            ..Default::default()
-        },
-    )
-    .unwrap_err();
-    assert!(error.starts_with("ENOENT:"), "{error}");
-    assert_eq!(
-        fs.root_attempts.load(std::sync::atomic::Ordering::Relaxed),
-        2
-    );
+    for (path, attempts) in [
+        (b"missing".as_slice(), 2),
+        (b"/missing", 2),
+        (b"/", 1),
+        (b".", 1),
+        (b"./", 1),
+    ] {
+        let storage = MemoryVfs::new();
+        let fs = RacingRemoval {
+            inner: storage.fuse(),
+            storage,
+            cancel: None,
+            disappear_on_open: false,
+            sub: Default::default(),
+            missing_root: true,
+            fail_child_cleanup: None,
+            cleanup_code: "EIO",
+            fail_walk_cleanup: false,
+            root_attempts: 0.into(),
+            lookups: 0.into(),
+            forgets: 0.into(),
+        };
+        let error = mkdir_fuse_path(
+            &fs,
+            path,
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert!(error.starts_with("ENOENT:"), "{error}");
+        assert_eq!(
+            fs.root_attempts.load(std::sync::atomic::Ordering::Relaxed),
+            attempts
+        );
+    }
 }
 
 #[test]
@@ -595,5 +603,41 @@ fn removal_root_admission_preserves_cancellation_precedence() {
         )
         .unwrap_err();
         assert!(error.starts_with("ECANCELED:"), "{error}");
+    }
+}
+
+#[test]
+fn recursive_mkdir_preserves_missing_walk_cleanup_without_creating_parents() {
+    for code in ["EIO", "ENOENT"] {
+        let storage = MemoryVfs::new();
+        storage.mkdir_all("/tree").unwrap();
+        let fs = RacingRemoval {
+            inner: storage.fuse(),
+            storage: storage.clone(),
+            cancel: None,
+            disappear_on_open: false,
+            sub: Default::default(),
+            missing_root: false,
+            fail_child_cleanup: None,
+            cleanup_code: code,
+            fail_walk_cleanup: true,
+            root_attempts: 0.into(),
+            lookups: 0.into(),
+            forgets: 0.into(),
+        };
+        let error = mkdir_fuse_path(
+            &fs,
+            b"/tree/missing/child",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert!(error.starts_with(&format!("{code}:")), "{error}");
+        assert!(error.contains("parent walk cleanup"), "{error}");
+        assert_eq!(fs.lookups.load(std::sync::atomic::Ordering::Relaxed), 1);
+        assert_eq!(fs.forgets.load(std::sync::atomic::Ordering::Relaxed), 1);
+        assert!(!storage.exists("/tree/missing"));
     }
 }

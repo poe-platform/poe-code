@@ -104,8 +104,8 @@ pub fn mkdir_fuse_path(
     if options.recursive {
         let mut current = path;
         loop {
-            match resolve_fuse_path(fs, current, resolution) {
-                Ok(mut entry) => {
+            match walk_fuse_path(fs, current, resolution, WalkMode::OptionalPath)? {
+                Resolution::Path(mut entry) => {
                     let result = (|| {
                         if entry.entry.stat.metadata.kind != VfsEntryKind::Directory {
                             return Err("EEXIST: mkdir target is not a directory".into());
@@ -143,18 +143,19 @@ pub fn mkdir_fuse_path(
                     combine_cleanup(result, entry.forget())?;
                     break;
                 }
-                Err(error) => {
-                    resolution.operation.check()?;
-                    if !error.starts_with("ENOENT:") {
-                        return Err(error);
-                    }
-                    let parent = split_path(fs, current, resolution, true)?.0;
-                    if parent == current {
+                Resolution::Missing(error) => {
+                    let (parent, name, _) = match split_path(fs, current, resolution, true) {
+                        Ok(parts) => parts,
+                        Err(split) if split.starts_with("EBUSY:") => return Err(error),
+                        Err(split) => return Err(split),
+                    };
+                    if parent == current || parent == b"." && name == b"." {
                         return Err(error);
                     }
                     missing.push(current);
                     current = parent;
                 }
+                Resolution::Target(_) => unreachable!(),
             }
         }
     } else {
@@ -442,7 +443,7 @@ pub fn remove_fuse_path(
         },
     )? {
         Resolution::Path(path) => path,
-        Resolution::Missing => return Ok(()),
+        Resolution::Missing(_) => return Ok(()),
         Resolution::Target(_) => unreachable!(),
     };
     if path.entry.stat.metadata.kind != VfsEntryKind::Directory {

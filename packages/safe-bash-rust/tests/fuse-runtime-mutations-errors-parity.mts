@@ -42,3 +42,23 @@ for (const code of ["EIO", "ENOENT"] as const) test(`forceful removal preserves 
   await assert.rejects(removeFusePath(fs, "/tree/missing/target", { force: true }), error => error === failure);
   await raw.destroy();
 });
+
+for (const [path, attempts] of [["/missing", 2], ["/", 1], [".", 1], ["./", 1]] as const) test(`recursive mkdir stops at missing root for ${path}`, async () => {
+  const raw = createMemoryFuseFileSystem();
+  let calls = 0;
+  const failure = new FsError("ENOENT", { message: "root disappeared" });
+  const fs = { ...raw, async getattr() { if (++calls > 3) throw new FsError("EIO"); throw failure; } };
+  await assert.rejects(mkdirFusePath(fs, path, { recursive: true }), error => error === failure);
+  assert.equal(calls, attempts);
+  await raw.destroy();
+});
+for (const code of ["EIO", "ENOENT"] as const) test(`recursive mkdir preserves missing walk cleanup ${code}`, async () => {
+  const raw = createMemoryFuseFileSystem(); await mkdirFusePath(raw, "/tree");
+  const failure = new FsError(code, { message: "parent walk cleanup failed" });
+  let forgets = 0;
+  const fs = { ...raw, async forget(...args: Parameters<typeof raw.forget>) { forgets++; await raw.forget(...args); throw failure; } };
+  await assert.rejects(mkdirFusePath(fs, "/tree/missing/child", { recursive: true }), error => error === failure);
+  assert.equal(forgets, 1);
+  await assert.rejects(raw.lookup(raw.root, new TextEncoder().encode("missing")), { code: "ENOENT" });
+  await raw.destroy();
+});

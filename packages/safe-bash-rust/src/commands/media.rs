@@ -28307,7 +28307,7 @@ mod media_unit_tests {
             let limited = MemoryVfs::with_limits(crate::vfs::MemoryVfsLimits {
                 max_total_bytes: input.len() + 3,
                 ..Default::default()
-            });
+            }).unwrap();
             limited.write_file("/doc.docx", &input).unwrap();
             limited.write_file("/doc.pdf", b"old").unwrap();
             let result = cmd_media_doc(

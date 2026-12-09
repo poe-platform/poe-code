@@ -417,7 +417,7 @@ fn memory_fuse_preserves_its_configured_symlink_hop_limit() {
     let storage = MemoryVfs::with_limits(safe_bash_rust::vfs::MemoryVfsLimits {
         max_symlink_hops: 2,
         ..Default::default()
-    });
+    }).unwrap();
     storage.write_file("/file", b"data").unwrap();
     storage.symlink("file", "/one").unwrap();
     storage.symlink("one", "/two").unwrap();

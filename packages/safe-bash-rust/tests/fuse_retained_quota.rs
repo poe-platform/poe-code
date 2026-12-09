@@ -15,7 +15,7 @@ fn anonymous_growth_admits_the_replacement_peak_and_reclaims_on_final_release() 
         max_retained_bytes: 6,
         max_total_bytes: 6,
         ..Default::default()
-    });
+    }).unwrap();
     let fs = storage.fuse();
     let file = fs
         .create_anonymous(fs.root(), 0o600, &Default::default())
@@ -79,7 +79,7 @@ fn snapshot_allocations_have_a_separate_limit_and_release_after_the_last_reader(
         max_retained_bytes: 8,
         max_total_bytes: 3,
         ..Default::default()
-    });
+    }).unwrap();
     storage.write_file("/f", b"abc").unwrap();
     let mut first = storage.open_chunks("/f").unwrap();
     let second = storage.open_chunks("/f").unwrap();
@@ -133,7 +133,7 @@ fn private_publication_charges_chunks_and_assembly_and_refunds_failures() {
         max_total_bytes: 3,
         max_file_bytes: 3,
         ..Default::default()
-    });
+    }).unwrap();
     storage.write_file("/f", b"old").unwrap();
     let fs = storage.fuse();
     let original = fs.lookup(fs.root(), b"f", &Default::default()).unwrap();
@@ -179,7 +179,7 @@ fn retained_names_and_symlink_targets_have_independent_ownership() {
         max_retained_bytes: 6,
         max_total_bytes: 0,
         ..Default::default()
-    });
+    }).unwrap();
     let fs = storage.fuse();
     let link = fs
         .symlink(fs.root(), b"a", b"x", &Default::default())
@@ -216,7 +216,7 @@ fn rename_admits_only_name_growth_and_refuses_without_namespace_effects() {
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_retained_bytes: 2,
         ..Default::default()
-    });
+    }).unwrap();
     let fs = storage.fuse();
     let dir = fs
         .mkdir(fs.root(), b"a", 0o755, &Default::default())
@@ -263,7 +263,7 @@ fn abandoned_publication_returns_its_private_capacity() {
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_retained_bytes: 5,
         ..Default::default()
-    });
+    }).unwrap();
     let fs = storage.fuse();
     let options = FusePublicationOptions::default();
     let mut pending =
@@ -312,7 +312,7 @@ fn first_write_preallocation_obeys_retained_and_logical_capacity() {
             max_retained_bytes: 70_000,
             max_total_bytes,
             ..Default::default()
-        });
+        }).unwrap();
         let fs = storage.fuse();
         let data = vec![1; 10_000];
         write_fuse_file(&fs, b"/a", &data, &Default::default()).unwrap();

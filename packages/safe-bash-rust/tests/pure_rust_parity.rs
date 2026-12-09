@@ -994,7 +994,7 @@ fn pure_rust_vfs_quotas_dev_devices_mount_and_overlay() {
         max_entries: 4,
         max_symlink_hops: 8,
         ..Default::default()
-    });
+    }).unwrap();
     let mut shell = Shell::new(
         Arc::new(limited),
         ShellOptions {

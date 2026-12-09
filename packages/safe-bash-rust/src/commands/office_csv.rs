@@ -877,7 +877,7 @@ mod tests {
             let fs = MemoryVfs::with_limits(MemoryVfsLimits {
                 max_file_bytes: limit,
                 ..Default::default()
-            });
+            }).unwrap();
             fs.write_file("/input.csv", source.as_bytes()).unwrap();
             fs.mkdir_all("/converted").unwrap();
             fs.write_file("/converted/input.csv", b"old").unwrap();

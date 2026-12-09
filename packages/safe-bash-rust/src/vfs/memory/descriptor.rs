@@ -4,12 +4,14 @@ use super::*;
 // that location; unlink leaves final metadata without retaining the pathname.
 #[derive(Debug)]
 pub(super) struct DirectoryReadState {
+    pub(super) _inode_charge: Arc<Reservation>,
     pub(super) generation: u64,
     pub(super) path: Option<String>,
     pub(super) stat: FileStat,
 }
 
 pub(super) struct RetainedDirectory {
+    pub(super) _handle_charge: Option<Reservation>,
     pub(super) fs: MemoryVfs,
     pub(super) location: Arc<std::sync::Mutex<DirectoryReadState>>,
 }
@@ -35,11 +37,14 @@ impl crate::vfs::FileReadHandle for RetainedDirectory {
     }
 }
 
-pub(super) struct NullRead(pub(super) FileStat);
+pub(super) struct NullRead {
+    pub(super) stat: FileStat,
+    pub(super) _handle_charge: Reservation,
+}
 
 impl crate::vfs::FileReadHandle for NullRead {
     fn stat(&self) -> Result<FileStat, String> {
-        Ok(self.0.clone())
+        Ok(self.stat.clone())
     }
     fn seek_end(&self) -> Result<u64, String> {
         Ok(0)
@@ -51,6 +56,7 @@ impl crate::vfs::FileReadHandle for NullRead {
 
 #[derive(Debug)]
 pub(super) struct DeviceInput {
+    pub(super) _handle_charge: Reservation,
     pub(super) random: bool,
     pub(super) writable: bool,
 }
@@ -79,6 +85,7 @@ impl crate::vfs::OpenRedirectFile for DeviceInput {
 
 /// Keeps the inode and its bytes charged to the filesystem after its last name disappears.
 pub(crate) struct RetainedFile {
+    pub(super) _handle_charge: Option<Reservation>,
     pub(super) fs: MemoryVfs,
     pub(super) ino: u64,
     pub(super) access: crate::vfs::RedirectAccess,
@@ -135,8 +142,10 @@ impl MemoryVfs {
             }
             _ => return Err("ENOENT: missing regular file".into()),
         };
+        let handle_charge = state.ledger.reserve(0, 0, 1)?;
         state.files.get_mut(&ino).unwrap().opens += 1;
         Ok(RetainedFile {
+            _handle_charge: Some(handle_charge),
             fs: self.clone(),
             ino,
             access: crate::vfs::RedirectAccess::ReadWrite,

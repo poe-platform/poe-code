@@ -28,6 +28,7 @@ impl MemoryVfs {
         let mut state = self.state.write().map_err(|e| e.to_string())?;
         state.admit_new_file(data.len())?;
         let data = Allocation::copy(&state.ledger, &data, data.len())?;
+        let inode_charge = state.ledger.reserve(0, 0, 1)?;
         let ino = state.allocate_ino();
         let now = crate::vfs::now_ms();
         state.total_bytes += data.len();
@@ -36,6 +37,7 @@ impl MemoryVfs {
         state.files.insert(
             ino,
             MemoryFile {
+                _inode_charge: inode_charge,
                 revision: 0,
                 data: Arc::new(data),
                 publication: None,
@@ -157,9 +159,10 @@ impl MemoryVfs {
             StageContent::File(bytes) => {
                 state.admit_new_file(bytes.len())?;
                 let data = Allocation::copy(&state.ledger, bytes, bytes.len())?;
+                let inode_charge = state.ledger.reserve(0, 0, 1)?;
                 state.create_directory(dir.clone(), 0o40700)?;
                 state.total_bytes += data.len();
-                let ino = state.insert_new_file(file.clone(), data, 0o100000 | mode, None, charge);
+                let ino = state.insert_new_file(file.clone(), data, 0o100000 | mode, None, charge, inode_charge);
                 let node = state.files.get_mut(&ino).unwrap();
                 if let Some(time) = atime {
                     node.atime_ms = time;
@@ -313,7 +316,7 @@ impl MemoryVfs {
                     return Err(changed.into());
                 }
                 let growth = if state.nodes.contains_key(&to) { 0 } else { MemoryState::name_bytes(&to).saturating_sub(MemoryState::name_bytes(file)) };
-                let extra = state.ledger.reserve(growth, growth)?;
+                let extra = state.ledger.reserve(growth, growth, 0)?;
                 let replaced = Self::unlink_locked(&mut state, &to);
                 let (mut node, mut charge) = state.take_node(file).unwrap();
                 if let Some(replaced) = replaced { charge = replaced; }

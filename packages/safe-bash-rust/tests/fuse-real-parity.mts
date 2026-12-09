@@ -245,3 +245,33 @@ test("real timestamps retain nanoseconds before and after unlink", async () => {
     await fs.forget(entry.ino, 1);
   } finally { await fs.destroy(); await host.rm(root, { recursive: true }); }
 });
+
+test("real directory spelling follows retained roots and preserves byte names", async () => {
+  const directory = await tree(), root = path.join(directory, "root"), moved = path.join(directory, "moved");
+  await host.mkdir(root);
+  const fs = await openRealFuseFileSystem(root);
+  const name = Buffer.from([100, 105, 114, 45, 255, ...Buffer.from(" (deleted)")]);
+  const child = (parent: string) => Buffer.concat([Buffer.from(parent + "/"), name]);
+  try {
+    await host.mkdir(child(root));
+    const entry = await fs.lookup(fs.root, name);
+    try {
+      assert.deepEqual((await fs.getpath!(entry.ino)).bytes(), new Uint8Array(Buffer.concat([Buffer.from("/"), name])));
+      await host.rename(root, moved); await host.mkdir(root);
+      assert.deepEqual((await fs.getpath!(fs.root)).bytes(), bytes("/"));
+      assert.deepEqual((await fs.getpath!(entry.ino)).bytes(), new Uint8Array(Buffer.concat([Buffer.from("/"), name])));
+      await host.rename(child(moved), path.join(directory, "outside"));
+      await assert.rejects(fs.getpath!(entry.ino), { code: "ENOENT" });
+      await host.rename(path.join(directory, "outside"), path.join(moved, "renamed"));
+      assert.deepEqual((await fs.getpath!(entry.ino)).bytes(), bytes("/renamed"));
+      await host.rmdir(path.join(moved, "renamed")); await host.mkdir(path.join(moved, "renamed"));
+      await assert.rejects(fs.getpath!(entry.ino), { code: "ENOENT" });
+    } finally { await fs.forget(entry.ino, 1); }
+    await assert.rejects(fs.getpath!(entry.ino), { code: "EBADF" });
+    await host.writeFile(path.join(moved, "file"), "text");
+    const file = await fs.lookup(fs.root, bytes("file"));
+    try { await assert.rejects(fs.getpath!(file.ino), { code: "ENOTDIR" }); }
+    finally { await fs.forget(file.ino, 1); }
+    await fs.destroy(); await assert.rejects(fs.getpath!(fs.root), { code: "EBADF" });
+  } finally { await fs.destroy(); await host.rm(directory, { recursive: true }); }
+});

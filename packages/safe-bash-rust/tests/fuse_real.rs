@@ -943,3 +943,66 @@ fn real_admission_never_promises_atomic_guards_or_publication() {
     fs.forget(entry.ino, 1).unwrap();
     fuse_async::block_on(fs.destroy()).unwrap();
 }
+
+#[test]
+fn real_directory_spelling_follows_retained_root_and_preserves_byte_names() {
+    use std::os::unix::ffi::OsStrExt;
+    let tree = Tree::new();
+    let root = tree.0.join("root");
+    std::fs::create_dir(&root).unwrap();
+    let fs = RealFuse::open(&root, &Default::default()).unwrap();
+    let name = std::ffi::OsString::from_vec(b"dir-\xff (deleted)".to_vec());
+    std::fs::create_dir(root.join(&name)).unwrap();
+    let entry = fs
+        .lookup(fs.root(), name.as_bytes(), &Default::default())
+        .unwrap();
+    assert_eq!(
+        fs.getpath(entry.ino, &Default::default()).unwrap(),
+        b"/dir-\xff (deleted)"
+    );
+    std::fs::rename(&root, tree.0.join("moved")).unwrap();
+    std::fs::create_dir(&root).unwrap();
+    assert_eq!(fs.getpath(fs.root(), &Default::default()).unwrap(), b"/");
+    assert_eq!(
+        fs.getpath(entry.ino, &Default::default()).unwrap(),
+        b"/dir-\xff (deleted)"
+    );
+    std::fs::rename(tree.0.join("moved").join(&name), tree.0.join("outside")).unwrap();
+    assert!(
+        fs.getpath(entry.ino, &Default::default())
+            .unwrap_err()
+            .starts_with("ENOENT:")
+    );
+    std::fs::rename(tree.0.join("outside"), tree.0.join("moved/renamed")).unwrap();
+    assert_eq!(
+        fs.getpath(entry.ino, &Default::default()).unwrap(),
+        b"/renamed"
+    );
+    std::fs::remove_dir(tree.0.join("moved/renamed")).unwrap();
+    std::fs::create_dir(tree.0.join("moved/renamed")).unwrap();
+    assert!(
+        fs.getpath(entry.ino, &Default::default())
+            .unwrap_err()
+            .starts_with("ENOENT:")
+    );
+    fs.forget(entry.ino, 1).unwrap();
+    assert!(
+        fs.getpath(entry.ino, &Default::default())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+    std::fs::write(tree.0.join("moved/file"), b"text").unwrap();
+    let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    assert!(
+        fs.getpath(file.ino, &Default::default())
+            .unwrap_err()
+            .starts_with("ENOTDIR:")
+    );
+    fs.forget(file.ino, 1).unwrap();
+    fuse_async::block_on(fs.destroy()).unwrap();
+    assert!(
+        fs.getpath(fs.root(), &Default::default())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+}

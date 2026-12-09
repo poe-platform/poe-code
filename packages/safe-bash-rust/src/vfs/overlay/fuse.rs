@@ -926,6 +926,40 @@ impl FuseFileSystem for OverlayFuse {
         let (node, _operation) = self.admit(ino)?;
         self.check_access(ino.id, &node, mask, options)
     }
+    fn getpath(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
+        use crate::vfs::fuse_runtime::{ResolveFusePathOptions, resolve_fuse_path};
+        options.check()?;
+        let (node, _operation) = self.admit(ino)?;
+        let selected = node.selected();
+        let path = self.shared.layers[selected.0].getpath(selected.1, options)?;
+        options.check()?;
+        // A lower directory can remain retained after a whiteout or replacement.
+        // Validate visibility without using the observed name as inode authority.
+        let mut visible = resolve_fuse_path(
+            self,
+            &path,
+            &ResolveFusePathOptions {
+                operation: options.clone(),
+                ..Default::default()
+            },
+        )?;
+        let result = (|| {
+            let (node, _operation) = self.admit(visible.entry.ino)?;
+            if node.selected() != selected {
+                return Err("ENOENT: retained directory is hidden".into());
+            }
+            options.check()?;
+            Ok(path)
+        })();
+        let cleanup = visible.forget();
+        match (result, cleanup) {
+            (Ok(path), Ok(())) => Ok(path),
+            (Err(error), Ok(())) | (Ok(_), Err(error)) => Err(error),
+            (Err(error), Err(cleanup)) => {
+                Err(format!("{error}; lookup cleanup also failed: {cleanup}"))
+            }
+        }
+    }
     fn getattr(
         &self,
         ino: FuseInode,

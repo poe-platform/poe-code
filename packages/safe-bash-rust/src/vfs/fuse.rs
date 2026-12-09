@@ -583,6 +583,13 @@ pub trait FuseFileSystem: Send + Sync {
         fh: Option<FuseFileHandle>,
         options: &FuseOptions<'_>,
     ) -> Result<FuseStat, String>;
+    /// Observe the current absolute byte spelling of a retained directory.
+    /// This is display metadata, never authority. Detached/outside-view
+    /// directories reject ENOENT; other inode kinds reject ENOTDIR.
+    fn getpath(&self, _ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
+        options.check()?;
+        Err("ENOTSUP: retained directory path observation unavailable".into())
+    }
     fn open<'a>(
         &'a self,
         ino: FuseInode,

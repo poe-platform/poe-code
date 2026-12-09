@@ -880,6 +880,46 @@ impl FuseFileSystem for MountFuse {
         }
         options.operation.check()
     }
+    fn getpath(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
+        let mut state = self.live()?;
+        options.check()?;
+        let node = self.node(&state, ino)?.clone();
+        if node.kind != VfsEntryKind::Directory {
+            return Err(error("ENOTDIR", "mount inode is not a directory"));
+        }
+        let _operation = self.operation(&mut state, vec![ino], None)?;
+        drop(state);
+        if let Some(backing) = node.backing {
+            let mount = &self.mounts[node.mount];
+            let path = mount.core.getpath(backing, options)?;
+            options.check()?;
+            if !path.starts_with(b"/") {
+                return Err(error("EIO", "backing directory path is not absolute"));
+            }
+            if mount.path == "/" {
+                return Ok(path);
+            }
+            let mut result = mount.path.as_bytes().to_vec();
+            if path != b"/" {
+                result.extend_from_slice(&path);
+            }
+            return Ok(result);
+        }
+        let mut pending = vec![(0, Vec::new())];
+        while let Some((route, path)) = pending.pop() {
+            options.check()?;
+            if node.route == Some(route) {
+                return Ok(if path.is_empty() { vec![b'/'] } else { path });
+            }
+            for (name, child) in &self.routes[route].children {
+                let mut path = path.clone();
+                path.push(b'/');
+                path.extend_from_slice(name);
+                pending.push((*child, path));
+            }
+        }
+        Err(error("ENOENT", "directory is outside this mount view"))
+    }
     fn getattr(
         &self,
         ino: FuseInode,

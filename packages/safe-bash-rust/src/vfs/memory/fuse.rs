@@ -707,6 +707,19 @@ impl FuseFileSystem for MemoryFuse {
         Ok(())
     }
 
+    fn getpath(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
+        let session = self.admit()?;
+        options.check()?;
+        let inode = self.inode(&session, ino)?;
+        let _storage = self
+            .storage
+            .state
+            .read()
+            .map_err(|_| "EIO: storage lock poisoned")?;
+        let path = self.directory(inode)?;
+        options.check()?;
+        Ok(path.into_bytes())
+    }
     fn getattr(
         &self,
         ino: FuseInode,

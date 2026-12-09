@@ -16,6 +16,7 @@ import { documentDialects, dialectForNamespace, type DocumentDialect } from "./d
 import { assertOutsideRevisionRanges } from "./revision-markup.js";
 import {
   assertDocumentEditable,
+  publicationInputStatKeys,
   publishDocumentArchive,
   type PublicationContext,
   type PublicationInput
@@ -321,28 +322,7 @@ export async function setDocumentImageLayout(
       ![Object.prototype, null].includes(Object.getPrototypeOf(request.input.stat))
     )
       throw new InputTypeError("Expected a closed file stat.");
-    closedRecord(request.input.stat, [
-      "type",
-      "filesystemType",
-      "size",
-      "allocatedBytes",
-      "ioBlockSize",
-      "preferredIoBlockSize",
-      "mode",
-      "mtimeNs",
-      "atimeNs",
-      "ctimeNs",
-      "birthtimeNs",
-      "revision",
-      "identityDomain", "permissions", "conditionalRemoval", "treeRemoval", "treeCleanup", "anonymousFiles", "atomicPublication", "preserveIdentityPublication",
-      "ino",
-      "dev",
-      "rdevMajor",
-      "rdevMinor",
-      "nlink",
-      "uid",
-      "gid"
-    ]);
+    closedRecord(request.input.stat, publicationInputStatKeys);
     request = { ...request, input: { path: request.input.path, stat: { ...request.input.stat } } };
   }
   const settings = archiveSettings(context),

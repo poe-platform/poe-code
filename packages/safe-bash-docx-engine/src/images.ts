@@ -13,7 +13,7 @@ import { openDocumentLocations } from "./locations.js";
 import type { DocxOperationArguments } from "./operation-types.js";
 import { DocumentPackage } from "./package.js";
 import { parseDocumentXml, type XmlElement } from "./package-xml.js";
-import { publishDocumentFiles, PublicationError, type PublishedFile, type PublicationContext, type PublicationInput } from "./publication.js";
+import { publicationInputStatKeys, publishDocumentFiles, PublicationError, type PublishedFile, type PublicationContext, type PublicationInput } from "./publication.js";
 import { resolveDocxSelection } from "./simple-selection.js";
 
 export interface ImageDetails {
@@ -233,7 +233,7 @@ export async function extractDocumentImages(input: Uint8Array, options: DocxOper
   const { input: borrowedIdentity, ...selection } = options;
   let identity: PublicationInput | undefined;
   if (borrowedIdentity !== undefined) {
-    const admitted = ownData(borrowedIdentity, ["path", "stat"]), stat = ownData(admitted.stat, ["type", "filesystemType", "size", "allocatedBytes", "ioBlockSize", "preferredIoBlockSize", "mode", "mtimeNs", "atimeNs", "ctimeNs", "birthtimeNs", "revision", "identityDomain", "permissions", "conditionalRemoval", "treeRemoval", "treeCleanup", "anonymousFiles", "atomicPublication", "preserveIdentityPublication", "ino", "dev", "rdevMajor", "rdevMinor", "nlink", "uid", "gid"]);
+    const admitted = ownData(borrowedIdentity, ["path", "stat"]), stat = ownData(admitted.stat, publicationInputStatKeys);
     if (typeof admitted.path !== "string" || !admitted.path) throw new DocxUsageError("Image input identity requires an explicit path.");
     identity = { path: admitted.path, stat: stat as unknown as PublicationInput["stat"] };
   }

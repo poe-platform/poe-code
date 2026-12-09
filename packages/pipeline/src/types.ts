@@ -1,4 +1,4 @@
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 export type PipelineStatus = "open" | "done" | "failed";
 export type PipelineFinalizationStatus = "pending" | "teardown_completed" | "completed";
 export const PIPELINE_STEP_MODES = ["yolo", "auto", "edit", "read"] as const;
@@ -68,29 +68,6 @@ export interface PipelinePlan {
 export interface PipelineConfig {
   plan_directory?: string;
   [key: string]: unknown;
-}
-
-export interface PipelineFileStat {
-  isFile(): boolean;
-  isDirectory(): boolean;
-  mtimeMs: number;
-}
-
-export interface PipelineFileSystem {
-  readFile(path: string, encoding: "utf8"): Promise<string>;
-  writeFile(
-    path: string,
-    data: string,
-    options?: { encoding?: "utf8"; flag?: string }
-  ): Promise<void>;
-  readdir(path: string): Promise<string[]>;
-  stat(path: string): Promise<PipelineFileStat>;
-  lstat(path: string): Promise<{ isSymbolicLink(): boolean }>;
-  mkdir(path: string, options?: { recursive?: boolean }): Promise<void>;
-  rmdir(path: string): Promise<void>;
-  rename(oldPath: string, newPath: string): Promise<void>;
-  unlink(path: string): Promise<void>;
-  realpath?(path: string): Promise<string>;
 }
 
 export interface AgentRunInput {
@@ -187,7 +164,7 @@ export interface PipelineRunOptions {
   task?: string;
   maxRuns?: number;
   assumeYes?: boolean;
-  fs?: PipelineFileSystem | FileSystem;
+  fs?: FuseFileSystem;
   runAgent?: (input: AgentRunInput) => Promise<AgentRunResult>;
   selectPlan?: (input: {
     message: string;
@@ -198,7 +175,10 @@ export interface PipelineRunOptions {
   onLockWait?: (planPath: string) => void;
   onPlanResolved?: (summary: PlanSummary) => void;
   /** Published before setup, after reloads, and when task statuses change, with the plan's shared spawn context. */
-  onPlanProgress?: (progress: PlanProgress, context?: Pick<AgentRunInput, "mcpServers" | "logDir">) => void;
+  onPlanProgress?: (
+    progress: PlanProgress,
+    context?: Pick<AgentRunInput, "mcpServers" | "logDir">
+  ) => void;
   onTaskStart?: (progress: TaskProgress) => void;
   onTaskComplete?: (progress: TaskCompletion) => void;
   onPlanReloadError?: (error: Error) => void;

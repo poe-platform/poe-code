@@ -1,7 +1,6 @@
+import { createFs } from "../testing/filesystem.js";
 import { describe, expect, it, vi } from "vitest";
 import { isNotFound, readOptionalFile } from "./utils.js";
-import type { PipelineFileSystem } from "./types.js";
-
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
   callback: () => Promise<T> | T
@@ -15,7 +14,6 @@ async function withObjectPrototypeProperties<T>(
       writable: true
     });
   }
-
   try {
     return await callback();
   } finally {
@@ -28,25 +26,21 @@ async function withObjectPrototypeProperties<T>(
     }
   }
 }
-
 describe("pipeline utils", () => {
   it("does not treat inherited error codes as not-found errors", async () => {
     await withObjectPrototypeProperties({ code: "ENOENT" }, () => {
       expect(isNotFound(new Error("permission denied"))).toBe(false);
     });
   });
-
   it("does not hide read errors with inherited not-found codes", async () => {
-    const fs: Pick<PipelineFileSystem, "readFile"> = {
-      readFile: vi.fn(async () => {
+    const fs = {
+      ...(await createFs()),
+      lookup: vi.fn(async () => {
         throw new Error("pipeline read denied");
       })
     };
-
     await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
-      await expect(readOptionalFile(fs, "/pipeline.yaml")).rejects.toThrow(
-        "pipeline read denied"
-      );
+      await expect(readOptionalFile(fs, "/pipeline.yaml")).rejects.toThrow("pipeline read denied");
     });
   });
 });

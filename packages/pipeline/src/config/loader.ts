@@ -1,10 +1,11 @@
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { path } from "../portable-path.js";
 import { resolve } from "@poe-code/config-extends";
 import { parse } from "yaml";
 import {
   PIPELINE_STEP_MODES,
   type PipelineConfig,
-  type PipelineFileSystem,
   type ResolvedStepDefinitions,
   type ResolvedStepsConfig,
   type StepDefinition,
@@ -14,17 +15,19 @@ import {
   type StepMode
 } from "../types.js";
 import { defineRecordEntry, isNotFound, isRecord, readOptionalFile } from "../utils.js";
-
 async function assertManagedPathSafe(
-  fs: Pick<PipelineFileSystem, "lstat">,
+  fs: FuseFileSystem,
   rootPath: string,
   targetPath: string
 ): Promise<void> {
   const relativePath = path.relative(rootPath, targetPath);
-  if (relativePath === ".." || relativePath.startsWith(`..${path.sep}`) || path.isAbsolute(relativePath)) {
+  if (
+    relativePath === ".." ||
+    relativePath.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relativePath)
+  ) {
     throw new Error(`Refusing pipeline configuration outside managed root: ${targetPath}`);
   }
-
   let currentPath = rootPath;
   for (const segment of relativePath.split(path.sep)) {
     if (segment.length === 0) {
@@ -32,7 +35,7 @@ async function assertManagedPathSafe(
     }
     currentPath = path.join(currentPath, segment);
     try {
-      if ((await fs.lstat(currentPath)).isSymbolicLink()) {
+      if ((await statFusePath(fs, currentPath, { followFinal: false })).type === "symlink") {
         throw new Error(`Refusing pipeline configuration through symbolic link: ${currentPath}`);
       }
     } catch (error) {
@@ -42,7 +45,6 @@ async function assertManagedPathSafe(
     }
   }
 }
-
 function resolveNamedStepConfigName(name: string | undefined): string {
   const trimmed = name?.trim() || "default";
   if (
@@ -56,7 +58,6 @@ function resolveNamedStepConfigName(name: string | undefined): string {
   }
   return trimmed;
 }
-
 function asStepMode(value: unknown): StepMode | undefined {
   if (value === undefined || value === null) {
     return undefined;
@@ -68,7 +69,6 @@ function asStepMode(value: unknown): StepMode | undefined {
     `Invalid step mode "${String(value)}". Expected "yolo", "auto", "edit", or "read".`
   );
 }
-
 function isSkillReference(value: string): boolean {
   const slashIndex = value.indexOf("/");
   return (
@@ -80,7 +80,6 @@ function isSkillReference(value: string): boolean {
         value.indexOf("/", slashIndex + 1) === -1))
   );
 }
-
 function parseSkills(value: unknown, context: string, filePath: string): string[] | undefined {
   if (value === undefined) {
     return undefined;
@@ -95,7 +94,6 @@ function parseSkills(value: unknown, context: string, filePath: string): string[
   }
   return value;
 }
-
 function parseHooks(value: unknown, context: string, filePath: string): StepHooks | undefined {
   if (value === undefined) {
     return undefined;
@@ -121,12 +119,7 @@ function parseHooks(value: unknown, context: string, filePath: string): StepHook
     );
   }
   const scope = getOwnEntry(value, "scope");
-  if (
-    scope !== undefined &&
-    scope !== "project" &&
-    scope !== "user" &&
-    scope !== "merged"
-  ) {
+  if (scope !== undefined && scope !== "project" && scope !== "user" && scope !== "merged") {
     throw new Error(
       `Invalid hooks scope for ${context} in "${filePath}": expected "project", "user", or "merged".`
     );
@@ -137,7 +130,6 @@ function parseHooks(value: unknown, context: string, filePath: string): StepHook
     ...(scope !== undefined ? { scope } : {})
   };
 }
-
 function parseYamlDocument(filePath: string, content: string): unknown {
   try {
     return parse(content);
@@ -146,7 +138,6 @@ function parseYamlDocument(filePath: string, content: string): unknown {
     throw new Error(`Invalid pipeline step config YAML in "${filePath}": ${message}`);
   }
 }
-
 function parseStepConfigData(filePath: string, document: unknown): ResolvedStepsConfig {
   if (document === null || document === undefined) {
     return { steps: {} };
@@ -154,7 +145,6 @@ function parseStepConfigData(filePath: string, document: unknown): ResolvedSteps
   if (!isRecord(document)) {
     throw new Error(`Invalid pipeline step config in "${filePath}": expected a top-level object.`);
   }
-
   function parseDef(value: unknown, context: string): StepDefinition {
     if (!isRecord(value)) {
       throw new Error(`Invalid ${context} in "${filePath}": expected an object.`);
@@ -177,7 +167,6 @@ function parseStepConfigData(filePath: string, document: unknown): ResolvedSteps
       ...(hooks !== undefined ? { hooks: parseHooks(hooks, context, filePath) } : {})
     };
   }
-
   const stepsValue = getOwnEntry(document, "steps");
   const steps: ResolvedStepDefinitions = {};
   if (stepsValue !== undefined && stepsValue !== null) {
@@ -188,7 +177,6 @@ function parseStepConfigData(filePath: string, document: unknown): ResolvedSteps
       defineRecordEntry(steps, stepName, parseDef(value, `step "${stepName}"`));
     }
   }
-
   const result: ResolvedStepsConfig = { steps };
   const setup = getOwnEntry(document, "setup");
   if (setup !== undefined && setup !== null) {
@@ -198,10 +186,8 @@ function parseStepConfigData(filePath: string, document: unknown): ResolvedSteps
   if (teardown !== undefined && teardown !== null) {
     result.teardown = parseDef(teardown, "teardown");
   }
-
   return result;
 }
-
 function mergeStepDefinition(
   base: StepDefinition | undefined,
   override: StepDefinitionOverride,
@@ -213,7 +199,6 @@ function mergeStepDefinition(
   if (typeof prompt !== "string" || prompt.length === 0) {
     throw new Error(`Missing prompt for ${context}.`);
   }
-
   const agent = getOwnEntry(overrideRecord, "agent") ?? getOwnOptionalEntry(baseRecord, "agent");
   const model = getOwnEntry(overrideRecord, "model") ?? getOwnOptionalEntry(baseRecord, "model");
   const skills = getOwnEntry(overrideRecord, "skills") ?? getOwnOptionalEntry(baseRecord, "skills");
@@ -221,7 +206,6 @@ function mergeStepDefinition(
   const mode =
     (getOwnEntry(overrideRecord, "mode") as StepMode | undefined) ??
     (getOwnOptionalEntry(baseRecord, "mode") as StepMode | undefined);
-
   return {
     prompt,
     ...(mode ? { mode } : {}),
@@ -231,18 +215,12 @@ function mergeStepDefinition(
     ...(hooks ? { hooks: hooks as StepHooks } : {})
   };
 }
-
 function getOwnEntry(record: Record<string, unknown>, key: string): unknown {
   return Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
 }
-
-function getOwnOptionalEntry(
-  record: Record<string, unknown> | undefined,
-  key: string
-): unknown {
+function getOwnOptionalEntry(record: Record<string, unknown> | undefined, key: string): unknown {
   return record === undefined ? undefined : getOwnEntry(record, key);
 }
-
 function applyStepOverrides(
   config: ResolvedStepsConfig,
   stepOverrides: StepDefinitionOverrides | undefined
@@ -250,9 +228,7 @@ function applyStepOverrides(
   if (!stepOverrides || Object.keys(stepOverrides).length === 0) {
     return config;
   }
-
   const steps: ResolvedStepDefinitions = { ...config.steps };
-
   for (const [stepName, override] of Object.entries(stepOverrides)) {
     defineRecordEntry(
       steps,
@@ -260,19 +236,14 @@ function applyStepOverrides(
       mergeStepDefinition(steps[stepName], override, `plan step "${stepName}"`)
     );
   }
-
   return {
     ...config,
     steps
   };
 }
-
-async function fileExists(
-  fs: Pick<PipelineFileSystem, "stat">,
-  targetPath: string
-): Promise<boolean> {
+async function fileExists(fs: FuseFileSystem, targetPath: string): Promise<boolean> {
   try {
-    return (await fs.stat(targetPath)).isFile();
+    return (await statFusePath(fs, targetPath)).type === "file";
   } catch (error) {
     if (isNotFound(error)) {
       return false;
@@ -280,13 +251,9 @@ async function fileExists(
     throw error;
   }
 }
-
-async function directoryExists(
-  fs: Pick<PipelineFileSystem, "stat">,
-  targetPath: string
-): Promise<boolean> {
+async function directoryExists(fs: FuseFileSystem, targetPath: string): Promise<boolean> {
   try {
-    return (await fs.stat(targetPath)).isDirectory();
+    return (await statFusePath(fs, targetPath)).type === "directory";
   } catch (error) {
     if (isNotFound(error)) {
       return false;
@@ -294,51 +261,43 @@ async function directoryExists(
     throw error;
   }
 }
-
 async function resolveStepsFile(options: {
   cwd: string;
   homeDir: string;
-  fs: Pick<PipelineFileSystem, "stat" | "lstat">;
+  fs: FuseFileSystem;
 }): Promise<string | null> {
   const projectFile = path.join(options.cwd, ".poe-code", "pipeline", "steps.yaml");
   await assertManagedPathSafe(options.fs, options.cwd, projectFile);
   if (await fileExists(options.fs, projectFile)) {
     return projectFile;
   }
-
   const globalFile = path.join(options.homeDir, ".poe-code", "pipeline", "steps.yaml");
   await assertManagedPathSafe(options.fs, options.homeDir, globalFile);
   if (await fileExists(options.fs, globalFile)) {
     return globalFile;
   }
-
   return null;
 }
-
 async function resolveStepsDirectory(options: {
   cwd: string;
   homeDir: string;
-  fs: Pick<PipelineFileSystem, "stat" | "lstat">;
+  fs: FuseFileSystem;
 }): Promise<string | null> {
   const projectDir = path.join(options.cwd, ".poe-code", "pipeline", "steps");
   await assertManagedPathSafe(options.fs, options.cwd, projectDir);
   if (await directoryExists(options.fs, projectDir)) {
     return projectDir;
   }
-
   const globalDir = path.join(options.homeDir, ".poe-code", "pipeline", "steps");
   await assertManagedPathSafe(options.fs, options.homeDir, globalDir);
   if (await directoryExists(options.fs, globalDir)) {
     return globalDir;
   }
-
   return null;
 }
-
 function parseConfigDocument(filePath: string, content: string): PipelineConfig {
   return parseConfigData(filePath, parseYamlDocument(filePath, content));
 }
-
 function parseConfigData(filePath: string, document: unknown): PipelineConfig {
   if (document === null || document === undefined) {
     return {};
@@ -346,24 +305,20 @@ function parseConfigData(filePath: string, document: unknown): PipelineConfig {
   if (!isRecord(document)) {
     throw new Error(`Invalid pipeline config in "${filePath}": expected a top-level object.`);
   }
-
   const config = { ...document } as PipelineConfig;
   delete config.extends;
-
   const planDirectory = Object.prototype.hasOwnProperty.call(config, "plan_directory")
     ? config.plan_directory
     : undefined;
   if (planDirectory !== undefined && typeof planDirectory !== "string") {
     throw new Error(`Invalid pipeline config in "${filePath}": "plan_directory" must be a string.`);
   }
-
   return config;
 }
-
 export async function loadPipelineConfig(options: {
   cwd: string;
   homeDir: string;
-  fs: Pick<PipelineFileSystem, "readFile" | "lstat">;
+  fs: FuseFileSystem;
 }): Promise<PipelineConfig> {
   const globalDir = path.join(options.homeDir, ".poe-code", "pipeline");
   const globalPath = path.join(globalDir, "config.yaml");
@@ -376,14 +331,11 @@ export async function loadPipelineConfig(options: {
     readOptionalFile(options.fs, globalPath),
     readOptionalFile(options.fs, projectPath)
   ]);
-
   const globalConfig =
     globalContent == null ? undefined : parseConfigDocument(globalPath, globalContent);
-
   if (projectContent == null) {
     return globalConfig ?? {};
   }
-
   const resolved = await resolve(
     [
       { source: "document", filePath: projectPath, content: projectContent },
@@ -391,19 +343,16 @@ export async function loadPipelineConfig(options: {
     ],
     { fs: options.fs, autoExtend: true }
   );
-
   return parseConfigData(projectPath, resolved.data);
 }
-
 export async function loadResolvedSteps(options: {
   cwd: string;
   homeDir: string;
-  fs: Pick<PipelineFileSystem, "readFile" | "stat" | "lstat">;
+  fs: FuseFileSystem;
   name?: string;
   stepOverrides?: StepDefinitionOverrides;
 }): Promise<ResolvedStepsConfig> {
   const name = resolveNamedStepConfigName(options.name);
-
   const stepsFile = await resolveStepsFile(options);
   if (stepsFile) {
     const content = await readOptionalFile(options.fs, stepsFile);
@@ -414,23 +363,18 @@ export async function loadResolvedSteps(options: {
       );
     }
   }
-
   const stepsDir = await resolveStepsDirectory(options);
-
   if (!stepsDir) {
     if (name !== "default") {
       throw new Error(`Unknown pipeline step config "${name}": no pipeline steps directory found.`);
     }
     return applyStepOverrides({ steps: {} }, options.stepOverrides);
   }
-
   const filePath = path.join(stepsDir, `${name}.yaml`);
   const content = await readOptionalFile(options.fs, filePath);
-
   if (content == null) {
     throw new Error(`Unknown pipeline step config "${name}" in "${stepsDir}".`);
   }
-
   return applyStepOverrides(
     parseStepConfigData(filePath, parseYamlDocument(filePath, content)),
     options.stepOverrides

@@ -1,4 +1,5 @@
 mod copy_up;
+mod metadata;
 mod namespace;
 use crate::CancellationToken;
 use crate::vfs::fuse::*;
@@ -903,7 +904,7 @@ impl FuseFileSystem for OverlayFuse {
                     }
                 }
                 let (layer, backing) = if open.access.writable() {
-                    (0, self.copy_up(ino.id, &controls, &Default::default()).await?)
+                    (0, self.copy_up(ino.id, &controls, &Default::default()).await?.0)
                 } else {
                     node.selected()
                 };
@@ -967,6 +968,15 @@ impl FuseFileSystem for OverlayFuse {
         options: &'a FuseMutationOptions<'a>,
     ) -> FuseFuture<'a, FuseEntry> {
         Box::pin(self.make_symlink(parent, name, target, options))
+    }
+    fn setattr<'a>(
+        &'a self,
+        ino: FuseInode,
+        attributes: &'a FuseAttributes,
+        fh: Option<FuseFileHandle>,
+        options: &'a FuseSetattrOptions<'a>,
+    ) -> FuseFuture<'a, FuseStat> {
+        Box::pin(self.set_attributes(ino, attributes, fh, options))
     }
     fn file_info(
         &self,

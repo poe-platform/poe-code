@@ -323,7 +323,7 @@ impl MemoryVfs {
                         check_parent("mkdir")?;
                         dst.admit_new_file(0)
                             .map_err(|e| storage_error(e, "mkdir", &target_name))?;
-                        dst.create_directory(target.to_owned(), 0o40700);
+                        dst.create_directory(target.to_owned(), 0o40700)?;
                         destination.bump_generation();
                     }
                     metadata.push((target, *mode, inspected_atime, *mtime_ms));
@@ -334,10 +334,12 @@ impl MemoryVfs {
                             "ENOTSUP: operation not supported, mv '{target_name}'"
                         ));
                     }
+                    let status = SymlinkStatus::new(0o120777, super::super::now_ms(), link, &dst.ledger)?;
+                    let mut charge = dst.reserve_name(target)?;
                     if existed {
                         admit(1)?;
                         check_parent("rm")?;
-                        Self::unlink_locked(&mut dst, target);
+                        charge = charge.or(Self::unlink_locked(&mut dst, target));
                         destination.bump_generation();
                     }
                     admit(1)?;
@@ -351,10 +353,10 @@ impl MemoryVfs {
                         target.to_owned(),
                         MemoryNode::Symlink {
                             target: link.clone(),
-                            status: SymlinkStatus::new(0o120777, now),
+                            status,
                             ino,
                             birthtime_ms: now,
-                        },
+                        }, charge.unwrap(),
                     );
                     destination.bump_generation();
                 }
@@ -419,8 +421,10 @@ impl MemoryVfs {
                             ));
                         }
                         let entry = format!("{stage}/entry");
-                        dst.create_directory(stage.clone(), 0o40700);
-                        let staged = dst.insert_new_file(entry.clone(), vec![], file.mode, None);
+                        let charge = dst.reserve_name(&entry)?.unwrap();
+                        dst.create_directory(stage.clone(), 0o40700)?;
+                        let data = Allocation::empty(dst.ledger.clone());
+                        let staged = dst.insert_new_file(entry.clone(), data, file.mode, None, charge);
                         dst.files
                             .get_mut(&staged)
                             .unwrap()
@@ -451,13 +455,17 @@ impl MemoryVfs {
                                 .unwrap()
                                 .set_times((Some(atime), Some(file.mtime_ms)));
                             admit(4)?; // stat retained reader and original path, publish, validate commit guard
-                            Self::unlink_locked(&mut dst, target);
-                            let mut node = dst.take_node(&entry).unwrap();
+                            let growth = if dst.nodes.contains_key(target) { 0 } else { MemoryState::name_bytes(target).saturating_sub(MemoryState::name_bytes(&entry)) };
+                            let extra = dst.ledger.reserve(growth, growth)?;
+                            let replaced = Self::unlink_locked(&mut dst, target);
+                            let (mut node, mut charge) = dst.take_node(&entry).unwrap();
+                            if let Some(replaced) = replaced { charge = replaced; }
+                            else { charge.merge(extra); charge.resize(MemoryState::name_bytes(target))?; }
                             let now = super::super::now_ms();
                             node.status_changed(&mut dst.files, now);
                             dst.parent_changed(&entry, now);
                             dst.parent_changed(target, now);
-                            dst.insert_node(target.to_owned(), node);
+                            dst.insert_node(target.to_owned(), node, charge);
                             Ok(())
                         })();
                         // Cleanup itself consumes an operation. If it is refused,

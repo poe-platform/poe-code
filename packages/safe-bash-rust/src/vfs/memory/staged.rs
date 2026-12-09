@@ -27,6 +27,7 @@ impl MemoryVfs {
         }
         let mut state = self.state.write().map_err(|e| e.to_string())?;
         state.admit_new_file(data.len())?;
+        let data = Allocation::copy(&state.ledger, &data, data.len())?;
         let ino = state.allocate_ino();
         let now = crate::vfs::now_ms();
         state.total_bytes += data.len();
@@ -63,15 +64,16 @@ impl StagedFile {
         path: &str,
     ) -> Result<(), String> {
         let (_base, mut state) = self.fs.overlay_layers(lower, versions)?;
+        let charge = state.reserve_name(path)?;
         let ino = self.ino.take().unwrap();
-        MemoryVfs::unlink_locked(&mut state, path);
+        let charge = charge.or(MemoryVfs::unlink_locked(&mut state, path)).unwrap();
         let file = state.files.get_mut(&ino).unwrap();
         file.opens = 0;
         file.linked = true;
         let now = crate::vfs::now_ms();
         file.status_changed(now);
         state.parent_changed(path, now);
-        state.insert_node(path.to_owned(), MemoryNode::File { ino });
+        state.insert_node(path.to_owned(), MemoryNode::File { ino }, charge);
         state.staged_entries -= 1;
         self.fs.bump_generation();
         Ok(())
@@ -150,16 +152,14 @@ impl MemoryVfs {
         }
         let file = format!("{dir}/{name}");
         let [atime, mtime] = times;
+        let charge = state.reserve_name(&file)?.unwrap();
         match content {
             StageContent::File(bytes) => {
                 state.admit_new_file(bytes.len())?;
-                let mut data = Vec::new();
-                data.try_reserve_exact(bytes.len())
-                    .map_err(|_| "ENOSPC: staging allocation failed")?;
-                data.extend_from_slice(bytes);
-                state.create_directory(dir.clone(), 0o40700);
+                let data = Allocation::copy(&state.ledger, bytes, bytes.len())?;
+                state.create_directory(dir.clone(), 0o40700)?;
                 state.total_bytes += data.len();
-                let ino = state.insert_new_file(file.clone(), data, 0o100000 | mode, None);
+                let ino = state.insert_new_file(file.clone(), data, 0o100000 | mode, None, charge);
                 let node = state.files.get_mut(&ino).unwrap();
                 if let Some(time) = atime {
                     node.atime_ms = time;
@@ -172,10 +172,10 @@ impl MemoryVfs {
                 if target.contains('\0') {
                     return Err("EINVAL: invalid symlink target".into());
                 }
-                state.create_directory(dir.clone(), 0o40700);
                 let now = crate::vfs::now_ms();
+                let status = SymlinkStatus::new(0o120000 | mode, now, target, &state.ledger)?;
+                state.create_directory(dir.clone(), 0o40700)?;
                 let ino = state.allocate_ino();
-                let status = SymlinkStatus::new(0o120000 | mode, now);
                 status
                     .atime_bits
                     .store(atime.unwrap_or(now).to_bits(), Ordering::Relaxed);
@@ -189,7 +189,7 @@ impl MemoryVfs {
                         target: target.into(),
                         status,
                         birthtime_ms: now,
-                    },
+                    }, charge,
                 );
                 state.parent_changed(&file, now);
             }
@@ -312,13 +312,17 @@ impl MemoryVfs {
                 if existing.is_some_and(|s| s.kind != VfsEntryKind::File) {
                     return Err(changed.into());
                 }
-                Self::unlink_locked(&mut state, &to);
-                let mut node = state.take_node(file).unwrap();
+                let growth = if state.nodes.contains_key(&to) { 0 } else { MemoryState::name_bytes(&to).saturating_sub(MemoryState::name_bytes(file)) };
+                let extra = state.ledger.reserve(growth, growth)?;
+                let replaced = Self::unlink_locked(&mut state, &to);
+                let (mut node, mut charge) = state.take_node(file).unwrap();
+                if let Some(replaced) = replaced { charge = replaced; }
+                else { charge.merge(extra); charge.resize(MemoryState::name_bytes(&to))?; }
                 let now = crate::vfs::now_ms();
                 node.status_changed(&mut state.files, now);
                 state.parent_changed(file, now);
                 state.parent_changed(&to, now);
-                state.insert_node(to, node);
+                state.insert_node(to, node, charge);
             }
             StageAction::Remove { .. } => {
                 let prefix = format!("{dir}/");

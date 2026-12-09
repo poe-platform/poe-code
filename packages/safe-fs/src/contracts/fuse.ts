@@ -114,6 +114,10 @@ export interface FuseStat extends ExactFileStat {
   readonly identityDomain?: object;
   readonly dev?: bigint;
   readonly ino?: bigint;
+  /** Backing inode display version, for equality comparison within identityDomain/dev/ino.
+   * Composed directory listings may change independently. Absence means unknown.
+   * Never use it as conditional mutation authority. */
+  readonly changeVersion?: bigint;
   /** Whether the backing resource enforces the reported permission bits. */
   readonly permissions?: boolean;
   readonly rdevMajor?: bigint;

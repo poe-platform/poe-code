@@ -823,6 +823,7 @@ export class MemoryFileSystem implements FileSystem {
     const identityDomain = Object.freeze({});
     const stat = (node: MemoryNode): FuseStat => ({
       revision: revision(node),
+      ...(Number.isSafeInteger(node.revision) ? { changeVersion: BigInt(node.revision) } : {}),
       type: node.type,
       identityDomain, conditionalRemoval: node.type === "directory", treeRemoval: node.type === "directory", treeCleanup: node.type === "directory", anonymousFiles: node.type === "directory", atomicPublication: node.type === "directory", preserveIdentityPublication: true, permissions: true, dev: 0n, ino: BigInt(node.ino), uid: 0, gid: 0,
       filesystemType: "memory", ioBlockSize: BigInt(preferredIoBlockSize), preferredIoBlockSize: 4096n,

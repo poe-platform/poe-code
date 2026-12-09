@@ -445,7 +445,7 @@ impl MountFuse {
             {
                 0
             }
-            Some(boundary) if boundary == self.mounts[parent.mount].core.root() => {
+            Some(boundary) if Some(boundary) == state.nodes[&self.roots[parent.mount]].backing => {
                 self.roots[parent.mount]
             }
             Some(boundary) if Some(boundary) == state.nodes[&parent.boundary].backing => {
@@ -709,13 +709,14 @@ impl FuseFileSystem for MountFuse {
         let route = self.route_child(&node, name);
         if let Some(mount) = route.and_then(|route| self.routes[route].mount) {
             let core = &self.mounts[mount].core;
-            let stat = core.getattr(core.root(), None, options)?;
+            let backing = core.root();
+            let stat = core.getattr(backing, None, options)?;
             options.check()?;
             if stat.metadata.kind != VfsEntryKind::Directory {
                 return Err(error("ENOTDIR", "mounted root is not a directory"));
             }
             return self.retain_entry(
-                &mut self.state.lock().unwrap(), mount, Some(core.root()), route,
+                &mut self.state.lock().unwrap(), mount, Some(backing), route,
                 self.roots[mount], stat, false,
             );
         }
@@ -743,7 +744,7 @@ impl FuseFileSystem for MountFuse {
         let boundary = match entry.boundary {
             None => node.boundary,
             Some(boundary) if boundary == entry.ino && entry.stat.metadata.kind == VfsEntryKind::Directory => 0,
-            Some(boundary) if boundary == core.root() => self.roots[node.mount],
+            Some(boundary) if Some(boundary) == state.nodes[&self.roots[node.mount]].backing => self.roots[node.mount],
             Some(boundary) if Some(boundary) == state.nodes[&node.boundary].backing => node.boundary,
             Some(boundary) if Some(boundary) == node.backing => parent.id,
             _ => {
@@ -983,7 +984,7 @@ impl FuseFileSystem for MountFuse {
             .append(node.backing.unwrap(), file.backing, bytes, options)
     }
     fn check_entries(&self, options: &FuseMutationOptions<'_>) -> Result<(), String> {
-        let state = self.live()?;
+        let mut state = self.live()?;
         options.operation.check()?;
         let selected = options
             .entries
@@ -991,8 +992,12 @@ impl FuseFileSystem for MountFuse {
             .map(|binding| binding.parent)
             .or_else(|| options.ancestors.last().map(|binding| binding.ino))
             .unwrap_or_else(|| self.root());
-        let node = self.node(&state, selected)?;
+        let node = self.node(&state, selected)?.clone();
         let (entries, ancestors) = self.guards(&state, node.mount, options)?;
+        let mut pins = vec![selected];
+        Self::mutation_pins(&mut pins, options);
+        let _operation = self.operation(&mut state, pins, None)?;
+        drop(state);
         self.mounts[node.mount]
             .core
             .check_entries(&FuseMutationOptions {
@@ -1020,9 +1025,13 @@ impl FuseFileSystem for MountFuse {
             return Err(error("EROFS", "read-only mount"));
         }
         let id = state.allocate()?;
+        let pins = vec![parent];
+        let _operation = self.operation(&mut state, pins, None)?;
+        drop(state);
         let core = &self.mounts[node.mount].core;
         let created = core.create_anonymous(node.backing.unwrap(), mode, options)?;
         let backing = created.entry.ino;
+        let mut state = self.state.lock().unwrap();
         match self.acquired(&mut state, &node, created.entry) {
             Ok(entry) => {
                 state.nodes.get_mut(&entry.ino.id).unwrap().opens += 1;
@@ -1044,16 +1053,17 @@ impl FuseFileSystem for MountFuse {
                 })
             }
             Err(reason) => {
+                drop(state);
                 if let Some(lease) = created.cleanup {
                     if let Err(cleanup) = lease.remove(&Default::default()) {
-                        state.cleanup_failure.get_or_insert(cleanup);
+                        self.record_cleanup(Err(cleanup));
                     }
                 }
                 if let Err(cleanup) = core.release(backing, created.fh) {
-                    state.cleanup_failure.get_or_insert(cleanup);
+                    self.record_cleanup(Err(cleanup));
                 }
                 if let Err(cleanup) = core.forget(backing, 1) {
-                    state.cleanup_failure.get_or_insert(cleanup);
+                    self.record_cleanup(Err(cleanup));
                 }
                 Err(reason)
             }
@@ -1069,11 +1079,15 @@ impl FuseFileSystem for MountFuse {
         let mut state = self.live()?;
         options.operation.check()?;
         let node = self.mutation_parent(&state, parent, name)?;
-        let child = self.node(&state, ino)?;
+        let child = self.node(&state, ino)?.clone();
         if child.mount != node.mount || child.backing.is_none() {
             return Err(error("EXDEV", "cleanup spans mounts"));
         }
         let (entries, ancestors) = self.guards(&state, node.mount, options)?;
+        let mut pins = vec![parent, ino];
+        Self::mutation_pins(&mut pins, options);
+        let _operation = self.operation(&mut state, pins, None)?;
+        drop(state);
         let lease = self.mounts[node.mount].core.prepare_tree_cleanup(
             node.backing.unwrap(),
             name,
@@ -1086,7 +1100,7 @@ impl FuseFileSystem for MountFuse {
         )?;
         if let Err(reason) = options.operation.check() {
             if let Err(cleanup) = lease.remove(&Default::default()) {
-                state.cleanup_failure.get_or_insert(cleanup);
+                self.record_cleanup(Err(cleanup));
             }
             return Err(reason);
         }
@@ -1098,9 +1112,12 @@ impl FuseFileSystem for MountFuse {
         ino: FuseInode,
         options: &FuseOptions<'_>,
     ) -> Result<(), String> {
-        let state = self.live()?;
+        let mut state = self.live()?;
         options.check()?;
-        let node = self.node(&state, ino)?;
+        let node = self.node(&state, ino)?.clone();
+        let pins = vec![ino];
+        let _operation = self.operation(&mut state, pins, None)?;
+        drop(state);
         self.mounts[node.mount].core.check_tree_cleanup(
             cleanup,
             node.backing
@@ -1114,10 +1131,14 @@ impl FuseFileSystem for MountFuse {
         name: &[u8],
         options: &FuseRemoveOptions<'_>,
     ) -> Result<(), String> {
-        let state = self.live()?;
+        let mut state = self.live()?;
         options.mutation.operation.check()?;
         let node = self.mutation_parent(&state, parent, name)?;
         let (entries, ancestors) = self.guards(&state, node.mount, &options.mutation)?;
+        let mut pins = vec![parent];
+        Self::mutation_pins(&mut pins, &options.mutation);
+        let _operation = self.operation(&mut state, pins, None)?;
+        drop(state);
         self.mounts[node.mount].core.remove_recursive(
             node.backing.unwrap(),
             name,
@@ -1138,10 +1159,14 @@ impl FuseFileSystem for MountFuse {
         name: &[u8],
         options: &FuseTreeRemoveOptions<'_>,
     ) -> Result<(), String> {
-        let state = self.live()?;
+        let mut state = self.live()?;
         options.mutation.operation.check()?;
         let node = self.mutation_parent(&state, parent, name)?;
         let (entries, ancestors) = self.guards(&state, node.mount, &options.mutation)?;
+        let mut pins = vec![parent];
+        Self::mutation_pins(&mut pins, &options.mutation);
+        let _operation = self.operation(&mut state, pins, None)?;
+        drop(state);
         self.mounts[node.mount].core.remove_tree(
             node.backing.unwrap(),
             name,
@@ -1212,13 +1237,24 @@ impl FuseFileSystem for MountFuse {
                 },
             ),
         };
+        let mut pins = vec![parent];
+        Self::mutation_pins(&mut pins, &options.mutation);
+        pins.extend(options.remove.iter().map(|binding| binding.parent));
+        if let Some(backup) = &options.backup {
+            pins.push(backup.parent);
+            Self::mutation_pins(&mut pins, &backup.mutation);
+        }
+        let _operation = self.operation(&mut state, pins, None)?;
+        drop(state);
         let core = &self.mounts[node.mount].core;
         let entry = core.publish_symlink(node.backing.unwrap(), name, target, &mapped)?;
         let backing = entry.ino;
+        let mut state = self.state.lock().unwrap();
         let result = self.acquired(&mut state, &node, entry);
+        drop(state);
         if result.is_err() {
             if let Err(cleanup) = core.forget(backing, 1) {
-                state.cleanup_failure.get_or_insert(cleanup);
+                self.record_cleanup(Err(cleanup));
             }
         }
         result
@@ -1248,12 +1284,17 @@ impl FuseFileSystem for MountFuse {
             own_cleanup: options.own_cleanup,
         };
         let id = state.allocate()?;
+        let mut pins = vec![parent];
+        Self::mutation_pins(&mut pins, &options.mutation);
+        let _operation = self.operation(&mut state, pins, None)?;
+        drop(state);
         let core = &self.mounts[node.mount].core;
         if options.synchronization.is_some() && !core.supports_fsync() {
             return Err(error("ENOTSUP", "synchronization unavailable"));
         }
         let created = core.create(node.backing.unwrap(), name, &mapped)?;
         let backing = created.entry.ino;
+        let mut state = self.state.lock().unwrap();
         match self.acquired(&mut state, &node, created.entry) {
             Ok(entry) => {
                 state.nodes.get_mut(&entry.ino.id).unwrap().opens += 1;
@@ -1275,16 +1316,17 @@ impl FuseFileSystem for MountFuse {
                 })
             }
             Err(reason) => {
+                drop(state);
                 if let Err(cleanup) = core.release(backing, created.fh) {
-                    state.cleanup_failure.get_or_insert(cleanup);
+                    self.record_cleanup(Err(cleanup));
                 }
                 if let Some(lease) = created.cleanup {
                     if let Err(cleanup) = lease.remove(&Default::default()) {
-                        state.cleanup_failure.get_or_insert(cleanup);
+                        self.record_cleanup(Err(cleanup));
                     }
                 }
                 if let Err(cleanup) = core.forget(backing, 1) {
-                    state.cleanup_failure.get_or_insert(cleanup);
+                    self.record_cleanup(Err(cleanup));
                 }
                 Err(reason)
             }
@@ -1313,9 +1355,14 @@ impl FuseFileSystem for MountFuse {
             restore_mode: options.restore_mode,
         };
         let restore_id = state.allocate()?;
+        let mut pins = vec![parent];
+        Self::mutation_pins(&mut pins, &options.mutation);
+        let _operation = self.operation(&mut state, pins, None)?;
+        drop(state);
         let core = &self.mounts[node.mount].core;
         let created = core.mkdir(node.backing.unwrap(), name, mode, &mapped)?;
         let backing = created.entry.ino;
+        let mut state = self.state.lock().unwrap();
         match self.acquired(&mut state, &node, created.entry) {
             Ok(entry) => Ok(FuseDirectoryCreation {
                 entry,
@@ -1325,18 +1372,19 @@ impl FuseFileSystem for MountFuse {
                     .map(|lease| self.own_restore(restore_id, lease)),
             }),
             Err(reason) => {
+                drop(state);
                 if let Some(lease) = created.mode_restore {
                     if let Err(cleanup) = lease.restore() {
-                        state.cleanup_failure.get_or_insert(cleanup);
+                        self.record_cleanup(Err(cleanup));
                     }
                 }
                 if let Some(lease) = created.cleanup {
                     if let Err(cleanup) = lease.remove(&Default::default()) {
-                        state.cleanup_failure.get_or_insert(cleanup);
+                        self.record_cleanup(Err(cleanup));
                     }
                 }
                 if let Err(cleanup) = core.forget(backing, 1) {
-                    state.cleanup_failure.get_or_insert(cleanup);
+                    self.record_cleanup(Err(cleanup));
                 }
                 Err(reason)
             }
@@ -1348,10 +1396,14 @@ impl FuseFileSystem for MountFuse {
         name: &[u8],
         options: &FuseRemoveOptions<'_>,
     ) -> Result<Option<FuseRemovalReceipt>, String> {
-        let state = self.live()?;
+        let mut state = self.live()?;
         options.mutation.operation.check()?;
         let node = self.mutation_parent(&state, parent, name)?;
         let (entries, ancestors) = self.guards(&state, node.mount, &options.mutation)?;
+        let mut pins = vec![parent];
+        Self::mutation_pins(&mut pins, &options.mutation);
+        let _operation = self.operation(&mut state, pins, None)?;
+        drop(state);
         self.mounts[node.mount].core.unlink(
             node.backing.unwrap(),
             name,
@@ -1372,10 +1424,14 @@ impl FuseFileSystem for MountFuse {
         name: &[u8],
         options: &FuseRemoveOptions<'_>,
     ) -> Result<Option<FuseRemovalReceipt>, String> {
-        let state = self.live()?;
+        let mut state = self.live()?;
         options.mutation.operation.check()?;
         let node = self.mutation_parent(&state, parent, name)?;
         let (entries, ancestors) = self.guards(&state, node.mount, &options.mutation)?;
+        let mut pins = vec![parent];
+        Self::mutation_pins(&mut pins, &options.mutation);
+        let _operation = self.operation(&mut state, pins, None)?;
+        drop(state);
         self.mounts[node.mount].core.rmdir(
             node.backing.unwrap(),
             name,
@@ -1401,6 +1457,10 @@ impl FuseFileSystem for MountFuse {
         options.operation.check()?;
         let node = self.mutation_parent(&state, parent, name)?;
         let (entries, ancestors) = self.guards(&state, node.mount, options)?;
+        let mut pins = vec![parent];
+        Self::mutation_pins(&mut pins, options);
+        let _operation = self.operation(&mut state, pins, None)?;
+        drop(state);
         let core = &self.mounts[node.mount].core;
         let entry = core.symlink(
             node.backing.unwrap(),
@@ -1413,10 +1473,12 @@ impl FuseFileSystem for MountFuse {
             },
         )?;
         let backing = entry.ino;
+        let mut state = self.state.lock().unwrap();
         let result = self.acquired(&mut state, &node, entry);
+        drop(state);
         if result.is_err() {
             if let Err(cleanup) = core.forget(backing, 1) {
-                state.cleanup_failure.get_or_insert(cleanup);
+                self.record_cleanup(Err(cleanup));
             }
         }
         result
@@ -1429,7 +1491,7 @@ impl FuseFileSystem for MountFuse {
         new_name: &[u8],
         options: &FuseRenameOptions<'_>,
     ) -> Result<(), String> {
-        let state = self.live()?;
+        let mut state = self.live()?;
         options.mutation.operation.check()?;
         let node = self.mutation_parent(&state, parent, name)?;
         let other = self.mutation_parent(&state, destination, new_name)?;
@@ -1437,6 +1499,10 @@ impl FuseFileSystem for MountFuse {
             return Err(error("EXDEV", "rename spans mounts"));
         }
         let (entries, ancestors) = self.guards(&state, node.mount, &options.mutation)?;
+        let mut pins = vec![parent, destination];
+        Self::mutation_pins(&mut pins, &options.mutation);
+        let _operation = self.operation(&mut state, pins, None)?;
+        drop(state);
         self.mounts[node.mount].core.rename(
             node.backing.unwrap(),
             name,
@@ -1467,6 +1533,10 @@ impl FuseFileSystem for MountFuse {
             return Err(error("EXDEV", "link spans mounts"));
         }
         let (entries, ancestors) = self.guards(&state, node.mount, &options.mutation)?;
+        let mut pins = vec![parent, ino];
+        Self::mutation_pins(&mut pins, &options.mutation);
+        let _operation = self.operation(&mut state, pins, None)?;
+        drop(state);
         let core = &self.mounts[node.mount].core;
         let entry = core.link(
             source
@@ -1484,10 +1554,12 @@ impl FuseFileSystem for MountFuse {
             },
         )?;
         let backing = entry.ino;
+        let mut state = self.state.lock().unwrap();
         let result = self.acquired(&mut state, &node, entry);
+        drop(state);
         if result.is_err() {
             if let Err(cleanup) = core.forget(backing, 1) {
-                state.cleanup_failure.get_or_insert(cleanup);
+                self.record_cleanup(Err(cleanup));
             }
         }
         result
@@ -1499,9 +1571,9 @@ impl FuseFileSystem for MountFuse {
         fh: Option<FuseFileHandle>,
         options: &FuseSetattrOptions<'_>,
     ) -> Result<FuseStat, String> {
-        let state = self.live()?;
+        let mut state = self.live()?;
         options.mutation.operation.check()?;
-        let node = self.node(&state, ino)?;
+        let node = self.node(&state, ino)?.clone();
         if self.mounts[node.mount].read_only || node.backing.is_none() {
             return Err(error("EROFS", "read-only mount"));
         }
@@ -1509,6 +1581,10 @@ impl FuseFileSystem for MountFuse {
             .map(|fh| self.file(&state, ino, fh).map(|(_, file)| file.backing))
             .transpose()?;
         let (entries, ancestors) = self.guards(&state, node.mount, &options.mutation)?;
+        let mut pins = vec![ino];
+        Self::mutation_pins(&mut pins, &options.mutation);
+        let _operation = self.operation(&mut state, pins, fh.map(|fh| (ino.id, Handle::File(fh))))?;
+        drop(state);
         self.mounts[node.mount].core.setattr(
             node.backing.unwrap(),
             changes,

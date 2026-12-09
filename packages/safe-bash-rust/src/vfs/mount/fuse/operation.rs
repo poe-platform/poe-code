@@ -69,6 +69,12 @@ impl Drop for Operation<'_> {
     }
 }
 impl MountFuse {
+    pub(super) fn mutation_pins(pins: &mut Vec<FuseInode>, options: &FuseMutationOptions<'_>) {
+        pins.extend(options.entries.iter().map(|binding| binding.parent));
+        for binding in options.ancestors {
+            pins.extend([binding.parent, binding.ino]);
+        }
+    }
     pub(super) fn operation<'a>(
         &'a self,
         state: &mut State,

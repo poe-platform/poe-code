@@ -209,6 +209,7 @@ struct PartialFs {
     releases: std::sync::atomic::AtomicUsize,
     syncs: std::sync::atomic::AtomicUsize,
     sync_supported: bool,
+    refuse_payload: Option<FuseWriteOperation>,
     move_parent: bool,
     cancel_mutation: Option<(&'static str, safe_bash_rust::CancellationToken)>,
 }
@@ -224,6 +225,7 @@ impl PartialFs {
             releases: 0.into(),
             syncs: 0.into(),
             sync_supported: true,
+            refuse_payload: None,
             move_parent: false,
             cancel_mutation: None,
         }
@@ -244,7 +246,6 @@ impl FuseFileSystem for PartialFs {
     delegate! {
         forget(ino: FuseInode, count: u64) -> Result<(), String>;
         access(ino: FuseInode, mask: u32, options: &FuseOptions<'_>) -> Result<(), String>;
-        open(ino: FuseInode, open: &FuseOpenOptions, options: &FuseOptions<'_>) -> Result<FuseFileHandle, String>;
         unlink(parent: FuseInode, name: &[u8], options: &FuseRemoveOptions<'_>) -> Result<Option<FuseRemovalReceipt>, String>;
         file_info(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseFileInfo, String>;
         seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;
@@ -254,6 +255,17 @@ impl FuseFileSystem for PartialFs {
         opendir(ino: FuseInode, options: &FuseOptions<'_>) -> Result<FuseDirectoryHandle, String>;
         readdir(ino: FuseInode, dh: FuseDirectoryHandle, offset: u64, max_entries: usize, options: &FuseOptions<'_>) -> Result<FuseDirectoryPage, String>;
         releasedir(ino: FuseInode, dh: FuseDirectoryHandle) -> Result<(), String>;
+    }
+    fn open(
+        &self,
+        ino: FuseInode,
+        open: &FuseOpenOptions,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseFileHandle, String> {
+        if open.write_operation.is_some() && open.write_operation == self.refuse_payload {
+            return Err("ENOTSUP: requested payload operation unavailable".into());
+        }
+        self.inner.open(ino, open, options)
     }
     fn lookup(
         &self,
@@ -285,6 +297,9 @@ impl FuseFileSystem for PartialFs {
         name: &[u8],
         options: &FuseCreateOptions<'_>,
     ) -> Result<FuseCreatedEntry, String> {
+        if options.write_operation.is_some() && options.write_operation == self.refuse_payload {
+            return Err("ENOTSUP: requested payload operation unavailable".into());
+        }
         if let Some(("create", cancel)) = &self.cancel_mutation {
             cancel.cancel();
             return Err("EIO: create failed".into());
@@ -316,6 +331,9 @@ impl FuseFileSystem for PartialFs {
         bytes: &[u8],
         options: &FuseOptions<'_>,
     ) -> Result<usize, String> {
+        if self.refuse_payload == Some(FuseWriteOperation::Write) {
+            return Err("ENOTSUP: payload unavailable".into());
+        }
         self.writes.lock().unwrap().push(bytes.len());
         if self.foreign_before_error {
             self.storage.write_file("/file", b"foreign").unwrap();
@@ -339,6 +357,9 @@ impl FuseFileSystem for PartialFs {
         bytes: &[u8],
         options: &FuseOptions<'_>,
     ) -> Result<FuseAppendResult, String> {
+        if self.refuse_payload == Some(FuseWriteOperation::Append) {
+            return Err("ENOTSUP: payload unavailable".into());
+        }
         self.writes.lock().unwrap().push(bytes.len());
         self.inner
             .append(ino, fh, &bytes[..bytes.len().min(self.maximum)], options)
@@ -642,7 +663,7 @@ fn absent_optional_flush_keeps_successful_normal_and_owned_writes() {
 }
 
 #[test]
-fn unsupported_synchronization_refuses_before_create_truncate_or_source_pull() {
+fn unsupported_output_operation_refuses_before_create_truncate_or_source_pull() {
     struct Untouched;
     impl FuseByteSource for Untouched {
         fn poll_next(
@@ -658,15 +679,16 @@ fn unsupported_synchronization_refuses_before_create_truncate_or_source_pull() {
             panic!("source was not acquired");
         }
     }
-    for existing in [false, true] {
+    for (existing, synchronize) in [(false, false), (false, true), (true, false), (true, true)] {
         let storage = MemoryVfs::new();
         if existing {
             storage.write_file("/file", b"old").unwrap();
         }
         let mut fs = PartialFs::new(&storage);
         fs.sync_supported = false;
+        fs.refuse_payload = (!synchronize).then_some(FuseWriteOperation::Write);
         let options = OpenFuseOutputOptions {
-            sync: true,
+            sync: synchronize,
             ..Default::default()
         };
         assert!(
@@ -739,6 +761,43 @@ fn output_acquisition_failures_yield_to_concurrent_cancellation() {
             assert_eq!(storage.read_file("/file").unwrap(), b"old");
         } else {
             assert!(!storage.exists("/file"));
+        }
+    }
+}
+
+#[test]
+fn output_requests_payload_support_before_create_or_truncate() {
+    for flag in [FuseCreateFlag::Write, FuseCreateFlag::Append] {
+        for exists in [true, false] {
+            for data in [b"new".as_slice(), b""] {
+                let storage = MemoryVfs::new();
+                if exists {
+                    storage.write_file("/file", b"original").unwrap();
+                }
+                let mut fs = PartialFs::new(&storage);
+                fs.refuse_payload = Some(match flag {
+                    FuseCreateFlag::Write => FuseWriteOperation::Write,
+                    FuseCreateFlag::Append => FuseWriteOperation::Append,
+                    _ => unreachable!(),
+                });
+                let error = write_fuse_file(
+                    &fs,
+                    b"/file",
+                    data,
+                    &OpenFuseOutputOptions {
+                        flag,
+                        ..Default::default()
+                    },
+                )
+                .unwrap_err();
+                assert!(error.starts_with("ENOTSUP:"), "{error}");
+                if exists {
+                    assert_eq!(storage.read_file("/file").unwrap(), b"original");
+                } else {
+                    assert!(storage.lstat("/file").unwrap_err().starts_with("ENOENT:"));
+                }
+                assert_eq!(fs.releases.load(std::sync::atomic::Ordering::Relaxed), 0);
+            }
         }
     }
 }

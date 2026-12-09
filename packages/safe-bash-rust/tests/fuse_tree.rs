@@ -69,6 +69,7 @@ fn tree_removal_preserves_retained_files_and_outside_hardlinks_without_following
             file.ino,
             &FuseOpenOptions {
                 access: FuseAccess::ReadWrite,
+                write_operation: None,
                 special: None,
             },
             &Default::default(),

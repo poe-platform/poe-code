@@ -55,8 +55,16 @@ pub enum FuseSpecialType {
     Socket,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FuseWriteOperation {
+    Write,
+    Append,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct FuseOpenOptions {
+    /// Require this payload operation before acquiring the handle.
+    pub write_operation: Option<FuseWriteOperation>,
     pub access: FuseAccess,
     pub special: Option<FuseSpecialType>,
 }
@@ -170,6 +178,8 @@ pub enum FuseCreateFlag {
 }
 
 pub struct FuseCreateOptions<'a> {
+    /// Refuse unsupported payload operations before creating or truncating.
+    pub write_operation: Option<FuseWriteOperation>,
     pub mutation: FuseMutationOptions<'a>,
     pub expected: FuseExpected,
     pub flag: FuseCreateFlag,
@@ -184,6 +194,7 @@ pub struct FuseCreateOptions<'a> {
 impl Default for FuseCreateOptions<'_> {
     fn default() -> Self {
         Self {
+            write_operation: None,
             mutation: FuseMutationOptions::default(),
             expected: FuseExpected::Any,
             flag: FuseCreateFlag::Write,

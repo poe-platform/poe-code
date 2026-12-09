@@ -40,6 +40,7 @@ fn explicit_open_owns_handle_and_lookup_until_released() {
         b"/file",
         &FuseOpenOptions {
             access: FuseAccess::ReadWrite,
+            write_operation: None,
             special: None,
         },
         &Default::default(),
@@ -467,6 +468,7 @@ fn runtime_open_admits_character_devices_from_retained_metadata() {
         b"/dev/zero",
         &FuseOpenOptions {
             access: FuseAccess::Read,
+            write_operation: None,
             special: None,
         },
         &Default::default(),

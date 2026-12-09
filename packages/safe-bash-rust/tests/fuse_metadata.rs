@@ -145,6 +145,7 @@ fn metadata_validation_is_atomic_and_resizing_uses_captured_access() {
             file.ino,
             &FuseOpenOptions {
                 access: FuseAccess::ReadWrite,
+                write_operation: None,
                 special: None,
             },
             &Default::default(),
@@ -155,6 +156,7 @@ fn metadata_validation_is_atomic_and_resizing_uses_captured_access() {
             file.ino,
             &FuseOpenOptions {
                 access: FuseAccess::Read,
+                write_operation: None,
                 special: None,
             },
             &Default::default(),
@@ -314,6 +316,7 @@ fn metadata_guards_and_flush_observe_retained_handles_without_reacquisition() {
             file.ino,
             &FuseOpenOptions {
                 access: FuseAccess::ReadWrite,
+                write_operation: None,
                 special: None,
             },
             &Default::default(),

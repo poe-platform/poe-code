@@ -407,73 +407,98 @@ export async function writeFuseFile(fs: FuseFileSystem, path: FusePath, input: U
 
 function nonnegative(value: number): boolean { return Number.isSafeInteger(value) && value >= 0; }
 
-async function* readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptions & Pick<OpenFuseFileOptions, "access" | "root" | "noFollow">, maxBytes: number, wholeFile: boolean): AsyncGenerator<Uint8Array> {
-  const { signal } = options;
-  const controls = signal === undefined ? {} : { signal };
-  signal?.throwIfAborted();
-  const start = options.start ?? 0;
-  const end = options.endExclusive ?? Number.MAX_SAFE_INTEGER;
-  const chunkSize = options.chunkSize ?? 65536;
-  if (!nonnegative(start) || !nonnegative(end) || end < start || !nonnegative(chunkSize) || chunkSize === 0) fail("EINVAL", "readStream");
-  const root = Object.prototype.hasOwnProperty.call(options, "root") ? options.root : undefined;
-  const resolved = await resolveFusePath(fs, path, { ...controls, ...(root === undefined ? {} : { root }), ...(options.pathLimits === undefined ? {} : { pathLimits: options.pathLimits }), followFinal: !options.noFollow });
-  let fh: FuseFileHandle | undefined;
-  let failed = false;
-  try {
-    signal?.throwIfAborted();
-    if (resolved.attr.type === "symlink") throw new FsError("ELOOP");
-    const open = fs.open;
-    signal?.throwIfAborted();
-    fh = await open.call(fs, resolved.ino, { access: options.access ?? "read", ...(resolved.attr.type === "character" ? { special: "character" } : {}), ...(signal === undefined ? {} : { signal }) });
-    signal?.throwIfAborted();
-    const getattr = fs.getattr;
-    signal?.throwIfAborted();
-    const attr = await getattr.call(fs, resolved.ino, fh, controls);
-    signal?.throwIfAborted();
-    let info;
+function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptions & Pick<OpenFuseFileOptions, "access" | "root" | "noFollow">, maxBytes: number, wholeFile: boolean): AsyncGenerator<Uint8Array> {
+  const stopping = wholeFile ? undefined : new AbortController();
+  const signal = stopping === undefined ? options.signal : options.signal === undefined
+    ? stopping.signal : AbortSignal.any([options.signal, stopping.signal]);
+  let cleanup: Promise<void> | undefined;
+  let finished = false;
+  const generator = (async function* (): AsyncGenerator<Uint8Array> {
+    let resolved: ResolvedFusePath | undefined;
+    let fh: FuseFileHandle | undefined;
+    let failed = false;
     try {
-      const fileInfo = fs.fileInfo;
+      const controls = signal === undefined ? {} : { signal };
       signal?.throwIfAborted();
-      info = await fileInfo?.call(fs, resolved.ino, fh, controls);
+      const start = options.start ?? 0;
+      const end = options.endExclusive ?? Number.MAX_SAFE_INTEGER;
+      const chunkSize = options.chunkSize ?? 65536;
+      if (!nonnegative(start) || !nonnegative(end) || end < start || !nonnegative(chunkSize) || chunkSize === 0) fail("EINVAL", "readStream");
+      const root = Object.prototype.hasOwnProperty.call(options, "root") ? options.root : undefined;
+      resolved = await resolveFusePath(fs, path, { ...controls, ...(root === undefined ? {} : { root }), ...(options.pathLimits === undefined ? {} : { pathLimits: options.pathLimits }), followFinal: !options.noFollow });
+      signal?.throwIfAborted();
+      if (resolved.attr.type === "symlink") throw new FsError("ELOOP");
+      const open = fs.open;
+      signal?.throwIfAborted();
+      fh = await open.call(fs, resolved.ino, { access: options.access ?? "read", ...(resolved.attr.type === "character" ? { special: "character" } : {}), ...(signal === undefined ? {} : { signal }) });
+      signal?.throwIfAborted();
+      const getattr = fs.getattr;
+      signal?.throwIfAborted();
+      const attr = await getattr.call(fs, resolved.ino, fh, controls);
+      signal?.throwIfAborted();
+      let info;
+      try {
+        const fileInfo = fs.fileInfo;
+        signal?.throwIfAborted();
+        info = await fileInfo?.call(fs, resolved.ino, fh, controls);
+      }
+      catch (error) {
+        signal?.throwIfAborted();
+        if (!isFsError(error, "ENOTSUP")) throw error;
+      }
+      signal?.throwIfAborted();
+      if (start && info?.seekable !== true) throw new FsError("ESPIPE", { syscall: "readStream" });
+      if (info?.seekable === true && maxBytes !== Infinity && attr.size > BigInt(maxBytes)) fail("EFBIG", "readFile", path);
+      const needsStreamBound = wholeFile && maxBytes === Infinity && (info?.seekable !== true && info?.wholeFile !== true || attr.type !== "file");
+      let position = BigInt(start), total = 0;
+      while (position < BigInt(end)) {
+        signal?.throwIfAborted();
+        const maximum = Math.min(needsStreamBound ? 1 : chunkSize, Number(BigInt(end) - position), maxBytes === Infinity ? Infinity : maxBytes - total + 1);
+        const read = fs.read;
+        signal?.throwIfAborted();
+        const chunk = await read.call(fs, resolved.ino, fh, position, maximum, controls);
+        signal?.throwIfAborted();
+        if (arrayType.call(chunk) !== "Uint8Array") fail("EIO", "read");
+        const length = byteLength.call(chunk) as number;
+        if (length > maximum) fail("EIO", "read");
+        if (!length) break;
+        if (needsStreamBound) throw new FsError("EFBIG", { syscall: "readFile", ...(typeof path === "string" ? { path } : {}),
+          message: "whole-stream input requires a finite maxBytes; use readFuseFileStream for streaming input" });
+        if (length > maxBytes - total) fail("EFBIG", "readFile", path);
+        total += length;
+        position += BigInt(length);
+        yield chunk;
+      }
+    } catch (error) {
+      if (stopping?.signal.aborted && signal?.reason === stopping.signal.reason && error === signal?.reason) return;
+      failed = true;
+      throw error;
+    } finally {
+      try {
+        if (resolved) {
+          const entry = resolved;
+          cleanup = (async () => {
+            let releaseFailed = false;
+            try { if (fh !== undefined) await fs.release(entry.ino, fh); }
+            catch (error) { releaseFailed = true; throw error; }
+            finally { await finishCleanup(entry.forget, releaseFailed); }
+          })();
+          await finishCleanup(() => cleanup!, failed);
+        }
+      } finally { finished = true; }
     }
-    catch (error) {
-      signal?.throwIfAborted();
-      if (!isFsError(error, "ENOTSUP")) throw error;
-    }
-    signal?.throwIfAborted();
-    if (start && info?.seekable !== true) throw new FsError("ESPIPE", { syscall: "readStream" });
-    if (info?.seekable === true && maxBytes !== Infinity && attr.size > BigInt(maxBytes)) fail("EFBIG", "readFile", path);
-    const needsStreamBound = wholeFile && maxBytes === Infinity && (info?.seekable !== true && info?.wholeFile !== true || attr.type !== "file");
-    let position = BigInt(start), total = 0;
-    while (position < BigInt(end)) {
-      signal?.throwIfAborted();
-      const maximum = Math.min(needsStreamBound ? 1 : chunkSize, Number(BigInt(end) - position), maxBytes === Infinity ? Infinity : maxBytes - total + 1);
-      const read = fs.read;
-      signal?.throwIfAborted();
-      const chunk = await read.call(fs, resolved.ino, fh, position, maximum, controls);
-      signal?.throwIfAborted();
-      if (arrayType.call(chunk) !== "Uint8Array") fail("EIO", "read");
-      const length = byteLength.call(chunk) as number;
-      if (length > maximum) fail("EIO", "read");
-      if (!length) break;
-      if (needsStreamBound) throw new FsError("EFBIG", { syscall: "readFile", ...(typeof path === "string" ? { path } : {}),
-        message: "whole-stream input requires a finite maxBytes; use readFuseFileStream for streaming input" });
-      if (length > maxBytes - total) fail("EFBIG", "readFile", path);
-      total += length;
-      position += BigInt(length);
-      yield chunk;
-    }
-  } catch (error) {
-    failed = true;
-    throw error;
-  } finally {
-    await finishCleanup(async () => {
-      let releaseFailed = false;
-      try { if (fh !== undefined) await fs.release(resolved.ino, fh); }
-      catch (error) { releaseFailed = true; throw error; }
-      finally { await finishCleanup(resolved.forget, releaseFailed); }
-    }, failed);
+  })();
+  if (stopping) {
+    const originalReturn = generator.return.bind(generator);
+    generator.return = async value => {
+      const active = !finished;
+      stopping.abort();
+      const result = await originalReturn(value);
+      if (active) await cleanup;
+      return result;
+    };
   }
+  return generator;
 }
 
 /** Bounded positioned reads; early iterator return releases handles and lookups. */

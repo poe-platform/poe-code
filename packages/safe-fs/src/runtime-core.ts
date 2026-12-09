@@ -64,7 +64,6 @@ export function tryWriteMemoryFileInDirSync(fs: FileSystem, dirPrefix: string, n
   return Boolean((fs && _getMemHooks()?.byProto?.get(Object.getPrototypeOf(fs))?.tryWriteMemoryFileInDirSync)?.(fs, dirPrefix, name, data, append, mode, signal));
 }
 
-export { readFileStream } from "./fs/read-file-stream.js";
 
 export * from "./contracts/fuse.js";
 export { resolveFusePublicationTarget, resolveFusePath, readlinkFusePath, realpathFusePath, statFusePath, accessFusePath, openFuseFile, writeFuseFile, readFuseFile, readFuseFileStream, iterateFuseDirectory, readFuseDirectory } from "./fs/fuse-runtime.js";

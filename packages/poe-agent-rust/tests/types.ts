@@ -1,3 +1,5 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+const nativeFs = createMemoryFuseFileSystem();
 import * as own from "../dist/index.js";
 import type * as original from "@poe-code/poe-agent";
 type Supported = Pick<
@@ -124,8 +126,8 @@ type ContextMethods =
   | "trackChildRun"
   | "getChildRunCount"
   | "dispose";
-const contextA: Pick<referenceContext.RunContext, ContextMethods> = new own.RunContext();
-const contextB: Pick<own.RunContext, ContextMethods> = new referenceContext.RunContext();
+const contextA: Pick<referenceContext.RunContext, ContextMethods> = new own.RunContext({ fs: nativeFs }, false);
+const contextB: Pick<own.RunContext, ContextMethods> = new referenceContext.RunContext({ fs: nativeFs }, false);
 const contextOptionsA: referenceContext.CreateRunContextOptions = {} as own.CreateRunContextOptions;
 const contextOptionsB: own.CreateRunContextOptions = {} as referenceContext.CreateRunContextOptions;
 void [contextA, contextB, contextOptionsA, contextOptionsB];
@@ -152,18 +154,18 @@ void [transcriptA, transcriptB, transcriptOptionsA, transcriptOptionsB];
 import { PluginApiImpl as ReferencePluginApiImpl } from "../../poe-agent/dist/runtime/plugin-api-impl.js";
 import { runPluginSetup as referencePluginSetup } from "../../poe-agent/dist/runtime/plugin-setup.js";
 import type { PluginApi as ReferencePluginApi } from "../../poe-agent/dist/runtime/plugin-types.js";
-const pluginApiA: ReferencePluginApi = new own.PluginApiImpl(new own.RunContext());
-const pluginApiB: own.PluginApi = new ReferencePluginApiImpl(new referenceContext.RunContext());
+const pluginApiA: ReferencePluginApi = new own.PluginApiImpl(new own.RunContext({ fs: nativeFs }, false));
+const pluginApiB: own.PluginApi = new ReferencePluginApiImpl(new referenceContext.RunContext({ fs: nativeFs }, false));
 const pluginEntriesA: Parameters<typeof referencePluginSetup>[0] = [] as Parameters<
   typeof own.runPluginSetup
 >[0];
 const pluginEntriesB: Parameters<typeof own.runPluginSetup>[0] = [] as Parameters<
   typeof referencePluginSetup
 >[0];
-const flushA: ReferencePluginApiImpl["flushSetup"] = new own.PluginApiImpl(new own.RunContext())
+const flushA: ReferencePluginApiImpl["flushSetup"] = new own.PluginApiImpl(new own.RunContext({ fs: nativeFs }, false))
   .flushSetup;
 const flushB: own.PluginApiImpl["flushSetup"] = new ReferencePluginApiImpl(
-  new referenceContext.RunContext()
+  new referenceContext.RunContext({ fs: nativeFs }, false)
 ).flushSetup;
 void [pluginApiA, pluginApiB, pluginEntriesA, pluginEntriesB, flushA, flushB];
 

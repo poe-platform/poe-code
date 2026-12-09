@@ -1,7 +1,6 @@
 import { hostProcess } from "#agent-platform";
-import { getFsBridgeProvider } from "@poe-code/safe-fs/bridge";
-import { resolvePluginFileSystem, type AgentRuntime } from "../runtime/filesystem.js";
-import { fsPromises } from "#agent-platform";
+import { readFuseFile, realpathFusePath, statFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { resolvePluginFileSystem, withPluginFileSystem, type AgentRuntime } from "../runtime/filesystem.js";
 import { hostEnvironment as os } from "#agent-platform";
 import { nativePath } from "#agent-platform";
 import { hasOwnErrorCode } from "../error-codes.js";
@@ -12,16 +11,10 @@ import type { PluginSpec } from "./registry.js";
 const AGENTS_FILE = "AGENTS.md";
 const USER_MEMORY_DIRECTORY = ".config/poe-code";
 
-type MemoryPluginFileSystem = {
-  lstat(path: string): Promise<{ isSymbolicLink(): boolean }>;
-  readFile(path: string, encoding: "utf8"): Promise<string>;
-  realpath(path: string): Promise<string>;
-};
-
 export type MemoryPluginOptions = {
   cwd?: string;
   homeDir?: string;
-  fs?: MemoryPluginFileSystem;
+  fs?: FuseFileSystem;
 };
 
 export type MemoryPluginConfigOptions = Pick<MemoryPluginOptions, "cwd" | "homeDir">;
@@ -30,10 +23,10 @@ const memoryPlugin = (options: MemoryPluginOptions = {}): AgentPlugin => {
   const memories = new WeakMap<AgentRuntime, Promise<string | undefined>>();
   return {
     name: "poe-agent-plugin-memory",
-    setup(api) { resolvePluginFileSystem(api.runtime, options.fs, fsPromises); },
+    setup(api) { resolvePluginFileSystem(api.runtime, options.fs); },
     async prompt(ctx, runtime) {
-      const fs = resolvePluginFileSystem(runtime, options.fs, fsPromises);
-      const path = getFsBridgeProvider(fs) ? nativePath.posix : nativePath;
+      return withPluginFileSystem(runtime, options.fs, async fs => {
+      const path = nativePath.posix;
       const cwd = path.resolve(runtime?.cwd ?? options.cwd ?? hostProcess.cwd(), options.cwd ?? ".");
       const homeDir = path.resolve(runtime?.homeDir ?? options.homeDir ?? os.homedir(), options.homeDir ?? ".");
       let pending = runtime ? memories.get(runtime) : undefined;
@@ -51,6 +44,7 @@ const memoryPlugin = (options: MemoryPluginOptions = {}): AgentPlugin => {
         ...ctx,
         system: [memory, ctx.system].filter(Boolean).join("\n\n"),
       };
+      });
     },
   };
 };
@@ -58,9 +52,9 @@ const memoryPlugin = (options: MemoryPluginOptions = {}): AgentPlugin => {
 async function loadMemory(options: {
   cwd: string;
   homeDir: string;
-  fs: MemoryPluginFileSystem;
+  fs: FuseFileSystem;
 }): Promise<string | undefined> {
-  const path = getFsBridgeProvider(options.fs) ? nativePath.posix : nativePath;
+  const path = nativePath.posix;
   const sections: string[] = [];
   const projectMemoryPath = await findNearestAgentsFile(options.cwd, options.fs);
 
@@ -93,9 +87,9 @@ async function loadMemory(options: {
 
 async function findNearestAgentsFile(
   cwd: string,
-  fs: MemoryPluginFileSystem,
+  fs: FuseFileSystem,
 ): Promise<string | undefined> {
-  const path = getFsBridgeProvider(fs) ? nativePath.posix : nativePath;
+  const path = nativePath.posix;
   let currentDirectory = cwd;
 
   while (true) {
@@ -116,7 +110,7 @@ async function findNearestAgentsFile(
 async function loadOptionalMemoryFile(
   filePath: string,
   trustedDirectory: string,
-  fs: MemoryPluginFileSystem,
+  fs: FuseFileSystem,
 ): Promise<string | undefined> {
   const content = await readOptionalTrustedFile(filePath, trustedDirectory, fs);
   if (content === undefined) {
@@ -136,10 +130,10 @@ async function expandImports(options: {
   filePath: string;
   content: string;
   trustedDirectory: string;
-  fs: MemoryPluginFileSystem;
+  fs: FuseFileSystem;
   loading: Set<string>;
 }): Promise<string | undefined> {
-  const path = getFsBridgeProvider(options.fs) ? nativePath.posix : nativePath;
+  const path = nativePath.posix;
   const normalizedPath = path.resolve(options.filePath);
   if (options.loading.has(normalizedPath)) {
     throw new Error(`Circular AGENTS.md import detected: ${normalizedPath}`);
@@ -232,30 +226,30 @@ function normalizeLineEndings(content: string): string {
 async function readOptionalTrustedFile(
   filePath: string,
   trustedDirectory: string,
-  fs: MemoryPluginFileSystem,
+  fs: FuseFileSystem,
 ): Promise<string | undefined> {
   if (!(await exists(filePath, fs))) {
     return undefined;
   }
 
-  const stat = await fs.lstat(filePath);
-  if (stat.isSymbolicLink()) {
+  const stat = await statFusePath(fs, filePath, { followFinal: false });
+  if (stat.type === "symlink") {
     throw new Error(`AGENTS.md file escapes its trusted directory: ${filePath}`);
   }
 
   const [canonicalPath, canonicalDirectory] = await Promise.all([
-    fs.realpath(filePath),
-    fs.realpath(trustedDirectory),
+    realpathFusePath(fs, filePath),
+    realpathFusePath(fs, trustedDirectory),
   ]);
-  assertPathContained(canonicalPath, canonicalDirectory, "AGENTS.md file", getFsBridgeProvider(fs) ? nativePath.posix : nativePath);
+  assertPathContained(canonicalPath, canonicalDirectory, "AGENTS.md file", nativePath.posix);
 
-  return await fs.readFile(filePath, "utf8");
+  return new TextDecoder("utf-8", { ignoreBOM: true }).decode(await readFuseFile(fs, filePath, { noFollow: true }));
 }
 
 async function readRequiredTrustedFile(
   filePath: string,
   trustedDirectory: string,
-  fs: MemoryPluginFileSystem,
+  fs: FuseFileSystem,
 ): Promise<string> {
   const content = await readOptionalTrustedFile(filePath, trustedDirectory, fs);
   if (content !== undefined) {
@@ -265,9 +259,9 @@ async function readRequiredTrustedFile(
   throw new Error(`Missing AGENTS.md import: ${filePath}`);
 }
 
-async function exists(filePath: string, fs: MemoryPluginFileSystem): Promise<boolean> {
+async function exists(filePath: string, fs: FuseFileSystem): Promise<boolean> {
   try {
-    await fs.lstat(filePath);
+    await statFusePath(fs, filePath, { followFinal: false });
     return true;
   } catch (error) {
     if (isMissingFileError(error)) {

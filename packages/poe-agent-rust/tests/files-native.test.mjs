@@ -1,4 +1,7 @@
-import { test } from "node:test";
+import { test, afterEach } from "node:test";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { mkdirFusePath, writeFuseFile, readFuseFile, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import path from "node:path";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { Volume, createFsFromVolume } from "memfs";
@@ -11,6 +14,17 @@ const context = { signal: new AbortController().signal };
 const call = (plugin, name, args) =>
   plugin.tools.find((tool) => tool.name === name).call(args, context);
 
+const cores = new Set();
+afterEach(async () => { for (const fs of cores) await fs.destroy(); cores.clear(); });
+async function createNativeFs(files) {
+  const fs = createMemoryFuseFileSystem(); cores.add(fs);
+  for (const [name, value] of Object.entries(files)) {
+    await mkdirFusePath(fs, value === null ? name : path.dirname(name), { recursive: true });
+    if (value !== null) await writeFuseFile(fs, name, new TextEncoder().encode(value));
+  }
+  return fs;
+}
+
 test("seeded UTF16 line windows agree with exact original file reads", async () => {
   let seed = 0x5eed2026;
   const random = () => {
@@ -22,7 +36,7 @@ test("seeded UTF16 line windows agree with exact original file reads", async () 
       { length: random() % 48 },
       () => ["line\n", "🌍\r\n", "\ud800", "\udc00", "\r", "\n"][random() % 6]
     ).join("");
-    const fs = createFsFromVolume(Volume.fromJSON({ "/project/a.txt": text })).promises;
+    const fs = await createNativeFs({ "/project/a.txt": text });
     const args = {
       path: "a.txt",
       offset: random() % 48,
@@ -82,6 +96,7 @@ test("memfs glob traversal cross-checks full fast-glob matches including static 
     "/project/@(a|b": ""
   });
   const fs = createFsFromVolume(volume);
+  const nativeFs = await createNativeFs(volume.toJSON());
   for (const pattern of [
     "**/*.ts",
     "*.ts",
@@ -120,7 +135,7 @@ test("memfs glob traversal cross-checks full fast-glob matches including static 
         fs
       })
       .sort();
-    const actual = (await globFiles({ pattern, cwd: "/project", fs: fs.promises })).sort();
+    const actual = (await globFiles({ pattern, cwd: "/project", fs: nativeFs })).sort();
     assert.deepEqual(actual, expected, pattern);
   }
 });
@@ -129,7 +144,9 @@ test("static absent paths and cyclic symlink traversal terminate while noncyclic
   const volume = Volume.fromJSON({ "/project/src/a.ts": "" });
   volume.symlinkSync("/project", "/project/src/cycle");
   volume.symlinkSync("/project/src", "/project/alias");
-  const fs = createFsFromVolume(volume).promises;
+  const fs = await createNativeFs({ "/project/src/a.ts": "" });
+  await symlinkFusePath(fs, "/project", "/project/src/cycle");
+  await symlinkFusePath(fs, "/project/src", "/project/alias");
   assert.deepEqual(await globFiles({ pattern: "missing/**/*.ts", cwd: "/project", fs }), []);
   assert.deepEqual((await globFiles({ pattern: "**/*.ts", cwd: "/project", fs })).sort(), [
     "/project/alias/a.ts",
@@ -141,7 +158,7 @@ test("file argument getters and persistence effects remain ordered", async () =>
   const outcomes = [];
   for (const factory of [referenceFiles, ownFiles]) {
     const reads = [];
-    const base = createFsFromVolume(Volume.fromJSON({ "/project/a.txt": "aa\naa\n" })).promises;
+    const base = await createNativeFs({ "/project/a.txt": "aa\naa\n" });
     const fs = new Proxy(base, {
       get(target, key) {
         const value = target[key];
@@ -173,7 +190,7 @@ test("file argument getters and persistence effects remain ordered", async () =>
     // Atomic temp names differ; retain filesystem operation order and file content.
     outcomes.push({
       result,
-      content: await base.readFile("/project/a.txt", "utf8"),
+      content: new TextDecoder().decode(await readFuseFile(base, "/project/a.txt")),
       reads: reads.map((value) => (Array.isArray(value) ? value[0] : value))
     });
   }

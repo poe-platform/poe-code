@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { createFsFromVolume, Volume } from "memfs";
+import { createFs } from "../../../config-mutations/testing/native.js";
+import { mkdirFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import type { Tool } from "../runtime/plugin-types.js";
 import type { ToolContext } from "../runtime/types.js";
 import { createShellChild } from "../../testing/shell-child.js";
@@ -131,14 +132,14 @@ describe("poe-agent-plugin-shell", () => {
   });
 
   it("rejects command execution through symlinked allowed directories", async () => {
-    const volume = Volume.fromJSON({}, "/");
-    volume.mkdirSync("/workspace/project", { recursive: true });
-    volume.mkdirSync("/workspace/outside", { recursive: true });
-    volume.symlinkSync("/workspace/outside", "/workspace/project/linked");
+    const volume = await createFs();
+    await mkdirFusePath(volume, "/workspace/project", { recursive: true });
+    await mkdirFusePath(volume, "/workspace/outside", { recursive: true });
+    await symlinkFusePath(volume, "/workspace/outside", "/workspace/project/linked");
     const runCommand = vi.fn(async () => "ok");
     const plugin = shellPlugin({
       cwd: "/workspace/project",
-      fs: createFsFromVolume(volume).promises,
+      fs: volume,
       runCommand
     });
 
@@ -514,7 +515,8 @@ describe("poe-agent-plugin-shell", () => {
 
   it("does not wait forever for unresolved shell output notifications", async () => {
     const cwd = "/project";
-    const fs = createFsFromVolume(Volume.fromJSON({ "/project": null })).promises;
+    const fs = await createFs();
+    await mkdirFusePath(fs, "/project");
     createShellChild({ stdout: "ready\n", exitCode: 0 });
     const notify = vi.fn(() => new Promise<void>(() => undefined));
     const plugin = shellPlugin({

@@ -50,6 +50,8 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
   let activeReadyController: AbortController | null = null;
   let activeWorkspaceController: AbortController | null = null;
   let stableTimer: NodeJS.Timeout | null = null;
+  const pendingPersistence = new Set<Promise<void>>();
+  let cancelRestartDelay: (() => void) | undefined;
   let stopRequested = false;
   let workspacePromise: Promise<{ cwd?: string; cleanup?: () => Promise<void> }> | null = null;
   let workspaceCleanupPromise: Promise<void> | null = null;
@@ -87,6 +89,8 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
   async function stop(): Promise<void> {
     stopRequested = true;
     pendingRestart = null;
+    cancelRestartDelay?.();
+    clearStableTimer();
     activeReadyController?.abort();
     activeReadyController = null;
     activeWorkspaceController?.abort(new Error("Workspace preparation stopped."));
@@ -97,6 +101,8 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
       await terminateHandle(activeHandle);
     }
 
+    await startPromise?.catch(() => undefined);
+    while (pendingPersistence.size) await Promise.all(pendingPersistence);
     clearStableTimer();
     handle = null;
     state.pid = null;
@@ -151,7 +157,8 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
     });
 
     scheduleStableReset(nextRunId, nextHandle);
-    void monitorExit(nextHandle, nextRunId, outputSettled).catch(reportError);
+    const monitoring = monitorExit(nextHandle, nextRunId, outputSettled).catch(reportError).finally(() => { pendingPersistence.delete(monitoring); });
+    pendingPersistence.add(monitoring);
 
     if (readiness !== null) {
       await transitionTo("restarting", true);
@@ -255,7 +262,11 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
 
     const restartToken = Symbol("restart");
     pendingRestart = restartToken;
-    await delay(backoffMs);
+    if (!stopRequested && !options.signal?.aborted) await new Promise<void>(resolve => {
+      const timer = setTimeout(finish, backoffMs);
+      function finish() { clearTimeout(timer); cancelRestartDelay = undefined; resolve(); }
+      cancelRestartDelay = finish;
+    });
 
     if (pendingRestart !== restartToken || stopRequested || options.signal?.aborted) {
       return;
@@ -294,12 +305,13 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
 
       const previousRestartCount = state.restartCount;
       const resetState = { ...getState(), restartCount: 0 };
-      void stateStore.write(spec.id, resetState).then(() => {
+      const writing = stateStore.write(spec.id, resetState).then(() => {
         state.restartCount = 0;
       }, error => {
         state.restartCount = previousRestartCount;
         reportError(error);
-      });
+      }).finally(() => { pendingPersistence.delete(writing); });
+      pendingPersistence.add(writing);
     }, 60_000);
   }
 
@@ -470,11 +482,7 @@ function assertValidRestartConfig(spec: SupervisorOptions["spec"]): void {
   }
 }
 
-function delay(durationMs: number): Promise<void> {
-  return new Promise(resolve => {
-    setTimeout(resolve, durationMs);
-  });
-}
+
 
 async function terminateHandle(activeHandle: RunHandle): Promise<void> {
   activeHandle.kill("SIGTERM");

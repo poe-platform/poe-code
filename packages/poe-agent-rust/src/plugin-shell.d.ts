@@ -1,4 +1,4 @@
-import * as fsPromises from "node:fs/promises";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { AgentPlugin } from "./plugin-types.js";
 import type { ToolContext } from "./types.js";
 import type { PluginSpec } from "./plugin-spec.js";
@@ -11,7 +11,7 @@ type RunCommandFn = (command: string, cwd: string, options: RunCommandOptions) =
 type ShellPluginOptions = {
   cwd?: string;
   allowedPaths?: string[];
-  fs?: Pick<typeof fsPromises, "lstat">;
+  fs?: FuseFileSystem;
   runCommand?: RunCommandFn;
 };
 export type ShellPluginConfigOptions = Pick<ShellPluginOptions, "cwd" | "allowedPaths">;

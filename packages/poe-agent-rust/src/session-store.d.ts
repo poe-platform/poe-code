@@ -1,24 +1,5 @@
-import type { FileSystem } from "@poe-code/safe-fs";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { ChatMessage } from "./types.js";
-interface SessionStoreFs {
-  mkdir(
-    path: string,
-    options?: {
-      recursive?: boolean;
-    }
-  ): Promise<unknown>;
-  readFile(path: string, encoding: "utf8"): Promise<string | Uint8Array>;
-  writeFile(
-    path: string,
-    content: string,
-    options?:
-      | "utf8"
-      | {
-          encoding: "utf8";
-          flag?: string;
-        }
-  ): Promise<unknown>;
-}
 export interface PersistedAgentSession {
   version: 1;
   threadId: string;
@@ -34,6 +15,6 @@ export interface AgentSessionStore {
 }
 export declare function createAgentSessionStore(options?: {
   homeDir?: string;
-  fs?: SessionStoreFs | FileSystem;
+  fs?: FuseFileSystem;
   signal?: AbortSignal;
 }): AgentSessionStore;

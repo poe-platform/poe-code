@@ -1,8 +1,4 @@
-type PathInspectionFileSystem = {
-  lstat(filePath: string): Promise<{
-    isSymbolicLink(): boolean;
-  }>;
-};
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 export declare function isObjectRecord(value: unknown): value is Record<string, unknown>;
 export declare function getRequiredString(
   args: unknown,
@@ -32,7 +28,7 @@ export declare function resolveAllowedPath(
   paths?: typeof import("node:path")
 ): string;
 export declare function assertNoSymbolicLinkPath(
-  fs: PathInspectionFileSystem,
+  fs: FuseFileSystem,
   filePath: string
 ): Promise<void>;
 export {};

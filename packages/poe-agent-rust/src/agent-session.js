@@ -1,3 +1,4 @@
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
 import { createAgentRuntime } from "@poe-code/poe-agent";
 import { UserError } from "./user-error.js";
 import os from "node:os";
@@ -292,6 +293,7 @@ async function adaptAcpToLegacySession(builder, options, initialStore, initialHe
         throw new Error(`Cannot fork unknown session entry: ${fromEntryId}`);
       }
       const forkStore = await createStore(options);
+      try {
       for (const entry of branch) {
         await forkStore.append(entry);
       }
@@ -314,6 +316,10 @@ async function adaptAcpToLegacySession(builder, options, initialStore, initialHe
       await store.append(branchSummary);
       entries = await store.list();
       return await adaptAcpToLegacySession(builder, options, forkStore, forkMarker.id);
+      } catch (error) {
+        await forkStore.dispose().catch(() => undefined);
+        throw error;
+      }
     },
     async navigateTo(entryId) {
       if (active) throw new Error("Cannot navigate while a turn is running.");
@@ -523,19 +529,39 @@ function cloneSessionEntry(entry) {
   return JSON.parse(JSON.stringify(entry));
 }
 async function createStore(options) {
-  const sessionId = randomUUID();
-  if (!options.persist) {
-    return createMemorySessionStore(sessionId);
-  }
-  return await createJsonlSessionStore(
-    sessionId,
-    expandHome(
-      options.persist.directory,
-      options.homeDir ?? (options.fs ? "/" : os.homedir()),
-      options.fs ? path.posix : path
-    ),
-    { fs: createAgentRuntime(options, new AbortController().signal).nodeFs }
-  );
+    const sessionId = crypto.randomUUID();
+    if (!options.persist) {
+        return createMemorySessionStore(sessionId);
+    }
+    const fs = options.fs ?? await openRealFuseFileSystem("/");
+    try {
+        const runtime = createAgentRuntime({ ...options, fs, customFs: options.fs !== undefined }, new AbortController().signal);
+        const store = await createJsonlSessionStore(sessionId, (runtime.customFs ? path.posix : path).resolve(runtime.cwd, expandHome(options.persist.directory, runtime.homeDir, runtime.customFs ? path.posix : path)), { fs: runtime.fs });
+        if (options.fs)
+            return store;
+        return {
+            ...store,
+            async dispose() {
+                let failed = false;
+                try {
+                    await store.dispose();
+                }
+                catch (error) {
+                    failed = true;
+                    throw error;
+                }
+                finally {
+                    await fs.destroy().catch(error => { if (!failed)
+                        throw error; });
+                }
+            }
+        };
+    }
+    catch (error) {
+        if (!options.fs)
+            await fs.destroy().catch(() => { });
+        throw error;
+    }
 }
 function createEntry(entry, parentId) {
   return {

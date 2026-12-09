@@ -181,3 +181,23 @@ function createOutputFixture(shouldFail: (content: string) => boolean = content 
     });
     return { fs, supervisor, stdout, stderr, finish, lines, errors, attempts, failures };
 }
+
+it("stop waits for trailing output and final state persistence", async () => {
+  const fixture = createOutputFixture(() => false);
+  let entered!: () => void, release!: () => void;
+  const ready = new Promise<void>(resolve => entered = resolve), blocked = new Promise<void>(resolve => release = resolve);
+  const append = fixture.fs.append!;
+  fixture.fs.append = async (...args) => { entered(); await blocked; return append(...args); };
+  await fixture.supervisor.start();
+  fixture.stdout.write("trailing\n");
+  await ready;
+  let stopped = false;
+  const stopping = fixture.supervisor.stop().then(() => { stopped = true; });
+  try {
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(stopped).toBe(false);
+  } finally { release(); await stopping; }
+  expect(new TextDecoder().decode(await readFuseFile(fixture.fs, "/state/output/logs/stdout.log"))).toBe("trailing\n");
+  expect(JSON.parse(new TextDecoder().decode(await readFuseFile(fixture.fs, "/state/output/state.json"))))
+    .toMatchObject({ status: "stopped", pid: null, lastExitCode: 0 });
+});

@@ -54,7 +54,6 @@ export {
   createTranscriptWriter,
   mapAcpEventToSessionUpdates,
   type CreateTranscriptWriterOptions,
-  type TranscriptFsApi,
   type TranscriptWriter
 } from "./runtime/transcript.js";
 export type {
@@ -89,7 +88,7 @@ export { default as systemPromptPlugin } from "./plugins/poe-agent-plugin-system
 export { default as webPlugin } from "./plugins/poe-agent-plugin-web.js";
 export { InvalidToolNameError } from "./runtime/tool-names.js";
 
-export { createAgentRuntime, resolvePluginFileSystem } from "./runtime/filesystem.js";
+export { createAgentRuntime, resolvePluginFileSystem, withPluginFileSystem } from "./runtime/filesystem.js";
 export type { AgentOptions, AgentRuntime } from "./runtime/filesystem.js";
 export { globFileSystem, searchFileSystem } from "./runtime/filesystem-search.js";
 

@@ -234,7 +234,7 @@ export class AgentHost {
     }
   }
   async #runFork(request) {
-    const childContext = createRunContext({
+    const childContext = await createRunContext({
       ...this.#runContext.runtime,
       activeSkills: this.#runContext.activeSkills
     });

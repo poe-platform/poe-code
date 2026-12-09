@@ -2,7 +2,6 @@ import { mkdirFusePath, writeFuseFile, readFuseFile, symlinkFusePath, readFuseDi
 import { describe, expect, it, vi } from "vitest";
 import {
   createMemoryFuseFileSystem,
-  createNodeFsBridge,
   createReadOnlyFuseFileSystem,
   createOverlayFuseFileSystem
 } from "@poe-code/safe-fs";
@@ -120,22 +119,16 @@ describe("agent filesystem capability", () => {
     );
   });
 
-  it("rejects a legacy plugin filesystem that conflicts with the agent provider", async () => {
+  it("rejects a plugin filesystem that conflicts with the agent provider", async () => {
     const fs = await workspace();
     await expect(
       agent({ fs, cwd: "/workspace" })
-        .use(filesPlugin({ fs: createNodeFsBridge((await workspace())) }))
+        .use(filesPlugin({ fs: await workspace() }))
         .acp("hello", { acpModel: model() })
     ).rejects.toMatchObject({ cause: { message: expect.stringContaining("conflict") } });
   });
 
-  it("completes the Node bridge unlink contract without removing directories", async () => {
-    const fs = await workspace();
-    const bridge = createNodeFsBridge((fs), { cwd: "/workspace" });
-    await expect(bridge.unlink("home")).rejects.toMatchObject({ code: "EISDIR" });
-    await bridge.unlink("sample.txt");
-    await expect(readFuseFile(fs, "/workspace/sample.txt")).rejects.toMatchObject({ code: "ENOENT" });
-  });
+
 });
 
 it("propagates read-only failures and keeps overlay edits off the backing filesystem", async () => {
@@ -286,10 +279,10 @@ it("writes run transcripts to the same provider and honors cancellation", async 
   ).rejects.toThrow("Run aborted");
 });
 
-it("accepts an existing Node bridge of the same provider and preserves signal cancellation", async () => {
+it("accepts the same native core as a plugin override", async () => {
   const fs = await workspace();
   const session = await agent({ fs, cwd: "/workspace" })
-    .use(filesPlugin({ fs: createNodeFsBridge((fs)) }))
+    .use(filesPlugin({ fs: fs }))
     .acp("hello", { acpModel: model() });
   await session.dispose();
 });
@@ -304,9 +297,9 @@ it("passes the provider and namespace to internal child session creation", async
   transport.dispose();
 });
 
-it("uses virtual grep for an existing canonical Node bridge on a legacy host agent", async () => {
+it("uses virtual grep for a native per-plugin filesystem", async () => {
   const fs = await workspace();
-  const plugin = filesPlugin({ fs: createNodeFsBridge((fs)), cwd: "/workspace" });
+  const plugin = filesPlugin({ fs: fs, cwd: "/workspace" });
   const grep = plugin.tools!.find(tool => tool.name === "grep")!;
   const result = await grep.call({ pattern: "needle", path: "sample.txt" }, { signal: new AbortController().signal, fork: vi.fn(), spawn: vi.fn() });
   expect(result).toBe("sample.txt:virtual needle");

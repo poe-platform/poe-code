@@ -520,6 +520,7 @@ export async function runManagedProcess(options: RunManagedProcessOptions): Prom
             spec,
             stateDir: options.baseDir
         });
+        try {
         await supervisor.start();
         const pollIntervalMs = options.pollIntervalMs ?? 250;
         while (!controller.signal.aborted) {
@@ -529,7 +530,7 @@ export async function runManagedProcess(options: RunManagedProcessOptions): Prom
             }
             await sleep(pollIntervalMs);
         }
-        await supervisor.stop();
+        } finally { await supervisor.stop(); }
     }
     finally {
         process.removeListener("SIGINT", onSignal);

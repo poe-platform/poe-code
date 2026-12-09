@@ -1,3 +1,4 @@
+import { createFs } from "../../../config-mutations/testing/native.js";
 import { describe, expect, it } from "vitest";
 import {
   assertNoSymbolicLinkPath,
@@ -65,13 +66,11 @@ describe("plugin-args", () => {
 
   it("does not treat inherited lstat codes as missing path ancestors", async () => {
     const lstatError = new Error("lstat denied");
-    const fs = {
-      async lstat(filePath: string) {
-        if (filePath === "/workspace") {
-          throw lstatError;
-        }
-        return { isSymbolicLink: () => false };
-      }
+    const fs = await createFs();
+    const lookup = fs.lookup;
+    fs.lookup = async (...args) => {
+      if (new TextDecoder().decode(args[1]) === "workspace") throw lstatError;
+      return lookup(...args);
     };
 
     await withObjectPrototypeCode("ENOENT", async () => {

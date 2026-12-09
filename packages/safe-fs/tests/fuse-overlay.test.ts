@@ -59,7 +59,7 @@ test("overlay supports ordinary creation over external lower storage without adv
     const fs = createOverlayFuseFileSystem({ lower: { ...lower }, upper });
     try {
         assert.equal((await fs.getattr(fs.root)).atomicPublication, false);
-        await writeFuseFile(fs, "/created", bytes("new"), { flag: "wx" });
+        await writeFuseFile(fs, "/created", bytes("new"));
         await writeFuseFile(fs, "/existing", bytes("changed"));
         assert.equal(text(await readFuseFile(fs, "/existing")), "changed");
         assert.equal(text(await readFuseFile(lower, "/existing")), "original");
@@ -948,4 +948,81 @@ test("overlay mkdir refuses a lower entry created while upper is pending", async
     await assert.rejects(upper.lookup(upper.root, bytes("directory")), { code: "ENOENT" });
     assert.deepEqual(await readFuseFile(fs, "/directory"), bytes("concurrent"));
   } finally { release(); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay exclusive create refuses unobservable lower absence before copying its parent", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await mkdirFusePath(lower, "/dir");
+  const create = upper.create!;
+  upper.create = async (...args) => { await writeFuseFile(lower, "/dir/file", bytes("concurrent")); return create(...args); };
+  const fs = createOverlayFuseFileSystem({ lower: { ...lower }, upper });
+  try {
+    await assert.rejects(writeFuseFile(fs, "/dir/file", bytes("new"), { flag: "wx" }), { code: "ENOTSUP" });
+    await assert.rejects(upper.lookup(upper.root, bytes("dir")), { code: "ENOENT" });
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay create retains its parent while the backing commit is pending", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await mkdirFusePath(lower, "/dir");
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  const parent = await fs.lookup(fs.root, bytes("dir"));
+  const create = upper.create!;
+  upper.create = async (...args) => { await fs.forget(parent.ino, 1); return create(...args); };
+  try {
+    const file = await fs.create!(parent.ino, bytes("file"), { flag: "wx", access: "write" });
+    await fs.release(file.ino, file.fh); await fs.forget(file.ino, 1);
+    await assert.rejects(fs.getattr(parent.ino), { code: "EBADF" });
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay append refuses unobservable lower absence before copying its parent", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await mkdirFusePath(lower, "/dir");
+  const create = upper.create!;
+  upper.create = async (...args) => { await writeFuseFile(lower, "/dir/file", bytes("prefix")); return create(...args); };
+  const fs = createOverlayFuseFileSystem({ lower: { ...lower }, upper });
+  try {
+    await assert.rejects(writeFuseFile(fs, "/dir/file", bytes("suffix"), { flag: "a" }), { code: "ENOTSUP" });
+    await assert.rejects(upper.lookup(upper.root, bytes("dir")), { code: "ENOENT" });
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay anonymous creation checks parent and mode before copy-up", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const created = await lower.mkdir!(lower.root, bytes("parent"), 0o555); await lower.forget(created.ino, 1);
+  await writeFuseFile(lower, "/file", bytes("data"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const parent = await fs.lookup(fs.root, bytes("parent")), file = await fs.lookup(fs.root, bytes("file"));
+    await assert.rejects(fs.createAnonymous!(fs.root, 0o10000), { code: "EINVAL" });
+    await assert.rejects(fs.createAnonymous!(file.ino, 0o600), { code: "ENOTDIR" });
+    await assert.rejects(fs.createAnonymous!(parent.ino, 0o600), { code: "EACCES" });
+    await assert.rejects(upper.lookup(upper.root, bytes("parent")), { code: "ENOENT" });
+    await fs.forget(parent.ino, 1); await fs.forget(file.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay anonymous cancellation after backing acquisition releases private file", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const cancel = new AbortController(); let releases = 0;
+  const create = upper.createAnonymous!, release = upper.release;
+  upper.createAnonymous = async (...args) => { const file = await create(...args); cancel.abort(); return file; };
+  upper.release = async (...args) => { releases++; await release(...args); };
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    await assert.rejects(fs.createAnonymous!(fs.root, 0o600, { signal: cancel.signal }), { name: "AbortError" });
+    assert.equal(releases, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay symlink publication checks target before copy-up", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const dir = await lower.mkdir!(lower.root, bytes("parent"), 0o755); await lower.forget(dir.ino, 1);
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const parent = await fs.lookup(fs.root, bytes("parent"));
+    for (const target of [bytes(""), bytes("invalid\0target")]) await assert.rejects(fs.publishSymlink!(parent.ino, bytes("link"), target, { expected: null }), { code: "EINVAL" });
+    await assert.rejects(upper.lookup(upper.root, bytes("parent")), { code: "ENOENT" }); await fs.forget(parent.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });

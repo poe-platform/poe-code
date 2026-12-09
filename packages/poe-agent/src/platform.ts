@@ -1,7 +1,6 @@
 import { execFile as execFileCallback } from "node:child_process";
 import { promisify } from "node:util";
 export { spawn } from "node:child_process";
-export { default as fsPromises } from "node:fs/promises";
 export { default as nativePath } from "node:path";
 export { default as hostEnvironment } from "node:os";
 export { default as fastGlob } from "fast-glob";

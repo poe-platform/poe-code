@@ -1,14 +1,11 @@
-import { posixPath as path, statFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { posixPath as path, statFusePath, readFuseDirectory, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { Minimatch } from "minimatch";
 import { quote } from "shell-quote";
 import { hasOwnErrorCode } from "../error-codes.js";
 
 export async function globFileSystem(
   options: { pattern: string; cwd: string },
-  fs: {
-    lstat(path: string): Promise<{ isSymbolicLink(): boolean; isFile(): boolean; isDirectory(): boolean }>;
-    readdir(path: string): Promise<string[]>;
-  }
+  fs: FuseFileSystem
 ): Promise<string[]> {
   const matcher = new Minimatch(path.resolve(options.cwd, options.pattern), {
     dot: true, platform: "linux", nocomment: true, nonegate: true
@@ -27,7 +24,7 @@ export async function globFileSystem(
     let parent = path.dirname(root);
     while (true) {
       try {
-        if ((await fs.lstat(parent)).isSymbolicLink()) {
+        if ((await statFusePath(fs, parent, { followFinal: false })).type === "symlink") {
           pending.delete(root);
           break;
         }
@@ -48,15 +45,15 @@ export async function globFileSystem(
     visited.add(target);
     if (visited.size > 100_000) throw new Error("Glob traversal exceeds 100000 entries.");
     let stat;
-    try { stat = await fs.lstat(target); }
+    try { stat = await statFusePath(fs, target, { followFinal: false }); }
     catch (error) {
       if (hasOwnErrorCode(error, "ENOENT") || hasOwnErrorCode(error, "ENOTDIR")) continue;
       throw error;
     }
-    if (stat.isSymbolicLink()) continue;
-    if (stat.isFile() && matcher.match(target)) matches.push(target);
-    if (stat.isDirectory() && matcher.match(target, true)) {
-      for (const name of await fs.readdir(target)) pending.add(path.join(target, name));
+    if (stat.type === "symlink") continue;
+    if (stat.type === "file" && matcher.match(target)) matches.push(target);
+    if (stat.type === "directory" && matcher.match(target, true)) {
+      for (const entry of await readFuseDirectory(fs, target)) pending.add(path.join(target, new TextDecoder().decode(entry.name)));
     }
   }
   return matches.sort();

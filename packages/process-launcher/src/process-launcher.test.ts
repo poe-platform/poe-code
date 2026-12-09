@@ -186,7 +186,7 @@ describe("process launcher manager", () => {
         const fs: FuseFileSystem = {
             ...baseFs,
             async write(ino,fh,offset,bytes,options) {
- const filePath=entryPaths.get(ino)!,content=new TextDecoder().decode(bytes);
+ const filePath=entryPaths.get(ino)!;
                 if (filePath.includes("/spec.json")) {
                     await baseFs.write!(ino,fh,offset,new TextEncoder().encode("{"),options);
                     throw new Error("spec disk full");
@@ -527,7 +527,7 @@ describe("process launcher manager", () => {
         const fs = {
             ...baseFs,
             write: async (ino,fh,offset,bytes,options) => {
- const filePath=entryPaths.get(ino)!,content=new TextDecoder().decode(bytes);
+ const filePath=entryPaths.get(ino)!;
                 if (filePath.includes("/meta.json")) {
                     metaWrites += 1;
                     if (metaWrites === 2) {

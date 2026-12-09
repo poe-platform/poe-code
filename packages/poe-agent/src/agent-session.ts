@@ -423,6 +423,7 @@ async function adaptAcpToLegacySession(
       }
 
       const forkStore = await createStore(options);
+      try {
       for (const entry of branch) {
         await forkStore.append(entry);
       }
@@ -447,6 +448,10 @@ async function adaptAcpToLegacySession(
       entries = await store.list();
 
       return await adaptAcpToLegacySession(builder, options, forkStore, forkMarker.id);
+      } catch (error) {
+        await forkStore.dispose().catch(() => undefined);
+        throw error;
+      }
     },
 
     async navigateTo(entryId: string): Promise<void> {
@@ -701,15 +706,17 @@ async function createStore(options: CreateAgentSessionOptions): Promise<SessionS
     const runtime = createAgentRuntime({ ...options, fs, customFs: options.fs !== undefined }, new AbortController().signal);
     const store = await createJsonlSessionStore(
       sessionId,
-      expandHome(options.persist.directory, runtime.homeDir, runtime.customFs ? path.posix : path),
-      { fs: runtime.nodeFs }
+      (runtime.customFs ? path.posix : path).resolve(runtime.cwd, expandHome(options.persist.directory, runtime.homeDir, runtime.customFs ? path.posix : path)),
+      { fs: runtime.fs }
     );
     if (options.fs) return store;
     return {
       ...store,
       async dispose() {
-        await store.dispose();
-        await fs.destroy();
+        let failed = false;
+        try { await store.dispose(); }
+        catch (error) { failed = true; throw error; }
+        finally { await fs.destroy().catch(error => { if (!failed) throw error; }); }
       }
     };
   } catch (error) {

@@ -1,9 +1,9 @@
 import { hostProcess } from "#agent-platform";
-import { getFsBridgeProvider } from "@poe-code/safe-fs/bridge";
-import { resolvePluginFileSystem, type AgentRuntime } from "../runtime/filesystem.js";
+import { BytePath, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { mkdirFusePath, readFuseFile, readFuseDirectory, statFusePath, resolveFuseParent, openFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { resolvePluginFileSystem, withPluginFileSystem, type AgentRuntime } from "../runtime/filesystem.js";
 import { globFileSystem, searchFileSystem } from "../runtime/filesystem-search.js";
 import { execFile } from "#agent-platform";
-import { fsPromises } from "#agent-platform";
 import { nativePath as path } from "#agent-platform";
 import { nativePath } from "#agent-platform";
 import { fastGlob } from "#agent-platform";
@@ -27,18 +27,6 @@ import {
   resolveAllowedPath
 } from "./plugin-args.js";
 import type { PluginSpec } from "./registry.js";
-
-type PluginFileSystem = {
-  lstat(path: string): Promise<{ isSymbolicLink(): boolean; isDirectory(): boolean; isFile(): boolean }>;
-  stat(path: string): Promise<{ mtimeMs: number; isDirectory(): boolean }>;
-  mkdir(path: string, options?: { recursive?: boolean }): Promise<unknown>;
-  readFile(path: string): Promise<Uint8Array>;
-  readFile(path: string, encoding: "utf8"): Promise<string>;
-  readdir(path: string): Promise<string[]>;
-  rename(from: string, to: string): Promise<void>;
-  unlink(path: string): Promise<void>;
-  writeFile(path: string, data: string, options?: { encoding: "utf8"; flag?: string }): Promise<void>;
-};
 
 type GrepOutputMode = "files_with_matches" | "content" | "count";
 
@@ -64,7 +52,7 @@ type GlobFilesFn = (options: GlobFilesOptions) => Promise<string[]>;
 type FilesPluginOptions = {
   cwd?: string;
   allowedPaths?: string[];
-  fs?: PluginFileSystem;
+  fs?: FuseFileSystem;
   searchContent?: SearchContentFn;
   globFiles?: GlobFilesFn;
 };
@@ -74,11 +62,10 @@ export type FilesPluginConfigOptions = Pick<FilesPluginOptions, "cwd" | "allowed
 
 const filesPlugin = (options: FilesPluginOptions = {}): AgentPlugin => {
   if (options.allowedPaths) assertAllowedPathEntries(options.allowedPaths);
-  function services(runtime?: AgentRuntime) {
-    const path = runtime?.customFs || (options.fs && getFsBridgeProvider(options.fs)) ? nativePath.posix : nativePath;
+  function services(fs: FuseFileSystem, runtime?: AgentRuntime) {
+    const path = runtime?.customFs || options.fs ? nativePath.posix : nativePath;
     const cwd = path.resolve(runtime?.cwd ?? options.cwd ?? hostProcess.cwd(), options.cwd ?? ".");
-    const fs = resolvePluginFileSystem(runtime, options.fs, fsPromises);
-    const searchFs = runtime?.customFs ? runtime.fs : options.fs && getFsBridgeProvider(options.fs);
+    const searchFs = runtime?.customFs || options.fs ? fs : undefined;
     if (runtime?.customFs && (options.searchContent || options.globFiles)) {
       throw new Error("Search overrides conflict with the configured agent filesystem.");
     }
@@ -121,12 +108,13 @@ const filesPlugin = (options: FilesPluginOptions = {}): AgentPlugin => {
       required: ["path"]
     },
     async call(args: unknown, ctx?: { runtime?: AgentRuntime }) {
-      const { cwd, fs, path, allowedPaths } = services(ctx?.runtime);
+      return withPluginFileSystem(ctx?.runtime, options.fs, async fs => {
+      const { cwd, path, allowedPaths } = services(fs, ctx?.runtime);
       const filePath = resolveAllowedPath(cwd, allowedPaths, getRequiredString(args, "path"), path);
       await assertNoSymbolicLinkPath(fs, filePath);
       const imageMimeType = detectImageMimeType(filePath);
       if (imageMimeType !== undefined) {
-        const content = await fs.readFile(filePath);
+        const content = await readFuseFile(fs, filePath, { noFollow: true, signal: ctx?.runtime?.signal });
         return {
           type: "image" as const,
           mimeType: imageMimeType,
@@ -134,12 +122,13 @@ const filesPlugin = (options: FilesPluginOptions = {}): AgentPlugin => {
         };
       }
 
-      const content = await fs.readFile(filePath, "utf8");
+      const content = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await readFuseFile(fs, filePath, { noFollow: true, signal: ctx?.runtime?.signal }));
       return sliceLines(
         content,
         getOptionalNonNegativeInteger(args, "offset") ?? 0,
         getOptionalNonNegativeInteger(args, "limit")
       );
+      });
     }
   };
 
@@ -184,7 +173,8 @@ const filesPlugin = (options: FilesPluginOptions = {}): AgentPlugin => {
       required: ["command", "path"]
     },
     async call(args: unknown, ctx?: { runtime?: AgentRuntime }): Promise<string> {
-      const { cwd, fs, path, allowedPaths } = services(ctx?.runtime);
+      return withPluginFileSystem(ctx?.runtime, options.fs, async fs => {
+      const { cwd, path, allowedPaths } = services(fs, ctx?.runtime);
       const command = getRequiredString(args, "command");
       const filePath = resolveAllowedPath(cwd, allowedPaths, getRequiredString(args, "path"), path);
       const displayedPath = formatDisplayPath(cwd, filePath, path);
@@ -194,7 +184,7 @@ const filesPlugin = (options: FilesPluginOptions = {}): AgentPlugin => {
         const oldStr = getRequiredString(args, "old_str", true);
         const newStr = getRequiredString(args, "new_str", true);
         const replaceAll = getOptionalBoolean(args, "replace_all") ?? false;
-        const content = await fs.readFile(filePath, "utf8");
+        const content = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await readFuseFile(fs, filePath, { noFollow: true, signal: ctx?.runtime?.signal }));
 
         if (oldStr.length === 0) {
           throw new Error('Tool argument "old_str" must not be empty');
@@ -210,10 +200,10 @@ const filesPlugin = (options: FilesPluginOptions = {}): AgentPlugin => {
           throw new Error(`old_str appears ${count} times — must be unique`);
         }
 
-        await replaceFileAtomically(
+        await writePluginFile(
           fs,
           filePath,
-          replaceAll ? content.split(oldStr).join(newStr) : content.replace(oldStr, newStr)
+          replaceAll ? content.split(oldStr).join(newStr) : content.replace(oldStr, newStr), true
         );
         return `Edited file: ${displayedPath}`;
       }
@@ -221,15 +211,14 @@ const filesPlugin = (options: FilesPluginOptions = {}): AgentPlugin => {
       if (command === "create") {
         const fileText = getRequiredString(args, "file_text", true);
 
-        await fs.mkdir(path.dirname(filePath), { recursive: true });
+        await mkdirFusePath(fs, path.dirname(filePath), { recursive: true });
         await assertNoSymbolicLinkPath(fs, filePath);
         try {
-          await fs.writeFile(filePath, fileText, { encoding: "utf8", flag: "wx" });
+          await writePluginFile(fs, filePath, fileText, false);
         } catch (error) {
           if (isAlreadyExistsError(error)) {
             throw new Error("File already exists — use str_replace to edit");
           }
-          await fs.unlink(filePath).catch(() => undefined);
           throw error;
         }
         return `Created file: ${displayedPath}`;
@@ -238,13 +227,14 @@ const filesPlugin = (options: FilesPluginOptions = {}): AgentPlugin => {
       if (command === "overwrite") {
         const fileText = getRequiredString(args, "file_text", true);
 
-        await fs.mkdir(path.dirname(filePath), { recursive: true });
+        await mkdirFusePath(fs, path.dirname(filePath), { recursive: true });
         await assertNoSymbolicLinkPath(fs, filePath);
-        await replaceFileAtomically(fs, filePath, fileText);
+        await writePluginFile(fs, filePath, fileText, true);
         return `Overwrote file: ${displayedPath}`;
       }
 
       throw new Error(`Unknown edit_file command: ${command}`);
+      });
     }
   };
 
@@ -265,11 +255,12 @@ const filesPlugin = (options: FilesPluginOptions = {}): AgentPlugin => {
       }
     },
     async call(args: unknown, ctx?: { runtime?: AgentRuntime }): Promise<string> {
-      const { cwd, fs, path, allowedPaths } = services(ctx?.runtime);
+      return withPluginFileSystem(ctx?.runtime, options.fs, async fs => {
+      const { cwd, path, allowedPaths } = services(fs, ctx?.runtime);
       const rawPath = getOptionalString(args, "path") ?? ".";
       const directoryPath = resolveAllowedPath(cwd, allowedPaths, rawPath, path);
       await assertNoSymbolicLinkPath(fs, directoryPath);
-      const entries = await fs.readdir(directoryPath);
+      const entries = (await readFuseDirectory(fs, directoryPath)).map(entry => new TextDecoder().decode(entry.name));
       const names = entries.sort((left, right) => left.localeCompare(right));
 
       if (names.length === 0) {
@@ -277,6 +268,7 @@ const filesPlugin = (options: FilesPluginOptions = {}): AgentPlugin => {
       }
 
       return names.join("\n");
+      });
     }
   };
 
@@ -320,7 +312,8 @@ const filesPlugin = (options: FilesPluginOptions = {}): AgentPlugin => {
       required: ["pattern"]
     },
     async call(args: unknown, ctx: { signal: AbortSignal; runtime?: AgentRuntime }): Promise<string> {
-      const { cwd, fs, path, allowedPaths, searchContent } = services(ctx?.runtime);
+      return withPluginFileSystem(ctx?.runtime, options.fs, async fs => {
+      const { cwd, path, allowedPaths, searchContent } = services(fs, ctx?.runtime);
       const searchPath = resolveAllowedPath(
         cwd,
         allowedPaths,
@@ -337,6 +330,7 @@ const filesPlugin = (options: FilesPluginOptions = {}): AgentPlugin => {
         lineNumbers: getOptionalBoolean(args, "line_numbers") ?? false,
         ignoreCase: getOptionalBoolean(args, "ignore_case") ?? false,
         signal: ctx.signal
+      });
       });
     }
   };
@@ -363,7 +357,8 @@ const filesPlugin = (options: FilesPluginOptions = {}): AgentPlugin => {
       required: ["pattern"]
     },
     async call(args: unknown, ctx?: { runtime?: AgentRuntime }): Promise<string> {
-      const { cwd, fs, path, allowedPaths, globFiles } = services(ctx?.runtime);
+      return withPluginFileSystem(ctx?.runtime, options.fs, async fs => {
+      const { cwd, path, allowedPaths, globFiles } = services(fs, ctx?.runtime);
       const searchPath = resolveAllowedPath(
         cwd,
         allowedPaths,
@@ -390,38 +385,42 @@ const filesPlugin = (options: FilesPluginOptions = {}): AgentPlugin => {
       }
 
       return sortedMatches.map((match) => formatDisplayPath(cwd, match, path)).join("\n");
+      });
     }
   };
 
   return {
     name: "poe-agent-plugin-files",
-    setup(api) { services(api.runtime); },
+    setup(api) { services(resolvePluginFileSystem(api.runtime, options.fs)!, api.runtime); },
     tools: [readFileTool, editFileTool, listFilesTool, grepTool, globTool]
   };
 };
 
-async function replaceFileAtomically(
-  fs: PluginFileSystem,
-  filePath: string,
-  content: string
-): Promise<void> {
-  const path = getFsBridgeProvider(fs) ? nativePath.posix : nativePath;
-  const temporaryPath = path.join(
-    path.dirname(filePath),
-    `.${path.basename(filePath)}.${crypto.randomUUID()}.tmp`
-  );
-  let temporaryCreated = false;
-
+async function writePluginFile(fs: FuseFileSystem, filePath: string, content: string, replace: boolean): Promise<void> {
+  const parent = await resolveFuseParent(fs, filePath);
+  const name = replace ? new TextEncoder().encode(`.${new TextDecoder().decode(parent.name)}.${crypto.randomUUID()}.tmp`) : parent.name;
+  let file: Awaited<ReturnType<typeof openFuseFile>> | undefined;
+  let failed = false;
   try {
-    await fs.writeFile(temporaryPath, content, { encoding: "utf8", flag: "wx" });
-    temporaryCreated = true;
-    await fs.rename(temporaryPath, filePath);
-    temporaryCreated = false;
-  } catch (error) {
-    if (temporaryCreated || !isAlreadyExistsError(error)) {
-      await fs.unlink(temporaryPath).catch(() => undefined);
+    file = await openFuseFile(fs, new BytePath(name), { root: parent.ino, flag: "wx",
+      ...((await fs.getattr(parent.ino)).treeCleanup === true ? { ownCleanup: true } : {}) });
+    const bytes = new TextEncoder().encode(content);
+    for (let offset = 0; offset < bytes.length;) {
+      const chunk = bytes.subarray(offset, offset + 65536);
+      const count = await fs.write!(file.ino, file.fh, BigInt(offset), chunk);
+      if (!Number.isSafeInteger(count) || count <= 0 || count > chunk.length) throw new Error("Invalid plugin file write count");
+      offset += count;
     }
+    await fs.flush?.(file.ino, file.fh);
+    await file.release();
+    if (replace) await fs.rename!(parent.ino, name, parent.ino, parent.name);
+  } catch (error) {
+    failed = true;
+    await file?.cleanup?.remove().catch(() => undefined);
     throw error;
+  } finally {
+    try { await file?.release().catch(error => { if (!failed) throw error; }); }
+    finally { try { await file?.cleanup?.close(); } finally { await parent.forget(); } }
   }
 }
 
@@ -472,18 +471,18 @@ function formatDisplayPath(cwd: string, filePath: string, path = nativePath): st
 
 async function sortPathsByModifiedTime(
   matches: string[],
-  fs: Pick<PluginFileSystem, "stat">
+  fs: FuseFileSystem
 ): Promise<string[]> {
   const entries = await Promise.all(
     matches.map(async (match) => ({
       path: match,
-      mtimeMs: (await fs.stat(match)).mtimeMs
+      mtimeNs: (await statFusePath(fs, match)).mtimeNs ?? 0n
     }))
   );
 
   entries.sort((left, right) => {
-    if (right.mtimeMs !== left.mtimeMs) {
-      return right.mtimeMs - left.mtimeMs;
+    if (right.mtimeNs !== left.mtimeNs) {
+      return right.mtimeNs > left.mtimeNs ? 1 : -1;
     }
 
     return left.path.localeCompare(right.path);
@@ -494,11 +493,11 @@ async function sortPathsByModifiedTime(
 
 async function defaultSearchContent(
   options: SearchContentOptions,
-  fs: Pick<PluginFileSystem, "stat">
+  fs: FuseFileSystem
 ): Promise<string> {
-  const targetStat = await fs.stat(options.path);
-  const searchCwd = targetStat.isDirectory() ? options.path : path.dirname(options.path);
-  const searchTarget = targetStat.isDirectory() ? "." : path.basename(options.path);
+  const targetStat = await statFusePath(fs, options.path);
+  const searchCwd = targetStat.type === "directory" ? options.path : path.dirname(options.path);
+  const searchTarget = targetStat.type === "directory" ? "." : path.basename(options.path);
   const args = ["--color", "never"];
 
   if (options.outputMode === "content") {

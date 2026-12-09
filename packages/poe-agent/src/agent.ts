@@ -231,10 +231,6 @@ class ImmutableAgentBuilder implements AgentBuilder {
           error?: string;
         }
       >();
-      const storageFs = options.logPath
-        ? createAgentRuntime(runContext.runtime, options.signal ?? new AbortController().signal)
-            .nodeFs
-        : runContext.runtime.nodeFs;
       const transcript: TranscriptWriter | undefined = options.logPath
         ? createTranscriptWriter({
             logPath: (runContext.runtime.customFs ? path.posix : path).resolve(
@@ -242,13 +238,7 @@ class ImmutableAgentBuilder implements AgentBuilder {
               options.logPath
             ),
             paths: runContext.runtime.customFs ? path.posix : path,
-            fs: {
-              mkdir: async (dir, opts) => {
-                await storageFs.mkdir(dir, opts);
-              },
-              appendFile: (file, text) => storageFs.appendFile(file, text, "utf8"),
-              lstat: (file) => storageFs.lstat(file)
-            }
+            fs: runContext.runtime.fs
           })
         : undefined;
 

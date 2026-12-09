@@ -1,5 +1,6 @@
 import { nativePath } from "#agent-platform";
 import type { SessionUpdate } from "@poe-code/poe-acp-client";
+import { mkdirFusePath, writeFuseFile, statFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { hasOwnErrorCode } from "../error-codes.js";
 import type { AcpEvent } from "./types.js";
 
@@ -74,18 +75,12 @@ export interface TranscriptWriter {
   readonly filePath: string;
 }
 
-export interface TranscriptFsApi {
-  mkdir(dir: string, options: { recursive: true }): Promise<void>;
-  appendFile(path: string, contents: string): Promise<void>;
-  lstat(path: string): Promise<{ isSymbolicLink(): boolean }>;
-}
-
 export interface CreateTranscriptWriterOptions {
   paths?: typeof import("node:path");
   logPath?: string;
   logDir?: string;
   logFileName?: string;
-  fs: TranscriptFsApi;
+  fs: FuseFileSystem;
   pathJoin?: (...parts: string[]) => string;
 }
 
@@ -100,7 +95,7 @@ export function createTranscriptWriter(
 
   const ensureDir = (): Promise<void> => {
     if (!dirEnsured) {
-      dirEnsured = options.fs.mkdir(logDir, { recursive: true });
+      dirEnsured = mkdirFusePath(options.fs, logDir, { recursive: true }).then(() => undefined);
     }
     return dirEnsured;
   };
@@ -115,15 +110,15 @@ export function createTranscriptWriter(
       await ensureDir();
       await ensureNoSymbolicLinkPath(options.fs, filePath, path);
       const payload = updates.map(update => `${JSON.stringify(update)}\n`).join("");
-      await options.fs.appendFile(filePath, payload);
+      await writeFuseFile(options.fs, filePath, new TextEncoder().encode(payload), { flag: "a", noFollow: true });
     },
     async close(): Promise<void> {
-      // No persistent handle: appendFile opens/closes each write. Nothing to do.
+      // Each write releases its native file handle.
     },
   };
 }
 
-async function ensureNoSymbolicLinkPath(fs: TranscriptFsApi, filePath: string, path: typeof import("node:path")): Promise<void> {
+async function ensureNoSymbolicLinkPath(fs: FuseFileSystem, filePath: string, path: typeof import("node:path")): Promise<void> {
   const absolutePath = path.resolve(filePath);
   const root = path.sep === "/" ? "/" : path.parse(absolutePath).root;
   let inspectedPath = root;
@@ -131,7 +126,7 @@ async function ensureNoSymbolicLinkPath(fs: TranscriptFsApi, filePath: string, p
   for (const segment of absolutePath.slice(root.length).split(path.sep).filter(Boolean)) {
     inspectedPath = path.join(inspectedPath, segment);
     try {
-      if ((await fs.lstat(inspectedPath)).isSymbolicLink()) {
+      if ((await statFusePath(fs, inspectedPath, { followFinal: false })).type === "symlink") {
         throw new Error(`Transcript log path may not contain symbolic links: ${filePath}`);
       }
     } catch (error) {

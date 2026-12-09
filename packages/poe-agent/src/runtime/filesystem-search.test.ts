@@ -1,7 +1,6 @@
 import { mkdirFusePath, writeFuseFile, symlinkFusePath } from '@poe-code/safe-fs/core';
 import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { createFsBridge } from "@poe-code/safe-fs/bridge";
 import { globFileSystem, searchFileSystem } from "./filesystem-search.js";
 
 it("matches portable glob syntax without following symbolic directory entries", async () => {
@@ -11,17 +10,13 @@ it("matches portable glob syntax without following symbolic directory entries", 
     await writeFuseFile(fs, file, new Uint8Array());
   }
   await symlinkFusePath(fs, "/outside", "/repo/src/link");
-  const bridge = createFsBridge((fs), { cwd: "/repo", root: "/", codec: {
-    isEncoding: encoding => encoding === "utf8",
-    encode: text => new TextEncoder().encode(text), decode: bytes => new TextDecoder().decode(bytes)
-  } });
-  expect(await globFileSystem({ cwd: "/repo", pattern: "src/**/*.{ts,js}" }, bridge)).toEqual([
+  expect(await globFileSystem({ cwd: "/repo", pattern: "src/**/*.{ts,js}" }, fs)).toEqual([
     "/repo/src/.hidden.ts", "/repo/src/a.ts", "/repo/src/b.js", "/repo/src/nested/c.ts"
   ]);
-  expect(await globFileSystem({ cwd: "/repo", pattern: "src/@(a|b).*" }, bridge)).toEqual(["/repo/src/a.ts", "/repo/src/b.js"]);
-  expect(await globFileSystem({ cwd: "/repo", pattern: "/repo/src/a.ts" }, bridge)).toEqual(["/repo/src/a.ts"]);
-  expect(await globFileSystem({ cwd: "/repo", pattern: "missing/**/*.ts" }, bridge)).toEqual([]);
-  expect(await globFileSystem({ cwd: "/repo", pattern: "src/link/nested/*.ts" }, bridge)).toEqual([]);
+  expect(await globFileSystem({ cwd: "/repo", pattern: "src/@(a|b).*" }, fs)).toEqual(["/repo/src/a.ts", "/repo/src/b.js"]);
+  expect(await globFileSystem({ cwd: "/repo", pattern: "/repo/src/a.ts" }, fs)).toEqual(["/repo/src/a.ts"]);
+  expect(await globFileSystem({ cwd: "/repo", pattern: "missing/**/*.ts" }, fs)).toEqual([]);
+  expect(await globFileSystem({ cwd: "/repo", pattern: "src/link/nested/*.ts" }, fs)).toEqual([]);
 });
 
 

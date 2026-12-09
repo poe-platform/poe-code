@@ -1,28 +1,26 @@
-import { resolvePluginFileSystem } from "@poe-code/poe-agent";
 import { native } from "./native.js";
-import * as fsPromises from "node:fs/promises";
+import { resolvePluginFileSystem, withPluginFileSystem } from "@poe-code/poe-agent";
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { assertNoSymbolicLinkPath } from "./plugin-args.js";
-const auditLog = (logPath, legacyFs) => ({
-  name: "audit-log",
-  setup(api) { resolvePluginFileSystem(api.runtime, legacyFs, fsPromises); },
-  hooks: {
-    async postToolUse(ctx, runtime) {
-      const fs = resolvePluginFileSystem(runtime, legacyFs, fsPromises);
-      await assertNoSymbolicLinkPath(fs, logPath);
-      await fs
-        .appendFile(
-          logPath,
-          `${JSON.stringify(native.mapAgentAuditRecord(new Date().toISOString(), ctx, false))}\n`
-        ).catch(error => { if (runtime?.customFs) throw error; });
+const auditLog = (logPath, supplied) => ({
+    name: "audit-log",
+    setup(api) { resolvePluginFileSystem(api.runtime, supplied); },
+    hooks: {
+        async postToolUse(ctx, runtime) {
+            return withPluginFileSystem(runtime, supplied, async (fs) => {
+                await assertNoSymbolicLinkPath(fs, logPath);
+                await writeFuseFile(fs, logPath, new TextEncoder().encode(`${JSON.stringify(native.mapAgentAuditRecord(new Date().toISOString(), ctx, false))}\n`), { flag: "a", noFollow: true, signal: runtime?.signal }).catch(error => {
+                    if (runtime?.customFs)
+                        throw error;
+                });
+            });
+        },
+        async postCompaction(ctx, runtime) {
+            return withPluginFileSystem(runtime, supplied, async (fs) => {
+                await assertNoSymbolicLinkPath(fs, logPath);
+                await writeFuseFile(fs, logPath, new TextEncoder().encode(`${JSON.stringify(native.mapAgentAuditRecord(new Date().toISOString(), ctx, true))}\n`), { flag: "a", noFollow: true, signal: runtime?.signal });
+            });
+        },
     },
-    async postCompaction(ctx, runtime) {
-      const fs = resolvePluginFileSystem(runtime, legacyFs, fsPromises);
-      await assertNoSymbolicLinkPath(fs, logPath);
-      await fs.appendFile(
-        logPath,
-        `${JSON.stringify(native.mapAgentAuditRecord(new Date().toISOString(), ctx, true))}\n`
-      );
-    }
-  }
 });
 export default auditLog;

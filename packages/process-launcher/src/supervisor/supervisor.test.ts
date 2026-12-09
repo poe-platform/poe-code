@@ -1104,6 +1104,8 @@ function createControllableHandle(pid = 123) {
             if (resolveResult === null) {
                 throw new Error("Missing result resolver");
             }
+            if (this.stdout instanceof PassThrough) this.stdout.end();
+            if (this.stderr instanceof PassThrough) this.stderr.end();
             resolveResult(result);
         }
     };

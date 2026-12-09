@@ -26,11 +26,11 @@ export declare class RunContext {
   readonly fileAwareness: FileAwarenessTracker;
   readonly abortController: AbortController;
   readonly childRuns: Set<Promise<unknown>>;
-  constructor(options?: CreateRunContextOptions);
+  constructor(options: CreateRunContextOptions & { fs: AgentRuntime["fs"] }, ownsFileSystem: boolean);
   get logger(): RunContextLogger;
   registerDisposeHook(hook: DisposeHook): void;
   trackChildRun<T>(childRun: Promise<T>): Promise<T>;
   getChildRunCount(): number;
   dispose(): Promise<void>;
 }
-export declare function createRunContext(options?: CreateRunContextOptions): RunContext;
+export declare function createRunContext(options?: CreateRunContextOptions): Promise<RunContext>;

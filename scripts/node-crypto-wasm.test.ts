@@ -18,11 +18,11 @@ const expected = [
 ].join("\n") + "\n";
 const source = `
 import {createNodeCommand} from "safe-bash-command-node/commands/node/browser";
-import {createMemoryFileSystem, toByteSource} from "@poe-code/safe-fs/core";
+import {createMemoryFuseFileSystem, toByteSource} from "@poe-code/safe-fs/core";
 export async function run() {
   let stdout = "", stderr = "";
   const result = await createNodeCommand().execute({
-    command: "node", args: ["-e", ${JSON.stringify(program)}], fs: createMemoryFileSystem().fuse, cwd: "/", env: {},
+    command: "node", args: ["-e", ${JSON.stringify(program)}], fs: createMemoryFuseFileSystem(), cwd: "/", env: {},
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: {async write(bytes) { stdout += new TextDecoder().decode(bytes); }},
     stderr: {async write(bytes) { stderr += new TextDecoder().decode(bytes); }},

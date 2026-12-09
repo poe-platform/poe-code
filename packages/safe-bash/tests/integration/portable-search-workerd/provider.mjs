@@ -1,4 +1,4 @@
-import { EreLedger, compileEre, matchEre } from "@poe-platform/safe-bash/browser";
+import { EreLedger, compileEre, matchEre } from "@poe-platform/safe-bash";
 
 export function boundedProvider({ work = 262144, onActive } = {}) {
   const evidence = { created: 0, terminated: 0, active: 0, pending: 0, work: 0, listeners: 0 };

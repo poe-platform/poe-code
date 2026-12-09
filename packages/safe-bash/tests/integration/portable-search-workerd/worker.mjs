@@ -1,5 +1,6 @@
-import { Shell, browserCommands, portableSearchCommands, FsError } from "@poe-platform/safe-bash/browser";
-import { createMemoryFileSystem, FsError as CoreFsError } from "@poe-platform/safe-fs/core";
+import { Shell, portableSearchCommands, FsError } from "@poe-platform/safe-bash";
+import { printfCommands } from "@poe-platform/safe-bash/commands/printf";
+import { createMemoryFuseFileSystem, writeFuseFile, FsError as CoreFsError } from "@poe-platform/safe-fs/core";
 import { boundedProvider } from "./provider.mjs";
 
 function check(condition, message) { if (!condition) throw new Error(message); }
@@ -8,10 +9,10 @@ function clean(provider) {
   check(state.created === state.terminated && state.active === 0 && state.pending === 0 && state.listeners === 0, `unretired provider: ${JSON.stringify(state)}`);
 }
 async function environment(provider, options = {}) {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", new TextEncoder().encode("first\nsecond\n"));
-  await fs.writeFile("/adversarial", new TextEncoder().encode("a".repeat(1000) + "!\n"));
-  const shell = new Shell({ fs }).use(browserCommands()).use(portableSearchCommands({ provider, ...options }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new TextEncoder().encode("first\nsecond\n"));
+  await writeFuseFile(fs, "/adversarial", new TextEncoder().encode("a".repeat(1000) + "!\n"));
+  const shell = new Shell({ fs }).use(printfCommands()).use(portableSearchCommands({ provider, ...options }));
   return shell;
 }
 

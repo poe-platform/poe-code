@@ -27,13 +27,13 @@ const expected = [
 ];
 const source = `
 import {createOpensslCommand} from "safe-bash-command-openssl";
-import {createMemoryFileSystem} from "@poe-code/safe-fs";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
 export async function run() {
   const results = [];
   for (const args of ${JSON.stringify(commands)}) {
     let stdout = "", stderr = "";
     const result = await createOpensslCommand().execute({
-      command: "openssl", args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse,
+      command: "openssl", args, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
       signal: new AbortController().signal,
       stdin: (async function* () { yield new TextEncoder().encode("abc"); })(),
       stdout: {async write(bytes) { stdout += new TextDecoder().decode(bytes); }},

@@ -1,5 +1,6 @@
-import { Shell, browserCommands, portableSearchCommands, createBoundedRegexProvider, FsError } from "@poe-platform/safe-bash/browser";
-import { createMemoryFileSystem, FsError as CoreFsError } from "@poe-platform/safe-fs/core";
+import { Shell, portableSearchCommands, createBoundedRegexProvider, FsError } from "@poe-platform/safe-bash";
+import { printfCommands } from "@poe-platform/safe-bash/commands/printf";
+import { createMemoryFuseFileSystem, writeFuseFile, FsError as CoreFsError } from "@poe-platform/safe-fs/core";
 import { observeProvider } from "./observe.mjs";
 
 const encoder = new TextEncoder();
@@ -18,10 +19,10 @@ function clean(provider) {
   check(state.posted === state.replies + state.cancelled, `unaccounted request: ${JSON.stringify(state)}`);
 }
 async function environment(provider, options = {}) {
-  const fs = createMemoryFileSystem();
-  for (const [path, text] of [["/input", "first\nsecond\tkeep\r\nlast\n"], ["/literal", "a+b\naab\n"], ["/empty", ""], ["/hostile", "a".repeat(1000) + "!\n"]]) await fs.writeFile(path, encoder.encode(text));
-  await fs.writeFile("/invalid", Uint8Array.of(0xff, 0xfe, 10));
-  return new Shell({ fs }).use(browserCommands()).use(portableSearchCommands({ provider, ...options }));
+  const fs = createMemoryFuseFileSystem();
+  for (const [path, text] of [["/input", "first\nsecond\tkeep\r\nlast\n"], ["/literal", "a+b\naab\n"], ["/empty", ""], ["/hostile", "a".repeat(1000) + "!\n"]]) await writeFuseFile(fs, path, encoder.encode(text));
+  await writeFuseFile(fs, "/invalid", Uint8Array.of(0xff, 0xfe, 10));
+  return new Shell({ fs }).use(printfCommands()).use(portableSearchCommands({ provider, ...options }));
 }
 async function assertCommand(shell, script, expected, exitCode = 0) {
   const result = await shell.exec(script);
@@ -70,6 +71,9 @@ export default {
         ["rg -F 'a+b' /literal", "a+b\n"],
         ["grep -e first -e last /input", "first\nlast\n"],
         ["grep -x first /input", "first\n"],
+        ["grep -i first /empty", "", 1],
+        ["grep 'a\\+' /empty", "", 1],
+        ["grep -o first /input", "first\n"],
         ["grep '' /input", "first\nsecond\tkeep\r\nlast\n"],
         ["grep -f /empty /input", "", 1],
         ["grep -E '^sec.*' /input | sed 's/second/found/' | rg -F found", "found\tkeep\r\n"],
@@ -78,7 +82,7 @@ export default {
         await assertCommand(shell, script, expected, status);
         results.push({ kind: "exact-bytes", script, status });
       }
-      for (const script of ["grep -i first /empty", "grep -w first /empty", "grep 'a\\+' /empty", "rg second /empty", "rg -Fi first /empty", "rg -F -g '*.txt' first /input", "grep -o first /input", "grep -a . /invalid", "rg -aF x /invalid"]) {
+      for (const script of ["grep -w first /empty", "rg second /empty", "rg -Fi first /empty", "rg -F -g '*.txt' first /input", "grep -a . /invalid", "rg -aF x /invalid"]) {
         const result = await shell.exec(script);
         check(result.exitCode === 2 && result.stderr.toLowerCase().includes("unsupported"), `unsupported command: ${script}: ${JSON.stringify(result)}`);
         bytesEqual(result.stdoutBytes, new Uint8Array(), `${script} rejected stdout`);
@@ -88,8 +92,8 @@ export default {
     clean(provider);
 
     const unsupported = [
-      grep(["x"], { insensitive: true }), grep(["x"], { word: true }),
-      grep(["a\\+"], { extended: false }), grep(["é"]), grep(["\0"]),
+      grep(["x"], { word: true }),
+      grep(["é"]), grep(["\0"]),
       ...["a^b", "a$b", "a^", "$a", "*a"].map(pattern => grep([pattern], { extended: false })),
       rg(["a|aa"], { fixed: false }), rg(["x"], { case: "smart" }), rg(["x"], { word: true }),
       { kind: "glob", patterns: [], globOptions: [] },
@@ -116,6 +120,8 @@ export default {
     results.push({ kind: "ERE-byte-offsets" });
     for (const [descriptor, rows, expected] of [
       [grep([]), [row("abc")], [[]]],
+      [grep(["x"], { insensitive: true }), [row("X")], [[0, 1]]],
+      [grep(["a\\+"], { extended: false }), [row("aa")], [[0, 2]]],
       [grep([""]), [row("")], [[0, 0]]],
       [rg(["a+b"]), [row("xa+by")], [[1, 4]]],
       [grep(["[^a]"], { extended: false }), [row("aab")], [[2, 3]]],

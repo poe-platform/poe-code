@@ -12,10 +12,10 @@ const cloudflare = process.env.SAFE_BASH_STORAGE_CF === '1';
 const driver = `
 import { createPlaywrightCli } from '@storage/command';
 import { createPlaywrightAdapter } from '@storage/adapter';
-import { createMemoryFileSystem } from '@storage/filesystem';
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from '@poe-code/safe-fs/core';
 import { readPlaywrightStorageState, replacePlaywrightStorageState } from '@storage/replacement';
 export async function qualify(browser, origins, prepareStorageOrigin) {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const activeTargets = new Set(); let waitForRestore;
   const trackedPrepare = prepareStorageOrigin && (async request => {
     const lease = await prepareStorageOrigin(request); activeTargets.add(lease.targetId);
@@ -76,7 +76,7 @@ export async function qualify(browser, origins, prepareStorageOrigin) {
     const censusBeforeWitness = await first.evaluate(() => globalThis.helperNavigations);
     const pages = context.pages();
     await context.addInitScript(() => { globalThis.localStorage.setItem('init-witness', 'unexpected'); });
-    await fs.writeFile('/empty.json', new TextEncoder().encode('{"cookies":[],"origins":[]}'));
+    await writeFuseFile(fs, '/empty.json', new TextEncoder().encode('{"cookies":[],"origins":[]}'));
     const loaded = await run(['state-load', 'empty.json', '--json']);
     const loadWitness = await first.evaluate(() => globalThis.helperNavigations);
     const after = client.inspectSessions()[0];
@@ -108,7 +108,7 @@ export async function qualify(browser, origins, prepareStorageOrigin) {
       importedState.origins[0].indexedDB[0].stores[0].records.find(record => record.key === 'null').valueEncoded = { v: 'null' };
       importedState.origins[0].indexedDB[0].stores[0].records.push({ key: 'native-null', value: null });
     } finally { await donor.close(); }
-    await fs.writeFile('/imported.json', new TextEncoder().encode(JSON.stringify(importedState)));
+    await writeFuseFile(fs, '/imported.json', new TextEncoder().encode(JSON.stringify(importedState)));
     const importedLoad = await run(['state-load', 'imported.json', '--json']);
     if (importedLoad.exitCode) throw new Error('importedLoad: ' + JSON.stringify(importedLoad));
     const mutate = async () => { globalThis.localStorage.setItem('imported', 'mutated'); globalThis.localStorage.setItem('intervening', 'current'); };
@@ -129,7 +129,7 @@ export async function qualify(browser, origins, prepareStorageOrigin) {
     }
     const saved = await run(['state-save', 'saved.json', '--json']);
     if (saved.exitCode) throw new Error('saved: ' + JSON.stringify(saved));
-    const savedState = JSON.parse(new TextDecoder().decode(await fs.readFile('/saved.json')));
+    const savedState = JSON.parse(new TextDecoder().decode(await readFuseFile(fs, '/saved.json')));
     const readCleanups = [];
     let indexedState;
     try { indexedState = await readPlaywrightStorageState(context, { indexedDB: true, maxBytes: 1048576, signal: new AbortController().signal, registerCleanup: cleanup => readCleanups.push(cleanup) }); }
@@ -200,7 +200,7 @@ test(`state replacement preserves owned native tabs and sessionStorage: ${cloudf
   await mkdir(out, { recursive: true });
   const directory = await mkdtemp(join(out, 'preservation-'));
   const { build } = require('esbuild');
-  const alias = { '@storage/replacement': resolve('packages/safe-bash/src/playwright/native-storage-replacement.ts'), '@storage/private-transport': resolve('packages/safe-bash/src/playwright/private-target-transport.ts'), '@storage/targets': resolve('packages/safe-bash/src/playwright/native-storage-targets.ts'), '@storage/command': resolve('packages/safe-bash/src/commands/playwright/index.ts'), '@storage/adapter': resolve('packages/safe-bash/src/playwright/adapter.ts'), '@storage/filesystem': resolve('packages/safe-fs/src/core.ts'), '@poe-code/safe-fs/core': resolve('packages/safe-fs/src/core.ts') };
+  const alias = { '@storage/replacement': resolve('packages/safe-bash/src/playwright/native-storage-replacement.ts'), '@storage/private-transport': resolve('packages/safe-bash/src/playwright/private-target-transport.ts'), '@storage/targets': resolve('packages/safe-bash/src/playwright/native-storage-targets.ts'), '@storage/command': resolve('packages/safe-bash/src/commands/playwright/index.ts'), '@storage/adapter': resolve('packages/safe-bash/src/playwright/adapter.ts'), '@poe-code/safe-fs/core': resolve('packages/safe-fs/src/core.ts') };
   let report;
   if (cloudflare) {
     assert.equal(require(resolve(runtime!, 'node_modules/@cloudflare/playwright/package.json')).version, '1.3.6');
@@ -213,7 +213,7 @@ export default { async fetch(request, env) {
   finally { sessionAbsent = await resource.release(); }
   return Response.json({ ...report, sessionAbsent });
 } };`;
-    const bundle = await build({ stdin: { contents: worker, resolveDir: process.cwd() }, alias, nodePaths: [resolve(runtime!, 'node_modules')], bundle: true, write: false, platform: 'node', format: 'esm', target: 'es2022', keepNames: true, external: ['cloudflare:*'] });
+    const bundle = await build({ stdin: { contents: worker, resolveDir: process.cwd() }, alias, nodePaths: [resolve(runtime!, 'node_modules')], bundle: true, write: false, platform: 'node', format: 'esm', target: 'es2022', external: ['cloudflare:*'] });
     const { Miniflare } = require('miniflare');
     const miniflare = new Miniflare({ modules: true, script: bundle.outputFiles[0].text, compatibilityDate: '2026-07-08', compatibilityFlags: ['nodejs_compat'], unsafeEvalBinding: 'EVAL', cf: false, browserRendering: { binding: 'BROWSER' } });
     try {
@@ -223,7 +223,7 @@ export default { async fetch(request, env) {
       report = await response.json();
     } finally { await miniflare.dispose(); }
   } else {
-    const bundle = await build({ stdin: { contents: driver, resolveDir: process.cwd() }, alias, bundle: true, write: false, platform: 'node', format: 'esm', target: 'es2022', keepNames: true });
+    const bundle = await build({ stdin: { contents: driver, resolveDir: process.cwd() }, alias, bundle: true, write: false, platform: 'node', format: 'esm', target: 'es2022' });
     const path = join(directory, 'driver.mjs');
     await writeFile(path, bundle.outputFiles[0].text);
     const { qualify } = await import(pathToFileURL(path).href);

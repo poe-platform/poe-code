@@ -13,8 +13,8 @@ it.each(["sdk","command"].flatMap(mode=>["none","sink","cancel"].map(fault=>({mo
     export * as sips from "safe-bash-command-sips";
     export * as shuf from "safe-bash-command-shuf";
     export {createCommandArguments} from "safe-bash-contracts/command";
-    export {resolveFusePath,readFuseFileStream} from "@poe-code/safe-fs/runtime-core";
-    export {MemoryFileSystem} from "@poe-code/safe-fs/core";
+    export {statFusePath,resolveFusePath,readFuseFileStream} from "@poe-code/safe-fs/runtime-core";
+    export {createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory, removeFusePath} from "@poe-code/safe-fs/core";
     export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
   `},bundle:true,platform:"browser",conditions:["workerd"],format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture",write:false,metafile:true,logLevel:"silent",
     plugins:[{name:"reject-node-builtins",setup(builder){builder.onResolve({filter:/.*/},args=>{
@@ -75,7 +75,7 @@ it.each(["sdk","command"].flatMap(mode=>["none","sink","cancel"].map(fault=>({mo
         if(mode==='sdk'){
           const filters=api.pandoc.createLuaFilterCapability({readStream:(path,signal)=>readStream(path,{signal})});
           filters.apply=async()=>{throw new Error('Resident filter forbidden');};
-          await api.pandoc.convertToOutput([{chunks:input}],{from:'json',to:'rtf',filters:[{kind:'lua',path:'/filter.lua'}]},{filters,signal:controller.signal,workingFiles:{fs,directory:'/spill',cacheBytes:1048576},resourceFiles:{readStream,lstat:namespace.lstat.bind(namespace)},resourceCwd:'/spill',output:sink});
+          await api.pandoc.convertToOutput([{chunks:input}],{from:'json',to:'rtf',filters:[{kind:'lua',path:'/filter.lua'}]},{filters,signal:controller.signal,workingFiles:{fs,directory:'/spill',cacheBytes:1048576},resourceFiles:{readStream,lstat:(path,options)=>api.statFusePath(fs,path,{...options,followFinal:false})},resourceCwd:'/spill',output:sink});
         }else if((await api.createPandocCommand().execute(commandContext('pandoc',['-fjson','-trtf','-L','/filter.lua'],sink,input))).exitCode!==0)throw new Error('Pandoc failed');
       })();
       const outcomes=await Promise.allSettled([shuffle,convert]);

@@ -1,5 +1,6 @@
-import { Shell, browserCommands, portableSearchCommands, createBoundedRegexProvider } from "@poe-platform/safe-bash/browser";
-import { createMemoryFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell, portableSearchCommands, createBoundedRegexProvider } from "@poe-platform/safe-bash";
+import { printfCommands } from "@poe-platform/safe-bash/commands/printf";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
 import { observeProvider } from "./observe.mjs";
 
 const encoder = new TextEncoder();
@@ -20,13 +21,13 @@ function clean(provider) {
   check(state.posted === state.replies + state.cancelled, `unaccounted request: ${JSON.stringify(state)}`);
 }
 async function environment(provider, options = {}) {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/notes", encoder.encode(note));
-  await fs.writeFile("/long", encoder.encode("é".repeat(24_000) + "!\n"));
-  await fs.writeFile("/invalid", Uint8Array.of(0xc3, 0x28, 10));
-  await fs.writeFile("/nul", Uint8Array.of(0xc3, 0xa9, 0, 10));
-  await fs.writeFile("/empty", new Uint8Array());
-  return new Shell({ fs }).use(browserCommands()).use(portableSearchCommands({ provider, ...options }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/notes", encoder.encode(note));
+  await writeFuseFile(fs, "/long", encoder.encode("é".repeat(24_000) + "!\n"));
+  await writeFuseFile(fs, "/invalid", Uint8Array.of(0xc3, 0x28, 10));
+  await writeFuseFile(fs, "/nul", Uint8Array.of(0xc3, 0xa9, 0, 10));
+  await writeFuseFile(fs, "/empty", new Uint8Array());
+  return new Shell({ fs }).use(printfCommands()).use(portableSearchCommands({ provider, ...options }));
 }
 async function command(shell, script, expected, status = 0) {
   const result = await shell.exec(script);
@@ -82,12 +83,21 @@ export default {
           results.push({ kind: "exact-command-bytes", script, status });
         }
       }
+      for (const [script, expected] of [
+        ["grep -E . /notes", note],
+        ["grep -Fi é /notes", "café\r\né\n"],
+        ["grep -Fo é /notes", "é\né\n"],
+      ]) {
+        await command(shell, script, expected);
+        clean(provider);
+        results.push({ kind: "exact-bytes", script });
+      }
       // Default rg binary handling splits at NUL before provider admission. Preserve
       // that command policy; --text must forward the NUL and reject it below.
       await command(shell, "rg -F é /nul", 'binary file matches (found "\\0" byte around offset 2)\n');
       clean(provider);
       results.push({ kind: "rg-default-binary-policy", script: "rg -F é /nul", binaryOffset: 2 });
-      for (const script of ["grep -F '�' /invalid", "rg -F '�' /invalid", "grep -F é /nul", "rg -aF é /nul", "grep -E é /notes", "grep -E . /notes", "rg é /notes", "grep -Fi é /notes", "rg -Fi é /notes", "rg -FS é /notes", "grep -Fw é /notes", "rg -Fw é /notes", "grep -Fo é /notes", "rg -Fo é /notes", "rg -F -g '*.txt' é /notes"]) {
+      for (const script of ["grep -F '�' /invalid", "rg -F '�' /invalid", "grep -F é /nul", "rg -aF é /nul", "grep -E é /notes", "rg é /notes", "rg -Fi é /notes", "rg -FS é /notes", "grep -Fw é /notes", "rg -Fw é /notes", "rg -Fo é /notes", "rg -F -g '*.txt' é /notes"]) {
         const value = await shell.exec(script);
         check(value.exitCode === 2 && value.stderr.length > 0, `unsupported command accepted: ${script}: ${JSON.stringify(value)}`);
         bytesEqual(value.stdoutBytes, new Uint8Array(), `${script} rejection output`);

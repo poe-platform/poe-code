@@ -53,18 +53,18 @@ test("each command subpath resolves and executes in workerd without Node compati
   const imports = Object.keys(families).map((name, index) => `import * as family${index} from "./commands/${name}/index.browser.js";`).join("\n");
   const factories = Object.values(families).map((name, index) => `family${index}.create${name}Commands`).join(",");
   const script = `${imports}
-    import { createMemoryFileSystem } from "./filesystem.js";
+    import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, statFusePath } from "./filesystem.js";
     import { Presentation } from "./presentation.js";
     export default { async fetch() {
-      const deckFs = createMemoryFileSystem();
-      await deckFs.writeFile("/deck.pptx", await (await Presentation()).save());
-      const deck = await Presentation({ path: "/deck.pptx", fs: deckFs.fuse });
+      const deckFs = createMemoryFuseFileSystem();
+      await writeFuseFile(deckFs, "/deck.pptx", await (await Presentation()).save());
+      const deck = await Presentation({ path: "/deck.pptx", fs: deckFs });
       if (deck.slide_width.inches !== 10) throw new Error("Portable presentation round trip failed");
       const results = [];
       for (const factory of [${factories}]) {
         const command = factory()[0];
-        const fs = createMemoryFileSystem();
-        await fs.writeFile("/input", new TextEncoder().encode("portable\\n"));
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input", new TextEncoder().encode("portable\\n"));
         const argumentsByCommand = {
           docx: ["--help"], pptx: ["--help"],
           chmod: ["600", "/input"], stat: ["/input"], mktemp: ["/probe.XXXXXX"],
@@ -79,15 +79,15 @@ test("each command subpath resolves and executes in workerd without Node compati
         if (!args) throw new Error("Missing portable invocation: " + command.name);
         let stdout = "", stderr = "";
         const result = await command.execute({ command: command.name, args, cwd: "/", env: {},
-          signal: new AbortController().signal, fs: fs.fuse, stdin: (async function* () { yield new TextEncoder().encode("<p>portable</p>"); })(),
+          signal: new AbortController().signal, fs, stdin: (async function* () { yield new TextEncoder().encode("<p>portable</p>"); })(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         });
         if (result.exitCode !== 0) throw new Error(command.name + ": " + stderr);
         let fileEffect;
-        if (command.name === "chmod") fileEffect = (await fs.stat("/input")).mode & 0o777;
-        if (command.name === "split") fileEffect = new TextDecoder().decode(await fs.readFile("/partaa"));
-        if (command.name === "mktemp") fileEffect = (await fs.stat(stdout.trim())).type === "file";
+        if (command.name === "chmod") fileEffect = (await statFusePath(fs, "/input")).mode & 0o777;
+        if (command.name === "split") fileEffect = new TextDecoder().decode(await readFuseFile(fs, "/partaa"));
+        if (command.name === "mktemp") fileEffect = (await statFusePath(fs, stdout.trim())).type === "file";
         results.push({ name: command.name, exitCode: result.exitCode, stdout, stderr, fileEffect });
       }
       return Response.json(results);

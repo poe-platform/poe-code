@@ -71,7 +71,7 @@ it.each(["workerd", "browser"])("exposes portable root APIs under %s without Nod
   expect(fs.exports["."][condition]).toBe("./dist/core.js");
   const result = await build({
     stdin: { contents: `
-      import { S3FileSystem, MockS3Client, createS3Transport } from './packages/safe-fs/src/core.ts';
+      import { createS3FuseFileSystem, MockS3Client, createS3Transport, readFuseFile, writeFuseFile, removeFusePath } from './packages/safe-fs/src/core.ts';
       import * as js from './packages/safe-js/src/${entry}.ts';
       import { joinPath } from './packages/safe-fs/src/contracts/index.ts';
       export async function verify() {
@@ -79,10 +79,11 @@ it.each(["workerd", "browser"])("exposes portable root APIs under %s without Nod
         for (const name of ['makeFsModule', 'makeEnvModule', 'makeTimeModule', 'makeFailModule', 'makeMetricModule', 'makeHarnessModule'])
           if (typeof js[name] !== 'function') throw new Error(name);
         if (js.makeEnvModule({ allow: ['VALUE'], values: { VALUE: 'portable' } }).get('VALUE') !== 'portable') throw new Error('env');
-        const fs = new S3FileSystem({ bucket: 'portable', transport: createS3Transport(new MockS3Client({ buckets: ['portable'] })) });
-        await fs.writeFile(joinPath('/', 'file.txt'), new TextEncoder().encode('portable'));
-        if (new TextDecoder().decode(await fs.readFile('/file.txt')) !== 'portable') throw new Error('S3 read');
-        await fs.rm('/file.txt');
+        const client = new MockS3Client({ buckets: ['portable'] });
+        const fs = createS3FuseFileSystem({ bucket: 'portable', transport: createS3Transport(client, client.capabilities) });
+        await writeFuseFile(fs, joinPath('/', 'file.txt'), new TextEncoder().encode('portable'));
+        if (new TextDecoder().decode(await readFuseFile(fs, '/file.txt')) !== 'portable') throw new Error('S3 read');
+        await removeFusePath(fs, '/file.txt');
       }`, resolveDir: root },
     bundle: true, write: false, platform: "browser", conditions: [condition], format: condition === "workerd" ? "esm" : "cjs",
     outdir: "/memory/portable-roots", loader: { ".wasm": "copy" },

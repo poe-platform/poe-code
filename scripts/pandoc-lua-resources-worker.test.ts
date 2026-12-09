@@ -7,8 +7,8 @@ it.each(["sdk-rtf","sdk-odt","command-rtf","command-odt","sdk-html","command-htm
   const bundle=await build({stdin:{resolveDir:fileURLToPath(new URL("../",import.meta.url)),contents:`
     export {convertToOutput,createLuaFilterCapability} from "./packages/safe-bash-command-pandoc/dist/index.js";
     export {createPandocCommand} from "./packages/safe-bash-command-pandoc/dist/command.js";
-    export {resolveFusePath} from "@poe-code/safe-fs/runtime-core";
-    export {MemoryFileSystem} from "./packages/safe-fs/src/core.ts";
+    export {statFusePath,resolveFusePath} from "@poe-code/safe-fs/runtime-core";
+    export {createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory} from "./packages/safe-fs/src/core.ts";
     export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
   `},bundle:true,platform:"browser",conditions:["workerd"],format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture",write:false,logLevel:"silent"});
   const runtime=new Miniflare({compatibilityDate:"2026-07-01",cf:false,r2Buckets:["PAGES"],...workerdBundle(bundle, `
@@ -50,7 +50,7 @@ it.each(["sdk-rtf","sdk-odt","command-rtf","command-odt","sdk-html","command-htm
       } else {
         const filters=api.createLuaFilterCapability({readStream:(path,signal)=>readStream(path,{signal})});
         filters.apply=async()=>{throw new Error('Resident Lua forbidden');};
-        await api.convertToOutput([{base:'/doc',bytes:input}],{from,to,...(to==='html'?{embedResources:true}:{}),...(from==='json'?{metadata:{nested:{t:'MetaMap',c:{typed:{t:'MetaInlines',c:[image('a.jpg')]}}}}}:{}),filters:[{kind:'lua',path:'/filter.lua'}]},{limits,workingFiles:{fs,directory:'/spill',cacheBytes:1048576},resourceFiles:{readStream,lstat:namespace.lstat.bind(namespace)},resourceCwd:'/cwd',filters,output});
+        await api.convertToOutput([{base:'/doc',bytes:input}],{from,to,...(to==='html'?{embedResources:true}:{}),...(from==='json'?{metadata:{nested:{t:'MetaMap',c:{typed:{t:'MetaInlines',c:[image('a.jpg')]}}}}}:{}),filters:[{kind:'lua',path:'/filter.lua'}]},{limits,workingFiles:{fs,directory:'/spill',cacheBytes:1048576},resourceFiles:{readStream,lstat:(path,options)=>api.statFusePath(fs,path,{...options,followFinal:false})},resourceCwd:'/cwd',filters,output});
       }
       for(const input of inputs.values())await input.entry.forget();
       for(const path of Object.keys(files))await env.PAGES.delete(path);

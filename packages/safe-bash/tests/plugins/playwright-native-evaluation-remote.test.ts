@@ -37,10 +37,10 @@ const cases = [
 const driver = `
 import { createPlaywrightCli } from '@review/command';
 import { createPlaywrightAdapter } from '@review/adapter';
-import { createMemoryFileSystem } from '@review/filesystem';
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile, statFusePath } from '@poe-code/safe-fs/core';
 export async function review(browser, origins, cases) {
-  const fs = createMemoryFileSystem();
-  const client = createPlaywrightCli({ adapter: createPlaywrightAdapter({ chromium: { async acquireBrowser() { return { browser, async release() {} }; } } }) });
+  const fs = createMemoryFuseFileSystem();
+  const client = createPlaywrightCli({ limits: { maxEvaluationBytes: 1024 * 1024, maxEvaluationEntries: 10000 }, adapter: createPlaywrightAdapter({ chromium: { async acquireBrowser() { return { browser, async release() {} }; } } }) });
   let command;
   client.plugin.setup({ commands: { register(definition) { command = definition; } } });
   const run = async (args, signal = new AbortController().signal) => {
@@ -53,7 +53,7 @@ export async function review(browser, origins, cases) {
   };
   const results = [];
   try {
-    await fs.writeFile('/config.json', new TextEncoder().encode(JSON.stringify({ timeouts: { action: 250, navigation: 5000, settle: 0 } })));
+    await writeFuseFile(fs, '/config.json', new TextEncoder().encode(JSON.stringify({ timeouts: { action: 250, navigation: 5000, settle: 0 } })));
     const opened = await run(['open', origins[0], '--config=config.json']);
     if (opened.exitCode) throw new Error(JSON.stringify(opened));
     for (const entry of cases) for (const flags of [[], ['--json'], ['--raw']]) {
@@ -90,8 +90,8 @@ export async function review(browser, origins, cases) {
     await ready.dispose();
     cancellation.abort(new Error('Evaluation canceled by owner'));
     const canceled = await pending;
-    const artifactsAbsent = await Promise.all(['overflow.json', 'canceled.json'].map(async name => { try { await fs.stat('/' + name); return false; } catch (error) { if (error.code === 'ENOENT') return true; throw error; } }));
-    return { results, diagnostics, bounds, canceled, artifactsAbsent, noSessions: client.inspectSessions().length === 0, artifact: new TextDecoder().decode(await fs.readFile('/answer.json')) };
+    const artifactsAbsent = await Promise.all(['overflow.json', 'canceled.json'].map(async name => { try { await statFusePath(fs, '/' + name); return false; } catch (error) { if (error.code === 'ENOENT') return true; throw error; } }));
+    return { results, diagnostics, bounds, canceled, artifactsAbsent, noSessions: client.inspectSessions().length === 0, artifact: new TextDecoder().decode(await readFuseFile(fs, '/answer.json')) };
   } finally { await client.dispose(); }
 }
 `;
@@ -127,7 +127,7 @@ test(`remote native eval differential: ${cloudflare ? 'actual CF adapter, local 
   const expectedDiagnostics = [];
   for (const expression of ['() => { throw new Error("boom"); }', '(() =>']) for (const flags of [[], ['--json'], ['--raw']]) expectedDiagnostics.push({ expression, flags, ...await oracle(['eval', expression, ...flags]) });
   const { build } = require('esbuild');
-  const alias = { '@review/command': resolve('packages/safe-bash/src/commands/playwright/index.ts'), '@review/adapter': resolve('packages/safe-bash/src/playwright/adapter.ts'), '@review/filesystem': resolve('packages/safe-fs/src/core.ts'), '@poe-code/safe-fs/core': resolve('packages/safe-fs/src/core.ts') };
+  const alias = { '@review/command': resolve('packages/safe-bash/src/commands/playwright/index.ts'), '@review/adapter': resolve('packages/safe-bash/src/playwright/adapter.ts'), '@poe-code/safe-fs/core': resolve('packages/safe-fs/src/core.ts') };
   let report;
   if (cloudflare) {
     assert.equal(require(resolve(runtime!, 'node_modules/@cloudflare/playwright/package.json')).version, '1.3.6');

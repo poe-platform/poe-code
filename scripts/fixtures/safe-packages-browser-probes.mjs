@@ -1,7 +1,8 @@
 import {
-  Shell, agentCommands, createMemoryFileSystem, toByteSource, createNetworkCommands,
+  Shell, agentCommands, toByteSource, createNetworkCommands,
   nodeCommands, safeJsCommands, createNodeCommands, createNodeCommand,
 } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
 import {
   nodeCommands as leafPlugin, createNodeCommands as leafCommands, createNodeCommand as leafCommand,
 } from "@poe-platform/safe-bash/commands/node";
@@ -25,7 +26,7 @@ export async function runNode(factory) {
       return { ok: true };
     },
   };
-  const shell = new Shell({ fs: createMemoryFileSystem().fuse }).use(configure({ runtime }));
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(configure({ runtime }));
   try {
     const result = await shell.exec("node -p '1 + 2'");
     const missing = await shell.exec("safejs --help");
@@ -45,9 +46,9 @@ export async function runInjectedLlm() {
     name: "audio", models: [{ id: "voice", aliases: ["tts"], outputType: "audio/mpeg" }],
     async *complete(request) { requests.push(request); yield new Uint8Array([255, 0, 128]); }
   }];
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/fox.png", new Uint8Array([137,80,78,71,13,10,26,10]));
-  const shell = new Shell({ fs: fs.fuse }).use(agentCommands()).use(llmCommands({ providers, defaultModel: "describe" }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/fox.png", new Uint8Array([137,80,78,71,13,10,26,10]));
+  const shell = new Shell({ fs }).use(agentCommands()).use(llmCommands({ providers, defaultModel: "describe" }));
   try {
     const result = await shell.exec("llm -a /fox.png 'caption' | llm -m tts > /voice.mp3; base64 /voice.mp3");
     return { result, requests };
@@ -76,9 +77,9 @@ export async function runReferenceLlm() {
   ] }), createElevenLabsProvider({ transport, apiKey:"fixture", models:[
     { id:"voice", endpoint:"tts", defaultVoiceId:"speaker", outputType:"audio/mpeg" }
   ] })];
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/fox.png", new Uint8Array([137,80,78,71,13,10,26,10]));
-  const shell = new Shell({ fs: fs.fuse }).use(agentCommands()).use(llmCommands({ providers, defaultModel:"caption" }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/fox.png", new Uint8Array([137,80,78,71,13,10,26,10]));
+  const shell = new Shell({ fs }).use(agentCommands()).use(llmCommands({ providers, defaultModel:"caption" }));
   try {
     const audio = await shell.exec("llm --at /fox.png Image/PNG -o temperature 0.7 caption | llm -m voice | base64");
     const image = await shell.exec("llm -m draw -a /fox.png edit | base64");
@@ -89,14 +90,14 @@ export async function runReferenceLlm() {
 export async function probeNetwork() {
   let refused = false;
   try { createNetworkCommands({ authorize: () => true, limits: { maxUrls: 1, maxBufferBytes: 1024 } }); } catch { refused = true; }
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const requests = [];
   const commands = createNetworkCommands({ authorize: () => true, limits: { maxUrls: 1, maxBufferBytes: 1024 }, transport: async request => {
     requests.push(request);
     return { status: 200, statusText: "OK", headers: [], body: toByteSource("ok"), async dispose() {} };
   } });
   const output = [];
-  const context = { command: "curl", args: ["-H", "X-Test: allowed", "https://example.test/file"], fs: fs.fuse, cwd: "/", env: {},
+  const context = { command: "curl", args: ["-H", "X-Test: allowed", "https://example.test/file"], fs, cwd: "/", env: {},
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(bytes) { output.push(...bytes); } }, stderr: { async write() {} } };
   const valid = await commands[0].execute(context);

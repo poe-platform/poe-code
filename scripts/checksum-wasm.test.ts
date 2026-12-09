@@ -80,22 +80,22 @@ it.each(["browser", "workerd"] as const)("runs synchronous OpenSSL AES through R
 
 it.each(["browser", "workerd"] as const)("runs OpenSSL encryption through Rust in %s", async condition => {
   const contents = `import {createOpensslCommand} from 'safe-bash-command-openssl';
-    import {createMemoryFileSystem} from '@poe-code/safe-fs/core';
+    import {createMemoryFuseFileSystem, writeFuseFile, readFuseFile} from '@poe-code/safe-fs/core';
     import {RustHash} from 'safe-bash-checksum-engine';
     export async function result() {
       const original = RustHash.pbkdf2Async, outputs = []; let calls = 0;
       RustHash.pbkdf2Async = (...args) => {calls++; return original(...args);};
       try {
         for (const cipher of ['aes-128-cbc', 'aes-256-cbc', 'aes-256-ctr']) {
-          const fs = createMemoryFileSystem();
-          await fs.writeFile('/input', Uint8Array.from({length: 257}, (_, i) => i * 197 + 11));
+          const fs = createMemoryFuseFileSystem();
+          await writeFuseFile(fs, '/input', Uint8Array.from({length: 257}, (_, i) => i * 197 + 11));
           const context = {command: 'openssl', args: ['enc', '-' + cipher, '-pbkdf2', '-iter', '513', '-k', 'password',
-            '-S', '0102030405060708', '-in', '/input', '-out', '/output'], cwd: '/', env: {}, fs: fs.fuse,
+            '-S', '0102030405060708', '-in', '/input', '-out', '/output'], cwd: '/', env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write() {}},
             stderr: {async write(bytes) {throw new Error(new TextDecoder().decode(bytes));}}};
           const result = await createOpensslCommand().execute(context);
           if (result.exitCode !== 0) throw new Error('OpenSSL command failed');
-          outputs.push(Array.from(await fs.readFile('/output')));
+          outputs.push(Array.from(await readFuseFile(fs, '/output')));
         }
         return {calls, outputs};
       } finally {RustHash.pbkdf2Async = original;}
@@ -447,19 +447,19 @@ it.each(["browser", "workerd"] as const)("encodes Mermaid PNG checksums and comp
 it("preserves PPTX fingerprints across buffered and streaming Rust hashes in Workerd", async () => {
   const input = mediaFixture({shapeExtra: "<!--" + "x".repeat(65537) + "-->"});
   const contents = `export {createPptxCommandEngine} from 'safe-bash-command-pptx/engine';
-    export {createMemoryFileSystem} from '@poe-code/safe-fs/core';`;
+    export {createMemoryFuseFileSystem, readFuseDirectory} from '@poe-code/safe-fs/core';`;
   const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
     platform: "browser", conditions: ["workerd"], format: "esm", outdir: "/memory/pptx-hashes",
     loader: {".wasm": "copy"}, write: false});
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
     ...workerdBundle(bundle, `export default {async fetch(request) {
-      const input = new Uint8Array(await request.arrayBuffer()), fs = api.createMemoryFileSystem();
+      const input = new Uint8Array(await request.arrayBuffer()), fs = api.createMemoryFuseFileSystem();
       const engine = api.createPptxCommandEngine(), signal = new AbortController().signal;
       const args = ['media', 'list', '/deck.pptx', '--json'].map(arg => new TextEncoder().encode(arg));
       const buffered = await engine.execute({args, signal, readInput: async () => input});
       const chunks = [];
       const streamed = await engine.execute({args, signal, readInput: async () => {throw new Error('buffered input forbidden');}, streaming: {
-        workingStorage: {fs: fs.fuse, directory: '/', cacheBytes: 16384},
+        workingStorage: {fs, directory: '/', cacheBytes: 16384},
         openInput: async () => ({size: input.length, async read(p, n) {return input.subarray(p, p + n);},
           async *stream() {for (let p = 0; p < input.length; p += 997) yield input.subarray(p, p + 997);}}),
         stdout: {async write(bytes) {chunks.push(new Uint8Array(bytes));}},
@@ -471,7 +471,7 @@ it("preserves PPTX fingerprints across buffered and streaming Rust hashes in Wor
       const text = new TextDecoder().decode(output), data = JSON.parse(text);
       return Response.json({status: [buffered.exitCode, streamed.exitCode],
         same: text === new TextDecoder().decode(buffered.stdout),
-        fingerprints: data.data.occurrences.map(item => item.location.fingerprint), scratch: await fs.readdir('/')});
+        fingerprints: data.data.occurrences.map(item => item.location.fingerprint), scratch: await api.readFuseDirectory(fs, '/')});
     }};`)});
   try {
     const response = await runtime.dispatchFetch("https://pptx.test", {method: "POST", body: input});
@@ -539,15 +539,15 @@ it("authenticates Python package snapshots through shared Rust in Workerd", asyn
   const hashes = ["md5", "sha1", "sha224", "sha256", "sha384", "sha512"].map(name => [name, createHash(name).update(input).digest("hex")]);
   const contents = `export {snapshotPythonSourceArchive} from './packages/safe-bash-command-python/src/source-download.ts';
     export {openPythonPackageFile} from './packages/safe-bash-command-python/src/package-file.ts';
-    export {createMemoryFileSystem} from '@poe-code/safe-fs/core';`;
+    export {createMemoryFuseFileSystem, writeFuseFile} from '@poe-code/safe-fs/core';`;
   const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
     platform: "browser", conditions: ["workerd"], format: "esm", outdir: "/memory/python-hashes",
     loader: {".wasm": "copy"}, write: false});
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
     ...workerdBundle(bundle, `export default {async fetch(request) {
-      const fs = api.createMemoryFileSystem(), signal = new AbortController().signal;
-      await fs.writeFile('/source', new Uint8Array(await request.arrayBuffer()));
-      const context = {fs: fs.fuse, signal, cwd: '/'}, results = [];
+      const fs = api.createMemoryFuseFileSystem(), signal = new AbortController().signal;
+      await api.writeFuseFile(fs, '/source', new Uint8Array(await request.arrayBuffer()));
+      const context = {fs, signal, cwd: '/'}, results = [];
       for (const [algorithm, digest] of ${JSON.stringify(hashes)}) {
         const target = '/snapshot-' + algorithm;
         await api.snapshotPythonSourceArchive('/source', target, 'https://packages.example/source#' + algorithm + '=' + digest, Infinity, context);

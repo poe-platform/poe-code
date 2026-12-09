@@ -1,23 +1,25 @@
+import {mkdirFusePath} from '../src/fs/fuse-path-mutations.js';
+import {statFusePath} from '../src/fs/fuse-runtime.js';
 import { renameFusePath } from '../src/fs/fuse-path-mutations.js';
 import { writeFuseFile } from '../src/fs/fuse-runtime.js';
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { test } from "vitest";
-import { createMemoryFileSystem } from "../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { FileSystemQuotaError, createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 
 for (const kind of ["file", "directory", "noReplace"] as const) {
   test(`quota serializes concurrent ${kind} rename with a byte census`, async () => {
-    const raw = createMemoryFileSystem();
-    await raw.mkdir("/a");
-    await raw.mkdir("/b");
-    if (kind === "directory") await raw.mkdir("/a/secret");
-    await raw.writeFile(kind === "directory" ? "/a/secret/file" : "/a/secret", new Uint8Array([65]));
+    const raw = createMemoryFuseFileSystem();
+    await mkdirFusePath(raw, "/a");
+    await mkdirFusePath(raw, "/b");
+    if (kind === "directory") await mkdirFusePath(raw, "/a/secret");
+    await writeFuseFile(raw, kind === "directory" ? "/a/secret/file" : "/a/secret", new Uint8Array([65]));
     let reachedScan!: () => void;
     const scanning = new Promise<void>(resolve => { reachedScan = resolve; });
     let releaseScan!: () => void;
     const gate = new Promise<void>(resolve => { releaseScan = resolve; });
-    const core = raw.fuse!;
+    const core = raw;
     const parent = await core.lookup(core.root, new TextEncoder().encode("a"));
     const readdir = core.readdir;
     core.readdir = async (...args) => {
@@ -27,7 +29,7 @@ for (const kind of ["file", "directory", "noReplace"] as const) {
     let renameCalls = 0;
     const nativeRename = core.rename!;
     core.rename = (...args) => { renameCalls++; return nativeRename(...args); };
-    const quota = createQuotaFuseFileSystem((raw).fuse!, { maxBytes: 1 });
+    const quota = createQuotaFuseFileSystem((raw), { maxBytes: 1 });
     const write = writeFuseFile(quota, "/new", new Uint8Array([66]));
     const rejectedWrite = assert.rejects(write, FileSystemQuotaError);
     await scanning;
@@ -45,8 +47,8 @@ for (const kind of ["file", "directory", "noReplace"] as const) {
     await rejectedWrite;
     await rename;
     assert.equal(renameCalls, 1);
-    assert.equal((await raw.stat(kind === "directory" ? "/b/secret/file" : "/b/secret")).size, 1);
-    await assert.rejects(raw.stat("/new"), { code: "ENOENT" });
+    assert.equal((await statFusePath(raw, kind === "directory" ? "/b/secret/file" : "/b/secret")).size, BigInt(1));
+    await assert.rejects(statFusePath(raw, "/new"), { code: "ENOENT" });
     await assert.rejects(writeFuseFile(quota, "/new", new Uint8Array([66])), FileSystemQuotaError);
     await core.forget(parent.ino, 1);
     await quota.destroy();

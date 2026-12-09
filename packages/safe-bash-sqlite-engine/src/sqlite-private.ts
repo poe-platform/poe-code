@@ -78,6 +78,7 @@ export async function createPrivateSqliteStorage(options: {
       return fs.getattr(node(ino).ino, fh === undefined ? undefined : handle(ino, fh).backing, settings);
     },
     async open(ino, settings) {
+      if (settings?.ancestors?.length || settings?.entries?.length) throw new FsError('ENOTSUP');
       const value = node(ino), backing = await fs.open(value.ino, settings), fh = {} as FuseFileHandle;
       handles.set(fh, { ino, backing, access: settings?.access ?? 'read' }); value.handles++; return fh;
     },
@@ -86,7 +87,10 @@ export async function createPrivateSqliteStorage(options: {
       return fs.fileInfo(node(ino).ino, handle(ino, fh).backing, settings);
     },
     async read(ino, fh, offset, size, settings) { return fs.read(node(ino).ino, handle(ino, fh, 'read').backing, offset, size, settings); },
-    async write(ino, fh, offset, bytes, settings) { return fs.write!(node(ino).ino, handle(ino, fh, 'write').backing, offset, bytes, settings); },
+    async write(ino, fh, offset, bytes, settings) {
+      if (settings?.ancestors?.length || settings?.entries?.length) throw new FsError('ENOTSUP');
+      return fs.write!(node(ino).ino, handle(ino, fh, 'write').backing, offset, bytes, settings);
+    },
     async setattr(ino, changes, fh, settings = {}) {
       await guards(settings);
       return fs.setattr!(node(ino).ino, changes, fh === undefined ? undefined : handle(ino, fh, 'write').backing,

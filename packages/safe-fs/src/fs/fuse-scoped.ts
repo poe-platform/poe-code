@@ -474,13 +474,13 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
       assertHandle(ino, fh);
       if (writeRoots !== undefined && !handles.get(fh)!.writable) throw new FsError("EACCES");
       if (!fuse.write) throw new FsError("ENOTSUP");
-      return onHandle(ino, fh, () => dispatch(fuse.write!, controls, ino, fh, offset, bytes, controls));
+      return onHandle(ino, fh, () => dispatch(fuse.write!, controls, ino, fh, offset, bytes, writeOptions(ino, controls)));
     }, undefined, true),
     append: (ino, fh, bytes, settings) => invoke(settings, controls => {
       assertHandle(ino, fh);
       if (writeRoots !== undefined && !handles.get(fh)!.writable) throw new FsError("EACCES");
       if (!fuse.append) throw new FsError("ENOTSUP");
-      return onHandle(ino, fh, () => dispatch(fuse.append!, controls, ino, fh, bytes, controls));
+      return onHandle(ino, fh, () => dispatch(fuse.append!, controls, ino, fh, bytes, writeOptions(ino, controls)));
     }, undefined, true),
     flush: (ino, fh, settings) => invoke(settings, controls => {
       assertHandle(ino, fh);
@@ -520,6 +520,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
         if (typeof offset !== "bigint" || offset < 0n || offset > 0xffffffffffffffffn || !Number.isSafeInteger(maximum) || maximum < 0) throw new FsError("EINVAL");
         const reading = held.queue.then(async () => {
           const page = await dispatch(fuse.readdir!, controls, ino, dh, offset, maximum, controls);
+          assertOpen(controls);
           if (!page || !Array.isArray(page.entries) || typeof page.eof !== "boolean" || page.entries.length > maximum
             || (maximum === 0 ? page.eof : !page.entries.length && !page.eof)) throw new FsError("EIO", { syscall: "readdir" });
           if (maximum === 0) return { entries: [], eof: false };

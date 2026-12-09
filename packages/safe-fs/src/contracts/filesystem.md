@@ -54,7 +54,9 @@ before effects; unsupported guarantees fail explicitly.
 namespace while writes descend only through authorized roots. Wrappers preserve
 readonly and quota policy and do not expose backing authority around it.
 Atomic mutation requires the backend to validate all supplied entry and ancestor
-bindings at commit. Native host storage rejects unsupported atomic guards.
+bindings at commit, including each retained handle write or append after open.
+Moving a parent out of a writable root invalidates those guarded operations.
+Native host storage rejects unsupported atomic guards before effects.
 
 ## Files, streams, and metadata
 

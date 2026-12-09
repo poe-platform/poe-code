@@ -388,7 +388,7 @@ export async function writeFuseFile(fs: FuseFileSystem, path: FusePath, input: U
   options: Omit<OpenFuseFileOptions, "flag" | "writeOperation" | "synchronization" | "ownCleanup"> & { readonly flag?: OpenFuseFileOptions["flag"]; readonly flush?: boolean } = {}): Promise<void> {
   const source = input instanceof Uint8Array ? toByteSource(input) : input;
   if (source === null || typeof source !== "object" || typeof source[Symbol.asyncIterator] !== "function") throw new FsError("EINVAL");
-  const controls = { ...options };
+  const controls = { ...options, ...(options.signal === undefined ? {} : { signal: options.signal }) };
   if (controls.flush !== undefined && typeof controls.flush !== "boolean") throw new FsError("EINVAL");
   if (controls.flush && !fs.fsync) throw new FsError("ENOTSUP");
   const append = controls.flag === "a" || controls.flag === "ax";

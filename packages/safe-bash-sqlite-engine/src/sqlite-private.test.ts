@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MemoryFileSystem, openFuseFile, removeFusePath, readFuseFile, scopeFuseFileSystem, statFusePath } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory, openFuseFile, removeFusePath, readFuseFile, scopeFuseFileSystem, statFusePath } from '@poe-code/safe-fs/core';
 import { createPrivateSqliteStorage } from './sqlite-private.js';
 
 async function fixture() {
- const memory=new MemoryFileSystem();await memory.mkdir('/work');const controller=new AbortController();
- return {memory,fs:memory.fuse!,controller};
+ const memory=createMemoryFuseFileSystem();await mkdirFusePath(memory, '/work');const controller=new AbortController();
+ return {memory,fs:memory,controller};
 }
 
 test('private native unlink retires a name while open readers retain its anonymous inode',async()=>{
@@ -16,15 +16,15 @@ test('private native unlink retires a name while open readers retain its anonymo
  await storage.fs.write!(replacement.ino,replacement.fh,0n,new Uint8Array([9]));
  assert.deepEqual(await storage.fs.read(file.ino,file.fh,0n,3),new Uint8Array([1,2,3]));
  assert.deepEqual(await readFuseFile(storage.fs,path),new Uint8Array([9]));
- await storage.close();assert.deepEqual(await memory.readdir('/work'),[]);
+ await storage.close();assert.deepEqual(await readFuseDirectory(memory, '/work'),[]);
 });
 
 test('private names cannot be replaced through the caller namespace',async()=>{
  const {memory,fs,controller}=await fixture();const storage=await createPrivateSqliteStorage({fs,directory:'/work',signal:controller.signal,maxFiles:1});
  const path=storage.directory+'/db',file=await openFuseFile(storage.fs,path,{flag:'wx',access:'readwrite'});await file.release();
- await memory.mkdir(storage.directory);await memory.writeFile(path,new Uint8Array([9]));
+ await mkdirFusePath(memory, storage.directory);await writeFuseFile(memory, path,new Uint8Array([9]));
  await removeFusePath(storage.fs,path);await storage.close();
- assert.deepEqual(await memory.readFile(path),new Uint8Array([9]));
+ assert.deepEqual(await readFuseFile(memory, path),new Uint8Array([9]));
 });
 
 test('private cleanup survives scope cancellation with outstanding handles',async()=>{
@@ -32,7 +32,7 @@ test('private cleanup survives scope cancellation with outstanding handles',asyn
  const storage=await createPrivateSqliteStorage({fs:scoped,directory:'/work',signal:controller.signal,maxFiles:1});
  const file=await openFuseFile(storage.fs,storage.directory+'/db',{flag:'wx',access:'readwrite'});
  await storage.fs.write!(file.ino,file.fh,0n,new Uint8Array([1]));controller.abort(new Error('stop'));
- await storage.close();await scoped.destroy();assert.deepEqual(await memory.readdir('/work'),[]);
+ await storage.close();await scoped.destroy();assert.deepEqual(await readFuseDirectory(memory, '/work'),[]);
 });
 
 test('private storage denies outside paths, nested creation and bounded file-count overflow',async()=>{
@@ -73,4 +73,16 @@ test('closing storage drains and retires late noncooperative anonymous acquisiti
  const creation=assert.rejects(openFuseFile(storage.fs,storage.directory+'/one',{flag:'wx'}),{code:'EBADF'});
  await admitted;const closing=storage.close();release();await closing;await creation;
  assert.equal(closed,1);assert.ok(forgot>=2);await assert.rejects(statFusePath(storage.fs,storage.directory),{code:'EBADF'});
+});
+
+for (const operation of ['open', 'write'] as const) test(`private storage rejects unsupported ${operation} guards before effects`, async () => {
+ const {fs, controller} = await fixture();
+ const storage = await createPrivateSqliteStorage({fs, directory:'/work', signal:controller.signal, maxFiles:1});
+ const file = await openFuseFile(storage.fs, storage.directory+'/file', {flag:'wx', access:'readwrite'});
+ try {
+  const controls = {ancestors:[{parent:storage.fs.root, name:new TextEncoder().encode('missing'), ino:file.ino}]};
+  await assert.rejects(operation === 'open' ? storage.fs.open(file.ino, {access:'write', ...controls})
+   : storage.fs.write!(file.ino, file.fh, 0n, new Uint8Array([1]), controls), {code:'ENOTSUP'});
+  assert.equal((await storage.fs.getattr(file.ino, file.fh)).size, 0n);
+ } finally {await file.release(); await storage.close();}
 });

@@ -80,6 +80,21 @@ test("native scoped host storage snapshots writable roots and refuses unsupporte
   } finally { await view.destroy(); await allowed.forget(); }
 });
 
+test("native handle operations refuse unsupported atomic ancestry guards before effects", async context => {
+  const f = await fixture(context);
+  await writeFile(join(f.root, "file"), "original");
+  const core = await f.open();
+  const entry = await core.lookup(core.root, bytes("file"));
+  const fh = await core.open(entry.ino, { access: "readwrite" });
+  const controls = { ancestors: [{ parent: core.root, name: bytes("file"), ino: entry.ino }] };
+  try {
+    await assert.rejects(core.open(entry.ino, { access: "write", ...controls }), { code: "ENOTSUP" });
+    await assert.rejects(core.write(entry.ino, fh, 0n, bytes("new"), controls), { code: "ENOTSUP" });
+    await assert.rejects(core.append(entry.ino, fh, bytes("new"), controls), { code: "ENOTSUP" });
+    assert.deepEqual(await readFuseFile(core, "/file"), bytes("original"));
+  } finally { await core.release(entry.ino, fh); await core.forget(entry.ino, 1); }
+});
+
 test("native guarded removal refuses unsupported atomic comparison before mutation", async context => {
   const f = await fixture(context);
   await writeFile(join(f.root, "file"), "unchanged");

@@ -3,7 +3,7 @@ import type { PathLimits } from "./virtual-path.js";
 import type { ByteSource } from "./io.js";
 import type { BytePath, ExactFileStat, ObjectFileType, ObjectMetadata, SpecialFileType } from "./object.js";
 
-export interface FuseOpenOptions extends FsOptions {
+export interface FuseOpenOptions extends FuseMutationOptions {
   /** Require this payload operation before acquisition. Does not change positioned
    * write semantics; omitted for metadata-only or truncate-only handles. */
   readonly writeOperation?: "write" | "append";
@@ -319,11 +319,12 @@ export interface FuseFileSystem {
   /** Optional mutations operate on retained authority only. Absence means
    * ENOTSUP, never permission to fall back to the inode's former pathname.
    * Open access is captured by the handle; offsets are signed off_t values.
-   * Writes report actual settled progress, including after cancellation. */
-  write?(ino: FuseInode, fh: FuseFileHandle, offset: bigint, bytes: Uint8Array, options?: FsOptions): Promise<number>;
+   * Writes report actual settled progress, including after cancellation.
+   * Supplied namespace guards apply to this operation, not only acquisition. */
+  write?(ino: FuseInode, fh: FuseFileHandle, offset: bigint, bytes: Uint8Array, options?: FuseMutationOptions): Promise<number>;
   /** Select EOF and append in one backend operation, without stat/write emulation.
    * Preserve settled progress even if cancellation or position observation fails. */
-  append?(ino: FuseInode, fh: FuseFileHandle, bytes: Uint8Array, options?: FsOptions): Promise<FuseAppendResult>;
+  append?(ino: FuseInode, fh: FuseFileHandle, bytes: Uint8Array, options?: FuseMutationOptions): Promise<FuseAppendResult>;
   /** Validate all fields before applying changes. A supplied handle must belong
    * to ino; resizing requires its captured write access. Without a handle,
    * validate current inode authority. Unsupported fields reject ENOTSUP. */

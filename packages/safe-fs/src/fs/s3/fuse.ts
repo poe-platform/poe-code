@@ -1,4 +1,5 @@
 import { registerFuseIdentity } from "../fuse-identity.js";
+import { fuseCommitGuard } from "../fuse-atomic.js";
 import { FsError } from '../../contracts/errors.js';
 import { composeAbortSignals } from '../../contracts/abort.js';
 import type { FsOptions } from '../../contracts/filesystem.js';
@@ -50,6 +51,9 @@ interface DirectoryHandle {
  * the pathname FileSystem facade. Read handles own the acquired response body;
  * writable handles publish their bounded private image conditionally on flush. */
 export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
+  const unguarded = (controls: FuseMutationOptions) => {
+    if (controls.ancestors?.length || controls.entries?.length || Reflect.get(controls, fuseCommitGuard)) throw new FsError('ENOTSUP');
+  };
   enableS3TransportBudget();
   options = { ...options };
   if (options.removalLimits !== undefined) options = { ...options, removalLimits: { ...options.removalLimits } };
@@ -387,6 +391,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
     async access(ino, mask, controls = {}) {
       if (controls.synchronization !== undefined && controls.synchronization !== "data" && controls.synchronization !== "all") throw new FsError("EINVAL"); const node = inode(ino); if (!Number.isInteger(mask) || mask < 0 || mask > 7) throw new FsError('EINVAL'); if (mask & 2) writable(); await run(node, controls, async () => {}); },
     async open(ino, controls = {}) {
+      unguarded(controls);
         if (controls.synchronization !== undefined && controls.synchronization !== "data" && controls.synchronization !== "all") throw new FsError("EINVAL"); const node = inode(ino), access = controls.access ?? 'read'; if (!['read', 'write', 'readwrite'].includes(access)) throw new FsError('EINVAL'); return run(node, controls, () => acquire(node, access, controls), undefined, false, async fh => { const held = handles.get(fh)!; handles.delete(fh); node.opens--; held.closeRead?.(); await held.iterator?.return?.(); retire(node); }); },
     async create(parent, input, controls) {
         if (controls.synchronization !== undefined && controls.synchronization !== "data" && controls.synchronization !== "all") throw new FsError("EINVAL");
@@ -442,6 +447,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
       }), held);
     },
     async write(ino, fh, offset, input, controls = {}) {
+      unguarded(controls);
       const held = file(ino, fh); writable();
       if (held.access === 'read' || !held.data) throw new FsError('EBADF');
       if (typeof offset !== 'bigint' || !(input instanceof Uint8Array)) throw new FsError('EINVAL'); fileOffset(offset);
@@ -455,6 +461,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
       }), held, true);
     },
     async append(ino, fh, input, controls = {}) {
+      unguarded(controls);
       const held = file(ino, fh); writable();
       if (held.access === 'read' || !held.data) throw new FsError('EBADF'); if (!(input instanceof Uint8Array)) throw new FsError('EINVAL');
       const bytes = new Uint8Array(input);

@@ -150,6 +150,7 @@ export function createMemfsFuseFileSystem(volume: Volume): FuseFileSystem {
       permissions(inode(ino).node, mask);
     }); },
     open(ino, options = {}) { return run(options, () => {
+      mutation(options);
       if (options.synchronization !== undefined || options.special !== undefined) fail("ENOTSUP");
       if (options.writeOperation !== undefined && options.writeOperation !== "write") fail("ENOTSUP");
       return open(inode(ino), options.access ?? "read");
@@ -166,6 +167,7 @@ export function createMemfsFuseFileSystem(volume: Volume): FuseFileSystem {
       return bytes.subarray(0, count);
     }); },
     write(ino, fh, offset, bytes, options = {}) { return run(options, () => {
+      mutation(options);
       const held = file(ino, fh), start = position(offset);
       if (held.access === "read") fail("EBADF");
       if (!(bytes instanceof Uint8Array) || !Number.isSafeInteger(start + bytes.length)) fail("EINVAL");

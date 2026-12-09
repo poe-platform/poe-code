@@ -68,7 +68,7 @@ it("publishes portable SafeJS root and subpaths despite legacy SDK browser prohi
   const artifact = await build({ ...recipe,
     absWorkingDir: repository,
     entryPoints: Object.fromEntries(Object.entries(recipe.entryPoints as Record<string, string>).map(([name, file]) => [name, file.replace("/repo/", repository)])),
-    alias: { "@poe-code/safe-fs": "@poe-platform/safe-fs" },
+    alias: { "@poe-code/safe-fs/runtime-core": "@poe-platform/safe-fs/core", "@poe-code/safe-fs": "@poe-platform/safe-fs" },
   });
   for (const output of artifact.outputFiles!) {
     const destination = output.path.replace("/repo/packages/safe-js/dist/", "/output/safe-js/dist/safe-js/");
@@ -92,7 +92,7 @@ it("publishes portable SafeJS root and subpaths despite legacy SDK browser prohi
         const fs = new S3FileSystem({ bucket: 'test', transport: createS3Transport(new MockS3Client({ buckets: ['test'] })) });
         await fs.writeFile('/value', new TextEncoder().encode('portable'));
         const result = await run('import {readFile} from "fs"; return await readFile("/value", "utf8");', {
-          modules: { fs: makeFsModule({ adapter: fs }) }
+          modules: { fs: makeFsModule({ adapter: fs.fuse }) }
         });
         if (result.returnValue !== 'portable') throw new Error('Installed S3/SafeJS round trip failed');
       }` }, bundle: true, write: false, platform: "browser", format: "cjs",

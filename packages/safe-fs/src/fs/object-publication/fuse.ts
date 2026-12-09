@@ -4,11 +4,11 @@ import { composeAbortSignals } from "../../contracts/abort.js";
 import { fileOffset } from "../../contracts/object.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
 import type { ByteSource } from "../../contracts/io.js";
-import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseOpenOptions, FuseStat, FuseRevision } from "../../contracts/fuse.js";
+import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseOpenOptions, FuseStat, FuseRevision, FuseMutationOptions } from "../../contracts/fuse.js";
 import { scopeFuseFileSystem } from "../fuse-scoped.js";
 import { registerFuseIdentity, resolveFuseIdentity } from "../fuse-identity.js";
 import { inheritFuseRuntimeIdentity } from "../fuse-runtime-identity.js";
-import { fuseAtomicInspections } from "../fuse-atomic.js";
+import { fuseAtomicInspections, fuseCommitGuard } from "../fuse-atomic.js";
 
 export interface ObjectPublicationVersion {
   readonly publicationToken?: string;
@@ -90,6 +90,9 @@ export function createObjectPublicationFuseFileSystem(store: ObjectPublicationSt
   let stagedBytes = 0, opening = 0, closed = false, destruction: Promise<void> | undefined;
   const fail = (code: ConstructorParameters<typeof FsError>[0]): never => { throw new FsError(code); };
   const check = (controls: FsOptions = {}) => { if (closed) fail("EBADF"); controls.signal?.throwIfAborted(); };
+  const unguarded = (controls: FuseMutationOptions) => {
+    if (controls.ancestors?.length || controls.entries?.length || Reflect.get(controls, fuseCommitGuard)) fail("ENOTSUP");
+  };
   const track = <T>(work: Promise<T>): Promise<T> => {
     pending.add(work); void work.then(() => pending.delete(work), () => pending.delete(work)); return work;
   };
@@ -303,6 +306,7 @@ export function createObjectPublicationFuseFileSystem(store: ObjectPublicationSt
     } finally { scope.dispose(); }
   };
   const admission = (controls: FuseOpenOptions) => {
+    unguarded(controls);
     check(controls); if (files.size + opening >= maxOpenFiles) fail("EMFILE");
     if (controls.writeOperation !== undefined && controls.writeOperation !== "write" && controls.writeOperation !== "append") fail("EINVAL");
     if (controls.synchronization !== undefined && !owned.fsync) fail("ENOTSUP");
@@ -377,10 +381,12 @@ export function createObjectPublicationFuseFileSystem(store: ObjectPublicationSt
       return queue(held, controls, controls => held.head ? read(held, offset, count, controls) : owned.read(ino, fh, offset, count, controls));
     },
     write(ino, fh, offset, input, controls = {}) {
+      unguarded(controls);
       const held = file(ino, fh); if (typeof offset !== "bigint") return fail("EINVAL"); fileOffset(offset); if (!(input instanceof Uint8Array)) return fail("EINVAL");
       return queue(held, controls, controls => held.head ? write(held, offset, input, controls) : owned.write ? owned.write(ino, fh, offset, input, controls) : fail("ENOTSUP"));
     },
     append(ino, fh, input, controls = {}) {
+      unguarded(controls);
       const held = file(ino, fh); if (!(input instanceof Uint8Array)) return fail("EINVAL");
       return queue(held, controls, async controls => {
         if (!held.head) return owned.append ? owned.append(ino, fh, input, controls) : fail("ENOTSUP");

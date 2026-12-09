@@ -125,3 +125,15 @@ test("reentrant destruction closes admission and borrows rather than destroys me
   expect(volume.existsSync("/file")).toBe(true);
   expect(fs.destroy()).toBe(destruction);
 });
+
+for (const operation of ["open", "write"] as const) test(`refuses unsupported ${operation} ancestry before touching shared storage`, async () => {
+  const { fs, volume } = fixture();
+  volume.writeFileSync("/file", "original");
+  const entry = await resolveFusePath(fs, "/file"), fh = await fs.open(entry.ino, { access: "readwrite" });
+  const options = { ancestors: [{ parent: fs.root, name: bytes("file"), ino: entry.ino }] };
+  try {
+    await expect(operation === "open" ? fs.open(entry.ino, { access: "write", ...options })
+      : fs.write!(entry.ino, fh, 0n, bytes("new"), options)).rejects.toMatchObject({ code: "ENOTSUP" });
+    expect(volume.readFileSync("/file", "utf8")).toBe("original");
+  } finally { await fs.release(entry.ino, fh); await entry.forget(); }
+});

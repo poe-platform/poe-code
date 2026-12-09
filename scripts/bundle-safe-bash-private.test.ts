@@ -13,8 +13,10 @@ import { memLintFs, pkgJson } from "../packages/package-lint/src/fixtures.js";
 it("bundles mcpfs against the canonical filesystem browser runtime", async () => {
   const root = process.cwd();
   const recipe = resolveBrowserShellBuild(root);
+  const entry = recipe.entryPoints["commands/mcpfs/index.browser"];
+  expect(entry).toBeDefined();
   const result = await build({ ...recipe,
-    entryPoints: { mcpfs: path.join(root, "packages/safe-bash-command-mcpfs/src/index.ts") },
+    entryPoints: { mcpfs: entry },
     sourcemap: false,
   });
   const imports = Object.values(result.metafile!.outputs).flatMap(output => output.imports)

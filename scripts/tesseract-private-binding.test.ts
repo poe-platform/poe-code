@@ -1,15 +1,20 @@
 import { expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 
-const { load, missingBinding } = vi.hoisted(() => {
+it("loads only the local OCR binding on demand without a public package fallback", () => {
   const missingBinding = new Error("Local OCR binding has not been built");
-  return { missingBinding, load: vi.fn(() => { throw missingBinding; }) };
-});
-
-vi.mock("node:module", () => ({ createRequire: () => load }));
-
-it("loads only the local OCR binding on demand without a public package fallback", async () => {
-  const { recognize } = await import("../packages/tesseract-rust/src/index.js");
+  const load = vi.fn(() => { throw missingBinding; });
+  const filename = fileURLToPath(new URL("../packages/tesseract-rust/dist/native-loader.cjs", import.meta.url));
+  const exports = {} as { loadNative(): unknown };
+  runInNewContext(readFileSync(filename, "utf8"), { exports, __filename: filename,
+    require: (specifier: string) => {
+      expect(specifier).toBe("node:module");
+      return { createRequire: (base: string) => { expect(base).toBe(filename); return load; } };
+    }
+  });
   expect(load).not.toHaveBeenCalled();
-  await expect(recognize(new Uint8Array())).rejects.toBe(missingBinding);
-  expect(load.mock.calls).toEqual([["./poe-tesseract.node"]]);
+  expect(() => exports.loadNative()).toThrow(missingBinding);
+  expect(load.mock.calls).toEqual([[`./poe-tesseract-${process.platform}-${process.arch}.node`]]);
 });

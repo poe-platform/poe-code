@@ -1094,3 +1094,44 @@ test("overlay cleanup refuses a renamed entry after its old parent is forgotten"
     const link = await fs.symlink!(fs.root, bytes("after"), bytes("missing")); await fs.forget(link.ino, 1);
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+test("overlay directory restoration preserves foreign modes and runs on destroy", async () => {
+  for (const action of ["restore", "destroy", "foreign"]) {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem(), fs = createOverlayFuseFileSystem({ lower, upper });
+    try {
+      const dir = await fs.mkdir!(fs.root, bytes("dir"), 0o700, { restoreMode: 0o555 });
+      await fs.forget(dir.ino, 1);
+      const backing = await upper.lookup(upper.root, bytes("dir"));
+      if (action === "foreign") { await upper.setattr!(backing.ino, { mode: 0o600 }); await assert.rejects(dir.modeRestore!.restore(), { code: "EAGAIN" }); }
+      else if (action === "restore") { await dir.modeRestore!.restore(); await dir.modeRestore!.restore(); }
+      await fs.destroy();
+      assert.equal((await upper.getattr(backing.ino)).mode! & 0o7777, action === "foreign" ? 0o600 : 0o555);
+      await upper.forget(backing.ino, 1);
+    } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+  }
+});
+
+
+test("overlay restoration retains ancestor guards and precedes owned cleanup", async () => {
+  for (const replace of [false, true]) {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem(), fs = createOverlayFuseFileSystem({ lower, upper });
+    try {
+      const parent = await fs.mkdir!(fs.root, bytes("work"), 0o755);
+      const dir = await fs.mkdir!(parent.ino, bytes("dir"), 0o700, {
+        ancestors: [{ parent: fs.root, name: bytes("work"), ino: parent.ino }],
+        restoreMode: 0o555, ownCleanup: !replace,
+      });
+      await fs.forget(dir.ino, 1); await fs.forget(parent.ino, 1);
+      if (replace) {
+        await upper.rename!(upper.root, bytes("work"), upper.root, bytes("moved"));
+        const replacement = await upper.mkdir!(upper.root, bytes("work"), 0o755); await upper.forget(replacement.ino, 1);
+        await assert.rejects(dir.modeRestore!.restore(), { code: "EAGAIN" });
+      } else {
+        await fs.destroy();
+        await dir.modeRestore!.restore();
+        const work = await upper.lookup(upper.root, bytes("work"));
+        await assert.rejects(upper.lookup(work.ino, bytes("dir")), { code: "ENOENT" }); await upper.forget(work.ino, 1);
+      }
+    } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+  }
+});

@@ -214,24 +214,17 @@ impl OverlayFuse {
 }
 
 impl OverlayFuse {
-    pub(super) async fn discard_cleanup(&self, lease: Arc<dyn FuseTreeCleanup>) {
+    pub(super) fn discard_cleanup(&self, lease: Arc<dyn FuseTreeCleanup>) -> impl std::future::Future<Output = ()> + '_ {
         {
             let mut state = self.shared.state.lock().unwrap();
-            if !state
-                .failed_cleanups
-                .iter()
-                .any(|owned| Arc::ptr_eq(owned, &lease))
-            {
-                state.failed_cleanups.push(lease.clone());
-            }
+            if !state.failed_cleanups.iter().any(|owned| Arc::ptr_eq(owned, &lease)) { state.failed_cleanups.push(lease.clone()); }
         }
-        self.record(lease.remove(&Default::default()).await);
-        self.shared
-            .state
-            .lock()
-            .unwrap()
-            .failed_cleanups
-            .retain(|owned| !Arc::ptr_eq(owned, &lease));
+        // Registration is synchronous: a caller may need to restore a mode
+        // before polling removal, and dropping that future must not lose it.
+        async move {
+            self.record(lease.remove(&Default::default()).await);
+            self.shared.state.lock().unwrap().failed_cleanups.retain(|owned| !Arc::ptr_eq(owned, &lease));
+        }
     }
 
     pub(super) async fn prepare_cleanup(

@@ -271,14 +271,13 @@ impl OverlayFuse {
         let result = async {
             validate_name(name)?;
             std::str::from_utf8(name).map_err(|_| "ENOTSUP: overlay names require UTF-8")?;
-            if mode > 0o7777 {
+            if mode > 0o7777 || options.restore_mode.is_some_and(|mode| mode > 0o7777) {
                 return Err("EINVAL: invalid directory mode".into());
             }
             if matches!(options.expected, FuseExpected::Revision(_)) {
                 return Err("EAGAIN: directory already observed".into());
             }
-            if options.restore_mode.is_some()
-                || options.materialize && (options.own_cleanup || !matches!(options.expected, FuseExpected::Any))
+            if options.materialize && (options.own_cleanup || options.restore_mode.is_some() || !matches!(options.expected, FuseExpected::Any))
             {
                 return Err("ENOTSUP: overlay directory leases unavailable".into());
             }
@@ -381,6 +380,14 @@ impl OverlayFuse {
             self.observations(&guards)?;
             let (upper, _) = self.copy_up(parent.id, &controls, &guards).await?;
             let observations = self.observations(&guards)?;
+            let restore_ancestors = if options.restore_mode.is_some() {
+                let state = self.shared.state.lock().unwrap();
+                guards.ancestors.iter().map(|binding| Ok(FuseAncestorBinding {
+                    parent: state.nodes[&binding.parent.id].upper.ok_or("ENOTSUP: restoration requires upper ancestor authority")?,
+                    name: binding.name.clone(),
+                    ino: state.nodes[&binding.ino.id].upper.ok_or("ENOTSUP: restoration requires upper ancestor authority")?,
+                })).collect::<Result<Vec<_>, String>>()?
+            } else { Vec::new() };
             let created = self.shared.layers[0]
                 .mkdir(
                     upper,
@@ -390,23 +397,29 @@ impl OverlayFuse {
                         mutation: FuseMutationOptions {
                             operation: controls,
                             observations: &observations,
+                            ancestors: &restore_ancestors,
                             ..Default::default()
                         },
                         expected: FuseExpected::Absent,
                         own_cleanup: options.own_cleanup,
+                        restore_mode: options.restore_mode,
                         ..Default::default()
                     },
                 )
                 .await?;
             let backing = created.entry.ino;
+            let mode_restore = created.mode_restore.map(|restore| self.own_restore(_operation.completion.id, restore));
             match self.adopt_upper(parent, name, created.entry) {
                 Ok(entry) => {
                     let cleanup = created.cleanup.map(|cleanup| self.own_cleanup(_operation.completion.id, parent, name, &entry, cleanup));
-                    Ok(FuseDirectoryCreation { entry, cleanup, mode_restore: None })
+                    Ok(FuseDirectoryCreation { entry, cleanup, mode_restore })
                 },
                 Err(reason) => {
                     self.record(self.shared.layers[0].forget(backing, 1));
-                    if let Some(cleanup) = created.cleanup { self.discard_cleanup(cleanup).await; }
+                    let cleanup = created.cleanup.map(|cleanup| self.discard_cleanup(cleanup));
+                    drop(_mutation);
+                    if let Some(restore) = mode_restore { self.record(restore.restore().await); }
+                    if let Some(cleanup) = cleanup { cleanup.await; }
                     Err(reason)
                 }
             }

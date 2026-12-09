@@ -27,6 +27,38 @@ pub(super) struct Operation<'a> {
     pins: Vec<u64>,
     handle: Option<(u64, Handle)>,
 }
+impl Operation<'_> {
+    pub(super) async fn await_backing<T>(
+        &self,
+        mut future: FuseFuture<'_, T>,
+        options: &FuseOptions<'_>,
+        combined: &crate::CancellationToken,
+    ) -> Result<T, String> {
+        use std::future::{Future, poll_fn};
+        use std::pin::pin;
+        let fs = self.completion.fs;
+        let mut abort = pin!(fs.abort.cancelled());
+        let mut cancel = options.cancel.map(|token| Box::pin(token.cancelled()));
+        poll_fn(|cx| {
+            if abort.as_mut().poll(cx).is_ready()
+                || cancel
+                    .as_mut()
+                    .is_some_and(|cancel| cancel.as_mut().poll(cx).is_ready())
+            {
+                combined.cancel();
+            }
+            future.as_mut().poll(cx)
+        })
+        .await
+        .map_err(|reason| {
+            if fs.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") {
+                error("EBADF", "mount view destroyed")
+            } else {
+                reason
+            }
+        })
+    }
+}
 impl Drop for Operation<'_> {
     fn drop(&mut self) {
         let fs = self.completion.fs;

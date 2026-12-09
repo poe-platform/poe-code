@@ -349,9 +349,8 @@ fn real_namespace_mutations_use_retained_parents_and_preserve_handles() {
     assert!(!tree.0.join("dir/file").exists());
     fs.release(created.entry.ino, created.fh).unwrap();
     fs.forget(created.entry.ino, 2).unwrap();
-    let dir = fs
-        .mkdir(parent.ino, b"empty", 0o700, &Default::default())
-        .unwrap();
+    let dir =
+        fuse_async::block_on(fs.mkdir(parent.ino, b"empty", 0o700, &Default::default())).unwrap();
     fs.forget(dir.entry.ino, 1).unwrap();
     fs.rmdir(parent.ino, b"empty", &Default::default()).unwrap();
     let link = fs
@@ -546,17 +545,16 @@ fn real_directory_modes_restore_retained_inodes_and_refuse_foreign_changes() {
     use std::os::unix::fs::PermissionsExt;
     let tree = Tree::new();
     let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
-    let created = fs
-        .mkdir(
-            fs.root(),
-            b"dir",
-            0o700,
-            &FuseMkdirOptions {
-                restore_mode: Some(0o500),
-                ..Default::default()
-            },
-        )
-        .unwrap();
+    let created = fuse_async::block_on(fs.mkdir(
+        fs.root(),
+        b"dir",
+        0o700,
+        &FuseMkdirOptions {
+            restore_mode: Some(0o500),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     let restore = created.mode_restore.unwrap();
     fs.forget(created.entry.ino, 1).unwrap();
     std::fs::rename(tree.0.join("dir"), tree.0.join("moved")).unwrap();
@@ -569,8 +567,8 @@ fn real_directory_modes_restore_retained_inodes_and_refuse_foreign_changes() {
             & 0o7777,
         0o700
     );
-    restore.restore().unwrap();
-    restore.restore().unwrap();
+    fuse_async::block_on(restore.restore()).unwrap();
+    fuse_async::block_on(restore.restore()).unwrap();
     assert_eq!(
         std::fs::metadata(tree.0.join("moved"))
             .unwrap()
@@ -584,26 +582,25 @@ fn real_directory_modes_restore_retained_inodes_and_refuse_foreign_changes() {
             .unwrap_err()
             .starts_with("EBADF:")
     );
-    let changed = fs
-        .mkdir(
-            fs.root(),
-            b"changed",
-            0o700,
-            &FuseMkdirOptions {
-                restore_mode: Some(0o500),
-                ..Default::default()
-            },
-        )
-        .unwrap();
+    let changed = fuse_async::block_on(fs.mkdir(
+        fs.root(),
+        b"changed",
+        0o700,
+        &FuseMkdirOptions {
+            restore_mode: Some(0o500),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     let rejected = changed.mode_restore.unwrap();
     std::fs::set_permissions(
         tree.0.join("changed"),
         std::fs::Permissions::from_mode(0o750),
     )
     .unwrap();
-    let error = rejected.restore().unwrap_err();
+    let error = fuse_async::block_on(rejected.restore()).unwrap_err();
     assert!(error.starts_with("EAGAIN:"));
-    assert_eq!(rejected.restore().unwrap_err(), error);
+    assert_eq!(fuse_async::block_on(rejected.restore()).unwrap_err(), error);
     assert_eq!(
         std::fs::metadata(tree.0.join("changed"))
             .unwrap()
@@ -620,28 +617,26 @@ fn real_destroy_settles_all_mode_restores_and_caches_failure() {
     use std::os::unix::fs::PermissionsExt;
     let tree = Tree::new();
     let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
-    let bad = fs
-        .mkdir(
-            fs.root(),
-            b"bad",
-            0o700,
-            &FuseMkdirOptions {
-                restore_mode: Some(0o500),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-    let good = fs
-        .mkdir(
-            fs.root(),
-            b"good",
-            0o700,
-            &FuseMkdirOptions {
-                restore_mode: Some(0o500),
-                ..Default::default()
-            },
-        )
-        .unwrap();
+    let bad = fuse_async::block_on(fs.mkdir(
+        fs.root(),
+        b"bad",
+        0o700,
+        &FuseMkdirOptions {
+            restore_mode: Some(0o500),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    let good = fuse_async::block_on(fs.mkdir(
+        fs.root(),
+        b"good",
+        0o700,
+        &FuseMkdirOptions {
+            restore_mode: Some(0o500),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     std::fs::set_permissions(tree.0.join("bad"), std::fs::Permissions::from_mode(0o750)).unwrap();
     let error = fuse_async::block_on(fs.destroy()).unwrap_err();
     assert!(error.starts_with("EAGAIN:"));
@@ -654,8 +649,11 @@ fn real_destroy_settles_all_mode_restores_and_caches_failure() {
             & 0o7777,
         0o500
     );
-    good.mode_restore.unwrap().restore().unwrap();
-    assert_eq!(bad.mode_restore.unwrap().restore().unwrap_err(), error);
+    fuse_async::block_on(good.mode_restore.unwrap().restore()).unwrap();
+    assert_eq!(
+        fuse_async::block_on(bad.mode_restore.unwrap().restore()).unwrap_err(),
+        error
+    );
 }
 
 // This fault injection requires a dynamic loader; static binaries ignore LD_PRELOAD.

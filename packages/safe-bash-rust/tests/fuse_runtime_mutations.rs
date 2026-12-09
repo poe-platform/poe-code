@@ -1,3 +1,5 @@
+#[path = "support/fuse_async.rs"]
+mod fuse_async;
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::vfs::{MemoryVfs, SafeBashFs};
@@ -58,27 +60,30 @@ fn recursive_mkdir_follows_existing_symlinks_and_returns_first_created_spelling(
         ..Default::default()
     };
     assert_eq!(
-        mkdir_fuse_path(&fs, b"/link/a/b/", &options).unwrap(),
+        fuse_async::block_on(mkdir_fuse_path(&fs, b"/link/a/b/", &options)).unwrap(),
         Some(b"/link/a".to_vec())
     );
     assert!(storage.is_dir("/target/a/b"));
     assert_eq!(storage.stat("/target/a/b").unwrap().mode, 0o40750);
-    assert_eq!(mkdir_fuse_path(&fs, b"/link/a/b", &options).unwrap(), None);
+    assert_eq!(
+        fuse_async::block_on(mkdir_fuse_path(&fs, b"/link/a/b", &options)).unwrap(),
+        None
+    );
     storage.write_file("/file", b"").unwrap();
     assert!(
-        mkdir_fuse_path(&fs, b"/file", &options)
+        fuse_async::block_on(mkdir_fuse_path(&fs, b"/file", &options))
             .unwrap_err()
             .starts_with("EEXIST:")
     );
     assert!(
-        mkdir_fuse_path(&fs, b"/link", &Default::default())
+        fuse_async::block_on(mkdir_fuse_path(&fs, b"/link", &Default::default()))
             .unwrap_err()
             .starts_with("EEXIST:")
     );
-    assert!(mkdir_fuse_path(&fs, b"/new/../leaf", &options).is_ok());
+    assert!(fuse_async::block_on(mkdir_fuse_path(&fs, b"/new/../leaf", &options)).is_ok());
     assert!(storage.is_dir("/leaf"));
     assert!(
-        mkdir_fuse_path(&fs, b"/target/.", &Default::default())
+        fuse_async::block_on(mkdir_fuse_path(&fs, b"/target/.", &Default::default()))
             .unwrap_err()
             .starts_with("EINVAL:")
     );
@@ -472,14 +477,14 @@ fn recursive_mkdir_stops_when_its_root_has_disappeared() {
             lookups: 0.into(),
             forgets: 0.into(),
         };
-        let error = mkdir_fuse_path(
+        let error = fuse_async::block_on(mkdir_fuse_path(
             &fs,
             path,
             &FuseMkdirPathOptions {
                 recursive: true,
                 ..Default::default()
             },
-        )
+        ))
         .unwrap_err();
         assert!(error.starts_with("ENOENT:"), "{error}");
         assert_eq!(
@@ -625,14 +630,14 @@ fn recursive_mkdir_preserves_missing_walk_cleanup_without_creating_parents() {
             lookups: 0.into(),
             forgets: 0.into(),
         };
-        let error = mkdir_fuse_path(
+        let error = fuse_async::block_on(mkdir_fuse_path(
             &fs,
             b"/tree/missing/child",
             &FuseMkdirPathOptions {
                 recursive: true,
                 ..Default::default()
             },
-        )
+        ))
         .unwrap_err();
         assert!(error.starts_with(&format!("{code}:")), "{error}");
         assert!(error.contains("parent walk cleanup"), "{error}");

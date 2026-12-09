@@ -1024,120 +1024,122 @@ impl FuseFileSystem for MemoryFuse {
         })
     }
 
-    fn mkdir(
-        &self,
+    fn mkdir<'a>(
+        &'a self,
         parent: FuseInode,
-        name: &[u8],
+        name: &'a [u8],
         mode: u32,
-        options: &FuseMkdirOptions<'_>,
-    ) -> Result<FuseDirectoryCreation, String> {
-        let mut session = self.admit()?;
-        let mut storage = self
-            .storage
-            .state
-            .write()
-            .map_err(|_| "EIO: storage lock poisoned")?;
-        let (path, current) =
-            self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
-        self.check_expected(current.as_ref(), &options.expected)?;
-        if mode > 0o7777 || options.restore_mode.is_some_and(|value| value > 0o7777) {
-            return Err("EINVAL: invalid directory mode".into());
-        }
-        if current.is_some() {
-            return Err("EEXIST: entry already exists".into());
-        }
-        if storage.entry_count() >= storage.limits.max_entries {
-            return Err("ENOSPC: inode limit exceeded".into());
-        }
-        let mut ancestors = Vec::new();
-        if options.restore_mode.is_some() {
-            for binding in options.mutation.ancestors {
-                let parent = match &self.inode(&session, binding.parent)?.pin {
-                    Pin::Directory(parent) => RestoreParent::Directory(parent.location.clone()),
-                    Pin::Device { name, stat, .. } if stat.kind == VfsEntryKind::Directory => {
-                        RestoreParent::Device {
-                            path: name.clone(),
-                            identity: stat.identity.clone().unwrap(),
-                        }
-                    }
-                    _ => return Err("EAGAIN: restoration ancestor is not a directory".into()),
-                };
-                ancestors.push(RestoreBinding {
-                    parent,
-                    name: String::from_utf8(binding.name.clone())
-                        .map_err(|_| "ENOTSUP: byte names unavailable")?,
-                    identity: self.inode(&session, binding.ino)?.identity.clone(),
-                });
+        options: &'a FuseMkdirOptions<'a>,
+    ) -> FuseFuture<'a, FuseDirectoryCreation> {
+        Box::pin(async move {
+            let mut session = self.admit()?;
+            let mut storage = self
+                .storage
+                .state
+                .write()
+                .map_err(|_| "EIO: storage lock poisoned")?;
+            let (path, current) =
+                self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
+            self.check_expected(current.as_ref(), &options.expected)?;
+            if mode > 0o7777 || options.restore_mode.is_some_and(|value| value > 0o7777) {
+                return Err("EINVAL: invalid directory mode".into());
             }
-        }
-        let mut restores = if options.restore_mode.is_some() {
-            Some(
-                self.restores
-                    .lock()
-                    .map_err(|_| "EIO: mode restoration registry poisoned")?,
-            )
-        } else {
-            None
-        };
-        let mut registry = if options.own_cleanup {
-            Some(
-                self.cleanups
-                    .lock()
-                    .map_err(|_| "EIO: cleanup registry poisoned")?,
-            )
-        } else {
-            None
-        };
-        storage.create_directory(path.clone(), 0o40000 | mode)?;
-        self.storage.bump_generation();
-        let entry = self.retain(&mut session, &mut storage, &path)?;
-        let cleanup = if let Some(registry) = &mut registry {
-            let Pin::Directory(directory) = &self.inode(&session, parent)?.pin else {
-                unreachable!()
+            if current.is_some() {
+                return Err("EEXIST: entry already exists".into());
+            }
+            if storage.entry_count() >= storage.limits.max_entries {
+                return Err("ENOSPC: inode limit exceeded".into());
+            }
+            let mut ancestors = Vec::new();
+            if options.restore_mode.is_some() {
+                for binding in options.mutation.ancestors {
+                    let parent = match &self.inode(&session, binding.parent)?.pin {
+                        Pin::Directory(parent) => RestoreParent::Directory(parent.location.clone()),
+                        Pin::Device { name, stat, .. } if stat.kind == VfsEntryKind::Directory => {
+                            RestoreParent::Device {
+                                path: name.clone(),
+                                identity: stat.identity.clone().unwrap(),
+                            }
+                        }
+                        _ => return Err("EAGAIN: restoration ancestor is not a directory".into()),
+                    };
+                    ancestors.push(RestoreBinding {
+                        parent,
+                        name: String::from_utf8(binding.name.clone())
+                            .map_err(|_| "ENOTSUP: byte names unavailable")?,
+                        identity: self.inode(&session, binding.ino)?.identity.clone(),
+                    });
+                }
+            }
+            let mut restores = if options.restore_mode.is_some() {
+                Some(
+                    self.restores
+                        .lock()
+                        .map_err(|_| "EIO: mode restoration registry poisoned")?,
+                )
+            } else {
+                None
             };
-            let parent = directory.location.clone();
-            let identity = session.inodes[&entry.ino.id].identity.clone();
-            let id = session.allocate();
-            let cleanup = Arc::new(MemoryTreeCleanup::new(
-                id,
-                self.storage.clone(),
-                Arc::downgrade(&self.cleanups),
-                parent,
-                identity,
-                path.rsplit('/').next().unwrap().to_owned(),
-                None,
-            ));
-            registry.insert(id, cleanup.clone());
-            Some(cleanup as Arc<dyn FuseTreeCleanup>)
-        } else {
-            None
-        };
-        let mode_restore = if let Some(registry) = &mut restores {
-            let Pin::Directory(directory) = &session.inodes[&entry.ino.id].pin else {
-                unreachable!()
+            let mut registry = if options.own_cleanup {
+                Some(
+                    self.cleanups
+                        .lock()
+                        .map_err(|_| "EIO: cleanup registry poisoned")?,
+                )
+            } else {
+                None
             };
-            let authority = RestoreAuthority {
-                directory: directory.location.clone(),
-                ancestors,
+            storage.create_directory(path.clone(), 0o40000 | mode)?;
+            self.storage.bump_generation();
+            let entry = self.retain(&mut session, &mut storage, &path)?;
+            let cleanup = if let Some(registry) = &mut registry {
+                let Pin::Directory(directory) = &self.inode(&session, parent)?.pin else {
+                    unreachable!()
+                };
+                let parent = directory.location.clone();
+                let identity = session.inodes[&entry.ino.id].identity.clone();
+                let id = session.allocate();
+                let cleanup = Arc::new(MemoryTreeCleanup::new(
+                    id,
+                    self.storage.clone(),
+                    Arc::downgrade(&self.cleanups),
+                    parent,
+                    identity,
+                    path.rsplit('/').next().unwrap().to_owned(),
+                    None,
+                ));
+                registry.insert(id, cleanup.clone());
+                Some(cleanup as Arc<dyn FuseTreeCleanup>)
+            } else {
+                None
             };
-            let id = session.allocate();
-            let restore = Arc::new(MemoryModeRestore::new(
-                id,
-                self.storage.clone(),
-                Arc::downgrade(&self.restores),
-                authority,
-                0o40000 | mode,
-                options.restore_mode.unwrap(),
-            ));
-            registry.insert(id, restore.clone());
-            Some(restore as Arc<dyn FuseModeRestore>)
-        } else {
-            None
-        };
-        Ok(FuseDirectoryCreation {
-            entry,
-            cleanup,
-            mode_restore,
+            let mode_restore = if let Some(registry) = &mut restores {
+                let Pin::Directory(directory) = &session.inodes[&entry.ino.id].pin else {
+                    unreachable!()
+                };
+                let authority = RestoreAuthority {
+                    directory: directory.location.clone(),
+                    ancestors,
+                };
+                let id = session.allocate();
+                let restore = Arc::new(MemoryModeRestore::new(
+                    id,
+                    self.storage.clone(),
+                    Arc::downgrade(&self.restores),
+                    authority,
+                    0o40000 | mode,
+                    options.restore_mode.unwrap(),
+                ));
+                registry.insert(id, restore.clone());
+                Some(restore as Arc<dyn FuseModeRestore>)
+            } else {
+                None
+            };
+            Ok(FuseDirectoryCreation {
+                entry,
+                cleanup,
+                mode_restore,
+            })
         })
     }
 

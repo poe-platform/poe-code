@@ -493,23 +493,22 @@ fn mount_destruction_restores_pending_directory_mode_without_destroying_core() {
     let storage = MemoryVfs::new();
     let core = Arc::new(storage.fuse());
     let fs = MountFuse::new(vec![mount("/", core.clone(), false)]).unwrap();
-    let created = fs
-        .mkdir(
-            fs.root(),
-            b"dir",
-            0o700,
-            &FuseMkdirOptions {
-                restore_mode: Some(0o500),
-                ..Default::default()
-            },
-        )
-        .unwrap();
+    let created = fuse_async::block_on(fs.mkdir(
+        fs.root(),
+        b"dir",
+        0o700,
+        &FuseMkdirOptions {
+            restore_mode: Some(0o500),
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     assert_eq!(storage.stat("/dir").unwrap().mode & 0o7777, 0o700);
     let restore = created.mode_restore.unwrap();
     fs.forget(created.entry.ino, 1).unwrap();
     fuse_async::block_on(fs.destroy()).unwrap();
     assert_eq!(storage.stat("/dir").unwrap().mode & 0o7777, 0o500);
-    restore.restore().unwrap();
+    fuse_async::block_on(restore.restore()).unwrap();
     assert!(core.getattr(core.root(), None, &Default::default()).is_ok());
 }
 

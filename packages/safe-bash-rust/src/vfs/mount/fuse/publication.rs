@@ -1,6 +1,4 @@
 use super::*;
-use std::future::{Future, poll_fn};
-use std::pin::pin;
 
 impl MountFuse {
     pub(super) async fn publish_file<'a>(
@@ -10,7 +8,7 @@ impl MountFuse {
         source: Box<dyn FuseByteSource + 'a>,
         options: &'a FusePublicationOptions<'a>,
     ) -> Result<FusePublishedEntry, String> {
-        let (node, entries, ancestors, remove, backup, _publication) = {
+        let (node, entries, ancestors, remove, backup, publication) = {
             let mut state = self.live()?;
             options.mutation.operation.check()?;
             let node = self.mutation_parent(&state, parent, name)?;
@@ -45,12 +43,6 @@ impl MountFuse {
             (node, entries, ancestors, remove, backup, publication)
         };
         let combined = crate::CancellationToken::new();
-        let mut abort = pin!(self.publication_abort.cancelled());
-        let mut cancel = options
-            .mutation
-            .operation
-            .cancel
-            .map(|token| Box::pin(token.cancelled()));
         let mapped = FusePublicationOptions {
             mutation: FuseMutationOptions {
                 operation: FuseOptions {
@@ -82,25 +74,13 @@ impl MountFuse {
             ),
         };
         let core = &self.mounts[node.mount].core;
-        let mut publication = core.publish(node.backing.unwrap(), name, source, &mapped);
-        let result = poll_fn(|cx| {
-            if abort.as_mut().poll(cx).is_ready()
-                || cancel
-                    .as_mut()
-                    .is_some_and(|cancel| cancel.as_mut().poll(cx).is_ready())
-            {
-                combined.cancel();
-            }
-            publication.as_mut().poll(cx)
-        })
-        .await;
-        let published = result.map_err(|reason| {
-            if self.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") {
-                error("EBADF", "mount view destroyed")
-            } else {
-                reason
-            }
-        })?;
+        let published = publication
+            .await_backing(
+                core.publish(node.backing.unwrap(), name, source, &mapped),
+                &options.mutation.operation,
+                &combined,
+            )
+            .await?;
         let mut state = self
             .state
             .lock()

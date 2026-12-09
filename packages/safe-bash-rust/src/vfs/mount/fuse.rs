@@ -1,3 +1,6 @@
+#[cfg(test)]
+#[path = "../../../tests/support/fuse_async.rs"]
+mod fuse_async;
 mod publication;
 mod operation;
 mod restore;
@@ -90,7 +93,7 @@ pub struct MountFuse {
     routes: Vec<Route>,
     state: Mutex<State>,
     closing: AtomicBool,
-    publication_abort: crate::CancellationToken,
+    abort: crate::CancellationToken,
     destruction_done: crate::CancellationToken,
     restores: Arc<Mutex<HashMap<u64, Arc<restore::MountModeRestore>>>>,
 }
@@ -221,7 +224,7 @@ impl MountFuse {
             routes,
             state: Mutex::new(state),
             closing: AtomicBool::new(false),
-            publication_abort: crate::CancellationToken::new(),
+            abort: crate::CancellationToken::new(),
             destruction_done: crate::CancellationToken::new(),
             restores: Arc::default(),
         })
@@ -595,7 +598,7 @@ impl FuseFileSystem for MountFuse {
     }
     fn destroy(&self) -> FuseFuture<'_, ()> {
         self.closing.store(true, Ordering::Release);
-        self.publication_abort.cancel();
+        self.abort.cancel();
         Box::pin(async move {
             let pending: Vec<_> = self
                 .state
@@ -608,8 +611,22 @@ impl FuseFileSystem for MountFuse {
             for done in pending {
                 done.cancelled().await;
             }
+            // Keep ownership in the registry until asynchronous restoration
+            // settles. Dropping a destroy future must not discard live handles.
+            let restores: Vec<_> = self
+                .restores
+                .lock()
+                .map_err(|_| error("EIO", "mount restoration registry poisoned"))?
+                .values()
+                .cloned()
+                .collect();
+            for lease in restores {
+                self.record_cleanup(lease.retire().await);
+            }
             let work = {
-                let mut state = self.state.lock()
+                let mut state = self
+                    .state
+                    .lock()
                     .map_err(|_| error("EIO", "mount state poisoned"))?;
                 if let Some(result) = &state.destroyed {
                     return result.clone();
@@ -617,12 +634,9 @@ impl FuseFileSystem for MountFuse {
                 if state.destroying {
                     None
                 } else {
-                    let restores = std::mem::take(&mut *self.restores.lock()
-                        .map_err(|_| error("EIO", "mount restoration registry poisoned"))?);
                     state.destroying = true;
                     state.identities.clear();
                     Some((
-                        restores,
                         std::mem::take(&mut state.files),
                         std::mem::take(&mut state.directories),
                         std::mem::take(&mut state.nodes),
@@ -630,11 +644,16 @@ impl FuseFileSystem for MountFuse {
                     ))
                 }
             };
-            let Some((restores, files, directories, nodes, mut failure)) = work else {
+            let Some((files, directories, nodes, mut failure)) = work else {
                 self.destruction_done.cancelled().await;
-                return self.state.lock()
+                return self
+                    .state
+                    .lock()
                     .map_err(|_| error("EIO", "mount state poisoned"))?
-                    .destroyed.as_ref().unwrap().clone();
+                    .destroyed
+                    .as_ref()
+                    .unwrap()
+                    .clone();
             };
             let mut completion = DestructionCompletion {
                 fs: self,
@@ -642,31 +661,32 @@ impl FuseFileSystem for MountFuse {
             };
             // Backing callbacks can host-suspend or re-enter this view. Keep the
             // state unlocked; other destroy futures await the shared result.
-            for lease in restores.values() {
-                if let Err(reason) = lease.retire(true) {
-                    failure.get_or_insert(reason);
-                }
-            }
             for file in files.values() {
                 let node = &nodes[&file.node];
-                if let Err(reason) = self.mounts[node.mount].core
-                    .release(node.backing.unwrap(), file.backing) {
+                if let Err(reason) = self.mounts[node.mount]
+                    .core
+                    .release(node.backing.unwrap(), file.backing)
+                {
                     failure.get_or_insert(reason);
                 }
             }
             for directory in directories.values() {
                 let node = &nodes[&directory.node];
                 if let Some(backing) = directory.backing {
-                    if let Err(reason) = self.mounts[node.mount].core
-                        .releasedir(node.backing.unwrap(), backing) {
+                    if let Err(reason) = self.mounts[node.mount]
+                        .core
+                        .releasedir(node.backing.unwrap(), backing)
+                    {
                         failure.get_or_insert(reason);
                     }
                 }
             }
             for node in nodes.values() {
                 if node.backing_references != 0 {
-                    if let Err(reason) = self.mounts[node.mount].core
-                        .forget(node.backing.unwrap(), node.backing_references) {
+                    if let Err(reason) = self.mounts[node.mount]
+                        .core
+                        .forget(node.backing.unwrap(), node.backing_references)
+                    {
                         failure.get_or_insert(reason);
                     }
                 }
@@ -1332,63 +1352,82 @@ impl FuseFileSystem for MountFuse {
             }
         }
     }
-    fn mkdir(
-        &self,
+    fn mkdir<'a>(
+        &'a self,
         parent: FuseInode,
-        name: &[u8],
+        name: &'a [u8],
         mode: u32,
-        options: &FuseMkdirOptions<'_>,
-    ) -> Result<FuseDirectoryCreation, String> {
-        let mut state = self.live()?;
-        options.mutation.operation.check()?;
-        let node = self.mutation_parent(&state, parent, name)?;
-        let (entries, ancestors) = self.guards(&state, node.mount, &options.mutation)?;
-        let mapped = FuseMkdirOptions {
-            mutation: FuseMutationOptions {
-                operation: options.mutation.operation.clone(),
-                entries: &entries,
-                ancestors: &ancestors,
-            },
-            expected: options.expected.clone(),
-            materialize: options.materialize,
-            own_cleanup: options.own_cleanup,
-            restore_mode: options.restore_mode,
-        };
-        let restore_id = state.allocate()?;
-        let mut pins = vec![parent];
-        Self::mutation_pins(&mut pins, &options.mutation);
-        let _operation = self.operation(&mut state, pins, None)?;
-        drop(state);
-        let core = &self.mounts[node.mount].core;
-        let created = core.mkdir(node.backing.unwrap(), name, mode, &mapped)?;
-        let backing = created.entry.ino;
-        let mut state = self.state.lock().unwrap();
-        match self.acquired(&mut state, &node, created.entry) {
-            Ok(entry) => Ok(FuseDirectoryCreation {
-                entry,
-                cleanup: created.cleanup,
-                mode_restore: created
-                    .mode_restore
-                    .map(|lease| self.own_restore(restore_id, lease)),
-            }),
-            Err(reason) => {
-                drop(state);
-                if let Some(lease) = created.mode_restore {
-                    if let Err(cleanup) = lease.restore() {
+        options: &'a FuseMkdirOptions<'a>,
+    ) -> FuseFuture<'a, FuseDirectoryCreation> {
+        Box::pin(async move {
+            let (node, entries, ancestors, restore_id, operation) = {
+                let mut state = self.live()?;
+                options.mutation.operation.check()?;
+                let node = self.mutation_parent(&state, parent, name)?;
+                let (entries, ancestors) = self.guards(&state, node.mount, &options.mutation)?;
+                let restore_id = state.allocate()?;
+                let mut pins = vec![parent];
+                Self::mutation_pins(&mut pins, &options.mutation);
+                let operation = self.operation(&mut state, pins, None)?;
+                (node, entries, ancestors, restore_id, operation)
+            };
+            let combined = crate::CancellationToken::new();
+            let mapped = FuseMkdirOptions {
+                mutation: FuseMutationOptions {
+                    operation: FuseOptions {
+                        cancel: Some(&combined),
+                        removal: options.mutation.operation.removal.clone(),
+                    },
+                    entries: &entries,
+                    ancestors: &ancestors,
+                },
+                expected: options.expected.clone(),
+                materialize: options.materialize,
+                own_cleanup: options.own_cleanup,
+                restore_mode: options.restore_mode,
+            };
+            let core = &self.mounts[node.mount].core;
+            let mut created = operation
+                .await_backing(
+                    core.mkdir(node.backing.unwrap(), name, mode, &mapped),
+                    &options.mutation.operation,
+                    &combined,
+                )
+                .await?;
+            let backing = created.entry.ino;
+            let acquired = {
+                let mut state = self.state.lock().unwrap();
+                self.acquired(&mut state, &node, created.entry)
+            };
+            match acquired {
+                Ok(entry) => Ok(FuseDirectoryCreation {
+                    entry,
+                    cleanup: created.cleanup,
+                    mode_restore: created
+                        .mode_restore
+                        .map(|lease| self.own_restore(restore_id, lease, None)),
+                }),
+                Err(reason) => {
+                    if let Some(lease) = created.mode_restore {
+                        // Keep failed-creation cleanup registered across suspension
+                        // and dropped futures; restore the mode before removing it.
+                        let lease = self.own_restore(restore_id, lease, created.cleanup.take());
+                        self.record_cleanup(core.forget(backing, 1));
+                        self.record_cleanup(lease.restore().await);
+                        return Err(reason);
+                    }
+                    if let Some(lease) = created.cleanup {
+                        if let Err(cleanup) = lease.remove(&Default::default()) {
+                            self.record_cleanup(Err(cleanup));
+                        }
+                    }
+                    if let Err(cleanup) = core.forget(backing, 1) {
                         self.record_cleanup(Err(cleanup));
                     }
+                    Err(reason)
                 }
-                if let Some(lease) = created.cleanup {
-                    if let Err(cleanup) = lease.remove(&Default::default()) {
-                        self.record_cleanup(Err(cleanup));
-                    }
-                }
-                if let Err(cleanup) = core.forget(backing, 1) {
-                    self.record_cleanup(Err(cleanup));
-                }
-                Err(reason)
             }
-        }
+        })
     }
     fn unlink(
         &self,
@@ -1908,10 +1947,12 @@ mod tests {
         proceed: Mutex<mpsc::Receiver<()>>,
     }
     impl FuseModeRestore for BlockingRestore {
-        fn restore(&self) -> Result<(), String> {
-            self.entered.send(()).unwrap();
-            self.proceed.lock().unwrap().recv().unwrap();
-            Err("EIO: restore failed".into())
+        fn restore(&self) -> FuseFuture<'_, ()> {
+            Box::pin(async move {
+                self.entered.send(()).unwrap();
+                self.proceed.lock().unwrap().recv().unwrap();
+                Err("EIO: restore failed".into())
+            })
         }
     }
 
@@ -1931,18 +1972,23 @@ mod tests {
         }
     }
     impl FuseModeRestore for ReentrantRestore {
-        fn restore(&self) -> Result<(), String> {
-            let fs = self.0.upgrade().unwrap();
-            // Fail without deadlocking the test on the old locked callback path.
-            if fs.state.try_lock().is_err() {
-                return Err("EIO: backing cleanup ran under the mount lock".into());
-            }
-            assert!(fs.getattr(fs.root(), None, &Default::default())
-                .unwrap_err().starts_with("EBADF:"));
-            let mut nested = fs.destroy();
-            let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
-            assert!(nested.as_mut().poll(&mut cx).is_pending());
-            Err("EIO: reentrant restore failed".into())
+        fn restore(&self) -> FuseFuture<'_, ()> {
+            Box::pin(async move {
+                let fs = self.0.upgrade().unwrap();
+                // Fail without deadlocking the test on the old locked callback path.
+                if fs.state.try_lock().is_err() {
+                    return Err("EIO: backing cleanup ran under the mount lock".into());
+                }
+                assert!(
+                    fs.getattr(fs.root(), None, &Default::default())
+                        .unwrap_err()
+                        .starts_with("EBADF:")
+                );
+                let mut nested = fs.destroy();
+                let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+                assert!(nested.as_mut().poll(&mut cx).is_pending());
+                Err("EIO: reentrant restore failed".into())
+            })
         }
     }
 
@@ -1953,7 +1999,7 @@ mod tests {
             core: Arc::new(crate::MemoryVfs::new().fuse()),
             read_only: false,
         }]).unwrap());
-        let _lease = fs.own_restore(1, Arc::new(ReentrantRestore(Arc::downgrade(&fs))));
+        let _lease = fs.own_restore(1, Arc::new(ReentrantRestore(Arc::downgrade(&fs))), None);
         assert_eq!(destroy(&fs), Err("EIO: reentrant restore failed".into()));
         assert_eq!(destroy(&fs), Err("EIO: reentrant restore failed".into()));
     }
@@ -1976,6 +2022,7 @@ mod tests {
                 entered: entered_tx,
                 proceed: Mutex::new(proceed_rx),
             }),
+            None,
         );
         std::thread::scope(|scope| {
             let first = scope.spawn(|| destroy(&fs));

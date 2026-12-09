@@ -169,6 +169,14 @@ pub struct FuseReadStream<'a> {
 }
 
 impl FuseReadStream<'_> {
+    /// Stop at the regular file size observed on this handle at open.
+    pub fn limit_to_open_size(&mut self) {
+        let stat = &self.file.path.entry.stat.metadata;
+        if stat.kind == VfsEntryKind::File && stat.mode & 0o170000 == 0o100000 {
+            self.end = self.end.min(stat.size as u64);
+        }
+    }
+
     pub fn close(&mut self) -> Result<(), String> {
         self.done = true;
         self.file.release(&Default::default())

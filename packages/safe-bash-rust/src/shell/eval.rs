@@ -6629,7 +6629,8 @@ impl<'a> EvalState<'a> {
             },
             self.cwd,
             self.env,
-            fs_ref,
+            fs_ref.as_ref(),
+            budget_ref,
             match inherited_targets.get(&1) {
                 Some(FdTarget::File { file, offset, .. }) => {
                     offset.is_some() && file.as_ref().is_none_or(|f| f.regular && f.info.seekable)

@@ -1,4 +1,4 @@
-import { writeFuseFile, readFuseFile, removeFusePath, renameFusePath, resolveFuseParent } from "@poe-code/safe-fs/runtime-core";
+import { openFuseFile, readFuseFile, renameFusePath, resolveFuseParent } from "@poe-code/safe-fs/runtime-core";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import type { Command } from "commander";
@@ -41,7 +41,6 @@ import {
 } from "./shared.js";
 import { dashboardTuiDescription } from "./help-guidance.js";
 import { isDecimalIntegerLiteral } from "./decimal-integer.js";
-import { hasOwnErrorCode } from "../../utils/error-codes.js";
 import {
   runRalph as sdkRunRalph,
   runRalphSequence as sdkRunRalphSequence,
@@ -253,26 +252,37 @@ async function writeTextFileAtomically(
 ): Promise<void> {
   const parent = await resolveFuseParent(fs, filePath);
   const target = new BytePath(parent.name);
+  const staged = new BytePath(new TextEncoder().encode(`${path.basename(filePath)}.${process.pid}.${randomUUID()}.tmp`));
   let failed = false;
   try {
-    const temporaryPath = new BytePath(new TextEncoder().encode(`${path.basename(filePath)}.${process.pid}.${randomUUID()}.tmp`));
-    let temporaryCreated = false;
+    const file = await openFuseFile(fs, staged, {
+      flag: "wx", root: parent.ino, writeOperation: "write", ownCleanup: (await fs.getattr(parent.ino)).treeCleanup === true
+    });
     try {
-      await writeFuseFile(fs, temporaryPath, new TextEncoder().encode(content), { flag: "wx", root: parent.ino });
-      temporaryCreated = true;
-      await renameFusePath(fs, temporaryPath, target, { root: parent.ino });
-    } catch (error) {
-      if (temporaryCreated || !isAlreadyExists(error)) {
-        await removeFusePath(fs, temporaryPath, { root: parent.ino }).catch(() => undefined);
+      const bytes = new TextEncoder().encode(content);
+      for (let offset = 0; offset < bytes.length;) {
+        const chunk = bytes.subarray(offset, offset + 65536);
+        const count = await fs.write!(file.ino, file.fh, BigInt(offset), chunk);
+        if (!Number.isSafeInteger(count) || count <= 0 || count > chunk.length) throw new Error("Invalid scaffold write count.");
+        offset += count;
       }
+      await fs.flush?.(file.ino, file.fh);
+      await file.release();
+      await renameFusePath(fs, staged, target, { root: parent.ino });
+    } catch (error) {
+      failed = true;
+      await file.cleanup?.remove().catch(() => undefined);
       throw error;
+    } finally {
+      await Promise.allSettled([file.cleanup?.close(), file.release()]).then(results => {
+        if (!failed) {
+          const failure = results.find(result => result.status === "rejected");
+          if (failure?.status === "rejected") throw failure.reason;
+        }
+      });
     }
   } catch (error) { failed = true; throw error; }
   finally { await parent.forget().catch(error => { if (!failed) throw error; }); }
-}
-
-function isAlreadyExists(error: unknown): boolean {
-  return hasOwnErrorCode(error, "EEXIST");
 }
 
 async function resolveDocPath(options: {

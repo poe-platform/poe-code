@@ -1,10 +1,13 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/node";
+import { readFuseFile, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import {setTimeout as sleep}from'node:timers/promises';
 import {native} from './native.js';
 import {buildDockerRuntimeTemplate} from './docker-template.js';
 export {buildDockerRuntimeTemplate} from './docker-template.js';
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { buildDockerRunArgs } from "./docker-args.js";
@@ -74,11 +77,10 @@ export const dockerExecutionEnvFactory = {
 };
 function createDockerEnv(input) {
     const containerRef = input.id;
-    const workspaceTransferEnv = {
+    let workspaceTransferEnv = {
         cwd: input.spec.cwd,
-        uploadDir: "/tmp/poe-workspace-transfer",
-        workspaceDir: input.spec.cwd,
-        remoteFs: createContainerWorkspaceFileSystem(input)
+        uploadDir: "/upload",
+        workspaceDir: "/workspace"
     };
     let detachedJobContext = input.attachedJobId === undefined
         ? null
@@ -93,21 +95,113 @@ function createDockerEnv(input) {
             detachedJobContext = context;
         },
         async uploadWorkspace() {
-            if (readRunnerSync(input.spec.runner) === "none") {
-                return { files: 0, bytes: 0, skipped: [] };
-            }
-            return uploadTransferredWorkspace(workspaceTransferEnv, {
+        if (readRunnerSync(input.spec.runner) === "none") {
+            return { files: 0, bytes: 0, skipped: [] };
+        }
+        const remoteFs = createMemoryFuseFileSystem();
+        const transferEnv = { ...workspaceTransferEnv, remoteFs };
+        let failed = false;
+        try {
+            const result = await uploadTransferredWorkspace(transferEnv, {
                 runner: readWorkspaceTransferRunner(input.spec.runner),
                 workspaceExclude: input.spec.uploadIgnoreFiles
             });
-        },
-        async downloadWorkspace(opts) {
-            const sync = readRunnerSync(input.spec.runner);
-            if (sync === "upload" || sync === "none") {
-                return { files: 0, bytes: 0, conflicts: [] };
+            const directory = mkdtempSync(path.join(tmpdir(), "poe-workspace-upload-"));
+            const archive = path.join(directory, "workspace.tar");
+            const target = input.spec.cwd;
+            const token = randomBytes(12).toString("hex");
+            const staged = `${target}.upload-${token}`;
+            const backup = `${target}.backup-${token}`;
+            const remoteArchive = `/tmp/poe-workspace-${token}.tar`;
+            try {
+                await writeFile(archive, await readFuseFile(remoteFs, "/upload/workspace.tar"));
+                await runAndRead(input.runner, {
+                    command: input.engine,
+                    args: [...buildContextArgs(input.engine, input.context), "cp", archive, `${containerRef}:${remoteArchive}`],
+                    stdout: "pipe", stderr: "pipe"
+                });
+                await runAndRead(input.runner, {
+                    command: input.engine,
+                    args: [...buildContextArgs(input.engine, input.context), "exec", containerRef, "sh", "-c", [
+                            "set -e;",
+                            `mkdir -p ${shellQuote(path.dirname(target))};`,
+                            `mkdir ${shellQuote(staged)};`,
+                            `if ! tar -xf ${shellQuote(remoteArchive)} -C ${shellQuote(staged)}; then rm -rf ${shellQuote(staged)}; exit 1; fi;`,
+                            `if [ -e ${shellQuote(target)} ] || [ -L ${shellQuote(target)} ]; then mv ${shellQuote(target)} ${shellQuote(backup)}; fi;`,
+                            `if mv ${shellQuote(staged)} ${shellQuote(target)}; then rm -rf ${shellQuote(backup)};`,
+                            `else if [ -e ${shellQuote(backup)} ] || [ -L ${shellQuote(backup)} ]; then mv ${shellQuote(backup)} ${shellQuote(target)}; fi; exit 1; fi`
+                        ].join(" ")],
+                    stdout: "pipe", stderr: "pipe"
+                });
+                workspaceTransferEnv = transferEnv;
+                return result;
             }
-            return downloadTransferredWorkspace(workspaceTransferEnv, opts);
-        },
+            finally {
+                rmSync(directory, { recursive: true, force: true });
+                await runAndRead(input.runner, {
+                    command: input.engine,
+                    args: [...buildContextArgs(input.engine, input.context), "exec", containerRef, "rm", "-f", remoteArchive],
+                    stdout: "pipe", stderr: "pipe"
+                }).catch(() => undefined);
+            }
+        }
+        catch (error) {
+            failed = true;
+            throw error;
+        }
+        finally {
+            delete workspaceTransferEnv.remoteFs;
+            await remoteFs.destroy().catch(error => { if (!failed)
+                throw error; });
+        }
+    },
+        async downloadWorkspace(opts) {
+        const sync = readRunnerSync(input.spec.runner);
+        if (sync === "upload" || sync === "none") {
+            return { files: 0, bytes: 0, conflicts: [] };
+        }
+        const directory = mkdtempSync(path.join(tmpdir(), "poe-workspace-download-"));
+        let remoteFs;
+        let failed = false;
+        try {
+            const target = shellQuote(input.spec.cwd);
+            const presence = (await runAndRead(input.runner, {
+                command: input.engine,
+                args: [...buildContextArgs(input.engine, input.context), "exec", containerRef, "sh", "-c",
+                    `if [ -L ${target} ]; then printf invalid; elif [ -d ${target} ]; then printf present; elif [ -e ${target} ]; then printf invalid; else printf missing; fi`],
+                stdout: "pipe", stderr: "pipe"
+            })).trim();
+            if (presence === "present") {
+                await runAndRead(input.runner, {
+                    command: input.engine,
+                    args: [...buildContextArgs(input.engine, input.context), "cp", `${containerRef}:${input.spec.cwd}`, path.join(directory, "workspace")],
+                    stdout: "pipe", stderr: "pipe"
+                });
+            }
+            else if (presence !== "missing") {
+                throw new Error("Workspace download requires a directory without a symbolic link root.");
+            }
+            remoteFs = await openRealFuseFileSystem(directory);
+            workspaceTransferEnv.remoteFs = remoteFs;
+            if (presence === "missing")
+                await mkdirFusePath(remoteFs, "/workspace");
+            return await downloadTransferredWorkspace(workspaceTransferEnv, opts);
+        }
+        catch (error) {
+            failed = true;
+            throw error;
+        }
+        finally {
+            delete workspaceTransferEnv.remoteFs;
+            try {
+                await remoteFs?.destroy().catch(error => { if (!failed)
+                    throw error; });
+            }
+            finally {
+                rmSync(directory, { recursive: true, force: true });
+            }
+        }
+    },
         exec(spec) {
             const envFile = createDockerEnvFile(spec.env);
             try {
@@ -275,92 +369,7 @@ function readWorkspaceTransferRunner(runner) {
         : undefined;
     return { ...(uploadMaxFileMb === undefined ? {} : { upload_max_file_mb: uploadMaxFileMb }), ...(workspace === undefined ? {} : { workspace }) };
 }
-function createContainerWorkspaceFileSystem(input) {
-    const execShell = (command) => runAndRead(input.runner, {
-        command: input.engine,
-        args: [...buildContextArgs(input.engine, input.context), "exec", input.id, "sh", "-c", command],
-        stdout: "pipe",
-        stderr: "pipe"
-    });
-    async function readRemoteFile(targetPath) {
-        const tempDir = mkdtempSync(path.join(tmpdir(), "poe-docker-read-"));
-        const destinationPath = path.join(tempDir, "content");
-        try {
-            await runAndRead(input.runner, {
-                command: input.engine,
-                args: [...buildContextArgs(input.engine, input.context), "cp", `${input.id}:${targetPath}`, destinationPath],
-                stdout: "pipe",
-                stderr: "pipe"
-            });
-            return await readFile(destinationPath);
-        }
-        finally {
-            rmSync(tempDir, { recursive: true, force: true });
-        }
-    }
-    async function readFileFromContainer(targetPath, encoding) {
-        const contents = await readRemoteFile(targetPath);
-        return encoding === undefined ? contents : contents.toString(encoding);
-    }
-    return {
-        async mkdir(targetPath) {
-            await execShell(`mkdir -p ${shellQuote(targetPath)}`);
-        },
-        async readdir(targetPath) {
-            const quotedTargetPath = shellQuote(targetPath);
-            const output = await execShell([
-                `for item in ${quotedTargetPath}/* ${quotedTargetPath}/.[!.]* ${quotedTargetPath}/..?*; do`,
-                `[ -e "$item" ] || [ -L "$item" ] || continue;`,
-                `if [ -L "$item" ]; then kind=l; size=0;`,
-                `elif [ -d "$item" ]; then kind=d; size=0;`,
-                `elif [ -f "$item" ]; then kind=f; size=$(wc -c < "$item");`,
-                `else continue; fi;`,
-                `printf '%s\\t%s\\t%s\\n' "\${item##*/}" "$kind" "$size";`,
-                `done`
-            ].join(" "));
-            return output.split("\n").filter(Boolean).map((line) => {
-                const [name = "", kind = "f"] = line.split("\t");
-                return {
-                    name,
-                    isFile: () => kind === "f",
-                    isDirectory: () => kind === "d",
-                    isSymbolicLink: () => kind === "l"
-                };
-            });
-        },
-        readFile: readFileFromContainer,
-        async writeFile(targetPath, data) {
-            const tempDir = mkdtempSync(path.join(tmpdir(), "poe-docker-write-"));
-            const sourcePath = path.join(tempDir, "content");
-            try {
-                await writeFile(sourcePath, data);
-                await runAndRead(input.runner, {
-                    command: input.engine,
-                    args: [...buildContextArgs(input.engine, input.context), "cp", sourcePath, `${input.id}:${targetPath}`],
-                    stdout: "pipe",
-                    stderr: "pipe"
-                });
-            }
-            finally {
-                rmSync(tempDir, { recursive: true, force: true });
-            }
-        },
-        async stat(targetPath) {
-            const output = await execShell(`if [ -d ${shellQuote(targetPath)} ]; then printf 'd\\t0'; elif [ -f ${shellQuote(targetPath)} ]; then printf 'f\\t'; wc -c < ${shellQuote(targetPath)}; else printf 'missing'; fi`);
-            if (output.trim() === "missing") {
-                throw Object.assign(new Error(`ENOENT: ${targetPath}`), { code: "ENOENT" });
-            }
-            const [kind = "f", rawSize = "0"] = output.trim().split("\t");
-            return { size: Number(rawSize.trim()), isFile: () => kind === "f", isDirectory: () => kind === "d" };
-        },
-        async rename(oldPath, newPath) {
-            await execShell(`mv ${shellQuote(oldPath)} ${shellQuote(newPath)}`);
-        },
-        async rm(targetPath) {
-            await execShell(`rm -rf ${shellQuote(targetPath)}`);
-        }
-    };
-}
+
 function createAttachedSpec(cwd = "/workspace") {
     return {
         cwd,

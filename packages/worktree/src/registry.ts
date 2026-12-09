@@ -1,6 +1,6 @@
-import { mkdirFusePath, writeFuseFile, readFuseFile, removeFusePath, renameFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, openFuseFile, readFuseFile, renameFusePath, resolveFuseParent } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { dirname } from "@poe-code/safe-fs/contracts";
+import { BytePath, dirname } from "@poe-code/safe-fs/contracts";
 import { parse, stringify } from "yaml";
 import { hasOwnErrorCode } from "./error-codes.js";
 import { assertPathHasNoSymbolicLinks, withRegistryLock } from "./registry-lock.js";
@@ -62,27 +62,45 @@ async function persistRegistry(
   await assertPathHasNoSymbolicLinks(registryFile, fs);
   const yaml = stringify(registry, { lineWidth: 0 });
   const temporaryFile = `${registryFile}.tmp-${globalThis.crypto.randomUUID()}`;
-  let temporaryCreated = false;
+  await assertPathHasNoSymbolicLinks(temporaryFile, fs);
+  const parent = await resolveFuseParent(fs, temporaryFile);
+  const staged = new BytePath(parent.name);
+  const target = new BytePath(new TextEncoder().encode(registryFile.slice(registryFile.lastIndexOf("/") + 1)));
+  let failed = false;
   try {
-    await assertPathHasNoSymbolicLinks(temporaryFile, fs);
-    await writeFuseFile(fs, temporaryFile, new TextEncoder().encode(yaml), { flag: "wx" });
-    temporaryCreated = true;
-    await assertPathHasNoSymbolicLinks(registryFile, fs);
-    await renameFusePath(fs, temporaryFile, registryFile);
-  } catch (error) {
-    if (temporaryCreated || !isAlreadyExists(error)) {
-      await removeFusePath(fs, temporaryFile).catch(() => undefined);
+    const file = await openFuseFile(fs, staged, {
+      flag: "wx", root: parent.ino, writeOperation: "write", ownCleanup: (await fs.getattr(parent.ino)).treeCleanup === true
+    });
+    try {
+      const bytes = new TextEncoder().encode(yaml);
+      for (let offset = 0; offset < bytes.length;) {
+        const chunk = bytes.subarray(offset, offset + 65536);
+        const count = await fs.write!(file.ino, file.fh, BigInt(offset), chunk);
+        if (!Number.isSafeInteger(count) || count <= 0 || count > chunk.length) throw new Error("Invalid registry write count.");
+        offset += count;
+      }
+      await fs.flush?.(file.ino, file.fh);
+      await file.release();
+      await assertPathHasNoSymbolicLinks(registryFile, fs);
+      await renameFusePath(fs, staged, target, { root: parent.ino });
+    } catch (error) {
+      failed = true;
+      await file.cleanup?.remove().catch(() => undefined);
+      throw error;
+    } finally {
+      await Promise.allSettled([file.cleanup?.close(), file.release()]).then(results => {
+        if (!failed) {
+          const failure = results.find(result => result.status === "rejected");
+          if (failure?.status === "rejected") throw failure.reason;
+        }
+      });
     }
-    throw error;
-  }
+  } catch (error) { failed = true; throw error; }
+  finally { await parent.forget().catch(error => { if (!failed) throw error; }); }
 }
 
 function isNotFound(error: unknown): boolean {
   return hasOwnErrorCode(error, "ENOENT");
-}
-
-function isAlreadyExists(error: unknown): boolean {
-  return hasOwnErrorCode(error, "EEXIST");
 }
 
 function isWorktreeRegistry(value: unknown): value is WorktreeRegistry {

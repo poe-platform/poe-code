@@ -3150,6 +3150,125 @@ describe("pipeline install command", () => {
     expect(new TextDecoder().decode(await readFuseFile(fs, "/repo/.poe-code/old-pipeline/steps.yaml"))).toBe(pipelineStepsTemplate);
   });
 
+  it.each(["file", "directory", "child", "forced", "migrated"])("preserves foreign scaffold data during pipeline rollback (%s)", async (kind) => {
+    const directory = "/repo/.poe-code/pipeline";
+    const target = `${directory}/steps.yaml`;
+    const fs = await createMemFs(kind === "forced" ? { [target]: "original" } : kind === "migrated" ? { [`${directory}/steps/default.yaml`]: "legacy" } : {});
+    const create = fs.create!.bind(fs);
+    let failed = false;
+    vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
+      const entry = await entryPath(fs, parent, name);
+      if (!failed && entry.includes("poe-code-pipeline-plan")) {
+        failed = true;
+        const folder = `${directory}/plans`;
+        if (["file", "forced", "migrated"].includes(kind)) {
+          await renameFusePath(fs, target, `${target}.moved`);
+          await writeFuseFile(fs, target, new TextEncoder().encode("foreign"));
+        } else if (kind === "directory") {
+          await renameFusePath(fs, folder, `${folder}.moved`);
+          await mkdirFusePath(fs, folder);
+          await writeFuseFile(fs, `${folder}/foreign`, new TextEncoder().encode("foreign"));
+        } else {
+          await writeFuseFile(fs, `${folder}/foreign`, new TextEncoder().encode("foreign"));
+        }
+        throw new Error("injected skill failure");
+      }
+      return create(parent, name, options);
+    });
+    const container = createCliContainer({ fs, prompts: vi.fn(), env: { cwd, homeDir }, logger: () => {} });
+    const program = createBaseProgram();
+    registerPipelineCommand(program, container);
+    await expect(program.parseAsync(["node", "cli", "pipeline", "install", "--agent", "claude-code", "--local", ...(kind === "forced" ? ["--force"] : [])])).rejects.toThrow("injected skill failure");
+    expect(failed).toBe(true);
+    const foreign = ["file", "forced", "migrated"].includes(kind) ? target : `${directory}/plans/foreign`;
+    expect(new TextDecoder().decode(await readFuseFile(fs, foreign))).toBe("foreign");
+  });
+
+  it("keeps a newly appeared steps file when migrating a legacy scaffold", async () => {
+    const fs = await createMemFs({ "/repo/.poe-code/pipeline/steps/default.yaml": "legacy" });
+    const rename = fs.rename!.bind(fs);
+    vi.spyOn(fs, "rename").mockImplementation(async (parent, name, destination, newName, options) => {
+      if (new TextDecoder().decode(newName) === "steps.yaml") {
+        await writeFuseFile(fs, "/repo/.poe-code/pipeline/steps.yaml", new TextEncoder().encode("foreign"));
+      }
+      return rename(parent, name, destination, newName, options);
+    });
+    const container = createCliContainer({ fs, prompts: vi.fn(), env: { cwd, homeDir }, logger: () => {} });
+    const program = createBaseProgram();
+    registerPipelineCommand(program, container);
+    await expect(program.parseAsync(["node", "cli", "pipeline", "install", "--agent", "claude-code", "--local"])).rejects.toMatchObject({ code: "EEXIST" });
+    expect(new TextDecoder().decode(await readFuseFile(fs, "/repo/.poe-code/pipeline/steps.yaml"))).toBe("foreign");
+    expect(new TextDecoder().decode(await readFuseFile(fs, "/repo/.poe-code/pipeline/steps/default.yaml"))).toBe("legacy");
+  });
+
+  it("keeps existing host steps when a forced skill installation fails", async () => {
+    const target = "/repo/.poe-code/pipeline/steps.yaml";
+    const fs = await createMemFs({ [target]: "user steps" });
+    const getattr = fs.getattr.bind(fs);
+    vi.spyOn(fs, "getattr").mockImplementation(async (...args) => ({ ...await getattr(...args), treeCleanup: false, atomicPublication: false, conditionalRemoval: false }));
+    const create = fs.create!.bind(fs);
+    vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
+      if ((await entryPath(fs, parent, name)).includes("poe-code-pipeline-plan")) throw new Error("skill install failed");
+      return create(parent, name, options);
+    });
+    const container = createCliContainer({ fs, prompts: vi.fn(), env: { cwd, homeDir }, logger: () => {} });
+    const program = createBaseProgram();
+    registerPipelineCommand(program, container);
+    await expect(program.parseAsync(["node", "cli", "pipeline", "install", "--agent", "claude-code", "--local", "--force"])).rejects.toThrow("skill install failed");
+    expect(new TextDecoder().decode(await readFuseFile(fs, target))).toBe("user steps");
+  });
+
+  it("scaffolds on a native provider without conditional cleanup support", async () => {
+    const fs = await createMemFs();
+    const getattr = fs.getattr.bind(fs);
+    vi.spyOn(fs, "getattr").mockImplementation(async (...args) => ({ ...await getattr(...args), treeCleanup: false }));
+    const create = fs.create!.bind(fs);
+    vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
+      if (options.ownCleanup) throw Object.assign(new Error("owned cleanup unsupported"), { code: "ENOTSUP" });
+      return create(parent, name, options);
+    });
+    const container = createCliContainer({ fs, prompts: vi.fn(), env: { cwd, homeDir }, logger: () => {} });
+    const program = createBaseProgram();
+    registerPipelineCommand(program, container);
+    await program.parseAsync(["node", "cli", "pipeline", "install", "--agent", "claude-code", "--local"]);
+    expect(new TextDecoder().decode(await readFuseFile(fs, "/repo/.poe-code/pipeline/steps.yaml"))).toBe(pipelineStepsTemplate);
+  });
+
+  it.each([false, true])("preserves a replacement file when scaffold writing fails (force=%s)", async (force) => {
+    const stepsPath = "/repo/.poe-code/pipeline/steps.yaml";
+    const fs = await createMemFs(force ? { [stepsPath]: "original" } : {});
+    const paths = new Map<FuseInode, string>();
+    const create = fs.create!.bind(fs);
+    vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
+      const path = await entryPath(fs, parent, name);
+      const entry = await create(parent, name, options);
+      paths.set(entry.ino, path);
+      return entry;
+    });
+    const write = fs.write!.bind(fs);
+    let replacementPath: string | undefined;
+    vi.spyOn(fs, "write").mockImplementation(async (ino, handle, offset, data, options) => {
+      const filePath = paths.get(ino);
+      if (replacementPath === undefined && filePath?.startsWith(stepsPath)) {
+        replacementPath = filePath;
+        await write(ino, handle, offset, new TextEncoder().encode("partial"), options);
+        await renameFusePath(fs, filePath, `${filePath}.moved`);
+        await writeFuseFile(fs, filePath, new TextEncoder().encode("foreign"));
+        throw new Error("injected replacement write failure");
+      }
+      return write(ino, handle, offset, data, options);
+    });
+    const container = createCliContainer({ fs, prompts: vi.fn(), env: { cwd, homeDir }, logger: () => {} });
+    const program = createBaseProgram();
+    registerPipelineCommand(program, container);
+    await expect(program.parseAsync([
+      "node", "cli", "pipeline", "install", "--agent", "claude-code", "--local", ...(force ? ["--force"] : [])
+    ])).rejects.toThrow("injected replacement write failure");
+    expect(replacementPath).toBeDefined();
+    expect(new TextDecoder().decode(await readFuseFile(fs, replacementPath!))).toBe("foreign");
+    expect(new TextDecoder().decode(await readFuseFile(fs, `${replacementPath}.moved`))).toBe("partial");
+  });
+
   it("cleans a partial steps.yaml when initial scaffold creation fails", async () => {
     const stepsPath = "/repo/.poe-code/pipeline/steps.yaml";
     const fs = await createMemFs();

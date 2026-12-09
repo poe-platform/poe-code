@@ -1,4 +1,5 @@
-import { mkdirFusePath, writeFuseFile, readFuseFile, statFusePath, removeFusePath, renameFusePath, resolveFuseParent } from "@poe-code/safe-fs/runtime-core";
+import type { FuseTreeCleanup, FuseEntry, FuseRevision } from "@poe-code/safe-fs/contracts";
+import { mkdirFusePath, openFuseFile, readFuseFile, statFusePath, resolveFusePath, renameFusePath, resolveFuseParent } from "@poe-code/safe-fs/runtime-core";
 import { openRealFuseFileSystem } from "@poe-code/safe-fs/node";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -538,46 +539,45 @@ async function pathExists(fs: CliContainer["fs"], targetPath: string): Promise<b
   }
 }
 
-async function writePipelineTextFile(
+async function stagePipelineTextFile(
   fs: FuseFileSystem,
   filePath: string,
   content: string,
   options: { exclusive: boolean }
-): Promise<void> {
+): Promise<{ parent: Awaited<ReturnType<typeof resolveFuseParent>>; staged: BytePath; cleanup?: FuseTreeCleanup }> {
   const parent = await resolveFuseParent(fs, filePath);
   const target = new BytePath(parent.name);
+  const staged = options.exclusive ? target : new BytePath(new TextEncoder().encode(`${path.basename(filePath)}.${process.pid}.${randomUUID()}.tmp`));
   let failed = false;
   try {
-    if (options.exclusive) {
-      try {
-        await writeFuseFile(fs, target, new TextEncoder().encode(content), { flag: "wx", root: parent.ino });
-      } catch (error) {
-        if (!isAlreadyExists(error)) {
-          await removeFusePath(fs, target, { root: parent.ino }).catch(() => undefined);
-        }
-        throw error;
-      }
-      return;
-    }
-  
-    const temporaryPath = new BytePath(new TextEncoder().encode(`${path.basename(filePath)}.${process.pid}.${randomUUID()}.tmp`));
-    let temporaryCreated = false;
+    const file = await openFuseFile(fs, staged, {
+      flag: "wx", root: parent.ino, writeOperation: "write", ownCleanup: (await fs.getattr(parent.ino)).treeCleanup === true
+    });
     try {
-      await writeFuseFile(fs, temporaryPath, new TextEncoder().encode(content), { flag: "wx", root: parent.ino });
-      temporaryCreated = true;
-      await renameFusePath(fs, temporaryPath, target, { root: parent.ino });
-    } catch (error) {
-      if (temporaryCreated || !isAlreadyExists(error)) {
-        await removeFusePath(fs, temporaryPath, { root: parent.ino }).catch(() => undefined);
+      const bytes = new TextEncoder().encode(content);
+      for (let offset = 0; offset < bytes.length;) {
+        const chunk = bytes.subarray(offset, offset + 65536);
+        const count = await fs.write!(file.ino, file.fh, BigInt(offset), chunk);
+        if (!Number.isSafeInteger(count) || count <= 0 || count > chunk.length) throw new Error("Invalid scaffold write count.");
+        offset += count;
       }
+      await fs.flush?.(file.ino, file.fh);
+      await file.release();
+      return { parent, staged, cleanup: file.cleanup };
+    } catch (error) {
+      failed = true;
+      await file.cleanup?.remove().catch(() => undefined);
       throw error;
+    } finally {
+      await Promise.allSettled([failed ? file.cleanup?.close() : undefined, file.release()]).then(results => {
+        if (!failed) {
+          const failure = results.find(result => result.status === "rejected");
+          if (failure?.status === "rejected") throw failure.reason;
+        }
+      });
     }
   } catch (error) { failed = true; throw error; }
-  finally { await parent.forget().catch(error => { if (!failed) throw error; }); }
-}
-
-function isAlreadyExists(error: unknown): boolean {
-  return hasOwnErrorCode(error, "EEXIST");
+  finally { if (failed) await parent.forget().catch(() => undefined); }
 }
 
 export function registerPipelineCommand(program: Command, container: CliContainer): void {
@@ -1180,13 +1180,11 @@ export function registerPipelineCommand(program: Command, container: CliContaine
           pipelinePaths.legacyDefaultStepsPath
         );
         const stepsExists = await pathExists(container.fs, pipelinePaths.stepsPath);
-        const previousSteps =
-          stepsExists && options.force
-            ? await readFuseFile(container.fs, pipelinePaths.stepsPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
-            : undefined;
-        let createdPlans = false;
-        let createdSteps = false;
-        let migratedSteps = false;
+        let plansParent: Awaited<ReturnType<typeof resolveFuseParent>> | undefined;
+        let plansEntry: FuseEntry | undefined;
+        let stepsFile: Awaited<ReturnType<typeof stagePipelineTextFile>> | undefined;
+        let scaffoldFailed = false;
+        let migratedRevision: FuseRevision | undefined;
         let skillOutcome: SkillInstallOutcome | undefined;
 
         try {
@@ -1198,8 +1196,11 @@ export function registerPipelineCommand(program: Command, container: CliContaine
                 `Would rename: ${pipelinePaths.displayStepsPath} (migrate from steps/default.yaml)`
               );
             } else {
-              await renameFusePath(container.fs, pipelinePaths.legacyDefaultStepsPath, pipelinePaths.stepsPath);
-              migratedSteps = true;
+              const migrated = await resolveFusePath(container.fs, pipelinePaths.legacyDefaultStepsPath, { followFinal: false });
+              try {
+                await renameFusePath(container.fs, pipelinePaths.legacyDefaultStepsPath, pipelinePaths.stepsPath, { noReplace: true });
+                migratedRevision = (await container.fs.getattr(migrated.ino)).revision;
+              } finally { await migrated.forget(); }
               resources.logger.info(
                 `Rename: steps/default.yaml -> ${pipelinePaths.displayStepsPath}`
               );
@@ -1217,21 +1218,19 @@ export function registerPipelineCommand(program: Command, container: CliContaine
             await mkdirFusePath(container.fs, path.dirname(pipelinePaths.stepsPath), {
               recursive: true
             });
-            await writePipelineTextFile(container.fs, pipelinePaths.stepsPath, templates.steps, {
+            stepsFile = await stagePipelineTextFile(container.fs, pipelinePaths.stepsPath, templates.steps, {
               exclusive: !finalStepsExists
             });
-            createdSteps = !finalStepsExists;
-            resources.logger.info(
-              `${finalStepsExists ? "Overwrite" : "Create"}: ${pipelinePaths.displayStepsPath}`
-            );
+            if (!finalStepsExists) resources.logger.info(`Create: ${pipelinePaths.displayStepsPath}`);
           }
 
           if (!plansExists) {
             if (flags.dryRun) {
               resources.logger.dryRun(`Would create: ${pipelinePaths.displayPlansPath}`);
             } else {
-              await mkdirFusePath(container.fs, pipelinePaths.plansPath, { recursive: true });
-              createdPlans = true;
+              await mkdirFusePath(container.fs, path.dirname(pipelinePaths.plansPath), { recursive: true });
+              plansParent = await resolveFuseParent(container.fs, pipelinePaths.plansPath);
+              plansEntry = await container.fs.mkdir!(plansParent.ino, plansParent.name, 0o777);
               resources.logger.info(`Create: ${pipelinePaths.displayPlansPath}`);
             }
           }
@@ -1248,22 +1247,49 @@ export function registerPipelineCommand(program: Command, container: CliContaine
             force: options.force === true,
             dryRun: flags.dryRun
           });
+          if (finalStepsExists && options.force && !flags.dryRun) {
+            await renameFusePath(container.fs, stepsFile!.staged, new BytePath(stepsFile!.parent.name), { root: stepsFile!.parent.ino });
+            resources.logger.info(`Overwrite: ${pipelinePaths.displayStepsPath}`);
+          }
         } catch (error) {
+          scaffoldFailed = true;
           if (!flags.dryRun) {
-            if (previousSteps !== undefined) {
-              await writePipelineTextFile(container.fs, pipelinePaths.stepsPath, previousSteps, {
-                exclusive: false
-              });
-            } else if (migratedSteps) {
-              await renameFusePath(container.fs, pipelinePaths.stepsPath, pipelinePaths.legacyDefaultStepsPath);
-            } else if (createdSteps) {
-              await removeFusePath(container.fs, pipelinePaths.stepsPath);
+            await stepsFile?.cleanup?.remove().catch(() => undefined);
+            if (migratedRevision !== undefined) {
+              const revision = migratedRevision;
+              await (async () => {
+                const from = await resolveFuseParent(container.fs, pipelinePaths.stepsPath);
+                try {
+                  const to = await resolveFuseParent(container.fs, pipelinePaths.legacyDefaultStepsPath);
+                  try {
+                    await container.fs.rename!(from.ino, from.name, to.ino, to.name, { entries: [
+                      { parent: from.ino, name: from.name, expected: revision },
+                      { parent: to.ino, name: to.name, expected: null }
+                    ] });
+                  } finally { await to.forget(); }
+                } finally { await from.forget(); }
+              })().catch(() => undefined);
             }
-            if (createdPlans) {
-              await removeFusePath(container.fs, pipelinePaths.plansPath, { recursive: true, force: true });
+            if (plansEntry && plansParent) {
+              const parent = plansParent, entry = plansEntry;
+              await (async () => {
+                if (!(await container.fs.getattr(parent.ino)).conditionalRemoval) return;
+                const current = await container.fs.getattr(entry.ino);
+                if (current.revision !== undefined) await container.fs.rmdir!(parent.ino, parent.name, { expected: current.revision });
+              })().catch(() => undefined);
             }
           }
           throw error;
+        } finally {
+          await Promise.allSettled([
+            stepsFile?.cleanup?.close(), stepsFile?.parent.forget(), plansParent?.forget(),
+            plansEntry ? container.fs.forget(plansEntry.ino, 1) : undefined
+          ]).then(results => {
+            if (!scaffoldFailed) {
+              const failure = results.find(result => result.status === "rejected");
+              if (failure?.status === "rejected") throw failure.reason;
+            }
+          });
         }
 
         // Existing steps/plans and an existing skill are skipped, so a re-run can

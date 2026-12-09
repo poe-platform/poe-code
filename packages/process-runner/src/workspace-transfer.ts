@@ -1,52 +1,22 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile, removeFusePath, renameFusePath, statFusePath, resolveFuseParent, openFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { BytePath } from "@poe-code/safe-fs/contracts";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { posixPath } from "@poe-code/safe-fs/contracts";
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
-import { createDefaultFileSystem } from "#transfer-filesystem";
+import type { FuseFileSystem, FuseStat } from "@poe-code/safe-fs/contracts";
+import { openDefaultFileSystem } from "#transfer-filesystem";
 import type { DownloadResult, UploadResult } from "./types.js";
 
 const path = { ...posixPath, resolve: (...parts: string[]) => posixPath.resolve(globalThis.process?.cwd?.() ?? "/", ...parts) };
 
 export type { DownloadResult, UploadResult } from "./types.js";
 
-export interface WorkspaceTransferDirent {
-  name: string;
-  isFile(): boolean;
-  isDirectory(): boolean;
-  isSymbolicLink?(): boolean;
-}
-
-export interface WorkspaceTransferStats {
-  isFile(): boolean;
-  isDirectory(): boolean;
-  isSymbolicLink?(): boolean;
-  size: number;
-}
-
-export interface WorkspaceTransferFileSystem {
-  mkdir(path: string, options?: { recursive?: boolean }): Promise<void>;
-  readdir(path: string, options: { withFileTypes: true }): Promise<WorkspaceTransferDirent[]>;
-  readFile(path: string): Promise<Uint8Array>;
-  readFile(path: string, encoding: "utf8"): Promise<string>;
-  writeFile(
-    path: string,
-    data: string | Uint8Array,
-    options?: { flag?: string; mode?: number }
-  ): Promise<void>;
-  stat(path: string): Promise<WorkspaceTransferStats>;
-  lstat?(path: string): Promise<WorkspaceTransferStats>;
-  rename?(oldPath: string, newPath: string): Promise<void>;
-  rm?(path: string, options?: { recursive?: boolean; force?: boolean }): Promise<void>;
-  unlink?(path: string): Promise<void>;
-  rmdir?(path: string): Promise<void>;
-}
-
 export interface WorkspaceTransferEnv {
   cwd: string;
   uploadDir: string;
   workspaceDir?: string;
-  fs?: WorkspaceTransferFileSystem | FileSystem;
-  remoteFs?: WorkspaceTransferFileSystem | FileSystem;
+  fs?: FuseFileSystem;
+  remoteFs?: FuseFileSystem;
 }
 
 export interface WorkspaceTransferOptions {
@@ -91,8 +61,10 @@ export async function uploadWorkspace(
   env: WorkspaceTransferEnv,
   opts: WorkspaceTransferOptions
 ): Promise<UploadResult> {
-  const localFs = transferFileSystem(env.fs);
-  const remoteFs = env.remoteFs ? transferFileSystem(env.remoteFs) : localFs;
+  const localFs = env.fs ?? await openDefaultFileSystem("/");
+  let failed = false;
+  try {
+  const remoteFs = env.remoteFs ?? localFs;
   const workspaceDir = env.workspaceDir ?? "/workspace";
   const maxBytes = resolveUploadMaxBytes(opts);
   const warn = opts.warn ?? console.warn;
@@ -116,7 +88,7 @@ export async function uploadWorkspace(
       continue;
     }
 
-    const content = await localFs.readFile(file.absolutePath);
+    const content = await readFuseFile(localFs, file.absolutePath);
     const bytes = content.byteLength;
     state.set(file.path, {
       hash: hashUint8Array(content),
@@ -140,33 +112,33 @@ export async function uploadWorkspace(
   const priorWorkspaceDir = `${workspaceDir}.upload-backup`;
   const archivePath = path.join(env.uploadDir, "workspace.tar");
   const stagedArchivePath = `${archivePath}.upload-tmp`;
-  await removeTree(remoteFs, stagedWorkspaceDir);
-  await removeTree(remoteFs, priorWorkspaceDir);
+  await removeFusePath(remoteFs, stagedWorkspaceDir, { recursive: true, force: true });
+  await removeFusePath(remoteFs, priorWorkspaceDir, { recursive: true, force: true });
   let hadWorkspace = false;
   try {
-    await remoteFs.mkdir(stagedWorkspaceDir, { recursive: true });
-    await remoteFs.mkdir(env.uploadDir, { recursive: true });
-    await remoteFs.writeFile(stagedArchivePath, createTar(entries));
+    await mkdirFusePath(remoteFs, stagedWorkspaceDir, { recursive: true });
+    await mkdirFusePath(remoteFs, env.uploadDir, { recursive: true });
+    await writeFuseFile(remoteFs, stagedArchivePath, createTar(entries));
 
     for (const entry of entries) {
       const remotePath = path.join(stagedWorkspaceDir, entry.path);
-      await remoteFs.mkdir(path.dirname(remotePath), { recursive: true });
-      await remoteFs.writeFile(remotePath, entry.content);
+      await mkdirFusePath(remoteFs, path.dirname(remotePath), { recursive: true });
+      await writeFuseFile(remoteFs, remotePath, entry.content);
     }
 
     hadWorkspace = (await statIfExists(remoteFs, workspaceDir)) !== null;
     if (hadWorkspace) {
-      await renamePath(remoteFs, workspaceDir, priorWorkspaceDir);
+      await renameFusePath(remoteFs, workspaceDir, priorWorkspaceDir);
     }
-    await renamePath(remoteFs, stagedWorkspaceDir, workspaceDir);
-    await renamePath(remoteFs, stagedArchivePath, archivePath);
-    await removeTree(remoteFs, priorWorkspaceDir);
+    await renameFusePath(remoteFs, stagedWorkspaceDir, workspaceDir);
+    await renameFusePath(remoteFs, stagedArchivePath, archivePath);
+    await removeFusePath(remoteFs, priorWorkspaceDir, { recursive: true, force: true });
   } catch (error) {
     if ((await statIfExists(remoteFs, workspaceDir)) === null && hadWorkspace) {
-      await renamePath(remoteFs, priorWorkspaceDir, workspaceDir).catch(() => undefined);
+      await renameFusePath(remoteFs, priorWorkspaceDir, workspaceDir).catch(() => undefined);
     }
-    await removeTree(remoteFs, stagedWorkspaceDir).catch(() => undefined);
-    await removeFile(remoteFs, stagedArchivePath).catch(() => undefined);
+    await removeFusePath(remoteFs, stagedWorkspaceDir, { recursive: true, force: true }).catch(() => undefined);
+    await removeFusePath(remoteFs, stagedArchivePath, { force: true }).catch(() => undefined);
     throw error;
   }
 
@@ -177,14 +149,18 @@ export async function uploadWorkspace(
     bytes: entries.reduce((sum, entry) => sum + entry.bytes, 0),
     skipped
   };
+  } catch (error) { failed = true; throw error; }
+  finally { if (!env.fs) await localFs.destroy().catch(error => { if (!failed) throw error; }); }
 }
 
 export async function downloadWorkspace(
   env: WorkspaceTransferEnv,
   opts: WorkspaceDownloadOptions
 ): Promise<DownloadResult> {
-  const localFs = transferFileSystem(env.fs);
-  const remoteFs = env.remoteFs ? transferFileSystem(env.remoteFs) : localFs;
+  const localFs = env.fs ?? await openDefaultFileSystem("/");
+  let failed = false;
+  try {
+  const remoteFs = env.remoteFs ?? localFs;
   const workspaceDir = env.workspaceDir ?? "/workspace";
   const state = uploadState.get(env) ?? new Map<string, UploadedFileState>();
   const remoteFiles = await listFilesIfExists(remoteFs, workspaceDir, { rejectSymlinks: true });
@@ -194,7 +170,7 @@ export async function downloadWorkspace(
   let bytes = 0;
 
   for (const remoteFile of remoteFiles) {
-    const remoteContent = await remoteFs.readFile(remoteFile.absolutePath);
+    const remoteContent = await readFuseFile(remoteFs, remoteFile.absolutePath);
     const localPath = path.join(env.cwd, remoteFile.path);
     await assertSafeLocalDownloadPath(localFs, env.cwd, localPath);
     const conflict = await isDownloadConflict(
@@ -236,10 +212,12 @@ export async function downloadWorkspace(
       continue;
     }
 
-    await removeFile(localFs, localPath);
+    await removeFusePath(localFs, localPath, { force: true });
   }
 
   return { files, bytes, conflicts };
+  } catch (error) { failed = true; throw error; }
+  finally { if (!env.fs) await localFs.destroy().catch(error => { if (!failed) throw error; }); }
 }
 
 function resolveUploadMaxBytes(opts: WorkspaceTransferOptions): number {
@@ -251,7 +229,7 @@ function resolveUploadMaxBytes(opts: WorkspaceTransferOptions): number {
 }
 
 async function listFilesIfExists(
-  fs: WorkspaceTransferFileSystem,
+  fs: FuseFileSystem,
   root: string,
   options: { rejectSymlinks?: boolean } = {}
 ): Promise<Omit<FileEntry, "content">[]> {
@@ -266,32 +244,32 @@ async function listFilesIfExists(
 }
 
 async function listFiles(
-  fs: WorkspaceTransferFileSystem,
+  fs: FuseFileSystem,
   root: string,
   options: { rejectSymlinks?: boolean } = {}
 ): Promise<Omit<FileEntry, "content">[]> {
   const result: Omit<FileEntry, "content">[] = [];
 
   async function visit(dir: string): Promise<void> {
-    const dirents = await fs.readdir(dir, { withFileTypes: true });
-    for (const dirent of dirents.sort((left, right) => left.name.localeCompare(right.name))) {
-      const absolutePath = path.join(dir, dirent.name);
-      if (options.rejectSymlinks === true && dirent.isSymbolicLink?.() === true) {
+    const dirents = await readFuseDirectory(fs, dir);
+    for (const dirent of dirents.sort((left, right) => new TextDecoder().decode(left.name).localeCompare(new TextDecoder().decode(right.name)))) {
+      const absolutePath = path.join(dir, new TextDecoder().decode(dirent.name));
+      if (options.rejectSymlinks === true && dirent.type === "symlink") {
         throw new Error("Workspace download must not follow symbolic links.");
       }
-      if (dirent.isDirectory()) {
+      if (dirent.type === "directory") {
         await visit(absolutePath);
         continue;
       }
-      if (!dirent.isFile()) {
+      if (dirent.type !== "file") {
         continue;
       }
 
-      const stats = await fs.stat(absolutePath);
+      const stats = await statFusePath(fs, absolutePath);
       result.push({
         path: toRelativePath(root, absolutePath),
         absolutePath,
-        bytes: stats.size
+        bytes: Number(stats.size)
       });
     }
   }
@@ -301,7 +279,7 @@ async function listFiles(
 }
 
 async function readIgnoreFile(
-  fs: WorkspaceTransferFileSystem,
+  fs: FuseFileSystem,
   cwd: string,
   fileName: string,
   allowNegation: boolean
@@ -314,7 +292,7 @@ async function readIgnoreFile(
 }
 
 async function readGitignoreRules(
-  fs: WorkspaceTransferFileSystem,
+  fs: FuseFileSystem,
   cwd: string,
   files: Array<Omit<FileEntry, "content">>
 ): Promise<IgnoreRule[]> {
@@ -324,7 +302,7 @@ async function readGitignoreRules(
       continue;
     }
 
-    const content = await fs.readFile(file.absolutePath, "utf8");
+    const content = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await readFuseFile(fs, file.absolutePath));
     const containingDirectory = normalizeRelativePath(path.dirname(file.path));
     rules.push(
       ...parseIgnoreLines(
@@ -541,7 +519,7 @@ function matchSegment(value: string, pattern: string): boolean {
 }
 
 async function isDownloadConflict(
-  fs: WorkspaceTransferFileSystem,
+  fs: FuseFileSystem,
   localPath: string,
   relativePath: string,
   remoteContent: Uint8Array,
@@ -560,11 +538,11 @@ async function isDownloadConflict(
 }
 
 async function readFileIfExists(
-  fs: WorkspaceTransferFileSystem,
+  fs: FuseFileSystem,
   filePath: string
 ): Promise<Uint8Array | null> {
   try {
-    return await fs.readFile(filePath);
+    return await readFuseFile(fs, filePath);
   } catch (error) {
     if (isNotFoundError(error)) {
       return null;
@@ -573,88 +551,53 @@ async function readFileIfExists(
   }
 }
 
-async function removeTree(fs: WorkspaceTransferFileSystem, targetPath: string): Promise<void> {
-  if (fs.rm) {
-    await fs.rm(targetPath, { recursive: true, force: true });
-    return;
-  }
-
-  const stats = await statIfExists(fs, targetPath);
-  if (stats === null) {
-    return;
-  }
-  if (stats.isFile()) {
-    await removeFile(fs, targetPath);
-    return;
-  }
-
-  const dirents = await fs.readdir(targetPath, { withFileTypes: true });
-  for (const dirent of dirents) {
-    await removeTree(fs, path.join(targetPath, dirent.name));
-  }
-  if (fs.rmdir) {
-    await fs.rmdir(targetPath);
-  }
-}
-
-async function removeFile(fs: WorkspaceTransferFileSystem, filePath: string): Promise<void> {
-  if (fs.rm) {
-    await fs.rm(filePath, { force: true });
-    return;
-  }
-  if (fs.unlink) {
-    await fs.unlink(filePath);
-  }
-}
-
-async function renamePath(
-  fs: WorkspaceTransferFileSystem,
-  sourcePath: string,
-  destinationPath: string
-): Promise<void> {
-  if (!fs.rename) {
-    throw new Error("Workspace transfer filesystem must support atomic rename.");
-  }
-
-  await fs.rename(sourcePath, destinationPath);
-}
-
 async function writeFileAtomically(
-  fs: WorkspaceTransferFileSystem,
+  fs: FuseFileSystem,
   workspacePath: string,
   destinationPath: string,
   data: Uint8Array,
   temporarySuffix: string
 ): Promise<void> {
   const temporaryPath = `${destinationPath}.${crypto.randomUUID()}${temporarySuffix}`;
-  let temporaryCreated = false;
-  await fs.mkdir(path.dirname(destinationPath), { recursive: true });
+  await mkdirFusePath(fs, path.dirname(destinationPath), { recursive: true });
+  await assertSafeLocalDownloadPath(fs, workspacePath, temporaryPath);
+  const parent = await resolveFuseParent(fs, temporaryPath);
+  let failed = false;
   try {
-    await assertSafeLocalDownloadPath(fs, workspacePath, temporaryPath);
+    const staged = new BytePath(parent.name);
+    const file = await openFuseFile(fs, staged, { root: parent.ino, flag: "wx", mode: 0o600, writeOperation: "write", ownCleanup: (await fs.getattr(parent.ino)).treeCleanup === true });
     try {
-      await fs.writeFile(temporaryPath, data, { flag: "wx", mode: 0o600 });
-      temporaryCreated = true;
-    } catch (error) {
-      if (!isAlreadyExistsError(error)) {
-        await removeFile(fs, temporaryPath).catch(() => undefined);
+      for (let offset = 0; offset < data.length;) {
+        const chunk = data.subarray(offset, offset + 65536);
+        const count = await fs.write!(file.ino, file.fh, BigInt(offset), chunk);
+        if (!Number.isSafeInteger(count) || count <= 0 || count > chunk.length) throw new Error("Invalid workspace write count.");
+        offset += count;
       }
+      await fs.flush?.(file.ino, file.fh);
+      await file.release();
+      await renameFusePath(fs, staged, new BytePath(new TextEncoder().encode(path.basename(destinationPath))), { root: parent.ino });
+    } catch (error) {
+      failed = true;
+      await file.cleanup?.remove().catch(() => undefined);
       throw error;
+    } finally {
+      await Promise.allSettled([file.cleanup?.close(), file.release()]).then(results => {
+        if (!failed) {
+          const failure = results.find(result => result.status === "rejected");
+          if (failure?.status === "rejected") throw failure.reason;
+        }
+      });
     }
-    await renamePath(fs, temporaryPath, destinationPath);
-  } catch (error) {
-    if (temporaryCreated) {
-      await removeFile(fs, temporaryPath).catch(() => undefined);
-    }
-    throw error;
-  }
+  } catch (error) { failed = true; throw error; }
+  finally { await parent.forget().catch(error => { if (!failed) throw error; }); }
 }
 
 async function statIfExists(
-  fs: WorkspaceTransferFileSystem,
+  fs: FuseFileSystem,
   targetPath: string
-): Promise<WorkspaceTransferStats | null> {
+): Promise<FuseStat | null> {
   try {
-    return await fs.stat(targetPath);
+    return await statFusePath(fs, targetPath);
   } catch (error) {
     if (isNotFoundError(error)) {
       return null;
@@ -664,7 +607,7 @@ async function statIfExists(
 }
 
 async function assertSafeLocalDownloadPath(
-  fs: WorkspaceTransferFileSystem,
+  fs: FuseFileSystem,
   workspacePath: string,
   targetPath: string
 ): Promise<void> {
@@ -680,17 +623,13 @@ async function assertSafeLocalDownloadPath(
     throw new Error("Workspace download must remain inside the local workspace.");
   }
 
-  if (fs.lstat === undefined) {
-    throw new Error("Workspace transfer filesystem must support symbolic link checks.");
-  }
-
   let currentPath = resolvedTargetPath;
 
   while (true) {
     try {
-      const stats = await fs.lstat(currentPath);
+      const stats = await statFusePath(fs, currentPath, { followFinal: false });
 
-      if (stats.isSymbolicLink?.() === true) {
+      if (stats.type === "symlink") {
         throw new Error("Workspace download must remain inside the local workspace.");
       }
     } catch (error) {
@@ -806,10 +745,6 @@ function isNotFoundError(error: unknown): boolean {
   return hasOwnErrorCode(error, "ENOENT");
 }
 
-function isAlreadyExistsError(error: unknown): boolean {
-  return hasOwnErrorCode(error, "EEXIST");
-}
-
 function hasOwnErrorCode(error: unknown, code: string): boolean {
   return (
     typeof error === "object" &&
@@ -817,33 +752,4 @@ function hasOwnErrorCode(error: unknown, code: string): boolean {
     Object.prototype.hasOwnProperty.call(error, "code") &&
     (error as { code?: unknown }).code === code
   );
-}
-
-function transferFileSystem(fs: WorkspaceTransferFileSystem | FileSystem = createDefaultFileSystem()): WorkspaceTransferFileSystem {
-  if (!("capabilities" in fs)) return fs;
-  const predicates = (entry: { type: string }) => ({
-    isFile: () => entry.type === "file", isDirectory: () => entry.type === "directory",
-    isSymbolicLink: () => entry.type === "symlink"
-  });
-  async function readFile(path: string): Promise<Uint8Array>;
-  async function readFile(path: string, encoding: "utf8"): Promise<string>;
-  async function readFile(path: string, encoding?: "utf8"): Promise<string | Uint8Array> {
-    const bytes = await fs.readFile(path);
-    return encoding ? new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes) : bytes;
-  }
-  return {
-    mkdir: async (path, options) => { await fs.mkdir(path, options); },
-    readdir: async path => (await fs.readdir(path)).map(entry => ({ name: entry.name, ...predicates(entry) })),
-    readFile,
-    async writeFile(path, data, options) {
-      const flag = options?.flag;
-      if (flag !== undefined && flag !== "w" && flag !== "wx" && flag !== "a" && flag !== "ax") throw new Error("Unsupported workspace write flag.");
-      await fs.writeFile(path, typeof data === "string" ? new TextEncoder().encode(data) : data, { ...options, flag });
-    },
-    stat: async path => { const stat = await fs.stat(path); return { size: stat.size, ...predicates(stat) }; },
-    lstat: async path => { const stat = await fs.lstat(path); return { size: stat.size, ...predicates(stat) }; },
-    rename: (from, to) => fs.rename(from, to),
-    async unlink(path) { if (!fs.unlink) throw new Error("Workspace transfer requires unlink support."); await fs.unlink(path); },
-    async rmdir(path) { if (!fs.rmdir) throw new Error("Workspace transfer requires rmdir support."); await fs.rmdir(path); }
-  };
 }

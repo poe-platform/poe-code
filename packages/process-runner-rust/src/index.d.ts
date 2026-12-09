@@ -12,7 +12,7 @@ import type {DockerRunnerOptions}from'./types.js';
 export function createDockerRunner(options:DockerRunnerOptions):Runner;
 export {createMockRunner,createMockRunnerByCommand}from'./mock-runner.js';
 export {readDockerBuildContextFiles,type DockerBuildContextFile}from'./docker-build-context.js';
-export {uploadWorkspace,downloadWorkspace,type WorkspaceDownloadOptions,type WorkspaceTransferDirent,type WorkspaceTransferEnv,type WorkspaceTransferFileSystem,type WorkspaceTransferOptions,type WorkspaceTransferRunnerOptions,type WorkspaceTransferStats}from'./workspace-transfer.js';
+export {uploadWorkspace,downloadWorkspace,type WorkspaceDownloadOptions,type WorkspaceTransferEnv,type WorkspaceTransferOptions,type WorkspaceTransferRunnerOptions}from'./workspace-transfer.js';
 export {buildDockerRuntimeTemplate}from'./docker-template.js';
 export type {BuildDockerRuntimeTemplateInput,BuildDockerRuntimeTemplateResult}from'./docker-template.js';
 export {dockerExecutionEnvFactory}from'./docker-execution-env.js';

@@ -1,7 +1,9 @@
-import { Volume, createFsFromVolume } from "memfs";
-import { describe, expect, it, vi } from "vitest";
+import { mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { entryPath } from "../../task-list/src/backends/test-helpers.js";
+import { describe, expect, it, vi, onTestFinished } from "vitest";
 import { downloadWorkspace, uploadWorkspace } from "./workspace-transfer.js";
-import type { WorkspaceTransferFileSystem } from "./workspace-transfer.js";
+import type { FuseFileSystem, FuseInode } from "@poe-code/safe-fs/contracts";
 
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
@@ -30,16 +32,10 @@ async function withObjectPrototypeProperties<T>(
   }
 }
 
-function createMemFs(): {
-  fs: WorkspaceTransferFileSystem;
-  rawFs: ReturnType<typeof createFsFromVolume>["promises"];
-} {
-  const volume = new Volume();
-  const rawFs = createFsFromVolume(volume).promises;
-  return {
-    fs: rawFs as unknown as WorkspaceTransferFileSystem,
-    rawFs
-  };
+function createMemFs() {
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  return { fs };
 }
 
 describe("uploadWorkspace", () => {
@@ -47,8 +43,8 @@ describe("uploadWorkspace", () => {
     for (const uploadMaxFileMb of [-1, 0, Number.POSITIVE_INFINITY]) {
       const { fs } = createMemFs();
       const { fs: remoteFs } = createMemFs();
-      await fs.mkdir("/repo", { recursive: true });
-      await fs.writeFile("/repo/app.ts", "app");
+      await mkdirFusePath(fs, "/repo", { recursive: true });
+      await writeFuseFile(fs, "/repo/app.ts", new TextEncoder().encode("app"));
       const warn = vi.fn();
 
       await expect(
@@ -64,9 +60,9 @@ describe("uploadWorkspace", () => {
   it("excludes git metadata by default", async () => {
     const { fs } = createMemFs();
     const { fs: remoteFs } = createMemFs();
-    await fs.mkdir("/repo/.git", { recursive: true });
-    await fs.writeFile("/repo/.git/config", "[core]\nrepositoryformatversion = 0\n");
-    await fs.writeFile("/repo/README.md", "hello\n");
+    await mkdirFusePath(fs, "/repo/.git", { recursive: true });
+    await writeFuseFile(fs, "/repo/.git/config", new TextEncoder().encode("[core]\nrepositoryformatversion = 0\n"));
+    await writeFuseFile(fs, "/repo/README.md", new TextEncoder().encode("hello\n"));
 
     await expect(
       uploadWorkspace(
@@ -74,8 +70,8 @@ describe("uploadWorkspace", () => {
         { warn: () => undefined }
       )
     ).resolves.toMatchObject({ files: 1, bytes: 6, skipped: [] });
-    await expect(remoteFs.readFile("/workspace/README.md", "utf8")).resolves.toBe("hello\n");
-    await expect(remoteFs.readFile("/workspace/.git/config", "utf8")).rejects.toMatchObject({
+    await expect(readFuseFile(remoteFs, "/workspace/README.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe("hello\n");
+    await expect(readFuseFile(remoteFs, "/workspace/.git/config").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).rejects.toMatchObject({
       code: "ENOENT"
     });
   });
@@ -83,9 +79,9 @@ describe("uploadWorkspace", () => {
   it("does not re-include files from gitignored directories unless the parent is unignored", async () => {
     const { fs } = createMemFs();
     const { fs: remoteFs } = createMemFs();
-    await fs.mkdir("/repo/build", { recursive: true });
-    await fs.writeFile("/repo/.gitignore", "build/\n!build/keep.txt\n");
-    await fs.writeFile("/repo/build/keep.txt", "secret\n");
+    await mkdirFusePath(fs, "/repo/build", { recursive: true });
+    await writeFuseFile(fs, "/repo/.gitignore", new TextEncoder().encode("build/\n!build/keep.txt\n"));
+    await writeFuseFile(fs, "/repo/build/keep.txt", new TextEncoder().encode("secret\n"));
 
     await expect(
       uploadWorkspace(
@@ -93,10 +89,10 @@ describe("uploadWorkspace", () => {
         { warn: () => undefined }
       )
     ).resolves.toMatchObject({ files: 1, bytes: 23, skipped: [] });
-    await expect(remoteFs.readFile("/workspace/.gitignore", "utf8")).resolves.toBe(
+    await expect(readFuseFile(remoteFs, "/workspace/.gitignore").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       "build/\n!build/keep.txt\n"
     );
-    await expect(remoteFs.readFile("/workspace/build/keep.txt", "utf8")).rejects.toMatchObject({
+    await expect(readFuseFile(remoteFs, "/workspace/build/keep.txt").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).rejects.toMatchObject({
       code: "ENOENT"
     });
   });
@@ -104,10 +100,10 @@ describe("uploadWorkspace", () => {
   it("re-includes only explicitly unignored files when a gitignored parent is unignored", async () => {
     const { fs } = createMemFs();
     const { fs: remoteFs } = createMemFs();
-    await fs.mkdir("/repo/build", { recursive: true });
-    await fs.writeFile("/repo/.gitignore", "build/\n!build/\n!build/keep.txt\n");
-    await fs.writeFile("/repo/build/drop.txt", "drop\n");
-    await fs.writeFile("/repo/build/keep.txt", "keep\n");
+    await mkdirFusePath(fs, "/repo/build", { recursive: true });
+    await writeFuseFile(fs, "/repo/.gitignore", new TextEncoder().encode("build/\n!build/\n!build/keep.txt\n"));
+    await writeFuseFile(fs, "/repo/build/drop.txt", new TextEncoder().encode("drop\n"));
+    await writeFuseFile(fs, "/repo/build/keep.txt", new TextEncoder().encode("keep\n"));
 
     await expect(
       uploadWorkspace(
@@ -115,11 +111,11 @@ describe("uploadWorkspace", () => {
         { warn: () => undefined }
       )
     ).resolves.toMatchObject({ files: 2, bytes: 36, skipped: [] });
-    await expect(remoteFs.readFile("/workspace/.gitignore", "utf8")).resolves.toBe(
+    await expect(readFuseFile(remoteFs, "/workspace/.gitignore").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       "build/\n!build/\n!build/keep.txt\n"
     );
-    await expect(remoteFs.readFile("/workspace/build/keep.txt", "utf8")).resolves.toBe("keep\n");
-    await expect(remoteFs.readFile("/workspace/build/drop.txt", "utf8")).rejects.toMatchObject({
+    await expect(readFuseFile(remoteFs, "/workspace/build/keep.txt").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe("keep\n");
+    await expect(readFuseFile(remoteFs, "/workspace/build/drop.txt").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).rejects.toMatchObject({
       code: "ENOENT"
     });
   });
@@ -131,14 +127,8 @@ describe("downloadWorkspace", () => {
     const { fs: baseRemoteFs } = createMemFs();
     const remoteFs = {
       ...baseRemoteFs,
-      readdir: async (directoryPath: string, options: { withFileTypes: true }) => {
-        if (directoryPath === "/workspace") {
-          throw new Error("remote workspace read denied");
-        }
-
-        return await baseRemoteFs.readdir(directoryPath, options);
-      }
-    } as WorkspaceTransferFileSystem;
+      lookup: async () => { throw new Error("remote workspace read denied"); }
+    } satisfies FuseFileSystem;
 
     await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
       await expect(
@@ -158,31 +148,31 @@ describe("downloadWorkspace", () => {
 
   it("removes partial temporary files when download write errors only inherit existing-path codes", async () => {
     const { fs: baseLocalFs } = createMemFs();
-    const { fs: remoteFs, rawFs: rawRemoteFs } = createMemFs();
-    await rawRemoteFs.mkdir("/workspace", { recursive: true });
-    await rawRemoteFs.writeFile("/workspace/page.txt", "remote\n");
+    const { fs: remoteFs } = createMemFs();
+    await mkdirFusePath(remoteFs, "/workspace", { recursive: true });
+    await writeFuseFile(remoteFs, "/workspace/page.txt", new TextEncoder().encode("remote\n"));
 
     let temporaryPath: string | undefined;
-    const localFs = {
+    let temporary: FuseInode | undefined;
+    const localFs: FuseFileSystem = {
       ...baseLocalFs,
-      writeFile: async (
-        filePath: string,
-        data: string | Buffer,
-        options?: { flag?: string; mode?: number }
-      ) => {
-        if (
-          temporaryPath === undefined &&
-          filePath.startsWith("/repo/page.txt.") &&
-          filePath.endsWith(".download-tmp")
-        ) {
-          temporaryPath = filePath;
-          await baseLocalFs.writeFile(filePath, "partial\n", options);
+      async create(parent, name, options) {
+        const target = await entryPath(baseLocalFs, parent, name);
+        const entry = await baseLocalFs.create!(parent, name, options);
+        if (temporaryPath === undefined && target.startsWith("/repo/page.txt.") && target.endsWith(".download-tmp")) {
+          temporaryPath = target;
+          temporary = entry.ino;
+        }
+        return entry;
+      },
+      async write(ino, handle, offset, data, options) {
+        if (ino === temporary) {
+          await baseLocalFs.write!(ino, handle, offset, new TextEncoder().encode("partial\n"), options);
           throw new Error("download temp denied");
         }
-
-        await baseLocalFs.writeFile(filePath, data, options);
+        return baseLocalFs.write!(ino, handle, offset, data, options);
       }
-    } as WorkspaceTransferFileSystem;
+    };
 
     await withObjectPrototypeProperties({ code: "EEXIST" }, async () => {
       await expect(
@@ -200,7 +190,7 @@ describe("downloadWorkspace", () => {
     });
 
     expect(temporaryPath).toBeDefined();
-    await expect(baseLocalFs.readFile(temporaryPath as string, "utf8")).rejects.toMatchObject({
+    await expect(readFuseFile(baseLocalFs, temporaryPath as string).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).rejects.toMatchObject({
       code: "ENOENT"
     });
   });

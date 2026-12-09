@@ -2508,6 +2508,40 @@ describe("experiment install command", () => {
     await expect(statFusePath(fs, "/repo/.poe-code/experiments")).rejects.toThrow();
   });
 
+  it.each(["file", "directory", "child"])("preserves foreign scaffold data during experiment rollback (%s)", async (kind) => {
+    const directory = "/repo/.poe-code/experiments";
+    const target = `${directory}/run.yaml`;
+    const fs = await createMemFs();
+    const create = fs.create!.bind(fs);
+    let failed = false;
+    vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
+      const entry = await entryPath(fs, parent, name);
+      if (!failed && entry.includes("poe-code-experiment-plan")) {
+        failed = true;
+        const folder = directory;
+        if (kind === "file") {
+          await renameFusePath(fs, target, `${target}.moved`);
+          await writeFuseFile(fs, target, new TextEncoder().encode("foreign"));
+        } else if (kind === "directory") {
+          await renameFusePath(fs, folder, `${folder}.moved`);
+          await mkdirFusePath(fs, folder);
+          await writeFuseFile(fs, `${folder}/foreign`, new TextEncoder().encode("foreign"));
+        } else {
+          await writeFuseFile(fs, `${folder}/foreign`, new TextEncoder().encode("foreign"));
+        }
+        throw new Error("injected skill failure");
+      }
+      return create(parent, name, options);
+    });
+    const container = createCliContainer({ fs, prompts: vi.fn(), env: { cwd, homeDir }, logger: () => {} });
+    const program = createBaseProgram();
+    registerExperimentCommand(program, container);
+    await expect(program.parseAsync(["node", "cli", "experiment", "install", "--agent", "claude-code", "--local"])).rejects.toThrow("injected skill failure");
+    expect(failed).toBe(true);
+    const foreign = kind === "file" ? target : `${directory}/foreign`;
+    expect(new TextDecoder().decode(await readFuseFile(fs, foreign))).toBe("foreign");
+  });
+
   it("cleans a partial run.yaml when scaffolding fails in an existing experiments directory", async () => {
     const fs = await createMemFs({
       "/repo/.poe-code/experiments/existing.md": "# Existing\n"
@@ -2596,7 +2630,7 @@ describe("experiment install command", () => {
     await expect(
       readFuseFile(fs, "/repo/.claude/skills/poe-code-experiment-plan/SKILL.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
     ).rejects.toThrow();
-    await expect(statFusePath(fs, "/repo/.poe-code/experiments")).rejects.toThrow();
+    expect((await statFusePath(fs, runYamlPath, { followFinal: false })).type).toBe("symlink");
   });
 
   it("defaults to claude-code and local scope with --yes", async () => {
@@ -4325,7 +4359,7 @@ describe("ralph init command", () => {
     expect(parseFrontmatter(new TextDecoder().decode(await readFuseFile(fs, "/repo/old-docs/loop.md"))).data).toMatchObject({ agent: "codex", iterations: 5 });
   });
 
-  it("cleans a partial doc temp file when config publish fails", async () => {
+  it.each([false, true])("cleans only its partial doc temp file when config publish fails (replacement=%s)", async (replace) => {
     const docPath = "/repo/docs/loop.md";
     const initial = "# My Plan\n\nBody";
     const baseFs = await createMemFs({
@@ -4347,6 +4381,10 @@ describe("ralph init command", () => {
       async write(ino, handle, offset, bytes, options) {
         if (ino === temporary) {
           await baseFs.write!(ino, handle, offset, new TextEncoder().encode("partial doc config\n"), options);
+          if (replace) {
+            await renameFusePath(baseFs, temporaryPath!, `${temporaryPath}.moved`);
+            await writeFuseFile(baseFs, temporaryPath!, new TextEncoder().encode("foreign"));
+          }
           throw new Error("doc config write failed");
         }
         return baseFs.write!(ino, handle, offset, bytes, options);
@@ -4379,9 +4417,12 @@ describe("ralph init command", () => {
 
     expect(temporaryPath).toBeDefined();
     await expect(readFuseFile(fs, docPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(initial);
-    await expect(readFuseFile(fs, temporaryPath as string).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).rejects.toMatchObject({
-      code: "ENOENT"
-    });
+    if (replace) {
+      expect(new TextDecoder().decode(await readFuseFile(fs, temporaryPath!))).toBe("foreign");
+      expect(new TextDecoder().decode(await readFuseFile(fs, `${temporaryPath}.moved`))).toBe("partial doc config\n");
+    } else {
+      await expect(readFuseFile(fs, temporaryPath!)).rejects.toMatchObject({ code: "ENOENT" });
+    }
   });
 
   it("errors when the doc does not exist", async () => {
@@ -4542,6 +4583,8 @@ describe("ralph init command", () => {
     await expect(readFuseFile(fs, "/repo/docs/loop.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(original);
     expect((await statFusePath(fs, "/repo/docs/loop.md", { followFinal: false })).type).toBe(symlink ? "symlink" : "file");
     expect(logs.join("\n")).toContain("Dry run: would save Ralph config.");
+    expect(logs.join("\n")).not.toContain(".tmp");
+    if (!symlink) expect(logs.join("\n")).not.toContain("--- /dev/null");
   });
 });
 

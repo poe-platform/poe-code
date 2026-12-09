@@ -16,12 +16,9 @@ export {
   downloadWorkspace,
   uploadWorkspace,
   type WorkspaceDownloadOptions,
-  type WorkspaceTransferDirent,
   type WorkspaceTransferEnv,
-  type WorkspaceTransferFileSystem,
   type WorkspaceTransferOptions,
-  type WorkspaceTransferRunnerOptions,
-  type WorkspaceTransferStats
+  type WorkspaceTransferRunnerOptions
 } from "./workspace-transfer.js";
 
 export type {

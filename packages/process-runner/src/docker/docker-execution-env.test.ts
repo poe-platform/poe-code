@@ -1,19 +1,30 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, onTestFinished, describe, expect, it, vi } from "vitest";
+import { fs as memoryFs, vol } from "memfs";
+import { tmpdir } from "node:os";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/node";
 import { existsSync, readFileSync } from "node:fs";
 import { readdir, readFile, realpath } from "node:fs/promises";
 import { PassThrough, Readable } from "node:stream";
 import { detectContext } from "./context.js";
 import { detectEngine } from "./engine.js";
 import { createHostRunner } from "../host/host-runner.js";
-import type { WorkspaceTransferFileSystem } from "../workspace-transfer.js";
-import type { OpenSpec, RunHandle, RunSpec, Runner } from "../types.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { mkdirFusePath, writeFuseFile, readFuseDirectory, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { TemplateEntry, OpenSpec, RunHandle, RunSpec, Runner } from "../types.js";
 
 const workspaceTransferMocks = vi.hoisted(() => ({
   uploadWorkspace: vi.fn(),
   downloadWorkspace: vi.fn()
 }));
 
+vi.mock("node:fs", async () => {
+  const { fs } = await import("memfs");
+  return { ...fs, default: fs };
+});
+vi.mock("@poe-code/safe-fs/node", () => ({ openRealFuseFileSystem: vi.fn() }));
 vi.mock("node:fs/promises", () => ({
+  writeFile: vi.fn(),
   readFile: vi.fn(),
   readdir: vi.fn(),
   realpath: vi.fn(async (filePath: string) => filePath)
@@ -45,11 +56,23 @@ vi.mock("../workspace-transfer.js", async (importActual) => ({
 describe("dockerExecutionEnvFactory", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vol.reset();
+    memoryFs.mkdirSync(tmpdir(), { recursive: true });
+    vi.mocked(openRealFuseFileSystem).mockImplementation(async () => {
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      await mkdirFusePath(fs, "/workspace");
+      return fs;
+    });
     vi.mocked(detectEngine).mockReturnValue("docker");
     vi.mocked(detectContext).mockReturnValue(null);
     vi.mocked(readdir).mockResolvedValue([]);
     vi.mocked(realpath).mockImplementation(async (filePath) => String(filePath));
-    workspaceTransferMocks.uploadWorkspace.mockResolvedValue({ files: 0, bytes: 0, skipped: [] });
+    workspaceTransferMocks.uploadWorkspace.mockImplementation(async (env: { remoteFs: FuseFileSystem }) => {
+      await mkdirFusePath(env.remoteFs, "/upload");
+      await writeFuseFile(env.remoteFs, "/upload/workspace.tar", new Uint8Array(1024));
+      return { files: 0, bytes: 0, skipped: [] };
+    });
     workspaceTransferMocks.downloadWorkspace.mockResolvedValue({ files: 0, bytes: 0, conflicts: [] });
   });
 
@@ -195,13 +218,13 @@ describe("dockerExecutionEnvFactory", () => {
 
   it("separates dockerfile template cache keys by engine", async () => {
     vi.mocked(readFile).mockResolvedValue(Buffer.from("FROM alpine\n"));
-    const entries = new Map<string, unknown>();
+    const entries = new Map<string, TemplateEntry>();
     const state = {
       templates: {
         async get(_backend: string, hash: string) {
           return entries.get(hash) ?? null;
         },
-        async put(_backend: string, entry: { hash: string }) {
+        async put(_backend: string, entry: TemplateEntry) {
           entries.set(entry.hash, entry);
         }
       }
@@ -574,7 +597,9 @@ describe("dockerExecutionEnvFactory", () => {
 
   it("delegates workspace synchronization to the shared transfer policy", async () => {
     const runner = createCapturingRunner([
-      { exitCode: 0, stdout: ["container-id\n"] }
+      { exitCode: 0, stdout: ["container-id\n"] },
+      { exitCode: 0 }, { exitCode: 0 }, { exitCode: 0 },
+      { exitCode: 0, stdout: ["present"] }, { exitCode: 0 }
     ]);
     const { dockerExecutionEnvFactory } = await import("./docker-execution-env.js");
     const env = await dockerExecutionEnvFactory.open(
@@ -589,15 +614,21 @@ describe("dockerExecutionEnvFactory", () => {
       })
     );
 
+    workspaceTransferMocks.uploadWorkspace.mockImplementationOnce(async (transferEnv: { remoteFs: FuseFileSystem }) => {
+      expect((await transferEnv.remoteFs.getattr(transferEnv.remoteFs.root)).type).toBe("directory");
+      await mkdirFusePath(transferEnv.remoteFs, "/upload");
+      await writeFuseFile(transferEnv.remoteFs, "/upload/workspace.tar", new Uint8Array(1024));
+      return { files: 0, bytes: 0, skipped: [] };
+    });
     await env.uploadWorkspace();
     await env.downloadWorkspace({ conflictPolicy: "overwrite" });
 
     expect(workspaceTransferMocks.uploadWorkspace).toHaveBeenCalledWith(
-      expect.objectContaining({ cwd: "/repo", workspaceDir: "/repo", remoteFs: expect.any(Object) }),
+      expect.objectContaining({ cwd: "/repo", workspaceDir: "/workspace" }),
       { runner: undefined, workspaceExclude: [] }
     );
     expect(workspaceTransferMocks.downloadWorkspace).toHaveBeenCalledWith(
-      expect.objectContaining({ cwd: "/repo", workspaceDir: "/repo", remoteFs: expect.any(Object) }),
+      expect.objectContaining({ cwd: "/repo", workspaceDir: "/workspace" }),
       { conflictPolicy: "overwrite" }
     );
   });
@@ -605,16 +636,22 @@ describe("dockerExecutionEnvFactory", () => {
   it("reports container workspace symlinks without following them", async () => {
     const runner = createCapturingRunner([
       { exitCode: 0, stdout: ["container-id\n"] },
-      { exitCode: 0, stdout: ["linked\tl\t0\n"] }
+      { exitCode: 0, stdout: ["present"] },
+      { exitCode: 0 }
     ]);
+    vi.mocked(openRealFuseFileSystem).mockImplementationOnce(async () => {
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      await mkdirFusePath(fs, "/workspace");
+      await symlinkFusePath(fs, "/outside", "/workspace/linked");
+      return fs;
+    });
     workspaceTransferMocks.downloadWorkspace.mockImplementationOnce(
-      async (transferEnv: { remoteFs: WorkspaceTransferFileSystem }) => {
-        const entries = await transferEnv.remoteFs.readdir("/repo", { withFileTypes: true });
+      async (transferEnv: { remoteFs: FuseFileSystem }) => {
+        const entries = await readFuseDirectory(transferEnv.remoteFs, "/workspace");
         expect(entries).toHaveLength(1);
-        expect(entries[0]?.name).toBe("linked");
-        expect(entries[0]?.isSymbolicLink?.()).toBe(true);
-        expect(entries[0]?.isDirectory()).toBe(false);
-        expect(entries[0]?.isFile()).toBe(false);
+        expect(new TextDecoder().decode(entries[0]?.name)).toBe("linked");
+        expect(entries[0]?.type).toBe("symlink");
         return { files: 0, bytes: 0, conflicts: [] };
       }
     );
@@ -636,7 +673,45 @@ describe("dockerExecutionEnvFactory", () => {
       bytes: 0,
       conflicts: []
     });
-    expect(runner.specs[1]?.args?.at(-1)).toContain('[ -L "$item" ]');
+    expect(runner.specs[1]?.args?.at(-1)).toContain("[ -L ");
+    expect(runner.specs[2]?.args).toContain("cp");
+  });
+
+  it.each(["invalid", "copy failure"])("refuses unsafe or failed download snapshots (%s)", async kind => {
+    const runner = createCapturingRunner([
+      { exitCode: 0, stdout: ["container-id\n"] },
+      { exitCode: 0, stdout: [kind === "invalid" ? "invalid" : "present"] },
+      ...(kind === "copy failure" ? [{ exitCode: 1, stderr: ["copy failed"] }] : [])
+    ]);
+    const { dockerExecutionEnvFactory } = await import("./docker-execution-env.js");
+    const env = await dockerExecutionEnvFactory.open(createOpenSpec({ hostRunner: runner }));
+    await expect(env.downloadWorkspace({ conflictPolicy: "overwrite" })).rejects.toThrow(
+      kind === "invalid" ? "without a symbolic link root" : "copy failed"
+    );
+    expect(openRealFuseFileSystem).not.toHaveBeenCalled();
+    expect(workspaceTransferMocks.downloadWorkspace).not.toHaveBeenCalled();
+    expect(memoryFs.readdirSync(tmpdir())).toEqual([]);
+  });
+
+  it("retires an upload staging core after Docker copy fails", async () => {
+    const runner = createCapturingRunner([
+      { exitCode: 0, stdout: ["container-id\n"] },
+      { exitCode: 1, stderr: ["copy failed"] },
+      { exitCode: 0 }
+    ]);
+    let staged: FuseFileSystem | undefined;
+    workspaceTransferMocks.uploadWorkspace.mockImplementationOnce(async (env: { remoteFs: FuseFileSystem }) => {
+      staged = env.remoteFs;
+      await mkdirFusePath(staged, "/upload");
+      await writeFuseFile(staged, "/upload/workspace.tar", new Uint8Array(1024));
+      return { files: 0, bytes: 0, skipped: [] };
+    });
+    const { dockerExecutionEnvFactory } = await import("./docker-execution-env.js");
+    const env = await dockerExecutionEnvFactory.open(createOpenSpec({ hostRunner: runner }));
+    await expect(env.uploadWorkspace()).rejects.toThrow("copy failed");
+    expect(staged).toBeDefined();
+    await expect(staged!.getattr(staged!.root)).rejects.toMatchObject({ code: "EBADF" });
+    expect(memoryFs.readdirSync(tmpdir())).toEqual([]);
   });
 
   it("skips workspace transfers when synchronization is disabled", async () => {
@@ -681,7 +756,8 @@ describe("dockerExecutionEnvFactory", () => {
 
   it("passes upload exclusions to the shared workspace transfer policy", async () => {
     const runner = createCapturingRunner([
-      { exitCode: 0, stdout: ["container-id\n"] }
+      { exitCode: 0, stdout: ["container-id\n"] },
+      { exitCode: 0 }, { exitCode: 0 }, { exitCode: 0 }
     ]);
     const { dockerExecutionEnvFactory } = await import("./docker-execution-env.js");
     const env = await dockerExecutionEnvFactory.open(
@@ -707,7 +783,8 @@ describe("dockerExecutionEnvFactory", () => {
 
   it("passes refusal conflict policy to shared workspace transfer", async () => {
     const runner = createCapturingRunner([
-      { exitCode: 0, stdout: ["container-id\n"] }
+      { exitCode: 0, stdout: ["container-id\n"] },
+      { exitCode: 0, stdout: ["present"] }, { exitCode: 0 }
     ]);
     const { dockerExecutionEnvFactory } = await import("./docker-execution-env.js");
     const env = await dockerExecutionEnvFactory.open(
@@ -1486,9 +1563,9 @@ function createOpenSpec(overrides: Partial<OpenSpec> = {}): OpenSpec {
   };
 }
 
-function createState(template: unknown) {
+function createState(template: TemplateEntry | null) {
   const getCalls: Array<{ backend: string; hash: string }> = [];
-  const putCalls: Array<{ backend: string; entry: Record<string, unknown> }> = [];
+  const putCalls: Array<{ backend: string; entry: TemplateEntry }> = [];
 
   return {
     getCalls,
@@ -1498,7 +1575,7 @@ function createState(template: unknown) {
         getCalls.push({ backend, hash });
         return template;
       },
-      async put(backend: string, entry: Record<string, unknown>) {
+      async put(backend: string, entry: TemplateEntry) {
         putCalls.push({ backend, entry });
       }
     }
@@ -1549,6 +1626,6 @@ function createHandle(result: {
   };
 }
 
-function ReadableStreamFrom(chunks: Array<string | Uint8Array>): NodeJS.ReadableStream {
+function ReadableStreamFrom(chunks: Array<string | Uint8Array>) {
   return Readable.from(chunks);
 }

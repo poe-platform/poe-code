@@ -210,7 +210,22 @@ impl OverlayFuse {
                     ..Default::default()
                 },
             )?;
-            let upper = self.copy_up(parent.id, &controls, &guards).await?;
+            let mut observations = guards.observations.to_vec();
+            if let Some(lower) = node.lower {
+                observations.push(self.layers[1].observe(FuseAtomicCondition::Entry(
+                    &FuseEntryBinding {
+                        parent: lower,
+                        name: name.to_vec(),
+                        expected: None,
+                    },
+                ))?);
+            }
+            let guards = FuseMutationOptions {
+                observations: &observations,
+                ..guards
+            };
+            self.observations(&guards)?;
+            let (upper, _) = self.copy_up(parent.id, &controls, &guards).await?;
             let observations = self.observations(&guards)?;
             let created = self.layers[0]
                 .symlink(
@@ -347,7 +362,7 @@ impl OverlayFuse {
                 ..guards
             };
             self.observations(&guards)?;
-            let upper = self.copy_up(parent.id, &controls, &guards).await?;
+            let (upper, _) = self.copy_up(parent.id, &controls, &guards).await?;
             let observations = self.observations(&guards)?;
             let created = self.layers[0]
                 .mkdir(

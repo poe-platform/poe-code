@@ -379,3 +379,98 @@ test("overlay symlink refuses existing lower entries", async () => {
     await assert.rejects(upper.lookup(upper.root, bytes("exists")), { code: "ENOENT" });
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+test("overlay symlink refuses a lower entry created while upper is pending", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  let enter!: () => void, release!: () => void;
+  const entered = new Promise<void>(resolve => enter = resolve), ready = new Promise<void>(resolve => release = resolve);
+  const symlink = upper.symlink!;
+  upper.symlink = async (...args) => { enter(); await ready; return symlink(...args); };
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const pending = fs.symlink!(fs.root, bytes("link"), bytes("target"));
+    await entered;
+    await writeFuseFile(lower, "/link", bytes("concurrent"));
+    release();
+    await assert.rejects(pending, { code: "EAGAIN" });
+    await assert.rejects(upper.lookup(upper.root, bytes("link")), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(fs, "/link"), bytes("concurrent"));
+  } finally { release(); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay setattr copies lower and keeps old reader and identity", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file")), fh = await fs.open(file.ino, { access: "read" });
+    const stat = await fs.setattr!(file.ino, { size: 3n, mode: 0o600, mtimeNs: 1_234_000_000n }, undefined, { expected: file.attr.revision! });
+    assert.equal(stat.size, 3n); assert.equal(stat.mode, 0o100600); assert.equal(stat.mtimeNs, 1_234_000_000n);
+    assert.deepEqual(await fs.read(file.ino, fh, 0n, 20), bytes("original"));
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes("ori"));
+    assert.deepEqual(await readFuseFile(lower, "/file"), bytes("original"));
+    const same = await fs.lookup(fs.root, bytes("file")); assert.equal(same.ino, file.ino);
+    await fs.release(file.ino, fh); await fs.forget(file.ino, 2);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay setattr refuses stale revisions and readonly lower resize before copy-up", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file")), fh = await fs.open(file.ino, { access: "read" });
+    await assert.rejects(fs.setattr!(file.ino, { size: 0n }, fh), { code: "EBADF" });
+    await writeFuseFile(lower, "/file", bytes("changed"));
+    await assert.rejects(fs.setattr!(file.ino, { mode: 0o600 }, undefined, { expected: file.attr.revision! }), { code: "EAGAIN" });
+    await assert.rejects(upper.lookup(upper.root, bytes("file")), { code: "ENOENT" });
+    await fs.release(file.ino, fh); await fs.forget(file.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay setattr updates retained upper handle after unlink", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(upper, "/file", bytes("original"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file")), fh = await fs.open(file.ino, { access: "readwrite" });
+    await fs.forget(file.ino, 1); await upper.unlink!(upper.root, bytes("file"));
+    await writeFuseFile(upper, "/file", bytes("replacement"));
+    const stat = await fs.setattr!(file.ino, { size: 3n }, fh); assert.equal(stat.size, 3n);
+    assert.deepEqual(await fs.read(file.ino, fh, 0n, 20), bytes("ori"));
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes("replacement"));
+    await fs.release(file.ino, fh);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay setattr checks lower revision at the upper commit after forget", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  let enter!: () => void, release!: () => void;
+  const entered = new Promise<void>(resolve => enter = resolve), ready = new Promise<void>(resolve => release = resolve);
+  const setattr = upper.setattr!;
+  upper.setattr = async (...args) => { enter(); await ready; return setattr(...args); };
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file"));
+    const pending = fs.setattr!(file.ino, { size: 3n, mode: 0o600 }, undefined, { expected: file.attr.revision! });
+    await entered; await fs.forget(file.ino, 1); await writeFuseFile(lower, "/file", bytes("changed")); release();
+    await assert.rejects(pending, { code: "EAGAIN" });
+    assert.deepEqual(await readFuseFile(upper, "/file"), bytes("original"));
+    await assert.rejects(fs.getattr(file.ino), { code: "EBADF" });
+  } finally { release(); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay conditional setattr preserves a concurrent upper write after copy-up", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  const publish = upper.publish!;
+  upper.publish = async (...args) => { const result = await publish(...args); await writeFuseFile(upper, "/file", bytes("concurrent")); return result; };
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file"));
+    await assert.rejects(fs.setattr!(file.ino, { size: 3n }, undefined, { expected: file.attr.revision! }), { code: "EAGAIN" });
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes("concurrent"));
+    await fs.forget(file.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});

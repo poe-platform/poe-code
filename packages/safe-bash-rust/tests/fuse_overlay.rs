@@ -323,7 +323,18 @@ impl FuseFileSystem for GatedFs {
         })
     }
     fn setattr<'a>(&'a self, ino: FuseInode, attributes: &'a FuseAttributes, fh: Option<FuseFileHandle>, options: &'a FuseSetattrOptions<'a>) -> FuseFuture<'a, FuseStat> {
-        self.inner.setattr(ino, attributes, fh, options)
+        Box::pin(async move {
+            use std::future::Future;
+            let mut ready = Box::pin(self.gate.cancelled());
+            let mut cancel = options.mutation.operation.cancel.map(|token| Box::pin(token.cancelled()));
+            std::future::poll_fn(|cx| {
+                if cancel.as_mut().is_some_and(|cancel| cancel.as_mut().poll(cx).is_ready()) {
+                    return std::task::Poll::Ready(options.mutation.operation.check());
+                }
+                ready.as_mut().poll(cx).map(|_| Ok(()))
+            }).await?;
+            self.inner.setattr(ino, attributes, fh, options).await
+        })
     }
     fn mkdir<'a>(&'a self, parent: FuseInode, name: &'a [u8], mode: u32, options: &'a FuseMkdirOptions<'a>) -> FuseFuture<'a, FuseDirectoryCreation> {
         Box::pin(async move {
@@ -352,6 +363,9 @@ impl FuseFileSystem for GatedFs {
             }).await?;
             self.inner.symlink(parent, name, target, options).await
         })
+    }
+    fn publish<'a>(&'a self, parent: FuseInode, name: &'a [u8], source: Box<dyn FuseByteSource + 'a>, options: &'a FusePublicationOptions<'a>) -> FuseFuture<'a, FusePublishedEntry> {
+        self.inner.publish(parent, name, source, options)
     }
     delegate! {
         observe(condition: FuseAtomicCondition<'_>) -> Result<FuseAtomicObservation, String>;
@@ -657,7 +671,12 @@ impl FuseFileSystem for CallbackFs {
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.inner.releasedir(ino, dh)
     }
+    fn setattr<'a>(&'a self, ino: FuseInode, attributes: &'a FuseAttributes, fh: Option<FuseFileHandle>, options: &'a FuseSetattrOptions<'a>) -> FuseFuture<'a, FuseStat> {
+        self.inner.setattr(ino, attributes, fh, options)
+    }
     delegate! {
+        check_entries(options: &FuseMutationOptions<'_>) -> Result<(), String>;
+
         file_info(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseFileInfo, String>;
         seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;
         probe_read(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseReadiness, String>;
@@ -1314,4 +1333,141 @@ fn overlay_symlink_cancellation_and_destruction_drain_pending_creation() {
         assert!(upper.lookup(upper.root(), b"link", &Default::default()).unwrap_err().starts_with("ENOENT:"));
         block_on(fs.destroy()).unwrap();
     }
+}
+
+#[test]
+fn overlay_setattr_copies_lower_and_keeps_old_reader_and_identity() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let upper = Arc::new(MemoryVfs::new().fuse());
+    seed(lower.as_ref(), b"/file", b"original");
+    let fs = OverlayFuse::new(lower.clone(), upper).unwrap();
+    let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    let fh = block_on(fs.open(file.ino, &FuseOpenOptions { access: FuseAccess::Read, synchronization: None, write_operation: None, special: None }, &Default::default())).unwrap();
+    let stat = block_on(fs.setattr(file.ino, &FuseAttributes { size: Some(3), mode: Some(0o600), mtime_ns: Some(1_234_000_000), ..Default::default() }, None, &FuseSetattrOptions { expected: file.stat.revision.clone(), ..Default::default() })).unwrap();
+    assert_eq!(stat.metadata.size, 3); assert_eq!(stat.metadata.mode, 0o100600); assert_eq!(stat.mtime_ns, Some(1_234_000_000));
+    assert_eq!(fs.read(file.ino, fh, 0, 20, &Default::default()).unwrap(), b"original");
+    assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), b"ori");
+    assert_eq!(block_on(read_fuse_file(lower.as_ref(), b"/file", &Default::default())).unwrap(), b"original");
+    let same = fs.lookup(fs.root(), b"file", &Default::default()).unwrap(); assert_eq!(file.ino, same.ino);
+    fs.release(file.ino, fh).unwrap(); fs.forget(file.ino, 2).unwrap(); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_setattr_refuses_stale_revisions_and_readonly_lower_resize_before_copy_up() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let upper = Arc::new(MemoryVfs::new().fuse());
+    seed(lower.as_ref(), b"/file", b"original");
+    let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+    let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    let fh = block_on(fs.open(file.ino, &FuseOpenOptions { access: FuseAccess::Read, synchronization: None, write_operation: None, special: None }, &Default::default())).unwrap();
+    assert!(block_on(fs.setattr(file.ino, &FuseAttributes { size: Some(0), ..Default::default() }, Some(fh), &Default::default())).unwrap_err().starts_with("EBADF:"));
+    seed(lower.as_ref(), b"/file", b"changed");
+    assert!(block_on(fs.setattr(file.ino, &FuseAttributes { mode: Some(0o600), ..Default::default() }, None, &FuseSetattrOptions { expected: file.stat.revision, ..Default::default() })).unwrap_err().starts_with("EAGAIN:"));
+    assert!(upper.lookup(upper.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    fs.release(file.ino, fh).unwrap(); fs.forget(file.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_setattr_updates_retained_upper_handle_after_unlink() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let upper = Arc::new(MemoryVfs::new().fuse());
+    seed(upper.as_ref(), b"/file", b"original");
+    let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
+    let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    let fh = block_on(fs.open(file.ino, &FuseOpenOptions { access: FuseAccess::ReadWrite, synchronization: None, write_operation: None, special: None }, &Default::default())).unwrap();
+    fs.forget(file.ino, 1).unwrap();
+    block_on(upper.unlink(upper.root(), b"file", &Default::default())).unwrap();
+    seed(upper.as_ref(), b"/file", b"replacement");
+    let stat = block_on(fs.setattr(file.ino, &FuseAttributes { size: Some(3), ..Default::default() }, Some(fh), &Default::default())).unwrap();
+    assert_eq!(stat.metadata.size, 3);
+    assert_eq!(fs.read(file.ino, fh, 0, 20, &Default::default()).unwrap(), b"ori");
+    assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), b"replacement");
+    fs.release(file.ino, fh).unwrap(); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_symlink_refuses_a_lower_entry_created_while_upper_is_pending() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
+    let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+    let options = FuseMutationOptions::default();
+    let mut pending = fs.symlink(fs.root(), b"link", b"target", &options);
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(pending.as_mut().poll(&mut cx).is_pending());
+    seed(lower.as_ref(), b"/link", b"concurrent");
+    upper.gate.cancel();
+    assert!(block_on(pending).unwrap_err().starts_with("EAGAIN:"));
+    assert!(upper.lookup(upper.root(), b"link", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    assert_eq!(block_on(read_fuse_file(&fs, b"/link", &Default::default())).unwrap(), b"concurrent");
+    block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_symlink_refuses_unobservable_lower_before_copy_up() {
+    let lower = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
+    let dir = block_on(lower.inner.mkdir(lower.root(), b"parent", 0o755, &Default::default())).unwrap();
+    lower.forget(dir.entry.ino, 1).unwrap();
+    let upper = Arc::new(MemoryVfs::new().fuse());
+    let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
+    let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
+    assert!(block_on(fs.symlink(parent.ino, b"link", b"target", &Default::default())).unwrap_err().starts_with("ENOTSUP:"));
+    assert!(upper.lookup(upper.root(), b"parent", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    fs.forget(parent.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_setattr_checks_lower_revision_at_the_upper_commit_after_forget() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
+    seed(lower.as_ref(), b"/file", b"original");
+    let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+    let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    let options = FuseSetattrOptions { expected: file.stat.revision, ..Default::default() };
+    let attributes = FuseAttributes { size: Some(3), mode: Some(0o600), ..Default::default() };
+    let mut pending = fs.setattr(file.ino, &attributes, None, &options);
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(pending.as_mut().poll(&mut cx).is_pending());
+    fs.forget(file.ino, 1).unwrap(); seed(lower.as_ref(), b"/file", b"changed"); upper.gate.cancel();
+    assert!(block_on(pending).unwrap_err().starts_with("EAGAIN:"));
+    assert_eq!(block_on(read_fuse_file(upper.as_ref(), b"/file", &Default::default())).unwrap(), b"original");
+    assert!(fs.getattr(file.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
+    block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_setattr_cancellation_and_destruction_preserve_backing_metadata() {
+    for destroy in [false, true] {
+        let lower = Arc::new(MemoryVfs::new().fuse());
+        let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
+        seed(&upper.inner, b"/file", b"original");
+        let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
+        let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+        let cancel = safe_bash_rust::CancellationToken::new();
+        let options = FuseSetattrOptions { mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&cancel), ..Default::default() }, ..Default::default() }, ..Default::default() };
+        let attributes = FuseAttributes { size: Some(0), ..Default::default() };
+        let mut pending = fs.setattr(file.ino, &attributes, None, &options);
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        assert!(pending.as_mut().poll(&mut cx).is_pending()); fs.forget(file.ino, 1).unwrap();
+        let mut destruction = if destroy { Some(fs.destroy()) } else { cancel.cancel(); None };
+        if let Some(future) = &mut destruction { assert!(future.as_mut().poll(&mut cx).is_pending()); }
+        assert!(block_on(pending).unwrap_err().starts_with(if destroy { "EBADF:" } else { "ECANCELED:" }));
+        if let Some(future) = destruction { block_on(future).unwrap(); }
+        assert_eq!(block_on(read_fuse_file(&upper.inner, b"/file", &Default::default())).unwrap(), b"original");
+        block_on(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn overlay_conditional_setattr_preserves_a_concurrent_upper_write_after_copy_up() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let upper = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
+    seed(lower.as_ref(), b"/file", b"original");
+    let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
+    let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    let callback = upper.clone();
+    upper.on("published", move || seed(&callback.inner, b"/file", b"concurrent"));
+    let reason = block_on(fs.setattr(file.ino, &FuseAttributes { size: Some(3), ..Default::default() }, None, &FuseSetattrOptions { expected: file.stat.revision, ..Default::default() })).unwrap_err();
+    assert!(reason.starts_with("EAGAIN:"), "{reason}");
+    assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), b"concurrent");
+    fs.forget(file.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
 }

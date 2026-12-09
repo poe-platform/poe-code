@@ -1,9 +1,17 @@
+import { seedFs, exists, createFs, readText } from "../../testing/filesystem.js";
+import {
+  mkdirFusePath,
+  writeFuseFile,
+  symlinkFusePath,
+  statFusePath,
+  removeFusePath
+} from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+let vol: FuseFileSystem;
 import { readFileSync } from "node:fs";
 import os from "node:os";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { vol } from "memfs";
-
 import { resolveRunLogDir } from "@poe-code/agent-harness-tools";
 import {
   Budget,
@@ -15,7 +23,6 @@ import {
   run
 } from "@poe-code/safe-js";
 import type { Snapshot, SnapshotBackend } from "@poe-code/safe-js";
-
 const mockedFileSystemState = vi.hoisted(() => ({
   failingWritePath: undefined as string | undefined,
   failingWritePathPrefix: undefined as string | undefined,
@@ -26,87 +33,12 @@ const mockedFileSystemState = vi.hoisted(() => ({
   symlinkRacePath: undefined as string | undefined,
   symlinkRaceTarget: undefined as string | undefined
 }));
-
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  function hasOwnErrorCode(error: unknown, code: string): boolean {
-    return (
-      error instanceof Error &&
-      Object.prototype.hasOwnProperty.call(error, "code") &&
-      (error as { code?: unknown }).code === code
-    );
-  }
-
-  async function replaceWithSymlink(path: string, target: string): Promise<void> {
-    try {
-      await fs.promises.unlink(path);
-    } catch (error) {
-      if (!hasOwnErrorCode(error, "ENOENT")) {
-        throw error;
-      }
-    }
-    await fs.promises.symlink(target, path);
-  }
-
-  return {
-    ...fs.promises,
-    async writeFile(
-      path: Parameters<typeof fs.promises.writeFile>[0],
-      data: Parameters<typeof fs.promises.writeFile>[1],
-      options?: Parameters<typeof fs.promises.writeFile>[2]
-    ) {
-      const pathText = String(path);
-      if (
-        pathText === mockedFileSystemState.symlinkRacePath &&
-        mockedFileSystemState.symlinkRaceTarget !== undefined
-      ) {
-        await replaceWithSymlink(pathText, mockedFileSystemState.symlinkRaceTarget);
-      }
-
-      if (
-        path === mockedFileSystemState.failingWritePath ||
-        (mockedFileSystemState.failingWritePathPrefix !== undefined &&
-          pathText.startsWith(mockedFileSystemState.failingWritePathPrefix) &&
-          pathText.endsWith(".tmp"))
-      ) {
-        mockedFileSystemState.failingWriteActualPath = pathText;
-        await fs.promises.writeFile(path, "[", options);
-        throw new Error("host call disk full");
-      }
-
-      if (
-        mockedFileSystemState.collidingWritePathPrefix !== undefined &&
-        mockedFileSystemState.collidingWriteTarget !== undefined &&
-        pathText.startsWith(mockedFileSystemState.collidingWritePathPrefix) &&
-        pathText.endsWith(".tmp")
-      ) {
-        mockedFileSystemState.collidingWritePath = pathText;
-        await fs.promises.symlink(mockedFileSystemState.collidingWriteTarget, pathText);
-      }
-
-      return fs.promises.writeFile(path, data, options);
-    },
-    async rename(
-      oldPath: Parameters<typeof fs.promises.rename>[0],
-      newPath: Parameters<typeof fs.promises.rename>[1]
-    ) {
-      const newPathText = String(newPath);
-      if (
-        newPathText === mockedFileSystemState.symlinkRacePath &&
-        mockedFileSystemState.symlinkRaceTarget !== undefined
-      ) {
-        await replaceWithSymlink(newPathText, mockedFileSystemState.symlinkRaceTarget);
-      }
-
-      return fs.promises.rename(oldPath, newPath);
-    },
-    default: fs.promises
-  };
-});
-
+vi.mock("#harness-platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../platform.js")>()),
+  openDefaultFileSystem: async () => openTestFileSystem()
+}));
 const { runHarnessPair } = await import("./run.js");
 const api = await import("../index.js");
-
 const expectedCoverageDemoReturnValue = {
   kind: "coverage-demo",
   version: 1,
@@ -121,21 +53,21 @@ const expectedCoverageDemoReturnValue = {
   branches: ["if", "else-if", "else"],
   comparison: true
 };
-
 describe("runHarnessPair", () => {
   it("removes a relative snapshot from the same working directory as its journal", async () => {
     const absoluteSnapshotPath = `${process.cwd()}/relative-snapshot.json`;
-    vol.fromJSON({
+    await seedFs(vol, {
       "/repo/probe.md": "---\nkind: probe\n---\n",
       "/repo/probe.ajs": "export default (frontmatter) => frontmatter.kind;",
       [absoluteSnapshotPath]: "old snapshot"
     });
     await runHarnessPair("/repo/probe.md", {
-      modulesFor: () => ({}), snapshotPath: "relative-snapshot.json", resume: false
+      modulesFor: () => ({}),
+      snapshotPath: "relative-snapshot.json",
+      resume: false
     });
-    expect(vol.existsSync(absoluteSnapshotPath)).toBe(false);
+    expect(await exists(vol, absoluteSnapshotPath)).toBe(false);
   });
-
   it("persists completed migrated checkpoints instead of deleting their history", async () => {
     const source = "return 1;";
     const original = run(source);
@@ -143,7 +75,7 @@ describe("runHarnessPair", () => {
     const snapshot = JSON.parse(await dump(original));
     const targetSource =
       'import {effect} from "host"; export default async (frontmatter) => { await effect(); return import.meta.migration.value; };';
-    vol.fromJSON({
+    await seedFs(vol, {
       "/repo/migrated.md": "---\nkind: migrated\nversion: 1\n---\n",
       "/repo/migrated.ajs": targetSource
     });
@@ -179,9 +111,8 @@ describe("runHarnessPair", () => {
     expect(effect).toHaveBeenCalledOnce();
     expect(snapshotBackend.writes).toHaveLength(2);
   });
-
-  beforeEach(() => {
-    vol.reset();
+  beforeEach(async () => {
+    vol = await createFs();
     mockedFileSystemState.failingWritePath = undefined;
     mockedFileSystemState.failingWritePathPrefix = undefined;
     mockedFileSystemState.failingWriteActualPath = undefined;
@@ -191,32 +122,39 @@ describe("runHarnessPair", () => {
     mockedFileSystemState.symlinkRacePath = undefined;
     mockedFileSystemState.symlinkRaceTarget = undefined;
   });
-
   afterEach(() => {
     vi.restoreAllMocks();
   });
-
   it("passes the caller budget and cancellation through schema loading", async () => {
-    vol.fromJSON({
+    await seedFs(vol, {
       "/repo/schema.md": "---\nkind: schema\n---\n",
-      "/repo/schema.ajs": 'import { S } from "schema"; export const schema = S.Object({ kind: S.String() }); export default async function (frontmatter) { return frontmatter.kind; }'
+      "/repo/schema.ajs":
+        'import { S } from "schema"; export const schema = S.Object({ kind: S.String() }); export default async function (frontmatter) { return frontmatter.kind; }'
     });
     const options = { modulesFor: () => ({}), snapshotPath: "/repo/state.json" };
-    await expect(runHarnessPair("/repo/schema.md", {
-      ...options, budget: new Budget({ maxSteps: 1 })
-    })).rejects.toThrow("budget exceeded");
+    await expect(
+      runHarnessPair("/repo/schema.md", {
+        ...options,
+        budget: new Budget({ maxSteps: 1 })
+      })
+    ).rejects.toThrow("budget exceeded");
     const controller = new AbortController();
     controller.abort();
-    await expect(runHarnessPair("/repo/schema.md", {
-      ...options, signal: controller.signal
-    })).rejects.toThrow("aborted");
-    await expect(runHarnessPair("/repo/schema.md", {
-      ...options, budget: new Budget({ maxSteps: 10000 })
-    })).resolves.toMatchObject({ ok: true, returnValue: "schema" });
+    await expect(
+      runHarnessPair("/repo/schema.md", {
+        ...options,
+        signal: controller.signal
+      })
+    ).rejects.toThrow("aborted");
+    await expect(
+      runHarnessPair("/repo/schema.md", {
+        ...options,
+        budget: new Budget({ maxSteps: 10000 })
+      })
+    ).resolves.toMatchObject({ ok: true, returnValue: "schema" });
   });
-
   it("recovers a budget failure without repeating completed effects", async () => {
-    vol.fromJSON({
+    await seedFs(vol, {
       "/repo/recovery.md": "---\nkind: recovery\nversion: 1\n---\n",
       "/repo/recovery.ajs":
         'import {effect} from "test"; export default async function (frontmatter) { await effect(); let total=0; for(let index=0; index<50; index++) total += index; return total; }'
@@ -235,19 +173,16 @@ describe("runHarnessPair", () => {
     ).resolves.toMatchObject({ ok: true, returnValue: 1225 });
     expect(effect).toHaveBeenCalledOnce();
   });
-
   it("is re-exported from the package entrypoint", () => {
     expect(api.runHarnessPair).toBe(runHarnessPair);
   });
-
   it("runs the coverage demo template with a stub agent module and returns a stable exact value", async () => {
     const mdPath = "/repo/templates/coverage-demo/coverage-demo.md";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: readCoverageDemoTemplate("coverage-demo.md"),
       "/repo/templates/coverage-demo/coverage-demo.ajs":
         readCoverageDemoTemplate("coverage-demo.ajs")
     });
-
     const spawn = vi.fn();
     const first = await runHarnessPair(mdPath, {
       modulesFor: () => ({
@@ -263,7 +198,6 @@ describe("runHarnessPair", () => {
         }
       })
     });
-
     expect(first).toMatchObject({
       ok: true,
       returnValue: expectedCoverageDemoReturnValue
@@ -277,17 +211,15 @@ describe("runHarnessPair", () => {
     );
     expect(spawn).not.toHaveBeenCalled();
   });
-
   it("rejects a saved coverage demo snapshot after the .ajs source changes", async () => {
     const mdPath = "/repo/templates/coverage-demo/coverage-demo.md";
     const ajsPath = "/repo/templates/coverage-demo/coverage-demo.ajs";
     const snapshotPath = "/snapshots/coverage-demo.json";
     const originalSource = readCoverageDemoTemplate("coverage-demo.ajs");
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: readCoverageDemoTemplate("coverage-demo.md"),
       [ajsPath]: originalSource
     });
-
     const first = await runHarnessPair(mdPath, {
       modulesFor: () => ({
         agent: {
@@ -299,13 +231,19 @@ describe("runHarnessPair", () => {
       ok: true,
       returnValue: expectedCoverageDemoReturnValue
     });
-    vol.mkdirSync(dirname(snapshotPath), { recursive: true });
-    vol.writeFileSync(snapshotPath, JSON.stringify(first.snapshot, null, 2));
-    vol.writeFileSync(
-      ajsPath,
-      originalSource.replace("total: merged.total", "total: merged.total + 1")
+    await mkdirFusePath(vol, dirname(snapshotPath), { recursive: true });
+    await writeFuseFile(
+      vol,
+      snapshotPath,
+      new TextEncoder().encode(JSON.stringify(first.snapshot, null, 2))
     );
-
+    await writeFuseFile(
+      vol,
+      ajsPath,
+      new TextEncoder().encode(
+        originalSource.replace("total: merged.total", "total: merged.total + 1")
+      )
+    );
     await expect(
       runHarnessPair(mdPath, {
         modulesFor: () => ({
@@ -317,7 +255,6 @@ describe("runHarnessPair", () => {
       })
     ).rejects.toThrow("source changed since snapshot was taken");
   });
-
   it("keeps default snapshots isolated for documents sharing a basename", async () => {
     const firstPath = "/repo/a/shared.md";
     const secondPath = "/repo/b/shared.md";
@@ -329,13 +266,12 @@ describe("runHarnessPair", () => {
       "  return first.concat('|').concat(second);",
       "};"
     ].join("\n");
-    vol.fromJSON({
+    await seedFs(vol, {
       [firstPath]: "---\nkind: shared\nversion: 1\n---\n",
       "/repo/a/shared.ajs": source,
       [secondPath]: "---\nkind: shared\nversion: 1\n---\n",
       "/repo/b/shared.ajs": source
     });
-
     const firstCall = createDeferred<string>();
     const secondCall = createDeferred<string>();
     const controller = new AbortController();
@@ -350,14 +286,12 @@ describe("runHarnessPair", () => {
       signal: controller.signal,
       snapshotIntervalMs: -1
     });
-
     await flushMicrotasks();
     firstCall.resolve("first-document-secret");
     await flushMicrotasks();
     controller.abort();
     secondCall.reject(new Error("aborted"));
     await expect(firstRun).rejects.toMatchObject({ name: "AbortError" });
-
     const secondCalls: string[] = [];
     const secondRun = await runHarnessPair(secondPath, {
       modulesFor: () => ({
@@ -369,20 +303,18 @@ describe("runHarnessPair", () => {
         }
       })
     });
-
     expect(secondCalls).toEqual(["first", "second"]);
     expect(secondRun).toMatchObject({
       ok: true,
       returnValue: "second-document-first|second-document-second"
     });
   });
-
   it("preserves the replay journal when a new host call write fails", async () => {
     const mdPath = "/repo/harness/replay.md";
     const snapshotPath = "/snapshots/replay.json";
     const storePath = `${snapshotPath}.host-calls.json`;
     const priorRecords = JSON.stringify([{ key: "host.step", args: ["old"], result: "preserved" }]);
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: replay\nversion: 1\n---\n",
       "/repo/harness/replay.ajs": [
         'import { step } from "host";',
@@ -391,7 +323,6 @@ describe("runHarnessPair", () => {
       [storePath]: priorRecords
     });
     mockedFileSystemState.failingWritePathPrefix = `${storePath}.`;
-
     await expect(
       runHarnessPair(mdPath, {
         modulesFor: () => ({
@@ -404,19 +335,17 @@ describe("runHarnessPair", () => {
         snapshotPath
       })
     ).rejects.toThrow("host call disk full");
-
-    expect(vol.readFileSync(storePath, "utf8")).toBe(priorRecords);
+    expect(await readText(vol, storePath)).toBe(priorRecords);
     expect(mockedFileSystemState.failingWriteActualPath).toMatch(
       new RegExp(`^${storePath.replaceAll(".", "\\.")}\\.`)
     );
-    expect(vol.existsSync(mockedFileSystemState.failingWriteActualPath ?? "")).toBe(false);
+    expect(await exists(vol, mockedFileSystemState.failingWriteActualPath ?? "")).toBe(false);
   });
-
   it("does not follow a preexisting legacy host-call temp path symlink", async () => {
     const mdPath = "/repo/harness/replay.md";
     const snapshotPath = "/snapshots/replay.json";
     const storePath = `${snapshotPath}.host-calls.json`;
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: replay\nversion: 1\n---\n",
       "/repo/harness/replay.ajs": [
         'import { step } from "host";',
@@ -424,9 +353,8 @@ describe("runHarnessPair", () => {
       ].join("\n"),
       "/outside/host-calls.tmp": "outside-state\n"
     });
-    vol.mkdirSync(dirname(storePath), { recursive: true });
-    vol.symlinkSync("/outside/host-calls.tmp", `${storePath}.tmp`);
-
+    await mkdirFusePath(vol, dirname(storePath), { recursive: true });
+    await symlinkFusePath(vol, "/outside/host-calls.tmp", `${storePath}.tmp`);
     await runHarnessPair(mdPath, {
       modulesFor: () => ({
         host: {
@@ -438,19 +366,19 @@ describe("runHarnessPair", () => {
       snapshotPath,
       preserveSnapshotOnSuccess: true
     });
-
-    expect(vol.readFileSync("/outside/host-calls.tmp", "utf8")).toBe("outside-state\n");
-    expect(vol.lstatSync(storePath).isSymbolicLink()).toBe(false);
-    expect(JSON.parse(vol.readFileSync(storePath, "utf8") as string)).toEqual([
+    expect(await readText(vol, "/outside/host-calls.tmp")).toBe("outside-state\n");
+    expect((await statFusePath(vol, storePath, { followFinal: false })).type === "symlink").toBe(
+      false
+    );
+    expect(JSON.parse((await readText(vol, storePath)) as string)).toEqual([
       { key: "host.step", args: ["new"], result: "new", asynchronous: true }
     ]);
   });
-
   it("does not remove a colliding host-call temp symlink it did not create", async () => {
     const mdPath = "/repo/harness/replay.md";
     const snapshotPath = "/snapshots/replay.json";
     const storePath = `${snapshotPath}.host-calls.json`;
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: replay\nversion: 1\n---\n",
       "/repo/harness/replay.ajs": [
         'import { step } from "host";',
@@ -458,10 +386,9 @@ describe("runHarnessPair", () => {
       ].join("\n"),
       "/outside/host-calls.tmp": "outside-state\n"
     });
-    vol.mkdirSync(dirname(storePath), { recursive: true });
+    await mkdirFusePath(vol, dirname(storePath), { recursive: true });
     mockedFileSystemState.collidingWritePathPrefix = `${storePath}.`;
     mockedFileSystemState.collidingWriteTarget = "/outside/host-calls.tmp";
-
     await expect(
       runHarnessPair(mdPath, {
         modulesFor: () => ({
@@ -475,15 +402,17 @@ describe("runHarnessPair", () => {
         preserveSnapshotOnSuccess: true
       })
     ).rejects.toThrow("EEXIST");
-
     expect(mockedFileSystemState.collidingWritePath).toBeDefined();
-    expect(vol.readFileSync("/outside/host-calls.tmp", "utf8")).toBe("outside-state\n");
-    expect(vol.lstatSync(mockedFileSystemState.collidingWritePath as string).isSymbolicLink()).toBe(
-      true
-    );
-    expect(vol.existsSync(storePath)).toBe(false);
+    expect(await readText(vol, "/outside/host-calls.tmp")).toBe("outside-state\n");
+    expect(
+      (
+        await statFusePath(vol, mockedFileSystemState.collidingWritePath as string, {
+          followFinal: false
+        })
+      ).type === "symlink"
+    ).toBe(true);
+    expect(await exists(vol, storePath)).toBe(false);
   });
-
   it("lints the coverage demo .ajs without diagnostics", () => {
     const ajsPath = "/repo/templates/coverage-demo/coverage-demo.ajs";
     expect(
@@ -497,10 +426,9 @@ describe("runHarnessPair", () => {
       })
     ).toEqual([]);
   });
-
   it("validates frontmatter, invokes the default export with the validated value, and returns its result", async () => {
     const mdPath = "/repo/harness/review.md";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: ["---", "kind: review", "version: 1", "title: Build", "---", "", "# Review"].join(
         "\n"
       ),
@@ -516,7 +444,6 @@ describe("runHarnessPair", () => {
         "export default async (frontmatter) => await check(frontmatter, import.meta);"
       ].join("\n")
     });
-
     const check = vi.fn((frontmatter, meta) => ({
       body: meta.body,
       dirname: meta.dirname,
@@ -530,9 +457,7 @@ describe("runHarnessPair", () => {
         check
       }
     }));
-
     const result = await runHarnessPair(mdPath, { modulesFor });
-
     expect(modulesFor).toHaveBeenCalledWith(
       {
         kind: "review",
@@ -565,14 +490,12 @@ describe("runHarnessPair", () => {
       }
     });
   });
-
   it("returns zero usage when a harness run produces no spawns", async () => {
     const mdPath = "/repo/harness/no-spawns.md";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: test\nversion: 1\n---\n",
       "/repo/harness/no-spawns.ajs": "export default (frontmatter) => true;\n"
     });
-
     await expect(runHarnessPair(mdPath, { modulesFor: () => ({}) })).resolves.toMatchObject({
       ok: true,
       usage: {
@@ -583,10 +506,9 @@ describe("runHarnessPair", () => {
       }
     });
   });
-
   it("totals usage for every spawn produced by a harness run and emits the totalled event", async () => {
     const mdPath = "/repo/harness/usage.md";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: test\nversion: 1\n---\n",
       "/repo/harness/usage.ajs": [
         'import { spawn } from "agent";',
@@ -612,14 +534,12 @@ describe("runHarnessPair", () => {
       usage: usages.shift()
     }));
     const events: unknown[] = [];
-
     const result = await runHarnessPair(mdPath, {
       modulesFor: () => ({
         agent: makeAgentModule(spawnAgent)
       }),
       onEvent: (event) => events.push(event)
     });
-
     expect(result).toMatchObject({
       ok: true,
       usage: {
@@ -641,10 +561,9 @@ describe("runHarnessPair", () => {
       }
     });
   });
-
   it("counts retries as attempts without inflating logical spawn count", async () => {
     const mdPath = "/repo/harness/retry-usage.md";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: test\nversion: 1\n---\n",
       "/repo/harness/retry-usage.ajs": [
         'import { spawn } from "agent";',
@@ -662,13 +581,11 @@ describe("runHarnessPair", () => {
         stderr: "temporary"
       })
       .mockResolvedValueOnce(createSpawnResult({ inputTokens: 3, outputTokens: 2 }));
-
     const result = await runHarnessPair(mdPath, {
       modulesFor: () => ({
         agent: makeAgentModule(spawnAgent, { defaultRetry: { maxAttempts: 2, backoffMs: 0 } })
       })
     });
-
     expect(result).toMatchObject({
       ok: true,
       usage: {
@@ -680,10 +597,9 @@ describe("runHarnessPair", () => {
       }
     });
   });
-
   it("counts thrown transport retries as attempts", async () => {
     const mdPath = "/repo/harness/thrown-retry-usage.md";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: test\nversion: 1\n---\n",
       "/repo/harness/thrown-retry-usage.ajs": [
         'import { spawn } from "agent";',
@@ -697,13 +613,11 @@ describe("runHarnessPair", () => {
       .fn()
       .mockRejectedValueOnce(new Error("transport unavailable"))
       .mockResolvedValueOnce(createSpawnResult({ inputTokens: 3, outputTokens: 2 }));
-
     const result = await runHarnessPair(mdPath, {
       modulesFor: () => ({
         agent: makeAgentModule(spawnAgent, { defaultRetry: { maxAttempts: 2, backoffMs: 0 } })
       })
     });
-
     expect(result).toMatchObject({
       ok: true,
       usage: {
@@ -715,10 +629,9 @@ describe("runHarnessPair", () => {
       }
     });
   });
-
   it("does not count invalid retry policies as logical spawns", async () => {
     const mdPath = "/repo/harness/invalid-retry-usage.md";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: test\nversion: 1\n---\n",
       "/repo/harness/invalid-retry-usage.ajs": [
         'import { spawn } from "agent";',
@@ -732,11 +645,9 @@ describe("runHarnessPair", () => {
       ].join("\n")
     });
     const spawnAgent = vi.fn();
-
     const result = await runHarnessPair(mdPath, {
       modulesFor: () => ({ agent: makeAgentModule(spawnAgent) })
     });
-
     expect(result).toMatchObject({
       ok: true,
       returnValue: "Agent spawn retry maxAttempts must not exceed 5.",
@@ -749,10 +660,9 @@ describe("runHarnessPair", () => {
     });
     expect(spawnAgent).not.toHaveBeenCalled();
   });
-
   it("leaves cost undefined when no spawn reports cost and sums cost when any spawn reports it", async () => {
     const mdPath = "/repo/harness/cost-optional.md";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: test\nversion: 1\n---\n",
       "/repo/harness/cost-optional.ajs": [
         'import { spawn } from "agent";',
@@ -763,7 +673,6 @@ describe("runHarnessPair", () => {
         "};"
       ].join("\n")
     });
-
     const noCost = await runHarnessPair(mdPath, {
       modulesFor: () => ({
         agent: makeAgentModule(
@@ -780,7 +689,6 @@ describe("runHarnessPair", () => {
       cachedTokens: 0,
       spawnCount: 2
     });
-
     const oneCost = await runHarnessPair(mdPath, {
       modulesFor: () => ({
         agent: makeAgentModule(
@@ -801,10 +709,9 @@ describe("runHarnessPair", () => {
       spawnCount: 2
     });
   });
-
   it("resets usage aggregation between runs in the same process", async () => {
     const mdPath = "/repo/harness/reset-usage.md";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: test\nversion: 1\n---\n",
       "/repo/harness/reset-usage.ajs": [
         'import { spawn } from "agent";',
@@ -814,7 +721,6 @@ describe("runHarnessPair", () => {
         "};"
       ].join("\n")
     });
-
     const first = await runHarnessPair(mdPath, {
       modulesFor: () => ({
         agent: makeAgentModule(
@@ -829,7 +735,6 @@ describe("runHarnessPair", () => {
         )
       })
     });
-
     expect(first.usage).toEqual({
       inputTokens: 10,
       outputTokens: 5,
@@ -844,11 +749,10 @@ describe("runHarnessPair", () => {
       spawnCount: 1
     });
   });
-
   it("reports schema-derived frontmatter field info diagnostics without failing the run", async () => {
     const mdPath = "/repo/harness/frontmatter-fields.md";
     const onDiagnostics = vi.fn();
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: ["---", "a: alpha", "b: beta", "---", "", "# Frontmatter fields"].join("\n"),
       "/repo/harness/frontmatter-fields.ajs": [
         'import { S } from "schema";',
@@ -856,7 +760,6 @@ describe("runHarnessPair", () => {
         "export default (frontmatter) => frontmatter.a;"
       ].join("\n")
     });
-
     await expect(
       runHarnessPair(mdPath, {
         modulesFor: () => ({}),
@@ -874,7 +777,6 @@ describe("runHarnessPair", () => {
       })
     ]);
   });
-
   it("reports fix metadata without rewriting the harness script when fix is omitted", async () => {
     const mdPath = "/repo/harness/no-fix.md";
     const ajsPath = "/repo/harness/no-fix.ajs";
@@ -884,11 +786,10 @@ describe("runHarnessPair", () => {
       ""
     ].join("\n");
     const onDiagnostics = vi.fn();
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: ["---", "kind: test", "version: 1", "---", "", "# No fix"].join("\n"),
       [ajsPath]: ajsSource
     });
-
     await expect(
       runHarnessPair(mdPath, {
         modulesFor: () => ({
@@ -902,7 +803,6 @@ describe("runHarnessPair", () => {
       ok: true,
       returnValue: true
     });
-
     expect(onDiagnostics).toHaveBeenCalledWith([
       expect.objectContaining({
         code: "AS-UNUSED-IMPORT",
@@ -912,19 +812,17 @@ describe("runHarnessPair", () => {
         }
       })
     ]);
-    expect(vol.readFileSync(ajsPath, "utf8")).toBe(ajsSource);
+    expect(await readText(vol, ajsPath)).toBe(ajsSource);
   });
-
   it("writes fixed harness scripts before execution when fix is explicit", async () => {
     const mdPath = "/repo/harness/fix.md";
     const ajsPath = "/repo/harness/fix.ajs";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: ["---", "kind: test", "version: 1", "---", "", "# Fix"].join("\n"),
       [ajsPath]: ['import { log } from "log";', "export default (frontmatter) => true;", ""].join(
         "\n"
       )
     });
-
     await expect(
       runHarnessPair(mdPath, {
         fix: true,
@@ -938,14 +836,12 @@ describe("runHarnessPair", () => {
       ok: true,
       returnValue: true
     });
-
-    expect(vol.readFileSync(ajsPath, "utf8")).toBe("export default (frontmatter) => true;\n");
+    expect(await readText(vol, ajsPath)).toBe("export default (frontmatter) => true;\n");
   });
-
   it("does not follow a harness script symlink inserted before fixed source publish", async () => {
     const mdPath = "/repo/harness/fix-race.md";
     const ajsPath = "/repo/harness/fix-race.ajs";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: ["---", "kind: test", "version: 1", "---", "", "# Fix race"].join("\n"),
       [ajsPath]: ['import { log } from "log";', "export default (frontmatter) => true;", ""].join(
         "\n"
@@ -954,7 +850,6 @@ describe("runHarnessPair", () => {
     });
     mockedFileSystemState.symlinkRacePath = ajsPath;
     mockedFileSystemState.symlinkRaceTarget = "/outside/fix-race.ajs";
-
     await expect(
       runHarnessPair(mdPath, {
         fix: true,
@@ -968,19 +863,18 @@ describe("runHarnessPair", () => {
       ok: true,
       returnValue: true
     });
-
-    expect(vol.readFileSync("/outside/fix-race.ajs", "utf8")).toBe("outside-state\n");
-    expect(vol.lstatSync(ajsPath).isSymbolicLink()).toBe(false);
-    expect(vol.readFileSync(ajsPath, "utf8")).toBe("export default (frontmatter) => true;\n");
+    expect(await readText(vol, "/outside/fix-race.ajs")).toBe("outside-state\n");
+    expect((await statFusePath(vol, ajsPath, { followFinal: false })).type === "symlink").toBe(
+      false
+    );
+    expect(await readText(vol, ajsPath)).toBe("export default (frontmatter) => true;\n");
   });
-
   it("passes raw frontmatter through when the script does not export a schema", async () => {
     const mdPath = "/repo/harness/raw.md";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: ["---", "kind: raw", "version: 1", "title: 123", "---", "", "# Raw"].join("\n"),
       "/repo/harness/raw.ajs": "export default (frontmatter) => frontmatter;"
     });
-
     await expect(runHarnessPair(mdPath, { modulesFor: () => ({}) })).resolves.toMatchObject({
       ok: true,
       returnValue: {
@@ -990,11 +884,10 @@ describe("runHarnessPair", () => {
       }
     });
   });
-
   it("throws validation errors with the md path and field path and leaves snapshots untouched", async () => {
     const mdPath = "/repo/harness/invalid.md";
     const snapshotPath = "/snapshots/invalid.json";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: ["---", "kind: review", "version: 1", "title: 123", "---", "", "# Invalid"].join(
         "\n"
       ),
@@ -1004,54 +897,46 @@ describe("runHarnessPair", () => {
         "export default (frontmatter) => frontmatter;"
       ].join("\n")
     });
-
     await expect(
       runHarnessPair(mdPath, {
         modulesFor: () => ({}),
         snapshotPath
       })
     ).rejects.toThrow(`${mdPath} (title): Expected string at title, got integer`);
-
-    expect(vol.existsSync(snapshotPath)).toBe(false);
+    expect(await exists(vol, snapshotPath)).toBe(false);
   });
-
   it("throws a lint error when the .ajs is missing a default export", async () => {
     const mdPath = "/repo/harness/no-default.md";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: review\nversion: 1\n---\n",
       "/repo/harness/no-default.ajs": [
         'import { S } from "schema";',
         "export const schema = S.Object({ kind: S.String(), version: S.Number() });"
       ].join("\n")
     });
-
     await expect(runHarnessPair(mdPath, { modulesFor: () => ({}) })).rejects.toMatchObject({
       name: "LintError",
       diagnostics: [expect.objectContaining({ code: "AS-EXPORT-DEFAULT-MISSING" })]
     });
   });
-
   it("allows a top-level return warning in .ajs and still succeeds", async () => {
     const mdPath = "/repo/harness/top-return.md";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: review\nversion: 1\n---\n",
       "/repo/harness/top-return.ajs": "export default (frontmatter) => 'ok';\nreturn 'ignored';"
     });
-
     await expect(runHarnessPair(mdPath, { modulesFor: () => ({}) })).resolves.toMatchObject({
       ok: true,
       returnValue: "ok"
     });
   });
-
   it("passes caller-provided allowed globals to lint", async () => {
     const mdPath = "/repo/harness/allowed-global.md";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: review\nversion: 1\n---\n",
       "/repo/harness/allowed-global.ajs":
         "const unused = () => Custom.x;\nexport default (frontmatter) => 'ok';"
     });
-
     await expect(
       runHarnessPair(mdPath, {
         allowedGlobals: ["Custom"],
@@ -1062,11 +947,10 @@ describe("runHarnessPair", () => {
       returnValue: "ok"
     });
   });
-
   it("resumes from an existing snapshotPath at the next host call", async () => {
     const mdPath = "/repo/harness/resume.md";
     const snapshotPath = "/snapshots/resume.json";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: resume\nversion: 1\n---\n",
       "/repo/harness/resume.ajs": [
         'import { step } from "host";',
@@ -1077,7 +961,6 @@ describe("runHarnessPair", () => {
         "};"
       ].join("\n")
     });
-
     const first = createDeferred<string>();
     const second = createDeferred<string>();
     const firstController = new AbortController();
@@ -1095,22 +978,17 @@ describe("runHarnessPair", () => {
       snapshotIntervalMs: -1,
       snapshotPath
     });
-
     await flushMicrotasks();
     expect(firstCalls).toEqual(["first"]);
-
     first.resolve("alpha");
     await flushMicrotasks();
-
     expect(firstCalls).toEqual(["first", "second"]);
-    expect(vol.existsSync(snapshotPath)).toBe(true);
-
+    expect(await exists(vol, snapshotPath)).toBe(true);
     firstController.abort();
     second.reject(new Error("aborted"));
     await expect(firstRun).rejects.toMatchObject({
       name: "AbortError"
     });
-
     const secondCalls: string[] = [];
     const resumed = await runHarnessPair(mdPath, {
       modulesFor: () => ({
@@ -1123,18 +1001,16 @@ describe("runHarnessPair", () => {
       }),
       snapshotPath
     });
-
     expect(secondCalls).toEqual(["second"]);
     expect(resumed).toMatchObject({
       ok: true,
       returnValue: "alpha|beta"
     });
   });
-
   it("restores snapshotted clock state so replay keeps the same time.now sequence", async () => {
     const mdPath = "/repo/harness/clock.md";
     const snapshotPath = "/snapshots/clock.json";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: clock\nversion: 1\n---\n",
       "/repo/harness/clock.ajs": [
         'import * as time from "time";',
@@ -1149,12 +1025,11 @@ describe("runHarnessPair", () => {
         "};"
       ].join("\n")
     });
-
     const first = createDeferred<string>();
     const second = createDeferred<string>();
     const controller = new AbortController();
     const firstCalls: string[] = [];
-    let now = 1_000;
+    let now = 1000;
     const firstRun = runHarnessPair(mdPath, {
       clock: {
         now: () => now
@@ -1171,31 +1046,26 @@ describe("runHarnessPair", () => {
       snapshotIntervalMs: -1,
       snapshotPath
     });
-
     await flushMicrotasks();
     expect(firstCalls).toEqual(["first"]);
-
-    now = 31_000;
+    now = 31000;
     first.resolve("alpha");
     await flushMicrotasks();
-
     expect(firstCalls).toEqual(["first", "second"]);
-    expect(JSON.parse(vol.readFileSync(snapshotPath, "utf8") as string)).toMatchObject({
+    expect(JSON.parse((await readText(vol, snapshotPath)) as string)).toMatchObject({
       clock: {
-        next: 31_001
+        next: 31001
       }
     });
-
     controller.abort();
     second.reject(new Error("aborted"));
     await expect(firstRun).rejects.toMatchObject({
       name: "AbortError"
     });
-
     const secondCalls: string[] = [];
     const resumed = await runHarnessPair(mdPath, {
       clock: {
-        now: () => 9_999
+        now: () => 9999
       },
       modulesFor: () => ({
         host: {
@@ -1207,17 +1077,15 @@ describe("runHarnessPair", () => {
       }),
       snapshotPath
     });
-
     expect(secondCalls).toEqual(["second"]);
     expect(resumed).toMatchObject({
       ok: true,
       returnValue: "1000|31000|31001"
     });
   });
-
   it("does not restore clock state whose next value is only inherited", async () => {
     const mdPath = "/repo/harness/inherited-clock.md";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: inherited-clock\nversion: 1\n---\n",
       "/repo/harness/inherited-clock.ajs": [
         'import * as time from "time";',
@@ -1229,14 +1097,13 @@ describe("runHarnessPair", () => {
         "};"
       ].join("\n")
     });
-
     const snapshotBackend = new MemorySnapshotBackend();
     const first = createDeferred<string>();
     const second = createDeferred<string>();
     const controller = new AbortController();
     const firstRun = runHarnessPair(mdPath, {
       clock: {
-        now: () => 1_000
+        now: () => 1000
       },
       modulesFor: () => ({
         host: {
@@ -1249,11 +1116,9 @@ describe("runHarnessPair", () => {
       snapshotBackend,
       snapshotIntervalMs: -1
     });
-
     await flushMicrotasks();
     first.resolve("done");
     await flushMicrotasks();
-
     expect(snapshotBackend.snapshot).toMatchObject({
       sourceHash: expect.any(String)
     });
@@ -1261,16 +1126,14 @@ describe("runHarnessPair", () => {
       ...snapshotBackend.snapshot,
       clock: Object.create({ next: 42 }) as Snapshot["clock"]
     } as Snapshot;
-
     controller.abort();
     second.reject(new Error("aborted"));
     await expect(firstRun).rejects.toMatchObject({
       name: "AbortError"
     });
-
     const resumed = await runHarnessPair(mdPath, {
       clock: {
-        now: () => 1_000
+        now: () => 1000
       },
       modulesFor: () => ({
         host: {
@@ -1281,16 +1144,14 @@ describe("runHarnessPair", () => {
       }),
       snapshotBackend
     });
-
     expect(resumed).toMatchObject({
       ok: true,
       returnValue: "1000"
     });
   });
-
   it("uses the injected clock source for each live time.now call", async () => {
     const mdPath = "/repo/harness/live-clock.md";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: live-clock\nversion: 1\n---\n",
       "/repo/harness/live-clock.ajs": [
         'import * as time from "time";',
@@ -1301,21 +1162,18 @@ describe("runHarnessPair", () => {
         "};"
       ].join("\n")
     });
-
-    const values = [1_000, 5_000];
+    const values = [1000, 5000];
     const result = await runHarnessPair(mdPath, {
       clock: {
-        now: () => values.shift() ?? 9_000
+        now: () => values.shift() ?? 9000
       },
       modulesFor: () => ({})
     });
-
     expect(result).toMatchObject({
       ok: true,
       returnValue: "1000|5000"
     });
   });
-
   it.each(
     [undefined, 123].flatMap((randomSeed) =>
       [false, true].flatMap((durable) =>
@@ -1327,7 +1185,9 @@ describe("runHarnessPair", () => {
   )(
     "keeps time.uuid and time.now stable across snapshot replay with seed $randomSeed (durable: $durable, missing sidecar: $missingSidecar, custom time: $customTime)",
     async ({ randomSeed, durable, missingSidecar, customTime }) => {
-      const injectedTime = customTime ? { time: { now: () => 7000, uuid: () => "custom" } } : {};
+      const injectedTime: import("./run.js").ModuleRegistry = customTime
+        ? { time: { now: () => 7000, uuid: () => "custom" } }
+        : {};
       const mdPath = "/repo/harness/stable-id.md";
       const snapshotPath = "/snapshots/stable-id.json";
       const script = [
@@ -1342,11 +1202,10 @@ describe("runHarnessPair", () => {
         "  return first.concat('|').concat(second).concat('|').concat(third);",
         "};"
       ].join("\n");
-      vol.fromJSON({
+      await seedFs(vol, {
         [mdPath]: "---\nkind: stable-id\nversion: 1\n---\n",
         "/repo/harness/stable-id.ajs": script
       });
-
       const first = createDeferred<string>();
       const second = createDeferred<string>();
       // Cancellation can win before the harness observes this deferred host result.
@@ -1354,7 +1213,7 @@ describe("runHarnessPair", () => {
       const controller = new AbortController();
       const firstRun = runHarnessPair(mdPath, {
         clock: {
-          now: () => 5_000
+          now: () => 5000
         },
         modulesFor: () => ({
           ...injectedTime,
@@ -1369,28 +1228,22 @@ describe("runHarnessPair", () => {
         snapshotIntervalMs: -1,
         snapshotPath
       });
-
       await flushMicrotasks();
       first.resolve("alpha");
       await flushMicrotasks();
-
-      const checkpoint = vol.readFileSync(snapshotPath, "utf8") as string;
-
+      const checkpoint = (await readText(vol, snapshotPath)) as string;
       controller.abort();
       second.reject(new Error("aborted"));
       await expect(firstRun).rejects.toMatchObject({
         name: "AbortError"
       });
-
-      if (durable) vol.writeFileSync(snapshotPath, checkpoint);
-      if (missingSidecar) vol.unlinkSync(`${snapshotPath}.host-calls.json`);
-
-      const saved = JSON.parse(vol.readFileSync(snapshotPath, "utf8") as string);
+      if (durable) await writeFuseFile(vol, snapshotPath, new TextEncoder().encode(checkpoint));
+      if (missingSidecar) await removeFusePath(vol, `${snapshotPath}.host-calls.json`);
+      const saved = JSON.parse((await readText(vol, snapshotPath)) as string);
       expect(saved.random?.seed).toEqual(expect.any(Number));
-
       const resumed = await runHarnessPair(mdPath, {
         clock: {
-          now: () => 99_999
+          now: () => 99999
         },
         modulesFor: () => ({
           ...injectedTime,
@@ -1403,10 +1256,9 @@ describe("runHarnessPair", () => {
         randomSeed,
         snapshotPath
       });
-
       const fresh = await runHarnessPair(mdPath, {
         clock: {
-          now: () => 5_000
+          now: () => 5000
         },
         modulesFor: () => ({
           ...injectedTime,
@@ -1419,23 +1271,21 @@ describe("runHarnessPair", () => {
         randomSeed: saved.random.seed,
         snapshotPath: "/snapshots/stable-id-fresh.json"
       });
-
       expect(resumed).toMatchObject({
         ok: true,
         returnValue: fresh.ok ? fresh.returnValue : undefined
       });
     }
   );
-
   it("replays caught host failures without consuming a successful sidecar entry", async () => {
     const mdPath = "/repo/harness/caught.md";
     const snapshotPath = "/snapshots/caught.json";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: caught\nversion: 1\n---\n",
       "/repo/harness/caught.ajs":
         "import { read, wait } from 'host'; export default async (frontmatter) => { let message; try { await read(); } catch (error) { message = error.message; } await wait(message); return message; };"
     });
-    vol.mkdirSync("/snapshots", { recursive: true });
+    await mkdirFusePath(vol, "/snapshots", { recursive: true });
     let reads = 0;
     const read = async () => {
       reads += 1;
@@ -1467,7 +1317,7 @@ describe("runHarnessPair", () => {
     controller.abort();
     gate.reject(new Error("aborted"));
     await expect(original).rejects.toMatchObject({ name: "AbortError" });
-    expect(JSON.parse(vol.readFileSync(snapshotPath, "utf8") as string)).toMatchObject({
+    expect(JSON.parse((await readText(vol, snapshotPath)) as string)).toMatchObject({
       replay: {
         calls: [
           expect.objectContaining({
@@ -1485,18 +1335,16 @@ describe("runHarnessPair", () => {
     expect(resumed).toMatchObject({ ok: true, returnValue: "original failure" });
     expect(reads).toBe(1);
   });
-
   it("does not replay stale host calls after a successful run with the same snapshotPath", async () => {
     const mdPath = "/repo/harness/fresh.md";
     const snapshotPath = "/snapshots/fresh.json";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: fresh\nversion: 1\n---\n",
       "/repo/harness/fresh.ajs": [
         'import { read } from "host";',
         "export default async (frontmatter) => await read();"
       ].join("\n")
     });
-
     const firstRead = vi.fn(() => "first");
     await expect(
       runHarnessPair(mdPath, {
@@ -1512,7 +1360,6 @@ describe("runHarnessPair", () => {
       returnValue: "first"
     });
     expect(firstRead).toHaveBeenCalledTimes(1);
-
     const secondRead = vi.fn(() => "second");
     await expect(
       runHarnessPair(mdPath, {
@@ -1529,10 +1376,9 @@ describe("runHarnessPair", () => {
     });
     expect(secondRead).toHaveBeenCalledTimes(1);
   });
-
   it("drives a custom snapshot backend during checkpoint, resume, and cleanup", async () => {
     const mdPath = "/repo/harness/backend.md";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: backend\nversion: 1\n---\n",
       "/repo/harness/backend.ajs": [
         'import { step } from "host";',
@@ -1543,7 +1389,6 @@ describe("runHarnessPair", () => {
         "};"
       ].join("\n")
     });
-
     const snapshotBackend = new MemorySnapshotBackend();
     const first = createDeferred<string>();
     const second = createDeferred<string>();
@@ -1562,25 +1407,20 @@ describe("runHarnessPair", () => {
       snapshotBackend,
       snapshotIntervalMs: -1
     });
-
     await flushMicrotasks();
     expect(firstCalls).toEqual(["first"]);
-
     first.resolve("alpha");
     await flushMicrotasks();
-
     expect(firstCalls).toEqual(["first", "second"]);
     expect(snapshotBackend.writes).toHaveLength(3);
     expect(snapshotBackend.snapshot).toMatchObject({
       sourceHash: expect.any(String)
     });
-
     controller.abort();
     second.reject(new Error("aborted"));
     await expect(firstRun).rejects.toMatchObject({
       name: "AbortError"
     });
-
     const secondCalls: string[] = [];
     const resumed = await runHarnessPair(mdPath, {
       modulesFor: () => ({
@@ -1593,7 +1433,6 @@ describe("runHarnessPair", () => {
       }),
       snapshotBackend
     });
-
     expect(secondCalls).toEqual(["second"]);
     expect(snapshotBackend.reads).toBeGreaterThanOrEqual(2);
     expect(snapshotBackend.removes).toBe(1);
@@ -1603,18 +1442,16 @@ describe("runHarnessPair", () => {
       returnValue: "alpha|beta"
     });
   });
-
   it("reports source hash mismatches from a custom snapshot backend clearly", async () => {
     const mdPath = "/repo/harness/backend-mismatch.md";
     const snapshotBackend = new MemorySnapshotBackend({
       version: 1,
       sourceHash: "stale"
     });
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: mismatch\nversion: 1\n---\n",
       "/repo/harness/backend-mismatch.ajs": "export default (frontmatter) => 'fresh';"
     });
-
     await expect(
       runHarnessPair(mdPath, {
         modulesFor: () => ({}),
@@ -1622,11 +1459,10 @@ describe("runHarnessPair", () => {
       })
     ).rejects.toThrow("source changed since snapshot was taken");
   });
-
   it("starts fresh with an existing snapshotPath when resume is false", async () => {
     const mdPath = "/repo/harness/no-resume.md";
     const snapshotPath = "/snapshots/no-resume.json";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: fresh\nversion: 1\n---\n",
       "/repo/harness/no-resume.ajs": [
         'import { read } from "host";',
@@ -1637,7 +1473,6 @@ describe("runHarnessPair", () => {
         { key: "host.read", args: [], result: "stale" }
       ])
     });
-
     const read = vi.fn(() => "fresh");
     await expect(
       runHarnessPair(mdPath, {
@@ -1654,14 +1489,13 @@ describe("runHarnessPair", () => {
       returnValue: "fresh"
     });
     expect(read).toHaveBeenCalledTimes(1);
-    expect(vol.existsSync(snapshotPath)).toBe(false);
-    expect(vol.existsSync(`${snapshotPath}.host-calls.json`)).toBe(false);
+    expect(await exists(vol, snapshotPath)).toBe(false);
+    expect(await exists(vol, `${snapshotPath}.host-calls.json`)).toBe(false);
   });
-
   it("rejects a symlinked default snapshot directory before writing state", async () => {
     vi.spyOn(os, "homedir").mockReturnValue("/home/test");
     const mdPath = "/repo/harness/probe.md";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: probe\nversion: 1\n---\n",
       "/repo/harness/probe.ajs": "export default (frontmatter) => 'done';",
       "/outside/sentinel.txt": "untouched"
@@ -1671,19 +1505,17 @@ describe("runHarnessPair", () => {
       runner: "harness",
       homeDir: "/home/test"
     });
-    vol.mkdirSync(dirname(runLogDir), { recursive: true });
-    vol.symlinkSync("/outside", runLogDir);
-
+    await mkdirFusePath(vol, dirname(runLogDir), { recursive: true });
+    await symlinkFusePath(vol, "/outside", runLogDir);
     await expect(runHarnessPair(mdPath, { modulesFor: () => ({}) })).rejects.toThrow(
       "Default harness snapshot path must not contain symbolic links."
     );
-    expect(vol.existsSync("/outside/snapshot.json")).toBe(false);
+    expect(await exists(vol, "/outside/snapshot.json")).toBe(false);
   });
-
   it("rejects a symlinked default snapshot directory before reading replay state", async () => {
     vi.spyOn(os, "homedir").mockReturnValue("/home/test");
     const mdPath = "/repo/harness/probe.md";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: probe\nversion: 1\n---\n",
       "/repo/harness/probe.ajs": "export default (frontmatter) => 'done';",
       "/outside/snapshot.json": JSON.stringify({ version: 1, sourceHash: "external" })
@@ -1693,25 +1525,22 @@ describe("runHarnessPair", () => {
       runner: "harness",
       homeDir: "/home/test"
     });
-    vol.mkdirSync(dirname(runLogDir), { recursive: true });
-    vol.symlinkSync("/outside", runLogDir);
-
+    await mkdirFusePath(vol, dirname(runLogDir), { recursive: true });
+    await symlinkFusePath(vol, "/outside", runLogDir);
     await expect(runHarnessPair(mdPath, { modulesFor: () => ({}) })).rejects.toThrow(
       "Default harness snapshot path must not contain symbolic links."
     );
   });
-
   it("rejects an explicit CLI default snapshot path through a symlinked parent", async () => {
     const mdPath = "/repo/harness/probe.md";
     const snapshotPath = "/repo/.poe-code/harnesses/probe/snapshot.json";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: probe\nversion: 1\n---\n",
       "/repo/harness/probe.ajs": "export default (frontmatter) => 'done';",
       "/outside/sentinel.txt": "untouched"
     });
-    vol.mkdirSync("/repo/.poe-code/harnesses", { recursive: true });
-    vol.symlinkSync("/outside", "/repo/.poe-code/harnesses/probe");
-
+    await mkdirFusePath(vol, "/repo/.poe-code/harnesses", { recursive: true });
+    await symlinkFusePath(vol, "/outside", "/repo/.poe-code/harnesses/probe");
     await expect(
       runHarnessPair(mdPath, {
         modulesFor: () => ({}),
@@ -1719,20 +1548,18 @@ describe("runHarnessPair", () => {
         snapshotPathIsDefault: true
       })
     ).rejects.toThrow("Default harness snapshot path must not contain symbolic links.");
-    expect(vol.existsSync("/outside/snapshot.json")).toBe(false);
+    expect(await exists(vol, "/outside/snapshot.json")).toBe(false);
   });
-
   it("rejects a symlinked default host-call replay sidecar before reading it", async () => {
     const mdPath = "/repo/harness/probe.md";
     const snapshotPath = "/repo/.poe-code/harnesses/probe/snapshot.json";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: "---\nkind: probe\nversion: 1\n---\n",
       "/repo/harness/probe.ajs": "export default (frontmatter) => 'done';",
       "/outside/host-calls.json": JSON.stringify([{ key: "host.read", args: [], result: "stale" }])
     });
-    vol.mkdirSync(dirname(snapshotPath), { recursive: true });
-    vol.symlinkSync("/outside/host-calls.json", `${snapshotPath}.host-calls.json`);
-
+    await mkdirFusePath(vol, dirname(snapshotPath), { recursive: true });
+    await symlinkFusePath(vol, "/outside/host-calls.json", `${snapshotPath}.host-calls.json`);
     await expect(
       runHarnessPair(mdPath, {
         modulesFor: () => ({}),
@@ -1741,10 +1568,9 @@ describe("runHarnessPair", () => {
       })
     ).rejects.toThrow("Default harness snapshot path must not contain symbolic links.");
   });
-
   it("deep-merges frontmatterOverrides into the validated frontmatter before invoking the default export", async () => {
     const mdPath = "/repo/harness/override.md";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: [
         "---",
         "kind: override",
@@ -1769,21 +1595,18 @@ describe("runHarnessPair", () => {
         "export default async (frontmatter) => frontmatter.agent;"
       ].join("\n")
     });
-
     const result = await runHarnessPair(mdPath, {
       modulesFor: () => ({}),
       frontmatterOverrides: { agent: { model: "iris-alpha" } }
     });
-
     expect(result).toMatchObject({
       ok: true,
       returnValue: { agent: "codex", mode: "edit", model: "iris-alpha" }
     });
   });
-
   it("lets frontmatterOverrides replace a scalar field on the agent block", async () => {
     const mdPath = "/repo/harness/override-scalar.md";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: [
         "---",
         "kind: override-scalar",
@@ -1807,21 +1630,18 @@ describe("runHarnessPair", () => {
         "export default async (frontmatter) => frontmatter.agent;"
       ].join("\n")
     });
-
     const result = await runHarnessPair(mdPath, {
       modulesFor: () => ({}),
       frontmatterOverrides: { agent: { agent: "claude-code", model: "iris-alpha" } }
     });
-
     expect(result).toMatchObject({
       ok: true,
       returnValue: { agent: "claude-code", model: "iris-alpha" }
     });
   });
-
   it("ignores undefined values inside frontmatterOverrides instead of clobbering the frontmatter", async () => {
     const mdPath = "/repo/harness/override-undefined.md";
-    vol.fromJSON({
+    await seedFs(vol, {
       [mdPath]: [
         "---",
         "kind: override-undefined",
@@ -1846,45 +1666,37 @@ describe("runHarnessPair", () => {
         "export default async (frontmatter) => frontmatter.agent;"
       ].join("\n")
     });
-
     const result = await runHarnessPair(mdPath, {
       modulesFor: () => ({}),
       frontmatterOverrides: { agent: { agent: undefined, mode: undefined, model: "iris-alpha" } }
     });
-
     expect(result).toMatchObject({
       ok: true,
       returnValue: { agent: "codex", mode: "edit", model: "iris-alpha" }
     });
   });
 });
-
 class MemorySnapshotBackend implements SnapshotBackend {
   reads = 0;
   removes = 0;
   snapshot: Snapshot | undefined;
   writes: Snapshot[] = [];
-
   constructor(snapshot?: Snapshot) {
     this.snapshot = snapshot;
   }
-
   async read(): Promise<Snapshot | undefined> {
     this.reads += 1;
     return this.snapshot;
   }
-
   async write(snapshot: Snapshot): Promise<void> {
     this.writes.push(snapshot);
     this.snapshot = snapshot;
   }
-
   async remove(): Promise<void> {
     this.removes += 1;
     this.snapshot = undefined;
   }
 }
-
 function createDeferred<TValue>() {
   let resolve!: (value: TValue) => void;
   let reject!: (reason?: unknown) => void;
@@ -1892,25 +1704,21 @@ function createDeferred<TValue>() {
     resolve = innerResolve;
     reject = innerReject;
   });
-
   return {
     promise,
     reject,
     resolve
   };
 }
-
 async function flushMicrotasks(): Promise<void> {
   for (let index = 0; index < 3; index += 1) {
     await Promise.resolve();
     await new Promise<void>((resolve) => setImmediate(resolve));
   }
 }
-
 function readCoverageDemoTemplate(fileName: "coverage-demo.ajs" | "coverage-demo.md"): string {
   return readFileSync(new URL(`../templates/coverage-demo/${fileName}`, import.meta.url), "utf8");
 }
-
 function createSpawnResult(usage: {
   inputTokens: number;
   outputTokens: number;
@@ -1924,5 +1732,62 @@ function createSpawnResult(usage: {
     summary: "done",
     durationMs: 1,
     usage
+  };
+}
+
+function openTestFileSystem(): FuseFileSystem {
+  const raw = vol;
+  const paths = new Map<Parameters<typeof raw.lookup>[0], string>();
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  const childPath = async (parent: Parameters<typeof raw.lookup>[0], name: Uint8Array) =>
+    join(decoder.decode((await raw.getpath!(parent)).bytes()), decoder.decode(name));
+  return {
+    ...raw,
+    async destroy() {},
+    async create(parent, name, options) {
+      const path = await childPath(parent, name);
+      if (
+        mockedFileSystemState.collidingWritePathPrefix !== undefined &&
+        mockedFileSystemState.collidingWriteTarget !== undefined &&
+        path.startsWith(mockedFileSystemState.collidingWritePathPrefix) &&
+        path.endsWith(".tmp")
+      ) {
+        mockedFileSystemState.collidingWritePath = path;
+        const entry = await raw.symlink!(
+          parent,
+          name,
+          new TextEncoder().encode(mockedFileSystemState.collidingWriteTarget)
+        );
+        await raw.forget(entry.ino, 1);
+      }
+      const entry = await raw.create!(parent, name, options);
+      paths.set(entry.ino, path);
+      return entry;
+    },
+    async write(ino, fh, offset, data, options) {
+      const path = paths.get(ino) ?? "";
+      if (
+        path === mockedFileSystemState.failingWritePath ||
+        (mockedFileSystemState.failingWritePathPrefix !== undefined &&
+          path.startsWith(mockedFileSystemState.failingWritePathPrefix) &&
+          path.endsWith(".tmp"))
+      ) {
+        mockedFileSystemState.failingWriteActualPath = path;
+        await raw.write!(ino, fh, offset, new TextEncoder().encode("["), options);
+        throw new Error("host call disk full");
+      }
+      return raw.write!(ino, fh, offset, data, options);
+    },
+    async rename(fromParent, fromName, toParent, toName, options) {
+      const path = await childPath(toParent, toName);
+      if (
+        path === mockedFileSystemState.symlinkRacePath &&
+        mockedFileSystemState.symlinkRaceTarget !== undefined
+      ) {
+        await removeFusePath(raw, path, { force: true });
+        await symlinkFusePath(raw, mockedFileSystemState.symlinkRaceTarget, path);
+      }
+      return raw.rename!(fromParent, fromName, toParent, toName, options);
+    }
   };
 }

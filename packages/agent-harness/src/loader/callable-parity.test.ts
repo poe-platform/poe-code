@@ -1,30 +1,26 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { vol } from "memfs";
+import { seedFs, createFs, exists, snapshotFs } from "../../testing/filesystem.js";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+let vol: FuseFileSystem;
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { makeAgentModule, run } from "@poe-code/safe-js";
-
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return { ...fs.promises, default: fs.promises };
-});
-
+vi.mock("#harness-platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../platform.js")>()),
+  openDefaultFileSystem: async () => ({ ...vol, destroy: async () => {} })
+}));
 import { runHarnessPair } from "./run.js";
-
 const mdPath = "/repo/harness/example.md";
 const snapshotPath = "/snapshots/example.json";
-
-function writePair(source: string): void {
-  vol.fromJSON({
+async function writePair(source: string): Promise<void> {
+  await seedFs(vol, {
     [mdPath]: "---\nkind: test\nversion: 1\n---\n",
     "/repo/harness/example.ajs": source
   });
 }
-
-beforeEach(() => {
-  vol.reset();
-  vol.mkdirSync("/snapshots", { recursive: true });
+beforeEach(async () => {
+  vol = await createFs();
+  await mkdirFusePath(vol, "/snapshots", { recursive: true });
 });
-afterEach(() => vol.reset());
-
 describe("harness callable parity", () => {
   it.each(["parallel", "retry"] as const)("preserves spawn.%s", async (method) => {
     const expression =
@@ -47,14 +43,14 @@ describe("harness callable parity", () => {
     const modules = { agent: makeAgentModule(spawnAgent) };
     const direct = await run(source, { modules, entryPointArgs: [{}] });
     expect(direct.ok).toBe(true);
+    if (!direct.ok) throw direct.error;
     expect(spawnAgent).toHaveBeenCalledTimes(method === "parallel" ? 2 : 1);
     spawnAgent.mockClear();
-    writePair(source);
+    await writePair(source);
     const harness = await runHarnessPair(mdPath, { snapshotPath, modulesFor: () => modules });
     expect(harness).toMatchObject({ ok: true, returnValue: direct.returnValue });
     expect(spawnAgent).toHaveBeenCalledTimes(method === "parallel" ? 2 : 1);
   });
-
   it("preserves chaining on a native async host function", async () => {
     const source = [
       'import { read } from "host";',
@@ -73,13 +69,12 @@ describe("harness callable parity", () => {
       returnValue: "example result"
     });
     expect(calls).toBe(1);
-    writePair(source);
+    await writePair(source);
     await expect(
       runHarnessPair(mdPath, { snapshotPath, modulesFor: () => modules })
     ).resolves.toMatchObject({ ok: true, returnValue: "example result" });
     expect(calls).toBe(2);
   });
-
   const contracts = [
     {
       name: "sync promise results",
@@ -128,7 +123,6 @@ describe("harness callable parity", () => {
       expected: "example result"
     }
   ];
-
   describe.each(["record", "map"] as const)("%s modules", (kind) => {
     it.each(contracts)("preserves $name", async (contract) => {
       const source = `import { read } from "host"; export default async (frontmatter) => { ${contract.body} };`;
@@ -140,7 +134,7 @@ describe("harness callable parity", () => {
         ok: true,
         returnValue: contract.expected
       });
-      writePair(source);
+      await writePair(source);
       const options = { snapshotPath, modulesFor: () => modules };
       expect(
         await runHarnessPair(mdPath, {
@@ -149,10 +143,10 @@ describe("harness callable parity", () => {
           snapshotIntervalMs: -1
         })
       ).toMatchObject({ ok: true, returnValue: contract.expected });
-      expect(vol.existsSync(snapshotPath)).toBe(true);
-      const persisted = vol.toJSON();
-      vol.reset();
-      vol.fromJSON(persisted);
+      expect(await exists(vol, snapshotPath)).toBe(true);
+      const persisted = await snapshotFs(vol);
+      vol = await createFs();
+      await seedFs(vol, persisted);
       const unexpectedRead = () => {
         throw new Error("Completed host call repeated during recovery");
       };
@@ -171,11 +165,10 @@ describe("harness callable parity", () => {
       expect(
         await runHarnessPair(mdPath, { snapshotPath, modulesFor: () => restoredModules })
       ).toMatchObject({ ok: true, returnValue: contract.expected });
-      expect(vol.existsSync(snapshotPath)).toBe(false);
-      expect(vol.existsSync(`${snapshotPath}.host-calls.json`)).toBe(false);
+      expect(await exists(vol, snapshotPath)).toBe(false);
+      expect(await exists(vol, `${snapshotPath}.host-calls.json`)).toBe(false);
     });
   });
-
   it("preserves spawn.retry attempt behavior and logical usage", async () => {
     const source = [
       'import { spawn } from "agent";',
@@ -219,7 +212,7 @@ describe("harness callable parity", () => {
       await run(source, { modules: { agent: makeAgentModule(directAgent) }, entryPointArgs: [{}] })
     ).toMatchObject({ ok: true, returnValue: "done" });
     expect(directAgent).toHaveBeenCalledTimes(2);
-    writePair(source);
+    await writePair(source);
     expect(
       await runHarnessPair(mdPath, {
         snapshotPath,
@@ -228,7 +221,6 @@ describe("harness callable parity", () => {
     ).toMatchObject({ ok: true, returnValue: "done", usage: { spawnCount: 1, attemptCount: 2 } });
     expect(spawnAgent).toHaveBeenCalledTimes(2);
   });
-
   it.each(["parallel", "retry", "async-chain"] as const)(
     "resumes after completed %s work without repeating it",
     async (method) => {
@@ -271,7 +263,7 @@ describe("harness callable parity", () => {
       expect(baseline).toMatchObject({ ok: true, returnValue: expected });
       spawnAgent.mockClear();
       reads = 0;
-      writePair(source);
+      await writePair(source);
       const waiting = deferred<void>();
       const pending = deferred<void>();
       void pending.promise.catch(() => undefined);
@@ -300,7 +292,7 @@ describe("harness callable parity", () => {
         ]);
         for (let index = 0; index < 3; index += 1)
           await new Promise<void>((resolve) => setImmediate(resolve));
-        expect(vol.existsSync(snapshotPath)).toBe(true);
+        expect(await exists(vol, snapshotPath)).toBe(true);
         expect(reads).toBe(method === "async-chain" ? 1 : 0);
         expect(spawnAgent).toHaveBeenCalledTimes(
           method === "parallel" ? 2 : method === "retry" ? 1 : 0
@@ -313,9 +305,9 @@ describe("harness callable parity", () => {
         pending.reject(new Error("Fixture cleanup"));
         await original.catch(() => undefined);
       }
-      const persisted = vol.toJSON();
-      vol.reset();
-      vol.fromJSON(persisted);
+      const persisted = await snapshotFs(vol);
+      vol = await createFs();
+      await seedFs(vol, persisted);
       const resumedAgent = vi.fn(async () => {
         throw new Error("Completed agent repeated");
       });
@@ -335,12 +327,11 @@ describe("harness callable parity", () => {
       expect(resumedAgent).not.toHaveBeenCalled();
       expect(resumedRead).not.toHaveBeenCalled();
       expect(resumedWait).toHaveBeenCalledExactlyOnceWith(expected);
-      expect(vol.existsSync(snapshotPath)).toBe(false);
-      expect(vol.existsSync(`${snapshotPath}.host-calls.json`)).toBe(false);
+      expect(await exists(vol, snapshotPath)).toBe(false);
+      expect(await exists(vol, `${snapshotPath}.host-calls.json`)).toBe(false);
     }
   );
 });
-
 function deferred<Value>() {
   let resolve!: (value: Value | PromiseLike<Value>) => void;
   let reject!: (reason: unknown) => void;

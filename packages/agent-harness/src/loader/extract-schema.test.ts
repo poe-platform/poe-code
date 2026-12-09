@@ -36,28 +36,36 @@ describe("extractSchema", () => {
   it.each([undefined, new Budget({ arrayLength: 2000 }), new Budget({ maxSteps: 10000 })])(
     "evaluates large schemas with omitted or individual budgets: %s",
     async (budget) => {
-      const values = Array.from({ length: 1001 }, (_, index) => `value${index}`);
+      const values: [string, ...string[]] = [
+        "value0",
+        ...Array.from({ length: 1000 }, (_, index) => `value${index + 1}`)
+      ];
       const source = `export const schema = S.Enum(${JSON.stringify(values)});`;
-      await expect(extractSchema(source, "/schema.ajs", { budget })).resolves.toEqual(S.Enum(values));
+      await expect(extractSchema(source, "/schema.ajs", { budget })).resolves.toEqual(
+        S.Enum(values)
+      );
     }
   );
 
-  it.each([
-    { arrayLength: 1 },
-    { dataSize: 1 },
-    { stringLength: 1 },
-    { maxCallDepth: 1 }
-  ])("honors an individual schema resource limit: %s", async (limits) => {
-    await expect(extractSchema(
-      'export const schema = (() => (() => S.Enum(["first", "second"]))())();',
-      "/schema.ajs", { budget: new Budget(limits) }
-    )).rejects.toThrow("budget exceeded");
-  });
+  it.each([{ arrayLength: 1 }, { dataSize: 1 }, { stringLength: 1 }, { maxCallDepth: 1 }])(
+    "honors an individual schema resource limit: %s",
+    async (limits) => {
+      await expect(
+        extractSchema(
+          'export const schema = (() => (() => S.Enum(["first", "second"]))())();',
+          "/schema.ajs",
+          { budget: new Budget(limits) }
+        )
+      ).rejects.toThrow("budget exceeded");
+    }
+  );
 
   it("honors an explicit schema step limit", async () => {
-    await expect(extractSchema("export const schema = S.String();", "/schema.ajs", {
-      budget: new Budget({ maxSteps: 1 })
-    })).rejects.toThrow("budget exceeded");
+    await expect(
+      extractSchema("export const schema = S.String();", "/schema.ajs", {
+        budget: new Budget({ maxSteps: 1 })
+      })
+    ).rejects.toThrow("budget exceeded");
   });
 
   it("is re-exported from the package entrypoint", () => {

@@ -1,58 +1,63 @@
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
-import { harnessFileSystem } from "../filesystem.js";
+import { openDefaultFileSystem, cwd } from "#harness-platform";
+import {
+  posixPath,
+  readFuseDirectory,
+  type FuseDirectoryEntry
+} from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { joinPath as join } from "@poe-code/safe-fs/runtime-core";
-
 import { hasOwnErrorCode } from "../error-codes.js";
-import { MissingPairError, resolvePair, type HarnessFs, type HarnessPair } from "../loader/pair.js";
-
-type DirectoryEntry = string | { name: string; isDirectory(): boolean };
-
+import { MissingPairError, resolvePair, type HarnessPair } from "../loader/pair.js";
 function isMissingDirectory(error: unknown): boolean {
   return hasOwnErrorCode(error, "ENOENT") || hasOwnErrorCode(error, "ENOTDIR");
 }
-
 export async function discoverHarnesses(
   rootDir: string,
-  inputFs?: HarnessFs | FileSystem
+  inputFs?: FuseFileSystem
 ): Promise<HarnessPair[]> {
-  const fs = inputFs === undefined || "capabilities" in inputFs ? harnessFileSystem(inputFs) : inputFs;
-  if (!fs.readdir) {
-    throw new Error("discoverHarnesses requires a filesystem with readdir support");
-  }
-
-  let entries: DirectoryEntry[];
+  const fs = inputFs ?? (await openDefaultFileSystem("/"));
+  let failed = false;
   try {
-    entries = await fs.readdir(rootDir, { withFileTypes: true });
-  } catch (error) {
-    if (isMissingDirectory(error)) {
-      return [];
-    }
-    throw error;
-  }
-
-  const pairs: HarnessPair[] = [];
-  for (const entry of entries) {
-    const name = typeof entry === "string" ? entry : entry.name;
-    if (typeof entry !== "string" && !entry.isDirectory()) {
-      continue;
-    }
-
-    if (typeof entry === "string") {
-      const stat = await fs.stat(join(rootDir, entry));
-      if (!stat.isDirectory?.()) {
-        continue;
-      }
-    }
-
+    let entries: FuseDirectoryEntry[];
     try {
-      pairs.push(await resolvePair(join(rootDir, name, `${name}.md`), fs));
+      entries = await readFuseDirectory(fs, inputFs ? rootDir : posixPath.resolve(cwd(), rootDir));
     } catch (error) {
-      if (error instanceof MissingPairError) {
-        continue;
+      if (isMissingDirectory(error)) {
+        return [];
       }
       throw error;
     }
+    const pairs: HarnessPair[] = [];
+    for (const entry of entries) {
+      if (entry.type !== "directory") continue;
+      const name = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name);
+      try {
+        const pair = await resolvePair(
+          inputFs
+            ? join(rootDir, name, `${name}.md`)
+            : posixPath.resolve(cwd(), rootDir, name, `${name}.md`),
+          fs
+        );
+        pairs.push({
+          ...pair,
+          mdPath: join(rootDir, name, `${name}.md`),
+          ajsPath: join(rootDir, name, `${name}.ajs`)
+        });
+      } catch (error) {
+        if (error instanceof MissingPairError) {
+          continue;
+        }
+        throw error;
+      }
+    }
+    return pairs.sort((left, right) => left.basename.localeCompare(right.basename));
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    if (!inputFs)
+      await fs.destroy().catch((error) => {
+        if (!failed) throw error;
+      });
   }
-
-  return pairs.sort((left, right) => left.basename.localeCompare(right.basename));
 }

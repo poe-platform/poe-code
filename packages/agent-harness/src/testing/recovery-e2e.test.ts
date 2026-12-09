@@ -1,28 +1,23 @@
+import { createFs, exists } from "../../testing/filesystem.js";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+let vol: FuseFileSystem;
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { vol } from "memfs";
-
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return {
-    ...fs.promises,
-    default: fs.promises
-  };
-});
-
+vi.mock("#harness-platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../platform.js")>()),
+  openDefaultFileSystem: async () => ({ ...vol, destroy: async () => {} })
+}));
 const { runHarnessPair } = await import("../loader/run.js");
-
 describe("harness recovery e2e", () => {
-  beforeEach(() => {
-    vol.reset();
-    vol.mkdirSync("/snapshots", { recursive: true });
+  beforeEach(async () => {
+    vol = await createFs();
+    await mkdirFusePath(vol, "/snapshots", { recursive: true });
   });
-
   afterEach(() => {
     vi.restoreAllMocks();
   });
-
   it("continues after a crash following the first await and matches a single-run baseline", async () => {
-    const harness = createHarness(
+    const harness = await createHarness(
       "after-first-await",
       [
         'import { step } from "host";',
@@ -42,7 +37,6 @@ describe("harness recovery e2e", () => {
       completed: [["first", "alpha"]],
       pending: "second"
     });
-
     const resumedCalls: string[] = [];
     const resumed = await resumeHarness(harness.mdPath, {
       async step(name: string) {
@@ -50,7 +44,6 @@ describe("harness recovery e2e", () => {
         return "beta";
       }
     });
-
     expect(crash.calls).toEqual(["first", "second"]);
     expect(resumedCalls).toEqual(["second"]);
     expect(resumed).toMatchObject({
@@ -58,9 +51,8 @@ describe("harness recovery e2e", () => {
       returnValue: readReturnValue(baseline)
     });
   });
-
   it("continues a for-of loop from the first uncached iteration after a crash", async () => {
-    const harness = createHarness(
+    const harness = await createHarness(
       "for-of",
       [
         'import { step } from "host";',
@@ -85,7 +77,6 @@ describe("harness recovery e2e", () => {
       ],
       pending: "3"
     });
-
     const resumedCalls: string[] = [];
     const resumed = await resumeHarness(harness.mdPath, {
       async step(value: string) {
@@ -93,7 +84,6 @@ describe("harness recovery e2e", () => {
         return "v".concat(value);
       }
     });
-
     expect(crash.calls).toEqual(["1", "2", "3"]);
     expect(resumedCalls).toEqual(["3", "4"]);
     expect(resumed).toMatchObject({
@@ -101,9 +91,8 @@ describe("harness recovery e2e", () => {
       returnValue: readReturnValue(baseline)
     });
   });
-
   it("continues from a try block crash and reaches the original throw and catch", async () => {
-    const harness = createHarness(
+    const harness = await createHarness(
       "try-catch",
       [
         'import { step } from "host";',
@@ -120,26 +109,22 @@ describe("harness recovery e2e", () => {
         "};"
       ].join("\n")
     );
-
     await crashAtPendingCall(harness.mdPath, {
       completed: [],
       pending: "before-throw"
     });
-
     const resumed = await resumeHarness(harness.mdPath, {
       async step() {
         return "ready";
       }
     });
-
     expect(resumed).toMatchObject({
       ok: true,
       returnValue: "caught:boom"
     });
   });
-
   it("re-enters a finally clause without double-executing completed side effects", async () => {
-    const harness = createHarness(
+    const harness = await createHarness(
       "finally-once",
       [
         'import { cleanup, wait } from "host";',
@@ -172,17 +157,14 @@ describe("harness recovery e2e", () => {
       snapshotIntervalMs: -1,
       snapshotPath: snapshotPath()
     });
-
     await flushMicrotasks();
     expect(cleanupCalls).toBe(1);
-    expect(vol.existsSync(snapshotPath())).toBe(true);
-
+    expect(await exists(vol, snapshotPath())).toBe(true);
     controller.abort();
     wait.reject(new Error("crashed"));
     await expect(firstRun).rejects.toMatchObject({
       name: "AbortError"
     });
-
     const resumed = await resumeHarness(harness.mdPath, {
       cleanup() {
         cleanupCalls += 1;
@@ -191,16 +173,14 @@ describe("harness recovery e2e", () => {
         return "done";
       }
     });
-
     expect(cleanupCalls).toBe(1);
     expect(resumed).toMatchObject({
       ok: true,
       returnValue: "body"
     });
   });
-
   it("reads cached completed host calls and re-issues the host call pending at crash time", async () => {
-    const harness = createHarness(
+    const harness = await createHarness(
       "host-call-policy",
       [
         'import { call } from "host";',
@@ -211,12 +191,10 @@ describe("harness recovery e2e", () => {
         "};"
       ].join("\n")
     );
-
     await crashAtPendingCall(harness.mdPath, {
       completed: [["cached", "from-cache"]],
       pending: "pending"
     });
-
     const resumedCalls: string[] = [];
     const resumed = await resumeHarness(harness.mdPath, {
       async call(name: string) {
@@ -224,16 +202,14 @@ describe("harness recovery e2e", () => {
         return "from-resume";
       }
     });
-
     expect(resumedCalls).toEqual(["pending"]);
     expect(resumed).toMatchObject({
       ok: true,
       returnValue: "from-cache|from-resume"
     });
   });
-
   it("treats a crash after final return as a no-op restore with the cached value", async () => {
-    const harness = createHarness(
+    const harness = await createHarness(
       "after-return",
       [
         'import { value } from "host";',
@@ -260,23 +236,20 @@ describe("harness recovery e2e", () => {
       ok: true,
       returnValue: "cached-final"
     });
-
     const restored = await resumeHarness(harness.mdPath, {
       async value() {
         hostCalls += 1;
         return "should-not-run";
       }
     });
-
     expect(hostCalls).toBe(1);
     expect(restored).toMatchObject({
       ok: true,
       returnValue: "cached-final"
     });
   });
-
   it("resolves two in-flight promises in deterministic order after restore", async () => {
-    const harness = createHarness(
+    const harness = await createHarness(
       "two-pending",
       [
         'import { later } from "host";',
@@ -313,19 +286,16 @@ describe("harness recovery e2e", () => {
       snapshotIntervalMs: -1,
       snapshotPath: snapshotPath()
     });
-
     await flushMicrotasks();
     await waitForCall(firstCalls, "right");
     expect(firstCalls).toEqual(["left", "right"]);
-    expect(vol.existsSync(snapshotPath())).toBe(true);
-
+    expect(await exists(vol, snapshotPath())).toBe(true);
     controller.abort();
     firstRun.left.reject(new Error("crashed"));
     firstRun.right.reject(new Error("crashed"));
     await expect(crashed).rejects.toMatchObject({
       name: "AbortError"
     });
-
     const secondRun = {
       left: createDeferred<string>(),
       right: createDeferred<string>()
@@ -343,20 +313,17 @@ describe("harness recovery e2e", () => {
       snapshotIntervalMs: -1,
       snapshotPath: snapshotPath()
     });
-
     await waitForCall(resumedCalls, "right");
     expect(resumedCalls).toEqual(["left", "right"]);
     secondRun.right.resolve("right:done");
     secondRun.left.resolve("left:done");
-
     await expect(resumed).resolves.toMatchObject({
       ok: true,
       returnValue: readReturnValue(baseline)
     });
   });
-
   it("rejects source hash mismatches without starting a partial run", async () => {
-    const harness = createHarness(
+    const harness = await createHarness(
       "source-mismatch",
       [
         'import { step } from "host";',
@@ -371,18 +338,20 @@ describe("harness recovery e2e", () => {
       completed: [["first", "alpha"]],
       pending: "second"
     });
-    vol.writeFileSync(
+    await writeFuseFile(
+      vol,
       harness.ajsPath,
-      [
-        'import { step } from "host";',
-        "export default async (frontmatter) => {",
-        "  const first = await step('first');",
-        "  const second = await step('second');",
-        "  return first.concat('|changed|').concat(second);",
-        "};"
-      ].join("\n")
+      new TextEncoder().encode(
+        [
+          'import { step } from "host";',
+          "export default async (frontmatter) => {",
+          "  const first = await step('first');",
+          "  const second = await step('second');",
+          "  return first.concat('|changed|').concat(second);",
+          "};"
+        ].join("\n")
+      )
     );
-
     const calls: string[] = [];
     await expect(
       resumeHarness(harness.mdPath, {
@@ -393,22 +362,30 @@ describe("harness recovery e2e", () => {
       })
     ).rejects.toThrow("source changed since snapshot was taken");
     expect(calls).toEqual([]);
-    expect(vol.existsSync(snapshotPath())).toBe(true);
+    expect(await exists(vol, snapshotPath())).toBe(true);
   });
 });
-
-function createHarness(name: string, script: string): { ajsPath: string; mdPath: string } {
+async function createHarness(
+  name: string,
+  script: string
+): Promise<{
+  ajsPath: string;
+  mdPath: string;
+}> {
   const mdPath = `/repo/harness/${name}.md`;
   const ajsPath = `/repo/harness/${name}.ajs`;
-  vol.mkdirSync("/repo/harness", { recursive: true });
-  vol.writeFileSync(mdPath, `---\nkind: ${name}\nversion: 1\n---\n`);
-  vol.writeFileSync(ajsPath, script);
+  await mkdirFusePath(vol, "/repo/harness", { recursive: true });
+  await writeFuseFile(
+    vol,
+    mdPath,
+    new TextEncoder().encode(`---\nkind: ${name}\nversion: 1\n---\n`)
+  );
+  await writeFuseFile(vol, ajsPath, new TextEncoder().encode(script));
   return {
     ajsPath,
     mdPath
   };
 }
-
 async function runBaseline(
   mdPath: string,
   host: Record<string, (...args: never[]) => unknown>
@@ -422,7 +399,6 @@ async function runBaseline(
     snapshotPath: "/snapshots/baseline.json"
   });
 }
-
 async function resumeHarness(
   mdPath: string,
   host: Record<string, (...args: never[]) => unknown>
@@ -435,14 +411,15 @@ async function resumeHarness(
     snapshotPath: snapshotPath()
   });
 }
-
 async function crashAtPendingCall(
   mdPath: string,
   input: {
     completed: Array<[name: string, result: string]>;
     pending: string;
   }
-): Promise<{ calls: string[] }> {
+): Promise<{
+  calls: string[];
+}> {
   const pending = createDeferred<string>();
   const controller = new AbortController();
   const completed = new Map(input.completed);
@@ -471,34 +448,28 @@ async function crashAtPendingCall(
     snapshotIntervalMs: -1,
     snapshotPath: snapshotPath()
   });
-
   await flushMicrotasks();
   for (const [name] of input.completed) {
     await waitForCall(calls, name);
     await flushMicrotasks();
   }
   await waitForCall(calls, input.pending);
-  expect(vol.existsSync(snapshotPath())).toBe(true);
-
+  expect(await exists(vol, snapshotPath())).toBe(true);
   controller.abort();
   pending.reject(new Error("crashed"));
   await expect(run).rejects.toMatchObject({
     name: "AbortError"
   });
-
   return {
     calls
   };
 }
-
 function readReturnValue(result: Awaited<ReturnType<typeof runHarnessPair>>): unknown {
   if (!result.ok) {
     throw new Error("Expected harness run to succeed.");
   }
-
   return result.returnValue;
 }
-
 function createDeferred<TValue>() {
   let resolve!: (value: TValue) => void;
   let reject!: (reason?: unknown) => void;
@@ -506,14 +477,12 @@ function createDeferred<TValue>() {
     resolve = innerResolve;
     reject = innerReject;
   });
-
   return {
     promise,
     reject,
     resolve
   };
 }
-
 async function waitForCall(calls: readonly string[], name: string): Promise<void> {
   for (let attempt = 0; attempt < 10; attempt += 1) {
     if (calls.includes(name)) {
@@ -521,17 +490,14 @@ async function waitForCall(calls: readonly string[], name: string): Promise<void
     }
     await flushMicrotasks();
   }
-
   throw new Error(`Timed out waiting for host call '${name}'.`);
 }
-
 async function flushMicrotasks(): Promise<void> {
   for (let index = 0; index < 3; index += 1) {
     await Promise.resolve();
     await new Promise<void>((resolve) => setImmediate(resolve));
   }
 }
-
 function snapshotPath(): string {
   return "/snapshots/recovery.json";
 }

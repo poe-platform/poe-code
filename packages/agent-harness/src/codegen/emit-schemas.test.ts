@@ -1,8 +1,10 @@
-import { Volume, createFsFromVolume } from "memfs";
+import { readFileSync } from "node:fs";
+import { listBuiltinTemplates } from "../templates/index.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { createFs, directoryNames, readText } from "../../testing/filesystem.js";
+import { mkdirFusePath, symlinkFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
-
 import { runHarnessCodegen } from "./emit-schemas.js";
-
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
   callback: () => Promise<T> | T
@@ -16,7 +18,6 @@ async function withObjectPrototypeProperties<T>(
       writable: true
     });
   }
-
   try {
     return await callback();
   } finally {
@@ -29,19 +30,23 @@ async function withObjectPrototypeProperties<T>(
     }
   }
 }
+const templateFiles = Object.fromEntries(
+  listBuiltinTemplates().map((template) => [
+    template.ajsPath,
+    readFileSync(template.ajsPath, "utf8")
+  ])
+);
 
 describe("harness schema codegen", () => {
   it("writes all built-in harness schema files into docs/schemas/harnesses", async () => {
-    const volume = new Volume();
-    const fs = createFsFromVolume(volume).promises;
-
+    const volume = await createFs(templateFiles);
+    const fs = volume;
     await runHarnessCodegen({
       fs,
       repoRoot: "/repo"
     });
-
     await expect(
-      fs.readdir("/repo/docs/schemas/harnesses").then((entries) => [...entries].sort())
+      directoryNames(fs, "/repo/docs/schemas/harnesses").then((entries) => [...entries].sort())
     ).resolves.toEqual([
       "coverage-demo.schema.json",
       "experiment-demo.schema.json",
@@ -49,7 +54,6 @@ describe("harness schema codegen", () => {
       "ralph-demo.schema.json",
       "superintendent-demo.schema.json"
     ]);
-
     for (const kind of [
       "coverage-demo",
       "experiment-demo",
@@ -57,13 +61,12 @@ describe("harness schema codegen", () => {
       "ralph-demo",
       "superintendent-demo"
     ]) {
-      const raw = await fs.readFile(`/repo/docs/schemas/harnesses/${kind}.schema.json`, "utf8");
+      const raw = await readText(fs, `/repo/docs/schemas/harnesses/${kind}.schema.json`);
       const schema = JSON.parse(raw.toString()) as {
         $id?: string;
         $schema?: string;
         properties?: Record<string, unknown>;
       };
-
       expect(schema.$schema).toBe("https://json-schema.org/draft/2020-12/schema");
       expect(schema.$id).toBe(
         `https://poe-platform.github.io/poe-code/schemas/harnesses/${kind}.schema.json`
@@ -74,19 +77,15 @@ describe("harness schema codegen", () => {
       }
     }
   });
-
   it("serializes schema keys in a stable order", async () => {
-    const volume = new Volume();
-    const fs = createFsFromVolume(volume).promises;
-
+    const volume = await createFs(templateFiles);
+    const fs = volume;
     await runHarnessCodegen({
       fs,
       repoRoot: "/repo"
     });
-
-    const raw = await fs.readFile("/repo/docs/schemas/harnesses/ralph-demo.schema.json", "utf8");
+    const raw = await readText(fs, "/repo/docs/schemas/harnesses/ralph-demo.schema.json");
     const lines = raw.toString().split("\n");
-
     expect(lines.slice(0, 4)).toEqual([
       "{",
       '  "$schema": "https://json-schema.org/draft/2020-12/schema",',
@@ -99,153 +98,140 @@ describe("harness schema codegen", () => {
       "enum": [
         "https://poe-platform.github.io/poe-code/schemas/harnesses/ralph-demo.schema.json"`);
   });
-
   it("rejects a generated schema symlink outside the repository", async () => {
-    const volume = Volume.fromJSON({
-      "/outside.json": "{\"external\":true}\n"
-    });
-    const fs = createFsFromVolume(volume).promises;
-    volume.mkdirSync("/repo/docs/schemas/harnesses", { recursive: true });
-    volume.symlinkSync(
+    const volume = await createFs({ ...templateFiles, "/outside.json": '{"external":true}\n' });
+    const fs = volume;
+    await mkdirFusePath(volume, "/repo/docs/schemas/harnesses", { recursive: true });
+    await symlinkFusePath(
+      volume,
       "/outside.json",
       "/repo/docs/schemas/harnesses/pipeline-demo.schema.json"
     );
-
     await expect(runHarnessCodegen({ fs, repoRoot: "/repo" })).rejects.toThrow(
       "Generated schema output must remain inside the repository."
     );
-    await expect(fs.readFile("/outside.json", "utf8")).resolves.toBe("{\"external\":true}\n");
+    await expect(readText(fs, "/outside.json")).resolves.toBe('{"external":true}\n');
   });
-
   it("does not ignore schema realpath errors with inherited missing-path codes", async () => {
-    const volume = new Volume();
-    const rawFs = createFsFromVolume(volume).promises;
-    const fs = {
+    const volume = await createFs(templateFiles);
+    const rawFs = volume;
+    const fs: FuseFileSystem = {
       ...rawFs,
-      async realpath(filePath: Parameters<typeof rawFs.realpath>[0]) {
-        if (String(filePath).endsWith("/coverage-demo.schema.json")) {
+      async lookup(parent, name, options) {
+        if (new TextDecoder().decode(name) === "coverage-demo.schema.json")
           throw new Error("schema realpath denied");
-        }
-
-        return rawFs.realpath(filePath);
+        return rawFs.lookup(parent, name, options);
       }
     };
-
     await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
       await expect(runHarnessCodegen({ fs, repoRoot: "/repo" })).rejects.toThrow(
         "schema realpath denied"
       );
     });
   });
-
   it("does not remove a colliding staged schema symlink", async () => {
-    const volume = Volume.fromJSON({
-      "/outside.tmp": "outside-state\n"
-    });
-    const rawFs = createFsFromVolume(volume).promises;
+    const volume = await createFs({ ...templateFiles, "/outside.tmp": "outside-state\n" });
+    const rawFs = volume;
     let stagedPath: string | undefined;
-    const fs = {
+    const fs: FuseFileSystem = {
       ...rawFs,
-      async writeFile(
-        filePath: Parameters<typeof rawFs.writeFile>[0],
-        data: Parameters<typeof rawFs.writeFile>[1],
-        options?: Parameters<typeof rawFs.writeFile>[2]
-      ) {
-        const pathText = String(filePath);
+      async create(parent, name, options) {
+        const pathText = "/repo/docs/schemas/harnesses/" + new TextDecoder().decode(name);
         if (
           pathText.startsWith("/repo/docs/schemas/harnesses/.coverage-demo.schema.json.") &&
           pathText.endsWith(".tmp")
         ) {
           stagedPath = pathText;
-          volume.symlinkSync("/outside.tmp", pathText);
-          expect(options).toEqual({ encoding: "utf8", flag: "wx" });
+          await symlinkFusePath(volume, "/outside.tmp", pathText);
+          expect(options.flag).toBe("wx");
         }
-
-        return rawFs.writeFile(filePath, data, options);
+        return rawFs.create!(parent, name, options);
       }
     };
-
     await expect(runHarnessCodegen({ fs, repoRoot: "/repo" })).rejects.toThrow();
-
     expect(stagedPath).toBeDefined();
-    expect(volume.readFileSync("/outside.tmp", "utf8")).toBe("outside-state\n");
-    expect(volume.lstatSync(stagedPath as string).isSymbolicLink()).toBe(true);
-    await expect(fs.readFile("/repo/docs/schemas/harnesses/coverage-demo.schema.json", "utf8"))
-      .rejects.toThrow();
+    expect(await readText(volume, "/outside.tmp")).toBe("outside-state\n");
+    expect(
+      (await statFusePath(volume, stagedPath as string, { followFinal: false })).type === "symlink"
+    ).toBe(true);
+    await expect(
+      readText(fs, "/repo/docs/schemas/harnesses/coverage-demo.schema.json")
+    ).rejects.toThrow();
   });
-
   it("restores previously published schemas when a later write fails", async () => {
-    const volume = Volume.fromJSON({
+    const volume = await createFs({
+      ...templateFiles,
       "/repo/docs/schemas/harnesses/coverage-demo.schema.json": "old coverage schema\n",
       "/repo/docs/schemas/harnesses/experiment-demo.schema.json": "old experiment schema\n"
     });
-    const rawFs = createFsFromVolume(volume).promises;
+    const rawFs = volume;
     let writeCount = 0;
     let partialStagedPath: string | undefined;
-    const fs = {
+    const paths = new Map<Parameters<typeof rawFs.lookup>[0], string>();
+    const fs: FuseFileSystem = {
       ...rawFs,
-      async writeFile(
-        filePath: Parameters<typeof rawFs.writeFile>[0],
-        data: Parameters<typeof rawFs.writeFile>[1],
-        options?: Parameters<typeof rawFs.writeFile>[2]
-      ) {
-        writeCount += 1;
+      async create(parent, name, options) {
+        const entry = await rawFs.create!(parent, name, options);
+        paths.set(entry.ino, "/repo/docs/schemas/harnesses/" + new TextDecoder().decode(name));
+        return entry;
+      },
+      async write(ino, fh, offset, data, options) {
+        writeCount++;
         if (writeCount === 2) {
-          partialStagedPath = String(filePath);
-          await rawFs.writeFile(filePath, "partial schema\n", options);
+          partialStagedPath = paths.get(ino);
+          await rawFs.write!(
+            ino,
+            fh,
+            offset,
+            new TextEncoder().encode("partial schema\n"),
+            options
+          );
           throw new Error("simulated later schema failure");
         }
-
-        return rawFs.writeFile(filePath, data, options);
+        return rawFs.write!(ino, fh, offset, data, options);
       }
     };
-
     await expect(runHarnessCodegen({ fs, repoRoot: "/repo" })).rejects.toThrow(
       "simulated later schema failure"
     );
-    await expect(fs.readFile("/repo/docs/schemas/harnesses/coverage-demo.schema.json", "utf8"))
-      .resolves.toBe("old coverage schema\n");
-    await expect(fs.readFile("/repo/docs/schemas/harnesses/experiment-demo.schema.json", "utf8"))
-      .resolves.toBe("old experiment schema\n");
+    await expect(
+      readText(fs, "/repo/docs/schemas/harnesses/coverage-demo.schema.json")
+    ).resolves.toBe("old coverage schema\n");
+    await expect(
+      readText(fs, "/repo/docs/schemas/harnesses/experiment-demo.schema.json")
+    ).resolves.toBe("old experiment schema\n");
     expect(partialStagedPath).toMatch(
       /^\/repo\/docs\/schemas\/harnesses\/\..+\.schema\.json\..+\.tmp$/
     );
-    await expect(fs.readFile(partialStagedPath ?? "", "utf8")).rejects.toThrow();
+    await expect(readText(fs, partialStagedPath ?? "")).rejects.toThrow();
   });
-
   it("restores previously published schemas when a later publish rename fails", async () => {
-    const volume = Volume.fromJSON({
+    const volume = await createFs({
+      ...templateFiles,
       "/repo/docs/schemas/harnesses/coverage-demo.schema.json": "old coverage schema\n",
       "/repo/docs/schemas/harnesses/experiment-demo.schema.json": "old experiment schema\n"
     });
-    const rawFs = createFsFromVolume(volume).promises;
-    const fs = {
+    const rawFs = volume;
+    const fs: FuseFileSystem = {
       ...rawFs,
-      async rename(
-        fromPath: Parameters<typeof rawFs.rename>[0],
-        toPath: Parameters<typeof rawFs.rename>[1]
-      ) {
-        const fromText = String(fromPath);
-        if (
-          fromText.includes("/.experiment-demo.schema.json.") &&
-          fromText.endsWith(".tmp")
-        ) {
+      async rename(fromParent, fromName, toParent, toName, options) {
+        const fromText = new TextDecoder().decode(fromName);
+        if (fromText.startsWith(".experiment-demo.schema.json.") && fromText.endsWith(".tmp"))
           throw new Error("simulated schema publish failure");
-        }
-
-        return rawFs.rename(fromPath, toPath);
+        return rawFs.rename!(fromParent, fromName, toParent, toName, options);
       }
     };
-
     await expect(runHarnessCodegen({ fs, repoRoot: "/repo" })).rejects.toThrow(
       "simulated schema publish failure"
     );
-    await expect(fs.readFile("/repo/docs/schemas/harnesses/coverage-demo.schema.json", "utf8"))
-      .resolves.toBe("old coverage schema\n");
-    await expect(fs.readFile("/repo/docs/schemas/harnesses/experiment-demo.schema.json", "utf8"))
-      .resolves.toBe("old experiment schema\n");
     await expect(
-      fs.readdir("/repo/docs/schemas/harnesses").then((entries) => [...entries].sort())
+      readText(fs, "/repo/docs/schemas/harnesses/coverage-demo.schema.json")
+    ).resolves.toBe("old coverage schema\n");
+    await expect(
+      readText(fs, "/repo/docs/schemas/harnesses/experiment-demo.schema.json")
+    ).resolves.toBe("old experiment schema\n");
+    await expect(
+      directoryNames(fs, "/repo/docs/schemas/harnesses").then((entries) => [...entries].sort())
     ).resolves.toEqual(["coverage-demo.schema.json", "experiment-demo.schema.json"]);
   });
 });

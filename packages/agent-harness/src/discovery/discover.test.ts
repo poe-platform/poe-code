@@ -1,25 +1,8 @@
-import { isAbsolute, resolve } from "node:path";
-import { createFsFromVolume, Volume } from "memfs";
+import { createFs } from "../../testing/filesystem.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { describe, expect, it } from "vitest";
-
 import * as api from "../index.js";
 import { discoverHarnesses } from "./discover.js";
-import type { HarnessFs } from "../loader/pair.js";
-
-function memfs(files: Record<string, string | null>, cwd = "/"): HarnessFs {
-  const volume = Volume.fromJSON(files, "/");
-  const fs = createFsFromVolume(volume).promises;
-
-  return {
-    readdir(path, options) {
-      return fs.readdir(isAbsolute(path) ? path : resolve(cwd, path), options);
-    },
-    stat(path) {
-      return fs.stat(isAbsolute(path) ? path : resolve(cwd, path));
-    }
-  };
-}
-
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
   callback: () => Promise<T> | T
@@ -33,7 +16,6 @@ async function withObjectPrototypeProperties<T>(
       writable: true
     });
   }
-
   try {
     return await callback();
   } finally {
@@ -46,26 +28,21 @@ async function withObjectPrototypeProperties<T>(
     }
   }
 }
-
 describe("discoverHarnesses", () => {
   it("is re-exported from the package entrypoint", () => {
     expect(api.discoverHarnesses).toBe(discoverHarnesses);
   });
-
   it("returns an empty list for an empty root", async () => {
-    const fs = memfs({
+    const fs = await createFs({
       "/repo/.poe-code/harnesses": null
     });
-
     await expect(discoverHarnesses("/repo/.poe-code/harnesses", fs)).resolves.toEqual([]);
   });
-
   it("discovers one valid pair in a first-level subdirectory", async () => {
-    const fs = memfs({
+    const fs = await createFs({
       "/repo/.poe-code/harnesses/review/review.md": "# Review",
       "/repo/.poe-code/harnesses/review/review.ajs": "export default async () => true;"
     });
-
     await expect(discoverHarnesses("/repo/.poe-code/harnesses", fs)).resolves.toEqual([
       {
         ajsPath: "/repo/.poe-code/harnesses/review/review.ajs",
@@ -74,15 +51,13 @@ describe("discoverHarnesses", () => {
       }
     ]);
   });
-
   it("discovers multiple valid pairs sorted alphabetically by basename", async () => {
-    const fs = memfs({
+    const fs = await createFs({
       "/repo/.poe-code/harnesses/zebra/zebra.md": "# Zebra",
       "/repo/.poe-code/harnesses/zebra/zebra.ajs": "export default async () => true;",
       "/repo/.poe-code/harnesses/alpha/alpha.md": "# Alpha",
       "/repo/.poe-code/harnesses/alpha/alpha.ajs": "export default async () => true;"
     });
-
     await expect(discoverHarnesses("/repo/.poe-code/harnesses", fs)).resolves.toEqual([
       {
         ajsPath: "/repo/.poe-code/harnesses/alpha/alpha.ajs",
@@ -96,14 +71,12 @@ describe("discoverHarnesses", () => {
       }
     ]);
   });
-
   it("skips half-valid subdirectories", async () => {
-    const fs = memfs({
+    const fs = await createFs({
       "/repo/.poe-code/harnesses/review/review.md": "# Review",
       "/repo/.poe-code/harnesses/build/build.md": "# Build",
       "/repo/.poe-code/harnesses/build/build.ajs": "export default async () => true;"
     });
-
     await expect(discoverHarnesses("/repo/.poe-code/harnesses", fs)).resolves.toEqual([
       {
         ajsPath: "/repo/.poe-code/harnesses/build/build.ajs",
@@ -112,15 +85,13 @@ describe("discoverHarnesses", () => {
       }
     ]);
   });
-
   it("skips pairs that do not match their containing directory name", async () => {
-    const fs = memfs({
+    const fs = await createFs({
       "/repo/.poe-code/harnesses/review/other.md": "# Other",
       "/repo/.poe-code/harnesses/review/other.ajs": "export default async () => true;",
       "/repo/.poe-code/harnesses/build/build.md": "# Build",
       "/repo/.poe-code/harnesses/build/build.ajs": "export default async () => true;"
     });
-
     await expect(discoverHarnesses("/repo/.poe-code/harnesses", fs)).resolves.toEqual([
       {
         ajsPath: "/repo/.poe-code/harnesses/build/build.ajs",
@@ -129,9 +100,8 @@ describe("discoverHarnesses", () => {
       }
     ]);
   });
-
   it("ignores unrelated files and nested harness-like pairs", async () => {
-    const fs = memfs({
+    const fs = await createFs({
       "/repo/.poe-code/harnesses/README.md": "# Harnesses",
       "/repo/.poe-code/harnesses/review/notes.txt": "notes",
       "/repo/.poe-code/harnesses/review/review.md": "# Review",
@@ -139,7 +109,6 @@ describe("discoverHarnesses", () => {
       "/repo/.poe-code/harnesses/nested/child/child.md": "# Child",
       "/repo/.poe-code/harnesses/nested/child/child.ajs": "export default async () => true;"
     });
-
     await expect(discoverHarnesses("/repo/.poe-code/harnesses", fs)).resolves.toEqual([
       {
         ajsPath: "/repo/.poe-code/harnesses/review/review.ajs",
@@ -148,20 +117,15 @@ describe("discoverHarnesses", () => {
       }
     ]);
   });
-
   it("returns an empty list for a missing root", async () => {
-    const fs = memfs({});
-
+    const fs = await createFs({});
     await expect(discoverHarnesses("/repo/.poe-code/harnesses", fs)).resolves.toEqual([]);
   });
-
   it("does not ignore readdir errors with inherited missing-directory codes", async () => {
-    const fs: HarnessFs = {
-      readdir: async () => {
+    const fs: FuseFileSystem = {
+      ...(await createFs({ "/repo/.poe-code/harnesses": null })),
+      async readdir() {
         throw new Error("harness root read denied");
-      },
-      stat: async () => {
-        throw new Error("unexpected stat");
       }
     };
 

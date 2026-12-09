@@ -1,3 +1,4 @@
+use super::MemoryVfsLimits;
 use std::sync::{Arc, Mutex};
 
 /// One backing store owns this ledger, including buffers detached from its
@@ -115,12 +116,36 @@ impl Allocation {
         Self::copy(&self.reservation.ledger, &self.data, size)
     }
 
-    pub(super) fn resize(&mut self, size: usize, maximum: usize) -> Result<(), String> {
+    pub(super) fn resize(
+        &mut self,
+        size: usize,
+        limits: &MemoryVfsLimits,
+        logical_bytes: usize,
+    ) -> Result<(), String> {
         if size > self.data.capacity() {
-            let preferred = size
-                .max(self.data.len().saturating_mul(2))
-                .max(64)
-                .min(maximum);
+            let available = self.reservation.ledger.maximum
+                - *self
+                    .reservation
+                    .ledger
+                    .used
+                    .lock()
+                    .map_err(|_| "EIO: memory ledger poisoned")?;
+            let first_block = self.data.is_empty() && (8192..=65536).contains(&size);
+            let unlimited = limits.max_total_bytes == usize::MAX
+                && limits.max_file_bytes == usize::MAX
+                && self.reservation.ledger.maximum == usize::MAX;
+            let preferred = if first_block && unlimited {
+                if size <= 16384 { 16384 } else { 65536 }
+            } else if first_block
+                && limits.max_file_bytes >= 65536
+                && available >= 65536
+                && limits.max_total_bytes.saturating_sub(logical_bytes) >= 65536
+            {
+                65536
+            } else {
+                size.max(self.data.len().saturating_mul(2)).max(64)
+            }
+            .min(limits.max_file_bytes);
             // The old allocation remains charged until the replacement is ready.
             let mut replacement = Self::allocate(&self.reservation.ledger, size, preferred)?;
             replacement.data[..self.data.len()].copy_from_slice(&self.data);
@@ -161,7 +186,18 @@ mod tests {
     fn replacement_peak_and_failure_keep_the_old_allocation_charged() {
         let ledger = MemoryLedger::new(6);
         let mut data = Allocation::copy(&ledger, b"abc", 3).unwrap();
-        assert!(data.resize(4, 4).unwrap_err().starts_with("ENOSPC:"));
+        assert!(
+            data.resize(
+                4,
+                &MemoryVfsLimits {
+                    max_file_bytes: 4,
+                    ..Default::default()
+                },
+                3
+            )
+            .unwrap_err()
+            .starts_with("ENOSPC:")
+        );
         assert_eq!(data.as_slice(), b"abc");
         assert_eq!(*ledger.used.lock().unwrap(), 3);
         drop(data);
@@ -173,11 +209,37 @@ mod tests {
     fn growth_clamps_slack_and_returns_capacity_after_the_last_owner() {
         let ledger = MemoryLedger::new(100);
         let mut data = Allocation::empty(ledger.clone());
-        data.resize(1, 100).unwrap();
+        data.resize(
+            1,
+            &MemoryVfsLimits {
+                max_file_bytes: 100,
+                ..Default::default()
+            },
+            0,
+        )
+        .unwrap();
         assert_eq!(*ledger.used.lock().unwrap(), 64);
-        data.resize(64, 100).unwrap();
+        data.resize(
+            64,
+            &MemoryVfsLimits {
+                max_file_bytes: 100,
+                ..Default::default()
+            },
+            0,
+        )
+        .unwrap();
         assert_eq!(*ledger.used.lock().unwrap(), 64);
-        assert!(data.resize(65, 100).is_err());
+        assert!(
+            data.resize(
+                65,
+                &MemoryVfsLimits {
+                    max_file_bytes: 100,
+                    ..Default::default()
+                },
+                0
+            )
+            .is_err()
+        );
         let data = Arc::new(data);
         let held = data.clone();
         drop(data);

@@ -239,7 +239,7 @@ impl RetainedFile {
         if total > state.limits.max_total_bytes {
             return Err("ENOSPC: byte limit exceeded".into());
         }
-        file.resize_data(size, state.limits.max_file_bytes, exact)?;
+        file.resize_data(size, &state.limits, state.total_bytes, exact)?;
         file.publication = None;
         file.mtime_ms = crate::vfs::now_ms();
         file.status_changed(file.mtime_ms);

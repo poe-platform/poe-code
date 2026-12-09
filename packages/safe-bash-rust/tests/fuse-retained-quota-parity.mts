@@ -65,3 +65,16 @@ test("rename admits only name growth and refuses without namespace effects", asy
   const replacement = await fs.mkdir!(fs.root, bytes("c"), 0o755);
   await fs.forget(dir.ino, 2); await fs.forget(replacement.ino, 1); await fs.destroy();
 });
+
+test("first write preallocation obeys retained and logical capacity", async () => {
+  for (const maxBytes of [256 * 1024 * 1024, 20000]) {
+    const fs = createMemoryFuseFileSystem({maxRetainedBytes: 70000, maxBytes});
+    const data = new Uint8Array(10000).fill(1);
+    await writeFuseFile(fs, "/a", data);
+    const second = writeFuseFile(fs, "/b", data);
+    if (maxBytes === 20000) await second;
+    else await assert.rejects(second, {code: "ENOSPC"});
+    assert.deepEqual(await readFuseFile(fs, "/a"), data);
+    await fs.destroy();
+  }
+});

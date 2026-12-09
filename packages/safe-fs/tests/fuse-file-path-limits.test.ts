@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { FuseFileSystem } from "../src/contracts/fuse.js";
 import type { PathLimits } from "../src/contracts/virtual-path.js";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { mkdirFusePath, symlinkFusePath } from "../src/fs/fuse-path-mutations.js";
 import { openFuseFile, readFuseFile, readFuseFileStream, writeFuseFile } from "../src/fs/fuse-runtime.js";
 
@@ -22,7 +22,7 @@ for (const [name, operation] of Object.entries(operations)) {
   for (const pathLimits of [{ maxPathBytes: 5 }, { maxPathComponents: 1 }]) {
     for (const path of ["/tree/file", "/link"]) {
       test(`${name} enforces ${JSON.stringify(pathLimits)} on ${path} before file IO`, async () => {
-        const fs = new MemoryFileSystem().fuse!;
+        const fs = createMemoryFuseFileSystem();
         await mkdirFusePath(fs, "/tree");
         await writeFuseFile(fs, "/tree/file", Uint8Array.of(42));
         await symlinkFusePath(fs, "/tree/file", "/link");

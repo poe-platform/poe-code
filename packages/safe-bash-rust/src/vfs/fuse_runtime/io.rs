@@ -15,6 +15,21 @@ pub struct OpenedFuseFile<'a> {
 }
 
 impl OpenedFuseFile<'_> {
+    /// Give an owning descriptor the open handle. Its independent inode pin
+    /// survives releasing the path traversal, including after unlink or rename.
+    pub(crate) fn into_handle(mut self) -> Result<(FuseInode, FuseFileHandle), String> {
+        if self.completion.is_some() {
+            return Err("EBADF: file already released".into());
+        }
+        let ino = self.path.entry.ino;
+        let lookups = self.path.forget();
+        self.completion = Some(Ok(()));
+        match lookups {
+            Ok(()) => Ok((ino, self.fh)),
+            Err(error) => combine_cleanup(Err(error), self.fs.release(ino, self.fh, &FuseReleaseOptions { discard: true })),
+        }
+    }
+
     pub fn release(&mut self, options: &FuseReleaseOptions) -> Result<(), String> {
         if let Some(result) = &self.completion {
             return result.clone();

@@ -635,6 +635,7 @@ struct CallbackFs {
     releases: std::sync::atomic::AtomicUsize,
     directory_releases: std::sync::atomic::AtomicUsize,
     cycle: bool,
+    special: Option<(safe_bash_rust::vfs::VfsEntryKind, u32)>,
     pages: std::sync::atomic::AtomicUsize,
 }
 impl CallbackFs {
@@ -645,8 +646,17 @@ impl CallbackFs {
             releases: Default::default(),
             directory_releases: Default::default(),
             cycle: false,
+            special: None,
             pages: Default::default(),
         }
+    }
+    fn describe(&self, mut stat: FuseStat) -> FuseStat {
+        if stat.metadata.kind == safe_bash_rust::vfs::VfsEntryKind::File
+            && let Some((kind, mode)) = self.special {
+            stat.metadata.kind = kind;
+            stat.metadata.mode = (stat.metadata.mode & 0o7777) | mode;
+        }
+        stat
     }
     fn on(&self, event: &'static str, hook: impl FnOnce() + Send + 'static) {
         self.hooks.lock().unwrap().insert(event, Box::new(hook));
@@ -706,8 +716,9 @@ impl FuseFileSystem for CallbackFs {
         name: &[u8],
         options: &FuseOptions<'_>,
     ) -> Result<FuseEntry, String> {
-        let entry = self.inner.lookup(parent, name, options)?;
+        let mut entry = self.inner.lookup(parent, name, options)?;
         self.call("lookup");
+        entry.stat = self.describe(entry.stat);
         Ok(entry)
     }
     fn read(
@@ -767,6 +778,12 @@ impl FuseFileSystem for CallbackFs {
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.inner.releasedir(ino, dh)
     }
+    fn getattr(&self, ino: FuseInode, fh: Option<FuseFileHandle>, options: &FuseOptions<'_>) -> Result<FuseStat, String> {
+        self.inner.getattr(ino, fh, options).map(|stat| self.describe(stat))
+    }
+    fn rename<'a>(&'a self, parent: FuseInode, name: &'a [u8], destination: FuseInode, new_name: &'a [u8], options: &'a FuseRenameOptions<'a>) -> FuseFuture<'a, ()> {
+        self.inner.rename(parent, name, destination, new_name, options)
+    }
     fn setattr<'a>(&'a self, ino: FuseInode, attributes: &'a FuseAttributes, fh: Option<FuseFileHandle>, options: &'a FuseSetattrOptions<'a>) -> FuseFuture<'a, FuseStat> {
         self.inner.setattr(ino, attributes, fh, options)
     }
@@ -781,7 +798,6 @@ impl FuseFileSystem for CallbackFs {
         readlink(ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
 
         access(ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String>;
-        getattr(ino: FuseInode, fh: Option<FuseFileHandle>, options: &FuseOptions<'_>) -> Result<FuseStat, String>;
         opendir(ino: FuseInode, options: &FuseOptions<'_>) -> Result<FuseDirectoryHandle, String>;
     }
 }
@@ -3117,5 +3133,36 @@ fn overlay_destroy_preserves_caller_cleanup_until_explicit_settlement() {
         }
         block_on(upper.destroy()).unwrap();
         if !remove { assert_eq!(block_on(read_fuse_file(&storage.fuse(), b"/file", &Default::default())).unwrap(), b"owned"); }
+    }
+}
+
+
+#[test]
+fn overlay_renames_upper_special_entries_without_reading_payload() {
+    use safe_bash_rust::vfs::VfsEntryKind;
+    for (kind, mode) in [(VfsEntryKind::Character, 0o020000), (VfsEntryKind::Fifo, 0o010000), (VfsEntryKind::Socket, 0o140000)] {
+        for in_upper in [false, true] {
+            let mut provider = CallbackFs::new(MemoryVfs::new().fuse());
+            seed(&provider.inner, b"/source", b"payload");
+            provider.special = Some((kind, mode));
+            for event in ["opened", "read", "published"] { provider.on(event, || panic!("rename accessed a special-file payload")); }
+            let provider = Arc::new(provider);
+            let other = Arc::new(MemoryVfs::new().fuse());
+            let fs = if in_upper { OverlayFuse::new(other.clone(), provider.clone()) } else { OverlayFuse::new(provider.clone(), other.clone()) }.unwrap();
+            let before = fs.lookup(fs.root(), b"source", &Default::default()).unwrap();
+            let renamed = block_on(fs.rename(fs.root(), b"source", fs.root(), b"target", &Default::default()));
+            if in_upper {
+                renamed.unwrap();
+                let after = fs.lookup(fs.root(), b"target", &Default::default()).unwrap();
+                assert_eq!(after.ino, before.ino); assert_eq!(after.stat.metadata.kind, kind);
+                assert_eq!(after.stat.metadata.mode & 0o170000, mode);
+                assert!(fs.lookup(fs.root(), b"source", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+                fs.forget(after.ino, 1).unwrap();
+            } else {
+                assert!(renamed.unwrap_err().starts_with("ENOTSUP:"));
+                assert!(other.lookup(other.root(), b"target", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+            }
+            fs.forget(before.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+        }
     }
 }

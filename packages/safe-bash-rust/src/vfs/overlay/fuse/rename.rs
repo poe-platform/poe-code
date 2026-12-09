@@ -38,8 +38,10 @@ impl OverlayFuse {
                 if Self::child_path(&state, destination.id, new_name).starts_with(&before) {
                     return Err("EINVAL: directory rename would create a cycle".into());
                 }
-            } else if !matches!(entry.stat.metadata.kind, VfsEntryKind::File | VfsEntryKind::Symlink) {
-                return Err("ENOTSUP: overlay special-file rename unavailable".into());
+            } else if !matches!(entry.stat.metadata.kind, VfsEntryKind::File | VfsEntryKind::Symlink)
+                && self.shared.state.lock().unwrap().nodes[&entry.ino.id].upper.is_none()
+            {
+                return Err("ENOTSUP: overlay special-file copy-up unavailable".into());
             }
             let replaced = match self.lookup_pinned(destination, new_name, &controls) {
                 Ok(entry) => Some((Lookup { fs: self, ino: entry.ino }, entry)),

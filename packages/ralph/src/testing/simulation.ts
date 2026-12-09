@@ -1,16 +1,12 @@
 import { posixPath as path } from "@poe-code/safe-fs/contracts";
-import { MemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { ralphFileSystem } from "../filesystem.js";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { resolveWorkflowPath } from "@poe-code/agent-harness-tools";
 import { runRalph } from "../run/ralph.js";
-import type {
-  AgentRunInput,
-  AgentRunResult,
-  RalphFileSystem,
-  RalphRunResult
-} from "../types.js";
+import type { AgentRunInput, AgentRunResult, RalphRunResult } from "../types.js";
 
-type SimulationFs = RalphFileSystem;
+type SimulationFs = FuseFileSystem;
 
 type TurnContext = {
   fs: SimulationFs;
@@ -56,7 +52,6 @@ async function createSimulationFs(options: SimulationOptions): Promise<{
   docPath: string;
   cwd: string;
   homeDir: string;
-  rawFs: SimulationFs;
 }> {
   const cwd = "/repo";
   const homeDir = "/home/test";
@@ -71,27 +66,20 @@ async function createSimulationFs(options: SimulationOptions): Promise<{
       ])
     )
   };
-  const memory = new MemoryFileSystem();
-  const rawFs = ralphFileSystem(memory);
-  for (const [filePath, content] of Object.entries(files)) await fsWriteFile(rawFs, filePath, content);
-  const fs: SimulationFs = {
-    ...rawFs,
-    async writeFile(filePath, content, options) {
-      await rawFs.mkdir(path.dirname(filePath), { recursive: true });
-      await rawFs.writeFile(filePath, content, options);
-    },
-    async rename(oldPath, newPath) {
-      await rawFs.mkdir(path.dirname(newPath), { recursive: true });
-      await rawFs.rename(oldPath, newPath);
-    }
-  };
+  const fs = createMemoryFuseFileSystem();
+  try {
+    for (const [filePath, content] of Object.entries(files))
+      await fsWriteFile(fs, filePath, content);
+  } catch (error) {
+    await fs.destroy().catch(() => {});
+    throw error;
+  }
 
   return {
     fs,
     docPath,
     cwd,
-    homeDir,
-    rawFs
+    homeDir
   };
 }
 
@@ -111,8 +99,8 @@ async function fsWriteFile(
   absolutePath: string,
   content: string
 ): Promise<void> {
-  await rawFs.mkdir(path.dirname(absolutePath), { recursive: true });
-  await rawFs.writeFile(absolutePath, content);
+  await mkdirFusePath(rawFs, path.dirname(absolutePath), { recursive: true });
+  await writeFuseFile(rawFs, absolutePath, new TextEncoder().encode(content));
 }
 
 function normalizeAgentResult(output: TurnOutput): AgentRunResult {
@@ -158,15 +146,17 @@ export function createRalphSimulation(options: SimulationOptions): {
 } {
   return {
     async run(): Promise<SimulationResult> {
-      const { fs, docPath, cwd, homeDir, rawFs } = await createSimulationFs(options);
+      const { fs, docPath, cwd, homeDir } = await createSimulationFs(options);
       const turns = [...options.turns];
       const prompts: string[] = [];
       const runs: SimulationRun[] = [];
 
       const readFile = async (filePath: string): Promise<string> =>
-        fs.readFile(path.join(cwd, filePath), "utf8");
+        new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+          await readFuseFile(fs, path.join(cwd, filePath))
+        );
       const writeFile = async (filePath: string, content: string): Promise<void> =>
-        fsWriteFile(rawFs, path.join(cwd, filePath), content);
+        fsWriteFile(fs, path.join(cwd, filePath), content);
 
       const result = await runRalph({
         agent: options.agent ?? "codex",
@@ -195,11 +185,14 @@ export function createRalphSimulation(options: SimulationOptions): {
           }
 
           if (turn.fileChanges) {
-            await applyFileChanges(rawFs, cwd, turn.fileChanges);
+            await applyFileChanges(fs, cwd, turn.fileChanges);
           }
 
           return normalizeAgentResult(turn.output);
         }
+      }).catch(async (error) => {
+        await fs.destroy().catch(() => {});
+        throw error;
       });
 
       return {

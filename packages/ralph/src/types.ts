@@ -1,27 +1,4 @@
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
-export interface RalphFileStat {
-  isFile(): boolean;
-  isDirectory(): boolean;
-  mtimeMs: number;
-}
-
-export interface RalphFileSystem {
-  realpath?(path: string): Promise<string>;
-  readFile(path: string, encoding: "utf8"): Promise<string>;
-  writeFile(
-    path: string,
-    content: string,
-    options?: { flag?: string; mode?: number }
-  ): Promise<void>;
-  readdir(path: string): Promise<string[]>;
-  lstat(path: string): Promise<{ isSymbolicLink(): boolean }>;
-  stat(path: string): Promise<RalphFileStat>;
-  mkdir(path: string, options?: { recursive?: boolean }): Promise<void>;
-  rmdir(path: string): Promise<void>;
-  unlink(path: string): Promise<void>;
-  rename(oldPath: string, newPath: string): Promise<void>;
-}
-
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 export interface RalphHooks {
   from: string;
   strategy?: "auto" | "symlink" | "transform";
@@ -75,7 +52,7 @@ export interface RalphRunOptions {
   detach?: boolean;
   mountPoeCode?: boolean;
   runnerSync?: "both" | "upload" | "none";
-  fs?: RalphFileSystem | FileSystem;
+  fs?: FuseFileSystem;
   runAgent?: (input: AgentRunInput) => Promise<AgentRunResult>;
   onIterationStart?: (iteration: number, maxIterations: number, agent: string) => void;
   onIterationComplete?: (iteration: number, durationMs: number, success: boolean) => void;

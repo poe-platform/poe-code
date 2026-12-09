@@ -1,2 +1,4 @@
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
-export function createDefaultFileSystem(): FileSystem { throw new Error("Ralph requires an injected filesystem in Workers."); }
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+export async function openDefaultFileSystem(): Promise<FuseFileSystem> {
+  throw new Error("Ralph requires an injected filesystem in Workers.");
+}

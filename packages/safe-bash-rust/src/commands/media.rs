@@ -653,6 +653,9 @@ fn publish_magick_output(fs: &dyn SafeBashFs, path: &str, bytes: &[u8]) -> Resul
                     ));
                 }
                 VfsEntryKind::File => {}
+                VfsEntryKind::Character | VfsEntryKind::Fifo | VfsEntryKind::Socket => {
+                    return Err("ENOTSUP: special inode image publication unavailable".into());
+                }
             }
         }
         if stat.mode & 0o300 != 0o300 {

@@ -1397,6 +1397,9 @@ fn stat_bytes(st: FileStat) -> Vec<u8> {
         VfsEntryKind::File => 0,
         VfsEntryKind::Directory => 1,
         VfsEntryKind::Symlink => 2,
+        VfsEntryKind::Character => 3,
+        VfsEntryKind::Fifo => 4,
+        VfsEntryKind::Socket => 5,
     };
     let mut buf = Vec::with_capacity(108);
     buf.extend_from_slice(&kind_code.to_le_bytes());

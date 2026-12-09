@@ -42,6 +42,9 @@ pub enum VfsEntryKind {
     File,
     Directory,
     Symlink,
+    Character,
+    Fifo,
+    Socket,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]

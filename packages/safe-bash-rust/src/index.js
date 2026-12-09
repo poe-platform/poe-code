@@ -2695,7 +2695,8 @@ export class RustWasmBash extends WasmShell {
     const mtimeMs = view.getFloat64(12, true);
     const atimeMs = view.getFloat64(20, true);
     const ctimeMs = view.getFloat64(28, true), birthtimeMs = view.getFloat64(36, true);
-    const type = (mode & 0o170000) === 0o020000 ? "character" : kindCode === 1 ? "directory" : kindCode === 2 ? "symlink" : "file";
+    const type = ({ [0o020000]: "character", [0o010000]: "fifo", [0o140000]: "socket" })[mode & 0o170000]
+      ?? ["file", "directory", "symlink", "character", "fifo", "socket"][kindCode];
     const fields = view.getUint32(44, true);
     let token;
     if (fields & 32) {
@@ -2774,7 +2775,7 @@ export class RustWasmBash extends WasmShell {
         const nameLen = view.getUint32(offset, true);
         offset += 4;
         const name = decoder.decode(new Uint8Array(this.exports.memory.buffer, outPtr + offset, nameLen));
-        entries.push(typed ? {name, type: mode === 4 ? "directory" : mode === 10 ? "symlink" : mode === 2 ? "character" : "file"} : name);
+        entries.push(typed ? {name, type: mode === 4 ? "directory" : mode === 10 ? "symlink" : mode === 2 ? "character" : mode === 1 ? "fifo" : mode === 12 ? "socket" : "file"} : name);
         offset += nameLen;
       }
       return entries;

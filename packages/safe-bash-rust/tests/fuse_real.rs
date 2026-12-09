@@ -653,8 +653,43 @@ fn real_destroy_settles_all_mode_restores_and_caches_failure() {
 }
 
 #[test]
-#[ignore = "requires LD_PRELOAD built from tests/support/fuse_no_proc.c"]
 fn real_missing_procfs_never_reports_existing_entries_as_absent() {
+    if std::env::var_os("FUSE_NO_PROC_CHILD").is_none() {
+        let fixture = Tree::new();
+        let library = fixture.0.join("no-proc.so");
+        let compile = std::process::Command::new("cc")
+            .args(["-shared", "-fPIC", "-Wall", "-Wextra", "-Werror"])
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/support/fuse_no_proc.c"
+            ))
+            .args(["-ldl", "-o"])
+            .arg(&library)
+            .output()
+            .unwrap();
+        assert!(
+            compile.status.success(),
+            "{}",
+            String::from_utf8_lossy(&compile.stderr)
+        );
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "real_missing_procfs_never_reports_existing_entries_as_absent",
+                "--nocapture",
+            ])
+            .env("FUSE_NO_PROC_CHILD", "1")
+            .env("LD_PRELOAD", library)
+            .output()
+            .unwrap();
+        assert!(
+            child.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&child.stdout),
+            String::from_utf8_lossy(&child.stderr)
+        );
+        return;
+    }
     assert!(std::env::var_os("LD_PRELOAD").is_some());
     let tree = Tree::new();
     std::fs::create_dir(tree.0.join("dir")).unwrap();
@@ -732,4 +767,70 @@ fn real_readlink_requires_a_symlink_inode() {
     let error = fs.readlink(file.ino, &Default::default()).unwrap_err();
     assert!(error.starts_with("EINVAL:"), "{error}");
     fs.forget(file.ino, 1).unwrap();
+}
+
+#[test]
+fn real_special_metadata_and_directory_entries_do_not_open_devices() {
+    use std::os::unix::ffi::OsStrExt;
+    unsafe extern "C" {
+        fn mkfifo(path: *const std::ffi::c_char, mode: u32) -> i32;
+    }
+    let tree = Tree::new();
+    let fifo = std::ffi::CString::new(tree.0.join("fifo").as_os_str().as_bytes()).unwrap();
+    assert_eq!(unsafe { mkfifo(fifo.as_ptr(), 0o600) }, 0);
+    use std::os::fd::AsRawFd;
+    let directory = std::fs::File::open(&tree.0).unwrap();
+    let _socket = std::os::unix::net::UnixListener::bind(format!(
+        "/proc/self/fd/{}/socket",
+        directory.as_raw_fd()
+    ))
+    .unwrap();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    for (name, kind) in [
+        (b"fifo".as_slice(), 0o010000),
+        (b"socket".as_slice(), 0o140000),
+    ] {
+        let entry = fs.lookup(fs.root(), name, &Default::default()).unwrap();
+        assert_eq!(entry.stat.metadata.mode & 0o170000, kind);
+        assert!(
+            fs.open(
+                entry.ino,
+                &FuseOpenOptions {
+                    access: FuseAccess::Read,
+                    special: None
+                },
+                &Default::default()
+            )
+            .unwrap_err()
+            .starts_with("ENOTSUP:")
+        );
+        fs.forget(entry.ino, 1).unwrap();
+    }
+    assert_eq!(
+        read_fuse_directory(&fs, b"/", &Default::default())
+            .unwrap()
+            .len(),
+        2
+    );
+    remove_fuse_path(&fs, b"/fifo", &Default::default()).unwrap();
+    remove_fuse_path(&fs, b"/socket", &Default::default()).unwrap();
+    let devices = RealFuse::open("/dev", &Default::default()).unwrap();
+    let null = devices
+        .lookup(devices.root(), b"null", &Default::default())
+        .unwrap();
+    assert_eq!(null.stat.metadata.mode & 0o170000, 0o020000);
+    assert!(
+        devices
+            .open(
+                null.ino,
+                &FuseOpenOptions {
+                    access: FuseAccess::Read,
+                    special: None
+                },
+                &Default::default()
+            )
+            .unwrap_err()
+            .starts_with("ENOTSUP:")
+    );
+    devices.forget(null.ino, 1).unwrap();
 }

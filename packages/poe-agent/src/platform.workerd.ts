@@ -1,5 +1,5 @@
 import { posixPath } from "@poe-code/safe-fs/runtime-core";
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type * as Host from "./platform.js";
 export const nativePath = { ...posixPath, posix: posixPath };
 export const hostEnvironment = { homedir: () => "/" };
@@ -8,7 +8,7 @@ export const hostProcess = { cwd: () => "/", env: {}, version: "workerd", platfo
 export const fsPromises: typeof Host.fsPromises = new Proxy({} as typeof Host.fsPromises, {
   get() { throw new Error("Provide an explicit filesystem in Workers."); }
 });
-export function createHostFileSystem(): FileSystem { throw new Error("Provide an explicit filesystem in Workers."); }
+export async function openRealFuseFileSystem(_root: string): Promise<FuseFileSystem> { throw new Error("Provide an explicit filesystem in Workers."); }
 export const spawn: typeof Host.spawn = () => { throw new Error("Host shell commands are unavailable in Workers. Use safe-bash with runtime.fs."); };
 export const execFile: typeof Host.execFile = (() => { throw new Error("Provide an explicit filesystem for portable searches."); }) as typeof Host.execFile;
 export function fastGlob(..._args: Parameters<typeof Host.fastGlob>): ReturnType<typeof Host.fastGlob> { throw new Error("Provide an explicit filesystem for portable searches."); }

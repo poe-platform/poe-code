@@ -1,3 +1,4 @@
+import { ownedResponseIdentifier, resourceIdentifier } from "./resource-id.js";
 import { registerFuseIdentity } from "../fuse-identity.js";
 import { FsError, isErrnoCode, isFsError } from "../../contracts/errors.js";
 import { composeAbortSignals } from "../../contracts/abort.js";
@@ -124,6 +125,8 @@ function preflightTimestamps(property: XmlElement, maxTimestampPropertyBytes: nu
   return text;
 }
 
+const resourceDomain = {};
+const resourceIdBody = '<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resource-id/></d:prop></d:propfind>';
 const propfindBody = '<?xml version="1.0" encoding="utf-8"?>'
   + '<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/>'
   + `<d:getlastmodified/><d:creationdate/><d:getetag/><v:timestamps xmlns:v="${timestampNamespace}"/></d:prop></d:propfind>`;
@@ -573,7 +576,12 @@ class WebDavTransport {
         }
       },
     };
-    registerFuseIdentity(core, ino => ({ domain: core, node: inode(ino) }));
+    registerFuseIdentity(core, async (ino, options) => {
+      const node = inode(ino);
+      if (!node.linked) return undefined;
+      const identifier = await host.resourceId(node.path, options, node.etag);
+      return identifier === undefined ? undefined : { domain: resourceDomain, node: identifier };
+    });
     return scopeFuseFileSystem(core, () => {}, new AbortController().signal);
   }
 
@@ -623,6 +631,49 @@ class WebDavTransport {
     this.overwritePolicy = options.overwritePolicy ?? "lock";
     if (!["lock", "etag"].includes(this.overwritePolicy)) throw new FsError("EINVAL", { message: "invalid overwritePolicy" });
     if (this.timeoutMs !== undefined && this.timeoutMs > 2_147_483_647) throw new FsError("EINVAL", { message: "timeoutMs exceeds timer range" });
+  }
+
+  private async resourceId(path: string, options: FsOptions, etag?: string): Promise<string | undefined> {
+    return this.request("PROPFIND", path, options, {
+      headers: { Depth: "0", "Content-Type": "application/xml; charset=utf-8", ...(etag ? { "If-Match": etag } : {}) }, body: resourceIdBody,
+    }, async (response, signal) => {
+      if (response.status !== 207) this.httpError(response.status, "PROPFIND", path);
+      const responses = await this.multistatus(response, signal, "PROPFIND", path);
+      if (responses.length !== 1) throw new Error("resource identity requires exactly one DAV:response");
+      const entry = responses[0]!;
+      const href = davChild(entry, "href");
+      if (!href) throw new Error("missing resource identity response href");
+      if (this.hrefPath(scalar(href)) !== path) fail("EACCES", "PROPFIND", path, "resource identity response addresses another resource");
+      const wholeStatus = davChild(entry, "status");
+      const propstats = davChildren(entry, "propstat");
+      if (wholeStatus) {
+        if (propstats.length) throw new Error("conflicting response status and propstat");
+        this.httpError(statusCode(wholeStatus), "PROPFIND", path);
+      }
+      if (propstats.length === 0) throw new Error("missing resource identity propstat");
+      let seen = false;
+      let identifier: string | undefined;
+      for (const propstat of propstats) {
+        const status = davChild(propstat, "status");
+        const prop = davChild(propstat, "prop");
+        if (!status || !prop) throw new Error("incomplete resource identity propstat");
+        const code = statusCode(status);
+        if (code !== 200 && code !== 404) this.httpError(code, "PROPFIND", path);
+        for (const property of davChildren(prop, "resource-id")) {
+          if (seen) throw new Error("duplicate or conflicting resource identity property");
+          seen = true;
+          if (code === 404) continue;
+          const value = davChild(property, "href");
+          if (!value || property.children.length !== 1 || property.text.trim()) throw new Error("invalid resource identity property");
+          identifier = resourceIdentifier(scalar(value));
+        }
+      }
+      const owned = ownedResponseIdentifier(response, path);
+      if (owned !== undefined && identifier !== undefined && resourceIdentifier(owned) !== identifier) {
+        throw new Error("resource identity contradicts provider provenance");
+      }
+      return identifier;
+    });
   }
 
   private url(path: string, collection = false): string {

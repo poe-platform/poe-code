@@ -1,4 +1,5 @@
-import { MemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { readFuseFile } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { describe, expect, it, vi } from "vitest";
 import maxIterationsPlugin from "./plugins/poe-agent-plugin-max-iterations.js";
 import { openaiChatCompletionsPlugin } from "./plugins/poe-agent-plugin-openai-chat-completions.js";
@@ -1922,7 +1923,7 @@ describe("agent builder", () => {
   });
 
   it("aggregates run output, usage, tool calls, and transcript logs", async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const stdoutChunks: string[] = [];
 
     const result = await agent({ fs, cwd: "/repo", homeDir: "/home" })
@@ -1991,7 +1992,7 @@ describe("agent builder", () => {
       content: "done"
     });
 
-    const transcript = new TextDecoder().decode(await fs.readFile("/logs/round-3/builder.jsonl"));
+    const transcript = new TextDecoder().decode(await readFuseFile(fs, "/logs/round-3/builder.jsonl"));
     const updates = transcript.trim().split("\n")
       .map((line) => JSON.parse(line) as { sessionUpdate: string; content?: { text: string } });
 
@@ -2033,7 +2034,7 @@ describe("agent builder", () => {
   });
 
   it("preserves streamed output, messages, tool calls, usage, and logFile when a run ends with session.error", async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const stdoutChunks: string[] = [];
 
     const result = await agent({ fs, cwd: "/repo", homeDir: "/home" })
@@ -2102,7 +2103,7 @@ describe("agent builder", () => {
       }
     ]);
 
-    const transcript = new TextDecoder().decode(await fs.readFile("/logs/round-4/builder.jsonl"));
+    const transcript = new TextDecoder().decode(await readFuseFile(fs, "/logs/round-4/builder.jsonl"));
     expect(transcript.trim().split("\n").map(line => JSON.parse(line).sessionUpdate)).toEqual([
       "agent_message_chunk", "usage_update", "tool_call", "tool_call_update", "tool_call_update"
     ]);

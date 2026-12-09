@@ -47,7 +47,7 @@ The package can run in Cloudflare Workers without `nodejs_compat` when you suppl
 
 ### `agent(options?)`
 
-Configure filesystem access once with `agent({ fs, cwd, homeDir })`. `fs` accepts a canonical safe-fs `FileSystem`; setup receives `api.fs`, `api.cwd`, `api.homeDir`, `api.signal`, and `api.runtime`. Tools receive the same services through `ctx.runtime`; prompt transforms and hooks receive an optional second runtime argument, and disposal receives it as its argument. These capabilities stay outside prompt metadata and transcripts.
+Configure filesystem access once with `agent({ fs, cwd, homeDir })`. `fs` accepts a native safe-fs `FuseFileSystem`; setup receives `api.fs`, `api.cwd`, `api.homeDir`, `api.signal`, and `api.runtime`. Tools receive the same services through `ctx.runtime`; prompt transforms and hooks receive an optional second runtime argument, and disposal receives it as its argument. These capabilities stay outside prompt metadata and transcripts.
 
 ```ts
 const bot = agent({ fs: workspaceFs, cwd: "/workspace", homeDir: "/home/agent" })
@@ -55,7 +55,7 @@ const bot = agent({ fs: workspaceFs, cwd: "/workspace", homeDir: "/home/agent" }
   .use(filesPlugin());
 ```
 
-File reads, edits, glob, grep, memory imports, audit logs, run transcripts, and session persistence use this view. Forks and internal children inherit it; disposing an agent leaves the caller-owned provider usable. Custom filesystem paths use the provider's POSIX namespace, with `/` as the default cwd and home. Omitting `fs` preserves native host paths and Node behavior.
+File reads, edits, glob, grep, memory imports, audit logs, run transcripts, and session persistence use this view. Forks and internal children inherit it; disposing an agent leaves the caller-owned provider usable. Custom filesystem paths use the provider's POSIX namespace, with `/` as the default cwd and home. Omitting `fs` opens a native host filesystem for each run and closes it after plugin disposal.
 
 Per-plugin filesystem overrides remain compatible with host-backed agents. An explicitly configured agent rejects conflicting overrides; a Node bridge of the same provider is accepted. Host shell commands and Git context fail explicitly with custom filesystems. External MCP servers require `trustedHost: true` on each granted server; their host access is separate from the filesystem capability. Built-in OpenAI providers require an explicit `apiKey` with custom filesystems so they cannot read host credential storage. Applications can use safe-bash with `runtime.fs` for virtual shell commands; filesystem injection does not sandbox trusted JavaScript plugins or imports.
 

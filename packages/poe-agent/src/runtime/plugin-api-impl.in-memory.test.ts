@@ -93,7 +93,7 @@ describe("PluginApiImpl (in-memory MCP transport)", () => {
 
     commandToServer.set("repo-mcp", server);
 
-    const context = createRunContext();
+    const context = (await createRunContext());
     const api = new PluginApiImpl(context);
 
     api.addMcp({
@@ -143,7 +143,7 @@ describe("PluginApiImpl (in-memory MCP transport)", () => {
 
     commandToServer.set("repo-default-mcp", server);
 
-    const context = createRunContext();
+    const context = (await createRunContext());
     const api = new PluginApiImpl(context);
 
     api.addMcp({

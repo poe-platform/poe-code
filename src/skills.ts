@@ -1,4 +1,4 @@
-import { createNodeFsBridge, getNodeFsBridgeProvider, type FileSystem } from "@poe-code/safe-fs";
+import { getNodeFsBridgeProvider } from "@poe-code/safe-fs";
 import type { Stats } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
@@ -46,7 +46,7 @@ export interface InstallSkillOptions {
   homeDir?: string;
   scope?: SkillScope;
   dryRun?: boolean;
-  fs?: InstallSkillFileSystem | FileSystem;
+  fs?: InstallSkillFileSystem;
   signal?: AbortSignal;
 }
 
@@ -100,12 +100,10 @@ export async function installSkill(
   source: InstallSkillSource,
   options: InstallSkillOptions = {}
 ): Promise<InstallSkillResult> {
-  const canonical = options.fs && "capabilities" in options.fs ? options.fs : undefined;
+  const fileSystem = options.fs ?? createNodeFileSystem();
+  const canonical = getNodeFsBridgeProvider(fileSystem);
   const cwd = canonical ? path.posix.resolve("/", options.cwd ?? "/") : options.cwd ?? process.cwd();
   const homeDir = canonical ? path.posix.resolve(cwd, options.homeDir ?? "/") : options.homeDir ?? os.homedir();
-  const fileSystem: InstallSkillFileSystem = options.fs && "capabilities" in options.fs
-    ? createNodeFsBridge((options.fs).fuse!, { cwd, root: "/", signal: options.signal })
-    : options.fs ?? createNodeFileSystem();
   options.signal?.throwIfAborted();
   const content = await resolveSkillContent(source, { cwd, fs: fileSystem });
 

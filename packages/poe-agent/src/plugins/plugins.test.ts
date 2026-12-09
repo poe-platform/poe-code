@@ -308,7 +308,7 @@ async function collectEvents(events: AsyncIterable<AcpEvent>): Promise<AcpEvent[
 
 describe("poe-agent-plugin-max-iterations", () => {
   it("aborts after the configured iteration limit", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     runContext.hooks.add(maxIterations(2));
 
     const host: AcpHost = {
@@ -364,7 +364,7 @@ describe("poe-agent-plugin-max-iterations", () => {
   });
 
   it("aborts immediately when limit is zero", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     runContext.hooks.add(maxIterations(0));
 
     const host: AcpHost = {
@@ -415,7 +415,7 @@ describe("poe-agent-plugin-max-iterations", () => {
     const plugin = maxIterations(1);
 
     const createEvents = async (): Promise<AcpEvent[]> => {
-      const runContext = createRunContext();
+      const runContext = (await createRunContext());
       runContext.hooks.add(plugin);
 
       const host: AcpHost = {

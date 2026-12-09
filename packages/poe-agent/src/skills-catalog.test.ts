@@ -1,5 +1,6 @@
+import { mkdirFusePath, writeFuseFile, removeFusePath, symlinkFusePath, readFuseFile } from '@poe-code/safe-fs/core';
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { agent } from "./agent.js";
 import { createAgentRuntime } from "./runtime/filesystem.js";
 import skillsPlugin from "./plugins/poe-agent-plugin-skills.js";
@@ -8,7 +9,7 @@ import { toAcpModelResponse } from "./testing/model-response.js";
 const bytes = (text: string) => new TextEncoder().encode(text);
 
 it("loads user and system skills from configured roots, including same-name skills", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const files = {
     "/work/.agents/skills/report/SKILL.md": "---\nname: report\ndescription: USER_REPORT\n---\nUSER_BODY",
     "/work/.agents/skills/.system/creator/SKILL.md": "---\nname: creator\ndescription: SYSTEM_CREATOR\n---\nSYSTEM_BODY",
@@ -16,8 +17,8 @@ it("loads user and system skills from configured roots, including same-name skil
     "/home/user/.agents/skills/review/SKILL.md": "---\nname: review\ndescription: USER_REVIEW\n---"
   };
   for (const [file, content] of Object.entries(files)) {
-    await fs.mkdir(file.slice(0, file.lastIndexOf("/")), { recursive: true });
-    await fs.writeFile(file, bytes(content));
+    await mkdirFusePath(fs, file.slice(0, file.lastIndexOf("/")), { recursive: true });
+    await writeFuseFile(fs, file, bytes(content));
   }
   const runtime = createAgentRuntime({ fs, cwd: "/work" }, new AbortController().signal);
   const directories = [".agents/skills", "/home/user/.agents/skills"];
@@ -36,44 +37,44 @@ it("loads user and system skills from configured roots, including same-name skil
   const explicitSystem = skillsPlugin({ directories: [...directories, ".agents/skills/.system"] });
   expect((await explicitSystem.prompt!(prompt, runtime)).system?.split("- creator:")).toHaveLength(2);
 
-  await fs.writeFile("/work/.agents/skills/.system/creator/SKILL.md", bytes("---\ndescription: UPDATED_SYSTEM_CREATOR\n---"));
+  await writeFuseFile(fs, "/work/.agents/skills/.system/creator/SKILL.md", bytes("---\ndescription: UPDATED_SYSTEM_CREATOR\n---"));
   expect((await plugin.prompt!(prompt, runtime)).system).toContain("UPDATED_SYSTEM_CREATOR");
-  await fs.unlink("/work/.agents/skills/.system/creator/SKILL.md");
+  await removeFusePath(fs, "/work/.agents/skills/.system/creator/SKILL.md");
   expect((await plugin.prompt!(prompt, runtime)).system).not.toContain("SYSTEM_CREATOR");
 });
 
 it("loads a system-only root and skips missing roots", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/skills/.system/creator", { recursive: true });
-  await fs.writeFile("/skills/.system/creator/SKILL.md", bytes("---\ndescription: SYSTEM_ONLY\n---"));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/skills/.system/creator", { recursive: true });
+  await writeFuseFile(fs, "/skills/.system/creator/SKILL.md", bytes("---\ndescription: SYSTEM_ONLY\n---"));
   const runtime = createAgentRuntime({ fs, cwd: "/" }, new AbortController().signal);
   const plugin = skillsPlugin({ directories: ["/missing", "/skills"] });
   expect((await plugin.prompt!({ userPrompt: "hello" }, runtime)).system).toContain("SYSTEM_ONLY");
 });
 
 it("rejects a symlinked system directory", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/skills", { recursive: true });
-  await fs.mkdir("/outside/creator", { recursive: true });
-  await fs.writeFile("/outside/creator/SKILL.md", bytes("UNTRUSTED_BODY"));
-  await fs.symlink("/outside", "/skills/.system");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/skills", { recursive: true });
+  await mkdirFusePath(fs, "/outside/creator", { recursive: true });
+  await writeFuseFile(fs, "/outside/creator/SKILL.md", bytes("UNTRUSTED_BODY"));
+  await symlinkFusePath(fs, "/outside", "/skills/.system");
   const runtime = createAgentRuntime({ fs, cwd: "/" }, new AbortController().signal);
   const plugin = skillsPlugin({ directories: ["/skills"] });
   await expect(plugin.prompt!({ userPrompt: "hello" }, runtime)).rejects.toThrow("symbolic link");
 });
 
 it("refreshes metadata after a tool edit and resume without putting skill bodies in the prompt", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/skills/report", { recursive: true });
-  await fs.mkdir("/skills/private", { recursive: true });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/skills/report", { recursive: true });
+  await mkdirFusePath(fs, "/skills/private", { recursive: true });
   const file = "/skills/report/SKILL.md";
-  await fs.writeFile(file, bytes("---\nname: weekly-report\ndescription: Prepare <weekly> reports & summaries\n---\nBODY_MARKER"));
-  await fs.writeFile("/skills/private/SKILL.md", bytes("---\ndescription: HIDDEN_DESCRIPTION\ndisable-model-invocation: true\n---\nPRIVATE_BODY"));
+  await writeFuseFile(fs, file, bytes("---\nname: weekly-report\ndescription: Prepare <weekly> reports & summaries\n---\nBODY_MARKER"));
+  await writeFuseFile(fs, "/skills/private/SKILL.md", bytes("---\ndescription: HIDDEN_DESCRIPTION\ndisable-model-invocation: true\n---\nPRIVATE_BODY"));
   const bot = agent({ fs, cwd: "/" })
     .use(skillsPlugin({ directories: ["/skills"] }))
     .tools({ name: "read_and_edit", async call() {
-      const body = new TextDecoder().decode(await fs.readFile(file));
-      await fs.writeFile(file, bytes("---\nname: weekly-report\ndescription: Updated description\n---\nBODY_MARKER"));
+      const body = new TextDecoder().decode(await readFuseFile(fs, file));
+      await writeFuseFile(fs, file, bytes("---\nname: weekly-report\ndescription: Updated description\n---\nBODY_MARKER"));
       return body;
     } });
   let calls = 0;
@@ -104,7 +105,7 @@ it("refreshes metadata after a tool edit and resume without putting skill bodies
   });
   expect(first.exitCode, first.stderr).toBe(0);
   expect(calls).toBe(2);
-  await fs.unlink(file);
+  await removeFusePath(fs, file);
   const resumed = await bot.run("Continue", {
     baseSystemPrompt: "BASE_SYSTEM", resume: first,
     acpModel: { complete: async ({ messages }) => {
@@ -120,9 +121,9 @@ it("refreshes metadata after a tool edit and resume without putting skill bodies
 });
 
 it("isolates a shared plugin across filesystems and honors cancellation", async () => {
-  const first = createMemoryFileSystem(), second = createMemoryFileSystem();
-  await first.mkdir("/skills/report", { recursive: true });
-  await first.writeFile("/skills/report/SKILL.md", bytes("---\ndescription: FIRST_ONLY\n---"));
+  const first = createMemoryFuseFileSystem(), second = createMemoryFuseFileSystem();
+  await mkdirFusePath(first, "/skills/report", { recursive: true });
+  await writeFuseFile(first, "/skills/report/SKILL.md", bytes("---\ndescription: FIRST_ONLY\n---"));
   const plugin = skillsPlugin({ directories: ["/skills"] });
   const controller = new AbortController();
   const a = createAgentRuntime({ fs: first, cwd: "/" }, controller.signal);

@@ -1,10 +1,10 @@
 import { hostProcess } from "#agent-platform";
-import { hostEnvironment as os, nativePath as path, createHostFileSystem } from "#agent-platform";
+import { hostEnvironment as os, nativePath as path } from "#agent-platform";
 import { createFsBridge, getFsBridgeProvider, type FsBridge } from "@poe-code/safe-fs/bridge";
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 
-export function agentFsBridge(fs: FileSystem, options: { cwd?: string; root?: string; signal?: AbortSignal } = {}): FsBridge {
-  return createFsBridge((fs).fuse!, { ...options, codec: {
+export function agentFsBridge(fs: FuseFileSystem, options: { cwd?: string; root?: string; signal?: AbortSignal } = {}): FsBridge {
+  return createFsBridge(fs, { ...options, codec: {
     isEncoding: encoding => encoding === "utf8" || encoding === "utf-8",
     encode: text => new TextEncoder().encode(text),
     decode: bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
@@ -12,13 +12,13 @@ export function agentFsBridge(fs: FileSystem, options: { cwd?: string; root?: st
 }
 
 export type AgentOptions = {
-  fs?: FileSystem;
+  fs?: FuseFileSystem;
   cwd?: string;
   homeDir?: string;
 };
 
 export type AgentRuntime = {
-  readonly fs: FileSystem;
+  readonly fs: FuseFileSystem;
   readonly cwd: string;
   readonly homeDir: string;
   readonly signal: AbortSignal;
@@ -27,7 +27,7 @@ export type AgentRuntime = {
 };
 
 export function createAgentRuntime(
-  options: AgentOptions & { customFs?: boolean },
+  options: AgentOptions & { fs: FuseFileSystem; customFs?: boolean },
   signal: AbortSignal
 ): AgentRuntime {
   const customFs = options.customFs ?? options.fs !== undefined;
@@ -36,7 +36,7 @@ export function createAgentRuntime(
     customFs ? "/" : hostProcess.cwd(),
     options.cwd ?? (customFs ? "/" : hostProcess.cwd())
   );
-  const fs = options.fs ?? createHostFileSystem();
+  const fs = options.fs;
   return Object.freeze({
     fs,
     cwd,

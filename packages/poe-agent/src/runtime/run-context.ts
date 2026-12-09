@@ -1,3 +1,4 @@
+import { openRealFuseFileSystem } from "#agent-platform";
 import { createAgentRuntime, type AgentOptions, type AgentRuntime } from "./filesystem.js";
 import { HookRegistry } from "./hooks.js";
 import { createFileAwarenessTracker, type FileAwarenessTracker } from "./file-awareness.js";
@@ -51,12 +52,14 @@ export class RunContext {
   readonly childRuns = new Set<Promise<unknown>>();
 
   readonly #logger: RunContextLogger;
+  readonly #ownsFileSystem: boolean;
   readonly #disposeHooks: DisposeHook[] = [];
 
   #disposing?: Promise<void>;
   #disposed = false;
 
-  constructor(options: CreateRunContextOptions = {}) {
+  constructor(options: CreateRunContextOptions & { fs: AgentRuntime["fs"] }, ownsFileSystem: boolean) {
+    this.#ownsFileSystem = ownsFileSystem;
     this.runtime = createAgentRuntime(options, this.abortController.signal);
     this.prompts = new PromptRegistry(this.runtime);
     this.hooks = new HookRegistry(this.runtime);
@@ -141,9 +144,17 @@ export class RunContext {
     if (errors.length > 0) {
       throw new AggregateError(errors, "RunContext disposal failed.");
     }
+    if (this.#ownsFileSystem) await this.runtime.fs.destroy();
   }
 }
 
-export function createRunContext(options?: CreateRunContextOptions): RunContext {
-  return new RunContext(options);
+export async function createRunContext(options: CreateRunContextOptions = {}): Promise<RunContext> {
+  const fs = options.fs ?? await openRealFuseFileSystem("/");
+  try {
+    const context = new RunContext({ ...options, fs, customFs: options.customFs ?? options.fs !== undefined }, options.fs === undefined);
+    return context;
+  } catch (error) {
+    if (!options.fs) await fs.destroy().catch(() => {});
+    throw error;
+  }
 }

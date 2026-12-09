@@ -69,7 +69,7 @@ describe("poe-agent-plugin-compaction", () => {
   });
 
   it("uses the plugin contextWindow option to derive the default threshold", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     runContext.messages.push(
       { role: "user", content: "old" },
       { role: "assistant", content: "reply" }
@@ -113,7 +113,7 @@ describe("poe-agent-plugin-compaction", () => {
   });
 
   it("summarises older messages into one system note and keeps the latest turns verbatim", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const postCompactionCalls: Array<{
       summary: string;
       droppedMessages: ChatMessage[];
@@ -188,7 +188,7 @@ describe("poe-agent-plugin-compaction", () => {
   });
 
   it("lets preCompaction hooks skip compaction", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     runContext.messages.push(
       { role: "user", content: "Older request" },
       { role: "assistant", content: "Older answer" }
@@ -231,7 +231,7 @@ describe("poe-agent-plugin-compaction", () => {
   });
 
   it("keeps an explicit keepLastTurns: 0 instead of defaulting it", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     runContext.messages.push(
       { role: "user", content: "Request 1" },
       { role: "assistant", content: "Answer 1" },
@@ -279,7 +279,7 @@ describe("poe-agent-plugin-compaction", () => {
   });
 
   it("uses a custom summarise function without making an extra model call", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     runContext.messages.push(
       { role: "user", content: "Older request" },
       { role: "assistant", content: "Older answer" }
@@ -325,7 +325,7 @@ describe("poe-agent-plugin-compaction", () => {
   });
 
   it("passes file awareness to custom summarise functions that accept it", async () => {
-    const runContext = createRunContext({ cwd: "/workspace/project" });
+    const runContext = (await createRunContext({ cwd: "/workspace/project" }));
     runContext.fileAwareness.recordRead("README.md");
     runContext.fileAwareness.recordWrite("src/index.ts");
     runContext.messages.push(
@@ -364,7 +364,7 @@ describe("poe-agent-plugin-compaction", () => {
   });
 
   it("includes file awareness in the default summariser request", async () => {
-    const runContext = createRunContext({ cwd: "/workspace/project" });
+    const runContext = (await createRunContext({ cwd: "/workspace/project" }));
     runContext.fileAwareness.recordRead("README.md");
     runContext.fileAwareness.recordWrite("src/index.ts");
     runContext.messages.push(

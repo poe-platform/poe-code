@@ -40,7 +40,7 @@ async function setupRunContext(plugins: AgentPlugin[]): Promise<{
   runContext: RunContext;
   signal: AbortSignal;
 }> {
-  const runContext = createRunContext();
+  const runContext = (await createRunContext());
   const signal = new AbortController().signal;
   await runPluginSetup(plugins, runContext);
   await dispatchHook({

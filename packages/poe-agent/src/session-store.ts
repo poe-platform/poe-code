@@ -1,6 +1,4 @@
 import { getFsBridgeProvider } from "@poe-code/safe-fs/bridge";
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
-import { agentFsBridge } from "./runtime/filesystem.js";
 import { fsPromises } from "#agent-platform";
 import { hostEnvironment as os } from "#agent-platform";
 import { nativePath as path } from "#agent-platform";
@@ -35,13 +33,12 @@ export interface AgentSessionStore {
 export function createAgentSessionStore(
   options: {
     homeDir?: string;
-    fs?: SessionStoreFs | FileSystem;
-    signal?: AbortSignal;
+    fs?: SessionStoreFs;
   } = {}
 ): AgentSessionStore {
-  const fs = options.fs && "capabilities" in options.fs ? agentFsBridge(options.fs, { signal: options.signal }) : options.fs ?? fsPromises;
+  const fs = options.fs ?? fsPromises;
   const paths = getFsBridgeProvider(fs) ? path.posix : path;
-  const sessionsDir = paths.join(options.homeDir ?? (options.fs && "capabilities" in options.fs ? "/" : os.homedir()), ".poe-code", "sessions");
+  const sessionsDir = paths.join(options.homeDir ?? (getFsBridgeProvider(fs) ? "/" : os.homedir()), ".poe-code", "sessions");
 
   return {
     async load(threadId: string): Promise<PersistedAgentSession | undefined> {

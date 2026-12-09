@@ -1006,3 +1006,27 @@ fn real_directory_spelling_follows_retained_root_and_preserves_byte_names() {
             .starts_with("EBADF:")
     );
 }
+
+#[test]
+fn provider_pins_survive_caller_forget_without_opening_directory_contents() {
+    use std::os::unix::fs::PermissionsExt;
+    let tree = Tree::new();
+    std::fs::create_dir(tree.0.join("directory")).unwrap();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let other = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let entry = fs.lookup(fs.root(), b"directory", &Default::default()).unwrap();
+    std::fs::set_permissions(tree.0.join("directory"), std::fs::Permissions::from_mode(0o300)).unwrap();
+    fs.retain_inode(entry.ino, &Default::default()).unwrap();
+    fs.forget(entry.ino, 1).unwrap();
+    assert!(fs.getattr(entry.ino, None, &Default::default()).is_ok());
+    assert!(fs.retain_inode(other.root(), &Default::default()).unwrap_err().starts_with("EBADF:"));
+    let cancel = safe_bash_rust::CancellationToken::new();
+    cancel.cancel();
+    assert!(fs.retain_inode(entry.ino, &FuseOptions { cancel: Some(&cancel), ..Default::default() }).unwrap_err().starts_with("ECANCELED:"));
+    fs.forget(entry.ino, 1).unwrap();
+    assert!(fs.getattr(entry.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
+    std::fs::set_permissions(tree.0.join("directory"), std::fs::Permissions::from_mode(0o700)).unwrap();
+    fuse_async::block_on(fs.destroy()).unwrap();
+    assert!(fs.retain_inode(fs.root(), &Default::default()).unwrap_err().starts_with("EBADF:"));
+    fuse_async::block_on(other.destroy()).unwrap();
+}

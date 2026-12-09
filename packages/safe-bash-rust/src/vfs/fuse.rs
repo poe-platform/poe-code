@@ -2,7 +2,7 @@
 //!
 //! Names are single byte components. Lookups and open handles own independent
 //! references; an inode's former pathname never grants authority to a replacement.
-use super::{FileStat, VfsEntryKind};
+use super::{EntryIdentity, FileStat, VfsEntryKind};
 use crate::CancellationToken;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -76,10 +76,139 @@ impl FuseOptions<'_> {
     }
 }
 
+/// A backend-qualified comparison receipt, never inode or pathname authority.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FuseRevision {
+    scope: u64,
+    identity: EntryIdentity,
+    version: u64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FuseStat {
+    pub metadata: FileStat,
+    pub revision: Option<FuseRevision>,
+}
+
+impl FuseStat {
+    /// Providers supply their own qualification domain. Display metadata alone
+    /// never substitutes for this receipt when checking a conditional mutation.
+    pub fn new(scope: u64, metadata: FileStat) -> Self {
+        let revision =
+            metadata
+                .identity
+                .clone()
+                .zip(metadata.revision)
+                .map(|(identity, version)| FuseRevision {
+                    scope,
+                    identity,
+                    version,
+                });
+        Self { metadata, revision }
+    }
+}
+
+impl FuseRevision {
+    pub(crate) fn matches(&self, scope: u64, stat: &FileStat) -> bool {
+        self.scope == scope
+            && stat.identity.as_ref() == Some(&self.identity)
+            && stat.revision == Some(self.version)
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub enum FuseExpected {
+    #[default]
+    Any,
+    Absent,
+    Revision(FuseRevision),
+}
+
+#[derive(Clone, Debug)]
+pub struct FuseEntryBinding {
+    pub parent: FuseInode,
+    pub name: Vec<u8>,
+    /// None requires absence.
+    pub expected: Option<FuseRevision>,
+}
+
+#[derive(Default)]
+pub struct FuseMutationOptions<'a> {
+    pub operation: FuseOptions<'a>,
+    pub entries: &'a [FuseEntryBinding],
+    pub ancestors: &'a [FuseAncestorBinding],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FuseCreateFlag {
+    Write,
+    WriteExclusive,
+    Append,
+    AppendExclusive,
+}
+
+pub struct FuseCreateOptions<'a> {
+    pub mutation: FuseMutationOptions<'a>,
+    pub expected: FuseExpected,
+    pub flag: FuseCreateFlag,
+    pub access: FuseAccess,
+    pub mode: u32,
+    pub own_cleanup: bool,
+}
+
+impl Default for FuseCreateOptions<'_> {
+    fn default() -> Self {
+        Self {
+            mutation: FuseMutationOptions::default(),
+            expected: FuseExpected::Any,
+            flag: FuseCreateFlag::Write,
+            access: FuseAccess::Write,
+            mode: 0o666,
+            own_cleanup: false,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FuseCreation {
+    Created,
+    Opened,
+    Truncated,
+}
+
+#[derive(Clone, Debug)]
+pub struct FuseCreatedEntry {
+    pub entry: FuseEntry,
+    pub fh: FuseFileHandle,
+    pub creation: FuseCreation,
+}
+
+#[derive(Default)]
+pub struct FuseMkdirOptions<'a> {
+    pub mutation: FuseMutationOptions<'a>,
+    pub expected: FuseExpected,
+    pub materialize: bool,
+    pub own_cleanup: bool,
+    pub restore_mode: Option<u32>,
+}
+
+#[derive(Default)]
+pub struct FuseRemoveOptions<'a> {
+    pub mutation: FuseMutationOptions<'a>,
+    pub expected: Option<FuseRevision>,
+    pub return_receipt: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct FuseRemovalReceipt {
+    pub entry: FuseStat,
+    pub parent: FuseStat,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct FuseEntry {
     pub ino: FuseInode,
-    pub stat: FileStat,
+    pub stat: FuseStat,
     /// Borrowed symlink domain root, qualified by this filesystem view. Every
     /// entry in that domain carries the same token; no lookup is acquired.
     pub boundary: Option<FuseInode>,
@@ -173,7 +302,7 @@ pub trait FuseFileSystem: Send + Sync {
         ino: FuseInode,
         fh: Option<FuseFileHandle>,
         options: &FuseOptions<'_>,
-    ) -> Result<FileStat, String>;
+    ) -> Result<FuseStat, String>;
     fn open(
         &self,
         ino: FuseInode,
@@ -221,6 +350,51 @@ pub trait FuseFileSystem: Send + Sync {
         bytes: &[u8],
         options: &FuseOptions<'_>,
     ) -> Result<FuseAppendResult, String>;
+    fn check_entries(&self, _options: &FuseMutationOptions<'_>) -> Result<(), String> {
+        Err("ENOTSUP: atomic guards unavailable".into())
+    }
+    fn create(
+        &self,
+        _parent: FuseInode,
+        _name: &[u8],
+        _options: &FuseCreateOptions<'_>,
+    ) -> Result<FuseCreatedEntry, String> {
+        Err("ENOTSUP: file creation unavailable".into())
+    }
+    fn mkdir(
+        &self,
+        _parent: FuseInode,
+        _name: &[u8],
+        _mode: u32,
+        _options: &FuseMkdirOptions<'_>,
+    ) -> Result<FuseEntry, String> {
+        Err("ENOTSUP: directory creation unavailable".into())
+    }
+    fn unlink(
+        &self,
+        _parent: FuseInode,
+        _name: &[u8],
+        _options: &FuseRemoveOptions<'_>,
+    ) -> Result<Option<FuseRemovalReceipt>, String> {
+        Err("ENOTSUP: file removal unavailable".into())
+    }
+    fn rmdir(
+        &self,
+        _parent: FuseInode,
+        _name: &[u8],
+        _options: &FuseRemoveOptions<'_>,
+    ) -> Result<Option<FuseRemovalReceipt>, String> {
+        Err("ENOTSUP: directory removal unavailable".into())
+    }
+    fn symlink(
+        &self,
+        _parent: FuseInode,
+        _name: &[u8],
+        _target: &[u8],
+        _options: &FuseMutationOptions<'_>,
+    ) -> Result<FuseEntry, String> {
+        Err("ENOTSUP: symlink creation unavailable".into())
+    }
     fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String>;
     fn readlink(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
     fn opendir(

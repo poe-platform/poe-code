@@ -128,3 +128,42 @@ test("path cancellation overrides failure but publication target preserves it", 
     } finally { await raw.destroy(); }
   }
 });
+
+test("shared creation flags preserve payload and acquisition semantics", async () => {
+  for (const fixture of readFileSync(new URL("./fixtures/fuse-create.tsv", import.meta.url), "utf8").trim().split("\n")) {
+    const [state, flag, creation, content] = fixture.split("\t") as [string, "w" | "wx" | "a" | "ax", string, string];
+    const storage = new MemoryFileSystem();
+    if (state === "exists") await storage.writeFile("/file", encode("original"));
+    const fs = storage.fuse!;
+    try {
+      if (creation === "EEXIST") await assert.rejects(fs.create!(fs.root, encode("file"), { flag, access: "readwrite" }), { code: "EEXIST" }, fixture);
+      else {
+        const result = await fs.create!(fs.root, encode("file"), { flag, access: "readwrite" });
+        assert.equal(result.creation, creation, fixture);
+        await fs.release(result.ino, result.fh);
+        await fs.forget(result.ino, 1);
+      }
+      assert.deepEqual(await storage.readFile("/file"), encode(content === "empty" ? "" : "original"), fixture);
+    } finally { await fs.destroy(); }
+  }
+});
+
+test("guarded creation and removal receipts reject stale and foreign revisions", async () => {
+  const storage = new MemoryFileSystem();
+  await storage.writeFile("/file", encode("original"));
+  await storage.link("/file", "/alias");
+  const fs = storage.fuse!;
+  try {
+    const file = await fs.lookup(fs.root, encode("file"));
+    const before = file.attr.revision!;
+    const receipt = await fs.unlink!(fs.root, encode("file"), { expected: before, returnReceipt: true });
+    assert.equal(receipt!.entry.nlink, 1n);
+    assert.notEqual(receipt!.entry.revision, before);
+    await assert.rejects(fs.unlink!(fs.root, encode("alias"), { expected: before }), { code: "EAGAIN" });
+    await storage.writeFile("/alias", encode("changed"));
+    await assert.rejects(fs.unlink!(fs.root, encode("alias"), { expected: receipt!.entry.revision! }), { code: "EAGAIN" });
+    await assert.rejects(fs.create!(fs.root, encode("alias"), { flag: "w", expected: receipt!.entry.revision! }), { code: "EAGAIN" });
+    await assert.rejects(fs.create!(fs.root, encode("alias"), { flag: "w", expected: null }), { code: "EEXIST" });
+    assert.deepEqual(await storage.readFile("/alias"), encode("changed"));
+  } finally { await fs.destroy(); }
+});

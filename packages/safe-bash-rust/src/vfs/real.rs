@@ -1,3 +1,7 @@
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+mod fuse;
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+pub use fuse::RealFuse;
 use crate::vfs::{FileStat, SafeBashFs, VfsEntryKind, VfsFileEntry};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};

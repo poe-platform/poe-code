@@ -128,17 +128,12 @@ function __setup(config) {
     extname: value => call('path', 'extname', value),
   };
   path.posix = path;
+  const builtins = { fs, 'fs/promises': fs.promises, https, child_process: child, path, process: globalThis.process, buffer: bufferModule };
   const cache = new Map();
   const load = base => name => {
     if (typeof name !== 'string') throw new TypeError('Module name must be a string');
     const builtin = name.startsWith('node:') ? name.slice(5) : name;
-    if (builtin === 'fs') return fs;
-    if (builtin === 'fs/promises') return fs.promises;
-    if (builtin === 'https') return https;
-    if (builtin === 'child_process') return child;
-    if (builtin === 'path') return path;
-    if (builtin === 'process') return globalThis.process;
-    if (builtin === 'buffer') return bufferModule;
+    if (Object.hasOwn(builtins, builtin)) return builtins[builtin];
     const local = name.startsWith('./') || name.startsWith('../') || name.startsWith('/');
     const filename = local ? call('resolve', base, name) : 'bundled:' + name;
     if (cache.has(filename)) return cache.get(filename).exports;
@@ -156,6 +151,7 @@ function __setup(config) {
   globalThis.require = load(__dirname);
   globalThis.module = {exports:{}};
   globalThis.exports = module.exports;
+  return Object.fromEntries(Object.entries(builtins).map(([name, value]) => [name, Object.keys(value)]));
 }
 return __setup;
 })()

@@ -9,14 +9,17 @@ await mkdir(directory, { recursive: true });
 const loaders = [];
 const packageRoots = new Set();
 const notices = [];
+// Match the production variant embedded in the guest when enumerating exports.
+process.env.NODE_ENV = 'production';
 const require = createRequire(import.meta.url);
 const icons = JSON.parse(await readFile(resolve(require.resolve('react-icons'), '..', 'package.json'), 'utf8'));
 const libraries = ['pdf-lib', 'jszip', 'docx', 'pptxgenjs', 'react', 'react-dom/server',
   ...Object.keys(icons.exports).filter(name => name !== './package.json').map(name => name === '.' ? 'react-icons' : `react-icons/${name.slice(2)}`)];
 for (const name of libraries) {
+  const entry = name === 'react-dom/server' ? 'react-dom/server.edge' : name;
   const filename = name.split('/').join('-');
   const result = await build({
-    stdin: { contents: `module.exports = require(${JSON.stringify(name)});`, resolveDir: fileURLToPath(new URL('..', import.meta.url)) },
+    stdin: { contents: `module.exports = require(${JSON.stringify(entry)});`, resolveDir: fileURLToPath(new URL('..', import.meta.url)) },
     bundle: true, write: false, format: 'cjs', platform: 'browser',
     target: 'es2022', minify: true, legalComments: 'external', metafile: true,
     conditions: ['edge-light'], define: { 'process.env.NODE_ENV': '"production"' },
@@ -34,7 +37,10 @@ for (const name of libraries) {
   });
   const source = result.outputFiles.find(file => file.path.endsWith('/library.js'));
   if (!source) throw new Error(`Missing bundled library: ${name}`);
-  await writeFile(new URL(`${filename}.js`, directory), `export default ${JSON.stringify(source.text)};\n`);
+  // Only pinned build dependencies execute here. Guest scripts receive source
+  // text, never the host modules used to enumerate their public export names.
+  const names = Object.keys(require(entry));
+  await writeFile(new URL(`${filename}.js`, directory), `export const names = ${JSON.stringify(names)};\nexport default ${JSON.stringify(source.text)};\n`);
   const comments = result.outputFiles.find(file => file.path.endsWith('.LEGAL.txt'));
   if (comments) notices.push(comments.text);
   for (const input of Object.keys(result.metafile.inputs)) {
@@ -57,5 +63,8 @@ await writeFile(new URL('LICENSES.txt', directory), notices.join('\n\n'));
 await writeFile(new URL('index.js', directory), `const libraries = {${loaders.join(',\n')}};
 export async function loadBundledLibrary(name) {
   if (Object.hasOwn(libraries, name)) return (await libraries[name]()).default;
+}
+export async function loadBundledLibraryExports(name) {
+  if (Object.hasOwn(libraries, name)) return (await libraries[name]()).names;
 }
 `);

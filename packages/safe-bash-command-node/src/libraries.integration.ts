@@ -5,11 +5,11 @@ import { readZipArchiveEntries } from '@poe-code/office-package/zip-sync';
 import { createMemoryFileSystem, toByteSource } from '@poe-code/safe-fs/core';
 import { createNodeCommand } from './index.js';
 
-async function runLibraryScript(source: string) {
+async function runLibraryScript(source: string, inputType?: 'module') {
   const fs = createMemoryFileSystem();
   let stdout = '', stderr = '';
   const result = await createNodeCommand().execute({
-    command: 'node', args: ['-e', source], fs: fs.fuse!, cwd: '/', env: {},
+    command: 'node', args: [...(inputType ? ['--input-type=' + inputType] : []), '-e', source], fs: fs.fuse!, cwd: '/', env: {},
     signal: new AbortController().signal, stdin: toByteSource(''),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -205,4 +205,29 @@ test('PptxGenJS writes slides with text, shapes, table, and a virtual PNG asset'
   const image = [...entries].find(([name]) => name.startsWith('ppt/media/') && name.endsWith('.png'));
   assert.ok(image);
   assert.deepEqual(image[1], await fs.readFile('/pixel.png'));
+});
+
+test('ES module imports generate PDFs and share package identity with require', async () => {
+  const { fs, stdout } = await runLibraryScript(`
+    import { PDFDocument } from 'pdf-lib';
+    import fs from 'node:fs';
+    import React from 'react';
+    import { renderToStaticMarkup } from 'react-dom/server';
+    import { FiCheck } from 'react-icons/fi';
+    console.log(PDFDocument === require('pdf-lib').PDFDocument, React === require('react'));
+    for (const name of ['react', 'react-dom/server', 'react-icons', 'docx', 'pptxgenjs', 'jszip']) {
+      const imported = await import(name);
+      const common = require(name);
+      const keys = Object.keys(imported).filter(key => key !== 'default').sort();
+      if (JSON.stringify(keys) !== JSON.stringify(Object.keys(common).filter(key => key !== 'default').sort())) throw new Error('Different module exports: ' + name);
+      for (const key of keys) if (imported[key] !== common[key]) throw new Error('Different module identity: ' + name + '/' + key);
+    }
+    const document = await PDFDocument.create();
+    document.addPage([200, 100]);
+    fs.writeFileSync('/module.pdf', await document.save());
+    fs.writeFileSync('/module.svg', renderToStaticMarkup(React.createElement(FiCheck)));
+  `, 'module');
+  assert.equal(stdout, 'true true\n');
+  assert.equal((await PDFDocument.load(await fs.readFile('/module.pdf'))).getPageCount(), 1);
+  assert.match(new TextDecoder().decode(await fs.readFile('/module.svg')), /^<svg /);
 });

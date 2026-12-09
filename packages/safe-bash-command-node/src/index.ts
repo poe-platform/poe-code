@@ -1,6 +1,6 @@
 import { readFuseFile, writeFuseFile, statFusePath, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { newQuickJSAsyncWASMModule, type QuickJSAsyncContext, type QuickJSHandle } from 'quickjs-emscripten';
-import { collectBytes, resolvePath, dirname, posixPath } from '@poe-code/safe-fs/core';
+import { collectBytes, resolvePath, dirname, posixPath, isFsError } from '@poe-code/safe-fs/core';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
 import { bootstrap } from './runtime.js';
@@ -19,6 +19,11 @@ export interface NodeCommandsOptions { readonly limits?: Partial<NodeLimits>; re
 const defaults: NodeLimits = { memoryBytes: 32 * 1024 * 1024, sourceBytes: 16 * 1024 * 1024, outputBytes: 1024 * 1024, fileBytes: 4 * 1024 * 1024, operations: 1000, timeoutMs: 5000 };
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
+
+function commonJsModuleSource(name: string, exports: readonly string[] = []): string {
+  return `const value = globalThis.require(${JSON.stringify(name)}); export default value;\n` +
+    exports.filter(name => name !== 'default').map((name, index) => `const e${index} = value[${JSON.stringify(name)}]; export { e${index} as ${name} };`).join('\n');
+}
 
 export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDefinition {
   const limits = { ...defaults, ...options.limits };
@@ -49,7 +54,13 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     const fs = context.fs;
     const read = async (name: unknown, source = false) => {
       check();
-      const bytes = await readFuseFile(fs, path(name), { signal, maxBytes: source ? limits.sourceBytes - sourceBytes : limits.fileBytes });
+      const bytes = await readFuseFile(fs, path(name), { signal, maxBytes: source ? limits.sourceBytes - sourceBytes : limits.fileBytes }).catch(error => {
+        if (isFsError(error, 'EFBIG')) {
+          limitFailure = new Error(`Node ${source ? 'source' : 'file'} limit exceeded`);
+          throw limitFailure;
+        }
+        throw error;
+      });
       bound(bytes.length, source ? limits.sourceBytes - sourceBytes : limits.fileBytes, source ? 'source' : 'file');
       if (source) sourceBytes += bytes.length;
       return bytes;
@@ -60,6 +71,13 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     };
     try {
       const args = [...context.args];
+      let inputType: 'module' | 'commonjs' | undefined;
+      while (args[0] === '--input-type' || args[0]?.startsWith('--input-type=')) {
+        const option = args.shift()!;
+        const value = option === '--input-type' ? args.shift() : option.slice('--input-type='.length);
+        if (value !== 'module' && value !== 'commonjs') throw new Error('Invalid --input-type: expected module or commonjs');
+        inputType = value;
+      }
       let source: string;
       let filename = '[stdin]';
       let print = false;
@@ -72,7 +90,10 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         if (flag === '--') args.shift();
         if (args[0]?.startsWith('-') && args[0] !== '-') throw new Error(`Unsupported node option: ${args[0]}`);
         const file = args.shift();
-        if (file && file !== '-') { filename = path(file); source = decoder.decode(await read(filename, true)); }
+        if (file && file !== '-') {
+          if (inputType) throw new Error('--input-type can only be used with eval or stdin');
+          filename = path(file); source = decoder.decode(await read(filename, true));
+        }
         else source = decoder.decode(await collectBytes(context.stdin, { signal, maxBytes: limits.sourceBytes }));
       }
       if (filename[0] === '[') sourceBytes = encoder.encode(source).length;
@@ -198,8 +219,36 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       vm.setProp(vm.global, '__host', host); host.dispose();
       const configuration = JSON.stringify({ cwd: context.cwd, env: context.env, argv: ['/virtual/bin/node', ...(filename === '[eval]' ? [] : [filename]), ...args], filename });
       const setup = await vm.evalCodeAsync(`${bootstrap}(${configuration});`, 'safe-bash-node');
-      vm.unwrapResult(setup).dispose();
-      const result = await vm.evalCodeAsync(print ? `console.log((${source}\n))` : source, filename);
+      const setupValue = vm.unwrapResult(setup);
+      const builtinExports = vm.dump(setupValue) as Record<string, string[]>;
+      setupValue.dispose();
+      vm.runtime.setModuleLoader(async name => {
+        check(); bound(++operations, limits.operations, 'operations');
+        if (name.startsWith('builtin:')) {
+          const builtin = name.slice('builtin:'.length);
+          return commonJsModuleSource(builtin, builtinExports[builtin]);
+        }
+        if (name.startsWith('/')) {
+          if (name.endsWith('.cjs') || name.endsWith('.json')) return commonJsModuleSource(name);
+          return decoder.decode(await read(name, true));
+        }
+        const { loadBundledLibraryExports } = await import('#node-bundled-libraries');
+        const exports = await loadBundledLibraryExports(name);
+        if (!exports) throw new Error(`Cannot find module '${name}'`);
+        const source = commonJsModuleSource(name, exports);
+        sourceBytes += encoder.encode(source).length;
+        bound(sourceBytes, limits.sourceBytes, 'source');
+        return source;
+      }, (base, name) => {
+        check();
+        if (name.startsWith('/') || name.startsWith('./') || name.startsWith('../')) return resolvePath(base.startsWith('/') ? dirname(base) : context.cwd, name);
+        const builtin = name.startsWith('node:') ? name.slice(5) : name;
+        return Object.hasOwn(builtinExports, builtin) ? 'builtin:' + builtin : name;
+      });
+      const moduleMode = inputType === 'module' || filename.endsWith('.mjs');
+      if (print && moduleMode) throw new Error('--print does not support module input');
+      const result = await vm.evalCodeAsync(print ? `console.log((${source}\n))` : source, filename,
+        moduleMode ? { type: 'module' } : inputType === 'commonjs' ? { type: 'global' } : {});
       const entry = vm.unwrapResult(result);
       try {
         let jobs = 0;
@@ -230,6 +279,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         }
         check();
         const state = vm.getPromiseState(entry);
+        if (moduleMode && state.type === 'pending') throw new Error('Unsettled top-level await');
         if (state.type === 'rejected') {
           try { throw vm.dump(state.error); } finally { state.error.dispose(); }
         }

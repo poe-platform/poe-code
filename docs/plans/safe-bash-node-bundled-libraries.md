@@ -112,6 +112,18 @@ to a script labeled QA.
   were intact in both. The Node workspace build and focused package assembly
   checks passed. Temporary render evidence stays under out until final cleanup.
 
+- 23:00 UTC: asynchronous callback errors now fail the command and retire timers
+  before late writes (`d9bc762b6c`, verified remote main). General unreturned
+  Promise rejection tracking remains a documented gap in the pinned engine API.
+- Native QuickJS ES module loading now uses virtual files and the same bundled
+  CJS cache. Named exports are derived from exact production build dependencies;
+  tests verify export sets and identities for React, ReactDOM, icons, DOCX, ZIP
+  and PptxGenJS. Actual ESM PDF generation and SVG rendering pass. Dynamic imports,
+  top-level await, rejected/pending module completion and source bounds are tested.
+  A caught oversized virtual module revealed an EFBIG budget bypass; bounded reads
+  now retain the fatal budget condition. Node: 35 unit cases and 19 integrations,
+  package lint/typecheck and build-script lint pass.
+
 ## Delivery
 
 Use failing behavior tests first. Commit each verified atomic improvement,

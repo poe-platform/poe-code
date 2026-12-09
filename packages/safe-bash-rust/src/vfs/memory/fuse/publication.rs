@@ -1,0 +1,455 @@
+use super::*;
+use std::future::{Future, poll_fn};
+use std::pin::pin;
+use std::task::Poll;
+
+struct Publication<'a> {
+    fs: &'a MemoryFuse,
+    id: u64,
+    pins: Vec<u64>,
+    // Drop private bytes before notifying destruction that this operation ended.
+    file: Option<RetainedFile>,
+}
+
+impl Drop for Publication<'_> {
+    fn drop(&mut self) {
+        self.file.take();
+        let done = {
+            let mut session = self.fs.session.lock().unwrap();
+            for id in &self.pins {
+                session.inodes.get_mut(id).unwrap().handles -= 1;
+                session.collect(*id);
+            }
+            session.publications.remove(&self.id).unwrap()
+        };
+        done.cancel();
+    }
+}
+
+struct Locations {
+    target: String,
+    backup: Option<String>,
+    remove: Vec<String>,
+}
+
+enum Backup {
+    File(Vec<u8>, u32, f64, f64),
+    Symlink(Arc<str>, u32, f64, f64),
+}
+
+impl MemoryFuse {
+    fn publication_locations(
+        &self,
+        session: &Session,
+        storage: &MemoryState,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FusePublicationOptions<'_>,
+        commit: bool,
+    ) -> Result<Locations, String> {
+        let (target, current) =
+            self.mutation_location(session, storage, parent, name, &options.mutation, false)?;
+        if options.mode.is_some_and(|mode| mode > 0o7777) {
+            return Err("EINVAL: invalid publication mode".into());
+        }
+        options.atime_ns.map(timestamp_ms).transpose()?;
+        options.mtime_ns.map(timestamp_ms).transpose()?;
+        if !commit
+            && options.preserve_identity
+            && (options.expected.is_none()
+                || current
+                    .as_ref()
+                    .is_none_or(|stat| stat.kind != VfsEntryKind::File))
+        {
+            return Err("EINVAL: identity preservation requires an existing file".into());
+        }
+        if options.backup.is_some() && !options.remove.is_empty() {
+            return Err("ENOTSUP: backup with companion removal unavailable".into());
+        }
+        if options
+            .expected
+            .as_ref()
+            .is_some_and(|receipt| receipt.scope != self.scope)
+        {
+            return Err("EAGAIN: foreign publication receipt".into());
+        }
+        // As in the shared contract, compare the observed target after the
+        // producer completes. Its read failure owns the error before that point.
+        if commit {
+            match (&options.expected, &current) {
+                (None, Some(_)) => return Err("EEXIST: publication entry exists".into()),
+                (Some(expected), current)
+                    if current
+                        .as_ref()
+                        .is_none_or(|stat| !expected.matches(self.scope, stat)) =>
+                {
+                    return Err("EAGAIN: publication entry changed".into());
+                }
+                _ => (),
+            }
+            if current
+                .as_ref()
+                .is_some_and(|stat| stat.kind == VfsEntryKind::Directory)
+            {
+                return Err("EINVAL: cannot publish over a directory".into());
+            }
+            if options.preserve_identity && current.as_ref().unwrap().mode & 0o200 == 0 {
+                return Err("EACCES: publication write denied".into());
+            }
+        }
+        let backup = if let Some(backup) = &options.backup {
+            if options.preserve_identity || options.expected.is_none() {
+                return Err("EINVAL: backup requires replacement".into());
+            }
+            if backup.parent != parent {
+                return Err("ENOTSUP: backup must be a sibling".into());
+            }
+            let (path, existing) = self.mutation_location(
+                session,
+                storage,
+                backup.parent,
+                &backup.name,
+                &backup.mutation,
+                false,
+            )?;
+            if path == target {
+                return Err("EINVAL: backup must be distinct".into());
+            }
+            match (&backup.expected, &existing) {
+                (None, Some(_)) => return Err("EEXIST: backup exists".into()),
+                (Some(expected), existing)
+                    if existing
+                        .as_ref()
+                        .is_none_or(|stat| !expected.matches(self.scope, stat)) =>
+                {
+                    return Err("EAGAIN: backup changed".into());
+                }
+                _ => (),
+            }
+            if existing
+                .as_ref()
+                .is_some_and(|stat| stat.kind == VfsEntryKind::Directory)
+            {
+                return Err("EISDIR: backup is a directory".into());
+            }
+            Some(path)
+        } else {
+            None
+        };
+        self.check_guards(
+            session,
+            storage,
+            &FuseMutationOptions {
+                operation: FuseOptions {
+                    cancel: options.mutation.operation.cancel,
+                },
+                entries: options.remove,
+                ancestors: &[],
+            },
+        )?;
+        let mut remove = Vec::new();
+        for binding in options.remove {
+            let (path, existing) = self.mutation_location(
+                session,
+                storage,
+                binding.parent,
+                &binding.name,
+                &options.mutation,
+                false,
+            )?;
+            if path == target
+                || remove.contains(&path)
+                || existing
+                    .as_ref()
+                    .is_some_and(|stat| stat.kind == VfsEntryKind::Directory)
+            {
+                return Err("EINVAL: invalid publication companion".into());
+            }
+            remove.push(path);
+        }
+        Ok(Locations {
+            target,
+            backup,
+            remove,
+        })
+    }
+
+    fn begin_publication<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FusePublicationOptions<'_>,
+    ) -> Result<Publication<'a>, String> {
+        let mut session = self.admit()?;
+        let mut storage = self
+            .storage
+            .state
+            .write()
+            .map_err(|_| "EIO: storage lock poisoned")?;
+        self.publication_locations(&session, &storage, parent, name, options, false)?;
+        let mut pins = vec![parent];
+        for mutation in std::iter::once(&options.mutation)
+            .chain(options.backup.as_ref().map(|backup| &backup.mutation))
+        {
+            pins.extend(mutation.entries.iter().map(|binding| binding.parent));
+            for binding in mutation.ancestors {
+                pins.extend([binding.parent, binding.ino]);
+            }
+        }
+        pins.extend(options.remove.iter().map(|binding| binding.parent));
+        if let Some(backup) = &options.backup {
+            pins.push(backup.parent);
+        }
+        pins.sort_unstable_by_key(|ino| ino.id);
+        pins.dedup();
+        for ino in &pins {
+            self.inode(&session, *ino)?;
+        }
+        let ino = storage.create_anonymous_file(0o100000 | options.mode.unwrap_or(0o666))?;
+        let file = RetainedFile {
+            fs: self.storage.clone(),
+            ino,
+            access: crate::vfs::RedirectAccess::ReadWrite,
+        };
+        let id = session.allocate();
+        for ino in &pins {
+            session.inodes.get_mut(&ino.id).unwrap().handles += 1;
+        }
+        session
+            .publications
+            .insert(id, crate::CancellationToken::new());
+        Ok(Publication {
+            fs: self,
+            id,
+            pins: pins.into_iter().map(|ino| ino.id).collect(),
+            file: Some(file),
+        })
+    }
+
+    pub(super) async fn publish_file<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &'a [u8],
+        source: Box<dyn FuseByteSource + 'a>,
+        options: &'a FusePublicationOptions<'a>,
+    ) -> Result<FusePublishedEntry, String> {
+        let publication = self.begin_publication(parent, name, options)?;
+        // Source drops before the operation guard, including if this future is
+        // abandoned. Destruction is notified only after source resources retire.
+        let mut source = source;
+        let mut abort = pin!(self.publication_abort.cancelled());
+        let mut cancel = options
+            .mutation
+            .operation
+            .cancel
+            .map(|token| Box::pin(token.cancelled()));
+        let result: Result<(), String> = async {
+            let mut length = 0usize;
+            loop {
+                let chunk = poll_fn(|cx| {
+                    if abort.as_mut().poll(cx).is_ready() {
+                        return Poll::Ready(Err(String::from("EBADF: filesystem destroyed")));
+                    }
+                    if cancel
+                        .as_mut()
+                        .is_some_and(|future| future.as_mut().poll(cx).is_ready())
+                    {
+                        return Poll::Ready(Err(String::from(
+                            "ECANCELED: filesystem operation cancelled",
+                        )));
+                    }
+                    source.poll_next(cx).map(Ok)
+                })
+                .await?;
+                let Some(chunk) = chunk else { break };
+                let chunk = chunk?;
+                if chunk.len()
+                    > options
+                        .max_bytes
+                        .unwrap_or(usize::MAX)
+                        .saturating_sub(length)
+                {
+                    return Err("EFBIG: publication size limit exceeded".into());
+                }
+                // Bounded incremental copies are charged to the existing storage
+                // ledger. A rejected chunk is never followed by another pull.
+                publication.file.as_ref().unwrap().write(None, &chunk)?;
+                length += chunk.len();
+            }
+            Ok(())
+        }
+        .await;
+        let cleanup = poll_fn(|cx| {
+            let closing = source.poll_close(cx);
+            // A cancelled producer cannot hold its session open by leaving
+            // close pending. Drop synchronously retires its native resources.
+            if abort.as_mut().poll(cx).is_ready() {
+                return Poll::Ready(Err("EBADF: filesystem destroyed".into()));
+            }
+            if cancel
+                .as_mut()
+                .is_some_and(|future| future.as_mut().poll(cx).is_ready())
+            {
+                return Poll::Ready(Err("ECANCELED: filesystem operation cancelled".into()));
+            }
+            closing
+        })
+        .await;
+        // A producer failure remains primary; cleanup does not report it again
+        // through session destruction. A close failure after EOF aborts commit.
+        if result.is_ok() {
+            cleanup?;
+        }
+        drop(source);
+        result?;
+        self.commit_publication(parent, name, options, publication.file.as_ref().unwrap())
+    }
+
+    fn commit_publication(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FusePublicationOptions<'_>,
+        stage: &RetainedFile,
+    ) -> Result<FusePublishedEntry, String> {
+        let mut session = self.admit()?;
+        let mut storage = self
+            .storage
+            .state
+            .write()
+            .map_err(|_| "EIO: storage lock poisoned")?;
+        let locations =
+            self.publication_locations(&session, &storage, parent, name, options, true)?;
+        let times = (
+            options.atime_ns.map(timestamp_ms).transpose()?,
+            options.mtime_ns.map(timestamp_ms).transpose()?,
+        );
+        let mut registry = if options.own_cleanup {
+            Some(
+                self.cleanups
+                    .lock()
+                    .map_err(|_| "EIO: cleanup registry poisoned")?,
+            )
+        } else {
+            None
+        };
+        let backup = if locations.backup.is_some() {
+            if storage.entry_count() >= storage.limits.max_entries {
+                return Err("ENOSPC: backup inode limit exceeded".into());
+            }
+            match &storage.nodes[&locations.target] {
+                MemoryNode::File { ino } => {
+                    let original = &storage.files[ino];
+                    storage.admit_new_file(original.data.len())?;
+                    let mut copy = Vec::new();
+                    copy.try_reserve_exact(original.data.len())
+                        .map_err(|_| "ENOSPC: insufficient memory")?;
+                    copy.extend_from_slice(&original.data);
+                    Some(Backup::File(
+                        copy,
+                        original.mode,
+                        original.atime_ms,
+                        original.mtime_ms,
+                    ))
+                }
+                MemoryNode::Symlink { target, status, .. } => Some(Backup::Symlink(
+                    target.clone(),
+                    status.mode.load(Ordering::Relaxed),
+                    f64::from_bits(status.atime_bits.load(Ordering::Relaxed)),
+                    f64::from_bits(status.mtime_bits.load(Ordering::Relaxed)),
+                )),
+                _ => unreachable!(),
+            }
+        } else {
+            None
+        };
+        let now = crate::vfs::now_ms();
+        if options.preserve_identity {
+            let MemoryNode::File { ino } = storage.nodes[&locations.target] else {
+                unreachable!()
+            };
+            let data = std::mem::take(&mut storage.files.get_mut(&stage.ino).unwrap().data);
+            let old_size = storage.files[&ino].reclaimable_bytes();
+            storage.total_bytes -= old_size;
+            let file = storage.files.get_mut(&ino).unwrap();
+            file.data = data;
+            if let Some(mode) = options.mode {
+                file.mode = 0o100000 | mode;
+            }
+            file.mtime_ms = now;
+            file.status_changed(now);
+            file.set_times(times);
+            storage.parent_changed(&locations.target, now);
+        } else {
+            MemoryVfs::unlink_locked(&mut storage, &locations.target);
+            let file = storage.files.get_mut(&stage.ino).unwrap();
+            file.anonymous = false;
+            file.linked = true;
+            file.set_times(times);
+            storage.anonymous_entries -= 1;
+            storage.parent_changed(&locations.target, now);
+            storage.insert_node(
+                locations.target.clone(),
+                MemoryNode::File { ino: stage.ino },
+            );
+        }
+        if let Some(backup) = backup {
+            let path = locations.backup.unwrap();
+            MemoryVfs::unlink_locked(&mut storage, &path);
+            match backup {
+                Backup::File(data, mode, atime, mtime) => {
+                    storage.total_bytes += data.len();
+                    let ino = storage.insert_new_file(path, data, mode, None);
+                    storage
+                        .files
+                        .get_mut(&ino)
+                        .unwrap()
+                        .set_times((Some(atime), Some(mtime)));
+                }
+                Backup::Symlink(target, mode, atime, mtime) => {
+                    storage.insert_symlink(path.clone(), &target);
+                    let MemoryNode::Symlink { status, .. } = &storage.nodes[&path] else {
+                        unreachable!()
+                    };
+                    status.mode.store(mode, Ordering::Relaxed);
+                    status.atime_bits.store(atime.to_bits(), Ordering::Relaxed);
+                    status.mtime_bits.store(mtime.to_bits(), Ordering::Relaxed);
+                }
+            }
+        }
+        for path in locations.remove {
+            MemoryVfs::unlink_locked(&mut storage, &path);
+        }
+        self.storage.bump_generation();
+        let entry = self.retain(&mut session, &mut storage, &locations.target)?;
+        let cleanup = if let Some(registry) = &mut registry {
+            let Pin::Directory(parent) = &self.inode(&session, parent)?.pin else {
+                unreachable!()
+            };
+            let Pin::File(file) = &session.inodes[&entry.ino.id].pin else {
+                unreachable!()
+            };
+            let output = Arc::new(OutputOwnership {
+                parent: parent.location.clone(),
+                name: std::str::from_utf8(name).unwrap().to_owned(),
+                file: file.clone(),
+                revision: AtomicU64::new(storage.files[&file.ino].revision),
+            });
+            let id = session.allocate();
+            let cleanup = Arc::new(MemoryTreeCleanup::new(
+                id,
+                self.storage.clone(),
+                Arc::downgrade(&self.cleanups),
+                output.parent.clone(),
+                entry.stat.metadata.identity.clone().unwrap(),
+                output.name.clone(),
+                Some(output),
+            ));
+            registry.insert(id, cleanup.clone());
+            Some(cleanup as Arc<dyn FuseTreeCleanup>)
+        } else {
+            None
+        };
+        Ok(FusePublishedEntry { entry, cleanup })
+    }
+}

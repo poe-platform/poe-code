@@ -1,3 +1,6 @@
+#[path = "support/fuse_async.rs"]
+mod fuse_async;
+use fuse_async::block_on;
 use safe_bash_rust::vfs::fuse::{FuseFileSystem, FuseOptions};
 use safe_bash_rust::vfs::fuse_runtime::{ResolveFusePathOptions, resolve_fuse_path};
 use safe_bash_rust::vfs::{MemoryVfs, SafeBashFs};
@@ -133,7 +136,7 @@ impl FuseFileSystem for ObservedFs {
     fn path_limits(&self) -> Option<FusePathLimits> {
         self.limits
     }
-    fn destroy(&self) -> Result<(), String> {
+    fn destroy(&self) -> FuseFuture<'_, ()> {
         self.inner.destroy()
     }
     fn lookup(
@@ -387,7 +390,7 @@ fn dropping_a_walk_after_destroy_does_not_write_process_stderr() {
         storage.mkdir_all("/a/b").unwrap();
         let fs = storage.fuse();
         let path = resolve_fuse_path(&fs, b"/a/b", &Default::default()).unwrap();
-        fs.destroy().unwrap();
+        block_on(fs.destroy()).unwrap();
         drop(path);
         return;
     }
@@ -552,7 +555,7 @@ fn root_observation_cancellation_has_the_same_precedence_as_lookup_failure() {
         let cancel = CancellationToken::new();
         let mut fs = ObservedFs::new(&storage);
         fs.cancel_on_error = Some(cancel.clone());
-        fs.destroy().unwrap();
+        block_on(fs.destroy()).unwrap();
         let options = ResolveFusePathOptions {
             operation: FuseOptions {
                 cancel: Some(&cancel),

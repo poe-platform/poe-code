@@ -1,3 +1,6 @@
+#[path = "support/fuse_async.rs"]
+mod fuse_async;
+use fuse_async::block_on;
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::{MemoryVfs, SafeBashFs};
 
@@ -124,7 +127,7 @@ fn restoration_revalidates_ancestor_bindings_and_preserves_foreign_mode_changes(
     assert!(restore.restore().unwrap_err().starts_with("EAGAIN:"));
     storage.chmod("/changed", 0o700).unwrap();
     assert!(restore.restore().unwrap_err().starts_with("EAGAIN:"));
-    fs.destroy().unwrap();
+    block_on(fs.destroy()).unwrap();
     assert_eq!(storage.stat("/changed").unwrap().mode & 0o7777, 0o700);
 }
 
@@ -170,7 +173,7 @@ fn destruction_restores_outstanding_modes_before_cleanup_and_refuses_invalid_mod
         )
         .unwrap();
     storage.write_file("/owned/file", b"data").unwrap();
-    assert!(fs.destroy().unwrap_err().starts_with("EACCES:"));
+    assert!(block_on(fs.destroy()).unwrap_err().starts_with("EACCES:"));
     kept.mode_restore.unwrap().restore().unwrap();
     owned.mode_restore.unwrap().restore().unwrap();
     assert_eq!(storage.stat("/kept").unwrap().mode & 0o7777, 0o500);
@@ -223,7 +226,7 @@ fn destruction_keeps_restoring_and_cleaning_after_a_foreign_mode_failure() {
         )
         .unwrap();
     storage.chmod("/changed", 0o600).unwrap();
-    assert!(fs.destroy().unwrap_err().starts_with("EAGAIN:"));
+    assert!(block_on(fs.destroy()).unwrap_err().starts_with("EAGAIN:"));
     assert!(
         changed
             .mode_restore
@@ -266,5 +269,5 @@ fn restoration_retains_virtual_device_ancestors_without_panicking() {
     assert_eq!(storage.stat("/dev/sub/new").unwrap().mode & 0o7777, 0o500);
     storage.write_file("/still-usable", b"ok").unwrap();
     assert_eq!(storage.read_file("/still-usable").unwrap(), b"ok");
-    fs.destroy().unwrap();
+    block_on(fs.destroy()).unwrap();
 }

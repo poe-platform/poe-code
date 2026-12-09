@@ -1,3 +1,6 @@
+#[path = "support/fuse_async.rs"]
+mod fuse_async;
+use fuse_async::block_on;
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::{MemoryVfs, SafeBashFs};
 
@@ -55,7 +58,7 @@ fn cleanup_refuses_replaced_entries_and_failed_removal_stays_retired() {
             .unwrap_err()
             .starts_with("EAGAIN:")
     );
-    fs.destroy().unwrap();
+    block_on(fs.destroy()).unwrap();
     assert!(storage.stat("/tree").is_ok());
     assert!(storage.stat("/moved").is_ok());
 }
@@ -106,7 +109,7 @@ fn cleanup_close_cancellation_and_foreign_leases_preserve_data() {
             .unwrap_err()
             .starts_with("ECANCELED:")
     );
-    fs.destroy().unwrap();
+    block_on(fs.destroy()).unwrap();
     assert!(storage.stat("/tree").is_ok());
 }
 
@@ -130,9 +133,9 @@ fn destruction_attempts_all_owned_cleanup_and_repeats_its_first_failure() {
         .prepare_tree_cleanup(fs.root(), b"removable", removable.ino, &Default::default())
         .unwrap();
     storage.chmod("/locked", 0o500).unwrap();
-    let error = fs.destroy().unwrap_err();
+    let error = block_on(fs.destroy()).unwrap_err();
     assert!(error.starts_with("EACCES:"));
-    assert_eq!(fs.destroy().unwrap_err(), error);
+    assert_eq!(block_on(fs.destroy()).unwrap_err(), error);
     assert_eq!(a.remove(&Default::default()).unwrap_err(), error);
     b.remove(&Default::default()).unwrap();
     assert!(storage.lstat("/removable").is_err());
@@ -160,7 +163,7 @@ fn destruction_drains_caller_cleanup_without_reporting_its_cancellation_again() 
                 })
             });
             barrier.wait();
-            fs.destroy().unwrap();
+            block_on(fs.destroy()).unwrap();
             if let Err(error) = removal.join().unwrap() {
                 assert!(error.starts_with("ECANCELED:"));
             }
@@ -210,7 +213,7 @@ fn cleanup_admission_checks_binding_type_guards_and_cancellation() {
         .prepare_tree_cleanup(fs.root(), b"tree", tree.ino, &Default::default())
         .unwrap();
     cleanup.close().unwrap();
-    fs.destroy().unwrap();
+    block_on(fs.destroy()).unwrap();
     let cancelled = safe_bash_rust::CancellationToken::new();
     cancelled.cancel();
     assert!(
@@ -247,7 +250,7 @@ fn mkdir_atomically_acquires_cleanup_and_destroy_removes_owned_tree() {
         .unwrap();
     storage.write_file("/owned/file", b"private").unwrap();
     fs.forget(directory.entry.ino, 1).unwrap();
-    fs.destroy().unwrap();
+    block_on(fs.destroy()).unwrap();
     cleanup.remove(&Default::default()).unwrap();
     assert!(storage.lstat("/owned").is_err());
 }
@@ -279,7 +282,7 @@ fn mkdir_cleanup_refusals_have_no_effect_and_close_keeps_created_directory() {
             .unwrap_err()
             .starts_with("EEXIST:")
     );
-    fs.destroy().unwrap();
+    block_on(fs.destroy()).unwrap();
     assert!(storage.stat("/kept").is_ok());
     assert!(storage.lstat("/invalid").is_err());
     assert!(storage.lstat("/full").is_err());
@@ -312,7 +315,7 @@ fn detached_cleanup_parent_cannot_retarget_a_recreated_path() {
         storage.read_file("/parent/tree/file").unwrap(),
         b"replacement"
     );
-    fs.destroy().unwrap();
+    block_on(fs.destroy()).unwrap();
 }
 
 #[test]
@@ -337,7 +340,7 @@ fn destruction_attempts_multiple_failures_and_keeps_acquisition_order() {
     storage.chmod("/locked", 0o500).unwrap();
     storage.rename("/replaced", "/moved", false).unwrap();
     storage.mkdir_all("/replaced").unwrap();
-    assert!(fs.destroy().unwrap_err().starts_with("EACCES:"));
+    assert!(block_on(fs.destroy()).unwrap_err().starts_with("EACCES:"));
     storage.chmod("/locked", 0o700).unwrap();
     storage.remove_path("/replaced").unwrap();
     storage.rename("/moved", "/replaced", false).unwrap();
@@ -353,5 +356,5 @@ fn destruction_attempts_multiple_failures_and_keeps_acquisition_order() {
             .unwrap_err()
             .starts_with("EAGAIN:")
     );
-    assert!(fs.destroy().unwrap_err().starts_with("EACCES:"));
+    assert!(block_on(fs.destroy()).unwrap_err().starts_with("EACCES:"));
 }

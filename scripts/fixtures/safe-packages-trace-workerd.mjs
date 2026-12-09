@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 // Conformance instrumentation resolves this through the installed package's
 // imports map, so cleanup is inspected in the actual recorder filesystem.
 import { artifactFileSystem } from '#safe-playwright-provider';
+import { readFuseDirectory, writeFuseFile } from '@poe-platform/safe-fs/core';
 import { createPlaywrightController } from '@poe-platform/safe-bash/playwright';
 import { createCloudflarePlaywrightAdapter } from '@poe-platform/safe-bash/playwright/cloudflare';
 
@@ -29,7 +30,7 @@ export class ArchiveProof {
     });
   }
   async privateDirectories() {
-    return (await this.filesystem.readdir('/tmp')).map(entry => entry.name).filter(name => name.startsWith('poe-browser-artifact-')).sort();
+    return (await readFuseDirectory(this.filesystem, '/tmp')).map(entry => new TextDecoder().decode(entry.name)).filter(name => name.startsWith('poe-browser-artifact-')).sort();
   }
   async fetch(request) {
     const route = new URL(request.url).pathname;
@@ -66,7 +67,7 @@ export class ArchiveProof {
         assert.deepEqual(await this.privateDirectories(), this.before);
       } else if (route === '/failed-producer') {
         await assert.rejects(this.lease.captureArtifact(async path => {
-          await this.filesystem.writeFile(path, new TextEncoder().encode('partial'));
+          await writeFuseFile(this.filesystem, path, new TextEncoder().encode('partial'));
           throw new Error('native producer failed');
         }, { signal: new AbortController().signal, maxBytes: 1024, extension: 'zip' }), error => error.message === 'native producer failed');
         assert.deepEqual(await this.privateDirectories(), this.before);

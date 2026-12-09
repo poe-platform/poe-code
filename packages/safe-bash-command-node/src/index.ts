@@ -15,7 +15,12 @@ export interface NodeLimits {
   operations: number;
   timeoutMs: number;
 }
-export interface NodeCommandsOptions { readonly limits?: Partial<NodeLimits>; readonly replace?: boolean; }
+export type NodeLibrary = Readonly<Record<string, () => Promise<{ source: string; names: readonly string[] }>>>;
+export interface NodeCommandsOptions {
+  readonly limits?: Partial<NodeLimits>;
+  readonly replace?: boolean;
+  readonly libraries?: readonly NodeLibrary[];
+}
 const defaults: NodeLimits = { memoryBytes: 32 * 1024 * 1024, sourceBytes: 16 * 1024 * 1024, outputBytes: 1024 * 1024, fileBytes: 4 * 1024 * 1024, operations: 1000, timeoutMs: 5000 };
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -26,6 +31,14 @@ function commonJsModuleSource(name: string, exports: readonly string[] = []): st
 }
 
 export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDefinition {
+  const libraries = new Map<string, NodeLibrary[string]>();
+  for (const library of options.libraries ?? []) for (const [name, loader] of Object.entries(library)) {
+    if (!name || name.startsWith('.') || name.startsWith('/') || name.startsWith('#') || name.startsWith('node:') || name.includes('\0') ||
+      ['fs', 'fs/promises', 'https', 'child_process', 'path', 'process', 'buffer'].includes(name)) throw new TypeError(`Invalid library name: ${name}`);
+    if (typeof loader !== 'function') throw new TypeError(`Invalid library loader: ${name}`);
+    if (libraries.has(name) && libraries.get(name) !== loader) throw new TypeError(`Conflicting library: ${name}`);
+    libraries.set(name, loader);
+  }
   const limits = { ...defaults, ...options.limits };
   for (const [key, value] of Object.entries(limits)) {
     if (!Object.hasOwn(defaults, key) || !Number.isSafeInteger(value) || value <= 0) throw new TypeError(`Invalid node limit: ${key}`);
@@ -48,6 +61,18 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     let sourceBytes = 0;
     let operations = 0;
     let limitFailure: Error | undefined;
+    const loadedLibraries = new Map<string, Awaited<ReturnType<NodeLibrary[string]>>>();
+    const loadLibrary = async (name: string) => {
+      if (loadedLibraries.has(name)) return loadedLibraries.get(name)!;
+      const loader = libraries.get(name);
+      if (!loader) throw Object.assign(new Error(`Cannot find module '${name}'`), { code: 'MODULE_NOT_FOUND' });
+      const library = await loader();
+      check();
+      sourceBytes += encoder.encode(library.source).length;
+      bound(sourceBytes, limits.sourceBytes, 'source');
+      loadedLibraries.set(name, library);
+      return library;
+    };
     const check = () => { signal.throwIfAborted(); if (closeRequested || Date.now() > deadline) throw new Error('Node execution deadline exceeded'); if (limitFailure) throw limitFailure; };
     const bound = (size: number, max: number, name: string) => { if (size > max) { limitFailure = new Error(`Node ${name} limit exceeded`); throw limitFailure; } };
     const path = (value: unknown) => { if (typeof value !== 'string' || value.includes('\0')) throw new TypeError('Expected a virtual path'); return resolvePath(context.cwd, value); };
@@ -136,13 +161,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             case 'read': value = Array.from(await read(values[0])); break;
             case 'source': value = decoder.decode(await read(values[0], true)); break;
             case 'package': {
-              const { loadBundledLibrary } = await import('#node-bundled-libraries');
-              const name = String(values[0]);
-              const source = await loadBundledLibrary(name);
-              if (source === undefined) throw Object.assign(new Error(`Cannot find module '${name}'`), { code: 'MODULE_NOT_FOUND' });
-              sourceBytes += encoder.encode(source).length;
-              bound(sourceBytes, limits.sourceBytes, 'source');
-              value = source;
+              value = (await loadLibrary(String(values[0]))).source;
               break;
             }
             case 'write': {
@@ -222,9 +241,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       const setupValue = vm.unwrapResult(setup);
       const builtinExports = vm.dump(setupValue) as Record<string, string[]>;
       setupValue.dispose();
-      const { loadBundledLibrary } = await import('#node-bundled-libraries');
-      const platformSource = await loadBundledLibrary('#platform');
-      if (!platformSource) throw new Error('Bundled Node platform is missing');
+      const { default: platformSource } = await import('#node-platform');
       vm.unwrapResult(await vm.evalCodeAsync(`(() => { ${platformSource}\n })()`, 'node-platform')).dispose();
       vm.runtime.setModuleLoader(async name => {
         check(); bound(++operations, limits.operations, 'operations');
@@ -236,10 +253,8 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
           if (name.endsWith('.cjs') || name.endsWith('.json')) return commonJsModuleSource(name);
           return decoder.decode(await read(name, true));
         }
-        const { loadBundledLibraryExports } = await import('#node-bundled-libraries');
-        const exports = await loadBundledLibraryExports(name);
-        if (!exports) throw new Error(`Cannot find module '${name}'`);
-        const source = commonJsModuleSource(name, exports);
+        const library = await loadLibrary(name);
+        const source = commonJsModuleSource(name, library.names);
         sourceBytes += encoder.encode(source).length;
         bound(sourceBytes, limits.sourceBytes, 'source');
         return source;

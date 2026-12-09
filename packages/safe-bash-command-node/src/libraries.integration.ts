@@ -1,15 +1,17 @@
+import { readFuseFile } from '@poe-code/safe-fs/runtime-core';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PDFDocument } from 'pdf-lib';
 import { readZipArchiveEntries } from '@poe-code/office-package/zip-sync';
-import { createMemoryFileSystem, toByteSource } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, toByteSource } from '@poe-code/safe-fs/core';
 import { createNodeCommand } from './index.js';
+import { baseline } from '@poe-platform/safe-bash-node-libraries';
 
 async function runLibraryScript(source: string, inputType?: 'module') {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let stdout = '', stderr = '';
-  const result = await createNodeCommand().execute({
-    command: 'node', args: [...(inputType ? ['--input-type=' + inputType] : []), '-e', source], fs: fs.fuse!, cwd: '/', env: {},
+  const result = await createNodeCommand({ libraries: baseline }).execute({
+    command: 'node', args: [...(inputType ? ['--input-type=' + inputType] : []), '-e', source], fs, cwd: '/', env: {},
     signal: new AbortController().signal, stdin: toByteSource(''),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -19,9 +21,9 @@ async function runLibraryScript(source: string, inputType?: 'module') {
 }
 
 test('bundled pdf-lib creates and edits a PDF on the shared filesystem without installation', async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let stderr = '';
-  const result = await createNodeCommand().execute({
+  const result = await createNodeCommand({ libraries: baseline }).execute({
     command: 'node', args: ['-e', `
       const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
       if (PDFDocument !== require('pdf-lib').PDFDocument) throw new Error('Package cache lost module identity');
@@ -39,15 +41,15 @@ test('bundled pdf-lib creates and edits a PDF on the shared filesystem without i
         fs.writeFileSync('/edited.pdf', await reopened.save());
       })()
     `],
-    fs: fs.fuse!, cwd: '/', env: {}, signal: new AbortController().signal,
+    fs, cwd: '/', env: {}, signal: new AbortController().signal,
     stdin: toByteSource(''), stdout: { async write() {} },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
   assert.equal(result.exitCode, 0, stderr);
-  const created = await PDFDocument.load(await fs.readFile('/created.pdf'));
+  const created = await PDFDocument.load(await readFuseFile(fs, '/created.pdf'));
   assert.equal(created.getPageCount(), 1);
   assert.equal(created.getTitle(), 'Bundled document');
-  const edited = await PDFDocument.load(await fs.readFile('/edited.pdf'));
+  const edited = await PDFDocument.load(await readFuseFile(fs, '/edited.pdf'));
   assert.equal(edited.getPageCount(), 2);
   assert.deepEqual(edited.getPage(1).getSize(), { width: 200, height: 100 });
   assert.equal(edited.getTitle(), 'Bundled document');
@@ -55,9 +57,9 @@ test('bundled pdf-lib creates and edits a PDF on the shared filesystem without i
 
 test('bundled library admission obeys the source budget even when the script catches the error', async () => {
   let stderr = '';
-  const result = await createNodeCommand({ limits: { sourceBytes: 1024 } }).execute({
+  const result = await createNodeCommand({ libraries: baseline, limits: { sourceBytes: 1024 } }).execute({
     command: 'node', args: ['-e', `try { require('pdf-lib'); } catch {}`],
-    fs: createMemoryFileSystem().fuse!, cwd: '/', env: {}, signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), cwd: '/', env: {}, signal: new AbortController().signal,
     stdin: toByteSource(''), stdout: { async write() {} },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
@@ -82,8 +84,8 @@ test('bundled JSZip edits a compressed archive and preserves unrelated binary me
     })()
   `);
   assert.equal(stdout, 'Résumé — 日本語\n');
-  const before = readZipArchiveEntries(await fs.readFile('/original.zip'));
-  const after = readZipArchiveEntries(await fs.readFile('/edited.zip'));
+  const before = readZipArchiveEntries(await readFuseFile(fs, '/original.zip'));
+  const after = readZipArchiveEntries(await readFuseFile(fs, '/edited.zip'));
   assert.equal(new TextDecoder().decode(after.get('ppt/theme/theme1.xml')), '<theme>new</theme>');
   assert.deepEqual(after.get('ppt/media/image.bin'), new Uint8Array([0, 128, 255, 42]));
   assert.deepEqual(after.get('notes/日本語.txt'), before.get('notes/日本語.txt'));
@@ -110,7 +112,7 @@ test('bundled docx generates formatted paragraphs, a table, and a header', async
       fs.writeFileSync('/report.docx', await Packer.toBuffer(document));
     })()
   `);
-  const entries = readZipArchiveEntries(await fs.readFile('/report.docx'));
+  const entries = readZipArchiveEntries(await readFuseFile(fs, '/report.docx'));
   const xml = new TextDecoder().decode(entries.get('word/document.xml'));
   assert.match(xml, /Bold report/);
   assert.match(xml, /日本語/);
@@ -152,7 +154,7 @@ test('React icons render SVG with the shared IconContext and React server render
     }
   `);
   for (const name of ['check', 'activity']) {
-    const svg = new TextDecoder().decode(await fs.readFile('/' + name + '.svg'));
+    const svg = new TextDecoder().decode(await readFuseFile(fs, '/' + name + '.svg'));
     assert.match(svg, /^<svg /);
     assert.match(svg, /height="48px"/);
     assert.match(svg, /color:#247a42/);
@@ -195,7 +197,7 @@ test('PptxGenJS writes slides with text, shapes, table, and a virtual PNG asset'
     })()
   `);
   assert.equal(stdout, '/report.pptx\n');
-  const entries = readZipArchiveEntries(await fs.readFile('/report.pptx'));
+  const entries = readZipArchiveEntries(await readFuseFile(fs, '/report.pptx'));
   const slide = new TextDecoder().decode(entries.get('ppt/slides/slide1.xml'));
   assert.match(slide, /Quarterly report — 日本語/);
   assert.match(slide, /<a:tbl>/);
@@ -204,7 +206,7 @@ test('PptxGenJS writes slides with text, shapes, table, and a virtual PNG asset'
   assert.ok(entries.has('ppt/slides/slide2.xml'));
   const image = [...entries].find(([name]) => name.startsWith('ppt/media/') && name.endsWith('.png'));
   assert.ok(image);
-  assert.deepEqual(image[1], await fs.readFile('/pixel.png'));
+  assert.deepEqual(image[1], await readFuseFile(fs, '/pixel.png'));
 });
 
 test('ES module imports generate PDFs and share package identity with require', async () => {
@@ -228,8 +230,8 @@ test('ES module imports generate PDFs and share package identity with require', 
     fs.writeFileSync('/module.svg', renderToStaticMarkup(React.createElement(FiCheck)));
   `, 'module');
   assert.equal(stdout, 'true true\n');
-  assert.equal((await PDFDocument.load(await fs.readFile('/module.pdf'))).getPageCount(), 1);
-  assert.match(new TextDecoder().decode(await fs.readFile('/module.svg')), /^<svg /);
+  assert.equal((await PDFDocument.load(await readFuseFile(fs, '/module.pdf'))).getPageCount(), 1);
+  assert.match(new TextDecoder().decode(await readFuseFile(fs, '/module.svg')), /^<svg /);
 });
 
 test('PDF.js reads the actual PDF bytes generated in the guest and extracts text', async () => {

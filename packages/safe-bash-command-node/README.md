@@ -19,10 +19,10 @@ factories without the native provider implementation.
 SafeJS `crypto` and `node:crypto` digests and HMAC use shared Rust/WebAssembly.
 
 ```ts
-import { Shell, createMemoryFileSystem, nodeCommands } from "poe-code/safe-bash";
+import { Shell, createMemoryFuseFileSystem, nodeCommands } from "poe-code/safe-bash";
 import { Budget, run, makeFsModule, declareHostOperation, parseSourceModule } from "poe-code/safe-js";
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(nodeCommands({
+const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(nodeCommands({
   runtime: {
     run, makeFsModule, declareHostOperation, parseSourceModule,
     createBudget: options => new Budget(options),
@@ -243,10 +243,10 @@ The reference owner closes admission at the actual entry-return marker after req
 Run JavaScript in QuickJS-NG with the same safe-fs filesystem and command registry as your safe-bash shell. Guest code receives virtual Node APIs; it cannot load native Node modules or start host processes. This profile currently requires explicit registration; the default Node command still uses SafeJS.
 
 ```ts
-import { Shell, createMemoryFileSystem, standardCommands } from '@poe-platform/safe-bash';
+import { Shell, createMemoryFuseFileSystem, standardCommands } from '@poe-platform/safe-bash';
 import { nodeCommands } from '@poe-platform/safe-bash/commands/node/quickjs';
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! })
+const shell = new Shell({ fs: createMemoryFuseFileSystem() })
   .use(standardCommands())
   .use(nodeCommands());
 const result = await shell.exec(`node -e 'const fs = require("fs"); fs.writeFileSync("/answer", "42"); console.log(require("child_process").execSync("cat /answer", {encoding:"utf8"}));'`);
@@ -257,7 +257,7 @@ console.log(result.stdout); // 42
 | --- | --- |
 | JavaScript | QuickJS-NG ECMAScript, `node -e`, `node -p`, virtual script files, stdin scripts, `--` |
 | Modules | CommonJS `require`, ES modules in `.mjs` files or `--input-type=module`, dynamic imports and top-level `await`; explicit virtual filenames and bundled package names |
-| Libraries | Bundled `pdf-lib` 1.17.1, `pdfjs-dist` 6.5.438, `docx` 9.16.2, `jszip` 3.10.2, `pptxgenjs` 4.0.1, React/ReactDOM 19.3.1, and `react-icons` 5.7.0 catalogs; ordinary `require(...)`, no installation |
+| Libraries | Consumer-selected guest bundles; ordinary `import ... from 'package'` and `require('package')`; no runtime installation |
 | Files | `fs.readFileSync`, `writeFileSync`, `existsSync`, `statSync`, `mkdirSync`; promise-based `readFile`/`writeFile` via `fs.promises` or `fs/promises`; `node:` aliases |
 | Processes | `child_process.execSync` through safe-bash `sh -c`; `execFileSync` through literal safe-bash dispatch; `encoding` option |
 | Data | `Buffer.from`, `alloc`, `concat`, byte length/encoding checks, shared slices; `TextEncoder`, streaming `TextDecoder` |
@@ -265,7 +265,19 @@ console.log(result.stdout); // 42
 | I/O | `console.log`, `console.error`, `process.stdout.write`, `process.stderr.write` |
 | Context | Virtual `process.argv`, `process.env`, `process.cwd()`, `process.exitCode` |
 
-PptxGenJS can write decks and read local image paths directly from the virtual filesystem. Render React icons using `require("react-dom/server").renderToStaticMarkup(...)`; icon catalogs use their usual subpaths such as `react-icons/fa`. With the shell’s `rsvg-convert` command registered, convert SVG icons to PNG through `child_process.execFileSync` and add those PNG paths to slides. ReactDOM streaming APIs and DOM rendering are not currently supported.
+Select packages once when constructing the command. The companion package provides prepared bundles; core Node includes no document libraries:
+
+```ts
+import { pdfLib, docx } from '@poe-platform/safe-bash-node-libraries';
+shell.use(nodeCommands({ libraries: [pdfLib, docx], replace: true }));
+// Guest scripts use ordinary imports:
+// import { PDFDocument } from 'pdf-lib';
+// import { Document, Packer } from 'docx';
+```
+
+The companion exports `baseline` for the complete curated set and individual PDF, DOCX, PowerPoint, React/icon and ZIP selections. Only registered names resolve; duplicate shared dependencies are reused and conflicting registrations fail at setup. Each library exports a map from package names to async loaders returning `{ source, names }`, where `source` is guest CommonJS code and `names` lists its named exports for ESM. Host loaders never receive guest state or execute the supplied source. Source bytes count against the command budget.
+
+With the corresponding libraries selected, PptxGenJS can write decks and read local image paths directly from the virtual filesystem. Render React icons using `require("react-dom/server").renderToStaticMarkup(...)`; icon catalogs use their usual subpaths such as `react-icons/fa`. With the shell’s `rsvg-convert` command registered, convert SVG icons to PNG through `child_process.execFileSync` and add those PNG paths to slides. ReactDOM streaming APIs and DOM rendering are not currently supported.
 
 PDF.js supports byte-backed parsing, page information, metadata and text extraction through `getDocument({ data: bytes })`. Its bundled worker runs in-process. Canvas rendering, URL fetching, and external font/WASM assets are not currently supported. Guest web primitives include Blob, structured cloning with ArrayBuffer transfer, URL, DOMException, AbortController and Web Streams; they do not grant network access.
 
@@ -275,4 +287,4 @@ This embedded profile provides virtual I/O, not the full Node.js runtime. Promis
 
 Each invocation owns a fresh QuickJS WASM instance. `nodeCommands({ limits, replace })` configures finite positive budgets: `memoryBytes` (32 MiB guest heap), `sourceBytes` (16 MiB including loaded modules and icon catalogs), `fileBytes` (4 MiB per data operation), `outputBytes` (1 MiB for command output or captured child output), `operations` (1,000 bridge calls), and `timeoutMs` (5,000). The deadline interrupts guest computation and signals filesystem and child operations; host providers must cooperate with cancellation. These are guest/operation budgets, not a host process RSS limit. Use `replace: true` when intentionally replacing an existing Node command.
 
-The public `@poe-platform/safe-bash/commands/node/quickjs` entry also exports `createNodeCommand`, `createNodeCommands`, `NodeCommandsOptions` and `NodeLimits`.
+The public `@poe-platform/safe-bash/commands/node/quickjs` entry also exports `createNodeCommand`, `createNodeCommands`, `NodeCommandsOptions`, `NodeLibrary` and `NodeLimits`.

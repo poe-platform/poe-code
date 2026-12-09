@@ -1,0 +1,30 @@
+import { build } from 'esbuild';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const directory = new URL('../dist/platform/', import.meta.url);
+await mkdir(directory, { recursive: true });
+const result = await build({
+  stdin: {
+    contents: `require('core-js/actual/structured-clone'); require('core-js/actual/url'); require('core-js/actual/dom-exception'); Object.assign(globalThis, require('web-streams-polyfill'));`,
+    resolveDir: fileURLToPath(new URL('..', import.meta.url)),
+  },
+  bundle: true, write: false, format: 'cjs', platform: 'browser', target: 'es2022',
+  minify: true, legalComments: 'external', metafile: true, outfile: 'platform.js',
+});
+await writeFile(new URL('index.js', directory), `export default ${JSON.stringify(result.outputFiles.find(file => file.path.endsWith('/platform.js')).text)};\n`);
+const notices = result.outputFiles.filter(file => file.path.endsWith('.LEGAL.txt')).map(file => file.text);
+const roots = new Set();
+for (const input of Object.keys(result.metafile.inputs)) {
+  const parts = input.split('/'), index = parts.lastIndexOf('node_modules');
+  if (index >= 0) roots.add(resolve(...parts.slice(0, index + (parts[index + 1].startsWith('@') ? 3 : 2))));
+}
+for (const root of [...roots].sort()) {
+  const manifest = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
+  for (const file of (await readdir(root)).sort()) {
+    const name = file.toLowerCase();
+    if (name.startsWith('license') || name.startsWith('copying') || name.startsWith('notice') || name.startsWith('copyright')) notices.push(`${manifest.name}@${manifest.version} — ${file}\n\n${await readFile(resolve(root, file), 'utf8')}`);
+  }
+}
+await writeFile(new URL('LICENSES.txt', directory), notices.join('\n\n'));

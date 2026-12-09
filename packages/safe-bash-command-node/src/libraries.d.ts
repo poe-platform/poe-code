@@ -1,4 +1,4 @@
-declare module '#node-bundled-libraries' {
-  export function loadBundledLibrary(name: string): Promise<string | undefined>;
-  export function loadBundledLibraryExports(name: string): Promise<string[] | undefined>;
+declare module '#node-platform' {
+  const source: string;
+  export default source;
 }

@@ -1660,7 +1660,7 @@ describe("scoped safe package artifacts", () => {
       "/output/safe-bash/dist/safe-bash-checksum-engine/checksum.wasm": data["/repo/packages/safe-bash-checksum-engine/dist/checksum.wasm"],
       "/output/safe-bash/dist/safe-bash-command-git/LICENSE": data["/repo/packages/safe-bash-command-git/LICENSE"],
       "/output/safe-bash/dist/safe-bash-command-node/LICENSE": data["/repo/packages/safe-bash-command-node/LICENSE"],
-      "/output/safe-bash/dist/safe-bash-command-node/bundled-libraries/LICENSES.txt": data["/repo/packages/safe-bash-command-node/dist/bundled-libraries/LICENSES.txt"],
+      "/output/safe-bash/dist/safe-bash-command-node/platform/LICENSES.txt": data["/repo/packages/safe-bash-command-node/dist/platform/LICENSES.txt"],
       "/output/safe-bash/dist/safe-bash-command-git/git_rust.wasm": data["/repo/packages/safe-bash-command-git/dist/git_rust.wasm"],
       "/output/safe-bash/dist/safe-bash-command-fold/LICENSE": data["/repo/packages/safe-bash-command-fold/LICENSE"],
       "/output/safe-bash/dist/safe-bash-command-fold/COPYING": data["/repo/packages/safe-bash-command-fold/dist/COPYING"],
@@ -2871,22 +2871,22 @@ it("packs the private unzip argument owner behind the established public export"
   }
 });
 
-it("retains bundled Node library sources and notices in the standalone package", async () => {
+it("retains Node platform sources and notices without document libraries in the standalone package", async () => {
   const { volume, options } = optionalLeftovers();
   const directory = '/repo/packages/safe-bash-command-node/dist';
   volume.writeFileSync('/repo/packages/safe-bash/dist/commands/node/quickjs.js', 'export * from "safe-bash-command-node";');
-  volume.writeFileSync(`${directory}/index.js`, 'export async function load() { return import("#node-bundled-libraries"); }');
-  volume.writeFileSync(`${directory}/bundled-libraries/index.js`, 'export async function loadBundledLibrary() { return (await import("./pdf-lib.js")).default; }');
-  const guest = 'module.exports = { create: () => require("fs").writeFileSync("/document", "PDF") };';
-  volume.writeFileSync(`${directory}/bundled-libraries/pdf-lib.js`, `export default ${JSON.stringify(guest)};`);
-  volume.writeFileSync(`${directory}/bundled-libraries/LICENSES.txt`, 'PDF library notices\n');
+  volume.writeFileSync(`${directory}/index.js`, 'export async function load() { return import("#node-platform"); }');
+  const guest = 'globalThis.ReadableStream = class ReadableStream {};';
+  volume.writeFileSync(`${directory}/platform/index.js`, `export default ${JSON.stringify(guest)};`);
+  volume.writeFileSync(`${directory}/platform/LICENSES.txt`, 'Platform notices\n');
   await packageSafeLibraries({ ...options, outDir: '/output' });
-  const output = '/output/safe-bash/dist/safe-bash-command-node/bundled-libraries';
-  expect(volume.readFileSync(`${output}/pdf-lib.js`, 'utf8')).toBe(`export default ${JSON.stringify(guest)};`);
-  expect(volume.readFileSync(`${output}/LICENSES.txt`, 'utf8')).toBe('PDF library notices\n');
+  const output = '/output/safe-bash/dist/safe-bash-command-node/platform';
+  expect(volume.readFileSync(`${output}/index.js`, 'utf8')).toBe(`export default ${JSON.stringify(guest)};`);
+  expect(volume.readFileSync(`${output}/LICENSES.txt`, 'utf8')).toBe('Platform notices\n');
   const manifest = JSON.parse(volume.readFileSync('/output/safe-bash/package.json', 'utf8').toString());
-  expect(manifest.imports['#node-bundled-libraries']).toBe('./dist/safe-bash-command-node/bundled-libraries/index.js');
+  expect(manifest.imports['#node-platform']).toBe('./dist/safe-bash-command-node/platform/index.js');
   expect(manifest.dependencies?.['safe-bash-command-node']).toBeUndefined();
+  expect(manifest.dependencies?.['@poe-platform/safe-bash-node-libraries']).toBeUndefined();
 });
 
 it("retains private Node worker URL assets beside their provider", async () => {

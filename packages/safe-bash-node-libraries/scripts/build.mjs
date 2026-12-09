@@ -4,25 +4,22 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-const directory = new URL('../dist/bundled-libraries/', import.meta.url);
-await mkdir(directory, { recursive: true });
-const loaders = [];
+const directory = new URL('../dist/', import.meta.url);
+await mkdir(new URL('sources/', directory), { recursive: true });
 const packageRoots = new Set();
 const notices = [];
-// Match the production variant embedded in the guest when enumerating exports.
 process.env.NODE_ENV = 'production';
 const require = createRequire(import.meta.url);
 const icons = JSON.parse(await readFile(resolve(require.resolve('react-icons'), '..', 'package.json'), 'utf8'));
 const pdfWorker = 'pdfjs-dist/legacy/build/pdf.worker.mjs';
 const entries = { 'react-dom/server': 'react-dom/server.edge', 'pdfjs-dist': 'pdfjs-dist/legacy/build/pdf.mjs' };
-const libraries = ['#platform', 'pdf-lib', 'jszip', 'docx', 'pptxgenjs', 'react', 'react-dom/server', 'pdfjs-dist', pdfWorker,
+const libraries = ['pdf-lib', 'jszip', 'docx', 'pptxgenjs', 'react', 'react-dom/server', 'pdfjs-dist', pdfWorker,
   ...Object.keys(icons.exports).filter(name => name !== './package.json').map(name => name === '.' ? 'react-icons' : `react-icons/${name.slice(2)}`)];
+const type = 'Readonly<Record<string, () => Promise<{ source: string; names: readonly string[] }>>>';
 for (const name of libraries) {
   const entry = entries[name] ?? name;
-  const filename = name === '#platform' ? 'platform' : name.split('/').join('-');
-  const contents = name === '#platform'
-    ? `require('core-js/actual/structured-clone'); require('core-js/actual/url'); require('core-js/actual/dom-exception'); Object.assign(globalThis, require('web-streams-polyfill'));`
-    : (name === 'pdfjs-dist' ? `globalThis.pdfjsWorker = require(${JSON.stringify(pdfWorker)});\n` : '') + `module.exports = require(${JSON.stringify(entry)});`;
+  const filename = name.split('/').join('-');
+  const contents = (name === 'pdfjs-dist' ? `globalThis.pdfjsWorker = require(${JSON.stringify(pdfWorker)});\n` : '') + `module.exports = require(${JSON.stringify(entry)});`;
   const result = await build({
     stdin: { contents, resolveDir: fileURLToPath(new URL('..', import.meta.url)) },
     bundle: true, write: false, format: 'cjs', platform: 'browser',
@@ -38,7 +35,6 @@ for (const name of libraries) {
         });
         if (entry.startsWith('pdfjs-dist/')) build.onLoad({ filter: /\.mjs$/ }, async args => {
           const source = await readFile(args.path, 'utf8');
-          // Byte-backed PDF workflows do not require the Fetch Response constructor.
           const probe = 'if (typeof Response.prototype.bytes !== "function") {';
           if (!source.includes(probe)) throw new Error('PDF.js Response compatibility probe changed');
           return { contents: source.replace(probe, 'if (typeof Response !== "undefined" && typeof Response.prototype.bytes !== "function") {'), loader: 'js' };
@@ -49,12 +45,15 @@ for (const name of libraries) {
   });
   const source = result.outputFiles.find(file => file.path.endsWith('/library.js'));
   if (!source) throw new Error(`Missing bundled library: ${name}`);
-  // Only pinned build dependencies execute here. Guest scripts receive source
-  // text, never the host modules used to enumerate their public export names.
-  const names = name === '#platform' ? [] : entry.endsWith('.mjs')
+  const names = entry.endsWith('.mjs')
     ? Object.values((await build({ entryPoints: [require.resolve(entry)], bundle: false, write: false, format: 'esm', metafile: true, outfile: 'module.js' })).metafile.outputs)[0].exports
     : Object.keys(require(entry));
-  await writeFile(new URL(`${filename}.js`, directory), `export const names = ${JSON.stringify(names)};\nexport default ${JSON.stringify(source.text)};\n`);
+  await writeFile(new URL(`sources/${filename}.js`, directory), `export const names = ${JSON.stringify(names)};\nexport const source = ${JSON.stringify(source.text)};\n`);
+  const dependencies = name.startsWith('react-icons') ? ['react', ...(name === 'react-icons/lib' ? [] : ['react-icons/lib'])]
+    : name === 'react-dom/server' ? ['react'] : name === 'pdfjs-dist' ? [pdfWorker] : [];
+  const imports = dependencies.map((dependency, index) => `import dependency${index} from './${dependency.split('/').join('-')}.js';`).join('\n');
+  await writeFile(new URL(filename + '.js', directory), `${imports}\nexport default {${dependencies.map((_, index) => `...dependency${index},`).join('')} ${JSON.stringify(name)}: () => import('./sources/${filename}.js')};\n`);
+  await writeFile(new URL(filename + '.d.ts', directory), `declare const library: ${type};\nexport default library;\n`);
   const comments = result.outputFiles.find(file => file.path.endsWith('.LEGAL.txt'));
   if (comments) notices.push(comments.text);
   for (const input of Object.keys(result.metafile.inputs)) {
@@ -62,23 +61,26 @@ for (const name of libraries) {
     const index = parts.lastIndexOf('node_modules');
     if (index >= 0) packageRoots.add(resolve(...parts.slice(0, index + (parts[index + 1].startsWith('@') ? 3 : 2))));
   }
-  loaders.push(`${JSON.stringify(name)}: () => import(${JSON.stringify(`./${filename}.js`)})`);
 }
+const catalogs = libraries.filter(name => name.startsWith('react-icons/'));
+await mkdir(new URL('react-icons/', directory), { recursive: true });
+for (const catalog of catalogs) {
+  const source = `export { default } from '../${catalog.split('/').join('-')}.js';\n`;
+  for (const extension of ['js', 'd.ts']) await writeFile(new URL(catalog + '.' + extension, directory), source);
+}
+const iconImports = ['react-icons', ...catalogs].map((name, index) => `import icons${index} from './${name.split('/').join('-')}.js';`).join('\n');
+await writeFile(new URL('icons.js', directory), `${iconImports}\nexport default {${['react-icons', ...catalogs].map((_, index) => `...icons${index}`).join(',')}};\n`);
+await writeFile(new URL('icons.d.ts', directory), `declare const library: ${type};\nexport default library;\n`);
+const selections = { pdfLib: 'pdf-lib', pdfjs: 'pdfjs-dist', docx: 'docx', pptxgenjs: 'pptxgenjs', react: 'react', reactDom: 'react-dom-server', reactIcons: 'icons', jszip: 'jszip' };
+const imports = Object.entries(selections).map(([name, file]) => `import ${name} from './${file}.js';`).join('\n');
+const exports = `export { ${Object.keys(selections).join(', ')} };\n`;
+await writeFile(new URL('index.js', directory), `${imports}\n${exports}export const baseline = [${Object.keys(selections).join(', ')}];\n`);
+await writeFile(new URL('index.d.ts', directory), `${imports}\n${exports}export declare const baseline: readonly ${type}[];\n`);
 for (const root of [...packageRoots].sort()) {
   const manifest = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
   for (const file of (await readdir(root)).sort()) {
     const name = file.toLowerCase();
-    if (name.startsWith('license') || name.startsWith('copying') || name.startsWith('notice') || name.startsWith('copyright')) {
-      notices.push(`${manifest.name}@${manifest.version} — ${file}\n\n${await readFile(resolve(root, file), 'utf8')}`);
-    }
+    if (name.startsWith('license') || name.startsWith('copying') || name.startsWith('notice') || name.startsWith('copyright')) notices.push(`${manifest.name}@${manifest.version} — ${file}\n\n${await readFile(resolve(root, file), 'utf8')}`);
   }
 }
 await writeFile(new URL('LICENSES.txt', directory), notices.join('\n\n'));
-await writeFile(new URL('index.js', directory), `const libraries = {${loaders.join(',\n')}};
-export async function loadBundledLibrary(name) {
-  if (Object.hasOwn(libraries, name)) return (await libraries[name]()).default;
-}
-export async function loadBundledLibraryExports(name) {
-  if (Object.hasOwn(libraries, name)) return (await libraries[name]()).names;
-}
-`);

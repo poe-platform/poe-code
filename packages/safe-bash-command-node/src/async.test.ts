@@ -1,10 +1,11 @@
+import { readFuseFile, statFusePath } from '@poe-code/safe-fs/runtime-core';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createMemoryFileSystem, toByteSource } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, toByteSource } from '@poe-code/safe-fs/core';
 import { createNodeCommand } from './index.js';
 
 test('Promise continuations finish filesystem writes before the command returns', async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let stdout = '', stderr = '';
   const result = await createNodeCommand().execute({
     command: 'node', args: ['-e', `
@@ -16,21 +17,21 @@ test('Promise continuations finish filesystem writes before the command returns'
         console.log(fs.readFileSync('/result', 'utf8'));
       })()
     `],
-    fs: fs.fuse!, cwd: '/', env: {}, signal: new AbortController().signal,
+    fs, cwd: '/', env: {}, signal: new AbortController().signal,
     stdin: toByteSource(''),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
   assert.equal(result.exitCode, 0, stderr);
   assert.equal(stdout, 'document bytes\n');
-  assert.equal(new TextDecoder().decode(await fs.readFile('/result')), 'document bytes');
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/result')), 'document bytes');
 });
 
 test('a rejected asynchronous entry reports its actual error', async () => {
   let stderr = '';
   const result = await createNodeCommand().execute({
     command: 'node', args: ['-e', `(async () => { await Promise.resolve(); throw new Error('generation failed'); })()`],
-    fs: createMemoryFileSystem().fuse!, cwd: '/', env: {}, signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), cwd: '/', env: {}, signal: new AbortController().signal,
     stdin: toByteSource(''), stdout: { async write() {} },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
@@ -45,7 +46,7 @@ test('caller cancellation interrupts a self-scheduling Promise chain', async () 
   try {
     await assert.rejects(async () => createNodeCommand({ limits: { timeoutMs: 250 } }).execute({
       command: 'node', args: ['-e', `function again() { Promise.resolve().then(again); } again();`],
-      fs: createMemoryFileSystem().fuse!, cwd: '/', env: {}, signal: controller.signal,
+      fs: createMemoryFuseFileSystem(), cwd: '/', env: {}, signal: controller.signal,
       stdin: toByteSource(''), stdout: { async write() {} }, stderr: { async write() {} },
     }), error => error === reason);
   } finally { clearTimeout(timer); }
@@ -55,7 +56,7 @@ test('a caught output limit in a Promise continuation still fails the command', 
   let stderr = '';
   const result = await createNodeCommand({ limits: { outputBytes: 64 } }).execute({
     command: 'node', args: ['-e', `Promise.resolve().then(() => { try { console.log('x'.repeat(65)); } catch {} })`],
-    fs: createMemoryFileSystem().fuse!, cwd: '/', env: {}, signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), cwd: '/', env: {}, signal: new AbortController().signal,
     stdin: toByteSource(''), stdout: { async write() {} },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
@@ -64,7 +65,7 @@ test('a caught output limit in a Promise continuation still fails the command', 
 });
 
 test('timers preserve microtask ordering and await callback filesystem writes', async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let stdout = '', stderr = '';
   const result = await createNodeCommand().execute({
     command: 'node', args: ['-e', `
@@ -79,14 +80,14 @@ test('timers preserve microtask ordering and await callback filesystem writes', 
         setImmediate(() => console.log('immediate'));
       }, 1, 'saved');
     `],
-    fs: fs.fuse!, cwd: '/', env: {}, signal: new AbortController().signal,
+    fs, cwd: '/', env: {}, signal: new AbortController().signal,
     stdin: toByteSource(''),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
   assert.equal(result.exitCode, 0, stderr);
   assert.equal(stdout, 'entry\nmicrotask\ntimer\ntimer microtask\nimmediate\n');
-  assert.equal(new TextDecoder().decode(await fs.readFile('/timer')), 'saved');
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/timer')), 'saved');
 });
 
 test('canceling a command with a pending timer retires its callback', async () => {
@@ -97,7 +98,7 @@ test('canceling a command with a pending timer retires its callback', async () =
   try {
     await assert.rejects(async () => createNodeCommand().execute({
       command: 'node', args: ['-e', `setTimeout(() => console.log('late output'), 1000); console.log('ready');`],
-      fs: createMemoryFileSystem().fuse!, cwd: '/', env: {}, signal: controller.signal,
+      fs: createMemoryFuseFileSystem(), cwd: '/', env: {}, signal: controller.signal,
       stdin: toByteSource(''), stdout: { async write(bytes) {
         stdout += new TextDecoder().decode(bytes);
         cancel = setTimeout(() => controller.abort(reason), 1);
@@ -108,7 +109,7 @@ test('canceling a command with a pending timer retires its callback', async () =
 });
 
 test('fs promises share bytes and identity with the synchronous filesystem', async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let stdout = '', stderr = '';
   const result = await createNodeCommand().execute({
     command: 'node', args: ['-e', `
@@ -121,14 +122,14 @@ test('fs promises share bytes and identity with the synchronous filesystem', asy
         try { await promises.readFile('/missing'); } catch (error) { console.log(error.code); }
       })()
     `],
-    fs: fs.fuse!, cwd: '/', env: {}, signal: new AbortController().signal,
+    fs, cwd: '/', env: {}, signal: new AbortController().signal,
     stdin: toByteSource(''),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
   assert.equal(result.exitCode, 0, stderr);
   assert.equal(stdout, 'true\nAP9B\nENOENT\n');
-  assert.deepEqual(await fs.readFile('/async'), new Uint8Array([0, 255, 65]));
+  assert.deepEqual(await readFuseFile(fs, '/async'), new Uint8Array([0, 255, 65]));
 });
 
 for (const source of [
@@ -140,7 +141,7 @@ for (const source of [
     let stderr = '';
     const result = await createNodeCommand().execute({
       command: 'node', args: ['-e', source],
-      fs: createMemoryFileSystem().fuse!, cwd: '/', env: {}, signal: new AbortController().signal,
+      fs: createMemoryFuseFileSystem(), cwd: '/', env: {}, signal: new AbortController().signal,
       stdin: toByteSource(''), stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     });
@@ -150,18 +151,18 @@ for (const source of [
 }
 
 test('an uncaught microtask error retires timers before they can write files', async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let stderr = '';
   const result = await createNodeCommand().execute({
     command: 'node', args: ['-e', `
       queueMicrotask(() => { throw 'microtask failed'; });
       setTimeout(() => require('fs').writeFileSync('/unexpected', 'late write'), 0);
     `],
-    fs: fs.fuse!, cwd: '/', env: {}, signal: new AbortController().signal,
+    fs, cwd: '/', env: {}, signal: new AbortController().signal,
     stdin: toByteSource(''), stdout: { async write() {} },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
   assert.equal(result.exitCode, 1);
   assert.match(stderr, /microtask failed/);
-  await assert.rejects(fs.stat('/unexpected'));
+  await assert.rejects(statFusePath(fs, '/unexpected'));
 });

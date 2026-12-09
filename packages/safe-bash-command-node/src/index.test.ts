@@ -1,12 +1,13 @@
+import { readFuseFile, writeFuseFile, statFusePath } from '@poe-code/safe-fs/runtime-core';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createMemoryFileSystem, toByteSource } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, toByteSource } from '@poe-code/safe-fs/core';
 import { createNodeCommand, type NodeCommandsOptions } from './index.js';
 
 async function run(args: string[], options: NodeCommandsOptions = {}, stdin = '') {
   let stdout = ''; let stderr = '';
-  const fs = createMemoryFileSystem();
-  const result = await createNodeCommand(options).execute({command:'node', args, fs: fs.fuse!, cwd:'/', env:{}, signal:new AbortController().signal,
+  const fs = createMemoryFuseFileSystem();
+  const result = await createNodeCommand(options).execute({command:'node', args, fs, cwd:'/', env:{}, signal:new AbortController().signal,
     stdin:toByteSource(stdin), stdout:{async write(bytes) { stdout += new TextDecoder().decode(bytes); }}, stderr:{async write(bytes) { stderr += new TextDecoder().decode(bytes); }},
   });
   return {...result, stdout, stderr, fs};
@@ -21,7 +22,7 @@ test('filesystem operations preserve binary bytes through safe-fs', async () => 
   const result = await run(['-e', `const fs = require('node:fs'); fs.writeFileSync('/out', Buffer.from([0,255,42])); console.log(fs.readFileSync('/out')[1]);`]);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, '255\n');
-  assert.deepEqual(await result.fs.readFile('/out'), new Uint8Array([0,255,42]));
+  assert.deepEqual(await readFuseFile(result.fs, '/out'), new Uint8Array([0,255,42]));
 });
 test('stdin and process status work', async () => {
   assert.equal((await run([], {}, 'console.log(42)')).stdout, '42\n');
@@ -60,15 +61,15 @@ test('errors retain filesystem codes', async () => {
 test('unsupported filesystem write options fail without changing data', async () => {
   const result = await run(['-e', `require('fs').writeFileSync('/out', 'x', {flag:'a'})`]);
   assert.equal(result.exitCode, 1);
-  await assert.rejects(result.fs.stat('/out'));
+  await assert.rejects(statFusePath(result.fs, '/out'));
 });
 
 test('caller cancellation propagates into safe-fs and preserves its reason', async () => {
   const controller = new AbortController();
   const reason = new Error('cancelled by caller');
-  const fs = createMemoryFileSystem();
-  await fs.writeFile('/blocked', new Uint8Array([1]));
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/blocked', new Uint8Array([1]));
+  const core = fs;
   const native = { ...core, async read(...args: Parameters<typeof core.read>) {
     assert.ok(args[4]?.signal);
     controller.abort(reason);

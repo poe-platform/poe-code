@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createMemoryFileSystem, toByteSource } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, toByteSource } from '@poe-code/safe-fs/core';
 import { createNodeCommand } from './index.js';
 
 async function evaluate(source: string) {
   let stdout = '', stderr = '';
   const result = await createNodeCommand().execute({
-    command: 'node', args: ['-e', source], fs: createMemoryFileSystem().fuse!, cwd: '/', env: {},
+    command: 'node', args: ['-e', source], fs: createMemoryFuseFileSystem(), cwd: '/', env: {},
     signal: new AbortController().signal, stdin: toByteSource(''),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

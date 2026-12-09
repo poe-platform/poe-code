@@ -1,0 +1,76 @@
+{
+  "name": "@poe-platform/safe-bash-node-libraries",
+  "version": "0.0.1",
+  "type": "module",
+  "license": "MIT",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./pdf-lib": {
+      "types": "./dist/pdf-lib.d.ts",
+      "import": "./dist/pdf-lib.js"
+    },
+    "./pdfjs-dist": {
+      "types": "./dist/pdfjs-dist.d.ts",
+      "import": "./dist/pdfjs-dist.js"
+    },
+    "./docx": {
+      "types": "./dist/docx.d.ts",
+      "import": "./dist/docx.js"
+    },
+    "./pptxgenjs": {
+      "types": "./dist/pptxgenjs.d.ts",
+      "import": "./dist/pptxgenjs.js"
+    },
+    "./jszip": {
+      "types": "./dist/jszip.d.ts",
+      "import": "./dist/jszip.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js"
+    },
+    "./react-dom/server": {
+      "types": "./dist/react-dom-server.d.ts",
+      "import": "./dist/react-dom-server.js"
+    },
+    "./react-icons": {
+      "types": "./dist/icons.d.ts",
+      "import": "./dist/icons.js"
+    },
+    "./react-icons/*": {
+      "types": "./dist/react-icons/*.d.ts",
+      "import": "./dist/react-icons/*.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node ../../scripts/guard-package-dist.mjs && rm -rf dist && node scripts/build.mjs",
+    "lint": "eslint scripts",
+    "test:unit": "node --test scripts/*.test.mjs",
+    "pretest:unit": "node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.5.438",
+    "docx": "9.16.2",
+    "jszip": "3.10.2",
+    "pptxgenjs": "4.0.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-icons": "5.7.0",
+    "esbuild": "0.28.1"
+  }
+}

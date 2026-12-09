@@ -752,7 +752,8 @@
     "safe-bash-command-ls": "*",
     "safe-bash-byte-codec-engine": "*",
     "safe-bash-command-printf": "*",
-    "safe-bash-command-mcpfs": "*"
+    "safe-bash-command-mcpfs": "*",
+    "@poe-platform/safe-bash-node-libraries": "*"
   },
   "version": "0.0.0-dev",
   "repository": {

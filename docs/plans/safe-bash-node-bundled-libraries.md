@@ -143,6 +143,19 @@ to a script labeled QA.
 - Filesystem/shell audit confirmed shared virtual files and command dispatch;
   priority gaps include binary stdio, child input/options, cwd/env propagation,
   broader fs operations, and default command replacement. No host shell fallback.
+- 23:54 UTC: NG/PDF.js increment `e70909e5067` verified on remote main.
+  Libraries are now selected by consumers using an independent companion package.
+  Ordinary guest import/require names are unchanged. Tests cover registration,
+  CJS/ESM identity, shared dependencies, conflicts and source budgets; bundler tests
+  confirm selected PDF/icon bundles omit unrelated payloads. Core runtime has no
+  production dependency on the companion package. 46 Node unit cases and 3
+  companion-package tests pass; Node lint/typecheck and workspace build pass.
+  Latest-main filesystem factory changes required migrating our test fixtures.
+  Removed two stale filesystem type re-exports after compiler reproductions.
+- User additionally requested complex-library gap discovery. Probe real ExcelJS,
+  PDFKit, Ajv, TypeScript and mathjs workflows from isolated investigation inputs;
+  report exact missing APIs, assets, native/wasm constraints and budget failures.
+  Do not add these libraries to the supported baseline merely because they import.
 
 Use failing behavior tests first. Commit each verified atomic improvement,
 push to main, and monitor CI. Record local commits, remote verification, and

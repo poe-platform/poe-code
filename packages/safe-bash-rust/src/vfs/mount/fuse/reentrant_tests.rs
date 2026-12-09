@@ -60,6 +60,9 @@ macro_rules! forward {
     )*};
 }
 impl FuseFileSystem for CallbackFuse {
+    fn supports_atomic_observations(&self) -> bool { self.inner.supports_atomic_observations() }
+    fn observe(&self, condition: FuseAtomicCondition<'_>) -> Result<FuseAtomicObservation, String> { self.inner.observe(condition) }
+
     fn publish<'a>(
         &'a self,
         parent: FuseInode,
@@ -116,7 +119,7 @@ impl FuseFileSystem for CallbackFuse {
         rename(parent: FuseInode, name: &'a [u8], destination: FuseInode, new_name: &'a [u8], options: &'a FuseRenameOptions<'a>) -> (), &options.mutation.operation;
         link(ino: FuseInode, parent: FuseInode, name: &'a [u8], options: &'a FuseLinkOptions<'a>) -> FuseEntry, &options.mutation.operation;
         setattr(ino: FuseInode, changes: &'a FuseAttributes, fh: Option<FuseFileHandle>, options: &'a FuseSetattrOptions<'a>) -> FuseStat, &options.mutation.operation;
-        open(ino: FuseInode, open: &'a FuseOpenOptions, options: &'a FuseOptions<'a>) -> FuseFileHandle, options;
+        open(ino: FuseInode, open: &'a FuseOpenOptions, options: &'a FuseMutationOptions<'a>) -> FuseFileHandle, &options.operation;
         mkdir(parent: FuseInode, name: &'a [u8], mode: u32, options: &'a FuseMkdirOptions<'a>) -> FuseDirectoryCreation, &options.mutation.operation;
     }
     forward! {
@@ -132,8 +135,8 @@ impl FuseFileSystem for CallbackFuse {
         seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;
         probe_read(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseReadiness, String>;
         read(ino: FuseInode, fh: FuseFileHandle, offset: u64, size: usize, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
-        write(ino: FuseInode, fh: FuseFileHandle, offset: u64, bytes: &[u8], options: &FuseOptions<'_>) -> Result<usize, String>;
-        append(ino: FuseInode, fh: FuseFileHandle, bytes: &[u8], options: &FuseOptions<'_>) -> Result<FuseAppendResult, String>;
+        write(ino: FuseInode, fh: FuseFileHandle, offset: u64, bytes: &[u8], options: &FuseMutationOptions<'_>) -> Result<usize, String>;
+        append(ino: FuseInode, fh: FuseFileHandle, bytes: &[u8], options: &FuseMutationOptions<'_>) -> Result<FuseAppendResult, String>;
         flush(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<(), String>;
         fsync(ino: FuseInode, fh: FuseFileHandle, data_only: bool, options: &FuseOptions<'_>) -> Result<(), String>;
         readlink(ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
@@ -461,10 +464,10 @@ fn file_callbacks_can_retire_their_handle_without_interrupting_admitted_io() {
                 .read(entry.ino, fh, 0, 4, &options)
                 .map(|bytes| assert_eq!(bytes, b"data")),
             "write" => fs
-                .write(entry.ino, fh, 0, b"x", &options)
+                .write(entry.ino, fh, 0, b"x", &FuseMutationOptions { operation: (options).clone(), ..Default::default() })
                 .map(|count| assert_eq!(count, 1)),
             "append" => fs
-                .append(entry.ino, fh, b"x", &options)
+                .append(entry.ino, fh, b"x", &FuseMutationOptions { operation: (options).clone(), ..Default::default() })
                 .map(|result| assert_eq!(result.count, 1)),
             "flush" => fs.flush(entry.ino, fh, &options),
             _ => fs.fsync(entry.ino, fh, false, &options),
@@ -1221,10 +1224,10 @@ fn caller_cancellation_is_visible_inside_a_backing_open_poll() {
             write_operation: None,
             special: None,
         },
-        &FuseOptions {
+        &FuseMutationOptions { operation: (FuseOptions {
             cancel: Some(&cancel),
             removal: None,
-        },
+        }).clone(), ..Default::default() },
     ));
     assert!(result.unwrap_err().starts_with("ECANCELED:"));
     fuse_async::block_on(fs.destroy()).unwrap();
@@ -1515,5 +1518,54 @@ fn identity_comparison_pins_both_inputs_across_reentrant_retirement() {
         }
         assert!(core.callback.lock().unwrap().is_none());
         fuse_async::block_on(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn handle_guards_survive_callbacks_and_recheck_at_the_backing_commit() {
+    for overlay in [false, true] {
+        for operation in ["open", "write", "append"] {
+            let storage = crate::MemoryVfs::new();
+            storage.mkdir_all("/allowed").unwrap();
+            storage.write_file("/allowed/file", b"original").unwrap();
+            let core = Arc::new(CallbackFuse {
+                inner: storage.fuse(), callback: Mutex::new(None),
+                pending: Mutex::new(None), invalid_create: Mutex::new(None),
+            });
+            let lower = Arc::new(crate::MemoryVfs::new().fuse());
+            let fs: Arc<dyn FuseFileSystem> = if overlay {
+                Arc::new(crate::vfs::overlay::OverlayFuse::new(lower.clone(), core.clone()).unwrap())
+            } else {
+                Arc::new(MountFuse::new(vec![FuseMount { path: "/".into(), core: core.clone(), read_only: false }]).unwrap())
+            };
+            let parent = fs.lookup(fs.root(), b"allowed", &Default::default()).unwrap();
+            let file = fs.lookup(parent.ino, b"file", &Default::default()).unwrap();
+            let open = FuseOpenOptions { access: FuseAccess::Write, synchronization: None, write_operation: None, special: None };
+            let fh = fuse_async::block_on(fs.open(file.ino, &open, &Default::default())).unwrap();
+            let ancestors = [FuseAncestorBinding { parent: fs.root(), name: b"allowed".to_vec(), ino: parent.ino }];
+            let controls = FuseMutationOptions { ancestors: &ancestors, ..Default::default() };
+            let changed = storage.clone();
+            let weak = Arc::downgrade(&fs);
+            *core.callback.lock().unwrap() = Some(Arc::new(move |method| {
+                if method == operation {
+                    weak.upgrade().unwrap().forget(parent.ino, 1)?;
+                    changed.rename("/allowed", "/outside", false)?;
+                }
+                Ok(())
+            }));
+            let result = match operation {
+                "open" => fuse_async::block_on(fs.open(file.ino, &open, &controls)).map(|_| ()),
+                "write" => fs.write(file.ino, fh, 0, b"bad", &controls).map(|_| ()),
+                _ => fs.append(file.ino, fh, b"bad", &controls).map(|_| ()),
+            };
+            assert!(result.unwrap_err().starts_with("EAGAIN:"));
+            assert_eq!(storage.read_file("/outside/file").unwrap(), b"original");
+            *core.callback.lock().unwrap() = None;
+            fs.release(file.ino, fh, &Default::default()).unwrap();
+            fs.forget(file.ino, 1).unwrap();
+            fuse_async::block_on(fs.destroy()).unwrap();
+            fuse_async::block_on(core.destroy()).unwrap();
+            fuse_async::block_on(lower.destroy()).unwrap();
+        }
     }
 }

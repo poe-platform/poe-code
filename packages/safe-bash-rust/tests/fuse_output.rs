@@ -343,7 +343,7 @@ impl FuseFileSystem for PartialFs {
         &'a self,
         ino: FuseInode,
         open: &'a FuseOpenOptions,
-        options: &'a FuseOptions<'a>,
+        options: &'a FuseMutationOptions<'a>,
     ) -> FuseFuture<'a, FuseFileHandle> {
         Box::pin(async move {
             if let Some(request) = open.synchronization {
@@ -438,7 +438,7 @@ impl FuseFileSystem for PartialFs {
         fh: FuseFileHandle,
         offset: u64,
         bytes: &[u8],
-        options: &FuseOptions<'_>,
+        options: &FuseMutationOptions<'_>,
     ) -> Result<usize, String> {
         if self.refuse_payload == Some(FuseWriteOperation::Write) {
             return Err("ENOTSUP: payload unavailable".into());
@@ -473,7 +473,7 @@ impl FuseFileSystem for PartialFs {
         ino: FuseInode,
         fh: FuseFileHandle,
         bytes: &[u8],
-        options: &FuseOptions<'_>,
+        options: &FuseMutationOptions<'_>,
     ) -> Result<FuseAppendResult, String> {
         if self.refuse_payload == Some(FuseWriteOperation::Append) {
             return Err("ENOTSUP: payload unavailable".into());

@@ -125,7 +125,7 @@ impl OverlayFuse {
                     let lower = source_node.lower.unwrap();
                     let fh = self.shared.layers[1].open(lower, &FuseOpenOptions {
                         access: FuseAccess::Read, synchronization: None, write_operation: None, special: None,
-                    }, &controls).await?;
+                    }, &FuseMutationOptions { operation: controls.clone(), ..Default::default() }).await?;
                     Some(copy_up::Source {
                         fs: self, ino: lower, fh, options: controls.clone(), revision: entry.stat.revision.clone().unwrap(),
                         size: entry.stat.metadata.size, offset: 0, closed: false,

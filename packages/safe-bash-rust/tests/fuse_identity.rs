@@ -304,7 +304,7 @@ impl FuseFileSystem for Unqualified {
         &'a self,
         i: FuseInode,
         op: &'a FuseOpenOptions,
-        o: &'a FuseOptions<'a>,
+        o: &'a FuseMutationOptions<'a>,
     ) -> FuseFuture<'a, FuseFileHandle> {
         self.0.open(i, op, o)
     }
@@ -348,7 +348,7 @@ impl FuseFileSystem for Unqualified {
         h: FuseFileHandle,
         at: u64,
         b: &[u8],
-        o: &FuseOptions<'_>,
+        o: &FuseMutationOptions<'_>,
     ) -> Result<usize, String> {
         self.0.write(i, h, at, b, o)
     }
@@ -357,7 +357,7 @@ impl FuseFileSystem for Unqualified {
         i: FuseInode,
         h: FuseFileHandle,
         b: &[u8],
-        o: &FuseOptions<'_>,
+        o: &FuseMutationOptions<'_>,
     ) -> Result<FuseAppendResult, String> {
         self.0.append(i, h, b, o)
     }

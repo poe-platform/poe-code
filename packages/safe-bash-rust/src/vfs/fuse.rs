@@ -646,11 +646,13 @@ pub trait FuseFileSystem: Send + Sync {
         options.check()?;
         Err("ENOTSUP: retained directory path observation unavailable".into())
     }
+    /// Namespace guards are checked atomically during acquisition. They are not
+    /// retained by the handle; supply guards again for each write or append.
     fn open<'a>(
         &'a self,
         ino: FuseInode,
         open: &'a FuseOpenOptions,
-        options: &'a FuseOptions<'a>,
+        options: &'a FuseMutationOptions<'a>,
     ) -> FuseFuture<'a, FuseFileHandle>;
     fn file_info(
         &self,
@@ -684,14 +686,14 @@ pub trait FuseFileSystem: Send + Sync {
         fh: FuseFileHandle,
         offset: u64,
         bytes: &[u8],
-        options: &FuseOptions<'_>,
+        options: &FuseMutationOptions<'_>,
     ) -> Result<usize, String>;
     fn append(
         &self,
         ino: FuseInode,
         fh: FuseFileHandle,
         bytes: &[u8],
-        options: &FuseOptions<'_>,
+        options: &FuseMutationOptions<'_>,
     ) -> Result<FuseAppendResult, String>;
     fn check_entries(&self, _options: &FuseMutationOptions<'_>) -> Result<(), String> {
         Err("ENOTSUP: atomic guards unavailable".into())

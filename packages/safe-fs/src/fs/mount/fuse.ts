@@ -758,6 +758,33 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         }, node);
       });
     },
+    getxattr(ino, name, options = {}) {
+      return invoke(async () => {
+        const node = inode(ino);
+        return invoke(async () => {
+          if (node.backing === undefined || !node.mount.core.getxattr) fail("ENOTSUP");
+          return dispatch(node.mount.core, node.mount.core.getxattr!, options, node.backing, name, options);
+        }, node);
+      });
+    },
+    listxattr(ino, options = {}) {
+      return invoke(async () => {
+        const node = inode(ino);
+        return invoke(async () => {
+          if (node.backing === undefined || !node.mount.core.listxattr) fail("ENOTSUP");
+          return dispatch(node.mount.core, node.mount.core.listxattr!, options, node.backing, options);
+        }, node);
+      });
+    },
+    ioctl(ino, fh, operation, input, options = {}) {
+      return invoke(async () => {
+        const held = file(ino, fh), node = held.node;
+        return invoke(async () => {
+          if (node.backing === undefined || !node.mount.core.ioctl) fail("ENOTSUP");
+          return dispatch(node.mount.core, node.mount.core.ioctl!, options, node.backing, held.backing, operation, input, options);
+        }, node, held);
+      });
+    },
     open(ino, options = {}) {
       if (options.writeOperation !== undefined && options.writeOperation !== "write" && options.writeOperation !== "append") fail("EINVAL");
       if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") fail("EINVAL");
@@ -971,7 +998,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
       return destruction;
     },
   };
-  for (const method of ["getpath", "write", "append", "setattr", "flush", "fsync", "create", "mkdir", "unlink", "rmdir", "removeTree", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishSymlink"] as const) {
+  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "write", "append", "setattr", "flush", "fsync", "create", "mkdir", "unlink", "rmdir", "removeTree", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishSymlink"] as const) {
     if (!mounts.some(mount => typeof mount.core[method] === "function")) delete core[method];
   }
   registerFuseIdentity(core, (ino, options) => invoke(async () => {

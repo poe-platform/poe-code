@@ -159,6 +159,10 @@ impl crate::vfs::FileReadHandle for RetainedFile {
 impl RetainedFile {
     pub(crate) fn stat(&self) -> FileStat {
         let state = self.fs.state.read().unwrap();
+        self.stat_locked(&state)
+    }
+
+    pub(super) fn stat_locked(&self, state: &MemoryState) -> FileStat {
         let file = &state.files[&self.ino];
         FileStat {
             revision: Some(file.revision),

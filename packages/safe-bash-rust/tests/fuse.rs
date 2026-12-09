@@ -328,6 +328,7 @@ fn fuse_zero_writes_and_large_offsets_do_not_extend_files() {
     assert_eq!(
         fs.getattr(entry.ino, Some(fh), &FuseOptions::default())
             .unwrap()
+            .metadata
             .size,
         3
     );
@@ -376,6 +377,7 @@ fn fuse_directory_pin_tracks_rename_and_detachment_without_retargeting() {
     assert_eq!(
         fs.getattr(entry.ino, None, &FuseOptions::default())
             .unwrap()
+            .metadata
             .nlink,
         Some(0)
     );
@@ -547,8 +549,9 @@ fn fuse_snapshot_replacement_keeps_the_root_and_detaches_old_children() {
     assert_eq!(
         fs.getattr(fs.root(), None, &FuseOptions::default())
             .unwrap()
+            .metadata
             .identity,
-        root.identity
+        root.metadata.identity
     );
     assert!(
         fs.lookup(fs.root(), b"new", &FuseOptions::default())
@@ -557,6 +560,7 @@ fn fuse_snapshot_replacement_keeps_the_root_and_detaches_old_children() {
     assert_eq!(
         fs.getattr(old.ino, None, &FuseOptions::default())
             .unwrap()
+            .metadata
             .nlink,
         Some(0)
     );
@@ -677,6 +681,7 @@ fn fuse_retained_symlink_link_counts_follow_removal_and_snapshot_replacement() {
     assert_eq!(
         fs.getattr(link.ino, None, &FuseOptions::default())
             .unwrap()
+            .metadata
             .nlink,
         Some(2)
     );
@@ -684,6 +689,7 @@ fn fuse_retained_symlink_link_counts_follow_removal_and_snapshot_replacement() {
     assert_eq!(
         fs.getattr(link.ino, None, &FuseOptions::default())
             .unwrap()
+            .metadata
             .nlink,
         Some(1)
     );
@@ -691,6 +697,7 @@ fn fuse_retained_symlink_link_counts_follow_removal_and_snapshot_replacement() {
     assert_eq!(
         fs.getattr(link.ino, None, &FuseOptions::default())
             .unwrap()
+            .metadata
             .nlink,
         Some(0)
     );
@@ -746,8 +753,14 @@ fn fuse_lookup_checks_parent_type_before_name() {
     let storage = MemoryVfs::new();
     storage.write_file("/file", b"abc").unwrap();
     let fs = storage.fuse();
-    let file = fs.lookup(fs.root(), b"file", &FuseOptions::default()).unwrap();
-    assert!(fs.lookup(file.ino, b"..", &FuseOptions::default()).unwrap_err().starts_with("ENOTDIR:"));
+    let file = fs
+        .lookup(fs.root(), b"file", &FuseOptions::default())
+        .unwrap();
+    assert!(
+        fs.lookup(file.ino, b"..", &FuseOptions::default())
+            .unwrap_err()
+            .starts_with("ENOTDIR:")
+    );
 }
 
 #[test]
@@ -756,18 +769,37 @@ fn fuse_failed_snapshot_preserves_root_metadata_and_directory_cookies() {
     storage.write_file("/file", b"abc").unwrap();
     storage.chmod("/", 0o700).unwrap();
     let fs = storage.fuse();
-    let root = fs.getattr(fs.root(), None, &FuseOptions::default()).unwrap();
+    let root = fs
+        .getattr(fs.root(), None, &FuseOptions::default())
+        .unwrap();
     let dh = fs.opendir(fs.root(), &FuseOptions::default()).unwrap();
-    let page = fs.readdir(fs.root(), dh, 0, 10, &FuseOptions::default()).unwrap();
+    let page = fs
+        .readdir(fs.root(), dh, 0, 10, &FuseOptions::default())
+        .unwrap();
     let mut entries = storage.export_entries().unwrap();
     entries.push(entries[0].clone());
-    assert!(storage.replace_entries(&entries).unwrap_err().starts_with("EINVAL:"));
-    assert_eq!(fs.getattr(fs.root(), None, &FuseOptions::default()).unwrap(), root);
-    assert_eq!(fs.readdir(fs.root(), dh, 0, 10, &FuseOptions::default()).unwrap(), page);
+    assert!(
+        storage
+            .replace_entries(&entries)
+            .unwrap_err()
+            .starts_with("EINVAL:")
+    );
+    assert_eq!(
+        fs.getattr(fs.root(), None, &FuseOptions::default())
+            .unwrap(),
+        root
+    );
+    assert_eq!(
+        fs.readdir(fs.root(), dh, 0, 10, &FuseOptions::default())
+            .unwrap(),
+        page
+    );
     entries.pop();
     storage.replace_entries(&entries).unwrap();
-    let replaced = fs.getattr(fs.root(), None, &FuseOptions::default()).unwrap();
-    assert_eq!(replaced.mode, root.mode);
-    assert_eq!(replaced.atime_ms, root.atime_ms);
-    assert_eq!(replaced.birthtime_ms, root.birthtime_ms);
+    let replaced = fs
+        .getattr(fs.root(), None, &FuseOptions::default())
+        .unwrap();
+    assert_eq!(replaced.metadata.mode, root.metadata.mode);
+    assert_eq!(replaced.metadata.atime_ms, root.metadata.atime_ms);
+    assert_eq!(replaced.metadata.birthtime_ms, root.metadata.birthtime_ms);
 }

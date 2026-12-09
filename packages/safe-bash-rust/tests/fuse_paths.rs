@@ -52,6 +52,7 @@ fn resolved_paths_own_all_lookup_references_and_keep_original_authority() {
     assert_eq!(
         fs.getattr(ino, None, &FuseOptions::default())
             .unwrap()
+            .metadata
             .nlink,
         Some(0)
     );
@@ -66,7 +67,6 @@ fn resolved_paths_own_all_lookup_references_and_keep_original_authority() {
 }
 
 use safe_bash_rust::CancellationToken;
-use safe_bash_rust::vfs::FileStat;
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::memory::MemoryFuse;
 use std::collections::HashSet;
@@ -180,7 +180,7 @@ impl FuseFileSystem for ObservedFs {
         ino: FuseInode,
         fh: Option<FuseFileHandle>,
         options: &FuseOptions<'_>,
-    ) -> Result<FileStat, String> {
+    ) -> Result<FuseStat, String> {
         self.inner.getattr(ino, fh, options).inspect_err(|_| {
             if let Some(cancel) = &self.cancel_on_error {
                 cancel.cancel();
@@ -226,7 +226,7 @@ fn symlink_domain_confines_absolute_links_dotdot_and_the_remaining_suffix() {
     fs.domain.lock().unwrap().insert(sandbox.ino);
     let path = resolve_fuse_path(&fs, b"/sandbox/absolute", &Default::default()).unwrap();
     assert_eq!(path.canonical_path, b"/sandbox/file");
-    assert_eq!(path.entry.stat.size, 6);
+    assert_eq!(path.entry.stat.metadata.size, 6);
     drop(path);
     for path in [
         b"/sandbox/escape".as_slice(),
@@ -251,7 +251,7 @@ fn symlink_domain_confines_absolute_links_dotdot_and_the_remaining_suffix() {
     )
     .unwrap();
     assert_eq!(narrow.canonical_path, b"/file");
-    assert_eq!(narrow.entry.stat.size, 6);
+    assert_eq!(narrow.entry.stat.metadata.size, 6);
     drop(narrow);
     fs.inner.forget(sub.ino, 1).unwrap();
     fs.inner.forget(sandbox.ino, 1).unwrap();

@@ -1,5 +1,4 @@
 use super::*;
-use crate::vfs::FileReadHandle;
 use crate::vfs::fuse::*;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, MutexGuard};
@@ -133,18 +132,34 @@ impl MemoryFuse {
     }
 
     fn stat(&self, inode: &Inode) -> Result<FileStat, String> {
+        let storage = self
+            .storage
+            .state
+            .read()
+            .map_err(|_| "EIO: storage lock poisoned")?;
+        self.stat_locked(inode, &storage)
+    }
+
+    fn stat_locked(&self, inode: &Inode, storage: &MemoryState) -> Result<FileStat, String> {
         match &inode.pin {
-            Pin::File(file) => Ok(file.stat()),
-            Pin::Directory(dir) => dir.stat(),
+            Pin::File(file) => Ok(file.stat_locked(storage)),
+            Pin::Directory(dir) => {
+                let held = dir
+                    .location
+                    .lock()
+                    .map_err(|_| "EIO: directory lock poisoned")?;
+                match &held.path {
+                    Some(path) => self
+                        .storage
+                        .resolved_metadata(storage, path)
+                        .ok_or_else(|| "ENOENT: detached directory".into()),
+                    None => Ok(held.stat.clone()),
+                }
+            }
             Pin::Device { stat, .. } => Ok(stat.clone()),
             Pin::Symlink { node, stat } => {
                 let mut stat = stat.clone();
                 if let MemoryNode::Symlink { status, .. } = node {
-                    let _storage = self
-                        .storage
-                        .state
-                        .read()
-                        .map_err(|_| "EIO: storage lock poisoned")?;
                     stat.nlink = Some(status.nlink.load(Ordering::Relaxed) as usize);
                     stat.mode = status.mode.load(Ordering::Relaxed);
                     stat.revision = Some(status.revision.load(Ordering::Relaxed));
@@ -194,7 +209,7 @@ impl MemoryFuse {
                     scope: self.scope,
                     id,
                 },
-                stat,
+                stat: FuseStat::new(self.scope, stat),
                 boundary: None,
             });
         }
@@ -260,9 +275,205 @@ impl MemoryFuse {
                 scope: self.scope,
                 id,
             },
-            stat,
+            stat: FuseStat::new(self.scope, stat),
             boundary: None,
         })
+    }
+
+    fn location(
+        &self,
+        session: &Session,
+        storage: &MemoryState,
+        parent: FuseInode,
+        name: &[u8],
+    ) -> Result<(String, FileStat), String> {
+        let inode = self.inode(session, parent)?;
+        validate_name(name)?;
+        let name = std::str::from_utf8(name).map_err(|_| "ENOTSUP: memory names must be UTF-8")?;
+        let directory = self.directory(inode)?;
+        let stat = self
+            .storage
+            .resolved_metadata(storage, &directory)
+            .ok_or("ENOENT: detached parent")?;
+        Ok((
+            if directory == "/" {
+                format!("/{name}")
+            } else {
+                format!("{directory}/{name}")
+            },
+            stat,
+        ))
+    }
+
+    fn check_expected(
+        &self,
+        current: Option<&FileStat>,
+        expected: &FuseExpected,
+    ) -> Result<(), String> {
+        match expected {
+            FuseExpected::Any => Ok(()),
+            FuseExpected::Absent if current.is_none() => Ok(()),
+            FuseExpected::Absent => Err("EEXIST: entry must be absent".into()),
+            FuseExpected::Revision(receipt)
+                if current.is_some_and(|stat| receipt.matches(self.scope, stat)) =>
+            {
+                Ok(())
+            }
+            FuseExpected::Revision(_) => Err("EAGAIN: entry revision changed".into()),
+        }
+    }
+
+    fn check_guards(
+        &self,
+        session: &Session,
+        storage: &MemoryState,
+        options: &FuseMutationOptions<'_>,
+    ) -> Result<(), String> {
+        options.operation.check()?;
+        let guard_error = |error: String| {
+            if error.starts_with("ENOENT:") || error.starts_with("ENOTDIR:") {
+                "EAGAIN: guarded parent changed".into()
+            } else {
+                error
+            }
+        };
+        for binding in options.entries {
+            let (path, parent) = self
+                .location(session, storage, binding.parent, &binding.name)
+                .map_err(guard_error)?;
+            if parent.mode & 0o100 == 0 {
+                return Err("EACCES: guarded parent search denied".into());
+            }
+            let current = self.storage.resolved_metadata(storage, &path);
+            let matches = match (&binding.expected, current.as_ref()) {
+                (None, None) => true,
+                (Some(receipt), Some(stat)) => receipt.matches(self.scope, stat),
+                _ => false,
+            };
+            if !matches {
+                return Err("EAGAIN: guarded entry changed".into());
+            }
+        }
+        for binding in options.ancestors {
+            let expected = self.inode(session, binding.ino)?;
+            let (path, parent) = self
+                .location(session, storage, binding.parent, &binding.name)
+                .map_err(guard_error)?;
+            if !self
+                .storage
+                .resolved_metadata(storage, &path)
+                .is_some_and(|stat| stat.identity.as_ref() == Some(&expected.identity))
+            {
+                return Err("EAGAIN: retained ancestor moved".into());
+            }
+            if parent.mode & 0o100 == 0 {
+                return Err("EACCES: guarded parent search denied".into());
+            }
+        }
+        Ok(())
+    }
+
+    fn mutation_location(
+        &self,
+        session: &Session,
+        storage: &MemoryState,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseMutationOptions<'_>,
+        create: bool,
+    ) -> Result<(String, Option<FileStat>), String> {
+        self.check_guards(session, storage, options)?;
+        let (path, parent_stat) = self.location(session, storage, parent, name)?;
+        let current = self.storage.resolved_metadata(storage, &path);
+        let mask = if create && current.is_some() {
+            0o100
+        } else {
+            0o300
+        };
+        if parent_stat.mode & mask != mask {
+            return Err("EACCES: parent mutation denied".into());
+        }
+        if storage.devices == Devices::Mounted {
+            return Err("EROFS: read-only device namespace".into());
+        }
+        if matches!(self.inode(session, parent)?.pin, Pin::Device { .. }) {
+            return Err("ENOTSUP: device namespace mutation unavailable".into());
+        }
+        if storage.devices.entry(&path).is_some() {
+            return Err("EBUSY: protected device entry".into());
+        }
+        Ok((path, current))
+    }
+
+    fn remove_entry(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseRemoveOptions<'_>,
+        directory: bool,
+    ) -> Result<Option<FuseRemovalReceipt>, String> {
+        let mut session = self.admit()?;
+        let mut storage = self
+            .storage
+            .state
+            .write()
+            .map_err(|_| "EIO: storage lock poisoned")?;
+        let (path, current) =
+            self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
+        if options.expected.as_ref().is_some_and(|receipt| {
+            !current
+                .as_ref()
+                .is_some_and(|stat| receipt.matches(self.scope, stat))
+        }) {
+            return Err("EAGAIN: removal revision changed".into());
+        }
+        let current = current.ok_or("ENOENT: missing entry")?;
+        if directory {
+            if current.kind != VfsEntryKind::Directory {
+                return Err("ENOTDIR: expected a directory".into());
+            }
+            let prefix = format!("{path}/");
+            if storage
+                .nodes
+                .range(prefix.clone()..)
+                .next()
+                .is_some_and(|(key, _)| key.starts_with(&prefix))
+            {
+                return Err("ENOTEMPTY: directory not empty".into());
+            }
+        } else if current.kind == VfsEntryKind::Directory {
+            return Err("EISDIR: cannot unlink a directory".into());
+        }
+        // Pin through receipt capture, including when unlink removes the last name.
+        let held = if options.return_receipt {
+            Some(self.retain(&mut session, &mut storage, &path)?)
+        } else {
+            None
+        };
+        MemoryVfs::unlink_locked(&mut storage, &path);
+        self.storage.bump_generation();
+        let result = if let Some(entry) = &held {
+            (|| {
+                Ok(Some(FuseRemovalReceipt {
+                    entry: FuseStat::new(
+                        self.scope,
+                        self.stat_locked(self.inode(&session, entry.ino)?, &storage)?,
+                    ),
+                    parent: FuseStat::new(
+                        self.scope,
+                        self.stat_locked(self.inode(&session, parent)?, &storage)?,
+                    ),
+                }))
+            })()
+        } else {
+            Ok(None)
+        };
+        drop(storage);
+        if let Some(entry) = held {
+            session.inodes.get_mut(&entry.ino.id).unwrap().lookups -= 1;
+            session.collect(entry.ino.id);
+        }
+        result
     }
 
     fn write_pin(
@@ -400,7 +611,7 @@ impl FuseFileSystem for MemoryFuse {
         ino: FuseInode,
         fh: Option<FuseFileHandle>,
         options: &FuseOptions<'_>,
-    ) -> Result<FileStat, String> {
+    ) -> Result<FuseStat, String> {
         let session = self.admit()?;
         let inode = if let Some(fh) = fh {
             self.file(&session, ino, fh)?.0
@@ -408,7 +619,7 @@ impl FuseFileSystem for MemoryFuse {
             self.inode(&session, ino)?
         };
         options.check()?;
-        self.stat(inode)
+        self.stat(inode).map(|stat| FuseStat::new(self.scope, stat))
     }
 
     fn open(
@@ -578,6 +789,187 @@ impl FuseFileSystem for MemoryFuse {
             return Err("EBADF: handle is not writable".into());
         }
         self.write_pin(inode, None, bytes)
+    }
+
+    fn check_entries(&self, options: &FuseMutationOptions<'_>) -> Result<(), String> {
+        let session = self.admit()?;
+        let storage = self
+            .storage
+            .state
+            .read()
+            .map_err(|_| "EIO: storage lock poisoned")?;
+        self.check_guards(&session, &storage, options)
+    }
+
+    fn create(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseCreateOptions<'_>,
+    ) -> Result<FuseCreatedEntry, String> {
+        let mut session = self.admit()?;
+        let mut storage = self
+            .storage
+            .state
+            .write()
+            .map_err(|_| "EIO: storage lock poisoned")?;
+        let (path, current) =
+            self.mutation_location(&session, &storage, parent, name, &options.mutation, true)?;
+        self.check_expected(current.as_ref(), &options.expected)?;
+        if options.own_cleanup {
+            return Err("ENOTSUP: creation cleanup lease unavailable".into());
+        }
+        if options.mode > 0o7777 {
+            return Err("EINVAL: invalid creation mode".into());
+        }
+        let exclusive = matches!(
+            options.flag,
+            FuseCreateFlag::WriteExclusive | FuseCreateFlag::AppendExclusive
+        );
+        let truncate = matches!(
+            options.flag,
+            FuseCreateFlag::Write | FuseCreateFlag::WriteExclusive
+        );
+        let creation = if let Some(stat) = current {
+            if exclusive {
+                return Err("EEXIST: entry already exists".into());
+            }
+            if stat.kind == VfsEntryKind::Symlink {
+                return Err("ELOOP: create does not follow symlinks".into());
+            }
+            if stat.kind != VfsEntryKind::File {
+                return Err("EISDIR: expected a regular file".into());
+            }
+            let mask = match options.access {
+                FuseAccess::Read => 0o400,
+                FuseAccess::Write => 0o200,
+                FuseAccess::ReadWrite => 0o600,
+            } | if truncate { 0o200 } else { 0 };
+            if stat.mode & mask != mask {
+                return Err("EACCES: file access denied".into());
+            }
+            if truncate {
+                FuseCreation::Truncated
+            } else {
+                FuseCreation::Opened
+            }
+        } else {
+            FuseCreation::Created
+        };
+        if creation != FuseCreation::Opened {
+            MemoryVfs::store_file(
+                &mut storage,
+                path.clone(),
+                b"",
+                0o100000 | options.mode,
+                None,
+                None,
+            )?;
+            self.storage.bump_generation();
+        }
+        let entry = self.retain(&mut session, &mut storage, &path)?;
+        let id = session.allocate();
+        session.inodes.get_mut(&entry.ino.id).unwrap().handles += 1;
+        session.files.insert(
+            id,
+            FileHandle {
+                ino: entry.ino.id,
+                access: options.access,
+            },
+        );
+        Ok(FuseCreatedEntry {
+            entry,
+            fh: FuseFileHandle {
+                scope: self.scope,
+                id,
+            },
+            creation,
+        })
+    }
+
+    fn mkdir(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        mode: u32,
+        options: &FuseMkdirOptions<'_>,
+    ) -> Result<FuseEntry, String> {
+        let mut session = self.admit()?;
+        let mut storage = self
+            .storage
+            .state
+            .write()
+            .map_err(|_| "EIO: storage lock poisoned")?;
+        let (path, current) =
+            self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
+        self.check_expected(current.as_ref(), &options.expected)?;
+        if options.own_cleanup || options.restore_mode.is_some() {
+            return Err("ENOTSUP: directory restoration/cleanup lease unavailable".into());
+        }
+        if mode > 0o7777 {
+            return Err("EINVAL: invalid directory mode".into());
+        }
+        if current.is_some() {
+            return Err("EEXIST: entry already exists".into());
+        }
+        if storage.entry_count() >= storage.limits.max_entries {
+            return Err("ENOSPC: inode limit exceeded".into());
+        }
+        storage.create_directory(path.clone(), 0o40000 | mode);
+        self.storage.bump_generation();
+        self.retain(&mut session, &mut storage, &path)
+    }
+
+    fn unlink(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseRemoveOptions<'_>,
+    ) -> Result<Option<FuseRemovalReceipt>, String> {
+        self.remove_entry(parent, name, options, false)
+    }
+
+    fn rmdir(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseRemoveOptions<'_>,
+    ) -> Result<Option<FuseRemovalReceipt>, String> {
+        self.remove_entry(parent, name, options, true)
+    }
+
+    fn symlink(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        target: &[u8],
+        options: &FuseMutationOptions<'_>,
+    ) -> Result<FuseEntry, String> {
+        let mut session = self.admit()?;
+        let mut storage = self
+            .storage
+            .state
+            .write()
+            .map_err(|_| "EIO: storage lock poisoned")?;
+        let (path, current) =
+            self.mutation_location(&session, &storage, parent, name, options, false)?;
+        if target.is_empty() || target.contains(&0) {
+            return Err("EINVAL: invalid symlink target".into());
+        }
+        let target =
+            std::str::from_utf8(target).map_err(|_| "ENOTSUP: memory symlinks must be UTF-8")?;
+        if target.split('/').any(|part| part.len() > 255) {
+            return Err("ENAMETOOLONG: symlink target component too long".into());
+        }
+        if current.is_some() {
+            return Err("EEXIST: entry already exists".into());
+        }
+        if storage.entry_count() >= storage.limits.max_entries {
+            return Err("ENOSPC: inode limit exceeded".into());
+        }
+        storage.insert_symlink(path.clone(), target);
+        self.storage.bump_generation();
+        self.retain(&mut session, &mut storage, &path)
     }
 
     fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String> {

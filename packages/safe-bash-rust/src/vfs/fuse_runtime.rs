@@ -212,7 +212,7 @@ fn walk_fuse_path<'a>(
             }
             controls.check()?;
             let parent = chain.last().unwrap();
-            if parent.stat.kind != VfsEntryKind::Directory {
+            if parent.stat.metadata.kind != VfsEntryKind::Directory {
                 return Err("ENOTDIR: path parent is not a directory".into());
             }
             let name = pending.pop_front().unwrap();
@@ -255,7 +255,7 @@ fn walk_fuse_path<'a>(
             if boundary.is_some() && entry.boundary != boundary {
                 return Err("EACCES: path escapes symlink domain".into());
             }
-            if entry.stat.kind == VfsEntryKind::Symlink
+            if entry.stat.metadata.kind == VfsEntryKind::Symlink
                 && (!pending.is_empty() || require_directory || options.follow_final)
             {
                 followed += 1;
@@ -306,7 +306,7 @@ fn walk_fuse_path<'a>(
         }
         if require_directory {
             let entry = chain.last().unwrap();
-            if entry.stat.kind != VfsEntryKind::Directory {
+            if entry.stat.metadata.kind != VfsEntryKind::Directory {
                 return Err("ENOTDIR: trailing slash requires a directory".into());
             }
             fs.access(entry.ino, 1, controls)?;

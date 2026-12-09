@@ -338,6 +338,12 @@ impl RealFuse {
             session: Arc::new(Mutex::new(session)),
         })
     }
+    /// Reject foreign comparison receipts before a composing provider acquires
+    /// a producer. This checks only provenance, never the current revision.
+    pub fn owns_revision(&self, revision: &FuseRevision) -> bool {
+        revision.scope == self.scope
+    }
+
     /// Acquire one reference for a composing provider across its callbacks.
     /// This does not open file contents or require directory read permission.
     /// The owner must pair it with `forget(ino, 1)`.

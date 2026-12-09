@@ -1,25 +1,12 @@
-import { posixPath, type FileSystem } from "@poe-code/safe-fs/contracts";
+import { openDefaultFileSystem } from "#cached-resource-filesystem";
+import { readFuseFile, writeFuseFile, mkdirFusePath, realpathFusePath, renameFusePath, removeFusePath } from "@poe-code/safe-fs/runtime-core";
+import { posixPath, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { CachedData, CacheConfig } from "./types.js";
 
 const { isAbsolute, join, relative, resolve } = posixPath;
 
-export interface DiskCacheFs {
-  readFile(path: string, encoding: "utf8"): Promise<string>;
-  writeFile(
-    path: string,
-    data: string,
-    options?: { encoding?: "utf8"; flag?: string },
-  ): Promise<void>;
-  rename(from: string, to: string): Promise<void>;
-  mkdir(path: string, options?: { recursive?: boolean }): Promise<void>;
-  unlink(path: string): Promise<void>;
-  realpath(path: string): Promise<string>;
-}
-
-export type DiskCacheFileSystem = DiskCacheFs | Pick<FileSystem, "capabilities" | "readFile" | "writeFile" | "rename" | "mkdir" | "unlink" | "realpath">;
-
 interface DiskCacheDeps {
-  fs: DiskCacheFileSystem;
+  fs?: FuseFileSystem;
 }
 
 interface ResolveCacheDirDeps {
@@ -40,11 +27,10 @@ export async function loadFromDisk<T>(
     throw new Error("staleTtl must be a finite non-negative number");
   }
 
+  const fs = deps.fs ?? await openDefaultFileSystem("/");
   try {
-    const filePath = await resolveCachePath(config, deps.fs);
-    const content = "capabilities" in deps.fs
-      ? new TextDecoder().decode(await deps.fs.readFile(filePath))
-      : await deps.fs.readFile(filePath, "utf8");
+    const filePath = await resolveCachePath(config, fs);
+    const content = new TextDecoder().decode(await readFuseFile(fs, filePath));
     const cached = JSON.parse(content) as unknown;
 
     if (!isCachedData<T>(cached) || cached.timestamp > Date.now()) {
@@ -61,6 +47,8 @@ export async function loadFromDisk<T>(
       throw error;
     }
     return null;
+  } finally {
+    if (!deps.fs) await fs.destroy().catch(() => undefined);
   }
 }
 
@@ -69,20 +57,23 @@ export async function persist<T>(
   config: Pick<CacheConfig, "cacheDir" | "cacheName">,
   deps: DiskCacheDeps,
 ): Promise<void> {
+  const fs = deps.fs ?? await openDefaultFileSystem("/");
   try {
-    await deps.fs.mkdir(config.cacheDir, { recursive: true });
-    const filePath = await resolveCachePath(config, deps.fs);
+    await mkdirFusePath(fs, config.cacheDir, { recursive: true });
+    const filePath = await resolveCachePath(config, fs);
     const cached: CachedData<T> = {
       data,
       timestamp: Date.now(),
     };
-    await writeCacheFile(filePath, JSON.stringify(cached), deps.fs);
+    await writeCacheFile(filePath, JSON.stringify(cached), fs);
   } catch (error) {
     if (error instanceof DiskCacheConfigError) {
       throw error;
     }
     // Disk cache writes are best-effort; callers can still use memory or bundled data.
     return;
+  } finally {
+    if (!deps.fs) await fs.destroy().catch(() => undefined);
   }
 }
 
@@ -90,16 +81,21 @@ export async function removeFromDisk(
   config: Pick<CacheConfig, "cacheDir" | "cacheName">,
   deps: DiskCacheDeps,
 ): Promise<void> {
+  let failed = false;
+  const fs = deps.fs ?? await openDefaultFileSystem("/");
   try {
-    const filePath = await resolveCachePath(config, deps.fs);
-    await unlinkCacheFile(deps.fs, filePath);
+    const filePath = await resolveCachePath(config, fs);
+    await removeFusePath(fs, filePath);
   } catch (error) {
+    failed = true;
     if (error instanceof Error && error.message === "Cache path must remain inside its configured directory.") {
       return;
     }
     if (!hasCode(error, "ENOENT")) {
       throw error;
     }
+  } finally {
+    if (!deps.fs) await fs.destroy().catch(error => { if (!failed) throw error; });
   }
 }
 
@@ -128,7 +124,7 @@ export function resolveCacheDir(
 
 async function resolveCachePath(
   config: Pick<CacheConfig, "cacheDir" | "cacheName">,
-  fs: DiskCacheFileSystem,
+  fs: FuseFileSystem,
 ): Promise<string> {
   const cachePath = join(config.cacheDir, `${config.cacheName}.json`);
   assertContainedPath(config.cacheDir, cachePath);
@@ -136,8 +132,8 @@ async function resolveCachePath(
   let existingPath = cachePath;
   while (true) {
     try {
-      const canonicalExistingPath = await fs.realpath(existingPath);
-      const canonicalCacheDir = await fs.realpath(config.cacheDir);
+      const canonicalExistingPath = await realpathFusePath(fs, existingPath);
+      const canonicalCacheDir = await realpathFusePath(fs, config.cacheDir);
       if (canonicalCacheDir !== resolve(config.cacheDir)) {
         throw new DiskCacheConfigError(CACHE_PATH_ERROR_MESSAGE);
       }
@@ -159,7 +155,7 @@ async function resolveCachePath(
 async function writeCacheFile(
   filePath: string,
   content: string,
-  fs: DiskCacheFileSystem,
+  fs: FuseFileSystem,
 ): Promise<void> {
   for (let attempt = 1; attempt <= TEMP_WRITE_MAX_ATTEMPTS; attempt += 1) {
     try {
@@ -179,25 +175,19 @@ async function writeCacheFileOnce(
   temporaryPath: string,
   filePath: string,
   content: string,
-  fs: DiskCacheFileSystem,
+  fs: FuseFileSystem,
 ): Promise<void> {
   let temporaryCreated = false;
   try {
-    if ("capabilities" in fs) await fs.writeFile(temporaryPath, new TextEncoder().encode(content), { flag: "wx" });
-    else await fs.writeFile(temporaryPath, content, { encoding: "utf8", flag: "wx" });
+    await writeFuseFile(fs, temporaryPath, new TextEncoder().encode(content), { flag: "wx" });
     temporaryCreated = true;
-    await fs.rename(temporaryPath, filePath);
+    await renameFusePath(fs, temporaryPath, filePath);
   } catch (error) {
     if (temporaryCreated || !hasCode(error, "EEXIST")) {
-      await unlinkCacheFile(fs, temporaryPath).catch(() => undefined);
+      await removeFusePath(fs, temporaryPath).catch(() => undefined);
     }
     throw error;
   }
-}
-
-async function unlinkCacheFile(fs: DiskCacheFileSystem, path: string): Promise<void> {
-  if (!fs.unlink) throw new Error("Cache removal requires filesystem unlink support.");
-  await fs.unlink(path);
 }
 
 function assertContainedPath(basePath: string, targetPath: string): void {

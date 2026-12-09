@@ -1,13 +1,12 @@
-import { createDefaultFileSystem } from "#cached-resource-filesystem";
 import type { CachedData, CacheConfig, FetchOptions } from "./types.js";
-import type { DiskCacheFileSystem } from "./disk-cache.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { removeFromDisk } from "./disk-cache.js";
 import { createMemoryCache } from "./memory-cache.js";
 import { createRevalidator } from "./background-revalidator.js";
 import { resolveData } from "./cache-orchestrator.js";
 
 export interface CachedResourceDeps {
-  fs?: DiskCacheFileSystem;
+  fs?: FuseFileSystem;
   fetch?: (
     input: string | URL | Request,
     init?: RequestInit,
@@ -32,7 +31,7 @@ export function createCachedResource<T>(
   config: CacheConfig,
   deps?: CachedResourceDeps,
 ): CachedResource<T> {
-  const diskFs = deps?.fs ?? createDefaultFileSystem();
+  const diskFs = deps?.fs;
 
   const memoryCache = createMemoryCache<T>({
     max: 100,

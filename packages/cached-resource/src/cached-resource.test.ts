@@ -1,5 +1,5 @@
+import { readFuseFile, writeFuseFile, mkdirFusePath, removeFusePath, readFuseDirectory, statFusePath, symlinkFusePath } from '@poe-code/safe-fs/runtime-core';
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
 import { fetchFromApi } from "./api-fetch.js";
 import { createRevalidator } from "./background-revalidator.js";
 import { resolveData } from "./cache-orchestrator.js";
@@ -10,30 +10,14 @@ import {
   removeFromDisk,
   resolveCacheDir,
 } from "./disk-cache.js";
-import type { DiskCacheFs } from "./disk-cache.js";
 import { createMemoryCache } from "./memory-cache.js";
 import type { MemoryCache } from "./memory-cache.js";
 import type { CachedData, FetchOptions, CacheConfig } from "./types.js";
 import {
+  createMemFs,
   createMemFs as testingCreateMemFs,
   createMockCachedResource,
 } from "./testing/index.js";
-
-function createMemFs(files: Record<string, string> = {}): DiskCacheFs {
-  const vol = Volume.fromJSON(files, "/");
-  const fs = createFsFromVolume(vol).promises;
-  return {
-    readFile: (p: string, encoding: BufferEncoding) =>
-      fs.readFile(p, encoding) as Promise<string>,
-    writeFile: (p: string, data: string, options?: { encoding?: BufferEncoding; flag?: string }) =>
-      fs.writeFile(p, data, options) as Promise<void>,
-    rename: (from: string, to: string) => fs.rename(from, to) as Promise<void>,
-    mkdir: (p: string, options?: { recursive?: boolean }) =>
-      fs.mkdir(p, options) as Promise<void>,
-    unlink: (p: string) => fs.unlink(p) as Promise<void>,
-    realpath: (p: string) => fs.realpath(p) as Promise<string>,
-  };
-}
 
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
@@ -350,7 +334,7 @@ describe("resolveData", () => {
       const memoryCache = createMockMemoryCache<string[]>();
       memoryCache.set("test", { data: ["memory"], timestamp: Date.now() });
       const mockFetch = createMockFetch(["network"]);
-      const fs = createMemFs();
+      const fs = await createMemFs();
 
       for (const forceRefresh of [false, true]) {
         await expect(resolveData(bundledData, { ...defaultConfig, staleTtl }, {
@@ -374,7 +358,7 @@ describe("resolveData", () => {
 
     const result = await resolveData(bundledData, defaultConfig, {
       memoryCache,
-      fs: createMemFs(),
+      fs: await createMemFs(),
     });
 
     expect(result).toEqual(cached);
@@ -386,7 +370,7 @@ describe("resolveData", () => {
       data: ["disk-a"],
       timestamp: Date.now(),
     };
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/cache/test.json": JSON.stringify(cached),
     });
 
@@ -408,7 +392,7 @@ describe("resolveData", () => {
 
     const result = await resolveData(bundledData, defaultConfig, {
       memoryCache,
-      fs: createMemFs(),
+      fs: await createMemFs(),
       fetch: mockFetch,
     });
 
@@ -423,7 +407,7 @@ describe("resolveData", () => {
 
     const result = await resolveData(bundledData, defaultConfig, {
       memoryCache,
-      fs: createMemFs(),
+      fs: await createMemFs(),
       fetch: mockFetch,
     });
 
@@ -438,7 +422,7 @@ describe("resolveData", () => {
       timestamp: Date.now(),
     };
     memoryCache.set("test", cached);
-    const diskFs = createMemFs({
+    const diskFs = await createMemFs({
       "/cache/test.json": JSON.stringify(cached),
     });
     const networkData = ["fresh-a"];
@@ -467,7 +451,7 @@ describe("resolveData", () => {
     const result = await resolveData(
       bundledData,
       defaultConfig,
-      { memoryCache, fs: createMemFs(), fetch: mockFetch },
+      { memoryCache, fs: await createMemFs(), fetch: mockFetch },
       { offline: true },
     );
 
@@ -482,7 +466,7 @@ describe("resolveData", () => {
     const result = await resolveData(
       bundledData,
       defaultConfig,
-      { memoryCache, fs: createMemFs(), fetch: mockFetch },
+      { memoryCache, fs: await createMemFs(), fetch: mockFetch },
       { offline: true },
     );
 
@@ -498,7 +482,7 @@ describe("resolveData", () => {
     const result = await resolveData(
       bundledData,
       defaultConfig,
-      { memoryCache, fs: createMemFs(), fetch: mockFetch },
+      { memoryCache, fs: await createMemFs(), fetch: mockFetch },
       { preferOffline: true },
     );
 
@@ -518,7 +502,7 @@ describe("resolveData", () => {
     const result = await resolveData(
       bundledData,
       defaultConfig,
-      { memoryCache, fs: createMemFs() },
+      { memoryCache, fs: await createMemFs() },
       { preferOffline: true },
     );
 
@@ -531,7 +515,7 @@ describe("resolveData", () => {
       data: ["disk-a"],
       timestamp: Date.now(),
     };
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/cache/test.json": JSON.stringify(cached),
     });
 
@@ -549,7 +533,7 @@ describe("resolveData", () => {
     const memoryCache = createMockMemoryCache<string[]>();
     const networkData = ["net-a"];
     const mockFetch = createMockFetch(networkData);
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const now = 1_700_000_000_000;
     vi.spyOn(Date, "now").mockReturnValue(now);
 
@@ -559,7 +543,7 @@ describe("resolveData", () => {
       fetch: mockFetch,
     });
 
-    const content = await fs.readFile("/cache/test.json", "utf8");
+    const content = await readFuseFile(fs, "/cache/test.json").then(bytes => new TextDecoder().decode(bytes));
     expect(JSON.parse(content)).toEqual({
       data: networkData,
       timestamp: now,
@@ -573,7 +557,7 @@ describe("resolveData", () => {
     const result = await resolveData(
       bundledData,
       defaultConfig,
-      { memoryCache, fs: createMemFs(), fetch: mockFetch },
+      { memoryCache, fs: await createMemFs(), fetch: mockFetch },
       { forceRefresh: true },
     );
 
@@ -585,14 +569,14 @@ describe("resolveData", () => {
     await expect(resolveData(
       bundledData,
       { ...defaultConfig, apiEndpoint: "not a url" },
-      { memoryCache: createMockMemoryCache<string[]>(), fs: createMemFs() },
+      { memoryCache: createMockMemoryCache<string[]>(), fs: await createMemFs() },
       { forceRefresh: true },
     )).rejects.toThrow("apiEndpoint must be a valid URL");
 
     await expect(resolveData(
       bundledData,
       { ...defaultConfig, fetchTimeout: Infinity },
-      { memoryCache: createMockMemoryCache<string[]>(), fs: createMemFs() },
+      { memoryCache: createMockMemoryCache<string[]>(), fs: await createMemFs() },
       { forceRefresh: true },
     )).rejects.toThrow("fetchTimeout must be a finite non-negative number");
   });
@@ -606,7 +590,7 @@ describe("resolveData", () => {
         data: ["stale-a"],
         timestamp: staleTimestamp,
       };
-      const fs = createMemFs({
+      const fs = await createMemFs({
         "/cache/test.json": JSON.stringify(staleCached),
       });
       const networkData = ["fresh-a"];
@@ -625,7 +609,7 @@ describe("resolveData", () => {
 
       expect(mockFetch).toHaveBeenCalled();
       expect(memoryCache.get("test")?.data).toEqual(networkData);
-      const diskContent = await fs.readFile("/cache/test.json", "utf8");
+      const diskContent = await readFuseFile(fs, "/cache/test.json").then(bytes => new TextDecoder().decode(bytes));
       expect(JSON.parse(diskContent).data).toEqual(networkData);
     });
 
@@ -636,7 +620,7 @@ describe("resolveData", () => {
         data: ["fresh-a"],
         timestamp: Date.now(),
       };
-      const fs = createMemFs({
+      const fs = await createMemFs({
         "/cache/test.json": JSON.stringify(freshCached),
       });
       const mockFetch = createMockFetch(["should-not-reach"]);
@@ -662,7 +646,7 @@ describe("resolveData", () => {
       };
       memoryCache.set("test", staleCached);
       const mockFetch = createMockFetch(["fresh-memory"]);
-      const fs = createMemFs();
+      const fs = await createMemFs();
 
       const result = await resolveData(bundledData, defaultConfig, {
         memoryCache,
@@ -677,13 +661,13 @@ describe("resolveData", () => {
 
       expect(mockFetch).toHaveBeenCalledOnce();
       expect(memoryCache.get("test")?.data).toEqual(["fresh-memory"]);
-      await expect(fs.readFile("/cache/test.json", "utf8")).resolves.toContain("fresh-memory");
+      await expect(readFuseFile(fs, "/cache/test.json").then(bytes => new TextDecoder().decode(bytes))).resolves.toContain("fresh-memory");
     });
 
     it("rejects non-finite fresh ttl values", async () => {
       await expect(resolveData(bundledData, { ...defaultConfig, freshTtl: Number.NaN }, {
         memoryCache: createMockMemoryCache<string[]>(),
-        fs: createMemFs(),
+        fs: await createMemFs(),
       })).rejects.toThrow("freshTtl");
     });
 
@@ -695,7 +679,7 @@ describe("resolveData", () => {
         data: ["stale-a"],
         timestamp: staleTimestamp,
       };
-      const fs = createMemFs({
+      const fs = await createMemFs({
         "/cache/test.json": JSON.stringify(staleCached),
       });
       const mockFetch = createMockFetch(["fresh-a"]);
@@ -728,7 +712,7 @@ describe("resolveData", () => {
         data: ["stale-a"],
         timestamp: staleTimestamp,
       };
-      const fs = createMemFs({
+      const fs = await createMemFs({
         "/cache/test.json": JSON.stringify(staleCached),
       });
       const mockFetch = createFailingFetch();
@@ -753,7 +737,7 @@ describe("resolveData", () => {
         data: ["stale-a"],
         timestamp: staleTimestamp,
       };
-      const fs = createMemFs({
+      const fs = await createMemFs({
         "/cache/test.json": JSON.stringify(staleCached),
       });
       const mockFetch = createMockFetch(["should-not-reach"]);
@@ -778,7 +762,7 @@ describe("resolveData", () => {
         data: ["stale-a"],
         timestamp: staleTimestamp,
       };
-      const fs = createMemFs({
+      const fs = await createMemFs({
         "/cache/test.json": JSON.stringify(staleCached),
       });
       const mockFetch = createMockFetch(["should-not-reach"]);
@@ -826,8 +810,8 @@ describe("createCachedResource", () => {
         async (mode) => {
           const config = { ...defaultConfig, freshTtl: 0, staleTtl };
           const cached = { data: ["disk"], timestamp: Date.now() - initialAge };
-          const fs = createMemFs({ "/cache/test.json": JSON.stringify(cached) });
-          const readFile = vi.spyOn(fs, "readFile");
+          const fs = await createMemFs({ "/cache/test.json": JSON.stringify(cached) });
+          const readFile = vi.spyOn(fs, "open");
           const mockFetch = createMockFetch(["network"]);
           const deps = { fs, fetch: mockFetch };
           const resource = createCachedResource(bundledData, config, deps);
@@ -856,7 +840,7 @@ describe("createCachedResource", () => {
         async (mode) => {
           const config = { ...defaultConfig, freshTtl: 0, staleTtl };
           const cached = { data: ["old"], timestamp: Date.now() - initialAge };
-          const fs = createMemFs({ "/cache/test.json": JSON.stringify(cached) });
+          const fs = await createMemFs({ "/cache/test.json": JSON.stringify(cached) });
           const mockFetch = createMockFetch(["network"]);
           const resource = createCachedResource(bundledData, config, { fs, fetch: mockFetch });
           const options = { [mode]: true };
@@ -864,7 +848,7 @@ describe("createCachedResource", () => {
           await expect(resource.get(options)).resolves.toEqual(cached);
           vi.advanceTimersByTime(staleTtl - initialAge + 10);
           const newer = { data: ["newer"], timestamp: Date.now() };
-          await fs.writeFile("/cache/test.json", JSON.stringify(newer));
+          await writeFuseFile(fs, "/cache/test.json", new TextEncoder().encode(JSON.stringify(newer)));
 
           await expect(resource.get(options)).resolves.toEqual(newer);
           await expect(resource.get(options)).resolves.toEqual(newer);
@@ -877,7 +861,7 @@ describe("createCachedResource", () => {
         async (outcome) => {
           const config = { ...defaultConfig, freshTtl: 0, staleTtl };
           const cached = { data: ["old"], timestamp: Date.now() - initialAge };
-          const fs = createMemFs({ "/cache/test.json": JSON.stringify(cached) });
+          const fs = await createMemFs({ "/cache/test.json": JSON.stringify(cached) });
           const mockFetch = outcome === "success"
             ? createMockFetch(["network"])
             : createFailingFetch();
@@ -896,9 +880,9 @@ describe("createCachedResource", () => {
     });
   });
 
-  it("returns an object with get, refresh, clear, and stats", () => {
+  it("returns an object with get, refresh, clear, and stats", async () => {
     const resource = createCachedResource(bundledData, defaultConfig, {
-      fs: createMemFs(),
+      fs: await createMemFs(),
     });
 
     expect(typeof resource.get).toBe("function");
@@ -911,7 +895,7 @@ describe("createCachedResource", () => {
     const networkData = ["net-a"];
     const mockFetch = createMockFetch(networkData);
     const resource = createCachedResource(bundledData, defaultConfig, {
-      fs: createMemFs(),
+      fs: await createMemFs(),
       fetch: mockFetch,
     });
 
@@ -923,7 +907,7 @@ describe("createCachedResource", () => {
 
   it("get passes fetch options to the orchestrator", async () => {
     const resource = createCachedResource(bundledData, defaultConfig, {
-      fs: createMemFs(),
+      fs: await createMemFs(),
     });
 
     const result = await resource.get({ offline: true });
@@ -935,7 +919,7 @@ describe("createCachedResource", () => {
   it("refresh bypasses caches and fetches from network", async () => {
     const mockFetch = createMockFetch(["net-a"]);
     const resource = createCachedResource(bundledData, defaultConfig, {
-      fs: createMemFs(),
+      fs: await createMemFs(),
       fetch: mockFetch,
     });
 
@@ -951,11 +935,11 @@ describe("createCachedResource", () => {
     const mockFetch2 = createMockFetch(["net-2"]);
 
     const resource1 = createCachedResource(bundledData, defaultConfig, {
-      fs: createMemFs(),
+      fs: await createMemFs(),
       fetch: mockFetch1,
     });
     const resource2 = createCachedResource(bundledData, defaultConfig, {
-      fs: createMemFs(),
+      fs: await createMemFs(),
       fetch: mockFetch2,
     });
 
@@ -969,7 +953,7 @@ describe("createCachedResource", () => {
   it("clear resets the memory cache", async () => {
     const mockFetch = createMockFetch(["net-a"]);
     const resource = createCachedResource(bundledData, defaultConfig, {
-      fs: createMemFs(),
+      fs: await createMemFs(),
       fetch: mockFetch,
     });
 
@@ -981,7 +965,7 @@ describe("createCachedResource", () => {
   });
 
   it("clear removes the filesystem cache file", async () => {
-    const memFs = createMemFs();
+    const memFs = await createMemFs();
     const mockFetch = createMockFetch(["net-a"]);
     const resource = createCachedResource(bundledData, defaultConfig, {
       fs: memFs,
@@ -991,13 +975,13 @@ describe("createCachedResource", () => {
     await resource.get();
 
     await expect(
-      memFs.readFile("/cache/test.json", "utf8"),
+      readFuseFile(memFs, "/cache/test.json"),
     ).resolves.toBeDefined();
 
     await resource.clear();
 
     await expect(
-      memFs.readFile("/cache/test.json", "utf8"),
+      readFuseFile(memFs, "/cache/test.json"),
     ).rejects.toThrow();
   });
 
@@ -1006,7 +990,7 @@ describe("createCachedResource", () => {
       data: ["stale-a"],
       timestamp: Date.now() - defaultConfig.freshTtl - 1,
     };
-    const memFs = createMemFs({ "/cache/test.json": JSON.stringify(staleCached) });
+    const memFs = await createMemFs({ "/cache/test.json": JSON.stringify(staleCached) });
     let resolveFetch!: (response: Response) => void;
     const fetch = vi.fn(() => new Promise<Response>((resolve) => { resolveFetch = resolve; }));
     const resource = createCachedResource(bundledData, defaultConfig, { fs: memFs, fetch });
@@ -1017,11 +1001,11 @@ describe("createCachedResource", () => {
     await clearing;
 
     expect(resource.stats().memoryCacheSize).toBe(0);
-    await expect(memFs.readFile("/cache/test.json", "utf8")).rejects.toThrow();
+    await expect(readFuseFile(memFs, "/cache/test.json")).rejects.toThrow();
   });
 
   it("clear reports filesystem delete errors", async () => {
-    const memFs = createMemFs();
+    const memFs = await createMemFs();
     memFs.unlink = () => Promise.reject(new Error("permission denied"));
     const mockFetch = createMockFetch(["net-a"]);
     const resource = createCachedResource(bundledData, defaultConfig, {
@@ -1037,7 +1021,7 @@ describe("createCachedResource", () => {
 
   it("isolates returned values from the memory cache", async () => {
     const resource = createCachedResource({ items: ["fresh"] }, defaultConfig, {
-      fs: createMemFs(),
+      fs: await createMemFs(),
       fetch: createMockFetch({ items: ["fresh"] }),
     });
 
@@ -1051,7 +1035,7 @@ describe("createCachedResource", () => {
   it("stats returns memory cache size, max, and cache directory", async () => {
     const mockFetch = createMockFetch(["net-a"]);
     const resource = createCachedResource(bundledData, defaultConfig, {
-      fs: createMemFs(),
+      fs: await createMemFs(),
       fetch: mockFetch,
     });
 
@@ -1075,7 +1059,7 @@ describe("loadFromDisk", () => {
       data: ["a", "b"],
       timestamp: Date.now(),
     };
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/cache/test.json": JSON.stringify(cached),
     });
 
@@ -1088,7 +1072,7 @@ describe("loadFromDisk", () => {
   });
 
   it("returns null when file is missing", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
 
     const result = await loadFromDisk<string[]>(
       { cacheDir: "/cache", cacheName: "test", staleTtl: 60_000 },
@@ -1103,7 +1087,7 @@ describe("loadFromDisk", () => {
       data: ["a"],
       timestamp: Date.now() - 120_000,
     };
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/cache/test.json": JSON.stringify(cached),
     });
 
@@ -1118,12 +1102,12 @@ describe("loadFromDisk", () => {
   it("rejects non-finite stale ttl values", async () => {
     await expect(loadFromDisk<string[]>(
       { cacheDir: "/cache", cacheName: "test", staleTtl: Number.NaN },
-      { fs: createMemFs() },
+      { fs: await createMemFs() },
     )).rejects.toThrow("staleTtl");
   });
 
   it("returns null when the timestamp is in the future", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/cache/test.json": JSON.stringify({ data: ["a"], timestamp: Date.now() + 60_000 }),
     });
 
@@ -1134,7 +1118,7 @@ describe("loadFromDisk", () => {
 
   it("returns null when required cache fields are missing", async () => {
     for (const content of ['{"timestamp":1}', '{"data":["a"]}']) {
-      const fs = createMemFs({ "/cache/test.json": content });
+      const fs = await createMemFs({ "/cache/test.json": content });
       await expect(
         loadFromDisk<string[]>({ cacheDir: "/cache", cacheName: "test", staleTtl: 60_000 }, { fs }),
       ).resolves.toBeNull();
@@ -1142,7 +1126,7 @@ describe("loadFromDisk", () => {
   });
 
   it("returns null when required cache fields are inherited", async () => {
-    const fs = createMemFs({ "/cache/test.json": JSON.stringify({ data: ["a"] }) });
+    const fs = await createMemFs({ "/cache/test.json": JSON.stringify({ data: ["a"] }) });
 
     await withObjectPrototypeProperties({ timestamp: Date.now() }, async () => {
       await expect(
@@ -1152,7 +1136,7 @@ describe("loadFromDisk", () => {
   });
 
   it("rejects cache names outside the cache directory", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/victim/secret.json": JSON.stringify({ data: ["secret"], timestamp: Date.now() }),
     });
 
@@ -1162,7 +1146,7 @@ describe("loadFromDisk", () => {
   });
 
   it("returns null when file contains invalid JSON", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/cache/test.json": "not json",
     });
 
@@ -1175,8 +1159,8 @@ describe("loadFromDisk", () => {
   });
 
   it("returns null on read errors", async () => {
-    const fs = createMemFs();
-    fs.readFile = () => Promise.reject(new Error("permission denied"));
+    const fs = await createMemFs();
+    fs.read = () => Promise.reject(new Error("permission denied"));
 
     const result = await loadFromDisk<string[]>(
       { cacheDir: "/cache", cacheName: "test", staleTtl: 60_000 },
@@ -1189,13 +1173,13 @@ describe("loadFromDisk", () => {
 
 describe("persist", () => {
   it("writes CachedData with timestamp to the cache directory", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const now = 1_700_000_000_000;
     vi.spyOn(Date, "now").mockReturnValue(now);
 
     await persist(["a", "b"], { cacheDir: "/cache", cacheName: "test" }, { fs });
 
-    const content = await fs.readFile("/cache/test.json", "utf8");
+    const content = await readFuseFile(fs, "/cache/test.json").then(bytes => new TextDecoder().decode(bytes));
     expect(JSON.parse(content)).toEqual({
       data: ["a", "b"],
       timestamp: now,
@@ -1205,46 +1189,28 @@ describe("persist", () => {
   });
 
   it("creates cache directory with mkdir -p", async () => {
-    const fs = createMemFs();
-    const mkdirSpy = vi.fn(fs.mkdir.bind(fs));
-    fs.mkdir = mkdirSpy;
-
+    const fs = await createMemFs();
     await persist("data", { cacheDir: "/deep/nested/cache", cacheName: "test" }, { fs });
-
-    expect(mkdirSpy).toHaveBeenCalledWith("/deep/nested/cache", {
-      recursive: true,
-    });
+    expect((await statFusePath(fs, "/deep/nested/cache")).type).toBe("directory");
+    expect(await loadFromDisk({ cacheDir: "/deep/nested/cache", cacheName: "test", staleTtl: 60000 }, { fs })).toMatchObject({ data: "data" });
   });
 
   it("preserves prior contents when replacement writing fails", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/cache/test.json": JSON.stringify({ data: "prior", timestamp: 1 }),
     });
-    const writeFile = fs.writeFile.bind(fs);
-    let temporaryPath: string | undefined;
-    fs.writeFile = async (path, data, options) => {
-      if (path === "/cache/test.json") {
-        await Promise.reject(new Error("unexpected direct overwrite"));
-      }
-      if (path.includes(".tmp")) {
-        temporaryPath = path;
-        await writeFile(path, `partial: ${data}`, options);
-        throw new Error(`disk full: ${data}`);
-      }
+    const write = fs.write;
+    fs.write = async (...args) => {
+      await write(...args);
+      throw new Error("disk full");
     };
-
-    await expect(
-      persist("data", { cacheDir: "/cache", cacheName: "test" }, { fs }),
-    ).resolves.not.toThrow();
-    await expect(fs.readFile("/cache/test.json", "utf8")).resolves.toContain("prior");
-    expect(temporaryPath).toBeDefined();
-    await expect(fs.readFile(temporaryPath ?? "", "utf8")).rejects.toMatchObject({
-      code: "ENOENT"
-    });
+    await expect(persist("data", { cacheDir: "/cache", cacheName: "test" }, { fs })).resolves.toBeUndefined();
+    expect(new TextDecoder().decode(await readFuseFile(fs, "/cache/test.json"))).toContain("prior");
+    expect((await readFuseDirectory(fs, "/cache")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["test.json"]);
   });
 
   it("rejects cache names outside the cache directory", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
 
     await expect(
       persist("data", { cacheDir: "/cache", cacheName: "../victim/secret" }, { fs }),
@@ -1252,73 +1218,52 @@ describe("persist", () => {
   });
 
   it("does not follow or remove a colliding temporary cache symlink", async () => {
-    const volume = Volume.fromJSON({ "/outside/cache-tmp.json": "outside-state\n" }, "/");
-    const fsPromises = createFsFromVolume(volume).promises;
-    let firstTemporaryWrite = true;
+    const fs = await createMemFs({ "/outside/cache-tmp.json": "outside-state\n" });
+    const create = fs.create!;
     let collisionPath: string | undefined;
-    volume.mkdirSync("/cache", { recursive: true });
-
-    const fs: DiskCacheFs = {
-      readFile: (p, encoding) => fsPromises.readFile(p, encoding) as Promise<string>,
-      writeFile: async (p, data, options) => {
-        if (firstTemporaryWrite && p.endsWith(".tmp")) {
-          firstTemporaryWrite = false;
-          collisionPath = p;
-          expect(options).toEqual({ encoding: "utf8", flag: "wx" });
-          await fsPromises.symlink("/outside/cache-tmp.json", p);
-          throw Object.assign(new Error("temporary path already exists"), { code: "EEXIST" });
-        }
-
-        await fsPromises.writeFile(p, data, options);
-      },
-      rename: (from, to) => fsPromises.rename(from, to) as Promise<void>,
-      mkdir: (p, options) => fsPromises.mkdir(p, options) as Promise<void>,
-      unlink: (p) => fsPromises.unlink(p) as Promise<void>,
-      realpath: (p) => fsPromises.realpath(p) as Promise<string>,
+    fs.create = async (parent, name, options) => {
+      const basename = new TextDecoder().decode(name);
+      if (!collisionPath && basename.endsWith(".tmp")) {
+        collisionPath = `/cache/${basename}`;
+        expect(options.flag).toBe("wx");
+        const entry = await fs.symlink!(parent, name, new TextEncoder().encode("/outside/cache-tmp.json"));
+        await fs.forget(entry.ino, 1);
+        throw Object.assign(new Error("temporary path already exists"), { code: "EEXIST" });
+      }
+      return create(parent, name, options);
     };
-
     await persist("data", { cacheDir: "/cache", cacheName: "test" }, { fs });
-
     expect(collisionPath).toBeDefined();
-    expect(await fsPromises.readFile("/outside/cache-tmp.json", "utf8")).toBe("outside-state\n");
-    expect((await fsPromises.lstat(collisionPath as string)).isSymbolicLink()).toBe(true);
-    expect(JSON.parse(await fs.readFile("/cache/test.json", "utf8"))).toMatchObject({ data: "data" });
+    expect(new TextDecoder().decode(await readFuseFile(fs, "/outside/cache-tmp.json"))).toBe("outside-state\n");
+    expect((await statFusePath(fs, collisionPath!, { followFinal: false })).type).toBe("symlink");
+    expect(await loadFromDisk({ cacheDir: "/cache", cacheName: "test", staleTtl: 60000 }, { fs })).toMatchObject({ data: "data" });
   });
 
   it("rejects symlinked cache directories", async () => {
-    const volume = Volume.fromJSON({ "/outside/marker": "original" }, "/");
-    const fsPromises = createFsFromVolume(volume).promises;
-    volume.mkdirSync("/cache", { recursive: true });
-    volume.symlinkSync("/outside", "/cache/link");
-    const fs: DiskCacheFs = {
-      readFile: (p, encoding) => fsPromises.readFile(p, encoding) as Promise<string>,
-      writeFile: (p, data, options) => fsPromises.writeFile(p, data, options) as Promise<void>,
-      rename: (from, to) => fsPromises.rename(from, to) as Promise<void>,
-      mkdir: (p, options) => fsPromises.mkdir(p, options) as Promise<void>,
-      unlink: (p) => fsPromises.unlink(p) as Promise<void>,
-      realpath: (p) => fsPromises.realpath(p) as Promise<string>,
-    };
+    const fs = await createMemFs({ "/outside/marker": "original" });
+    await mkdirFusePath(fs, "/cache");
+    await symlinkFusePath(fs, "/outside", "/cache/link");
 
     await expect(
       persist("data", { cacheDir: "/cache/link", cacheName: "test" }, { fs }),
     ).rejects.toThrow("Cache path must remain inside its configured directory.");
 
-    await expect(fs.readFile("/outside/test.json", "utf8")).rejects.toThrow();
+    await expect(readFuseFile(fs, "/outside/test.json").then(bytes => new TextDecoder().decode(bytes))).rejects.toThrow();
   });
 });
 
 describe("removeFromDisk", () => {
   it("deletes the cache file", async () => {
     const cached = JSON.stringify({ data: ["a"], timestamp: Date.now() });
-    const fs = createMemFs({ "/cache/test.json": cached });
+    const fs = await createMemFs({ "/cache/test.json": cached });
 
     await removeFromDisk({ cacheDir: "/cache", cacheName: "test" }, { fs });
 
-    await expect(fs.readFile("/cache/test.json", "utf8")).rejects.toThrow();
+    await expect(readFuseFile(fs, "/cache/test.json").then(bytes => new TextDecoder().decode(bytes))).rejects.toThrow();
   });
 
   it("silently ignores errors when file does not exist", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
 
     await expect(
       removeFromDisk({ cacheDir: "/cache", cacheName: "test" }, { fs }),
@@ -1326,7 +1271,7 @@ describe("removeFromDisk", () => {
   });
 
   it("reports unlink errors other than missing files", async () => {
-    const fs = createMemFs({ "/cache/test.json": "cached" });
+    const fs = await createMemFs({ "/cache/test.json": "cached" });
     fs.unlink = () => Promise.reject(new Error("permission denied"));
 
     await expect(
@@ -1335,7 +1280,7 @@ describe("removeFromDisk", () => {
   });
 
   it("does not ignore delete failures with inherited missing-file codes", async () => {
-    const fs = createMemFs({ "/cache/test.json": "cached" });
+    const fs = await createMemFs({ "/cache/test.json": "cached" });
     fs.unlink = vi.fn(async () => {
       throw new Error("cache unlink denied");
     });
@@ -1348,11 +1293,11 @@ describe("removeFromDisk", () => {
   });
 
   it("does not delete cache names outside the cache directory", async () => {
-    const fs = createMemFs({ "/victim/secret.json": "keep" });
+    const fs = await createMemFs({ "/victim/secret.json": "keep" });
 
     await removeFromDisk({ cacheDir: "/cache", cacheName: "../victim/secret" }, { fs });
 
-    await expect(fs.readFile("/victim/secret.json", "utf8")).resolves.toBe("keep");
+    await expect(readFuseFile(fs, "/victim/secret.json").then(bytes => new TextDecoder().decode(bytes))).resolves.toBe("keep");
   });
 });
 
@@ -1544,34 +1489,34 @@ describe("CacheConfig", () => {
 // testing utilities (createMemFs, createMockCachedResource)
 // ---------------------------------------------------------------------------
 describe("createMemFs", () => {
-  it("creates a DiskCacheFs from empty volume", async () => {
-    const fs = testingCreateMemFs();
+  it("creates a FuseFileSystem from empty volume", async () => {
+    const fs = await testingCreateMemFs();
 
-    await fs.mkdir("/cache", { recursive: true });
-    await fs.writeFile("/cache/test.json", '{"data":"hello"}');
-    const content = await fs.readFile("/cache/test.json", "utf8");
+    await mkdirFusePath(fs, "/cache", { recursive: true });
+    await writeFuseFile(fs, "/cache/test.json", new TextEncoder().encode('{"data":"hello"}'));
+    const content = await readFuseFile(fs, "/cache/test.json").then(bytes => new TextDecoder().decode(bytes));
 
     expect(content).toBe('{"data":"hello"}');
   });
 
-  it("creates a DiskCacheFs pre-populated with files", async () => {
-    const fs = testingCreateMemFs({
+  it("creates a FuseFileSystem pre-populated with files", async () => {
+    const fs = await testingCreateMemFs({
       "/cache/test.json": '{"data":"preloaded"}',
     });
 
-    const content = await fs.readFile("/cache/test.json", "utf8");
+    const content = await readFuseFile(fs, "/cache/test.json").then(bytes => new TextDecoder().decode(bytes));
 
     expect(content).toBe('{"data":"preloaded"}');
   });
 
   it("unlink removes files", async () => {
-    const fs = testingCreateMemFs({
+    const fs = await testingCreateMemFs({
       "/cache/test.json": "content",
     });
 
-    await fs.unlink("/cache/test.json");
+    await removeFusePath(fs, "/cache/test.json");
 
-    await expect(fs.readFile("/cache/test.json", "utf8")).rejects.toThrow();
+    await expect(readFuseFile(fs, "/cache/test.json").then(bytes => new TextDecoder().decode(bytes))).rejects.toThrow();
   });
 });
 

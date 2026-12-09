@@ -1,7 +1,8 @@
+import { readFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCachedResource } from "./create-cached-resource.js";
 import type { CachedResource } from "./create-cached-resource.js";
-import type { DiskCacheFs } from "./disk-cache.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { createMemFs } from "./testing/index.js";
 import type { CacheConfig } from "./types.js";
 
@@ -32,12 +33,12 @@ function gatedFetch() {
   return { fetch, started, response };
 }
 
-function gateDiskRead(fs: DiskCacheFs) {
+function gateDiskRead(fs: FuseFileSystem) {
   const started = deferred<void>();
   const release = deferred<void>();
-  const readFile = fs.readFile;
-  vi.spyOn(fs, "readFile").mockImplementationOnce(async (path, encoding) => {
-    const content = await readFile(path, encoding);
+  const read = fs.read;
+  vi.spyOn(fs, "read").mockImplementationOnce(async (...args) => {
+    const content = await read(...args);
     started.resolve();
     await release.promise;
     return content;
@@ -45,9 +46,9 @@ function gateDiskRead(fs: DiskCacheFs) {
   return { started, release };
 }
 
-async function expectEmpty(resource: CachedResource<string[]>, fs: DiskCacheFs) {
+async function expectEmpty(resource: CachedResource<string[]>, fs: FuseFileSystem) {
   expect.soft(resource.stats().memoryCacheSize).toBe(0);
-  await expect.soft(fs.readFile("/cache/test.json", "utf8")).rejects.toMatchObject({
+  await expect.soft(readFuseFile(fs, "/cache/test.json").then(bytes => new TextDecoder().decode(bytes))).rejects.toMatchObject({
     code: "ENOENT"
   });
   await expect.soft(resource.get({ offline: true })).resolves.toEqual({
@@ -69,7 +70,7 @@ describe("clear concurrency", () => {
   it.each(["get", "refresh"] as const)(
     "drains a foreground %s registered immediately before clear",
     async (operation) => {
-      const fs = createMemFs();
+      const fs = await createMemFs();
       const pending = gatedFetch();
       const resource = createCachedResource(["bundled"], config, {
         fs,
@@ -93,7 +94,7 @@ describe("clear concurrency", () => {
 
   it("drains a delayed fresh offline disk read before clearing memory", async () => {
     const cached = { data: ["disk"], timestamp: Date.now() };
-    const fs = createMemFs({ "/cache/test.json": JSON.stringify(cached) });
+    const fs = await createMemFs({ "/cache/test.json": JSON.stringify(cached) });
     const diskRead = gateDiskRead(fs);
     const fetch = vi.fn();
     const resource = createCachedResource(["bundled"], config, { fs, fetch });
@@ -118,7 +119,7 @@ describe("clear concurrency", () => {
       data: ["stale"],
       timestamp: Date.now() - config.freshTtl - 1
     };
-    const fs = createMemFs({ "/cache/test.json": JSON.stringify(cached) });
+    const fs = await createMemFs({ "/cache/test.json": JSON.stringify(cached) });
     const diskRead = gateDiskRead(fs);
     const pending = gatedFetch();
     const resource = createCachedResource(["bundled"], config, {
@@ -150,14 +151,14 @@ describe("clear concurrency", () => {
   });
 
   it("drains foreground persistence through its final rename", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const renameStarted = deferred<void>();
     const releaseRename = deferred<void>();
-    const rename = fs.rename;
-    vi.spyOn(fs, "rename").mockImplementationOnce(async (from, to) => {
+    const rename = fs.rename!;
+    vi.spyOn(fs, "rename").mockImplementationOnce(async (...args) => {
       renameStarted.resolve();
       await releaseRename.promise;
-      await rename(from, to);
+      await rename(...args);
     });
     const resource = createCachedResource(["bundled"], config, {
       fs,
@@ -179,7 +180,7 @@ describe("clear concurrency", () => {
   });
 
   it("makes concurrent clears drain the same foreground operation", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const pending = gatedFetch();
     const resource = createCachedResource(["bundled"], config, {
       fs,
@@ -202,7 +203,7 @@ describe("clear concurrency", () => {
   });
 
   it("drains a rejected disk get without rejecting clear", async () => {
-    const fs = createMemFs({ "/cache/test.json": "null" });
+    const fs = await createMemFs({ "/cache/test.json": "null" });
     const diskRead = gateDiskRead(fs);
     const fetch = vi.fn();
     const resource = createCachedResource(
@@ -230,7 +231,7 @@ describe("clear concurrency", () => {
     const resource = createCachedResource(
       ["bundled"],
       { ...config, freshTtl: -1 },
-      { fs: createMemFs(), fetch: vi.fn() }
+      { fs: await createMemFs(), fetch: vi.fn() }
     );
     const getting = expect(resource.get()).rejects.toThrow(
       "freshTtl must be a finite non-negative number"
@@ -241,7 +242,7 @@ describe("clear concurrency", () => {
   });
 
   it("preserves disk deletion errors after draining foreground work", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/cache/test.json": JSON.stringify({ data: ["old"], timestamp: Date.now() })
     });
     const deletionError = new Error("permission denied");
@@ -264,11 +265,11 @@ describe("clear concurrency", () => {
 
     expect(clearError).toBe(deletionError);
     expect(resource.stats().memoryCacheSize).toBe(0);
-    await expect(fs.readFile("/cache/test.json", "utf8")).resolves.toBeDefined();
+    await expect(readFuseFile(fs, "/cache/test.json").then(bytes => new TextDecoder().decode(bytes))).resolves.toBeDefined();
   });
 
   it("allows later operations to run without extending the clear snapshot", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const first = gatedFetch();
     const later = gatedFetch();
     const fetch = vi
@@ -307,7 +308,7 @@ describe("clear concurrency", () => {
   });
 
   it("does not drain another instance sharing the same cache path", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const pending = gatedFetch();
     const resource = createCachedResource(["bundled"], config, {
       fs,
@@ -330,7 +331,7 @@ describe("clear concurrency", () => {
     expect(clearedBeforeOtherFetch).toBe(1);
     expect(resource.stats().memoryCacheSize).toBe(0);
     expect(other.stats().memoryCacheSize).toBe(1);
-    expect(JSON.parse(await fs.readFile("/cache/test.json", "utf8"))).toMatchObject({
+    expect(JSON.parse(await readFuseFile(fs, "/cache/test.json").then(bytes => new TextDecoder().decode(bytes)))).toMatchObject({
       data: ["other"]
     });
   });

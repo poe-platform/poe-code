@@ -1,13 +1,19 @@
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { posixPath as path } from "@poe-code/safe-fs";
 import { hasOwnErrorCode } from "./error-codes.js";
-import { type HookOperations } from "./filesystem.js";
+import { type HookRuntimeOptions } from "./filesystem.js";
 
-export async function assertNoSymbolicLink(targetPath: string, opts: { root?: string } | undefined, io: HookOperations): Promise<void> {
+export async function assertNoSymbolicLink(
+  targetPath: string,
+  opts: { root?: string } | undefined,
+  io: HookRuntimeOptions
+): Promise<void> {
   const resolved = path.resolve(targetPath);
   const checkRoot = opts?.root === undefined ? "/" : path.resolve(opts.root);
   const relative = path.relative(checkRoot, resolved);
   const outsideRoot =
-    opts?.root !== undefined && (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative));
+    opts?.root !== undefined &&
+    (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative));
   let current = outsideRoot ? "/" : checkRoot;
   const segments = outsideRoot
     ? resolved.slice("/".length).split(path.sep)
@@ -20,7 +26,10 @@ export async function assertNoSymbolicLink(targetPath: string, opts: { root?: st
 
     current = path.join(current, segment);
     try {
-      if ((await io.lstat(current)).isSymbolicLink()) {
+      if (
+        (await statFusePath(io.fs, current, { signal: io.signal, followFinal: false })).type ===
+        "symlink"
+      ) {
         throw new Error(`Hook path must not traverse a symbolic link: ${current}`);
       }
     } catch (error) {

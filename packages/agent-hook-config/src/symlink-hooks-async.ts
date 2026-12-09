@@ -1,9 +1,18 @@
+import {
+  readFuseFile,
+  statFusePath,
+  readlinkFusePath,
+  removeFusePath,
+  mkdirFusePath,
+  symlinkFusePath,
+  writeFuseFile
+} from "@poe-code/safe-fs/runtime-core";
 import { posixPath as path } from "@poe-code/safe-fs";
 import { UserError } from "@poe-code/user-error";
 import { getAgentConfig, resolveHookPath, type AgentHookConfig } from "./configs.js";
 import { hasOwnErrorCode } from "./error-codes.js";
 import { assertNoSymbolicLink } from "./path-safety-async.js";
-import { hookOperations, defaultHookRuntime, type HookOperations, type HookRuntimeOptions } from "./filesystem.js";
+import { type HookRuntimeOptions } from "./filesystem.js";
 
 /** Marks the refusal to clobber a hook file poe-code did not generate. */
 export const userAuthoredHookFileCode = "POE_USER_AUTHORED_HOOK_FILE";
@@ -63,11 +72,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-async function isFullyGeneratedFile(filePath: string, io: HookOperations): Promise<boolean> {
+async function isFullyGeneratedFile(filePath: string, io: HookRuntimeOptions): Promise<boolean> {
   let parsed: unknown;
 
   try {
-    parsed = JSON.parse((await io.readFile(filePath, "utf8")));
+    parsed = JSON.parse(
+      new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+        await readFuseFile(io.fs, filePath, { signal: io.signal })
+      )
+    );
   } catch {
     return false;
   }
@@ -121,9 +134,10 @@ export async function symlinkHooks(
   targetAgentId: string,
   cwd: string,
   homeDir: string,
-  scope: SymlinkScope, runtime: HookRuntimeOptions = defaultHookRuntime()
+  scope: SymlinkScope,
+  runtime: HookRuntimeOptions
 ): Promise<SymlinkResult> {
-  const io = hookOperations(runtime);
+  const io = runtime;
   const source = requireAgentConfig(sourceAgentId);
   const target = requireAgentConfig(targetAgentId);
 
@@ -145,20 +159,25 @@ export async function symlinkHooks(
   let replaced: SymlinkResult["replaced"] = "none";
   let replacedContents: string | undefined;
 
-  (await assertNoSymbolicLink(symlinkParent, { root: cwd }, io));
+  await assertNoSymbolicLink(symlinkParent, { root: cwd }, io);
 
   try {
-    const existing = (await io.lstat(symlinkPath));
-    if (existing.isSymbolicLink()) {
-      if ((await io.readlink(symlinkPath)) === targetPath) {
+    const existing = await statFusePath(io.fs, symlinkPath, {
+      signal: io.signal,
+      followFinal: false
+    });
+    if (existing.type === "symlink") {
+      if ((await readlinkFusePath(io.fs, symlinkPath, { signal: io.signal })) === targetPath) {
         return { symlinkPath, targetPath, replaced };
       }
 
-      (await io.unlink(symlinkPath));
+      await removeFusePath(io.fs, symlinkPath, { signal: io.signal });
       replaced = "stale-symlink";
-    } else if (existing.isFile() && (await isFullyGeneratedFile(symlinkPath, io))) {
-      replacedContents = (await io.readFile(symlinkPath, "utf8"));
-      (await io.unlink(symlinkPath));
+    } else if (existing.type === "file" && (await isFullyGeneratedFile(symlinkPath, io))) {
+      replacedContents = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+        await readFuseFile(io.fs, symlinkPath, { signal: io.signal })
+      );
+      await removeFusePath(io.fs, symlinkPath, { signal: io.signal });
       replaced = "generated-file";
     } else {
       throw Object.assign(
@@ -175,11 +194,13 @@ export async function symlinkHooks(
   }
 
   try {
-    (await io.mkdir(symlinkParent, { recursive: true }));
-    (await assertNoSymbolicLink(symlinkParent, { root: cwd }, io));
-    (await io.symlink(targetPath, symlinkPath));
+    await mkdirFusePath(io.fs, symlinkParent, { signal: io.signal, recursive: true });
+    await assertNoSymbolicLink(symlinkParent, { root: cwd }, io);
+    await symlinkFusePath(io.fs, targetPath, symlinkPath, { signal: io.signal });
   } catch (error) {
-    (await restoreGeneratedFile(cwd, symlinkParent, symlinkPath, replacedContents, error, io));
+    await restoreGeneratedFile(cwd, symlinkParent, symlinkPath, replacedContents, error, {
+      fs: io.fs
+    });
     throw error;
   }
 
@@ -191,15 +212,19 @@ async function restoreGeneratedFile(
   symlinkParent: string,
   symlinkPath: string,
   contents: string | undefined,
-  originalError: unknown, io: HookOperations
+  originalError: unknown,
+  io: HookRuntimeOptions
 ): Promise<void> {
   if (contents === undefined) {
     return;
   }
 
   try {
-    (await assertNoSymbolicLink(symlinkParent, { root: cwd }, io));
-    (await io.writeFile(symlinkPath, contents, { encoding: "utf8", flag: "wx" }));
+    await assertNoSymbolicLink(symlinkParent, { root: cwd }, io);
+    await writeFuseFile(io.fs, symlinkPath, new TextEncoder().encode(contents), {
+      signal: io.signal,
+      flag: "wx"
+    });
   } catch (restoreError) {
     throw new AggregateError(
       [originalError, restoreError],

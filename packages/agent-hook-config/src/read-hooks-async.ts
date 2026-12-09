@@ -1,7 +1,8 @@
+import { statFusePath, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { assertNoSymbolicLink } from "./path-safety-async.js";
 import { posixPath as path } from "@poe-code/safe-fs";
 import { hasOwnErrorCode } from "./error-codes.js";
-import { hookOperations, defaultHookRuntime, type HookOperations, type HookRuntimeOptions } from "./filesystem.js";
+import { type HookRuntimeOptions } from "./filesystem.js";
 
 export interface SourceHookEntry {
   event: string;
@@ -44,15 +45,23 @@ function isHookHandler(value: unknown): value is SourceHookEntry["handler"] {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-async function readSettingsFile(filePath: string, io: HookOperations): Promise<ClaudeSettings | undefined> {
+async function readSettingsFile(
+  filePath: string,
+  io: HookRuntimeOptions
+): Promise<ClaudeSettings | undefined> {
   await assertNoSymbolicLink(path.dirname(filePath), undefined, io);
   let content: string;
 
   try {
-    if ((await io.lstat(filePath)).isSymbolicLink()) {
+    if (
+      (await statFusePath(io.fs, filePath, { signal: io.signal, followFinal: false })).type ===
+      "symlink"
+    ) {
       throw new Error(`Hook settings path must not be a symbolic link: ${filePath}`);
     }
-    content = (await io.readFile(filePath, "utf8"));
+    content = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+      await readFuseFile(io.fs, filePath, { signal: io.signal })
+    );
   } catch (error) {
     if (hasOwnErrorCode(error, "ENOENT")) {
       return undefined;
@@ -71,9 +80,10 @@ async function readSettingsFile(filePath: string, io: HookOperations): Promise<C
 export async function readClaudeHooks(
   cwd: string,
   homeDir: string,
-  opts?: { scope?: "project" | "user" | "merged" }, runtime: HookRuntimeOptions = defaultHookRuntime()
+  opts: { scope?: "project" | "user" | "merged" } | undefined,
+  runtime: HookRuntimeOptions
 ): Promise<HookReadResult> {
-  const io = hookOperations(runtime);
+  const io = runtime;
   const projectPath = path.resolve(cwd, ".claude/settings.json");
   const userPath = path.resolve(homeDir, ".claude/settings.json");
   const scope = opts?.scope ?? "merged";
@@ -82,7 +92,7 @@ export async function readClaudeHooks(
   const result: HookReadResult = { entries: [], readPaths: [] };
 
   for (const sourcePath of sourcePaths) {
-    const settings = (await readSettingsFile(sourcePath, io));
+    const settings = await readSettingsFile(sourcePath, io);
     if (settings === undefined) {
       continue;
     }

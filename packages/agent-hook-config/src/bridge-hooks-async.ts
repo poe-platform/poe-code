@@ -1,5 +1,17 @@
+import {
+  statFusePath,
+  readlinkFusePath,
+  rmdirFusePath,
+  readFuseFile,
+  writeFuseFile,
+  removeFusePath,
+  renameFusePath
+} from "@poe-code/safe-fs/runtime-core";
 import { posixPath as path } from "@poe-code/safe-fs";
-import { appendExcludeBlockAsync as appendExcludeBlock, removeExcludeBlockAsync as removeExcludeBlock } from "@poe-code/agent-skill-config";
+import {
+  appendExcludeBlockAsync as appendExcludeBlock,
+  removeExcludeBlockAsync as removeExcludeBlock
+} from "@poe-code/agent-skill-config";
 import {
   canTransform,
   formatSupportedTransformPairs,
@@ -11,10 +23,14 @@ import {
 import { hasOwnErrorCode } from "./error-codes.js";
 import { readClaudeHooks } from "./read-hooks-async.js";
 import { assertNoSymbolicLink } from "./path-safety-async.js";
-import { symlinkHooks, userAuthoredHookFileCode, type SymlinkResult } from "./symlink-hooks-async.js";
+import {
+  symlinkHooks,
+  userAuthoredHookFileCode,
+  type SymlinkResult
+} from "./symlink-hooks-async.js";
 import { transformHooks, type HookDrop } from "./transform-hooks.js";
 import { writeCodexHooks } from "./write-hooks-async.js";
-import { hookOperations, defaultHookRuntime, exclusiveHooks, type HookOperations, type HookRuntimeOptions } from "./filesystem.js";
+import { exclusiveHooks, type HookRuntimeOptions } from "./filesystem.js";
 
 /** Strategy a caller can ask for; `auto` picks a working one. */
 export type BridgeStrategyRequest = "auto" | "symlink" | "transform";
@@ -72,35 +88,53 @@ interface BridgeState {
 
 const bridgeStates = new WeakMap<BridgeHookManifest, BridgeState>();
 const providerManifests = new WeakMap<object, Map<string, BridgeState>>();
-function registerManifest(manifest: BridgeHookManifest, state: BridgeState, io: HookOperations): void {
+function registerManifest(
+  manifest: BridgeHookManifest,
+  state: BridgeState,
+  io: HookRuntimeOptions
+): void {
   if (manifest.symlinkPath && manifest.symlinkTarget) {
-    let symlinks = providerSymlinks.get(io.provider);
-    if (!symlinks) { symlinks = new Map(); providerSymlinks.set(io.provider, symlinks); }
+    let symlinks = providerSymlinks.get(io.fs);
+    if (!symlinks) {
+      symlinks = new Map();
+      providerSymlinks.set(io.fs, symlinks);
+    }
     let owner = symlinks.get(manifest.symlinkPath);
     if (!owner || owner.target !== manifest.symlinkTarget) {
-      owner = { references: 0, created: manifest.symlinkCreated !== false, target: manifest.symlinkTarget, parents: manifest.createdParents ?? [] };
+      owner = {
+        references: 0,
+        created: manifest.symlinkCreated !== false,
+        target: manifest.symlinkTarget,
+        parents: manifest.createdParents ?? []
+      };
       symlinks.set(manifest.symlinkPath, owner);
     }
     owner.references += 1;
     state.symlink = owner;
   }
-  state.provider = io.provider;
+  state.provider = io.fs;
   state.manifest = structuredClone(manifest);
   bridgeStates.set(manifest, state);
-  let states = providerManifests.get(io.provider);
-  if (!states) { states = new Map(); providerManifests.set(io.provider, states); }
+  let states = providerManifests.get(io.fs);
+  if (!states) {
+    states = new Map();
+    providerManifests.set(io.fs, states);
+  }
   states.set(manifest.bridgeId!, state);
 }
 const providerOwners = new WeakMap<object, Map<string, Set<string>>>();
-function ownersFor(io: HookOperations): Map<string, Set<string>> {
-  let owners = providerOwners.get(io.provider);
-  if (!owners) { owners = new Map(); providerOwners.set(io.provider, owners); }
+function ownersFor(io: HookRuntimeOptions): Map<string, Set<string>> {
+  let owners = providerOwners.get(io.fs);
+  if (!owners) {
+    owners = new Map();
+    providerOwners.set(io.fs, owners);
+  }
   return owners;
 }
 
-async function pathExists(targetPath: string, io: HookOperations): Promise<boolean> {
+async function pathExists(targetPath: string, io: HookRuntimeOptions): Promise<boolean> {
   try {
-    (await io.lstat(targetPath));
+    await statFusePath(io.fs, targetPath, { signal: io.signal, followFinal: false });
     return true;
   } catch (error) {
     if (hasOwnErrorCode(error, "ENOENT")) {
@@ -110,9 +144,15 @@ async function pathExists(targetPath: string, io: HookOperations): Promise<boole
   }
 }
 
-async function readSymlinkTarget(targetPath: string, io: HookOperations): Promise<string | undefined> {
+async function readSymlinkTarget(
+  targetPath: string,
+  io: HookRuntimeOptions
+): Promise<string | undefined> {
   try {
-    return (await io.lstat(targetPath)).isSymbolicLink() ? (await io.readlink(targetPath)) : undefined;
+    return (await statFusePath(io.fs, targetPath, { signal: io.signal, followFinal: false }))
+      .type === "symlink"
+      ? await readlinkFusePath(io.fs, targetPath, { signal: io.signal })
+      : undefined;
   } catch (error) {
     if (hasOwnErrorCode(error, "ENOENT")) {
       return undefined;
@@ -121,7 +161,10 @@ async function readSymlinkTarget(targetPath: string, io: HookOperations): Promis
   }
 }
 
-async function collectMissingParents(targetPath: string, io: HookOperations): Promise<string[]> {
+async function collectMissingParents(
+  targetPath: string,
+  io: HookRuntimeOptions
+): Promise<string[]> {
   const parents: string[] = [];
   let current = path.dirname(targetPath);
 
@@ -137,9 +180,9 @@ async function collectMissingParents(targetPath: string, io: HookOperations): Pr
   return parents.reverse();
 }
 
-async function removeDirectoryIfEmpty(targetPath: string, io: HookOperations): Promise<void> {
+async function removeDirectoryIfEmpty(targetPath: string, io: HookRuntimeOptions): Promise<void> {
   try {
-    (await io.rmdir(targetPath));
+    await rmdirFusePath(io.fs, targetPath, { signal: io.signal });
   } catch (error) {
     if (
       hasOwnErrorCode(error, "ENOENT") ||
@@ -176,10 +219,15 @@ function requireTargetPath(
   return targetPath;
 }
 
-async function readCodexFile(targetPath: string, io: HookOperations): Promise<CodexHooksFile | undefined> {
+async function readCodexFile(
+  targetPath: string,
+  io: HookRuntimeOptions
+): Promise<CodexHooksFile | undefined> {
   let content: string;
   try {
-    content = (await io.readFile(targetPath, "utf8"));
+    content = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+      await readFuseFile(io.fs, targetPath, { signal: io.signal })
+    );
   } catch (error) {
     if (hasOwnErrorCode(error, "ENOENT")) {
       return undefined;
@@ -194,18 +242,24 @@ async function readCodexFile(targetPath: string, io: HookOperations): Promise<Co
   }
 }
 
-async function writeCodexFile(targetPath: string, file: CodexHooksFile, io: HookOperations): Promise<void> {
+async function writeCodexFile(
+  targetPath: string,
+  file: CodexHooksFile,
+  io: HookRuntimeOptions
+): Promise<void> {
   const temporaryPath = `${targetPath}.cleanup-${crypto.randomUUID()}.tmp`;
-  (await assertNoSymbolicLink(temporaryPath, undefined, io));
+  await assertNoSymbolicLink(temporaryPath, undefined, io);
   try {
-    (await io.writeFile(temporaryPath, `${JSON.stringify(file, null, 2)}\n`, {
-      encoding: "utf8",
-      flag: "wx"
-    }));
+    await writeFuseFile(
+      io.fs,
+      temporaryPath,
+      new TextEncoder().encode(`${JSON.stringify(file, null, 2)}\n`),
+      { signal: io.signal, flag: "wx" }
+    );
   } catch (error) {
     if (!hasOwnErrorCode(error, "EEXIST")) {
       try {
-        (await io.unlink(temporaryPath));
+        await removeFusePath(io.fs, temporaryPath);
       } catch (cleanupError) {
         void cleanupError;
       }
@@ -213,10 +267,10 @@ async function writeCodexFile(targetPath: string, file: CodexHooksFile, io: Hook
     throw error;
   }
   try {
-    (await io.rename(temporaryPath, targetPath));
+    await renameFusePath(io.fs, temporaryPath, targetPath, { signal: io.signal });
   } catch (error) {
     try {
-      (await io.unlink(temporaryPath));
+      await removeFusePath(io.fs, temporaryPath);
     } catch (cleanupError) {
       void cleanupError;
     }
@@ -239,7 +293,11 @@ function matcherKey(event: string, matcher: string | undefined): string {
   return `${event}\u0000${matcher === undefined ? "<undefined>" : matcher}`;
 }
 
-function acquireOwnershipId(targetPath: string, runId: string, io: HookOperations): { id: string; overlaps: boolean } {
+function acquireOwnershipId(
+  targetPath: string,
+  runId: string,
+  io: HookRuntimeOptions
+): { id: string; overlaps: boolean } {
   const owners = ownersFor(io).get(targetPath) ?? new Set<string>();
   const overlaps = owners.size > 0;
   let id = runId;
@@ -253,7 +311,7 @@ function acquireOwnershipId(targetPath: string, runId: string, io: HookOperation
   return { id, overlaps };
 }
 
-function releaseOwnership(targetPath: string, ownershipId: string, io: HookOperations): void {
+function releaseOwnership(targetPath: string, ownershipId: string, io: HookRuntimeOptions): void {
   const owners = ownersFor(io).get(targetPath);
   owners?.delete(ownershipId);
   if (owners?.size === 0) {
@@ -267,10 +325,11 @@ export async function bridgeHooks(
   cwd: string,
   homeDir: string,
   runId: string,
-  opts?: { strategy?: BridgeStrategyRequest; scope?: "project" | "user" | "merged" }, runtime: HookRuntimeOptions = defaultHookRuntime()
+  opts: { strategy?: BridgeStrategyRequest; scope?: "project" | "user" | "merged" } | undefined,
+  runtime: HookRuntimeOptions
 ): Promise<BridgeHookManifest> {
   return exclusiveHooks(runtime, async () => {
-    const io = hookOperations(runtime);
+    const io = runtime;
     const source = requireSupport(sourceAgentId, "source");
     const target = requireSupport(targetAgentId, "target");
     const requested = opts?.strategy ?? "auto";
@@ -292,12 +351,12 @@ export async function bridgeHooks(
 
     if (strategy === "symlink") {
       const symlinkPath = requireTargetPath(target.id, target.config, cwd, homeDir);
-      (await assertNoSymbolicLink(path.dirname(symlinkPath), { root: cwd }, io));
-      const preExistingSymlinkTarget = (await readSymlinkTarget(symlinkPath, io));
-      manifest.createdParents = (await collectMissingParents(symlinkPath, io));
+      await assertNoSymbolicLink(path.dirname(symlinkPath), { root: cwd }, io);
+      const preExistingSymlinkTarget = await readSymlinkTarget(symlinkPath, io);
+      manifest.createdParents = await collectMissingParents(symlinkPath, io);
       let result: SymlinkResult;
       try {
-        result = (await symlinkHooks(source.id, target.id, cwd, homeDir, "project", runtime));
+        result = await symlinkHooks(source.id, target.id, cwd, homeDir, "project", runtime);
       } catch (error) {
         if (requested !== "auto" || !hasOwnErrorCode(error, userAuthoredHookFileCode)) {
           throw error;
@@ -315,13 +374,20 @@ export async function bridgeHooks(
         result.replaced === "none" && preExistingSymlinkTarget === result.targetPath
       );
       try {
-        const excludeBlockId = (await appendExcludeBlock({ fs: runtime.fs, cwd: cwd, homeDir: "/", signal: runtime.signal }, runId, [relativeToCwd(cwd, result.symlinkPath)], {
-          markerPrefix: hookExcludeMarkerPrefix
-        }));
+        const excludeBlockId = await appendExcludeBlock(
+          { fs: runtime.fs, cwd: cwd, homeDir: "/", signal: runtime.signal },
+          runId,
+          [relativeToCwd(cwd, result.symlinkPath)],
+          {
+            markerPrefix: hookExcludeMarkerPrefix
+          }
+        );
         registerManifest(manifest, { ownershipId: runId, excludeBlockId }, io);
       } catch (error) {
-        if ((await io.lstat(result.symlinkPath)).isSymbolicLink()) {
-          (await io.unlink(result.symlinkPath));
+        if (
+          (await statFusePath(io.fs, result.symlinkPath, { followFinal: false })).type === "symlink"
+        ) {
+          await removeFusePath(io.fs, result.symlinkPath);
         }
         throw error;
       }
@@ -335,17 +401,30 @@ export async function bridgeHooks(
     }
 
     const targetPath = requireTargetPath(target.id, target.config, cwd, homeDir);
-    (await assertNoSymbolicLink(path.dirname(targetPath), { root: cwd }, io));
-    const priorFile = (await readCodexFile(targetPath, io));
-    const sourceHooks = (await readClaudeHooks(cwd, homeDir, { scope: opts?.scope ?? "merged" }, runtime));
+    await assertNoSymbolicLink(path.dirname(targetPath), { root: cwd }, io);
+    const priorFile = await readCodexFile(targetPath, io);
+    const sourceHooks = await readClaudeHooks(
+      cwd,
+      homeDir,
+      { scope: opts?.scope ?? "merged" },
+      runtime
+    );
     const ownership = acquireOwnershipId(targetPath, runId, io);
-    const transformed = transformHooks(sourceHooks.entries, source.id, target.id, { runId: ownership.id });
-    const createdParents = (await collectMissingParents(targetPath, io));
+    const transformed = transformHooks(sourceHooks.entries, source.id, target.id, {
+      runId: ownership.id
+    });
+    const createdParents = await collectMissingParents(targetPath, io);
     let writeResult;
     try {
-      writeResult = (await writeCodexHooks(targetPath, transformed.entries, ownership.id, {
-        preserveGenerated: ownership.overlaps
-      }, runtime));
+      writeResult = await writeCodexHooks(
+        targetPath,
+        transformed.entries,
+        ownership.id,
+        {
+          preserveGenerated: ownership.overlaps
+        },
+        runtime
+      );
     } catch (error) {
       releaseOwnership(targetPath, ownership.id, io);
       throw error;
@@ -357,26 +436,32 @@ export async function bridgeHooks(
     manifest.createdParents = createdParents;
     manifest.fileCreated = writeResult.fileCreated;
     manifest.preExistingEvents = Object.keys(priorFile?.hooks ?? {});
-    manifest.preExistingMatchers = Object.entries(priorFile?.hooks ?? {}).flatMap(([event, groups]) =>
-      groups.map((group) => ({
-        event,
-        ...(group.matcher === undefined ? {} : { matcher: group.matcher })
-      }))
+    manifest.preExistingMatchers = Object.entries(priorFile?.hooks ?? {}).flatMap(
+      ([event, groups]) =>
+        groups.map((group) => ({
+          event,
+          ...(group.matcher === undefined ? {} : { matcher: group.matcher })
+        }))
     );
     try {
-      const excludeBlockId = (await appendExcludeBlock({ fs: runtime.fs, cwd: cwd, homeDir: "/", signal: runtime.signal }, runId, [relativeToCwd(cwd, targetPath)], {
-        markerPrefix: hookExcludeMarkerPrefix
-      }));
+      const excludeBlockId = await appendExcludeBlock(
+        { fs: runtime.fs, cwd: cwd, homeDir: "/", signal: runtime.signal },
+        runId,
+        [relativeToCwd(cwd, targetPath)],
+        {
+          markerPrefix: hookExcludeMarkerPrefix
+        }
+      );
       registerManifest(manifest, { ownershipId: ownership.id, excludeBlockId }, io);
     } catch (error) {
       releaseOwnership(targetPath, ownership.id, io);
       if (priorFile) {
-        (await writeCodexFile(targetPath, priorFile, io));
+        await writeCodexFile(targetPath, priorFile, { fs: io.fs });
       } else {
-        (await io.unlink(targetPath));
+        await removeFusePath(io.fs, targetPath);
       }
       for (const parent of [...createdParents].reverse()) {
-        (await removeDirectoryIfEmpty(parent, io));
+        await removeDirectoryIfEmpty(parent, { fs: io.fs });
       }
       throw error;
     }
@@ -385,23 +470,39 @@ export async function bridgeHooks(
   });
 }
 
-export async function cleanupBridgedHooks(manifest: BridgeHookManifest, runtime: HookRuntimeOptions = defaultHookRuntime()): Promise<void> {
+export async function cleanupBridgedHooks(
+  manifest: BridgeHookManifest,
+  runtime: HookRuntimeOptions
+): Promise<void> {
   return exclusiveHooks(runtime, async () => {
-    const io = hookOperations(runtime);
-    const state = bridgeStates.get(manifest) ?? (manifest.bridgeId ? providerManifests.get(io.provider)?.get(manifest.bridgeId) : undefined);
-    if (state && state.provider !== io.provider) throw new Error("Hook manifest filesystem conflicts with cleanup filesystem");
+    const io = runtime;
+    const state =
+      bridgeStates.get(manifest) ??
+      (manifest.bridgeId ? providerManifests.get(io.fs)?.get(manifest.bridgeId) : undefined);
+    if (state && state.provider !== io.fs)
+      throw new Error("Hook manifest filesystem conflicts with cleanup filesystem");
     if (!state || state.cleaned) {
       return;
     }
     manifest = state.manifest!;
     if (manifest.strategy === "symlink" && manifest.symlinkPath && manifest.symlinkTarget) {
-      if (state.symlink ? state.symlink.references === 1 && state.symlink.created : manifest.symlinkCreated !== false) {
+      if (
+        state.symlink
+          ? state.symlink.references === 1 && state.symlink.created
+          : manifest.symlinkCreated !== false
+      ) {
         try {
           if (
-            (await io.lstat(manifest.symlinkPath)).isSymbolicLink() &&
-            (await io.readlink(manifest.symlinkPath)) === manifest.symlinkTarget
+            (
+              await statFusePath(io.fs, manifest.symlinkPath, {
+                signal: io.signal,
+                followFinal: false
+              })
+            ).type === "symlink" &&
+            (await readlinkFusePath(io.fs, manifest.symlinkPath, { signal: io.signal })) ===
+              manifest.symlinkTarget
           ) {
-            (await io.unlink(manifest.symlinkPath));
+            await removeFusePath(io.fs, manifest.symlinkPath, { signal: io.signal });
           }
         } catch (error) {
           if (!hasOwnErrorCode(error, "ENOENT")) {
@@ -409,19 +510,23 @@ export async function cleanupBridgedHooks(manifest: BridgeHookManifest, runtime:
           }
         }
 
-        for (const parent of [...(state.symlink?.parents ?? manifest.createdParents ?? [])].reverse()) {
-          (await removeDirectoryIfEmpty(parent, io));
+        for (const parent of [
+          ...(state.symlink?.parents ?? manifest.createdParents ?? [])
+        ].reverse()) {
+          await removeDirectoryIfEmpty(parent, { fs: io.fs });
         }
       }
     }
 
     if (manifest.strategy === "transform" && manifest.writtenPath) {
-      const file = (await readCodexFile(manifest.writtenPath, io));
+      const file = await readCodexFile(manifest.writtenPath, io);
       if (file) {
         const generatedPrefix = `[generated:poe-code:${state?.ownershipId ?? manifest.runId}]`;
         const preExistingEvents = new Set(manifest.preExistingEvents ?? []);
         const preExistingMatchers = new Set(
-          (manifest.preExistingMatchers ?? []).map((group) => matcherKey(group.event, group.matcher))
+          (manifest.preExistingMatchers ?? []).map((group) =>
+            matcherKey(group.event, group.matcher)
+          )
         );
         const hooks = file.hooks ?? {};
 
@@ -445,27 +550,32 @@ export async function cleanupBridgedHooks(manifest: BridgeHookManifest, runtime:
 
         file.hooks = hooks;
         if (manifest.fileCreated && hasOnlyEmptyHooks(file)) {
-          (await io.unlink(manifest.writtenPath));
+          await removeFusePath(io.fs, manifest.writtenPath, { signal: io.signal });
         } else {
-          (await writeCodexFile(manifest.writtenPath, file, io));
+          await writeCodexFile(manifest.writtenPath, file, io);
         }
       }
 
       for (const parent of [...(manifest.createdParents ?? [])].reverse()) {
-        (await removeDirectoryIfEmpty(parent, io));
+        await removeDirectoryIfEmpty(parent, { fs: io.fs });
       }
       releaseOwnership(manifest.writtenPath, state?.ownershipId ?? manifest.runId, io);
     }
 
-    (await removeExcludeBlock({ fs: runtime.fs, cwd: manifest.cwd, homeDir: "/", signal: runtime.signal }, state?.excludeBlockId ?? manifest.runId, { markerPrefix: hookExcludeMarkerPrefix }));
+    await removeExcludeBlock(
+      { fs: runtime.fs, cwd: manifest.cwd, homeDir: "/", signal: runtime.signal },
+      state?.excludeBlockId ?? manifest.runId,
+      { markerPrefix: hookExcludeMarkerPrefix }
+    );
     if (state) {
       if (state.symlink && manifest.symlinkPath) {
         state.symlink.references -= 1;
-        const symlinks = providerSymlinks.get(io.provider);
-        if (state.symlink.references === 0 && symlinks?.get(manifest.symlinkPath) === state.symlink) symlinks.delete(manifest.symlinkPath);
+        const symlinks = providerSymlinks.get(io.fs);
+        if (state.symlink.references === 0 && symlinks?.get(manifest.symlinkPath) === state.symlink)
+          symlinks.delete(manifest.symlinkPath);
       }
       state.cleaned = true;
-      providerManifests.get(io.provider)?.delete(manifest.bridgeId!);
+      providerManifests.get(io.fs)?.delete(manifest.bridgeId!);
     }
   });
 }

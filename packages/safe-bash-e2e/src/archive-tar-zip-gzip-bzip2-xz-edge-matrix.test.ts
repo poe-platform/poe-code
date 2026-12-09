@@ -1,3 +1,4 @@
+import { setattrFusePath, writeFuseFile } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { withE2EHarness } from "./harness.js";
@@ -85,8 +86,8 @@ describe("safe-bash e2e: archive tar, zip, unzip, gzip, bzip2, and xz edge matri
         assert.equal(listAfterCat.stdout, "one.txt\nthree.txt\n");
 
         // Update one.txt with newer timestamp
-        await h.fs.writeFile("/mut/one.txt", new TextEncoder().encode("v2_updated\n"));
-        if (h.fs.utimes) await h.fs.utimes("/mut/one.txt", tNew.getTime(), tNew.getTime());
+        await writeFuseFile(h.fs, "/mut/one.txt", new TextEncoder().encode("v2_updated\n"));
+        await setattrFusePath(h.fs, "/mut/one.txt", { atimeNs: BigInt(tNew.getTime()) * 1_000_000n, mtimeNs: BigInt(tNew.getTime()) * 1_000_000n });
         await h.expectOk("tar -uf /workspace/base.tar -C /mut one.txt");
         await h.expectOk("mkdir -p /mut_out && tar -xf /workspace/base.tar -C /mut_out");
         assert.equal(await h.readText("/mut_out/one.txt"), "v2_updated\n");
@@ -256,8 +257,8 @@ describe("safe-bash e2e: archive tar, zip, unzip, gzip, bzip2, and xz edge matri
         assert.equal(rCheckMoved.exitCode, 0);
 
         // Update a.txt with newer mtime and freshen (-f)
-        await h.fs.writeFile("/zwork/a.txt", new TextEncoder().encode("a_v2\n"));
-        if (h.fs.utimes) await h.fs.utimes("/zwork/a.txt", t2.getTime(), t2.getTime());
+        await writeFuseFile(h.fs, "/zwork/a.txt", new TextEncoder().encode("a_v2\n"));
+        await setattrFusePath(h.fs, "/zwork/a.txt", { atimeNs: BigInt(t2.getTime()) * 1_000_000n, mtimeNs: BigInt(t2.getTime()) * 1_000_000n });
         await h.expectOk("zip -q -f /workspace/sync.zip");
         const rFresh = await h.expectOk("unzip -p /workspace/sync.zip a.txt");
         assert.equal(rFresh.stdout, "a_v2\n");

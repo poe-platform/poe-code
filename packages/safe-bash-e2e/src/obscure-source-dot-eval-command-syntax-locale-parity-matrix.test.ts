@@ -1,3 +1,4 @@
+import { writeFuseFile } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ShellLimitError } from "@poe-platform/safe-bash";
@@ -465,7 +466,7 @@ printf 'c=%s|p=%s|u=%s\\n' "$c_bmp" "$p_astral" "$u_bmp"
 
   it("19. maxSourceBytes and maxSubstitutionDepth bounds hold across source/. and eval", async () => {
     await withE2EHarness(async (bash) => {
-      await bash.fs.writeFile("/workspace/loop.sh", Buffer.from(". /workspace/loop.sh\n"));
+      await writeFuseFile(bash.fs, "/workspace/loop.sh", Buffer.from(". /workspace/loop.sh\n"));
       await assert.rejects(
         bash.exec(". /workspace/loop.sh", { limits: { maxSubstitutionDepth: 6 } }),
         (err: unknown) => err instanceof ShellLimitError && err.limit === "maxSubstitutionDepth"
@@ -476,7 +477,7 @@ printf 'c=%s|p=%s|u=%s\\n' "$c_bmp" "$p_astral" "$u_bmp"
       );
 
       const payload = 'VALUE="é"';
-      await bash.fs.writeFile("/workspace/unicode.sh", Buffer.from(payload));
+      await writeFuseFile(bash.fs, "/workspace/unicode.sh", Buffer.from(payload));
       const cmd = ". /workspace/unicode.sh";
       const exactBytes = Buffer.byteLength(cmd) + Buffer.byteLength(payload);
       const okRes = await bash.exec(cmd, { limits: { maxSourceBytes: exactBytes } });

@@ -1,9 +1,9 @@
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli } from "safe-bash-command-qpdf";
 
@@ -33,14 +33,14 @@ it("native qpdf confirms attachment MIME type and explicit creation and modifica
     for (const retained of [false, true]) {
       let bytes: Uint8Array;
       if (retained) {
-        const fs = createMemoryFileSystem();
-        await fs.mkdir(directory, { recursive: true });
-        for (const [path, content] of files) await fs.writeFile(path, content);
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, directory, { recursive: true });
+        for (const [path, content] of files) await writeFuseFile(fs, path, content);
         const carrier = createCommandArguments(args);
-        const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: directory, env: { TMPDIR: directory }, fs: fs.fuse!, signal: new AbortController().signal,
+        const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: directory, env: { TMPDIR: directory }, fs, signal: new AbortController().signal,
           stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { assert.fail(Buffer.from(bytes).toString()); } } });
         assert.equal(result.exitCode, 0);
-        bytes = await fs.readFile(actual);
+        bytes = await readFuseFile(fs, actual);
       } else {
         assert.equal((await runQpdfCli(args, files)).exitCode, 0);
         bytes = files.get(actual)!;

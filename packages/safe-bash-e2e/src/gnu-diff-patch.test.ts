@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -33,8 +34,8 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
       const reference = native("diff", args);
       assert.equal(reference.status, 1, reference.stderr.toString());
       for (const [shell, view] of backends) {
-        await view.writeFile("/workspace/before", Buffer.from(before));
-        await view.writeFile("/workspace/after", Buffer.from(after));
+        await writeFuseFile(view, "/workspace/before", Buffer.from(before));
+        await writeFuseFile(view, "/workspace/after", Buffer.from(after));
         const generated = await shell.exec("diff " + args.join(" "));
         assert.equal(generated.exitCode, reference.status, generated.stderr);
         assert.deepEqual(Buffer.from(generated.stderrBytes), reference.stderr);
@@ -48,13 +49,13 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
         const applied = native("patch", ["--batch", "-i", "delta", "work"]);
         assert.equal(applied.status, 0, applied.stderr.toString());
         assert.deepEqual(await readFile(cwd + "/work"), Buffer.from(after));
-        await view.writeFile("/workspace/work", Buffer.from(before));
+        await writeFuseFile(view, "/workspace/work", Buffer.from(before));
         const imported = await shell.exec("patch --batch work", { stdin: reference.stdout });
         assert.equal(imported.exitCode, applied.status, imported.stderr);
         assert.deepEqual(Buffer.from(imported.stdoutBytes), applied.stdout);
         assert.deepEqual(Buffer.from(imported.stderrBytes), applied.stderr);
         assert.deepEqual(
-          Buffer.from(await view.readFile("/workspace/work")),
+          Buffer.from(await readFuseFile(view, "/workspace/work")),
           Buffer.from(after),
           shell.constructor.name
         );
@@ -71,43 +72,43 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
           const initial = badPatch ? valid : Buffer.concat([corrupted, valid]);
           const payload = badPatch ? Buffer.concat([delta, corrupted]) : delta;
           for (const named of [false, true]) {
-            await view.writeFile("/workspace/work", initial);
-            await view.writeFile("/workspace/delta", payload);
+            await writeFuseFile(view, "/workspace/work", initial);
+            await writeFuseFile(view, "/workspace/delta", payload);
             const result = await shell.exec("patch --batch --atomic " + (named ? "-i delta " : "") + "work", { stdin: named ? "" : payload });
             assert.equal(result.exitCode, 2, shell.constructor.name + ": " + result.stdout + result.stderr);
             assert.match(result.stderr, new RegExp(reason));
-            assert.deepEqual(Buffer.from(await view.readFile("/workspace/work")), initial);
+            assert.deepEqual(Buffer.from(await readFuseFile(view, "/workspace/work")), initial);
           }
         }
       }
       const invalid = Buffer.from([0xff, 10]);
-      await view.writeFile("/workspace/work", invalid);
+      await writeFuseFile(view, "/workspace/work", invalid);
       const create = await shell.exec("patch --batch work", { stdin: "--- /dev/null\n+++ work\n@@ -0,0 +1 @@\n+new\n" });
       assert.equal(create.exitCode, 2, create.stdout + create.stderr);
-      assert.deepEqual(Buffer.from(await view.readFile("/workspace/work")), invalid);
-      await view.writeFile("/workspace/work", valid);
-      await view.writeFile("/workspace/existing-output", invalid);
+      assert.deepEqual(Buffer.from(await readFuseFile(view, "/workspace/work")), invalid);
+      await writeFuseFile(view, "/workspace/work", valid);
+      await writeFuseFile(view, "/workspace/existing-output", invalid);
       const redirected = await shell.exec("patch --batch -o existing-output work", { stdin: delta });
       assert.equal(redirected.exitCode, 2, redirected.stdout + redirected.stderr);
-      assert.deepEqual(Buffer.from(await view.readFile("/workspace/existing-output")), invalid);
-      await view.writeFile("/workspace/later", invalid);
+      assert.deepEqual(Buffer.from(await readFuseFile(view, "/workspace/existing-output")), invalid);
+      await writeFuseFile(view, "/workspace/later", invalid);
       const atomic = await shell.exec("patch --batch --atomic", { stdin: Buffer.concat([
         delta, Buffer.from("--- later\n+++ later\n@@ -1 +1 @@\n-old\n+new\n"),
       ]) });
       assert.equal(atomic.exitCode, 2, atomic.stdout + atomic.stderr);
-      assert.deepEqual(Buffer.from(await view.readFile("/workspace/work")), valid);
-      assert.deepEqual(Buffer.from(await view.readFile("/workspace/later")), invalid);
+      assert.deepEqual(Buffer.from(await readFuseFile(view, "/workspace/work")), valid);
+      assert.deepEqual(Buffer.from(await readFuseFile(view, "/workspace/later")), invalid);
       await writeFile(cwd + "/work", valid);
       await writeFile(cwd + "/delta", delta);
       const reference = native("patch", ["--batch", "-i", "delta", "work"]);
       assert.equal(reference.status, 0, reference.stderr.toString());
       assert.deepEqual(await readFile(cwd + "/work"), edited);
       for (const flags of [[], ["--atomic"], ["-o", "-"]]) {
-        await view.writeFile("/workspace/work", valid);
+        await writeFuseFile(view, "/workspace/work", valid);
         const result = await shell.exec("patch --batch " + flags.join(" ") + " work", { stdin: delta });
         assert.equal(result.exitCode, 0, result.stderr);
         if (flags.includes("-o")) assert.deepEqual(Buffer.from(result.stdoutBytes), edited);
-        assert.deepEqual(Buffer.from(await view.readFile("/workspace/work")), flags.includes("-o") ? valid : edited);
+        assert.deepEqual(Buffer.from(await readFuseFile(view, "/workspace/work")), flags.includes("-o") ? valid : edited);
       }
     }
     for (const delta of [
@@ -126,8 +127,8 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
         const expected = await readFile(cwd + "/work");
         assert.deepEqual(expected, Buffer.from("b" + eol));
         for (const [shell, view] of backends) {
-          await view.writeFile("/workspace/work", Buffer.from("a" + eol));
-          await view.writeFile("/workspace/delta", transported);
+          await writeFuseFile(view, "/workspace/work", Buffer.from("a" + eol));
+          await writeFuseFile(view, "/workspace/delta", transported);
           const result = await shell.exec("patch " + args.join(" "));
           const label =
             shell.constructor.name + ": " + args.join(" ") + ": " + delta.split("\n")[0];
@@ -138,7 +139,7 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
           );
           assert.deepEqual(Buffer.from(result.stdoutBytes), reference.stdout, label);
           assert.deepEqual(Buffer.from(result.stderrBytes), reference.stderr, label);
-          assert.deepEqual(Buffer.from(await view.readFile("/workspace/work")), expected, label);
+          assert.deepEqual(Buffer.from(await readFuseFile(view, "/workspace/work")), expected, label);
         }
       }
     }
@@ -156,14 +157,14 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
       const reference = native("patch", args);
       assert.equal(reference.status, 0, reference.stderr.toString());
       for (const [shell, view] of backends) {
-        await view.writeFile("/workspace/work", Buffer.from(before));
-        await view.writeFile("/workspace/delta", normal.stdout);
+        await writeFuseFile(view, "/workspace/work", Buffer.from(before));
+        await writeFuseFile(view, "/workspace/delta", normal.stdout);
         const result = await shell.exec("patch " + args.join(" "));
         assert.equal(result.exitCode, reference.status, result.stdout + result.stderr);
         assert.deepEqual(Buffer.from(result.stdoutBytes), reference.stdout);
         assert.deepEqual(Buffer.from(result.stderrBytes), reference.stderr);
         assert.deepEqual(
-          Buffer.from(await view.readFile("/workspace/work")),
+          Buffer.from(await readFuseFile(view, "/workspace/work")),
           await readFile(cwd + "/work")
         );
       }
@@ -180,12 +181,12 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
       const reference = native("patch", args);
       assert.equal(reference.status, 0, reference.stderr.toString());
       for (const [shell, view] of backends) {
-        await view.writeFile("/workspace/work", Buffer.from(before));
-        await view.writeFile("/workspace/delta", Buffer.from(delta));
+        await writeFuseFile(view, "/workspace/work", Buffer.from(before));
+        await writeFuseFile(view, "/workspace/delta", Buffer.from(delta));
         const result = await shell.exec("patch " + args.join(" "));
         assert.equal(result.exitCode, reference.status, result.stdout + result.stderr);
         assert.deepEqual(
-          Buffer.from(await view.readFile("/workspace/work")),
+          Buffer.from(await readFuseFile(view, "/workspace/work")),
           await readFile(cwd + "/work"),
           shell.constructor.name
         );
@@ -222,8 +223,8 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
         reference.stdout.toString() + reference.stderr.toString()
       );
       for (const [shell, view] of backends) {
-        await view.writeFile("/workspace/" + name, Buffer.from(before));
-        await view.writeFile("/workspace/delta", Buffer.from(delta));
+        await writeFuseFile(view, "/workspace/" + name, Buffer.from(before));
+        await writeFuseFile(view, "/workspace/delta", Buffer.from(delta));
         const result = await shell.exec("patch " + args.join(" "));
         assert.equal(
           result.exitCode,
@@ -234,7 +235,7 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
         assert.deepEqual(Buffer.from(result.stderrBytes), reference.stderr);
         for (const suffix of code === 1 ? ["", ".rej", ".orig"] : [""]) {
           assert.deepEqual(
-            Buffer.from(await view.readFile("/workspace/" + name + suffix)),
+            Buffer.from(await readFuseFile(view, "/workspace/" + name + suffix)),
             await readFile(cwd + "/" + name + suffix),
             name + suffix
           );
@@ -255,8 +256,8 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
       const reference = native("patch", args);
       assert.equal(reference.status, 1, reference.stderr.toString());
       for (const [shell, view] of backends) {
-        await view.writeFile("/workspace/" + name, Buffer.from(before));
-        await view.writeFile("/workspace/delta", Buffer.from(delta));
+        await writeFuseFile(view, "/workspace/" + name, Buffer.from(before));
+        await writeFuseFile(view, "/workspace/delta", Buffer.from(delta));
         const result = await shell.exec("patch " + args.join(" "));
         assert.equal(
           result.exitCode,
@@ -267,7 +268,7 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
         assert.deepEqual(Buffer.from(result.stderrBytes), reference.stderr);
         for (const suffix of ["", ".orig", ".rej"]) {
           assert.deepEqual(
-            Buffer.from(await view.readFile("/workspace/" + name + suffix)),
+            Buffer.from(await readFuseFile(view, "/workspace/" + name + suffix)),
             await readFile(cwd + "/" + name + suffix)
           );
         }
@@ -283,8 +284,8 @@ test("GNU diff and patch exchange unified diffs with TypeScript and Rust", async
     assert.equal(streamed.status, 0, streamed.stderr.toString());
     for (const [shell, view] of backends) {
       for (const name of ["first", "second"])
-        await view.writeFile("/workspace/" + name, Buffer.from("a\n"));
-      await view.writeFile("/workspace/delta", Buffer.from(pair));
+        await writeFuseFile(view, "/workspace/" + name, Buffer.from("a\n"));
+      await writeFuseFile(view, "/workspace/delta", Buffer.from(pair));
       const result = await shell.exec("patch " + args.join(" "));
       assert.equal(result.exitCode, streamed.status, result.stderr);
       assert.deepEqual(Buffer.from(result.stdoutBytes), streamed.stdout);

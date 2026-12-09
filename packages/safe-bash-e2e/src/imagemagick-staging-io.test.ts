@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import sharp, { readImageMetadata } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import { PagedStorageCache } from "@poe-code/safe-fs/storage";
 import type { FuseFileSystem, FuseInode } from "@poe-code/safe-fs/runtime-core";
 import { runConvertCli, runMontageCli } from "@poe-platform/safe-bash/commands/imagemagick";
@@ -9,10 +9,10 @@ import { runConvertCli, runMontageCli } from "@poe-platform/safe-bash/commands/i
 // Synthetic object backend: each write creates a revision and deletes its predecessor.
 // The object map models remote storage, not memory retained by the command.
 function fixture(controller = new AbortController(), cancelAfter = Infinity) {
-    const backing = new MemoryFileSystem(), objects = new Map<string, Uint8Array>();
+    const backing = createMemoryFuseFileSystem(), objects = new Map<string, Uint8Array>();
     const counts = { get: 0, put: 0, delete: 0, readBytes: 0, writeBytes: 0 };
     let serial = 0;
-    const core = backing.fuse!;
+    const core = backing;
     const revisions = new Map<FuseInode, Map<number, string>>();
     const fs: FuseFileSystem = {
         ...core,
@@ -61,7 +61,7 @@ for (const format of ["png", "jpeg"] as const) {
                 const pixels = new Uint8Array(width * height * 3);
                 for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) for (let c = 0; c < 3; c++) pixels[(y * width + x) * 3 + c] = Math.round(start[c]! + (end[c]! - start[c]!) * y / (height - 1));
                 const bytes = await sharp(pixels, { raw: { width, height, channels: 3 } }).toFormat(format).toBuffer();
-                await host.backing.writeFile("/" + name, bytes);
+                await writeFuseFile(host.backing, "/" + name, bytes);
             }
             let peak = 0;
             const caches = new Set<PagedStorageCache>();
@@ -75,11 +75,11 @@ for (const format of ["png", "jpeg"] as const) {
                     ? await runMontageCli(["a", "b", "c", "-thumbnail", "1024x1024", "-geometry", "1024x1024+20+20", "-tile", "3x1", "out.png"], input)
                     : await runConvertCli(operation === "resize" ? ["a", "-resize", "300x300", "out.png"] : ["a", "b", "c", "+append", "out.png"], input);
                 assert.equal(result.exitCode, 0);
-                const metadata = readImageMetadata(await host.backing.readFile("/out.png"));
+                const metadata = readImageMetadata(await readFuseFile(host.backing, "/out.png"));
                 assert.deepEqual([metadata.width, metadata.height], operation === "resize" ? [300, 300] : operation === "append" ? [3532, 1536] : [3192, 1064]);
                 assert.equal(host.objects.size, 0);
                 assert.equal(host.counts.delete, host.counts.put);
-                assert.deepEqual((await host.backing.readdir("/")).map(entry => entry.name).sort(), ["a", "b", "c", "out.png"]);
+                assert.deepEqual((await readFuseDirectory(host.backing, "/")).map(entry => Buffer.from(entry.name).toString("utf8")).sort(), ["a", "b", "c", "out.png"]);
                 console.log(format, operation, host.counts, { peak });
                 assert.ok(host.counts.put < (operation === "resize" ? 400 : 2500));
                 assert.ok(host.counts.get < (operation === "resize" ? 650 : 4500));
@@ -93,9 +93,9 @@ for (const format of ["png", "jpeg"] as const) {
 
 for (const format of ["png", "jpeg"] as const) it(`discards ${format} object scratch revisions on cancellation without publishing output`, async () => {
     const host = fixture(new AbortController(), 10);
-    await host.backing.writeFile("/a", await sharp({ create: { width: 1254, height: 1254, channels: 3, background: "red" } }).toFormat(format).toBuffer());
+    await writeFuseFile(host.backing, "/a", await sharp({ create: { width: 1254, height: 1254, channels: 3, background: "red" } }).toFormat(format).toBuffer());
     await assert.rejects(runConvertCli(["a", "-resize", "300x300", "out.png"], { filesystem: host.fs, cwd: "/" }, undefined, host.controller.signal), { message: "cancel scratch I/O" });
     assert.equal(host.objects.size, 0);
     assert.equal(host.counts.delete, host.counts.put);
-    assert.deepEqual((await host.backing.readdir("/")).map(entry => entry.name), ["a"]);
+    assert.deepEqual((await readFuseDirectory(host.backing, "/")).map(entry => Buffer.from(entry.name).toString("utf8")), ["a"]);
 });

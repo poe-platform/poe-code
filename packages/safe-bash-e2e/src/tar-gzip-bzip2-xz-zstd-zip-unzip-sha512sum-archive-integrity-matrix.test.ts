@@ -1,3 +1,4 @@
+import { mkdirFusePath, removeFusePath, setattrFusePath, symlinkFusePath } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { withE2EHarness } from "./harness.js";
@@ -5,11 +6,11 @@ import { withE2EHarness } from "./harness.js";
 describe("tar, gzip, bzip2, xz, zstd, zip, unzip, and sha512sum archive integrity matrix", () => {
   it("1. tar -cf / -tf / -xf roundtrips nested directory trees with symlinks and file modes", async () => {
     await withE2EHarness(async (h) => {
-      await h.fs.mkdir("/workspace/src/sub", { recursive: true });
+      await mkdirFusePath(h.fs, "/workspace/src/sub", { recursive: true });
       await h.writeText("/workspace/src/readme.txt", "Archive README\n");
       await h.writeText("/workspace/src/sub/run.sh", "#!/bin/sh\necho ok\n");
-      await h.fs.chmod!("/workspace/src/sub/run.sh", 0o755);
-      await h.fs.symlink!("sub/run.sh", "/workspace/src/latest.sh");
+      await setattrFusePath(h.fs, "/workspace/src/sub/run.sh", { mode: 0o755 });
+      await symlinkFusePath(h.fs, "sub/run.sh", "/workspace/src/latest.sh");
 
       const r = await h.exec(`
         tar -cf bundle.tar -C /workspace/src .
@@ -30,7 +31,7 @@ describe("tar, gzip, bzip2, xz, zstd, zip, unzip, and sha512sum archive integrit
 
   it("2. tar --transform applies sed-style regex name substitutions during archive creation and extraction", async () => {
     await withE2EHarness(async (h) => {
-      await h.fs.mkdir("/workspace/pkg", { recursive: true });
+      await mkdirFusePath(h.fs, "/workspace/pkg", { recursive: true });
       await h.writeText("/workspace/pkg/alpha.txt", "alpha-data\n");
       await h.writeText("/workspace/pkg/beta.txt", "beta-data\n");
 
@@ -48,7 +49,7 @@ describe("tar, gzip, bzip2, xz, zstd, zip, unzip, and sha512sum archive integrit
 
   it("3. tar --strip-components and --exclude selectively extract deep archive hierarchies", async () => {
     await withE2EHarness(async (h) => {
-      await h.fs.mkdir("/workspace/a/b/c", { recursive: true });
+      await mkdirFusePath(h.fs, "/workspace/a/b/c", { recursive: true });
       await h.writeText("/workspace/a/b/c/keep.txt", "kept\n");
       await h.writeText("/workspace/a/b/c/skip.tmp", "skipped\n");
       await h.writeText("/workspace/a/b/top.txt", "top-level\n");
@@ -70,7 +71,7 @@ describe("tar, gzip, bzip2, xz, zstd, zip, unzip, and sha512sum archive integrit
 
   it("4. tar -df (--diff / --compare) detects unchanged vs modified or missing files against an archive", async () => {
     await withE2EHarness(async (h) => {
-      await h.fs.mkdir("/workspace/data", { recursive: true });
+      await mkdirFusePath(h.fs, "/workspace/data", { recursive: true });
       await h.writeText("/workspace/data/one.txt", "original-1\n");
       await h.writeText("/workspace/data/two.txt", "original-2\n");
 
@@ -82,7 +83,7 @@ describe("tar, gzip, bzip2, xz, zstd, zip, unzip, and sha512sum archive integrit
       assert.equal(r1.stdout, "");
 
       await h.writeText("/workspace/data/one.txt", "mutated-111\n");
-      await h.fs.rm("/workspace/data/two.txt");
+      await removeFusePath(h.fs, "/workspace/data/two.txt");
 
       const r2 = await h.exec("tar -df snap.tar");
       assert.notEqual(r2.exitCode, 0);
@@ -109,7 +110,7 @@ describe("tar, gzip, bzip2, xz, zstd, zip, unzip, and sha512sum archive integrit
 
   it("6. tar -czf / -xzf, -cjf / -xjf, -cJf / -xJf, and -caf auto-compress roundtrip compressed archives", async () => {
     await withE2EHarness(async (h) => {
-      await h.fs.mkdir("/workspace/payload", { recursive: true });
+      await mkdirFusePath(h.fs, "/workspace/payload", { recursive: true });
       await h.writeText("/workspace/payload/msg.txt", "compressed-tar-payload-12345\n");
 
       const r = await h.exec(`
@@ -218,7 +219,7 @@ describe("tar, gzip, bzip2, xz, zstd, zip, unzip, and sha512sum archive integrit
 
   it("12. zip and unzip roundtrip recursive directories, -l listing, -p pipe extraction, and -x exclusion", async () => {
     await withE2EHarness(async (h) => {
-      await h.fs.mkdir("/workspace/proj/src", { recursive: true });
+      await mkdirFusePath(h.fs, "/workspace/proj/src", { recursive: true });
       await h.writeText("/workspace/proj/src/index.ts", "export const x = 42;\n");
       await h.writeText("/workspace/proj/src/debug.log", "ignore me\n");
       await h.writeText("/workspace/proj/README.md", "# Project\n");
@@ -239,7 +240,7 @@ describe("tar, gzip, bzip2, xz, zstd, zip, unzip, and sha512sum archive integrit
 
   it("13. unzip -j junk-paths flattens nested directory paths into target directory", async () => {
     await withE2EHarness(async (h) => {
-      await h.fs.mkdir("/workspace/nested/a/b", { recursive: true });
+      await mkdirFusePath(h.fs, "/workspace/nested/a/b", { recursive: true });
       await h.writeText("/workspace/nested/a/b/leaf.txt", "leaf-value\n");
 
       const r = await h.exec(`
@@ -307,7 +308,7 @@ describe("tar, gzip, bzip2, xz, zstd, zip, unzip, and sha512sum archive integrit
       assert.equal(r2.exitCode, 1);
       assert.equal(r2.stdout, "");
 
-      await h.fs.rm("/workspace/bad.txt");
+      await removeFusePath(h.fs, "/workspace/bad.txt");
       const r3 = await h.exec(`
         sha512sum good.txt > clean.sha512
         echo "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f  missing.txt" >> clean.sha512
@@ -356,7 +357,7 @@ describe("tar, gzip, bzip2, xz, zstd, zip, unzip, and sha512sum archive integrit
 
   it("19. streaming tar pipeline over gzip / xz / zstd pipes without intermediate archive files", async () => {
     await withE2EHarness(async (h) => {
-      await h.fs.mkdir("/workspace/stream_in/dir", { recursive: true });
+      await mkdirFusePath(h.fs, "/workspace/stream_in/dir", { recursive: true });
       await h.writeText("/workspace/stream_in/dir/hello.txt", "streamed-across-xz-and-tar\n");
 
       const r = await h.exec(`
@@ -371,9 +372,9 @@ describe("tar, gzip, bzip2, xz, zstd, zip, unzip, and sha512sum archive integrit
 
   it("20. end-to-end signed release packaging workflow with tar.xz, manifest.sha512, and extraction verification", async () => {
     await withE2EHarness(async (h) => {
-      await h.fs.mkdir("/workspace/dist/bin", { recursive: true });
+      await mkdirFusePath(h.fs, "/workspace/dist/bin", { recursive: true });
       await h.writeText("/workspace/dist/bin/tool", "#!/bin/sh\necho v2.4.0\n");
-      await h.fs.chmod!("/workspace/dist/bin/tool", 0o755);
+      await setattrFusePath(h.fs, "/workspace/dist/bin/tool", { mode: 0o755 });
       await h.writeText("/workspace/dist/LICENSE", "MIT\n");
 
       const r = await h.exec(`

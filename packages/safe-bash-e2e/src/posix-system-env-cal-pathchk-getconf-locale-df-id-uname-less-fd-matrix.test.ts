@@ -1,3 +1,4 @@
+import { mkdirFusePath, setattrFusePath } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { withE2EHarness } from "./harness.js";
@@ -160,7 +161,7 @@ describe("POSIX system, environment, and file inspection matrix (cal, pathchk, g
 
   it("9. id queries effective/real user and group IDs (-u, -g, -G, -n, -r, -z) and /etc/passwd + /etc/group entries", async () => {
     await withE2EHarness(async (h) => {
-      await h.fs.mkdir("/etc", { recursive: true });
+      await mkdirFusePath(h.fs, "/etc", { recursive: true });
       await h.writeText(
         "/etc/passwd",
         "root:x:0:0:root:/root:/bin/sh\ndevuser:x:2001:2001:Developer:/home/dev:/bin/bash\n",
@@ -218,7 +219,7 @@ describe("POSIX system, environment, and file inspection matrix (cal, pathchk, g
 
   it("12. whoami, hostname (-s, -d, -f, -i, -I), and /etc/hostname resolution work together", async () => {
     await withE2EHarness(async (h) => {
-      await h.fs.mkdir("/etc", { recursive: true });
+      await mkdirFusePath(h.fs, "/etc", { recursive: true });
       await h.writeText("/etc/hostname", "worker01.internal.Cluster.local\n");
 
       const r = await h.exec(`
@@ -320,12 +321,12 @@ describe("POSIX system, environment, and file inspection matrix (cal, pathchk, g
 
   it("17. fd searches by regex, glob (-g), extension (-e), type (-t f/d/l/x), and depth (-d / --min-depth)", async () => {
     await withE2EHarness(async (h) => {
-      await h.fs.mkdir("/workspace/repo/src/lib", { recursive: true });
+      await mkdirFusePath(h.fs, "/workspace/repo/src/lib", { recursive: true });
       await h.writeText("/workspace/repo/src/index.ts", "export {};\n");
       await h.writeText("/workspace/repo/src/lib/util.ts", "export {};\n");
       await h.writeText("/workspace/repo/src/lib/readme.md", "# Lib\n");
       await h.writeText("/workspace/repo/build.sh", "#!/bin/sh\n");
-      await h.fs.chmod!("/workspace/repo/build.sh", 0o755);
+      await setattrFusePath(h.fs, "/workspace/repo/build.sh", { mode: 0o755 });
 
       const r = await h.exec(`
         fd -e ts . repo | sort
@@ -353,8 +354,8 @@ describe("POSIX system, environment, and file inspection matrix (cal, pathchk, g
 
   it("18. fd respects .gitignore and hidden files by default and includes them with -H (--hidden) and -I (--no-ignore)", async () => {
     await withE2EHarness(async (h) => {
-      await h.fs.mkdir("/workspace/app/dist", { recursive: true });
-      await h.fs.mkdir("/workspace/app/.git");
+      await mkdirFusePath(h.fs, "/workspace/app/dist", { recursive: true });
+      await mkdirFusePath(h.fs, "/workspace/app/.git");
       await h.writeText("/workspace/app/.gitignore", "dist/\n*.log\n");
       await h.writeText("/workspace/app/.env", "SECRET=1\n");
       await h.writeText("/workspace/app/main.ts", "console.log(1);\n");
@@ -391,7 +392,7 @@ describe("POSIX system, environment, and file inspection matrix (cal, pathchk, g
 
   it("19. fd -E (--exclude) and -0 (--print0) integrate cleanly with xargs -0 pipelines", async () => {
     await withE2EHarness(async (h) => {
-      await h.fs.mkdir("/workspace/files", { recursive: true });
+      await mkdirFusePath(h.fs, "/workspace/files", { recursive: true });
       await h.writeText("/workspace/files/keep one.txt", "alpha\n");
       await h.writeText("/workspace/files/keep two.txt", "beta\n");
       await h.writeText("/workspace/files/ignore.bak", "skip\n");

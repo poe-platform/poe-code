@@ -13,6 +13,49 @@ import { removeFusePath } from "../../src/fs/fuse-path-mutations.ts";
 const bytes = value => new TextEncoder().encode(value);
 const fdDirectory = process.platform === "darwin" ? "/dev/fd" : "/proc/self/fd";
 
+test("native device discovery walks host components once and observes replaced aliases", async context => {
+  const f = await fixture(context), outside = await fixture(context);
+  await mkdir(join(f.root, "a/b/c/d/e"), { recursive: true });
+  await writeFile(join(f.root, "a/b/c/d/e/file"), "content");
+  await writeFile(join(outside.root, "secret"), "secret");
+  await symlink("a/b/c/d/e", join(f.root, "alias"));
+  const core = await f.open();
+  const { createDeviceFuseFileSystem } = await import("../../src/fs/devices/fuse.ts");
+  const { statFusePath, realpathFusePath } = await import("../../src/fs/fuse-runtime.ts");
+  const lookup = core.lookup;
+  let lookups = 0;
+  core.lookup = (...args) => { lookups++; return lookup(...args); };
+  const view = createDeviceFuseFileSystem(core);
+  try {
+    assert.equal((await statFusePath(view, "/a/b/c/d/e/file")).type, "file");
+    assert.equal(lookups, 6);
+    assert.equal(await realpathFusePath(view, "/alias/file"), "/a/b/c/d/e/file");
+    await rename(join(f.root, "a"), join(f.root, "old"));
+    await symlink(outside.root, join(f.root, "a"));
+    // Absolute symlinks are interpreted inside the retained native root.
+    await assert.rejects(readFuseFile(view, "/a/secret"), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(view, "/old/b/c/d/e/file"), bytes("content"));
+  } finally { await view.destroy(); }
+});
+
+test("native device discovery rejects path limits and cancellation before further host lookup", async context => {
+  const f = await fixture(context);
+  await mkdir(join(f.root, "a/b/c"), { recursive: true });
+  const core = await f.open();
+  const { createDeviceFuseFileSystem } = await import("../../src/fs/devices/fuse.ts");
+  const { statFusePath } = await import("../../src/fs/fuse-runtime.ts");
+  const lookup = core.lookup, controller = new AbortController();
+  let lookups = 0;
+  core.lookup = async (...args) => { lookups++; const entry = await lookup(...args); controller.abort(false); return entry; };
+  const view = createDeviceFuseFileSystem(core);
+  try {
+    await assert.rejects(statFusePath(view, "/a/b/c", { pathLimits: { maxPathComponents: 2 } }), { code: "ENAMETOOLONG" });
+    assert.equal(lookups, 0);
+    await assert.rejects(statFusePath(view, "/a/b/c", { signal: controller.signal }), error => error === false);
+    assert.equal(lookups, 1);
+  } finally { await view.destroy(); }
+});
+
 test("native scoped host storage snapshots writable roots and refuses unsupported ancestor guards", async context => {
   const f = await fixture(context);
   await mkdir(join(f.root, "allowed"));

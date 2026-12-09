@@ -10,9 +10,21 @@ const workflows = [...new Set(trailers.split("\n")
 const publishers = fs.readdirSync(".github/workflows").filter(name =>
   name === "release.yml" || name.startsWith("release-") && name.endsWith(".yml") && name !== "release-validation.yml");
 
+const majors = [...new Set(trailers.split("\n")
+  .filter(line => line.startsWith("Release-Major: "))
+  .map(line => line.slice("Release-Major: ".length).trim()))];
+assert.ok(majors.length <= 1, "Conflicting Release-Major trailers");
+const major = majors[0];
+if (major !== undefined) {
+  assert.ok(workflows.includes("release-safe.yml"), "Release-Major requires Release: release-safe.yml");
+  assert.ok(Number.isSafeInteger(Number(major)) && Number(major) >= 0 && String(Number(major)) === major, `Invalid Release-Major: ${major}`);
+}
+
 // Validate every request before dispatching any publisher.
 for (const workflow of workflows) assert.ok(publishers.includes(workflow), `Unknown release workflow: ${workflow}`);
 for (const workflow of workflows) {
-  execFileSync("gh", ["workflow", "run", workflow, "--ref", "main", "--repo", process.env.GITHUB_REPOSITORY], { stdio: "inherit" });
+  const args = ["workflow", "run", workflow, "--ref", "main", "--repo", process.env.GITHUB_REPOSITORY];
+  if (workflow === "release-safe.yml" && major !== undefined) args.push("--field", `major=${major}`);
+  execFileSync("gh", args, { stdio: "inherit" });
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Dispatched ${workflow} on main.\n`);
 }

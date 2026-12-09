@@ -73,7 +73,7 @@ export async function runExampleFile(
   const stdout = createSafeOutputStream(options.stdout ?? process.stdout, brokenPipe);
   const stderr = createSafeOutputStream(options.stderr ?? process.stderr, brokenPipe);
   const readMarkdownFile: ReadMarkdownFile = options.readFile ?? (filepath =>
-    withFileSystem(options.adapter, async fs => new TextDecoder().decode(await readFuseFile(fs, filepath))));
+    withFileSystem(options.adapter, async fs => new TextDecoder("utf-8", { ignoreBOM: true }).decode(await readFuseFile(fs, filepath))));
   const writeMarkdownFile: WriteMarkdownFile = options.writeFile ?? ((filepath, content) =>
     withFileSystem(options.adapter, fs => writeFuseFile(fs, filepath, new TextEncoder().encode(content))));
 

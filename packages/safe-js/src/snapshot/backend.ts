@@ -50,7 +50,7 @@ export class FileSnapshotBackend implements SnapshotBackend {
 
   async read(): Promise<Snapshot | undefined> {
     try {
-      return JSON.parse(await withFileSystem(this.#adapter, async fs => new TextDecoder().decode(await readFuseFile(fs, this.path)))) as Snapshot;
+      return JSON.parse(await withFileSystem(this.#adapter, async fs => new TextDecoder("utf-8", { ignoreBOM: true }).decode(await readFuseFile(fs, this.path)))) as Snapshot;
     } catch (error) {
       if (hasErrorCode(error, "ENOENT")) {
         return undefined;

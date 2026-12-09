@@ -1,5 +1,5 @@
 import { createFs, seedFiles, readText, readTree } from "../test/native-files.js";
-import { mkdirFusePath, writeFuseFile, statFusePath, symlinkFusePath, type FuseFileSystem } from "@poe-code/safe-fs/core";
+import { writeFuseFile, symlinkFusePath, type FuseFileSystem } from "@poe-code/safe-fs/core";
 let core: FuseFileSystem;
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,6 +14,11 @@ const { run } = await import("./run.js");
 const { migrateSnapshotFile } = await import("./migration-file.js");
 
 describe("snapshot migration files", () => {
+  it("preserves a leading BOM for checkpoint JSON validation", async () => {
+    await writeFuseFile(core, "/repo/old.json", new TextEncoder().encode("\uFEFF" + await readText(core, "/repo/old.json")));
+    await expect(migrateSnapshotFile({ cwd: "/repo", snapshotPath: "old.json", sourcePath: "old.ajs", inspect: true })).rejects.toBeInstanceOf(SyntaxError);
+  });
+
   afterEach(() => vi.restoreAllMocks());
   beforeEach(async () => {
     core = await createFs();

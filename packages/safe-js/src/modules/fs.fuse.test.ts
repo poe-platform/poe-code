@@ -4,6 +4,20 @@ import { createMemoryFuseFileSystem, createMountFuseFileSystem, createOverlayFus
 import { makeFsModule } from "./fs.js";
 
 describe("native FUSE guest filesystem", () => {
+  for (const operation of ["readdir", "cp"] as const) it(`preserves BOM-prefixed directory names during recursive ${operation}`, async () => {
+    const memory = createMemoryFuseFileSystem();
+    const fs = makeFsModule({ adapter: memory });
+    try {
+      await mkdirFusePath(memory, "/source/\uFEFFdirectory", { recursive: true });
+      await writeFuseFile(memory, "/source/\uFEFFdirectory/\uFEFFfile", new TextEncoder().encode("content"));
+      if (operation === "readdir") expect(await fs.readdir("/source", { recursive: true })).toEqual(["\uFEFFdirectory", "\uFEFFdirectory/\uFEFFfile"]);
+      else {
+        await fs.cp("/source", "/copy", { recursive: true });
+        expect(await fs.readFile("/copy/\uFEFFdirectory/\uFEFFfile", "utf8")).toBe("content");
+      }
+    } finally { await memory.destroy(); }
+  });
+
   it("treats copying a mounted alias as a no-op while preserving exclusive rejection", async () => {
     const backing = createMemoryFuseFileSystem();
     await writeFuseFile(backing, '/file', new TextEncoder().encode('unchanged'));

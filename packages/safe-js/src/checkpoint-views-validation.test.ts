@@ -1,13 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fs, vol } from "memfs";
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile } from "@poe-code/safe-fs/core";
 
 import { declareHostOperation, dump, FileSnapshotBackend, restore, run } from "./index.js";
 import type { RunSnapshot } from "./run.js";
-
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
 
 function deferred<Value>() {
   let resolve!: (value: Value) => void;
@@ -34,16 +29,16 @@ const expected = { count: 6, same: true, trace: ["cleanup"] };
 
 afterEach(() => {
   vi.restoreAllMocks();
-  vol.reset();
 });
 
 describe("checkpoint point-in-time persistence validation", () => {
   it.each(["complete", "cancel"] as const)(
     "retains serialized state and restores actual file bytes after %s",
     async (action) => {
-      vol.mkdirSync("/snapshots");
+      const filesystem = createMemoryFuseFileSystem();
+      await mkdirFusePath(filesystem, "/snapshots");
       const clock = vi.spyOn(Date, "now").mockReturnValue(0);
-      const backend = new FileSnapshotBackend("/snapshots/run.json");
+      const backend = new FileSnapshotBackend("/snapshots/run.json", { adapter: filesystem });
       const gate = deferred<string>();
       const captured = deferred<{ snapshot: RunSnapshot; text: string; fileText: string }>();
       const calls: string[] = [];
@@ -72,7 +67,7 @@ describe("checkpoint point-in-time persistence validation", () => {
               captured.resolve({
                 snapshot: current,
                 text,
-                fileText: String(await fs.promises.readFile(backend.path, "utf8"))
+                fileText: new TextDecoder().decode(await readFuseFile(filesystem, backend.path))
               });
             }
           }
@@ -136,6 +131,7 @@ describe("checkpoint point-in-time persistence validation", () => {
       } finally {
         gate.resolve("held");
         await settled;
+        await filesystem.destroy();
       }
     }
   );

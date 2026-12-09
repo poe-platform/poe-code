@@ -56,7 +56,7 @@ export async function migrateSnapshotFile(options: SnapshotMigrationFileOptions)
       );
   }
   return withFileSystem(options.adapter, async adapter => {
-  const readFile = async (filepath: string) => new TextDecoder().decode(await readFuseFile(adapter, filepath));
+  const readFile = async (filepath: string) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(await readFuseFile(adapter, filepath));
   const snapshot: SafeJSSnapshot = JSON.parse(await readFile(snapshotPath));
   const source = await readFile(sourcePath);
   const inspection = inspectSnapshotMigration(snapshot, { source });

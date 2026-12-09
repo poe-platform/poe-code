@@ -180,7 +180,7 @@ async function readHarnessFile(filepath: string, adapter?: FuseFileSystem): Prom
       throw new Error(`Harness path must point to a file: ${filepath}`);
     }
 
-    return new TextDecoder().decode(await readFuseFile(fs, filepath));
+    return new TextDecoder("utf-8", { ignoreBOM: true }).decode(await readFuseFile(fs, filepath));
   } catch (error) {
     if (hasOwnErrorCode(error, "ENOENT") || hasOwnErrorCode(error, "ENOTDIR")) {
       throw new Error(`Harness file not found: ${filepath}`);

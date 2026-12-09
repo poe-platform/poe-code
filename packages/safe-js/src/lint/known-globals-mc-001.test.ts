@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { vol } from "memfs";
+import { seedFiles } from "../../test/native-files.js";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { beforeEach, afterEach, describe, expect, it } from "vitest";
 
 import { Budget } from "../interp/budget.js";
 import { createMathGlobals } from "../interp/globals/math.js";
@@ -7,16 +8,12 @@ import { lint } from "./index.js";
 import { AS003 } from "./rules/AS003.js";
 import { AS_SHADOW_GLOBAL } from "./rules/AS-shadow-global.js";
 
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
+let adapter: ReturnType<typeof createMemoryFuseFileSystem>;
 
 const { runHarness } = await import("../runner/run-harness.js");
 
-afterEach(() => {
-  vol.reset();
-});
+beforeEach(() => { adapter = createMemoryFuseFileSystem(); });
+afterEach(async () => { await adapter.destroy(); });
 
 describe("MC-001 runtime global lint parity", () => {
   it("recognizes Date construction and current-time reads", () => {
@@ -70,12 +67,12 @@ describe("MC-001 runtime global lint parity", () => {
 
   it("passes the default harness gate and evaluates nonfinite globals", async () => {
     const filename = "/mc-001.safejs";
-    vol.fromJSON({
+    await seedFiles(adapter, {
       [filename]: "return [Infinity, -Infinity, NaN, Number.isNaN(NaN), isFinite(Infinity)];"
     });
 
     await expect(
-      runHarness(filename, {
+      runHarness(filename, { adapter, 
         modulesFor: () => ({}),
         budget: new Budget({ maxSteps: 1_000 })
       })
@@ -87,9 +84,9 @@ describe("MC-001 runtime global lint parity", () => {
 
   it("keeps unknown identifiers blocked by the default harness gate", async () => {
     const filename = "/mc-001-unknown.safejs";
-    vol.fromJSON({ [filename]: "return missing;" });
+    await seedFiles(adapter, { [filename]: "return missing;" });
 
-    await expect(runHarness(filename, { modulesFor: () => ({}) })).rejects.toMatchObject({
+    await expect(runHarness(filename, { adapter, modulesFor: () => ({}) })).rejects.toMatchObject({
       name: "LintError",
       diagnostics: [expect.objectContaining({ code: "AS003", severity: "error" })]
     });

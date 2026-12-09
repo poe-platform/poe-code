@@ -397,7 +397,22 @@ export async function writeFuseFile(fs: FuseFileSystem, path: FusePath, input: U
   let failed = false;
   let offset = 0n;
   try {
-    for await (const bytes of readBytes(source, controls.signal)) {
+    const iterator = file.attr.type === "character" ? source[Symbol.asyncIterator]() : undefined;
+    let sourceFailed = false;
+    let pulls = 0, pendingBytes = 0;
+    try {
+    // Character-device streams own producer return even after EOF or abort.
+    // Ordinary files retain standard iterator exhaustion semantics.
+    const chunks = iterator ? { [Symbol.asyncIterator]: () => ({ next: iterator.next.bind(iterator) }) } : source;
+    for await (const bytes of readBytes(chunks, controls.signal)) {
+      if (iterator) {
+        pendingBytes += bytes.length;
+        if (++pulls >= 64 || pendingBytes >= 65536) {
+          await new Promise<void>(resolve => setTimeout(resolve, 0));
+          controls.signal?.throwIfAborted();
+          pulls = pendingBytes = 0;
+        }
+      }
       for (let position = 0; position < bytes.length;) {
       controls.signal?.throwIfAborted();
       const chunk = bytes.slice(position, Math.min(bytes.length, position + 65536));
@@ -415,6 +430,14 @@ export async function writeFuseFile(fs: FuseFileSystem, path: FusePath, input: U
       offset += BigInt(count);
       position += count;
       }
+    }
+    } catch (error) { sourceFailed = true; throw error; }
+    finally {
+      await finishCleanup(async () => {
+        try { await iterator?.return?.(); }
+        catch (error) { controls.signal?.throwIfAborted(); throw error; }
+        controls.signal?.throwIfAborted();
+      }, sourceFailed);
     }
     const flush = fs.flush;
     controls.signal?.throwIfAborted();

@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
-import { createDeviceFileSystem } from "../src/fs/devices/index.js";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
+import { createDeviceFuseFileSystem } from "../src/fs/devices/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { readFuseFileStream, writeFuseFile } from "../src/fs/fuse-runtime.js";
 
 function deferred() {
   let resolve!: () => void;
@@ -8,177 +9,132 @@ function deferred() {
   return { promise, resolve };
 }
 
-for (const phase of ["readStream", "iterator", "next-getter"] as const) {
+for (const phase of ["open", "fileInfo", "read-getter"] as const) {
   for (const reason of [false, 0, "", null]) {
-    it(`owns DeviceFS ${phase} acquisition aborted with ${JSON.stringify(reason)} without pulling`, async () => {
-      const backing = new MemoryFileSystem();
-      await backing.writeFile("/input", Uint8Array.of(65, 10));
+    it(`owns DeviceFS ${phase} acquisition aborted with ${JSON.stringify(reason)} without reading`, async () => {
+      const backing = createMemoryFuseFileSystem();
+      await writeFuseFile(backing, "/input", Uint8Array.of(65, 10));
       const controller = new AbortController();
-      const returning = deferred();
-      const cleanup = deferred();
-      let opens = 0;
-      let acquired = 0;
-      let pulls = 0;
-      let returns = 0;
-      let settled = false;
-      backing.readStream = (_path, options) => {
-        expect(options?.signal).toBe(controller.signal);
-        opens++;
-        if (phase === "readStream") controller.abort(reason);
-        return { [Symbol.asyncIterator]() {
-          acquired++;
-          if (phase === "iterator") controller.abort(reason);
-          return {
-            get next() {
-              if (phase === "next-getter") controller.abort(reason);
-              return async (): Promise<IteratorResult<Uint8Array>> => {
-                pulls++;
-                throw new Error("canceled acquisition admitted a pull");
-              };
-            },
-            async return(): Promise<IteratorResult<Uint8Array>> {
-              returns++;
-              returning.resolve();
-              await cleanup.promise;
-              throw new Error("secondary cleanup failure");
-            },
-          };
-        } };
+      const returning = deferred(), cleanup = deferred();
+      const open = backing.open, info = backing.fileInfo!, release = backing.release;
+      const secondary = new Error("secondary cleanup failure");
+      let opens = 0, reads = 0, releases = 0, settled = false;
+      backing.open = async (...args) => {
+        opens++; const fh = await open(...args);
+        if (phase === "open") controller.abort(reason);
+        return fh;
       };
-      const iterator = createDeviceFileSystem(backing).readStream("/input", { signal: controller.signal })[Symbol.asyncIterator]();
+      backing.fileInfo = async (...args) => {
+        if (phase === "fileInfo") controller.abort(reason);
+        return info(...args);
+      };
+      Object.defineProperty(backing, "read", { get() {
+        if (phase === "read-getter") controller.abort(reason);
+        return async () => { reads++; throw new Error("canceled acquisition admitted a read"); };
+      } });
+      backing.release = async (...args) => {
+        releases++; returning.resolve(); await cleanup.promise;
+        await release(...args); throw secondary;
+      };
+      const view = createDeviceFuseFileSystem(backing);
+      const iterator = readFuseFileStream(view, "/input", { signal: controller.signal });
       const operation = iterator.next().then(
         value => { settled = true; return { value }; },
         error => { settled = true; return { error }; },
       );
       try {
         await returning.promise;
-        expect(opens).toBe(1);
-        expect(acquired).toBe(1);
-        expect(pulls).toBe(0);
-        expect(returns).toBe(1);
-        expect(settled).toBe(false);
-        const firstClose = iterator.return!();
-        expect(iterator.return!()).toBe(firstClose);
-        const closed = firstClose.catch(error => error);
+        expect(opens).toBe(1); expect(reads).toBe(0); expect(releases).toBe(1); expect(settled).toBe(false);
+        const closed = iterator.return(undefined).then(value => ({ value }), error => ({ error }));
         cleanup.resolve();
         expect(await operation).toEqual({ error: reason });
-        expect(await closed).toMatchObject({ message: "secondary cleanup failure" });
-        expect(returns).toBe(1);
-      } finally {
-        cleanup.resolve();
-        await operation;
-      }
+        if (phase === "open") {
+          expect(await closed).toEqual({ value: { done: true, value: undefined } });
+          await expect(view.destroy()).rejects.toBe(secondary);
+        } else {
+          expect(await closed).toEqual({ error: secondary });
+          await view.destroy();
+        }
+        expect(releases).toBe(1);
+      } finally { cleanup.resolve(); await operation; await backing.destroy(); }
     });
   }
 }
 
-for (const phase of ["readStream", "iterator", "next-getter"] as const) {
-  it(`does not admit a pull after DeviceFS close during ${phase} acquisition`, async () => {
-    const backing = new MemoryFileSystem();
-    await backing.writeFile("/input", Uint8Array.of(65, 10));
-    const returning = deferred();
-    const cleanup = deferred();
+for (const phase of ["open", "fileInfo", "read-getter"] as const) {
+  it(`does not read after DeviceFS close during ${phase} acquisition`, async () => {
+    const backing = createMemoryFuseFileSystem();
+    await writeFuseFile(backing, "/input", Uint8Array.of(65, 10));
+    const returning = deferred(), cleanup = deferred();
+    const open = backing.open, info = backing.fileInfo!, release = backing.release;
     let close: Promise<IteratorResult<Uint8Array>> | undefined;
-    let pulls = 0;
-    let returns = 0;
-    let settled = false;
-    backing.readStream = () => {
-      if (phase === "readStream") close = iterator.return!();
-      return { [Symbol.asyncIterator]() {
-        if (phase === "iterator") close = iterator.return!();
-        return {
-          get next() {
-            if (phase === "next-getter") close = iterator.return!();
-            return async (): Promise<IteratorResult<Uint8Array>> => {
-              pulls++;
-              return { done: false, value: Uint8Array.of(66) };
-            };
-          },
-          async return(): Promise<IteratorResult<Uint8Array>> {
-            returns++;
-            returning.resolve();
-            await cleanup.promise;
-            return { done: true, value: undefined };
-          },
-        };
-      } };
+    let reads = 0, releases = 0, settled = false;
+    backing.open = async (...args) => {
+      const fh = await open(...args);
+      if (phase === "open") close = iterator.return(undefined);
+      return fh;
     };
-    const iterator = createDeviceFileSystem(backing).readStream("/input")[Symbol.asyncIterator]();
+    backing.fileInfo = async (...args) => {
+      if (phase === "fileInfo") close = iterator.return(undefined);
+      return info(...args);
+    };
+    Object.defineProperty(backing, "read", { get() {
+      if (phase === "read-getter") close = iterator.return(undefined);
+      return async () => { reads++; return Uint8Array.of(66); };
+    } });
+    backing.release = async (...args) => { releases++; returning.resolve(); await cleanup.promise; await release(...args); };
+    const view = createDeviceFuseFileSystem(backing);
+    const iterator = readFuseFileStream(view, "/input");
     const operation = iterator.next().then(value => { settled = true; return value; });
     try {
       await returning.promise;
-      expect(pulls).toBe(0);
-      expect(settled).toBe(false);
-      expect(iterator.return!()).toBe(close);
+      expect(reads).toBe(0); expect(settled).toBe(false);
       cleanup.resolve();
       expect(await operation).toEqual({ done: true, value: undefined });
       await close;
-      expect(returns).toBe(1);
-    } finally {
-      cleanup.resolve();
-      await operation;
-      await close;
-    }
+      expect(releases).toBe(1);
+    } finally { cleanup.resolve(); await operation; await close; await view.destroy(); await backing.destroy(); }
   });
 }
 
-it("reads the DeviceFS next getter once and preserves its method receiver", async () => {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/input", Uint8Array.of(65, 10));
-  let gets = 0;
-  let pulls = 0;
-  let returns = 0;
-  const producer: AsyncIterator<Uint8Array> = {
-    get next() {
-      gets++;
-      return async function(this: AsyncIterator<Uint8Array>, ...args: []): Promise<IteratorResult<Uint8Array>> {
-        expect(this).toBe(producer);
-        expect(args).toEqual([]);
-        pulls++;
-        return { done: false, value: Uint8Array.of(65) };
-      };
-    },
-    async return() {
-      expect(this).toBe(producer);
-      returns++;
-      return { done: true, value: undefined };
-    },
-  };
-  backing.readStream = () => ({ [Symbol.asyncIterator]: () => producer });
-  const iterator = createDeviceFileSystem(backing).readStream("/input")[Symbol.asyncIterator]();
+it("reads the DeviceFS method getter once per read and preserves its receiver", async () => {
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/input", Uint8Array.of(65));
+  const release = backing.release;
+  let gets = 0, reads = 0, releases = 0;
+  Object.defineProperty(backing, "read", { get() {
+    gets++;
+    return async function(this: typeof backing) {
+      expect(this).toBe(backing); reads++; return Uint8Array.of(65);
+    };
+  } });
+  backing.release = async (...args) => { releases++; await release(...args); };
+  const view = createDeviceFuseFileSystem(backing);
+  const iterator = readFuseFileStream(view, "/input");
   try {
     expect(await iterator.next()).toEqual({ done: false, value: Uint8Array.of(65) });
-    expect(gets).toBe(1);
-    expect(pulls).toBe(1);
-  } finally { await iterator.return!(); }
-  expect(returns).toBe(1);
+    expect(gets).toBe(1); expect(reads).toBe(1);
+  } finally { await iterator.return(undefined); await view.destroy(); await backing.destroy(); }
+  expect(releases).toBe(1);
 });
 
 for (const reason of [false, 0, "", null]) {
-  it(`does not read an already-acquired DeviceFS iterator after abort ${JSON.stringify(reason)}`, async () => {
-    const backing = new MemoryFileSystem();
-    await backing.writeFile("/input", Uint8Array.of(65, 10));
+  it(`does not read an acquired DeviceFS handle after abort ${JSON.stringify(reason)}`, async () => {
+    const backing = createMemoryFuseFileSystem();
+    await writeFuseFile(backing, "/input", Uint8Array.of(65, 10));
     const controller = new AbortController();
-    let pulls = 0;
-    let returns = 0;
-    backing.readStream = () => ({ [Symbol.asyncIterator]: () => ({
-      async next(): Promise<IteratorResult<Uint8Array>> {
-        pulls++;
-        return { done: false, value: Uint8Array.of(65) };
-      },
-      async return(): Promise<IteratorResult<Uint8Array>> {
-        returns++;
-        return { done: true, value: undefined };
-      },
-    }) });
-    const iterator = createDeviceFileSystem(backing).readStream("/input", { signal: controller.signal })[Symbol.asyncIterator]();
+    const read = backing.read, release = backing.release;
+    let reads = 0, releases = 0;
+    backing.read = async (...args) => { reads++; return read(...args); };
+    backing.release = async (...args) => { releases++; await release(...args); };
+    const view = createDeviceFuseFileSystem(backing);
+    const iterator = readFuseFileStream(view, "/input", { signal: controller.signal, chunkSize: 1 });
     expect(await iterator.next()).toEqual({ done: false, value: Uint8Array.of(65) });
     controller.abort(reason);
     try {
       await expect(iterator.next()).rejects.toBe(reason);
-      expect(pulls).toBe(1);
-      expect(returns).toBe(1);
-    } finally { await iterator.return!(); }
-    expect(returns).toBe(1);
+      expect(reads).toBe(1); expect(releases).toBe(1);
+    } finally { await iterator.return(undefined); await view.destroy(); await backing.destroy(); }
+    expect(releases).toBe(1);
   });
 }

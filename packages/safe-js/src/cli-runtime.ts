@@ -114,7 +114,7 @@ export async function runCli(
   usage: string
 ): Promise<number> {
   const readFile: ReadMarkdownFile = filepath =>
-    withFileSystem(options.adapter, async fs => new TextDecoder().decode(await readFuseFile(fs, filepath)));
+    withFileSystem(options.adapter, async fs => new TextDecoder("utf-8", { ignoreBOM: true }).decode(await readFuseFile(fs, filepath)));
   const writeFile: WriteMarkdownFile = (filepath, content) =>
     withFileSystem(options.adapter, fs => writeFuseFile(fs, filepath, new TextEncoder().encode(content)));
   const brokenPipe = createBrokenPipeState();

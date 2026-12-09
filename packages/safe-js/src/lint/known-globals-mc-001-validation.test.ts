@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { vol } from "memfs";
+import { seedFiles } from "../../test/native-files.js";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 
 import { Budget } from "../interp/budget.js";
 import { run } from "../run.js";
@@ -7,16 +8,12 @@ import { lint } from "./index.js";
 import { AS003 } from "./rules/AS003.js";
 import { AS_SHADOW_GLOBAL } from "./rules/AS-shadow-global.js";
 
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
+let adapter: ReturnType<typeof createMemoryFuseFileSystem>;
 
 const { runHarness } = await import("../runner/run-harness.js");
 
-afterEach(() => {
-  vol.reset();
-});
+beforeEach(() => { adapter = createMemoryFuseFileSystem(); });
+afterEach(async () => { await adapter.destroy(); });
 
 describe("MC-001 independent validation", () => {
   it("accepts globals through nested closures without custom allowed globals", async () => {
@@ -120,23 +117,23 @@ describe("MC-001 independent validation", () => {
 
   it("allows warning-only shadowing through the actual harness", async () => {
     const filename = "/mc-001-independent.safejs";
-    vol.fromJSON({ [filename]: "const Infinity = 43; return Infinity;" });
+    await seedFiles(adapter, { [filename]: "const Infinity = 43; return Infinity;" });
 
     await expect(
-      runHarness(filename, { modulesFor: () => ({}), budget: new Budget({ maxSteps: 1_000 }) })
+      runHarness(filename, { adapter, modulesFor: () => ({}), budget: new Budget({ maxSteps: 1_000 }) })
     ).resolves.toMatchObject({ ok: true, returnValue: 43 });
   });
 
   it("rejects a mixed known/unknown harness before any host callback", async () => {
     const filename = "/mc-001-independent-unknown.safejs";
     const observe = vi.fn();
-    vol.fromJSON({
+    await seedFiles(adapter, {
       [filename]:
         'import { observe } from "custom"; observe(); return [Infinity, NaN, missingValue];'
     });
 
     await expect(
-      runHarness(filename, {
+      runHarness(filename, { adapter, 
         modulesFor: () => ({ custom: { observe } }),
         budget: new Budget({ maxSteps: 1_000 })
       })

@@ -1,4 +1,4 @@
-import { createFs, seedFiles, readText, readTree } from "../../test/native-files.js";
+import { createFs, seedFiles, readText } from "../../test/native-files.js";
 import { mkdirFusePath, writeFuseFile, statFusePath, readFuseDirectory, symlinkFusePath, type FuseFileSystem } from "@poe-code/safe-fs/core";
 let core: FuseFileSystem;
 const names = new Map<FuseFileSystem["root"], string>();
@@ -61,6 +61,11 @@ vi.mock("#safe-js-platform", async importOriginal => ({
 const { FileSnapshotBackend } = await import("./backend.js");
 
 describe("FileSnapshotBackend", () => {
+  it("preserves a leading BOM for JSON validation", async () => {
+    const adapter = await createFs({ "/snapshot.json": '\uFEFF{"version":1}' });
+    await expect(new FileSnapshotBackend("/snapshot.json", { adapter }).read()).rejects.toMatchObject({ message: expect.stringContaining("Failed to parse snapshot at /snapshot.json") });
+  });
+
   beforeEach(async () => {
     vi.spyOn(globalThis.crypto, "randomUUID").mockImplementation(() => (gates.randomUUIDs.shift() ?? `fallback-uuid-${(gates.randomUUIDCounter += 1)}`) as ReturnType<Crypto["randomUUID"]>);
     core = await createFs();

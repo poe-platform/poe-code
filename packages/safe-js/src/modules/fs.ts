@@ -768,7 +768,7 @@ export function makeFsModule(options: FsModuleOptions): FsModuleExports {
       return created === undefined
         ? undefined
         : (rootPath && rootPath !== "/" ? rootPath : "") +
-            new TextDecoder("utf-8", { fatal: true }).decode(created.bytes());
+            new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(created.bytes());
     }),
     mkdtemp: operation("mkdtemp", "read-side-effect", async (fs, path, args) => {
       assertNoBufferResult("mkdtemp", args[1]);
@@ -816,7 +816,7 @@ export function makeFsModule(options: FsModuleOptions): FsModuleExports {
       const visit = async (current: string, prefix: string): Promise<void> => {
         for (const entry of await readFuseDirectory(fs, current, controls)) {
           const name = fsCodec.decode(entry.name, selected),
-            utf8 = new TextDecoder("utf-8", { fatal: true }).decode(entry.name);
+            utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name);
           entries.push(
             withFileTypes
               ? {
@@ -854,7 +854,7 @@ export function makeFsModule(options: FsModuleOptions): FsModuleExports {
         }
         const parent = await resolveFusePath(fs, dirname(destination), controls);
         try {
-          const canonical = new TextDecoder("utf-8", { fatal: true }).decode(
+          const canonical = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
             parent.canonicalPath.bytes()
           );
           let depth = canonical.split("/").filter(Boolean).length;
@@ -923,7 +923,7 @@ export function makeFsModule(options: FsModuleOptions): FsModuleExports {
               mode: (attr.mode ?? 0o777) & 0o7777
             });
             for (const entry of await readFuseDirectory(fs, from, controls)) {
-              const name = new TextDecoder("utf-8", { fatal: true }).decode(entry.name);
+              const name = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name);
               await visit(`${from}/${name}`, `${to}/${name}`);
             }
           } else {

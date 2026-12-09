@@ -222,7 +222,11 @@ impl OverlayFuse {
                 }
                 _ => unreachable!(),
             };
-            self.state.lock().unwrap().nodes.get_mut(&id).unwrap().upper = Some(copied.ino);
+            {
+                let mut state = self.state.lock().unwrap();
+                state.nodes.get_mut(&id).unwrap().upper = Some(copied.ino);
+                state.generation = state.generation.wrapping_add(1);
+            }
             if before.metadata.kind != VfsEntryKind::File {
                 self.layers[0]
                     .setattr(

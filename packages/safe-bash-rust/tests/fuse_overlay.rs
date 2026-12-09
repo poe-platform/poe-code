@@ -543,6 +543,16 @@ impl FuseFileSystem for CallbackFs {
             Ok(fh)
         })
     }
+    fn lookup(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseEntry, String> {
+        let entry = self.inner.lookup(parent, name, options)?;
+        self.call("lookup");
+        Ok(entry)
+    }
     fn read(
         &self,
         ino: FuseInode,
@@ -608,7 +618,6 @@ impl FuseFileSystem for CallbackFs {
         append(ino: FuseInode, fh: FuseFileHandle, bytes: &[u8], options: &FuseOptions<'_>) -> Result<FuseAppendResult, String>;
         readlink(ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
 
-        lookup(parent: FuseInode, name: &[u8], options: &FuseOptions<'_>) -> Result<FuseEntry, String>;
         access(ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String>;
         getattr(ino: FuseInode, fh: Option<FuseFileHandle>, options: &FuseOptions<'_>) -> Result<FuseStat, String>;
         opendir(ino: FuseInode, options: &FuseOptions<'_>) -> Result<FuseDirectoryHandle, String>;
@@ -803,5 +812,99 @@ fn overlay_refuses_to_split_a_lower_hardlink_group_during_copy_up() {
         b"original"
     );
     fs.forget(file.ino, 1).unwrap();
+    block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_copy_up_reuses_its_retained_inode_on_subsequent_and_racing_lookup() {
+    for racing in [false, true] {
+        let inner = MemoryVfs::new().fuse();
+        seed(&inner, b"/file", b"original");
+        let lower = Arc::new(CallbackFs::new(inner));
+        let fs =
+            Arc::new(OverlayFuse::new(lower.clone(), Arc::new(MemoryVfs::new().fuse())).unwrap());
+        let first = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+        let weak = Arc::downgrade(&fs);
+        let copy = move || {
+            let fs = weak.upgrade().unwrap();
+            let fh = block_on(fs.open(
+                first.ino,
+                &FuseOpenOptions {
+                    access: FuseAccess::Write,
+                    synchronization: None,
+                    write_operation: Some(FuseWriteOperation::Write),
+                    special: None,
+                },
+                &Default::default(),
+            ))
+            .unwrap();
+            fs.write(first.ino, fh, 0, b"new", &Default::default())
+                .unwrap();
+            fs.release(first.ino, fh).unwrap();
+        };
+        if racing {
+            lower.on("lookup", copy);
+        } else {
+            copy();
+        }
+        let same = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+        assert_eq!(same.ino, first.ino, "racing={racing}");
+        let fh = block_on(fs.open(
+            same.ino,
+            &FuseOpenOptions {
+                access: FuseAccess::Read,
+                synchronization: None,
+                write_operation: None,
+                special: None,
+            },
+            &Default::default(),
+        ))
+        .unwrap();
+        assert_eq!(
+            fs.read(same.ino, fh, 0, 3, &Default::default()).unwrap(),
+            b"new"
+        );
+        fs.release(same.ino, fh).unwrap();
+        fs.forget(first.ino, 2).unwrap();
+        block_on(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn overlay_rejects_invalid_lower_open_kinds_before_copy_up() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let upper = Arc::new(MemoryVfs::new().fuse());
+    let dir = block_on(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default())).unwrap();
+    lower.forget(dir.entry.ino, 1).unwrap();
+    let link = block_on(lower.symlink(lower.root(), b"link", b"dir", &Default::default())).unwrap();
+    lower.forget(link.ino, 1).unwrap();
+    seed(lower.as_ref(), b"/file", b"data");
+    let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
+    for (name, special, code) in [
+        (b"dir".as_slice(), None, "EISDIR:"),
+        (b"link", None, "ELOOP:"),
+        (b"file", Some(FuseSpecialType::Character), "ENOTSUP:"),
+    ] {
+        let entry = fs.lookup(fs.root(), name, &Default::default()).unwrap();
+        let reason = block_on(fs.open(
+            entry.ino,
+            &FuseOpenOptions {
+                access: FuseAccess::Write,
+                synchronization: None,
+                write_operation: Some(FuseWriteOperation::Write),
+                special,
+            },
+            &Default::default(),
+        ))
+        .unwrap_err();
+        assert!(reason.starts_with(code), "{reason}");
+        assert!(
+            upper
+                .lookup(upper.root(), name, &Default::default())
+                .unwrap_err()
+                .starts_with("ENOENT:")
+        );
+        fs.forget(entry.ino, 1).unwrap();
+    }
     block_on(fs.destroy()).unwrap();
 }

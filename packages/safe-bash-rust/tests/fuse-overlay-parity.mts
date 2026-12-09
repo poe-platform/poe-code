@@ -894,3 +894,161 @@ test("overlay rmdir matches merged permission error precedence", async () => {
     const retained = await fs.lookup(fs.root, bytes("sealed")); await fs.forget(retained.ino, 1); await fs.forget(parent.ino, 1);
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+
+test("overlay rename moves retained file and preserves old readers", async () => {
+  for (const inUpper of [false, true]) {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    await writeFuseFile(lower, "/source", bytes("source")); await writeFuseFile(lower, "/target", bytes("target"));
+    if (inUpper) await writeFuseFile(upper, "/source", bytes("source"));
+    const fs = createOverlayFuseFileSystem({ lower, upper });
+    try {
+      const source = await fs.lookup(fs.root, bytes("source")), target = await fs.lookup(fs.root, bytes("target"));
+      const oldSource = await fs.open(source.ino, { access: "read" }), oldTarget = await fs.open(target.ino, { access: "read" });
+      await fs.rename!(fs.root, bytes("source"), fs.root, bytes("target"));
+      await assert.rejects(fs.lookup(fs.root, bytes("source")), { code: "ENOENT" });
+      const moved = await fs.lookup(fs.root, bytes("target")); assert.equal(moved.ino, source.ino);
+      assert.deepEqual(await readFuseFile(fs, "/target"), bytes("source"));
+      assert.deepEqual(await fs.read(source.ino, oldSource, 0n, 64), bytes("source")); assert.deepEqual(await fs.read(target.ino, oldTarget, 0n, 64), bytes("target"));
+      await fs.unlink!(fs.root, bytes("target")); await assert.rejects(fs.lookup(fs.root, bytes("target")), { code: "ENOENT" });
+      assert.deepEqual(await readFuseFile(lower, "/source"), bytes("source"));
+      await fs.release(source.ino, oldSource); await fs.release(target.ino, oldTarget); await fs.forget(source.ino, 2); await fs.forget(target.ino, 1);
+    } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+  }
+});
+
+test("overlay rename moves symlinks without following and refuses noReplace", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const source = await lower.symlink!(lower.root, bytes("source"), bytes("missing")); await lower.forget(source.ino, 1);
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    await fs.rename!(fs.root, bytes("source"), fs.root, bytes("renamed"));
+    const named = await fs.lookup(fs.root, bytes("renamed")); assert.deepEqual(await fs.readlink(named.ino), bytes("missing"));
+    const alias = await fs.link!(named.ino, fs.root, bytes("alias"));
+    await assert.rejects(fs.rename!(fs.root, bytes("renamed"), fs.root, bytes("alias"), { noReplace: true }), { code: "EEXIST" });
+    const retained = await fs.lookup(fs.root, bytes("renamed")); assert.deepEqual(await fs.readlink(retained.ino), bytes("missing"));
+    await fs.forget(retained.ino, 1); await fs.forget(named.ino, 1); await fs.forget(alias.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+
+test("overlay materializes implicit directories without changing retained identity", async () => {
+  for (const inUpper of [false, true]) {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem(), implicit = inUpper ? upper : lower;
+    const dir = await implicit.mkdir!(implicit.root, bytes("dir"), 0o750); await implicit.forget(dir.ino, 1); await writeFuseFile(implicit, "/dir/file", bytes("data"));
+    const lookup = implicit.lookup, getattr = implicit.getattr, mkdir = implicit.mkdir!;
+    let isImplicit = true;
+    implicit.lookup = async (...args) => { const entry = await lookup(...args); return { ...entry, attr: { ...entry.attr, implicitDirectory: entry.attr.type === "directory" && isImplicit } }; };
+    implicit.getattr = async (...args) => { const attr = await getattr(...args); return { ...attr, implicitDirectory: attr.type === "directory" && isImplicit }; };
+    implicit.mkdir = async (...args) => {
+      if (args[3]?.materialize && isImplicit) { const entry = await lookup(args[0], args[1]); isImplicit = false; return entry; }
+      return mkdir(...args);
+    };
+    const fs = createOverlayFuseFileSystem({ lower, upper });
+    try {
+      const before = await fs.lookup(fs.root, bytes("dir")); assert.equal(before.attr.implicitDirectory, true);
+      const materialized = await fs.mkdir!(fs.root, bytes("dir"), 0o700, { materialize: true });
+      assert.equal(materialized.ino, before.ino); assert.ok(!materialized.attr.implicitDirectory); assert.equal(materialized.attr.mode! & 0o7777, 0o750);
+      assert.notEqual(materialized.attr.revision, before.attr.revision); assert.deepEqual(await readFuseFile(fs, "/dir/file"), bytes("data"));
+      assert.equal(isImplicit, !inUpper);
+      const again = await fs.mkdir!(fs.root, bytes("dir"), 0o700, { materialize: true }); assert.equal(again.ino, before.ino); assert.equal(again.attr.revision, materialized.attr.revision);
+      await fs.forget(before.ino, 3);
+    } finally { implicit.lookup = lookup; implicit.getattr = getattr; implicit.mkdir = mkdir; await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+  }
+});
+
+
+test("overlay upper-only removals leave later lower names visible", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem(); await writeFuseFile(upper, "/source", bytes("upper"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    await fs.rename!(fs.root, bytes("source"), fs.root, bytes("target")); await fs.unlink!(fs.root, bytes("target"));
+    for (const path of ["/source", "/target"]) { await writeFuseFile(lower, path, bytes("later")); assert.deepEqual(await readFuseFile(fs, path), bytes("later")); }
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay upper unlink guards lower absence before skipping whiteout", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem(); await writeFuseFile(upper, "/file", bytes("upper"));
+  const fs = createOverlayFuseFileSystem({ lower, upper }), unlink = upper.unlink!;
+  upper.unlink = async (...args) => { await writeFuseFile(lower, "/file", bytes("concurrent")); return unlink(...args); };
+  try {
+    await assert.rejects(fs.unlink!(fs.root, bytes("file")), { code: "EAGAIN" });
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes("upper")); assert.deepEqual(await readFuseFile(lower, "/file"), bytes("concurrent"));
+  } finally { upper.unlink = unlink; await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay rename materializes merged tree without resurrecting hidden children", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  for (const layer of [lower, upper]) {
+    const source = await layer.mkdir!(layer.root, bytes("source"), 0o755);
+    if (layer === lower) { const nested = await layer.mkdir!(source.ino, bytes("nested"), 0o755); await layer.forget(nested.ino, 1); }
+    await layer.forget(source.ino, 1);
+  }
+  await writeFuseFile(lower, "/source/nested/file", bytes("lower"));
+  await writeFuseFile(lower, "/source/deleted", bytes("hidden"));
+  await writeFuseFile(upper, "/source/upper", bytes("upper"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const source = await fs.lookup(fs.root, bytes("source"));
+    const nested = await fs.lookup(source.ino, bytes("nested"));
+    const child = await fs.lookup(nested.ino, bytes("file"));
+    await fs.unlink!(source.ino, bytes("deleted"));
+    await fs.rename!(fs.root, bytes("source"), fs.root, bytes("target"));
+    await assert.rejects(fs.lookup(fs.root, bytes("source")), { code: "ENOENT" });
+    const target = await fs.lookup(fs.root, bytes("target"));
+    assert.equal(target.ino, source.ino);
+    assert.equal((await fs.lookup(target.ino, bytes("nested"))).ino, nested.ino);
+    assert.equal((await fs.lookup(nested.ino, bytes("file"))).ino, child.ino);
+    await assert.rejects(fs.lookup(target.ino, bytes("deleted")), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(fs, "/target/nested/file"), bytes("lower"));
+    assert.deepEqual(await readFuseFile(fs, "/target/upper"), bytes("upper"));
+    await writeFuseFile(lower, "/source/nested/file", bytes("later"));
+    assert.deepEqual(await readFuseFile(fs, "/target/nested/file"), bytes("lower"));
+    await fs.forget(child.ino, 2); await fs.forget(nested.ino, 2); await fs.forget(source.ino, 2);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay merged rename rolls back copies and preserves concurrent writers", async () => {
+  for (const action of ["cancel", "lower_write", "lower_child", "target", "upper_write"]) {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    for (const layer of [lower, upper]) { const dir = await layer.mkdir!(layer.root, bytes("source"), 0o755); await layer.forget(dir.ino, 1); }
+    await writeFuseFile(lower, "/source/file", bytes("original"));
+    const fs = createOverlayFuseFileSystem({ lower, upper });
+    const abort = new AbortController();
+    const rename = upper.rename!.bind(upper);
+    upper.rename = async (...args) => {
+      assert.deepEqual(await readFuseFile(upper, "/source/file"), bytes("original"));
+      if (action === "lower_write") await writeFuseFile(lower, "/source/file", bytes("concurrent"));
+      else if (action === "lower_child") await writeFuseFile(lower, "/source/new", bytes("concurrent"));
+      else if (action === "target") { const dir = await lower.mkdir!(lower.root, bytes("target"), 0o755); await lower.forget(dir.ino, 1); }
+      else if (action === "upper_write") { await writeFuseFile(upper, "/source/file", bytes("writer")); abort.abort(); }
+      else abort.abort();
+      return rename(...args);
+    };
+    try {
+      await assert.rejects(fs.rename!(fs.root, bytes("source"), fs.root, bytes("target"), { signal: abort.signal }), action === "cancel" || action === "upper_write" ? { name: "AbortError" } : { code: "EAGAIN" });
+      if (action === "upper_write") assert.deepEqual(await readFuseFile(upper, "/source/file"), bytes("writer"));
+      else await assert.rejects(readFuseFile(upper, "/source/file"), { code: "ENOENT" });
+      await assert.rejects(upper.lookup(upper.root, bytes("target")), { code: "ENOENT" });
+    } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+  }
+});
+
+
+test("overlay rename does not read upper-only subtrees", async () => {
+  for (const merged of [false, true]) {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    const source = await upper.mkdir!(upper.root, bytes("source"), 0o755);
+    const privateDir = await upper.mkdir!(source.ino, bytes("private"), 0o000);
+    await upper.forget(privateDir.ino, 1); await upper.forget(source.ino, 1);
+    if (merged) { const dir = await lower.mkdir!(lower.root, bytes("source"), 0o755); await lower.forget(dir.ino, 1); }
+    const fs = createOverlayFuseFileSystem({ lower, upper });
+    try {
+      await fs.rename!(fs.root, bytes("source"), fs.root, bytes("target"));
+      const target = await upper.lookup(upper.root, bytes("target"));
+      const privateDir = await upper.lookup(target.ino, bytes("private"));
+      assert.equal(privateDir.attr.mode! & 0o7777, 0);
+      await upper.forget(privateDir.ino, 1); await upper.forget(target.ino, 1);
+    } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+  }
+});

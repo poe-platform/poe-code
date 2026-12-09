@@ -1133,6 +1133,42 @@ test.each(["unlink", "rename", "rmdir", "cleanup"])("overlay %s does not hide la
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
 
+test("overlay rename does not require read access to an upper-only subtree", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await mkdirFusePath(upper, "/source");
+  await mkdirFusePath(upper, "/source/private");
+  await writeFuseFile(upper, "/source/private/kept", bytes("retained"));
+  await setattrFusePath(upper, "/source/private", { mode: 0 });
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    await renameFusePath(fs, "/source", "/target");
+    await expect(statFusePath(fs, "/source")).rejects.toMatchObject({ code: "ENOENT" });
+    expect((await statFusePath(fs, "/target/private")).mode! & 0o777).toBe(0);
+    await setattrFusePath(upper, "/target/private", { mode: 0o700 });
+    expect(text(await readFuseFile(fs, "/target/private/kept"))).toBe("retained");
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test.each([false, true])("overlay rename guards lower destination children with an upper directory=%s", async merged => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await mkdirFusePath(upper, "/source");
+  await writeFuseFile(upper, "/source/kept", bytes("source"));
+  await mkdirFusePath(lower, "/target");
+  if (merged) await mkdirFusePath(upper, "/target");
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  const commit = upper.rename!;
+  upper.rename = async (...args) => {
+    await writeFuseFile(lower, "/target/concurrent", bytes("new child"));
+    return commit(...args);
+  };
+  try {
+    await expect(renameFusePath(fs, "/source", "/target")).rejects.toMatchObject({ code: "EAGAIN" });
+    expect(text(await readFuseFile(fs, "/source/kept"))).toBe("source");
+    expect(text(await readFuseFile(fs, "/target/concurrent"))).toBe("new child");
+    await expect(statFusePath(fs, "/target/kept")).rejects.toMatchObject({ code: "ENOENT" });
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
 test.each(["unlink", "rename", "rmdir"] as const)("overlay %s guards absent lower names at the upper commit", async operation => {
   const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
   if (operation === "rmdir") await mkdirFusePath(upper, "/source");

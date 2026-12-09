@@ -322,6 +322,18 @@ impl FuseFileSystem for GatedFs {
             self.inner.open(ino, open, options).await
         })
     }
+    fn rename<'a>(&'a self, parent: FuseInode, name: &'a [u8], destination: FuseInode, new_name: &'a [u8], options: &'a FuseRenameOptions<'a>) -> FuseFuture<'a, ()> {
+        Box::pin(async move {
+            use std::future::Future;
+            let mut ready = Box::pin(self.gate.cancelled());
+            let mut cancel = options.mutation.operation.cancel.map(|token| Box::pin(token.cancelled()));
+            std::future::poll_fn(|cx| {
+                if cancel.as_mut().is_some_and(|cancel| cancel.as_mut().poll(cx).is_ready()) { return std::task::Poll::Ready(options.mutation.operation.check()); }
+                ready.as_mut().poll(cx).map(|_| Ok(()))
+            }).await?;
+            self.inner.rename(parent, name, destination, new_name, options).await
+        })
+    }
     fn rmdir<'a>(&'a self, parent: FuseInode, name: &'a [u8], options: &'a FuseRemoveOptions<'a>) -> FuseFuture<'a, Option<FuseRemovalReceipt>> {
         Box::pin(async move {
             use std::future::Future;
@@ -2362,4 +2374,545 @@ fn overlay_lower_only_rmdir_rechecks_children_while_parent_copy_up_waits() {
     assert!(block_on(pending).unwrap_err().starts_with("EAGAIN:"));
     assert!(upper.lookup(upper.root(), b"parent", &Default::default()).unwrap_err().starts_with("ENOENT:"));
     assert_eq!(block_on(read_fuse_file(&fs, b"/parent/dir/new", &Default::default())).unwrap(), b"concurrent"); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_rename_files_moves_retained_inode_and_hides_both_lower_names() {
+    for in_upper in [false, true] {
+        let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+        seed(lower.as_ref(), b"/source", b"source"); seed(lower.as_ref(), b"/target", b"target");
+        if in_upper { seed(upper.as_ref(), b"/source", b"source"); }
+        let fs = OverlayFuse::new(lower.clone(), upper).unwrap(); let source = fs.lookup(fs.root(), b"source", &Default::default()).unwrap(); let target = fs.lookup(fs.root(), b"target", &Default::default()).unwrap();
+        let read = FuseOpenOptions { access: FuseAccess::Read, synchronization: None, write_operation: None, special: None };
+        let source_fh = block_on(fs.open(source.ino, &read, &Default::default())).unwrap(); let target_fh = block_on(fs.open(target.ino, &read, &Default::default())).unwrap();
+        block_on(fs.rename(fs.root(), b"source", fs.root(), b"target", &Default::default())).unwrap();
+        assert!(fs.lookup(fs.root(), b"source", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+        let renamed = fs.lookup(fs.root(), b"target", &Default::default()).unwrap(); assert_eq!(renamed.ino, source.ino);
+        assert_eq!(block_on(read_fuse_file(&fs, b"/target", &Default::default())).unwrap(), b"source");
+        assert_eq!(fs.read(source.ino, source_fh, 0, 64, &Default::default()).unwrap(), b"source");
+        assert_eq!(fs.read(target.ino, target_fh, 0, 64, &Default::default()).unwrap(), b"target");
+        block_on(fs.unlink(fs.root(), b"target", &Default::default())).unwrap();
+        assert!(fs.lookup(fs.root(), b"target", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+        assert_eq!(block_on(read_fuse_file(lower.as_ref(), b"/source", &Default::default())).unwrap(), b"source");
+        fs.release(source.ino, source_fh).unwrap(); fs.release(target.ino, target_fh).unwrap(); fs.forget(source.ino, 2).unwrap(); fs.forget(target.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn overlay_rename_symlink_does_not_follow_it_and_preserves_alias_noops() {
+    let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+    let link = block_on(lower.symlink(lower.root(), b"source", b"missing", &Default::default())).unwrap(); lower.forget(link.ino, 1).unwrap();
+    let fs = OverlayFuse::new(lower, upper).unwrap();
+    block_on(fs.rename(fs.root(), b"source", fs.root(), b"renamed", &Default::default())).unwrap();
+    let named = fs.lookup(fs.root(), b"renamed", &Default::default()).unwrap(); assert_eq!(fs.readlink(named.ino, &Default::default()).unwrap(), b"missing");
+    let alias = block_on(fs.link(named.ino, fs.root(), b"alias", &Default::default())).unwrap();
+    block_on(fs.rename(fs.root(), b"renamed", fs.root(), b"alias", &Default::default())).unwrap();
+    let unchanged = fs.lookup(fs.root(), b"renamed", &Default::default()).unwrap(); assert_eq!(unchanged.stat.metadata.nlink, Some(2)); fs.forget(unchanged.ino, 1).unwrap();
+    assert!(block_on(fs.rename(fs.root(), b"renamed", fs.root(), b"alias", &FuseRenameOptions { no_replace: true, ..Default::default() })).unwrap_err().starts_with("EEXIST:"));
+    fs.forget(named.ino, 1).unwrap(); fs.forget(alias.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_rename_reparents_retained_source_and_retires_old_parent() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    for name in [b"from".as_slice(), b"to".as_slice()] { let dir = block_on(lower.mkdir(lower.root(), name, 0o755, &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap(); }
+    seed(lower.as_ref(), b"/from/file", b"data");
+    let fs = OverlayFuse::new(lower, Arc::new(MemoryVfs::new().fuse())).unwrap(); let from = fs.lookup(fs.root(), b"from", &Default::default()).unwrap(); let to = fs.lookup(fs.root(), b"to", &Default::default()).unwrap(); let file = fs.lookup(from.ino, b"file", &Default::default()).unwrap();
+    fs.forget(from.ino, 1).unwrap();
+    block_on(fs.rename(from.ino, b"file", to.ino, b"renamed", &Default::default())).unwrap();
+    assert!(fs.getattr(from.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
+    fs.forget(to.ino, 1).unwrap(); assert!(fs.getattr(to.ino, None, &Default::default()).is_ok());
+    let renamed = fs.lookup(to.ino, b"renamed", &Default::default()).unwrap(); assert_eq!(renamed.ino, file.ino); fs.forget(renamed.ino, 2).unwrap();
+    assert!(fs.getattr(to.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
+    assert_eq!(block_on(read_fuse_file(&fs, b"/to/renamed", &Default::default())).unwrap(), b"data"); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_rename_rechecks_bindings_and_cancellation_before_upper_commit() {
+    for action in ["success", "lower_race", "lower_source_race", "upper_race", "source_race", "cancel", "destroy"] {
+        let lower = Arc::new(MemoryVfs::new().fuse());
+        let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() }); seed(&upper.inner, b"/source", b"data");
+        let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap(); let source = fs.lookup(fs.root(), b"source", &Default::default()).unwrap();
+        let cancel = safe_bash_rust::CancellationToken::new();
+        let options = FuseRenameOptions { mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&cancel), ..Default::default() }, ..Default::default() }, ..Default::default() };
+        let mut pending = fs.rename(fs.root(), b"source", fs.root(), b"target", &options); let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        assert!(pending.as_mut().poll(&mut cx).is_pending()); fs.forget(source.ino, 1).unwrap();
+        if action == "lower_race" { seed(lower.as_ref(), b"/target", b"concurrent"); }
+        if action == "lower_source_race" { seed(lower.as_ref(), b"/source", b"concurrent"); }
+        if action == "upper_race" { seed(&upper.inner, b"/target", b"concurrent"); }
+        if action == "source_race" { block_on(upper.inner.rename(upper.root(), b"source", upper.root(), b"old", &Default::default())).unwrap(); seed(&upper.inner, b"/source", b"concurrent"); }
+        if action == "cancel" { cancel.cancel(); }
+        let destruction = (action == "destroy").then(|| fs.destroy()); upper.gate.cancel();
+        let result = block_on(pending);
+        if action == "success" { result.unwrap(); assert_eq!(block_on(read_fuse_file(&fs, b"/target", &Default::default())).unwrap(), b"data"); }
+        else {
+            assert!(result.unwrap_err().starts_with(match action { "cancel" => "ECANCELED:", "destroy" => "EBADF:", _ => "EAGAIN:" }));
+            assert_eq!(block_on(read_fuse_file(&upper.inner, b"/source", &Default::default())).unwrap(), if action == "source_race" { b"concurrent".as_slice() } else { b"data".as_slice() });
+        }
+        if let Some(destruction) = destruction { block_on(destruction).unwrap(); } block_on(fs.destroy()).unwrap();
+    }
+}
+
+
+#[test]
+fn overlay_lower_rename_failures_leave_no_copy_or_publication() {
+    for symbolic in [false, true] {
+        for action in ["success", "source_race", "target_race", "upper_race", "cancel", "drop", "destroy"] {
+            let lower = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
+            let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
+            if symbolic {
+                let entry = block_on(lower.inner.symlink(lower.root(), b"source", b"missing", &Default::default())).unwrap(); lower.forget(entry.ino, 1).unwrap();
+            } else { seed(&lower.inner, b"/source", b"data"); }
+            seed(&upper.inner, b"/unrelated", b"available");
+            let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+            let source = fs.lookup(fs.root(), b"source", &Default::default()).unwrap();
+            let cancel = safe_bash_rust::CancellationToken::new();
+            let options = FuseRenameOptions { mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&cancel), ..Default::default() }, ..Default::default() }, ..Default::default() };
+            let mut pending = fs.rename(fs.root(), b"source", fs.root(), b"target", &options);
+            let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+            assert!(pending.as_mut().poll(&mut cx).is_pending()); fs.forget(source.ino, 1).unwrap();
+            let unrelated = fs.lookup(fs.root(), b"unrelated", &Default::default()).unwrap(); fs.forget(unrelated.ino, 1).unwrap();
+            for name in [b"source".as_slice(), b"target"] { assert!(fs.lookup(fs.root(), name, &Default::default()).unwrap_err().starts_with("EAGAIN:")); }
+            if action == "source_race" {
+                block_on(lower.inner.rename(lower.root(), b"source", lower.root(), b"old", &Default::default())).unwrap();
+                seed(&lower.inner, b"/source", b"concurrent");
+            }
+            if action == "target_race" { seed(&lower.inner, b"/target", b"concurrent"); }
+            if action == "upper_race" { seed(&upper.inner, b"/target", b"concurrent"); }
+            if action == "cancel" { cancel.cancel(); }
+            let destruction = (action == "destroy").then(|| fs.destroy());
+            lower.gate.cancel(); upper.gate.cancel();
+            if action == "drop" { drop(pending); }
+            else {
+                let result = block_on(pending);
+                if action == "success" { result.unwrap(); }
+                else { assert!(result.unwrap_err().starts_with(match action { "cancel" => "ECANCELED:", "destroy" => "EBADF:", _ => "EAGAIN:" })); }
+            }
+            assert!(upper.lookup(upper.root(), b"source", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+            if action == "success" {
+                let target = fs.lookup(fs.root(), b"target", &Default::default()).unwrap();
+                if symbolic { assert_eq!(fs.readlink(target.ino, &Default::default()).unwrap(), b"missing"); }
+                else { assert_eq!(block_on(read_fuse_file(&fs, b"/target", &Default::default())).unwrap(), b"data"); }
+                fs.forget(target.ino, 1).unwrap();
+            } else {
+                if action == "upper_race" { assert_eq!(block_on(read_fuse_file(&upper.inner, b"/target", &Default::default())).unwrap(), b"concurrent"); }
+                else { assert!(upper.lookup(upper.root(), b"target", &Default::default()).unwrap_err().starts_with("ENOENT:")); }
+                if action != "destroy" {
+                    if !symbolic || action == "source_race" {
+                        seed(&lower.inner, b"/source", b"later");
+                        assert_eq!(block_on(read_fuse_file(&fs, b"/source", &Default::default())).unwrap(), b"later");
+                    }
+                    if action == "target_race" { assert_eq!(block_on(read_fuse_file(&fs, b"/target", &Default::default())).unwrap(), b"concurrent"); }
+                }
+            }
+            if let Some(destruction) = destruction { block_on(destruction).unwrap(); }
+            block_on(fs.destroy()).unwrap();
+        }
+    }
+}
+
+#[test]
+fn overlay_rename_refuses_boundary_crossing_before_effects() {
+    use safe_bash_rust::vfs::mount::{FuseMount, MountFuse};
+    let sandbox = Arc::new(MemoryVfs::new().fuse()); seed(sandbox.as_ref(), b"/file", b"data");
+    let upper = Arc::new(MountFuse::new(vec![FuseMount { path: "/".into(), core: Arc::new(MemoryVfs::new().fuse()), read_only: false }, FuseMount { path: "/sandbox".into(), core: sandbox, read_only: false }]).unwrap());
+    let lower = Arc::new(MemoryVfs::new().fuse()); let dir = block_on(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap();
+    let fs = OverlayFuse::new(lower, upper.clone()).unwrap(); let parent = fs.lookup(fs.root(), b"sandbox", &Default::default()).unwrap();
+    assert!(block_on(fs.rename(parent.ino, b"file", fs.root(), b"escaped", &Default::default())).unwrap_err().starts_with("EXDEV:"));
+    assert_eq!(block_on(read_fuse_file(&fs, b"/sandbox/file", &Default::default())).unwrap(), b"data");
+    block_on(fs.rename(fs.root(), b"dir", fs.root(), b"renamed", &Default::default())).unwrap();
+    let renamed = upper.lookup(upper.root(), b"renamed", &Default::default()).unwrap(); upper.forget(renamed.ino, 1).unwrap();
+    for name in [b"dir".as_slice(), b"escaped"] { assert!(upper.lookup(upper.root(), name, &Default::default()).unwrap_err().starts_with("ENOENT:")); }
+    fs.forget(parent.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+}
+
+
+struct ImplicitFs {
+    inner: safe_bash_rust::vfs::memory::MemoryFuse,
+    implicit: std::sync::atomic::AtomicBool,
+}
+impl ImplicitFs {
+    fn describe(&self, mut stat: FuseStat) -> FuseStat {
+        if stat.metadata.kind == safe_bash_rust::vfs::VfsEntryKind::Directory { stat.implicit_directory = self.implicit.load(std::sync::atomic::Ordering::Relaxed); }
+        stat
+    }
+}
+impl FuseFileSystem for ImplicitFs {
+    fn root(&self) -> FuseInode { self.inner.root() }
+    fn destroy(&self) -> FuseFuture<'_, ()> { self.inner.destroy() }
+    fn lookup(&self, parent: FuseInode, name: &[u8], options: &FuseOptions<'_>) -> Result<FuseEntry, String> {
+        let mut entry = self.inner.lookup(parent, name, options)?; entry.stat = self.describe(entry.stat); Ok(entry)
+    }
+    fn getattr(&self, ino: FuseInode, fh: Option<FuseFileHandle>, options: &FuseOptions<'_>) -> Result<FuseStat, String> { self.inner.getattr(ino, fh, options).map(|stat| self.describe(stat)) }
+    fn open<'a>(&'a self, ino: FuseInode, open: &'a FuseOpenOptions, options: &'a FuseOptions<'a>) -> FuseFuture<'a, FuseFileHandle> { self.inner.open(ino, open, options) }
+    fn mkdir<'a>(&'a self, parent: FuseInode, name: &'a [u8], mode: u32, options: &'a FuseMkdirOptions<'a>) -> FuseFuture<'a, FuseDirectoryCreation> {
+        Box::pin(async move {
+            if options.materialize && self.implicit.load(std::sync::atomic::Ordering::Relaxed) {
+                self.inner.check_entries(&options.mutation)?;
+                let entry = self.inner.lookup(parent, name, &options.mutation.operation)?;
+                self.implicit.store(false, std::sync::atomic::Ordering::Relaxed);
+                Ok(FuseDirectoryCreation { entry, cleanup: None, mode_restore: None })
+            } else { self.inner.mkdir(parent, name, mode, options).await }
+        })
+    }
+    delegate! {
+        file_info(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseFileInfo, String>;
+        seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;
+        probe_read(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseReadiness, String>;
+        write(ino: FuseInode, fh: FuseFileHandle, offset: u64, bytes: &[u8], options: &FuseOptions<'_>) -> Result<usize, String>;
+        append(ino: FuseInode, fh: FuseFileHandle, bytes: &[u8], options: &FuseOptions<'_>) -> Result<FuseAppendResult, String>;
+
+        observe(condition: FuseAtomicCondition<'_>) -> Result<FuseAtomicObservation, String>;
+        check_entries(options: &FuseMutationOptions<'_>) -> Result<(), String>;
+        forget(ino: FuseInode, count: u64) -> Result<(), String>;
+        access(ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String>;
+        read(ino: FuseInode, fh: FuseFileHandle, offset: u64, size: usize, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
+        release(ino: FuseInode, fh: FuseFileHandle) -> Result<(), String>;
+        readlink(ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
+        opendir(ino: FuseInode, options: &FuseOptions<'_>) -> Result<FuseDirectoryHandle, String>;
+        readdir(ino: FuseInode, dh: FuseDirectoryHandle, offset: u64, maximum: usize, options: &FuseOptions<'_>) -> Result<FuseDirectoryPage, String>;
+        releasedir(ino: FuseInode, dh: FuseDirectoryHandle) -> Result<(), String>;
+    }
+}
+
+#[test]
+fn overlay_materializes_lower_and_upper_implicit_directories_without_changing_identity() {
+    for in_upper in [false, true] {
+        let implicit = Arc::new(ImplicitFs { inner: MemoryVfs::new().fuse(), implicit: std::sync::atomic::AtomicBool::new(true) });
+        let dir = block_on(implicit.inner.mkdir(implicit.root(), b"dir", 0o750, &Default::default())).unwrap(); implicit.forget(dir.entry.ino, 1).unwrap();
+        seed(&implicit.inner, b"/dir/file", b"data");
+        let other = Arc::new(MemoryVfs::new().fuse());
+        let fs = if in_upper { OverlayFuse::new(other, implicit.clone()) } else { OverlayFuse::new(implicit.clone(), other) }.unwrap();
+        let before = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap(); assert!(before.stat.implicit_directory);
+        let materialized = block_on(fs.mkdir(fs.root(), b"dir", 0o700, &FuseMkdirOptions { materialize: true, ..Default::default() })).unwrap();
+        assert_eq!(materialized.entry.ino, before.ino); assert!(!materialized.entry.stat.implicit_directory); assert_eq!(materialized.entry.stat.metadata.mode & 0o7777, 0o750);
+        assert_ne!(materialized.entry.stat.revision, before.stat.revision);
+        assert_eq!(block_on(read_fuse_file(&fs, b"/dir/file", &Default::default())).unwrap(), b"data");
+        assert_eq!(implicit.implicit.load(std::sync::atomic::Ordering::Relaxed), !in_upper);
+        let again = block_on(fs.mkdir(fs.root(), b"dir", 0o700, &FuseMkdirOptions { materialize: true, ..Default::default() })).unwrap();
+        assert_eq!(again.entry.ino, before.ino); assert_eq!(again.entry.stat.revision, materialized.entry.stat.revision);
+        fs.forget(before.ino, 3).unwrap(); block_on(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn overlay_implicit_materialization_checks_lower_binding_before_upper_effects() {
+    let lower = Arc::new(ImplicitFs { inner: MemoryVfs::new().fuse(), implicit: std::sync::atomic::AtomicBool::new(true) });
+    let dir = block_on(lower.inner.mkdir(lower.root(), b"dir", 0o750, &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap();
+    let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
+    let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+    let options = FuseMkdirOptions { materialize: true, ..Default::default() }; let mut pending = fs.mkdir(fs.root(), b"dir", 0o700, &options);
+    assert!(pending.as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop())).is_pending());
+    seed(&lower.inner, b"/dir/new", b"concurrent"); upper.gate.cancel();
+    assert!(block_on(pending).unwrap_err().starts_with("EAGAIN:"));
+    assert!(upper.lookup(upper.root(), b"dir", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    assert_eq!(block_on(read_fuse_file(&fs, b"/dir/new", &Default::default())).unwrap(), b"concurrent"); block_on(fs.destroy()).unwrap();
+}
+
+
+#[test]
+fn overlay_upper_unlink_rechecks_lower_absence_before_skipping_whiteout() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() }); seed(&upper.inner, b"/file", b"upper");
+    let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap(); let options = FuseRemoveOptions::default(); let mut pending = fs.unlink(fs.root(), b"file", &options);
+    assert!(pending.as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop())).is_pending());
+    seed(lower.as_ref(), b"/file", b"concurrent"); upper.gate.cancel();
+    assert!(block_on(pending).unwrap_err().starts_with("EAGAIN:"));
+    assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), b"upper");
+    assert_eq!(block_on(read_fuse_file(lower.as_ref(), b"/file", &Default::default())).unwrap(), b"concurrent"); block_on(fs.destroy()).unwrap();
+}
+
+
+#[test]
+fn overlay_upper_only_removal_allows_later_lower_names() {
+    let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse()); seed(upper.as_ref(), b"/source", b"upper");
+    let fs = OverlayFuse::new(lower.clone(), upper).unwrap();
+    block_on(fs.rename(fs.root(), b"source", fs.root(), b"target", &Default::default())).unwrap();
+    block_on(fs.unlink(fs.root(), b"target", &Default::default())).unwrap();
+    for name in [b"/source".as_slice(), b"/target"] {
+        seed(lower.as_ref(), name, b"later"); assert_eq!(block_on(read_fuse_file(&fs, name, &Default::default())).unwrap(), b"later");
+    }
+    block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_rmdir_releases_hidden_children_when_lower_directory_disappears() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let upper = Arc::new(MemoryVfs::new().fuse());
+    let lower_dir = block_on(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default())).unwrap();
+    seed(lower.as_ref(), b"/dir/child", b"old");
+    let fs = OverlayFuse::new(lower.clone(), upper).unwrap();
+    let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+    block_on(fs.unlink(dir.ino, b"child", &Default::default())).unwrap();
+    block_on(lower.unlink(lower_dir.entry.ino, b"child", &Default::default())).unwrap();
+    block_on(lower.rmdir(lower.root(), b"dir", &Default::default())).unwrap();
+    lower.forget(lower_dir.entry.ino, 1).unwrap();
+    block_on(fs.rmdir(fs.root(), b"dir", &Default::default())).unwrap();
+    fs.forget(dir.ino, 1).unwrap();
+    let recreated = block_on(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default())).unwrap();
+    lower.forget(recreated.entry.ino, 1).unwrap();
+    seed(lower.as_ref(), b"/dir/child", b"new");
+    assert_eq!(block_on(read_fuse_file(&fs, b"/dir/child", &Default::default())).unwrap(), b"new");
+    block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_rename_upper_directory_keeps_retained_tree_and_hides_replaced_lower() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let upper = Arc::new(MemoryVfs::new().fuse());
+    let source = block_on(upper.mkdir(upper.root(), b"source", 0o750, &Default::default())).unwrap();
+    upper.forget(source.entry.ino, 1).unwrap();
+    seed(upper.as_ref(), b"/source/child", b"upper");
+    let target = block_on(lower.mkdir(lower.root(), b"target", 0o755, &Default::default())).unwrap();
+    lower.forget(target.entry.ino, 1).unwrap();
+    seed(lower.as_ref(), b"/target/hidden", b"lower");
+    let fs = OverlayFuse::new(lower.clone(), upper).unwrap();
+    let source = fs.lookup(fs.root(), b"source", &Default::default()).unwrap();
+    let child = fs.lookup(source.ino, b"child", &Default::default()).unwrap();
+    let target = fs.lookup(fs.root(), b"target", &Default::default()).unwrap();
+    block_on(fs.unlink(target.ino, b"hidden", &Default::default())).unwrap();
+    block_on(fs.rename(fs.root(), b"source", fs.root(), b"target", &Default::default())).unwrap();
+    let moved = fs.lookup(fs.root(), b"target", &Default::default()).unwrap();
+    assert_eq!(moved.ino, source.ino);
+    assert_eq!(moved.stat.metadata.mode & 0o7777, 0o750);
+    let retained = fs.lookup(moved.ino, b"child", &Default::default()).unwrap();
+    assert_eq!(retained.ino, child.ino);
+    assert_eq!(block_on(read_fuse_file(&fs, b"/target/child", &Default::default())).unwrap(), b"upper");
+    assert!(fs.lookup(moved.ino, b"hidden", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    assert!(fs.lookup(fs.root(), b"source", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    for ino in [source.ino, child.ino, target.ino, moved.ino, retained.ino] { fs.forget(ino, 1).unwrap(); }
+    block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_rename_upper_directory_rejects_cycles_types_and_nonempty_targets() {
+    let upper = Arc::new(MemoryVfs::new().fuse());
+    for name in [b"source".as_slice(), b"target"] {
+        let dir = block_on(upper.mkdir(upper.root(), name, 0o755, &Default::default())).unwrap();
+        upper.forget(dir.entry.ino, 1).unwrap();
+    }
+    seed(upper.as_ref(), b"/target/child", b"kept");
+    seed(upper.as_ref(), b"/file", b"file");
+    let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), upper).unwrap();
+    let source = fs.lookup(fs.root(), b"source", &Default::default()).unwrap();
+    for (parent, name, code) in [(source.ino, b"nested".as_slice(), "EINVAL:"), (fs.root(), b"file", "ENOTDIR:"), (fs.root(), b"target", "ENOTEMPTY:")] {
+        assert!(block_on(fs.rename(fs.root(), b"source", parent, name, &Default::default())).unwrap_err().starts_with(code));
+    }
+    assert!(block_on(fs.rename(fs.root(), b"source", fs.root(), b"target", &FuseRenameOptions { no_replace: true, ..Default::default() })).unwrap_err().starts_with("EEXIST:"));
+    assert_eq!(block_on(read_fuse_file(&fs, b"/target/child", &Default::default())).unwrap(), b"kept");
+    assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), b"file");
+    fs.forget(source.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_rename_upper_directory_rechecks_lower_children_and_cancellation_at_commit() {
+    for action in ["success", "child", "cancel", "drop", "destroy"] {
+        let lower = Arc::new(MemoryVfs::new().fuse());
+        let target = block_on(lower.mkdir(lower.root(), b"target", 0o755, &Default::default())).unwrap();
+        lower.forget(target.entry.ino, 1).unwrap();
+        let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
+        for name in [b"source".as_slice(), b"target"] {
+            let dir = block_on(upper.inner.mkdir(upper.root(), name, 0o755, &Default::default())).unwrap();
+            upper.forget(dir.entry.ino, 1).unwrap();
+        }
+        seed(&upper.inner, b"/source/child", b"kept");
+        let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+        let source = fs.lookup(fs.root(), b"source", &Default::default()).unwrap();
+        let cancel = safe_bash_rust::CancellationToken::new();
+        let options = FuseRenameOptions { mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&cancel), ..Default::default() }, ..Default::default() }, ..Default::default() };
+        let mut pending = fs.rename(fs.root(), b"source", fs.root(), b"target", &options);
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        assert!(pending.as_mut().poll(&mut cx).is_pending());
+        fs.forget(source.ino, 1).unwrap();
+        if action == "child" { seed(lower.as_ref(), b"/target/new", b"concurrent"); }
+        if action == "cancel" { cancel.cancel(); }
+        let destruction = (action == "destroy").then(|| fs.destroy());
+        upper.gate.cancel();
+        if action == "drop" { drop(pending); } else {
+            let result = block_on(pending);
+            if action == "success" { result.unwrap(); }
+            else { assert!(result.unwrap_err().starts_with(match action { "child" => "EAGAIN:", "cancel" => "ECANCELED:", _ => "EBADF:" })); }
+        }
+        let path = if action == "success" { b"/target/child".as_slice() } else { b"/source/child".as_slice() };
+        assert_eq!(block_on(read_fuse_file(&upper.inner, path, &Default::default())).unwrap(), b"kept");
+        if action == "child" { assert_eq!(block_on(read_fuse_file(&fs, b"/target/new", &Default::default())).unwrap(), b"concurrent"); }
+        if let Some(destruction) = destruction { block_on(destruction).unwrap(); }
+        block_on(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn overlay_rename_materializes_merged_tree_without_resurrecting_hidden_children() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let upper = Arc::new(MemoryVfs::new().fuse());
+    for layer in [&lower, &upper] {
+        let dir = block_on(layer.mkdir(layer.root(), b"source", 0o755, &Default::default())).unwrap();
+        layer.forget(dir.entry.ino, 1).unwrap();
+    }
+    let parent = lower.lookup(lower.root(), b"source", &Default::default()).unwrap();
+    let nested = block_on(lower.mkdir(parent.ino, b"nested", 0o755, &Default::default())).unwrap();
+    lower.forget(nested.entry.ino, 1).unwrap(); lower.forget(parent.ino, 1).unwrap();
+    seed(lower.as_ref(), b"/source/nested/file", b"lower");
+    seed(lower.as_ref(), b"/source/deleted", b"hidden");
+    seed(upper.as_ref(), b"/source/upper", b"upper");
+    let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+    let source = fs.lookup(fs.root(), b"source", &Default::default()).unwrap();
+    let nested = fs.lookup(source.ino, b"nested", &Default::default()).unwrap();
+    let child = fs.lookup(nested.ino, b"file", &Default::default()).unwrap();
+    block_on(fs.unlink(source.ino, b"deleted", &Default::default())).unwrap();
+    block_on(fs.rename(fs.root(), b"source", fs.root(), b"target", &Default::default())).unwrap();
+    assert!(fs.lookup(fs.root(), b"source", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    let target = fs.lookup(fs.root(), b"target", &Default::default()).unwrap();
+    assert_eq!(target.ino, source.ino);
+    assert_eq!(fs.lookup(target.ino, b"nested", &Default::default()).unwrap().ino, nested.ino);
+    assert_eq!(fs.lookup(nested.ino, b"file", &Default::default()).unwrap().ino, child.ino);
+    assert!(fs.lookup(target.ino, b"deleted", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    assert_eq!(block_on(read_fuse_file(&fs, b"/target/nested/file", &Default::default())).unwrap(), b"lower");
+    assert_eq!(block_on(read_fuse_file(&fs, b"/target/upper", &Default::default())).unwrap(), b"upper");
+    seed(lower.as_ref(), b"/source/nested/file", b"later");
+    assert_eq!(block_on(read_fuse_file(&fs, b"/target/nested/file", &Default::default())).unwrap(), b"lower");
+    fs.forget(child.ino, 2).unwrap(); fs.forget(nested.ino, 2).unwrap(); fs.forget(source.ino, 2).unwrap();
+    block_on(fs.destroy()).unwrap();
+}
+
+
+#[test]
+fn overlay_merged_rename_rolls_back_copies_and_preserves_concurrent_writers() {
+    use std::task::{Context, Waker};
+    for action in ["cancel", "drop", "destroy", "lower_write", "lower_child", "target", "upper_write"] {
+        let lower = Arc::new(MemoryVfs::new().fuse());
+        let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
+        for layer in [lower.as_ref(), &upper.inner] {
+            let dir = block_on(layer.mkdir(layer.root(), b"source", 0o755, &Default::default())).unwrap(); layer.forget(dir.entry.ino, 1).unwrap();
+        }
+        seed(lower.as_ref(), b"/source/file", b"original");
+        let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+        let cancel = safe_bash_rust::CancellationToken::new();
+        let options = FuseRenameOptions { mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&cancel), ..Default::default() }, ..Default::default() }, ..Default::default() };
+        let mut rename = fs.rename(fs.root(), b"source", fs.root(), b"target", &options);
+        assert!(rename.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_pending(), "{action}");
+        assert_eq!(block_on(read_fuse_file(&upper.inner, b"/source/file", &Default::default())).unwrap(), b"original");
+        match action {
+            "lower_write" => seed(lower.as_ref(), b"/source/file", b"concurrent"),
+            "lower_child" => seed(lower.as_ref(), b"/source/new", b"concurrent"),
+            "target" => { let dir = block_on(lower.mkdir(lower.root(), b"target", 0o755, &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap(); },
+            "upper_write" => { seed(&upper.inner, b"/source/file", b"writer"); cancel.cancel(); },
+            "cancel" => cancel.cancel(),
+            _ => (),
+        }
+        upper.gate.cancel();
+        if action == "drop" {
+            drop(rename);
+            // A subsequent mutation drains the interrupted copy journal.
+            block_on(fs.symlink(fs.root(), b"after", b"missing", &Default::default())).unwrap();
+        } else if action == "destroy" {
+            let destroy = fs.destroy();
+            assert!(block_on(rename).unwrap_err().starts_with("EBADF:"));
+            block_on(destroy).unwrap();
+        } else {
+            let error = block_on(rename).unwrap_err();
+            assert!(error.starts_with(if matches!(action, "cancel" | "upper_write") { "ECANCELED:" } else { "EAGAIN:" }), "{action}: {error}");
+        }
+        if action == "upper_write" {
+            assert_eq!(block_on(read_fuse_file(&upper.inner, b"/source/file", &Default::default())).unwrap(), b"writer");
+        } else {
+            assert!(block_on(read_fuse_file(&upper.inner, b"/source/file", &Default::default())).unwrap_err().starts_with("ENOENT:"), "{action}");
+        }
+        assert!(upper.lookup(upper.root(), b"target", &Default::default()).unwrap_err().starts_with("ENOENT:"), "{action}");
+        block_on(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn overlay_lower_tree_copy_interruption_cleans_directories_and_retains_lower_data() {
+    use std::task::{Context, Waker};
+    for action in ["cancel", "drop", "destroy"] {
+        let lower = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
+        let upper = Arc::new(MemoryVfs::new().fuse());
+        let source = block_on(lower.inner.mkdir(lower.root(), b"source", 0o755, &Default::default())).unwrap();
+        let nested = block_on(lower.inner.mkdir(source.entry.ino, b"nested", 0o755, &Default::default())).unwrap();
+        lower.forget(nested.entry.ino, 1).unwrap(); lower.forget(source.entry.ino, 1).unwrap();
+        seed(&lower.inner, b"/source/nested/file", b"original");
+        let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+        let cancel = safe_bash_rust::CancellationToken::new();
+        let options = FuseRenameOptions { mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&cancel), ..Default::default() }, ..Default::default() }, ..Default::default() };
+        let mut rename = fs.rename(fs.root(), b"source", fs.root(), b"target", &options);
+        assert!(rename.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_pending(), "{action}");
+        if action == "drop" { drop(rename); }
+        else if action == "cancel" { cancel.cancel(); assert!(block_on(rename).unwrap_err().starts_with("ECANCELED:")); }
+        else { let destroy = fs.destroy(); assert!(block_on(rename).unwrap_err().starts_with("EBADF:")); block_on(destroy).unwrap(); }
+        block_on(fs.destroy()).unwrap();
+        assert!(upper.lookup(upper.root(), b"source", &Default::default()).unwrap_err().starts_with("ENOENT:"), "{action}");
+        assert!(upper.lookup(upper.root(), b"target", &Default::default()).unwrap_err().starts_with("ENOENT:"), "{action}");
+        assert_eq!(block_on(read_fuse_file(&lower.inner, b"/source/nested/file", &Default::default())).unwrap(), b"original");
+    }
+}
+
+#[test]
+fn overlay_rename_does_not_read_upper_only_subtrees() {
+    for merged in [false, true] {
+        let lower = Arc::new(MemoryVfs::new().fuse());
+        let upper = Arc::new(MemoryVfs::new().fuse());
+        let source = block_on(upper.mkdir(upper.root(), b"source", 0o755, &Default::default())).unwrap();
+        let private = block_on(upper.mkdir(source.entry.ino, b"private", 0o000, &Default::default())).unwrap();
+        upper.forget(private.entry.ino, 1).unwrap(); upper.forget(source.entry.ino, 1).unwrap();
+        if merged { let dir = block_on(lower.mkdir(lower.root(), b"source", 0o755, &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap(); }
+        let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
+        block_on(fs.rename(fs.root(), b"source", fs.root(), b"target", &Default::default())).unwrap();
+        let target = upper.lookup(upper.root(), b"target", &Default::default()).unwrap();
+        let private = upper.lookup(target.ino, b"private", &Default::default()).unwrap();
+        assert_eq!(private.stat.metadata.mode & 0o7777, 0);
+        upper.forget(private.ino, 1).unwrap(); upper.forget(target.ino, 1).unwrap();
+        block_on(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn dropping_overlay_releases_borrowed_backing_lookups() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let upper = Arc::new(MemoryVfs::new().fuse());
+    seed(lower.as_ref(), b"/lower", b"lower"); seed(upper.as_ref(), b"/upper", b"upper");
+    let low = lower.lookup(lower.root(), b"lower", &Default::default()).unwrap();
+    let high = upper.lookup(upper.root(), b"upper", &Default::default()).unwrap();
+    let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+    for name in [b"lower".as_slice(), b"upper"] {
+        let entry = fs.lookup(fs.root(), name, &Default::default()).unwrap();
+        block_on(fs.open(entry.ino, &FuseOpenOptions { access: FuseAccess::Read, synchronization: None, write_operation: None, special: None }, &Default::default())).unwrap();
+    }
+    drop(fs);
+    lower.forget(low.ino, 1).unwrap(); upper.forget(high.ino, 1).unwrap();
+    assert!(lower.getattr(low.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
+    assert!(upper.getattr(high.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
+    assert_eq!(block_on(read_fuse_file(lower.as_ref(), b"/lower", &Default::default())).unwrap(), b"lower");
+    assert_eq!(block_on(read_fuse_file(upper.as_ref(), b"/upper", &Default::default())).unwrap(), b"upper");
+}
+
+#[test]
+fn failed_interrupted_copy_cleanup_does_not_skip_teardown_or_next_mutation() {
+    use std::task::{Context, Waker};
+    for next_mutation in [false, true] {
+        let lower = Arc::new(MemoryVfs::new().fuse());
+        let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
+        for layer in [lower.as_ref(), &upper.inner] {
+            let dir = block_on(layer.mkdir(layer.root(), b"source", 0o755, &Default::default())).unwrap(); layer.forget(dir.entry.ino, 1).unwrap();
+        }
+        seed(lower.as_ref(), b"/source/file", b"data");
+        let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+        let source = fs.lookup(fs.root(), b"source", &Default::default()).unwrap();
+        let file = fs.lookup(source.ino, b"file", &Default::default()).unwrap();
+        block_on(fs.open(file.ino, &FuseOpenOptions { access: FuseAccess::Read, synchronization: None, write_operation: None, special: None }, &Default::default())).unwrap();
+        let high = upper.lookup(upper.root(), b"source", &Default::default()).unwrap();
+        let low_parent = lower.lookup(lower.root(), b"source", &Default::default()).unwrap();
+        let low = lower.lookup(low_parent.ino, b"file", &Default::default()).unwrap(); lower.forget(low_parent.ino, 1).unwrap();
+        let options = FuseRenameOptions::default();
+        let mut rename = fs.rename(fs.root(), b"source", fs.root(), b"target", &options);
+        assert!(rename.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_pending());
+        block_on(upper.inner.setattr(high.ino, &FuseAttributes { mode: Some(0o555), ..Default::default() }, None, &Default::default())).unwrap();
+        drop(rename); upper.gate.cancel();
+        if next_mutation { block_on(fs.symlink(fs.root(), b"next", b"missing", &Default::default())).unwrap(); }
+        assert!(block_on(fs.destroy()).unwrap_err().starts_with("EACCES:"));
+        upper.forget(high.ino, 1).unwrap(); lower.forget(low.ino, 1).unwrap();
+        assert!(upper.getattr(high.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
+        assert!(lower.getattr(low.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
+    }
 }

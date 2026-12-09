@@ -3858,6 +3858,18 @@
       "types": "./dist/worker/filesystem.d.ts",
       "poe-code-source": "./src/worker/filesystem.ts",
       "import": "./dist/worker/filesystem.js"
+    },
+    "./commands/tesseract": {
+      "types": "./dist/commands/tesseract/index.d.ts",
+      "workerd": null,
+      "browser": null,
+      "import": "./dist/commands/tesseract/index.js"
+    },
+    "./commands/ocrmypdf": {
+      "types": "./dist/commands/ocrmypdf/index.d.ts",
+      "workerd": null,
+      "browser": null,
+      "import": "./dist/commands/ocrmypdf/index.js"
     }
   },
   "sideEffects": [

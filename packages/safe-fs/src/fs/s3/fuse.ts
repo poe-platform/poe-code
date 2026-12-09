@@ -379,7 +379,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
         catch (error) { const held = nodes.get(entry.ino)!; held.references--; retire(held); throw error; }
       }, undefined, true);
     },
-    async fileInfo(ino, fh, controls = {}) { const held = file(ino, fh); return run(held.node, controls, async () => ({ seekable: held.data !== undefined, wholeFile: true, appendPosition: held.data !== undefined }), held); },
+    async fileInfo(ino, fh, controls = {}) { const held = file(ino, fh); return run(held.node, controls, async () => ({ seekable: held.data !== undefined, wholeFile: true, appendPosition: held.data !== undefined, publication: 'conditional' as const }), held); },
     async probeRead(ino, fh, controls = {}) { const held = file(ino, fh); return run(held.node, controls, async () => held.eof || held.data !== undefined || held.remainder?.length ? 'ready' as const : 'unknown' as const, held); },
     async seekEnd(ino, fh, controls = {}) { const held = file(ino, fh); return run(held.node, controls, async () => { if (!held.data) throw new FsError('ESPIPE'); return BigInt(held.data.length); }, held); },
     async read(ino, fh, offset, size, controls = {}) {

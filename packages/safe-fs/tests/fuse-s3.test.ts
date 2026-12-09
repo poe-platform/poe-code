@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { createS3FuseFileSystem } from '../src/fs/s3/fuse.js';
 import { MockS3Client } from '../src/fs/s3/mock.js';
-import { readFuseFile, writeFuseFile, readFuseDirectory } from '../src/fs/fuse-runtime.js';
+import { readFuseFile, writeFuseFile, readFuseDirectory, openFuseFile } from '../src/fs/fuse-runtime.js';
 import { toByteSource } from '../src/contracts/io.js';
 const bytes = (value: string) => new TextEncoder().encode(value);
 function fixture(options = {}) {
@@ -48,6 +48,19 @@ test('raw S3 FUSE supports buffered writes and atomic conditional publication', 
     await assert.rejects(core.publish!(core.root, bytes('file'), toByteSource('stale'), { expected: first.attr.revision! }), { code: 'EAGAIN' });
     assert.deepEqual(await readFuseFile(fs, '/file', { maxBytes: 100 }), bytes('two'));
     await core.destroy();
+});
+test('raw S3 exposes conditional publication so truncating open publishes before returning', async () => {
+    const { fs } = fixture();
+    await writeFuseFile(fs, '/file', bytes('old'));
+    const writer = await openFuseFile(fs, '/file', { flag: 'w' });
+    try {
+        assert.equal((await fs.fileInfo!(writer.ino, writer.fh)).publication, 'conditional');
+        assert.deepEqual(await readFuseFile(fs, '/file'), new Uint8Array());
+        await fs.write!(writer.ino, writer.fh, 0n, bytes('new'));
+        assert.deepEqual(await readFuseFile(fs, '/file'), new Uint8Array());
+        await fs.flush!(writer.ino, writer.fh);
+        assert.deepEqual(await readFuseFile(fs, '/file'), bytes('new'));
+    } finally { await writer.release(); await fs.destroy(); }
 });
 test('raw S3 FUSE lists explicit and implicit directories and renames configured keys', async () => {
     const { fs, core } = fixture({ prefix: 'prefix', pageSize: 1 });

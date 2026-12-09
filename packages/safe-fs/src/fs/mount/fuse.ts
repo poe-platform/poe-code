@@ -836,9 +836,12 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
           const seekable = info?.seekable;
           const appendPosition = info?.appendPosition;
           const wholeFile = info?.wholeFile;
+          const publication = info?.publication;
           if (typeof seekable !== "boolean" || appendPosition !== undefined && typeof appendPosition !== "boolean"
-            || wholeFile !== undefined && typeof wholeFile !== "boolean") fail("EIO");
-          return { seekable, ...(wholeFile === undefined ? {} : { wholeFile }), ...(appendPosition === undefined ? {} : { appendPosition }) };
+            || wholeFile !== undefined && typeof wholeFile !== "boolean"
+            || publication !== undefined && publication !== "conditional") fail("EIO");
+          return { seekable, ...(wholeFile === undefined ? {} : { wholeFile }), ...(appendPosition === undefined ? {} : { appendPosition }),
+            ...(publication === undefined ? {} : { publication }) };
         }, node, held);
       });
     },

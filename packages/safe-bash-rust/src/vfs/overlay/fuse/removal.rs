@@ -2,13 +2,13 @@ use super::*;
 
 // Whiteouts outlive inode references. Bound their retained path metadata even
 // when both borrowed layers allow an unlimited sequence of temporary names.
-const MAX_WHITEOUT_BYTES: usize = 16 * 1024 * 1024;
+pub(super) const MAX_WHITEOUT_BYTES: usize = 16 * 1024 * 1024;
 
-struct Removing<'a>(&'a OverlayFuse);
+pub(super) struct Removing<'a>(pub(super) &'a OverlayFuse);
 impl Drop for Removing<'_> {
     fn drop(&mut self) {
         let mut state = self.0.state.lock().unwrap();
-        state.removing = None;
+        state.removing.clear();
         state.generation = state.generation.wrapping_add(1);
     }
 }
@@ -30,11 +30,34 @@ impl OverlayFuse {
         let path = Self::child_path(&state, parent, name);
         !(1..=path.len()).any(|length| state.whiteouts.contains_key(&path[..length]))
     }
-    fn prepare_whiteout(&self, parent: FuseInode, name: &[u8], directory: bool) -> Result<Option<(Vec<Vec<u8>>, usize)>, String> {
+    pub(super) fn prepare_whiteout(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        directory: bool,
+        observations: &mut Vec<FuseAtomicObservation>,
+        options: &FuseOptions<'_>,
+    ) -> Result<Option<(Vec<Vec<u8>>, usize)>, String> {
+        let (lower, path) = {
+            let state = self.state.lock().unwrap();
+            let Some(lower) = state.nodes[&parent.id].lower else { return Ok(None); };
+            let path = Self::child_path(&state, parent.id, name);
+            if (1..=path.len()).any(|length| state.whiteouts.contains_key(&path[..length])) { return Ok(None); }
+            (lower, path)
+        };
+        let entry = self.maybe(1, Some(lower), name, options)?;
+        let present = entry.is_some();
+        let observed = (|| {
+            let expected = entry.as_ref().map(|entry| entry.stat.revision.clone().ok_or("ENOTSUP: whiteout admission requires lower revisions")).transpose()?;
+            self.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding { parent: lower, name: name.to_vec(), expected }))
+        })();
+        if let Some(entry) = entry { self.record(self.layers[1].forget(entry.ino, 1)); }
+        observations.push(observed?);
+        // No marker is needed for a name the lower still lacks at commit.
+        // Retain absence until the upper mutation commits so a racing lower
+        // insertion cannot be exposed by an unchecked removal.
+        if !present { return Ok(None); }
         let state = self.state.lock().unwrap();
-        if state.nodes[&parent.id].lower.is_none() { return Ok(None); }
-        let path = Self::child_path(&state, parent.id, name);
-        if (1..=path.len()).any(|length| state.whiteouts.contains_key(&path[..length])) { return Ok(None); }
         let bytes = path.iter().try_fold(std::mem::size_of::<Vec<Vec<u8>>>() + std::mem::size_of::<usize>(), |total, component| {
             total.checked_add(std::mem::size_of::<Vec<u8>>())?.checked_add(component.len())
         }).ok_or("ENOSPC: overlay whiteout metadata limit")?;
@@ -44,17 +67,19 @@ impl OverlayFuse {
         }
         Ok(Some((path, bytes)))
     }
-    fn hide_entry(&self, parent: FuseInode, name: &[u8], ino: FuseInode, whiteout: Option<(Vec<Vec<u8>>, usize)>, directory: bool) {
+    pub(super) fn hide_entry(&self, parent: FuseInode, name: &[u8], ino: FuseInode, whiteout: Option<(Vec<Vec<u8>>, usize)>, directory: bool) {
         let mut state = self.state.lock().unwrap();
-        if let Some((path, bytes)) = whiteout {
+        if directory {
+            let path = Self::child_path(&state, parent.id, name);
             let mut reclaimed = 0;
-            if directory {
-                state.whiteouts.retain(|hidden, bytes| {
-                    if hidden.starts_with(&path) { reclaimed += *bytes; false } else { true }
-                });
-            }
+            state.whiteouts.retain(|hidden, bytes| {
+                if hidden.len() > path.len() && hidden.starts_with(&path) { reclaimed += *bytes; false } else { true }
+            });
+            state.whiteout_bytes -= reclaimed;
+        }
+        if let Some((path, bytes)) = whiteout {
             state.whiteouts.insert(path, bytes);
-            state.whiteout_bytes = state.whiteout_bytes - reclaimed + bytes;
+            state.whiteout_bytes += bytes;
         }
         let owner = state.nodes.get_mut(&parent.id).unwrap();
         if owner.children.get(name) == Some(&ino.id) { owner.children.remove(name); }
@@ -112,12 +137,12 @@ impl OverlayFuse {
                 let expected = selected_revision.clone().ok_or("ENOTSUP: lower removal requires revisions")?;
                 observed.push(self.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding { parent: owner.lower.ok_or("ENOENT: overlay lower parent missing")?, name: name.to_vec(), expected: Some(expected) }))?);
             }
+            let whiteout = self.prepare_whiteout(parent, name, directory, &mut observed, &controls)?;
             let guards = FuseMutationOptions { observations: &observed, ..guards };
             self.observations(&guards)?;
-            let whiteout = self.prepare_whiteout(parent, name, directory)?;
             {
                 let mut state = self.state.lock().unwrap();
-                state.removing = Some(Self::child_path(&state, parent.id, name));
+                state.removing = vec![Self::child_path(&state, parent.id, name)];
                 state.generation = state.generation.wrapping_add(1);
             }
             let _removing = Removing(self);
@@ -185,6 +210,26 @@ mod tests {
         assert!(fs.lookup(fs.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
         assert!(matches!(fs.destroy().as_mut().poll(&mut cx), Poll::Ready(Ok(()))));
     }
+    #[test]
+    fn directory_removal_reclaims_child_budget_without_lower_marker() {
+        use std::task::{Context, Poll, Waker};
+        macro_rules! done { ($future:expr) => { match $future.as_mut().poll(&mut Context::from_waker(Waker::noop())) { Poll::Ready(result) => result.unwrap(), Poll::Pending => panic!("memory operation suspended") } }; }
+        let lower = Arc::new(MemoryVfs::new().fuse());
+        let dir = done!(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default()));
+        let file = done!(lower.create(dir.entry.ino, b"child", &Default::default()));
+        lower.release(file.entry.ino, file.fh).unwrap(); lower.forget(file.entry.ino, 1).unwrap();
+        let fs = OverlayFuse::new(lower.clone(), Arc::new(MemoryVfs::new().fuse())).unwrap();
+        let retained = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+        done!(fs.unlink(retained.ino, b"child", &Default::default()));
+        assert!(fs.state.lock().unwrap().whiteout_bytes > 0);
+        done!(lower.unlink(dir.entry.ino, b"child", &Default::default()));
+        done!(lower.rmdir(lower.root(), b"dir", &Default::default()));
+        lower.forget(dir.entry.ino, 1).unwrap();
+        done!(fs.rmdir(fs.root(), b"dir", &Default::default()));
+        { let state = fs.state.lock().unwrap(); assert!(state.whiteouts.is_empty()); assert_eq!(state.whiteout_bytes, 0); }
+        fs.forget(retained.ino, 1).unwrap(); done!(fs.destroy());
+    }
+
     #[test]
     fn directory_whiteout_reclaims_child_budget_at_capacity() {
         use std::task::{Context, Poll, Waker};

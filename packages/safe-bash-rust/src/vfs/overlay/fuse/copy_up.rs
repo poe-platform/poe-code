@@ -16,15 +16,15 @@ impl Drop for Mutation<'_> {
         done.cancel();
     }
 }
-struct Source<'a> {
-    fs: &'a OverlayFuse,
-    ino: FuseInode,
-    fh: FuseFileHandle,
-    options: FuseOptions<'a>,
-    revision: FuseRevision,
-    size: usize,
-    offset: u64,
-    closed: bool,
+pub(super) struct Source<'a> {
+    pub(super) fs: &'a OverlayFuse,
+    pub(super) ino: FuseInode,
+    pub(super) fh: FuseFileHandle,
+    pub(super) options: FuseOptions<'a>,
+    pub(super) revision: FuseRevision,
+    pub(super) size: usize,
+    pub(super) offset: u64,
+    pub(super) closed: bool,
 }
 impl Drop for Source<'_> {
     fn drop(&mut self) {
@@ -81,11 +81,16 @@ impl OverlayFuse {
             let previous = {
                 let mut state = self.state.lock().unwrap();
                 if let Some(previous) = &state.mutating {
-                    previous.clone()
+                    Some(previous.clone())
                 } else {
                     state.mutating = Some(CancellationToken::new());
-                    return Ok(Mutation(self));
+                    None
                 }
+            };
+            let Some(previous) = previous else {
+                let mutation = Mutation(self);
+                self.record(self.rollback_copies().await);
+                return Ok(mutation);
             };
             let mut done = Box::pin(previous.cancelled());
             let mut cancel = options.cancel.map(|token| Box::pin(token.cancelled()));
@@ -234,6 +239,13 @@ impl OverlayFuse {
             {
                 let mut state = self.state.lock().unwrap();
                 state.nodes.get_mut(&id).unwrap().upper = Some(copied.ino);
+                if state.copying {
+                    state.nodes.get_mut(&id).unwrap().pending += 1;
+                    state.copies.push(materialize::Copy {
+                        node: id, ino: copied.ino, parent: upper_parent, name: node.name.clone(),
+                        revision: copied.stat.revision.clone(), directory: before.metadata.kind == VfsEntryKind::Directory,
+                    });
+                }
                 state.generation = state.generation.wrapping_add(1);
             }
             let mut revision = copied.stat.revision;
@@ -259,6 +271,9 @@ impl OverlayFuse {
                     )
                     .await?
                     .revision;
+            }
+            if let Some(copy) = self.state.lock().unwrap().copies.iter_mut().find(|copy| copy.ino == copied.ino) {
+                copy.revision = revision.clone();
             }
             Ok((copied.ino, revision))
         })

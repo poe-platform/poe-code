@@ -1,9 +1,11 @@
 mod copy_up;
+mod materialize;
 mod create;
 mod link;
 mod metadata;
 mod publication;
 mod removal;
+mod rename;
 mod namespace;
 use crate::CancellationToken;
 use crate::vfs::fuse::*;
@@ -104,7 +106,7 @@ struct State {
     generation: u64,
     whiteouts: HashMap<Vec<Vec<u8>>, usize>,
     whiteout_bytes: usize,
-    removing: Option<Vec<Vec<u8>>>,
+    removing: Vec<Vec<Vec<u8>>>,
     nodes: HashMap<u64, Node>,
     files: HashMap<u64, File>,
     directories: HashMap<u64, Directory>,
@@ -112,6 +114,8 @@ struct State {
     borrowed: HashMap<u64, Borrow>,
     failure: Option<String>,
     mutating: Option<CancellationToken>,
+    copying: bool,
+    copies: Vec<materialize::Copy>,
     destroying: bool,
     destroyed: Option<Result<(), String>>,
 }
@@ -595,7 +599,7 @@ impl OverlayFuse {
             let (node, generation) = {
                 let state = self.state.lock().unwrap();
                 let path = Self::child_path(&state, parent.id, name);
-                if state.removing.as_ref().is_some_and(|removing| path.starts_with(removing)) {
+                if state.removing.iter().any(|removing| path.starts_with(removing)) {
                     return Err("EAGAIN: overlay entry removal pending".into());
                 }
                 (state.nodes[&parent.id].clone(), state.generation)
@@ -784,6 +788,7 @@ impl FuseFileSystem for OverlayFuse {
             for done in pending {
                 done.cancelled().await;
             }
+            let _mutation = self.mutation(&Default::default()).await?;
             let work = {
                 let mut state = self.state.lock().unwrap();
                 if let Some(result) = &state.destroyed {
@@ -1024,6 +1029,16 @@ impl FuseFileSystem for OverlayFuse {
                 .await.map(|published| published.entry)
         })
     }
+    fn rename<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &'a [u8],
+        destination: FuseInode,
+        new_name: &'a [u8],
+        options: &'a FuseRenameOptions<'a>,
+    ) -> FuseFuture<'a, ()> {
+        Box::pin(self.rename_entry(parent, name, destination, new_name, options))
+    }
     fn unlink<'a>(
         &'a self,
         parent: FuseInode,
@@ -1193,7 +1208,7 @@ impl FuseFileSystem for OverlayFuse {
     ) -> Result<FuseDirectoryHandle, String> {
         options.check()?;
         let (node, _operation) = self.admit(ino)?;
-        if self.state.lock().unwrap().removing.is_some() { return Err("EAGAIN: overlay removal pending".into()); }
+        if !self.state.lock().unwrap().removing.is_empty() { return Err("EAGAIN: overlay removal pending".into()); }
         let mut directory = Directory {
             node: ino.id,
             generation: self.state.lock().unwrap().generation,
@@ -1254,7 +1269,7 @@ impl FuseFileSystem for OverlayFuse {
         };
         {
             let state = self.state.lock().unwrap();
-            if held.generation != state.generation || state.removing.is_some() {
+            if held.generation != state.generation || !state.removing.is_empty() {
                 return Err("EAGAIN: overlay directory changed".into());
             }
         }
@@ -1287,7 +1302,7 @@ impl FuseFileSystem for OverlayFuse {
         let entries = self.page(&held, &mut cursor, maximum, options)?;
         {
             let mut state = self.state.lock().unwrap();
-            if held.generation != state.generation || state.removing.is_some() {
+            if held.generation != state.generation || !state.removing.is_empty() {
                 return Err("EAGAIN: overlay directory changed".into());
             }
             if let Some(held) = state.directories.get_mut(&dh.id) {
@@ -1314,5 +1329,21 @@ impl FuseFileSystem for OverlayFuse {
         let _operation = self.operation(&mut state, vec![], None)?;
         let held = state.directories.remove(&dh.id).unwrap();
         self.retire_handle(state, dh.id, Held::Directory(held))
+    }
+}
+
+
+impl Drop for OverlayFuse {
+    fn drop(&mut self) {
+        // Dropping a borrowed view retires its tokens. Async rollback and its
+        // errors require explicit destroy, as with the other composed views.
+        let Ok(state) = self.state.get_mut() else { return; };
+        let files = std::mem::take(&mut state.files);
+        let directories = std::mem::take(&mut state.directories);
+        let mut nodes = std::mem::take(&mut state.nodes);
+        for file in files.into_values() { let _ = self.close_backing(&Held::File(file)); }
+        for directory in directories.into_values() { let _ = self.close_backing(&Held::Directory(directory)); }
+        nodes.remove(&1);
+        let _ = self.forget_backing(nodes.into_values().collect());
     }
 }

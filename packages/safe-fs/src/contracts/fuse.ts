@@ -138,6 +138,9 @@ export interface FuseAppendResult {
 }
 
 export interface FuseFileInfo {
+  /** Pinned immutable reads and private writes published conditionally on flush
+   * or release. Append selects this handle's private EOF. Omitted is unknown. */
+  readonly publication?: "conditional";
   /** Arbitrary positioned I/O is supported by this acquired handle. This does
    * not grant read/write access, nor imply a provider-owned shared cursor. */
   readonly seekable: boolean;

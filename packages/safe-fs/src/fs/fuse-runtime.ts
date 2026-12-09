@@ -340,8 +340,20 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
     let attr: FuseStat;
     if (flag === "w" && resolved.attr.type === "file") {
       const setattr = fs.setattr!;
+      const fileInfo = fs.fileInfo;
+      let conditional = false;
+      if (fileInfo) {
+        try { conditional = (await fileInfo.call(fs, resolved.ino, fh, options)).publication === "conditional"; }
+        catch (error) { if (!isFsError(error, "ENOTSUP")) throw error; }
+      }
+      const flush = conditional ? fs.flush : undefined;
+      if (conditional && !flush) throw new FsError("ENOTSUP");
       signal?.throwIfAborted();
       attr = await setattr.call(fs, resolved.ino, { size: 0n }, fh, options);
+      if (flush) {
+        await flush.call(fs, resolved.ino, fh, options);
+        attr = await fs.getattr(resolved.ino, fh, options);
+      }
     } else {
       const getattr = fs.getattr;
       signal?.throwIfAborted();

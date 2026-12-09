@@ -412,6 +412,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
   };
   const materialize = async (entry: Node, options: FsOptions, guards: Array<() => void>, retained: Node[], copies: Array<{ entry: Node; side: Side }>): Promise<void> => {
     entry.references++; retained.push(entry);
+    if (entry.upper && !entry.lower) return;
     if (entry.lower) {
       const side = entry.lower, before = await side.core.getattr(side.ino, undefined, options);
       if (!entry.upper || before.type === "directory") {
@@ -980,7 +981,8 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           if ((await attr(entry, options)).type === "directory" && isPathWithin(before, after)) fail("EINVAL");
           try { replaced = await acquire(target, bytes, options); } catch (error) { if (!isFsError(error, "ENOENT")) throw error; }
           if (replaced && options.noReplace) fail("EEXIST");
-          if (target.lower && lowerVisible(after) && !replaced?.upper) {
+          if (target.lower && lowerVisible(after)
+            && (!replaced?.upper || replaced.lower && (await attr(replaced, options)).type === "directory")) {
             const inspection = fuseAtomicInspections.get(lower), parent = target.lower;
             if (!inspection || !fuseAtomicInspections.has(upper)) fail("ENOTSUP");
             const expected = replaced?.lower ? (await lower.getattr(replaced.lower.ino, undefined, options)).revision : undefined;

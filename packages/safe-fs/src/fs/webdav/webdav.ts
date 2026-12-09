@@ -122,6 +122,7 @@ function preflightTimestamps(property: XmlElement, maxTimestampPropertyBytes: nu
   return text;
 }
 
+const resourceDomain = {};
 const propfindBody = '<?xml version="1.0" encoding="utf-8"?>'
   + '<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/>'
   + `<d:getlastmodified/><d:creationdate/><d:getetag/><v:timestamps xmlns:v="${timestampNamespace}"/></d:prop></d:propfind>`;
@@ -607,7 +608,12 @@ export class WebDavFileSystem implements FileSystem {
         }
       },
     };
-    registerFuseIdentity(core, ino => ({ domain: core, node: inode(ino) }));
+    registerFuseIdentity(core, async (ino, options) => {
+      const node = inode(ino);
+      if (!node.linked) return undefined;
+      const identifier = await host.resourceId(node.path, options, node.etag);
+      return identifier === undefined ? undefined : { domain: resourceDomain, node: identifier };
+    });
     return scopeFuseFileSystem(core, () => {}, new AbortController().signal);
   }
 
@@ -674,10 +680,10 @@ export class WebDavFileSystem implements FileSystem {
     return compareEntries(this, path, peer, peerPath, options);
   }
 
-  private async resourceId(input: string, options: FsOptions): Promise<string | undefined> {
+  private async resourceId(input: string, options: FsOptions, etag?: string): Promise<string | undefined> {
     const path = normalize(input);
     return this.request("PROPFIND", path, options, {
-      headers: { Depth: "0", "Content-Type": "application/xml; charset=utf-8" }, body: resourceIdBody,
+      headers: { Depth: "0", "Content-Type": "application/xml; charset=utf-8", ...(etag ? { "If-Match": etag } : {}) }, body: resourceIdBody,
     }, async (response, signal) => {
       if (response.status !== 207) this.httpError(response.status, "PROPFIND", path);
       const responses = await this.multistatus(response, signal, "PROPFIND", path);

@@ -145,6 +145,7 @@ impl MemoryFuse {
                 operation: options.mutation.operation.clone(),
                 entries: options.remove,
                 ancestors: &[],
+                observations: options.mutation.observations,
             },
         )?;
         let mut remove = Vec::new();
@@ -181,11 +182,10 @@ impl MemoryFuse {
         options: &FusePublicationOptions<'_>,
     ) -> Result<Publication<'a>, String> {
         let mut session = self.admit()?;
-        let storage = self
-            .storage
-            .state
-            .read()
-            .map_err(|_| "EIO: storage lock poisoned")?;
+        let storage = self.mutation_storage(
+            &options.mutation.operation,
+            options.mutation.observations.iter().chain(options.backup.iter().flat_map(|backup| backup.mutation.observations))
+        )?;
         self.publication_locations(&session, &storage, parent, name, options, false)?;
         let mut pins = vec![parent];
         for mutation in std::iter::once(&options.mutation)
@@ -321,11 +321,10 @@ impl MemoryFuse {
         chunks: &mut Vec<Allocation>,
     ) -> Result<FusePublishedEntry, String> {
         let mut session = self.admit()?;
-        let mut storage = self
-            .storage
-            .state
-            .write()
-            .map_err(|_| "EIO: storage lock poisoned")?;
+        let mut storage = self.mutation_storage(
+            &options.mutation.operation,
+            options.mutation.observations.iter().chain(options.backup.iter().flat_map(|backup| backup.mutation.observations))
+        )?;
         let locations =
             self.publication_locations(&session, &storage, parent, name, options, true)?;
         let length = chunks.iter().map(|chunk| chunk.len()).sum::<usize>();

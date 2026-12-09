@@ -200,11 +200,28 @@ pub struct FuseEntryBinding {
     pub expected: Option<FuseRevision>,
 }
 
+/// Internal cross-storage comparison retained by a provider until commit.
+/// Observations are opaque and never confer inode or pathname authority.
+#[derive(Clone)]
+pub struct FuseAtomicObservation {
+    pub(crate) memory: crate::vfs::memory::MemoryObservation,
+    pub(crate) cancellation: CancellationToken,
+}
+
+pub enum FuseAtomicCondition<'a> {
+    Entry(&'a FuseEntryBinding),
+    Ancestor(&'a FuseAncestorBinding),
+    Revision { ino: FuseInode, expected: &'a FuseRevision },
+}
+
 #[derive(Default)]
 pub struct FuseMutationOptions<'a> {
     pub operation: FuseOptions<'a>,
     pub entries: &'a [FuseEntryBinding],
     pub ancestors: &'a [FuseAncestorBinding],
+    /// All observations must be checked under the same storage locks as commit.
+    /// Providers without that capability reject them before effects.
+    pub observations: &'a [FuseAtomicObservation],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -484,6 +501,9 @@ pub struct FuseAncestorBinding {
 /// Unsupported operations return ENOTSUP; consumers must not retry by pathname.
 pub trait FuseFileSystem: Send + Sync {
     fn root(&self) -> FuseInode;
+    fn observe(&self, _condition: FuseAtomicCondition<'_>) -> Result<FuseAtomicObservation, String> {
+        Err("ENOTSUP: atomic storage observations unavailable".into())
+    }
     fn path_limits(&self) -> Option<FusePathLimits> {
         None
     }

@@ -594,6 +594,45 @@ impl MountFuse {
 }
 
 impl FuseFileSystem for MountFuse {
+    fn observe(&self, condition: FuseAtomicCondition<'_>) -> Result<FuseAtomicObservation, String> {
+        let mut state = self.live()?;
+        let entry;
+        let ancestor;
+        let (mount, mapped, pins) = match condition {
+            FuseAtomicCondition::Revision { ino, expected } => {
+                let node = self.node(&state, ino)?;
+                let backing = node.backing.ok_or("ENOTSUP: virtual mount observation unavailable")?;
+                (node.mount, FuseAtomicCondition::Revision { ino: backing, expected }, vec![ino])
+            }
+            FuseAtomicCondition::Entry(binding) => {
+                validate_name(&binding.name)?;
+                let node = self.node(&state, binding.parent)?;
+                entry = FuseEntryBinding {
+                    parent: node.backing.ok_or("ENOTSUP: virtual mount observation unavailable")?,
+                    name: binding.name.clone(), expected: binding.expected.clone(),
+                };
+                (node.mount, FuseAtomicCondition::Entry(&entry), vec![binding.parent])
+            }
+            FuseAtomicCondition::Ancestor(binding) => {
+                validate_name(&binding.name)?;
+                let parent = self.node(&state, binding.parent)?;
+                let target = self.node(&state, binding.ino)?;
+                if parent.mount != target.mount { return Err("EXDEV: observation spans mounts".into()); }
+                ancestor = FuseAncestorBinding {
+                    parent: parent.backing.ok_or("ENOTSUP: virtual mount observation unavailable")?,
+                    name: binding.name.clone(),
+                    ino: target.backing.ok_or("ENOTSUP: virtual mount observation unavailable")?,
+                };
+                (parent.mount, FuseAtomicCondition::Ancestor(&ancestor), vec![binding.parent, binding.ino])
+            }
+        };
+        let _operation = self.operation(&mut state, pins, None)?;
+        drop(state);
+        let mut observed = self.mounts[mount].core.observe(mapped)?;
+        observed.cancellation = crate::CancellationToken::linked([&observed.cancellation, &self.abort]);
+        Ok(observed)
+    }
+
     fn root(&self) -> FuseInode {
         self.inode(self.root)
     }
@@ -1043,6 +1082,7 @@ impl FuseFileSystem for MountFuse {
                 operation: options.operation.clone(),
                 entries: &entries,
                 ancestors: &ancestors,
+                observations: options.observations,
             })
     }
     fn create_anonymous<'a>(
@@ -1160,6 +1200,7 @@ impl FuseFileSystem for MountFuse {
                         },
                         entries: &entries,
                         ancestors: &ancestors,
+                        observations: options.observations,
                     },
                 ))
                 .await?;
@@ -1224,6 +1265,7 @@ impl FuseFileSystem for MountFuse {
                             },
                             entries: &entries,
                             ancestors: &ancestors,
+                            observations: options.mutation.observations,
                         },
                         expected: options.expected.clone(),
                         return_receipt: options.return_receipt,
@@ -1267,6 +1309,7 @@ impl FuseFileSystem for MountFuse {
                             },
                             entries: &entries,
                             ancestors: &ancestors,
+                            observations: options.mutation.observations,
                         },
                         expected: options.expected.clone(),
                     },
@@ -1294,6 +1337,7 @@ impl FuseFileSystem for MountFuse {
                         operation: options.mutation.operation.clone(),
                         entries: options.remove,
                         ancestors: &[],
+                        observations: options.mutation.observations,
                     },
                 )?;
                 let backup = if let Some(backup) = &options.backup {
@@ -1330,6 +1374,7 @@ impl FuseFileSystem for MountFuse {
                     },
                     entries: &entries,
                     ancestors: &ancestors,
+                    observations: options.mutation.observations,
                 },
                 expected: options.expected.clone(),
                 max_bytes: options.max_bytes,
@@ -1345,6 +1390,7 @@ impl FuseFileSystem for MountFuse {
                             operation: original.mutation.operation.clone(),
                             entries,
                             ancestors,
+                            observations: original.mutation.observations,
                         },
                         parent: *parent,
                         name: original.name.clone(),
@@ -1402,6 +1448,7 @@ impl FuseFileSystem for MountFuse {
                     },
                     entries: &entries,
                     ancestors: &ancestors,
+                    observations: options.mutation.observations,
                 },
                 write_operation: options.write_operation,
                 expected: options.expected.clone(),
@@ -1488,6 +1535,7 @@ impl FuseFileSystem for MountFuse {
                     },
                     entries: &entries,
                     ancestors: &ancestors,
+                    observations: options.mutation.observations,
                 },
                 expected: options.expected.clone(),
                 materialize: options.materialize,
@@ -1565,6 +1613,7 @@ impl FuseFileSystem for MountFuse {
                             },
                             entries: &entries,
                             ancestors: &ancestors,
+                            observations: options.mutation.observations,
                         },
                         expected: options.expected.clone(),
                         return_receipt: options.return_receipt,
@@ -1608,6 +1657,7 @@ impl FuseFileSystem for MountFuse {
                             },
                             entries: &entries,
                             ancestors: &ancestors,
+                            observations: options.mutation.observations,
                         },
                         expected: options.expected.clone(),
                         return_receipt: options.return_receipt,
@@ -1653,6 +1703,7 @@ impl FuseFileSystem for MountFuse {
                         },
                         entries: &entries,
                         ancestors: &ancestors,
+                        observations: options.observations,
                     },
                 ))
                 .await?;
@@ -1711,6 +1762,7 @@ impl FuseFileSystem for MountFuse {
                             },
                             entries: &entries,
                             ancestors: &ancestors,
+                            observations: options.mutation.observations,
                         },
                         no_replace: options.no_replace,
                     },
@@ -1763,6 +1815,7 @@ impl FuseFileSystem for MountFuse {
                                 },
                                 entries: &entries,
                                 ancestors: &ancestors,
+                                observations: options.mutation.observations,
                             },
                             expected: options.expected.clone(),
                         },
@@ -1825,6 +1878,7 @@ impl FuseFileSystem for MountFuse {
                             },
                             entries: &entries,
                             ancestors: &ancestors,
+                            observations: options.mutation.observations,
                         },
                         expected: options.expected.clone(),
                     },

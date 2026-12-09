@@ -20,6 +20,7 @@ impl MountFuse {
                     operation: options.mutation.operation.clone(),
                     entries: options.remove,
                     ancestors: &[],
+                    observations: options.mutation.observations,
                 },
             )?;
             let backup = if let Some(backup) = &options.backup {
@@ -55,6 +56,7 @@ impl MountFuse {
                 },
                 entries: &entries,
                 ancestors: &ancestors,
+                observations: options.mutation.observations,
             },
             expected: options.expected.clone(),
             max_bytes: options.max_bytes,
@@ -70,6 +72,7 @@ impl MountFuse {
                         operation: original.mutation.operation.clone(),
                         entries,
                         ancestors,
+                        observations: original.mutation.observations,
                     },
                     parent: *parent,
                     name: original.name.clone(),

@@ -1,5 +1,6 @@
 #[cfg(test)]
 use crate::vfs::fuse_async;
+pub(super) mod atomic;
 mod publication;
 mod restore;
 use restore::{
@@ -14,9 +15,10 @@ use std::sync::{Mutex, MutexGuard};
 
 // Pins refer to the existing memory storage. They never resolve an old spelling
 // to recover authority after rename, unlink, or replacement.
+#[derive(Clone)]
 enum Pin {
     File(Arc<RetainedFile>),
-    Directory(descriptor::RetainedDirectory),
+    Directory(Arc<descriptor::RetainedDirectory>),
     Symlink {
         node: MemoryNode,
         stat: FileStat,
@@ -26,6 +28,39 @@ enum Pin {
         stat: FileStat,
         mounted: bool,
     },
+}
+
+impl Pin {
+    fn stat(&self, fs: &MemoryVfs, storage: &MemoryState) -> Result<FileStat, String> {
+        match self {
+            Pin::File(file) => Ok(file.stat_locked(storage)),
+            Pin::Directory(dir) => {
+                let held = dir
+                    .location
+                    .lock()
+                    .map_err(|_| "EIO: directory lock poisoned")?;
+                match &held.path {
+                    Some(path) => fs
+                        .resolved_metadata(storage, path)
+                        .ok_or_else(|| "ENOENT: detached directory".into()),
+                    None => Ok(held.stat.clone()),
+                }
+            }
+            Pin::Device { stat, .. } => Ok(stat.clone()),
+            Pin::Symlink { node, stat } => {
+                let mut stat = stat.clone();
+                if let MemoryNode::Symlink { status, .. } = node {
+                    stat.nlink = Some(status.nlink.load(Ordering::Relaxed) as usize);
+                    stat.mode = status.mode.load(Ordering::Relaxed);
+                    stat.revision = Some(status.revision.load(Ordering::Relaxed));
+                    stat.ctime_ms = Some(f64::from_bits(status.ctime_bits.load(Ordering::Relaxed)));
+                    stat.atime_ms = f64::from_bits(status.atime_bits.load(Ordering::Relaxed));
+                    stat.mtime_ms = f64::from_bits(status.mtime_bits.load(Ordering::Relaxed));
+                }
+                Ok(stat)
+            }
+        }
+    }
 }
 
 struct Inode {
@@ -159,39 +194,7 @@ impl MemoryFuse {
             .state
             .read()
             .map_err(|_| "EIO: storage lock poisoned")?;
-        self.stat_locked(inode, &storage)
-    }
-
-    fn stat_locked(&self, inode: &Inode, storage: &MemoryState) -> Result<FileStat, String> {
-        match &inode.pin {
-            Pin::File(file) => Ok(file.stat_locked(storage)),
-            Pin::Directory(dir) => {
-                let held = dir
-                    .location
-                    .lock()
-                    .map_err(|_| "EIO: directory lock poisoned")?;
-                match &held.path {
-                    Some(path) => self
-                        .storage
-                        .resolved_metadata(storage, path)
-                        .ok_or_else(|| "ENOENT: detached directory".into()),
-                    None => Ok(held.stat.clone()),
-                }
-            }
-            Pin::Device { stat, .. } => Ok(stat.clone()),
-            Pin::Symlink { node, stat } => {
-                let mut stat = stat.clone();
-                if let MemoryNode::Symlink { status, .. } = node {
-                    stat.nlink = Some(status.nlink.load(Ordering::Relaxed) as usize);
-                    stat.mode = status.mode.load(Ordering::Relaxed);
-                    stat.revision = Some(status.revision.load(Ordering::Relaxed));
-                    stat.ctime_ms = Some(f64::from_bits(status.ctime_bits.load(Ordering::Relaxed)));
-                    stat.atime_ms = f64::from_bits(status.atime_bits.load(Ordering::Relaxed));
-                    stat.mtime_ms = f64::from_bits(status.mtime_bits.load(Ordering::Relaxed));
-                }
-                Ok(stat)
-            }
-        }
+        inode.pin.stat(&self.storage, &storage)
     }
 
     // Caller holds the namespace lock while observing or changing a binding.
@@ -275,11 +278,11 @@ impl MemoryFuse {
                         *retained = Arc::downgrade(&location);
                         location
                     });
-                    Pin::Directory(descriptor::RetainedDirectory {
+                    Pin::Directory(Arc::new(descriptor::RetainedDirectory {
                         _handle_charge: None,
                         fs: self.storage.clone(),
                         location,
-                    })
+                    }))
                 }
                 node @ MemoryNode::Symlink { .. } => Pin::Symlink {
                     node: node.clone(),
@@ -444,11 +447,7 @@ impl MemoryFuse {
         directory: bool,
     ) -> Result<Option<FuseRemovalReceipt>, String> {
         let mut session = self.admit()?;
-        let mut storage = self
-            .storage
-            .state
-            .write()
-            .map_err(|_| "EIO: storage lock poisoned")?;
+        let mut storage = self.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
         let (path, current) =
             self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
         if options.expected.as_ref().is_some_and(|receipt| {
@@ -488,11 +487,11 @@ impl MemoryFuse {
                 Ok(Some(FuseRemovalReceipt {
                     entry: FuseStat::new(
                         self.scope,
-                        self.stat_locked(self.inode(&session, entry.ino)?, &storage)?,
+                        self.inode(&session, entry.ino)?.pin.stat(&self.storage, &storage)?,
                     ),
                     parent: FuseStat::new(
                         self.scope,
-                        self.stat_locked(self.inode(&session, parent)?, &storage)?,
+                        self.inode(&session, parent)?.pin.stat(&self.storage, &storage)?,
                     ),
                 }))
             })()
@@ -561,6 +560,9 @@ impl MemoryFuse {
 }
 
 impl FuseFileSystem for MemoryFuse {
+    fn observe(&self, condition: FuseAtomicCondition<'_>) -> Result<FuseAtomicObservation, String> {
+        self.observe_memory(condition)
+    }
     fn path_limits(&self) -> Option<FusePathLimits> {
         self.storage.state.read().ok().map(|state| FusePathLimits {
             max_path_bytes: state.limits.max_path_bytes,
@@ -902,11 +904,7 @@ impl FuseFileSystem for MemoryFuse {
 
     fn check_entries(&self, options: &FuseMutationOptions<'_>) -> Result<(), String> {
         let session = self.admit()?;
-        let storage = self
-            .storage
-            .state
-            .read()
-            .map_err(|_| "EIO: storage lock poisoned")?;
+        let storage = self.mutation_storage(&options.operation, options.observations.iter())?;
         self.check_guards(&session, &storage, options)
     }
 
@@ -918,11 +916,7 @@ impl FuseFileSystem for MemoryFuse {
     ) -> FuseFuture<'a, FuseCreatedEntry> {
         Box::pin(async move {
             let mut session = self.admit()?;
-            let mut storage = self
-                .storage
-                .state
-                .write()
-                .map_err(|_| "EIO: storage lock poisoned")?;
+            let mut storage = self.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
             let (path, current) =
                 self.mutation_location(&session, &storage, parent, name, &options.mutation, true)?;
             self.check_expected(current.as_ref(), &options.expected)?;
@@ -1045,11 +1039,7 @@ impl FuseFileSystem for MemoryFuse {
     ) -> FuseFuture<'a, FuseDirectoryCreation> {
         Box::pin(async move {
             let mut session = self.admit()?;
-            let mut storage = self
-                .storage
-                .state
-                .write()
-                .map_err(|_| "EIO: storage lock poisoned")?;
+            let mut storage = self.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
             let (path, current) =
                 self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
             self.check_expected(current.as_ref(), &options.expected)?;
@@ -1182,11 +1172,7 @@ impl FuseFileSystem for MemoryFuse {
     ) -> FuseFuture<'a, Arc<dyn FuseTreeCleanup>> {
         Box::pin(async move {
             let mut session = self.admit()?;
-            let storage = self
-                .storage
-                .state
-                .read()
-                .map_err(|_| "EIO: storage lock poisoned")?;
+            let storage = self.mutation_storage(&options.operation, options.observations.iter())?;
             let (_, current) =
                 self.mutation_location(&session, &storage, parent, name, options, false)?;
             let inode = self.inode(&session, ino)?;
@@ -1255,11 +1241,7 @@ impl FuseFileSystem for MemoryFuse {
     ) -> FuseFuture<'a, ()> {
         Box::pin(async move {
             let session = self.admit()?;
-            let mut storage = self
-                .storage
-                .state
-                .write()
-                .map_err(|_| "EIO: storage lock poisoned")?;
+            let mut storage = self.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
             let (path, current) =
                 self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
             let current = current
@@ -1284,11 +1266,7 @@ impl FuseFileSystem for MemoryFuse {
     ) -> FuseFuture<'a, FuseEntry> {
         Box::pin(async move {
             let mut session = self.admit()?;
-            let mut storage = self
-                .storage
-                .state
-                .write()
-                .map_err(|_| "EIO: storage lock poisoned")?;
+            let mut storage = self.mutation_storage(&options.operation, options.observations.iter())?;
             let (path, current) =
                 self.mutation_location(&session, &storage, parent, name, options, false)?;
             if target.is_empty() || target.contains(&0) {
@@ -1341,11 +1319,7 @@ impl FuseFileSystem for MemoryFuse {
                 return Err("ENOTSUP: symlink publication option unavailable".into());
             }
             let mut session = self.admit()?;
-            let mut storage = self
-                .storage
-                .state
-                .write()
-                .map_err(|_| "EIO: storage lock poisoned")?;
+            let mut storage = self.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
             let (path, current) =
                 self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
             if target.is_empty() || target.contains(&0) {
@@ -1419,11 +1393,7 @@ impl FuseFileSystem for MemoryFuse {
     ) -> FuseFuture<'a, ()> {
         Box::pin(async move {
             let session = self.admit()?;
-            let mut storage = self
-                .storage
-                .state
-                .write()
-                .map_err(|_| "EIO: storage lock poisoned")?;
+            let mut storage = self.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
             let (from, _) =
                 self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
             let (to, _) = self.mutation_location(
@@ -1451,11 +1421,7 @@ impl FuseFileSystem for MemoryFuse {
         Box::pin(async move {
             let mut session = self.admit()?;
             let source = self.inode(&session, ino)?;
-            let mut storage = self
-                .storage
-                .state
-                .write()
-                .map_err(|_| "EIO: storage lock poisoned")?;
+            let mut storage = self.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
             let (path, current) =
                 self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
             let (node, anonymous) = match &source.pin {
@@ -1538,7 +1504,7 @@ impl FuseFileSystem for MemoryFuse {
             if mode > 0o7777 {
                 return Err("EINVAL: invalid anonymous file mode".into());
             }
-            if self.stat_locked(parent_inode, &storage)?.mode & 0o300 != 0o300 {
+            if parent_inode.pin.stat(&self.storage, &storage)?.mode & 0o300 != 0o300 {
                 return Err("EACCES: anonymous creation denied".into());
             }
             if matches!(parent_inode.pin, Pin::Device { .. }) {
@@ -1608,17 +1574,13 @@ impl FuseFileSystem for MemoryFuse {
             } else {
                 (self.inode(&session, ino)?, None)
             };
-            let mut storage = self
-                .storage
-                .state
-                .write()
-                .map_err(|_| "EIO: storage lock poisoned")?;
+            let mut storage = self.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
             let ownership = fh.and_then(|fh| session.files[&fh.id].ownership.as_deref());
             if let Some(ownership) = ownership {
                 ownership.check(&storage)?;
             }
             self.check_guards(&session, &storage, &options.mutation)?;
-            let before = self.stat_locked(inode, &storage)?;
+            let before = inode.pin.stat(&self.storage, &storage)?;
             if options
                 .expected
                 .as_ref()
@@ -1749,7 +1711,7 @@ impl FuseFileSystem for MemoryFuse {
             self.storage.bump_generation();
             Ok(FuseStat::new(
                 self.scope,
-                self.stat_locked(inode, &storage)?,
+                inode.pin.stat(&self.storage, &storage)?,
             ))
         })
     }

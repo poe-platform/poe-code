@@ -1,18 +1,18 @@
 # Opt-in virtual character devices
 
-`createDeviceFileSystem()` returns a native `FuseFileSystem` with `/null`, `/zero`,
+`createDeviceFuseFileSystem()` returns a native `FuseFileSystem` with `/null`, `/zero`,
 `/random`, and `/urandom` under its root. It shares the safe-fs native device core.
 It creates no host files, native processes, environment settings, or pathname API.
 Mount the returned filesystem explicitly at `/dev`:
 
 ```ts
-import {createDeviceFileSystem} from "@poe-platform/safe-bash/devices";
-import {createMemoryFileSystem} from "@poe-code/safe-fs";
+import {createDeviceFuseFileSystem} from "@poe-platform/safe-bash/devices";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
 import {createMountFuseFileSystem} from "@poe-code/safe-fs/runtime-core";
 
 const fs = createMountFuseFileSystem([
-  {path: "/", core: createMemoryFileSystem().fuse!, readOnly: false},
-  {path: "/dev", core: createDeviceFileSystem(), readOnly: false},
+  {path: "/", core: createMemoryFuseFileSystem(), readOnly: false},
+  {path: "/dev", core: createDeviceFuseFileSystem(), readOnly: false},
 ]);
 ```
 

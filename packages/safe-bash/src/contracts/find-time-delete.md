@@ -51,11 +51,11 @@ in expression order. `-prune` combined with `-delete` is rejected before effects
 unless `-depth` is explicitly present. With explicit depth, pruning cannot stop
 descent; its Boolean result can still short-circuit an action on that entry.
 
-Files and final symlinks use nonrecursive, non-forced `fs.rm`; directories use
-optional `fs.rmdir` with its strong empty-only contract. There is no recursive
+Files and final symlinks use `FuseFileSystem.unlink` on the retained parent;
+directories use optional `rmdir` with its strong empty-only contract. There is no recursive
 removal fallback, and no prior empty listing substitutes for removal-time
 emptiness. Actual-path capability declarations, readonly status, missing
-`rmdir`, and explicitly weaker `snapshotRmdir` profiles are checked before the
+`rmdir`, and the retained parent's weaker `FuseStat.snapshotRmdir` profile are checked before the
 selected mutation. Snapshot-marker directory removal is unsupported here.
 Capabilities are checked when an action executes, not globally for unreachable
 actions; earlier successful actions are not rolled back on a later refusal.

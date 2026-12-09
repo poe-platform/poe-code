@@ -1,38 +1,39 @@
 # Portable bounded search
 
-`@poe-platform/safe-bash/browser` exports `portableSearchCommands`, an explicit
+`@poe-platform/safe-bash` exports `portableSearchCommands`, an explicit
 plugin containing the existing `grep`, `rg`, and `sed` command implementations.
-It does not change `browserCommands()` or automatically enable a host capability.
-The same plugin and provider types are exported from the Node entry.
+It supports Workerd through the package's conditional exports. Enable other
+commands and host capabilities explicitly.
 
 ```ts
 import {
-  Shell, browserCommands, portableSearchCommands, createBoundedRegexProvider,
-} from "@poe-platform/safe-bash/browser";
-import { createMemoryFileSystem } from "@poe-platform/safe-fs/core";
+  Shell, portableSearchCommands, createBoundedRegexProvider,
+} from "@poe-platform/safe-bash";
+import { printfCommands } from "@poe-platform/safe-bash/commands/printf";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
 
 const provider = createBoundedRegexProvider();
-const shell = new Shell({ fs: createMemoryFileSystem() })
-  .use(browserCommands())
+const fs = createMemoryFuseFileSystem();
+const shell = new Shell({ fs })
+  .use(printfCommands())
   .use(portableSearchCommands({ provider }));
 try {
   await shell.exec("printf 'first\\nsecond\\n' | grep second");
   await shell.exec("printf 'first\\nsecond\\n' | rg -F second");
   await shell.exec("printf 'first\\nsecond\\n' | sed -n '/second/p'");
 } finally {
-  await shell.dispose();
+  try { await shell.dispose(); } finally { await fs.destroy(); }
 }
 ```
 
 The package-owned provider removes the need to write a host regex adapter for
 the supported profile below. Custom trusted providers remain supported. Creating
-a provider is explicit: neither `browserCommands()` nor `portableSearchCommands`
-silently installs one.
+a provider is explicit: `portableSearchCommands` requires the supplied provider.
 
 ## Package-owned production profile
 
 `createBoundedRegexProvider(options?: BoundedRegexProviderOptions)` is exported
-from the Node and browser entries. It uses the package's cooperative ERE
+from the Node and Workerd entries. It uses the package's cooperative ERE
 interpreter and byte-literal matcher, not native guest `RegExp`, a subprocess, or a Node/browser Worker.
 It can run inside a workerd request context without Node compatibility flags.
 

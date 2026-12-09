@@ -1,1 +1,1 @@
-export { createReadOnlyFileSystem, ReadOnlyFileSystem } from "@poe-code/safe-fs/core";
+export { createReadOnlyFuseFileSystem } from "@poe-code/safe-fs/core";

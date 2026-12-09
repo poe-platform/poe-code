@@ -10,7 +10,7 @@ Use these public exports:
 ```js
 import { Shell } from "@poe-platform/safe-bash";
 import { nodeCommands } from "@poe-platform/safe-bash/commands/node";
-import { createMemoryFileSystem } from "@poe-platform/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
 import {
   run, Budget, makeFsModule, declareHostOperation,
 } from "@poe-platform/safe-js/workerd";
@@ -22,7 +22,7 @@ const runtime = {
 
 export default {
   async fetch() {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const shell = new Shell({ fs }).use(nodeCommands({ runtime, limits: {
       maxSourceBytes: 65536, maxInputBytes: 65536, maxOutputBytes: 65536,
       timeoutMs: 5000, maxSteps: 100000, maxCallDepth: 128,
@@ -37,7 +37,9 @@ export default {
       return new Response(result.stdout + result.stderr, {
         status: result.exitCode === 0 ? 200 : 500,
       });
-    } finally { await shell.dispose(); }
+    } finally {
+      try { await shell.dispose(); } finally { await fs.destroy(); }
+    }
   },
 };
 ```

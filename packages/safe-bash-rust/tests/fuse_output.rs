@@ -209,6 +209,7 @@ struct PartialFs {
     releases: std::sync::atomic::AtomicUsize,
     syncs: std::sync::atomic::AtomicUsize,
     sync_supported: bool,
+    synchronizations: std::sync::Mutex<Vec<FuseSynchronization>>,
     refuse_payload: Option<FuseWriteOperation>,
     move_parent: bool,
     cancel_mutation: Option<(&'static str, safe_bash_rust::CancellationToken)>,
@@ -225,6 +226,7 @@ impl PartialFs {
             releases: 0.into(),
             syncs: 0.into(),
             sync_supported: true,
+            synchronizations: Default::default(),
             refuse_payload: None,
             move_parent: false,
             cancel_mutation: None,
@@ -262,7 +264,10 @@ impl FuseFileSystem for PartialFs {
         open: &FuseOpenOptions,
         options: &FuseOptions<'_>,
     ) -> Result<FuseFileHandle, String> {
-        if open.sync && !self.sync_supported {
+        if let Some(request) = open.synchronization {
+            self.synchronizations.lock().unwrap().push(request);
+        }
+        if open.synchronization.is_some() && !self.sync_supported {
             return Err("ENOTSUP: synchronization unavailable".into());
         }
         if open.write_operation.is_some() && open.write_operation == self.refuse_payload {
@@ -300,7 +305,10 @@ impl FuseFileSystem for PartialFs {
         name: &[u8],
         options: &FuseCreateOptions<'_>,
     ) -> Result<FuseCreatedEntry, String> {
-        if options.sync && !self.sync_supported {
+        if let Some(request) = options.synchronization {
+            self.synchronizations.lock().unwrap().push(request);
+        }
+        if options.synchronization.is_some() && !self.sync_supported {
             return Err("ENOTSUP: synchronization unavailable".into());
         }
         if options.write_operation.is_some() && options.write_operation == self.refuse_payload {
@@ -951,6 +959,48 @@ fn mixed_mount_sync_checks_the_destination_before_effects() {
             assert_eq!(pulls.load(Ordering::Relaxed), 2);
             assert_eq!(closes.load(Ordering::Relaxed), 1);
             assert_eq!(supported.syncs.load(Ordering::Relaxed), 2);
+            let mut parent = resolve_fuse_path(
+                fs.as_ref(),
+                format!("{prefix}/").as_bytes(),
+                &Default::default(),
+            )
+            .unwrap();
+            let created = fs
+                .create(
+                    parent.entry.ino,
+                    b"admission",
+                    &FuseCreateOptions {
+                        synchronization: Some(FuseSynchronization::Data),
+                        flag: FuseCreateFlag::WriteExclusive,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            let opened = fs
+                .open(
+                    created.entry.ino,
+                    &FuseOpenOptions {
+                        synchronization: Some(FuseSynchronization::All),
+                        access: FuseAccess::Read,
+                        write_operation: None,
+                        special: None,
+                    },
+                    &Default::default(),
+                )
+                .unwrap();
+            fs.release(created.entry.ino, opened).unwrap();
+            fs.release(created.entry.ino, created.fh).unwrap();
+            fs.forget(created.entry.ino, 1).unwrap();
+            parent.forget().unwrap();
+            assert_eq!(
+                *supported.synchronizations.lock().unwrap(),
+                [
+                    FuseSynchronization::All,
+                    FuseSynchronization::All,
+                    FuseSynchronization::Data,
+                    FuseSynchronization::All
+                ]
+            );
             fuse_async::block_on(fs.destroy()).unwrap();
             fuse_async::block_on(inner.destroy()).unwrap();
         }

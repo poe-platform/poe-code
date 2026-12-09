@@ -18,7 +18,7 @@ fn rename_moves_retained_directory_authority_without_retargeting_replaced_handle
         .open(
             old.ino,
             &FuseOpenOptions {
-                sync: false,
+                synchronization: None,
                 access: FuseAccess::Read,
                 write_operation: None,
                 special: None,

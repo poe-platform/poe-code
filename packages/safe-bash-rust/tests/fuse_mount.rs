@@ -15,7 +15,7 @@ fn mount(path: &str, core: Arc<dyn FuseFileSystem>, read_only: bool) -> FuseMoun
 }
 fn read_options() -> FuseOpenOptions {
     FuseOpenOptions {
-        sync: false,
+        synchronization: None,
         access: FuseAccess::Read,
         write_operation: None,
         special: None,
@@ -227,7 +227,7 @@ fn mounted_symlinks_stay_in_their_domain_and_read_only_mounts_refuse_writes() {
     );
     let entry = resolve_fuse_path(&fs, b"/mnt/file", &Default::default()).unwrap();
     let write = FuseOpenOptions {
-        sync: false,
+        synchronization: None,
         access: FuseAccess::Write,
         write_operation: Some(FuseWriteOperation::Write),
         special: None,

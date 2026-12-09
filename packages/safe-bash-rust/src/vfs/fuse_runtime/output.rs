@@ -70,7 +70,7 @@ pub fn open_fuse_output<'a>(
                 fs,
                 path,
                 &FuseOpenOptions {
-                    sync: options.sync,
+                    synchronization: options.sync.then_some(FuseSynchronization::All),
                     access: options.access,
                     write_operation: options.write_operation,
                     special: None,
@@ -105,7 +105,7 @@ pub fn open_fuse_output<'a>(
             fs,
             path,
             &FuseOpenOptions {
-                sync: options.sync,
+                synchronization: options.sync.then_some(FuseSynchronization::All),
                 access: options.access,
                 write_operation: options.write_operation,
                 special: None,
@@ -151,7 +151,7 @@ pub fn open_fuse_output<'a>(
         parent,
         &name,
         &FuseCreateOptions {
-            sync: options.sync,
+            synchronization: options.sync.then_some(FuseSynchronization::All),
             write_operation: options.write_operation,
             mutation: FuseMutationOptions {
                 operation: controls.clone(),

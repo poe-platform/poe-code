@@ -1307,3 +1307,16 @@ test("pending lower identity publication permits scratch mutations and rolls bac
     assert.deepEqual(await readFuseFile(fs, "/file"), bytes("original")); await fs.forget(file.ino, 1);
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+test("failed identity publication preserves a concurrently opened writer", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file")); let writer;
+    async function* source() { writer = await fs.open(file.ino, { access: "write", writeOperation: "write" }); throw new Error("producer failed"); yield bytes("bad"); }
+    await assert.rejects(fs.publish!(fs.root, bytes("file"), source(), { expected: file.attr.revision!, preserveIdentity: true }), /producer failed/);
+    assert.ok(writer !== undefined); await fs.write!(file.ino, writer, 0n, bytes("written!")); await fs.release(file.ino, writer);
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes("written!")); await fs.forget(file.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});

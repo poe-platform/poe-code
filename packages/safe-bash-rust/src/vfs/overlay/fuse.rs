@@ -118,6 +118,7 @@ struct State {
     mutating: Option<CancellationToken>,
     copying: bool,
     copies: Vec<materialize::Copy>,
+    abandoned_copies: Vec<materialize::Copy>,
     cleanups: HashMap<u64, Arc<cleanup::Cleanup>>,
     failed_cleanups: Vec<Arc<dyn FuseTreeCleanup>>,
     restores: HashMap<u64, Arc<restore::Restore>>,

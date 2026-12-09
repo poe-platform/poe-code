@@ -636,6 +636,7 @@ struct CallbackFs {
     discarded_releases: std::sync::atomic::AtomicUsize,
     directory_releases: std::sync::atomic::AtomicUsize,
     cycle: bool,
+    delegate_unlink: bool,
     special: Option<(safe_bash_rust::vfs::VfsEntryKind, u32)>,
     pages: std::sync::atomic::AtomicUsize,
 }
@@ -648,6 +649,7 @@ impl CallbackFs {
             discarded_releases: Default::default(),
             directory_releases: Default::default(),
             cycle: false,
+            delegate_unlink: false,
             special: None,
             pages: Default::default(),
         }
@@ -698,6 +700,10 @@ impl FuseFileSystem for CallbackFs {
     }
     fn create<'a>(&'a self, parent: FuseInode, name: &'a [u8], options: &'a FuseCreateOptions<'a>) -> FuseFuture<'a, FuseCreatedEntry> {
         self.inner.create(parent, name, options)
+    }
+    fn unlink<'a>(&'a self, parent: FuseInode, name: &'a [u8], options: &'a FuseRemoveOptions<'a>) -> FuseFuture<'a, Option<FuseRemovalReceipt>> {
+        if self.delegate_unlink { self.inner.unlink(parent, name, options) }
+        else { Box::pin(async { Err("ENOTSUP: unlink unavailable".into()) }) }
     }
     fn publish<'a>(
         &'a self,
@@ -3297,4 +3303,91 @@ fn pending_lower_identity_publication_keeps_copies_until_cancel_drop_or_destroy(
         assert_eq!(block_on(read_fuse_file(lower.as_ref(), b"/file", &Default::default())).unwrap(), b"original");
         if action != "destroy" { fs.forget(file.ino, 1).unwrap(); block_on(fs.destroy()).unwrap(); }
     }
+}
+
+
+#[test]
+fn failed_identity_publication_preserves_a_concurrently_opened_writer() {
+    let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+    seed(lower.as_ref(), b"/file", b"original");
+    let fs = OverlayFuse::new(lower, upper).unwrap();
+    let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    let writer = std::cell::Cell::new(None); let closes = std::cell::Cell::new(0);
+    let source = OverlaySource { closes: &closes, next: Box::new(|| {
+        writer.set(Some(block_on(fs.open(file.ino, &FuseOpenOptions { access: FuseAccess::Write, synchronization: None, write_operation: Some(FuseWriteOperation::Write), special: None }, &Default::default())).unwrap()));
+        Err("producer failed".into())
+    }) };
+    let error = block_on(fs.publish(fs.root(), b"file", Box::new(source), &FusePublicationOptions { expected: file.stat.revision, preserve_identity: true, ..Default::default() })).unwrap_err();
+    assert_eq!(error, "producer failed");
+    let fh = writer.get().unwrap(); fs.write(file.ino, fh, 0, b"written!", &Default::default()).unwrap(); fs.release(file.ino, fh, &Default::default()).unwrap();
+    assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), b"written!");
+    fs.forget(file.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn publication_cannot_adopt_another_attempts_abandoned_copies() {
+    use std::task::{Context, Poll, Waker};
+    struct Pending;
+    impl FuseByteSource for Pending {
+        fn poll_next(&mut self, _: &mut Context<'_>) -> Poll<Option<Result<Vec<u8>, String>>> { Poll::Pending }
+        fn poll_close(&mut self, _: &mut Context<'_>) -> Poll<Result<(), String>> { Poll::Ready(Ok(())) }
+    }
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let mut backing = CallbackFs::new(MemoryVfs::new().fuse()); backing.delegate_unlink = true;
+    let upper = Arc::new(backing);
+    for path in [b"/a".as_slice(), b"/b"] { seed(lower.as_ref(), path, b"original"); }
+    let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
+    let ready = std::sync::Barrier::new(2);
+    let dropping = Arc::new(std::sync::Barrier::new(2)); let dropped = Arc::new(std::sync::Barrier::new(2));
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let file = fs.lookup(fs.root(), b"a", &Default::default()).unwrap();
+            let options = FusePublicationOptions { expected: file.stat.revision, preserve_identity: true, ..Default::default() };
+            let mut future = fs.publish(fs.root(), b"a", Box::new(Pending), &options);
+            assert!(future.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_pending()); ready.wait(); dropping.wait();
+            drop(future); dropped.wait(); fs.forget(file.ino, 1).unwrap();
+        });
+        ready.wait();
+        let (dropping, dropped) = (dropping.clone(), dropped.clone());
+        upper.on("published", move || { dropping.wait(); dropped.wait(); });
+        let file = fs.lookup(fs.root(), b"b", &Default::default()).unwrap();
+        let closes = std::cell::Cell::new(0); let mut bytes = Some(b"new".to_vec());
+        let source = OverlaySource { closes: &closes, next: Box::new(|| Ok(bytes.take())) };
+        let published = block_on(fs.publish(fs.root(), b"b", Box::new(source), &FusePublicationOptions { expected: file.stat.revision, preserve_identity: true, ..Default::default() })).unwrap();
+        fs.forget(file.ino, 1).unwrap(); fs.forget(published.entry.ino, 1).unwrap();
+    });
+    seed(&fs, b"/drain", b"drain");
+    assert!(upper.lookup(upper.root(), b"a", &Default::default()).is_err(), "another publication kept the abandoned copy");
+    assert_eq!(block_on(read_fuse_file(&fs, b"/b", &Default::default())).unwrap(), b"new");
+    block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn dropped_publication_during_another_rollback_cannot_replace_its_journal_entry() {
+    use std::task::{Context, Poll, Waker};
+    struct Pending;
+    impl FuseByteSource for Pending {
+        fn poll_next(&mut self, _: &mut Context<'_>) -> Poll<Option<Result<Vec<u8>, String>>> { Poll::Pending }
+        fn poll_close(&mut self, _: &mut Context<'_>) -> Poll<Result<(), String>> { Poll::Ready(Ok(())) }
+    }
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
+    for path in [b"/a".as_slice(), b"/b"] { seed(lower.as_ref(), path, b"original"); }
+    let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
+    let a = fs.lookup(fs.root(), b"a", &Default::default()).unwrap(); let b = fs.lookup(fs.root(), b"b", &Default::default()).unwrap();
+    let a_options = FusePublicationOptions { expected: a.stat.revision, preserve_identity: true, ..Default::default() };
+    let b_options = FusePublicationOptions { expected: b.stat.revision, preserve_identity: true, ..Default::default() };
+    let mut a_future = fs.publish(fs.root(), b"a", Box::new(Pending), &a_options);
+    let mut b_future = fs.publish(fs.root(), b"b", Box::new(Pending), &b_options);
+    let mut cx = Context::from_waker(Waker::noop());
+    assert!(a_future.as_mut().poll(&mut cx).is_pending()); assert!(b_future.as_mut().poll(&mut cx).is_pending());
+    drop(a_future);
+    let options = FuseMutationOptions::default();
+    let mut next = fs.symlink(fs.root(), b"link", b"a", &options);
+    assert!(next.as_mut().poll(&mut cx).is_pending());
+    drop(b_future); upper.gate.cancel();
+    let link = block_on(next).unwrap(); fs.forget(link.ino, 1).unwrap();
+    seed(&fs, b"/drain", b"drain");
+    for name in [b"a".as_slice(), b"b"] { assert!(upper.lookup(upper.root(), name, &Default::default()).unwrap_err().starts_with("ENOENT:")); }
+    fs.forget(a.ino, 1).unwrap(); fs.forget(b.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
 }

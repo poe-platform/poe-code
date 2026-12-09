@@ -1,5 +1,7 @@
 mod restore;
-use restore::{MemoryModeRestore, RestoreAuthority, RestoreBinding, RestoreRegistry};
+use restore::{
+    MemoryModeRestore, RestoreAuthority, RestoreBinding, RestoreParent, RestoreRegistry,
+};
 mod cleanup;
 use super::*;
 use crate::vfs::fuse::*;
@@ -962,11 +964,18 @@ impl FuseFileSystem for MemoryFuse {
         let mut ancestors = Vec::new();
         if options.restore_mode.is_some() {
             for binding in options.mutation.ancestors {
-                let Pin::Directory(parent) = &self.inode(&session, binding.parent)?.pin else {
-                    unreachable!()
+                let parent = match &self.inode(&session, binding.parent)?.pin {
+                    Pin::Directory(parent) => RestoreParent::Directory(parent.location.clone()),
+                    Pin::Device { name, stat, .. } if stat.kind == VfsEntryKind::Directory => {
+                        RestoreParent::Device {
+                            path: name.clone(),
+                            identity: stat.identity.clone().unwrap(),
+                        }
+                    }
+                    _ => return Err("EAGAIN: restoration ancestor is not a directory".into()),
                 };
                 ancestors.push(RestoreBinding {
-                    parent: parent.location.clone(),
+                    parent,
                     name: String::from_utf8(binding.name.clone())
                         .map_err(|_| "ENOTSUP: byte names unavailable")?,
                     identity: self.inode(&session, binding.ino)?.identity.clone(),

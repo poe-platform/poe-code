@@ -246,6 +246,7 @@ pub trait FuseTreeCleanup: std::fmt::Debug + Send + Sync {
 /// One-shot restoration of the acquired directory's mode. Restoration ignores
 /// the creation signal, revalidates retained ancestors and refuses foreign mode
 /// changes. Destruction restores outstanding leases before removing owned trees.
+/// A restoration lease can outlive a dropped borrowed filesystem view.
 pub trait FuseModeRestore: std::fmt::Debug + Send + Sync {
     fn restore(&self) -> Result<(), String>;
 }

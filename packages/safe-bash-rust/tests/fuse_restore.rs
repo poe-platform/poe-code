@@ -238,3 +238,33 @@ fn destruction_keeps_restoring_and_cleaning_after_a_foreign_mode_failure() {
     assert_eq!(storage.stat("/kept").unwrap().mode & 0o7777, 0o400);
     assert!(storage.lstat("/owned").is_err());
 }
+
+#[test]
+fn restoration_retains_virtual_device_ancestors_without_panicking() {
+    use safe_bash_rust::vfs::fuse_runtime::resolve_fuse_path;
+    let storage = MemoryVfs::new();
+    storage.mkdir_all("/dev/sub").unwrap();
+    let fs = storage.fuse();
+    let mut parent = resolve_fuse_path(&fs, b"/dev/sub", &Default::default()).unwrap();
+    let created = fs
+        .mkdir(
+            parent.entry.ino,
+            b"new",
+            0o700,
+            &FuseMkdirOptions {
+                mutation: FuseMutationOptions {
+                    ancestors: &parent.ancestors,
+                    ..Default::default()
+                },
+                restore_mode: Some(0o500),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    parent.forget().unwrap();
+    created.mode_restore.unwrap().restore().unwrap();
+    assert_eq!(storage.stat("/dev/sub/new").unwrap().mode & 0o7777, 0o500);
+    storage.write_file("/still-usable", b"ok").unwrap();
+    assert_eq!(storage.read_file("/still-usable").unwrap(), b"ok");
+    fs.destroy().unwrap();
+}

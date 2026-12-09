@@ -685,3 +685,45 @@ test("overlay anonymous cancellation after backing acquisition releases private 
     assert.equal(releases, 1);
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+test("overlay symlink publication replaces lower and keeps retained target", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const link = await lower.symlink!(lower.root, bytes("link"), bytes("before")); await lower.forget(link.ino, 1);
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const before = await fs.lookup(fs.root, bytes("link"));
+    const after = await fs.publishSymlink!(fs.root, bytes("link"), bytes("after"), { expected: before.attr.revision! });
+    assert.notEqual(before.ino, after.ino); assert.deepEqual(await fs.readlink(before.ino), bytes("before")); assert.deepEqual(await fs.readlink(after.ino), bytes("after"));
+    const current = await fs.lookup(fs.root, bytes("link")); assert.equal(current.ino, after.ino);
+    await assert.rejects(fs.publishSymlink!(fs.root, bytes("link"), bytes("stale"), { expected: before.attr.revision! }), { code: "EAGAIN" });
+    await fs.forget(before.ino, 1); await fs.forget(after.ino, 2);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay symlink publication checks target before copy-up", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const dir = await lower.mkdir!(lower.root, bytes("parent"), 0o755); await lower.forget(dir.ino, 1);
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const parent = await fs.lookup(fs.root, bytes("parent"));
+    for (const target of [bytes(""), bytes("invalid\0target")]) await assert.rejects(fs.publishSymlink!(parent.ino, bytes("link"), target, { expected: null }), { code: "EINVAL" });
+    await assert.rejects(upper.lookup(upper.root, bytes("parent")), { code: "ENOENT" }); await fs.forget(parent.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay symlink publication checks lower revision at the upper commit", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  let enter!: () => void, release!: () => void;
+  const entered = new Promise<void>(resolve => enter = resolve), ready = new Promise<void>(resolve => release = resolve);
+  const publish = upper.publishSymlink!;
+  upper.publishSymlink = async (...args) => { enter(); await ready; return publish(...args); };
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file"));
+    const pending = fs.publishSymlink!(fs.root, bytes("file"), bytes("target"), { expected: file.attr.revision! });
+    await entered; await fs.forget(file.ino, 1); await writeFuseFile(lower, "/file", bytes("concurrent")); release();
+    await assert.rejects(pending, { code: "EAGAIN" }); await assert.rejects(upper.lookup(upper.root, bytes("file")), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes("concurrent"));
+  } finally { release(); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});

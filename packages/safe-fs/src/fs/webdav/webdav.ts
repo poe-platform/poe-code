@@ -439,12 +439,16 @@ export class WebDavFileSystem implements FileSystem {
         const node = inode(ino); if (!node.stat) update(node, await inspect(node.path, options)); return describe(node);
       },
       async access(ino, mask, options = {}) {
+      if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") return error("EINVAL");
+      if (options.synchronization !== undefined) return error("ENOTSUP");
         if (!Number.isInteger(mask) || mask < 0 || mask > 7) error("EINVAL");
         const node = inode(ino); if (!node.stat) update(node, await inspect(node.path, options));
         if (mask & 1 && node.stat!.type !== "directory") error("EACCES");
       },
       async getpath(ino) { const node = inode(ino); if (node !== root && node.stat?.type !== "directory") error("ENOTDIR"); if (!node.linked) error("ENOENT"); return new BytePath(encoder.encode(node.path)); },
-      open(ino, options = {}) { return acquire(inode(ino), options.access ?? "read", options); },
+      open(ino, options = {}) {
+        if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") return error("EINVAL");
+        if (options.synchronization !== undefined) return error("ENOTSUP"); return acquire(inode(ino), options.access ?? "read", options); },
       async fileInfo(ino, fh) { return { seekable: handle(ino, fh).data !== undefined, appendPosition: true }; },
       async probeRead(ino, fh) { const held = handle(ino, fh); return held.data || held.remainder?.length || held.eof ? "ready" : "unknown"; },
       async read(ino, fh, offset, size, options = {}) {
@@ -534,6 +538,8 @@ export class WebDavFileSystem implements FileSystem {
         directories.delete(dh); held.node.handles--; retire(held.node);
       },
       async create(parent, input, options) {
+        if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") return error("EINVAL");
+        if (options.synchronization !== undefined) return error("ENOTSUP");
         if (options.ownCleanup || options.expected !== undefined) return error("ENOTSUP");
         mutation(options); const path = child(inode(parent), component(input));
         if (!["w", "wx", "a", "ax"].includes(options.flag) || options.access !== undefined && !["read", "write", "readwrite"].includes(options.access)) return error("EINVAL");

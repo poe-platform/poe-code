@@ -14,7 +14,8 @@ const deviceOverlays = new WeakSet<FuseFileSystem>();
 export interface FuseDescriptorSource {
   readonly identity: object;
   getattr(options?: FsOptions): Promise<FuseStat>;
-  access(mask: number, options?: FsOptions): Promise<void>;
+  access(mask: number, options?: FsOptions & Pick<OpenFileObjectOptions, "synchronization">): Promise<void>;
+  /** Honor synchronization admission before acquiring the descriptor. */
   open(options?: OpenFileObjectOptions): Promise<{
     fileInfo?(options?: FsOptions): Promise<FuseFileInfo>;
     seekEnd?(options?: FsOptions): Promise<bigint>;
@@ -497,12 +498,14 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     },
     async create(parent, input, options) {
       if (options.writeOperation !== undefined && options.writeOperation !== "write" && options.writeOperation !== "append") fail("EINVAL");
+      if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") fail("EINVAL");
       options = { ...options };
       options.signal?.throwIfAborted();
       const parentNode = inode(parent);
       if (descriptors && (parentNode.kind === "descriptors" && input.length > 0 && input.every(byte => byte >= 48 && byte <= 57)
         || parentNode.kind === "directory" && ["stdin", "stdout", "stderr"].some(name => named(input, name)))) fail("ENOENT");
       const { node, name } = mutationParent(parent, input);
+      if (options.synchronization !== undefined && !backing!.fsync) fail("ENOTSUP");
       if (!backing!.create || options.writeOperation !== undefined && !backing![options.writeOperation]) fail("ENOTSUP");
       const acquired = await dispatch(backing!.create!, options, node.backing!, name, mutationOptions(options));
       try {
@@ -639,15 +642,19 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       return node.kind === "backing" ? attr : {...attr,treeRemoval:false,...node===root?{}:{conditionalRemoval:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}};
     },
     async access(ino, mask, options = {}) {
+      if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") fail("EINVAL");
       options.signal?.throwIfAborted();
       if (!Number.isInteger(mask) || mask < 0 || mask > 7) fail("EINVAL");
       const node = inode(ino);
+      if (options.synchronization !== undefined && node.backing !== undefined && !backing!.fsync) fail("ENOTSUP");
       if (node.backing !== undefined) return dispatch(backing!.access!, options, node.backing, mask, options);
       if (node.source) return node.source.access(mask, options);
+      if (options.synchronization !== undefined) fail("ENOTSUP");
       if (node.kind === "directory" || node.kind === "descriptors" ? mask & 2 : mask & 1) fail("EACCES");
     },
     async open(ino, options = {}) {
       if (options.writeOperation !== undefined && options.writeOperation !== "write" && options.writeOperation !== "append") fail("EINVAL");
+      if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") fail("EINVAL");
       options = { ...options };
       options.signal?.throwIfAborted();
       const node = inode(ino);
@@ -657,13 +664,14 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       let descriptor: Awaited<ReturnType<FuseDescriptorSource["open"]>> | undefined;
       const opening = Promise.resolve().then(async () => {
         if (node.backing !== undefined) {
+          if (options.synchronization !== undefined && !backing!.fsync) fail("ENOTSUP");
           if (options.writeOperation !== undefined && !backing![options.writeOperation]) fail("ENOTSUP");
           acquired = await dispatch(backing!.open!, options, node.backing, options);
         }
         else if (node.source) descriptor = await node.source.open(options);
         else {
           if (node.kind === "directory" || node.kind === "descriptors") fail("EISDIR");
-          if (options.special !== "character") fail("ENOTSUP");
+          if (options.synchronization !== undefined || options.special !== "character") fail("ENOTSUP");
         }
         options.signal?.throwIfAborted();
       });

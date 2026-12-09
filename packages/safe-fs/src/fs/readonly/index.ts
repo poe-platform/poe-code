@@ -124,11 +124,11 @@ export class ReadOnlyFileSystem implements FileSystem {
       async open(ino, options = {}) {
         if (closed) throw new FsError("EBADF");
         if (!options || typeof options !== "object") throw new FsError("EINVAL", { syscall: "open" });
-        const { access = "read", special, signal } = options;
-        if (access !== "read" || Reflect.ownKeys(options).some(key => key !== "access" && key !== "special" && key !== "signal")) {
+        const { access = "read", special, signal, synchronization } = options;
+        if (access !== "read" || Reflect.ownKeys(options).some(key => key !== "access" && key !== "special" && key !== "synchronization" && key !== "signal")) {
           throw new FsError("EROFS", { syscall: "open" });
         }
-        return owned.open(ino, { access, ...(special === undefined ? {} : { special }), ...(signal === undefined ? {} : { signal }) });
+        return owned.open(ino, { access, ...(synchronization === undefined ? {} : { synchronization }), ...(special === undefined ? {} : { special }), ...(signal === undefined ? {} : { signal }) });
       },
     };
     const inspection = fuseAtomicInspections.get(owned);

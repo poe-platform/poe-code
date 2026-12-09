@@ -235,12 +235,13 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     },
     async open(ino, controls = {}) {
       check();
-      const { access, special, signal, writeOperation } = controls;
+      const { access, special, signal, writeOperation, synchronization } = controls;
       const settings = {
         ...(access === undefined ? {} : { access }),
         ...(special === undefined ? {} : { special }),
         ...(signal === undefined ? {} : { signal }),
         ...(writeOperation === undefined ? {} : { writeOperation }),
+        ...(synchronization === undefined ? {} : { synchronization }),
       };
       check(settings);
       return acquire(async () => {

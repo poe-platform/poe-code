@@ -356,6 +356,7 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
       signal?.throwIfAborted();
       attr = await setattr.call(fs, resolved.ino, { size: 0n }, fh, options);
       if (flush) {
+        signal?.throwIfAborted();
         await flush.call(fs, resolved.ino, fh, options);
         attr = await fs.getattr(resolved.ino, fh, options);
       }

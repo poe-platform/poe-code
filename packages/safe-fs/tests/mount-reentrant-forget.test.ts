@@ -164,7 +164,7 @@ test("pending read does not retain other handles to the same inode", async () =>
   await core.destroy(); await backing.destroy();
 });
 
-for (const kind of ["file", "directory"] as const) test(`inode-only operation retains last ${kind} handle after public close`, async () => {
+for (const kind of ["file", "directory"] as const) test(`inode-only operation retains ${kind} authority after public close`, async () => {
   const backing = createMemoryFuseFileSystem();
   const seed = kind === "file" ? await backing.create!(backing.root, bytes("entry"), { flag: "wx" }) : await backing.mkdir!(backing.root, bytes("entry"), 0o755);
   if ("fh" in seed) await backing.release(seed.ino, seed.fh);

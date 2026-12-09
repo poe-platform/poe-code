@@ -730,7 +730,7 @@ for (const kind of ["file", "directory"] as const) {
 }
 
 
-test("last file release drains admitted inode operations and closes new admissions", async () => {
+test("last file release preserves admitted inode operations with retained lookup authority", async () => {
   const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/file", bytes("value"));
   const base = fs, started = deferred(), finish = deferred(); let delay = false, closed = false;
   const tracked = instrument(base, { getattr: async (...args) => {
@@ -743,8 +743,9 @@ test("last file release drains admitted inode operations and closes new admissio
     delay = true;
     const reading = core.getattr(entry.ino); await started.promise;
     const closing = core.release(entry.ino, fh).then(() => { closed = true; });
-    await Promise.resolve(); await Promise.resolve();
-    assert.equal(closed, false); assert.equal(tracked.calls.get("release") ?? 0, 0);
+    await closing;
+    assert.equal(closed, true); assert.equal(tracked.calls.get("release"), 1);
+    await assert.rejects(core.getattr(entry.ino), code("EBADF"));
     finish.resolve(); assert.equal((await reading).size, 5n); await closing;
     await assert.rejects(core.getattr(entry.ino), code("EBADF")); assert.equal(tracked.calls.get("release"), 1);
   } finally { finish.resolve(); await core.destroy(); }

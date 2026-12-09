@@ -28,7 +28,6 @@ interface Node {
   references: number;
   backingReferences: number;
   boundaryDirectory?: FuseDirectoryHandle;
-  retainedFile?: { fh: FuseFileHandle; options?: FuseReleaseOptions };
   opens: number;
   closing: number;
   readonly pending: Set<Promise<void>>;
@@ -192,16 +191,15 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
       if (!variants.size) namespace.delete(node.backing);
       if (!namespace.size) identities.delete(node.mount);
     }
-    const deferred = node.backingReferences, boundaryDirectory = node.boundaryDirectory, retainedFile = node.retainedFile;
-    node.backingReferences = 0; delete node.boundaryDirectory; delete node.retainedFile;
+    const deferred = node.backingReferences, boundaryDirectory = node.boundaryDirectory;
+    node.backingReferences = 0; delete node.boundaryDirectory;
     const unpinBoundary = (): void => {
       if (node.boundary !== node) { node.boundary.dependents--; retire(node.boundary); }
     };
-    if (deferred || boundaryDirectory !== undefined || retainedFile !== undefined) {
+    if (deferred || boundaryDirectory !== undefined) {
       const retiring = Promise.resolve().then(async () => {
         const results = await Promise.allSettled([
           ...(deferred ? [Promise.resolve().then(() => node.mount.core.forget(node.backing!, deferred))] : []),
-          ...(retainedFile === undefined ? [] : [Promise.resolve().then(() => node.mount.core.release(node.backing!, retainedFile.fh, retainedFile.options))]),
           ...(boundaryDirectory === undefined ? [] : [Promise.resolve().then(() => node.mount.core.releasedir(node.backing!, boundaryDirectory))]),
         ]);
         const failure = results.find(result => result.status === "rejected");
@@ -252,7 +250,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
     node.references -= count;
     // An admitted backing call may itself forget this inode. Keep its authority
     // until retirement instead of waiting for the call that is awaiting us.
-    const pinned = node.dependents > 0 || node.pending.size > 0;
+    const pinned = node.dependents > 0 || node.pending.size > 0 || node.type !== "directory" && (node.opens > 0 || node.closing > 0);
     let settle!: () => void;
     const marker = new Promise<void>(resolve => { settle = resolve; });
     node.pending.add(marker);
@@ -291,11 +289,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
   const release = async (fh: FuseFileHandle, held: Handle, options?: FuseReleaseOptions): Promise<void> => {
     handles.delete(fh);
     const node = held.node;
-    return closeHandle(held, async () => {
-      if (mountRoots.get(node.mount) !== node && node.pending.size && !node.backingReferences && !node.opens && node.retainedFile === undefined) {
-        node.retainedFile = { fh: held.backing, ...(options === undefined ? {} : { options: { ...options } }) };
-      } else await node.mount.core.release(node.backing!, held.backing, options);
-    });
+    return closeHandle(held, () => node.mount.core.release(node.backing!, held.backing, options));
   };
   const releasedir = async (dh: FuseDirectoryHandle, held: Directory): Promise<void> => {
     directories.delete(dh);

@@ -214,6 +214,8 @@ struct RacingRemoval {
     sub: std::sync::Mutex<Option<FuseInode>>,
     missing_root: bool,
     fail_child_cleanup: Option<&'static str>,
+    cleanup_code: &'static str,
+    fail_walk_cleanup: bool,
     root_attempts: std::sync::atomic::AtomicUsize,
     lookups: std::sync::atomic::AtomicUsize,
     forgets: std::sync::atomic::AtomicUsize,
@@ -237,6 +239,9 @@ impl FuseFileSystem for RacingRemoval {
         options: &FuseOptions<'_>,
     ) -> Result<FuseStat, String> {
         if self.missing_root {
+            if let Some(cancel) = &self.cancel {
+                cancel.cancel();
+            }
             let calls = self
                 .root_attempts
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -267,8 +272,11 @@ impl FuseFileSystem for RacingRemoval {
         self.forgets
             .fetch_add(count as usize, std::sync::atomic::Ordering::Relaxed);
         self.inner.forget(ino, count)?;
+        if self.fail_walk_cleanup {
+            return Err(format!("{}: parent walk cleanup failed", self.cleanup_code));
+        }
         if self.fail_child_cleanup == Some("forget") && Some(ino) == *self.sub.lock().unwrap() {
-            return Err("EIO: child forget failed".into());
+            return Err(format!("{}: child forget failed", self.cleanup_code));
         }
         Ok(())
     }
@@ -299,7 +307,7 @@ impl FuseFileSystem for RacingRemoval {
     fn releasedir(&self, ino: FuseInode, dh: FuseDirectoryHandle) -> Result<(), String> {
         self.inner.releasedir(ino, dh)?;
         if self.fail_child_cleanup == Some("releasedir") && Some(ino) == *self.sub.lock().unwrap() {
-            return Err("EIO: child releasedir failed".into());
+            return Err(format!("{}: child releasedir failed", self.cleanup_code));
         }
         Ok(())
     }
@@ -353,6 +361,8 @@ fn recursive_removal_continues_when_an_enumerated_child_directory_disappears() {
             sub: Default::default(),
             missing_root: false,
             fail_child_cleanup: None,
+            cleanup_code: "EIO",
+            fail_walk_cleanup: false,
             root_attempts: 0.into(),
             lookups: 0.into(),
             forgets: 0.into(),
@@ -388,6 +398,8 @@ fn cancelled_recursive_removal_retires_all_pending_directory_lookups() {
         sub: Default::default(),
         missing_root: false,
         fail_child_cleanup: None,
+        cleanup_code: "EIO",
+        fail_walk_cleanup: false,
         root_attempts: 0.into(),
         lookups: 0.into(),
         forgets: 0.into(),
@@ -446,6 +458,8 @@ fn recursive_mkdir_stops_when_its_root_has_disappeared() {
         sub: Default::default(),
         missing_root: true,
         fail_child_cleanup: None,
+        cleanup_code: "EIO",
+        fail_walk_cleanup: false,
         root_attempts: 0.into(),
         lookups: 0.into(),
         forgets: 0.into(),
@@ -468,11 +482,13 @@ fn recursive_mkdir_stops_when_its_root_has_disappeared() {
 
 #[test]
 fn vanished_children_do_not_hide_cleanup_failures() {
-    for (cleanup, force, path) in [
-        ("forget", false, b"/tree".as_slice()),
-        ("releasedir", false, b"/tree".as_slice()),
-        ("forget", true, b"/tree/sub".as_slice()),
-        ("releasedir", true, b"/tree/sub".as_slice()),
+    for (cleanup, code, force, path) in [
+        ("forget", "EIO", false, b"/tree".as_slice()),
+        ("releasedir", "EIO", false, b"/tree".as_slice()),
+        ("forget", "EIO", true, b"/tree/sub".as_slice()),
+        ("releasedir", "EIO", true, b"/tree/sub".as_slice()),
+        ("forget", "ENOENT", true, b"/tree/sub".as_slice()),
+        ("releasedir", "ENOENT", true, b"/tree/sub".as_slice()),
     ] {
         let storage = MemoryVfs::new();
         storage.mkdir_all("/tree/sub").unwrap();
@@ -484,6 +500,8 @@ fn vanished_children_do_not_hide_cleanup_failures() {
             sub: Default::default(),
             missing_root: false,
             fail_child_cleanup: Some(cleanup),
+            cleanup_code: code,
+            fail_walk_cleanup: false,
             root_attempts: 0.into(),
             lookups: 0.into(),
             forgets: 0.into(),
@@ -498,11 +516,82 @@ fn vanished_children_do_not_hide_cleanup_failures() {
             },
         )
         .unwrap_err();
-        assert!(error.starts_with("EIO:"), "{cleanup}: {error}");
+        assert!(error.starts_with(&format!("{code}:")), "{cleanup}: {error}");
         assert!(error.contains(cleanup));
         assert_eq!(
             fs.lookups.load(std::sync::atomic::Ordering::Relaxed),
             fs.forgets.load(std::sync::atomic::Ordering::Relaxed)
         );
+    }
+}
+
+#[test]
+fn forceful_removal_preserves_failed_parent_walk_cleanup() {
+    for code in ["EIO", "ENOENT"] {
+        let storage = MemoryVfs::new();
+        storage.mkdir_all("/tree").unwrap();
+        let fs = RacingRemoval {
+            inner: storage.fuse(),
+            storage,
+            cancel: None,
+            disappear_on_open: false,
+            sub: Default::default(),
+            missing_root: false,
+            fail_child_cleanup: None,
+            cleanup_code: code,
+            fail_walk_cleanup: true,
+            root_attempts: 0.into(),
+            lookups: 0.into(),
+            forgets: 0.into(),
+        };
+        let error = remove_fuse_path(
+            &fs,
+            b"/tree/missing/target",
+            &FuseRemovePathOptions {
+                force: true,
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert!(error.starts_with(&format!("{code}:")), "{error}");
+        assert!(error.contains("parent walk cleanup"));
+    }
+}
+
+#[test]
+fn removal_root_admission_preserves_cancellation_precedence() {
+    for force in [false, true] {
+        let storage = MemoryVfs::new();
+        let cancel = safe_bash_rust::CancellationToken::new();
+        let fs = RacingRemoval {
+            inner: storage.fuse(),
+            storage,
+            cancel: Some(cancel.clone()),
+            disappear_on_open: false,
+            sub: Default::default(),
+            missing_root: true,
+            fail_child_cleanup: None,
+            cleanup_code: "EIO",
+            fail_walk_cleanup: false,
+            root_attempts: 4.into(),
+            lookups: 0.into(),
+            forgets: 0.into(),
+        };
+        let error = remove_fuse_path(
+            &fs,
+            b"/target",
+            &FuseRemovePathOptions {
+                force,
+                resolution: ResolveFusePathOptions {
+                    operation: FuseOptions {
+                        cancel: Some(&cancel),
+                    },
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert!(error.starts_with("ECANCELED:"), "{error}");
     }
 }

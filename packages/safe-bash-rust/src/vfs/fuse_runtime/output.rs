@@ -52,7 +52,8 @@ pub fn open_fuse_output<'a>(
         path_limits: options.resolution.path_limits,
         root: options.resolution.root,
     };
-    let target = match walk_fuse_path(fs, path, &resolution, true)? {
+    let target = match walk_fuse_path(fs, path, &resolution, WalkMode::Target)? {
+        Resolution::Missing => unreachable!(),
         Resolution::Target(target) => target,
         Resolution::Path(mut path) => {
             if exclusive {

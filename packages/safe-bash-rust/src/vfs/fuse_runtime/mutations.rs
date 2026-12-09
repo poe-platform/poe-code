@@ -392,19 +392,57 @@ pub fn remove_fuse_path(
 ) -> Result<(), String> {
     let controls = &options.resolution.operation;
     controls.check()?;
-    let mut parent = match resolve_fuse_parent(fs, path, &options.resolution) {
-        Ok(parent) => parent,
-        Err(error) => {
-            controls.check()?;
-            return if options.force && error.starts_with("ENOENT:") {
-                Ok(())
-            } else {
-                Err(error)
-            };
+    let (directory, name, trailing_slash) = match split_path(fs, path, &options.resolution, false) {
+        Ok(parts) => parts,
+        Err(error) if options.force && error.starts_with("ENOENT:") => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    let mut path = match walk_fuse_path(
+        fs,
+        directory,
+        &ResolveFusePathOptions {
+            operation: FuseOptions {
+                cancel: controls.cancel,
+            },
+            follow_final: true,
+            max_symlinks: options.resolution.max_symlinks,
+            path_limits: options.resolution.path_limits,
+            root: options.resolution.root,
+        },
+        if options.force {
+            WalkMode::OptionalPath
+        } else {
+            WalkMode::Path
+        },
+    )? {
+        Resolution::Path(path) => path,
+        Resolution::Missing => return Ok(()),
+        Resolution::Target(_) => unreachable!(),
+    };
+    if path.entry.stat.metadata.kind != VfsEntryKind::Directory {
+        return combine_cleanup(
+            Err("ENOTDIR: removal parent is not a directory".into()),
+            path.forget(),
+        );
+    }
+    let mut parent = ResolvedFuseParent {
+        path,
+        name: name.to_vec(),
+        trailing_slash,
+    };
+    let allow_missing = |result: Result<(), String>, child: bool| {
+        if (child || options.force)
+            && result
+                .as_ref()
+                .is_err_and(|error| error.starts_with("ENOENT:"))
+        {
+            controls.check()
+        } else {
+            result
         }
     };
     let result = if options.recursive && options.expected.is_some() {
-        fs.remove_tree(
+        let removing = fs.remove_tree(
             parent.path.entry.ino,
             &parent.name,
             &FuseTreeRemoveOptions {
@@ -416,7 +454,8 @@ pub fn remove_fuse_path(
                 },
                 expected: options.expected.clone().unwrap(),
             },
-        )
+        );
+        allow_missing(removing, false)
     } else {
         let mut stack = vec![RemovalStep::Visit {
             parent: parent.path.entry.ino,
@@ -424,17 +463,6 @@ pub fn remove_fuse_path(
             trailing: parent.trailing_slash,
             child: false,
         }];
-        let child_result = |result: Result<(), String>, child: bool| {
-            if (child || options.force)
-                && result
-                    .as_ref()
-                    .is_err_and(|error| error.starts_with("ENOENT:"))
-            {
-                controls.check()
-            } else {
-                result
-            }
-        };
         let removing = (|| {
             while let Some(step) = stack.pop() {
                 controls.check()?;
@@ -459,7 +487,7 @@ pub fn remove_fuse_path(
                             Ok(entry) => entry,
                             Err(error) => {
                                 controls.check()?;
-                                if child && error.starts_with("ENOENT:") {
+                                if (child || options.force) && error.starts_with("ENOENT:") {
                                     continue;
                                 }
                                 return Err(error);
@@ -492,7 +520,7 @@ pub fn remove_fuse_path(
                             });
                         } else {
                             let result = fs.unlink(parent, &name, &removing).map(|_| ());
-                            combine_cleanup(child_result(result, child), references.forget())?;
+                            combine_cleanup(allow_missing(result, child), references.forget())?;
                         }
                     }
                     RemovalStep::Directory {
@@ -506,12 +534,12 @@ pub fn remove_fuse_path(
                             let dh = match fs.opendir(ino, controls) {
                                 Ok(dh) => dh,
                                 Err(error) => {
-                                    return child_result(Err(error), child).map(|()| None);
+                                    return allow_missing(Err(error), child).map(|()| None);
                                 }
                             };
                             let result = match fs.readdir(ino, dh, 0, 64, controls) {
                                 Ok(page) => Ok(Some(page)),
-                                Err(error) => child_result(Err(error), child).map(|()| None),
+                                Err(error) => allow_missing(Err(error), child).map(|()| None),
                             };
                             let Some(page) = combine_cleanup(result, fs.releasedir(ino, dh))?
                             else {
@@ -552,7 +580,7 @@ pub fn remove_fuse_path(
                             }
                             Ok(Some(_)) => {
                                 combine_cleanup(
-                                    child_result(
+                                    allow_missing(
                                         fs.rmdir(parent, &name, &removing).map(|_| ()),
                                         child,
                                     ),
@@ -578,7 +606,6 @@ pub fn remove_fuse_path(
     let result = match result {
         Err(error) => match controls.check() {
             Err(cancelled) => Err(cancelled),
-            Ok(()) if options.force && error.starts_with("ENOENT:") => Ok(()),
             Ok(()) => Err(error),
         },
         result => result,

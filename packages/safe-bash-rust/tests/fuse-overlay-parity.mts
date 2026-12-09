@@ -259,3 +259,22 @@ test("overlay rejects a writable directory open before copy-up", async () => {
     await fs.forget(dir.ino, 1);
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+test("overlay lookup during upper commit returns retry without splitting identity", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  const publish = upper.publish!;
+  try {
+    const first = await fs.lookup(fs.root, bytes("file"));
+    upper.publish = async (...args) => {
+      const published = await publish(...args);
+      await assert.rejects(fs.lookup(fs.root, bytes("file")), { code: "EAGAIN" });
+      return published;
+    };
+    const fh = await fs.open(first.ino, { access: "write", writeOperation: "write" });
+    const same = await fs.lookup(fs.root, bytes("file"));
+    assert.equal(same.ino, first.ino);
+    await fs.release(first.ino, fh); await fs.forget(first.ino, 2);
+  } finally { upper.publish = publish; await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});

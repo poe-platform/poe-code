@@ -675,7 +675,14 @@ impl FuseFileSystem for OverlayFuse {
                 let high_ino = high.as_ref().map(|entry| entry.ino);
                 let low_ino = low.as_ref().map(|entry| entry.ino);
                 if let Some(id) = state.nodes[&parent.id].children.get(name).copied() {
+                    let copying = state.mutating.is_some();
                     let prior = state.nodes.get_mut(&id).unwrap();
+                    if copying && prior.upper.is_none() && high_ino.is_some() {
+                        // A backing commit may be visible before copy-up attaches
+                        // its acquired inode. Synchronous lookup cannot wait for
+                        // that operation, including a reentrant backing callback.
+                        return Err("EAGAIN: overlay copy-up is attaching its inode".into());
+                    }
                     if prior.upper == high_ino
                         && (high.is_some() && stat.metadata.kind != VfsEntryKind::Directory
                             || prior.lower == low_ino)

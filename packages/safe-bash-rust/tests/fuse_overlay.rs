@@ -543,6 +543,19 @@ impl FuseFileSystem for CallbackFs {
             Ok(fh)
         })
     }
+    fn publish<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &'a [u8],
+        source: Box<dyn FuseByteSource + 'a>,
+        options: &'a FusePublicationOptions<'a>,
+    ) -> FuseFuture<'a, FusePublishedEntry> {
+        Box::pin(async move {
+            let result = self.inner.publish(parent, name, source, options).await?;
+            self.call("published");
+            Ok(result)
+        })
+    }
     fn lookup(
         &self,
         parent: FuseInode,
@@ -906,5 +919,43 @@ fn overlay_rejects_invalid_lower_open_kinds_before_copy_up() {
         );
         fs.forget(entry.ino, 1).unwrap();
     }
+    block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_lookup_during_upper_commit_returns_retry_without_splitting_identity() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    seed(lower.as_ref(), b"/file", b"original");
+    let upper = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
+    let fs = Arc::new(OverlayFuse::new(lower, upper.clone()).unwrap());
+    let first = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    let weak = Arc::downgrade(&fs);
+    let result = Arc::new(std::sync::Mutex::new(None));
+    let observed = result.clone();
+    upper.on("published", move || {
+        let fs = weak.upgrade().unwrap();
+        let lookup = fs.lookup(fs.root(), b"file", &Default::default());
+        if let Ok(entry) = &lookup {
+            fs.forget(entry.ino, 1).unwrap();
+        }
+        *observed.lock().unwrap() = Some(lookup);
+    });
+    let fh = block_on(fs.open(
+        first.ino,
+        &FuseOpenOptions {
+            access: FuseAccess::Write,
+            synchronization: None,
+            write_operation: Some(FuseWriteOperation::Write),
+            special: None,
+        },
+        &Default::default(),
+    ))
+    .unwrap();
+    let reason = result.lock().unwrap().take().unwrap().unwrap_err();
+    assert!(reason.starts_with("EAGAIN:"), "{reason}");
+    let same = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    assert_eq!(same.ino, first.ino);
+    fs.release(first.ino, fh).unwrap();
+    fs.forget(first.ino, 2).unwrap();
     block_on(fs.destroy()).unwrap();
 }

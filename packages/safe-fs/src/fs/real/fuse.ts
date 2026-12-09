@@ -687,6 +687,6 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
   if (process.platform === "darwin") {
     delete core.link;
   }
-  registerFuseIdentity(core, ino => ({ domain: identityDomain, node: inode(ino).identity }));
+  registerFuseIdentity(core, ino => ({ domain: identityDomain, node: inode(ino).identity, isolated: true }));
   return core;
 }

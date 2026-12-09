@@ -1317,6 +1317,35 @@ impl FuseFileSystem for OverlayFuse {
         let held = state.files.remove(&fh.id).unwrap();
         self.retire_handle(state, fh.id, Held::File(held, *options))
     }
+    fn getxattr(
+        &self,
+        ino: FuseInode,
+        name: &str,
+        options: &FuseOptions<'_>,
+    ) -> Result<Option<Vec<u8>>, String> {
+        options.check()?;
+        let (node, _operation) = self.admit(ino)?;
+        let (layer, backing) = node.selected();
+        self.shared.layers[layer].getxattr(backing, name, options)
+    }
+    fn listxattr(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<String>, String> {
+        options.check()?;
+        let (node, _operation) = self.admit(ino)?;
+        let (layer, backing) = node.selected();
+        self.shared.layers[layer].listxattr(backing, options)
+    }
+    fn ioctl(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        operation: &str,
+        input: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<Vec<u8>, String> {
+        options.check()?;
+        let (file, _operation) = self.file(ino, fh)?;
+        self.shared.layers[file.layer].ioctl(file.ino, file.fh, operation, input, options)
+    }
     fn readlink(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
         options.check()?;
         let (node, _operation) = self.admit(ino)?;

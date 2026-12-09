@@ -1,6 +1,6 @@
-import type { FileSystem } from "@poe-code/safe-fs";
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs";
 import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
-import { skillOperations } from "./filesystem.js";
 import { getAgentConfig, resolveAgentSupport, resolveSkillDir } from "./configs.js";
 import { hasOwnErrorCode } from "./error-codes.js";
 
@@ -36,7 +36,14 @@ function isMalformedSegment(segment: string): boolean {
   );
 }
 
-export function searchPlan(ref: string, cwd: string, homeDir: string, paths: Pick<typeof path, "join" | "resolve"> = path): SkillResolutionFailure | { ref: string; name: string; tiers: SearchTier[]; sourceAgentId?: string } {
+export function searchPlan(
+  ref: string,
+  cwd: string,
+  homeDir: string,
+  paths: Pick<typeof path, "join" | "resolve"> = path
+):
+  | SkillResolutionFailure
+  | { ref: string; name: string; tiers: SearchTier[]; sourceAgentId?: string } {
   const slashIndex = ref.indexOf("/");
   const hasPrefix = slashIndex !== -1;
 
@@ -98,26 +105,38 @@ export function searchPlan(ref: string, cwd: string, homeDir: string, paths: Pic
 }
 
 export type SkillRuntimeOptions = {
-  fs: FileSystem;
+  fs: FuseFileSystem;
   cwd: string;
   homeDir: string;
   signal?: AbortSignal;
 };
 
-export async function resolveSkillReferenceAsync(ref: string, options: SkillRuntimeOptions): Promise<SkillResolution> {
+export async function resolveSkillReferenceAsync(
+  ref: string,
+  options: SkillRuntimeOptions
+): Promise<SkillResolution> {
   options.signal?.throwIfAborted();
   const plan = searchPlan(ref, options.cwd, options.homeDir, path);
   if ("kind" in plan) return plan;
-  const fs = skillOperations(options);
+  const fs = options.fs;
   for (const tier of plan.tiers) {
     try {
-      if (!(await fs.stat(tier.sourcePath)).isDirectory()) continue;
-      return { kind: "resolved", ref, name: plan.name, sourcePath: tier.sourcePath, scope: tier.scope,
-        ...(plan.sourceAgentId ? { sourceAgentId: plan.sourceAgentId } : {}) };
+      if (
+        (await statFusePath(fs, tier.sourcePath, { signal: options.signal })).type !== "directory"
+      )
+        continue;
+      return {
+        kind: "resolved",
+        ref,
+        name: plan.name,
+        sourcePath: tier.sourcePath,
+        scope: tier.scope,
+        ...(plan.sourceAgentId ? { sourceAgentId: plan.sourceAgentId } : {})
+      };
     } catch (error) {
       options.signal?.throwIfAborted();
       if (!hasOwnErrorCode(error, "ENOENT") && !hasOwnErrorCode(error, "ENOTDIR")) throw error;
     }
   }
-  return { kind: "not-found", ref, searchedPaths: plan.tiers.map(tier => tier.sourcePath) };
+  return { kind: "not-found", ref, searchedPaths: plan.tiers.map((tier) => tier.sourcePath) };
 }

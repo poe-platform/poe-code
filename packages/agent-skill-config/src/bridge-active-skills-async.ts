@@ -1,12 +1,24 @@
+import {
+  statFusePath,
+  readFuseDirectory,
+  readFuseFile,
+  mkdirFusePath,
+  readFuseFileStream,
+  writeFuseFile,
+  removeFusePath,
+  rmdirFusePath
+} from "@poe-code/safe-fs/runtime-core";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { skillOperations } from "./filesystem.js";
 import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
-import type { FileSystem } from "@poe-code/safe-fs";
+import type { FuseFileSystem } from "@poe-code/safe-fs";
 import { getAgentConfig, resolveAgentSupport, resolveSkillDir } from "./configs.js";
 import { hasOwnErrorCode } from "./error-codes.js";
 import { appendExcludeBlockAsync, removeExcludeBlockAsync } from "./git-exclude-async.js";
-import { resolveSkillReferenceAsync, type SkillRuntimeOptions } from "./resolve-skill-reference-async.js";
+import {
+  resolveSkillReferenceAsync,
+  type SkillRuntimeOptions
+} from "./resolve-skill-reference-async.js";
 import type { BridgeEntry, BridgeManifest, BridgeWarningKind } from "./bridge-active-skills.js";
 
 type OwnedTarget = {
@@ -17,20 +29,26 @@ type OwnedTarget = {
   references: number;
   createdParents: string[];
 };
-type ManifestState = { fs: FileSystem; cleaned: boolean; blockId?: string; entries: BridgeEntry[] };
+type ManifestState = {
+  fs: FuseFileSystem;
+  cleaned: boolean;
+  blockId?: string;
+  entries: BridgeEntry[];
+};
 const providers = new WeakMap<
-  FileSystem,
-  { targets: Map<string, OwnedTarget>; queue: Promise<unknown>; manifests: Map<string, ManifestState> }
+  FuseFileSystem,
+  {
+    targets: Map<string, OwnedTarget>;
+    queue: Promise<unknown>;
+    manifests: Map<string, ManifestState>;
+  }
 >();
-const manifests = new WeakMap<
-  BridgeManifest,
-  ManifestState
->();
+const manifests = new WeakMap<BridgeManifest, ManifestState>();
 const ownerFile = ".poe-code-bridge-owner";
 
 // Serialize ownership and excludes within each provider; separate providers never share paths or claims.
 async function exclusive<T>(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   action: (targets: Map<string, OwnedTarget>) => Promise<T>
 ): Promise<T> {
   let state = providers.get(fs);
@@ -44,10 +62,10 @@ async function exclusive<T>(
 }
 
 async function operations(options: SkillRuntimeOptions) {
-  const fs = skillOperations(options);
+  const fs = options.fs;
   async function exists(target: string): Promise<boolean> {
     try {
-      await fs.lstat(target);
+      await statFusePath(fs, target, { signal: options.signal, followFinal: false });
       return true;
     } catch (error) {
       options.signal?.throwIfAborted();
@@ -59,7 +77,10 @@ async function operations(options: SkillRuntimeOptions) {
     let current = target;
     while (true) {
       try {
-        if ((await fs.lstat(current)).isSymbolicLink())
+        if (
+          (await statFusePath(fs, current, { signal: options.signal, followFinal: false })).type ===
+          "symlink"
+        )
           throw new Error(`Refusing to bridge through symbolic link: ${current}`);
       } catch (error) {
         options.signal?.throwIfAborted();
@@ -73,35 +94,43 @@ async function operations(options: SkillRuntimeOptions) {
   async function fingerprint(target: string): Promise<string> {
     const hash = sha256.create();
     async function visit(current: string, relative: string): Promise<void> {
-      const stat = await fs.lstat(current);
-      if (stat.isDirectory()) {
+      const stat = await statFusePath(fs, current, { signal: options.signal, followFinal: false });
+      if (stat.type === "directory") {
         hash.update(new TextEncoder().encode(`d:${relative}\n`));
-        for (const name of (await fs.readdir(current)).sort())
+        for (const name of (
+          await (
+            await readFuseDirectory(fs, current, { signal: options.signal })
+          ).map((entry) => new TextDecoder().decode(entry.name))
+        ).sort())
           await visit(path.join(current, name), path.join(relative, name));
-      } else if (stat.isFile()) {
+      } else if (stat.type === "file") {
         hash.update(new TextEncoder().encode(`f:${relative}\n`));
-        hash.update(await fs.readFile(current));
+        hash.update(await readFuseFile(fs, current, { signal: options.signal }));
       } else throw new Error(`Unsupported skill entry or symbolic link: ${current}`);
     }
     await visit(target, ".");
     return bytesToHex(hash.digest());
   }
   async function copy(source: string, target: string): Promise<void> {
-    await fs.mkdir(target);
-    for (const entry of await fs.readdir(source, { withFileTypes: true })) {
-      const from = path.join(source, entry.name),
-        to = path.join(target, entry.name);
-      if (entry.isDirectory()) await copy(from, to);
-      else if (entry.isFile()) await fs.copyFile(from, to);
+    await mkdirFusePath(fs, target, { signal: options.signal });
+    for (const entry of await readFuseDirectory(fs, source, { signal: options.signal })) {
+      const from = path.join(source, new TextDecoder().decode(entry.name)),
+        to = path.join(target, new TextDecoder().decode(entry.name));
+      if (entry.type === "directory") await copy(from, to);
+      else if (entry.type === "file")
+        await writeFuseFile(fs, to, readFuseFileStream(fs, from, { signal: options.signal }), {
+          signal: options.signal,
+          mode: ((await statFusePath(fs, from, { signal: options.signal })).mode ?? 0o666) & 0o7777
+        });
       else throw new Error(`Unsupported skill entry or symbolic link: ${from}`);
     }
   }
   async function remove(target: string, parents: string[]): Promise<void> {
     await inspect(target);
-    await fs.rm(target, { recursive: true, force: true });
+    await removeFusePath(fs, target, { signal: options.signal, recursive: true, force: true });
     for (const parent of [...parents].reverse()) {
       try {
-        await fs.rmdir(parent);
+        await rmdirFusePath(fs, parent, { signal: options.signal });
       } catch (error) {
         options.signal?.throwIfAborted();
         if (!["ENOENT", "ENOTEMPTY", "EEXIST"].some((code) => hasOwnErrorCode(error, code)))
@@ -114,8 +143,9 @@ async function operations(options: SkillRuntimeOptions) {
     await inspect(target);
     try {
       return (
-        (await fs.readFile(path.join(target, ownerFile), "utf8")) === owned.token &&
-        (await fingerprint(target)) === owned.fingerprint
+        new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+          await readFuseFile(fs, path.join(target, ownerFile), { signal: options.signal })
+        ) === owned.token && (await fingerprint(target)) === owned.fingerprint
       );
     } catch (error) {
       options.signal?.throwIfAborted();
@@ -158,7 +188,10 @@ export async function bridgeActiveSkillsAsync(
     try {
       for (const source of resolutions) {
         if (source.kind !== "resolved") continue;
-        const target = path.join(resolveSkillDir(config, "local", options.cwd, options.homeDir, path), source.name);
+        const target = path.join(
+          resolveSkillDir(config, "local", options.cwd, options.homeDir, path),
+          source.name
+        );
         const globalTarget = path.join(
           resolveSkillDir(config, "global", options.cwd, options.homeDir, path),
           source.name
@@ -206,24 +239,42 @@ export async function bridgeActiveSkillsAsync(
           parents.unshift(parent);
           parent = path.dirname(parent);
         }
-        await io.fs.mkdir(path.dirname(target), { recursive: true });
+        await mkdirFusePath(io.fs, path.dirname(target), {
+          signal: options.signal,
+          recursive: true
+        });
         let created = false;
         try {
           // Exclusive directory creation protects a preexisting target from rollback.
-          await io.fs.mkdir(target);
+          await mkdirFusePath(io.fs, target, { signal: options.signal });
           created = true;
-          for (const entry of await io.fs.readdir(source.sourcePath, { withFileTypes: true })) {
-            const from = path.join(source.sourcePath, entry.name),
-              to = path.join(target, entry.name);
-            if (entry.isDirectory()) await io.copy(from, to);
-            else if (entry.isFile()) await io.fs.copyFile(from, to);
+          for (const entry of await readFuseDirectory(io.fs, source.sourcePath, {
+            signal: options.signal
+          })) {
+            const from = path.join(source.sourcePath, new TextDecoder().decode(entry.name)),
+              to = path.join(target, new TextDecoder().decode(entry.name));
+            if (entry.type === "directory") await io.copy(from, to);
+            else if (entry.type === "file")
+              await writeFuseFile(
+                io.fs,
+                to,
+                readFuseFileStream(io.fs, from, { signal: options.signal }),
+                {
+                  signal: options.signal,
+                  mode:
+                    ((await statFusePath(io.fs, from, { signal: options.signal })).mode ?? 0o666) &
+                    0o7777
+                }
+              );
             else throw new Error(`Unsupported skill entry or symbolic link: ${from}`);
           }
           const token = crypto.randomUUID();
-          await io.fs.writeFile(path.join(target, ownerFile), token, {
-            encoding: "utf8",
-            flag: "wx"
-          });
+          await writeFuseFile(
+            io.fs,
+            path.join(target, ownerFile),
+            new TextEncoder().encode(token),
+            { signal: options.signal, flag: "wx" }
+          );
           const fingerprint = await io.fingerprint(target);
           targets.set(target, {
             token,
@@ -241,7 +292,8 @@ export async function bridgeActiveSkillsAsync(
             createdParents: parents
           });
         } catch (error) {
-          if (created) await (await operations({ ...options, signal: undefined })).remove(target, parents);
+          if (created)
+            await (await operations({ ...options, signal: undefined })).remove(target, parents);
           throw error;
         }
       }
@@ -286,7 +338,9 @@ export async function cleanupBridgedSkillsAsync(
   if (original && original.fs !== options.fs)
     throw new Error("Bridge manifest filesystem conflicts with cleanup filesystem");
   await exclusive(options.fs, async (targets) => {
-    const state = original ?? (manifest.bridgeId ? providers.get(options.fs)!.manifests.get(manifest.bridgeId) : undefined);
+    const state =
+      original ??
+      (manifest.bridgeId ? providers.get(options.fs)!.manifests.get(manifest.bridgeId) : undefined);
     if (!state || state.cleaned) return;
     if (state.blockId) await removeExcludeBlockAsync(options, state.blockId);
     await release(state.entries, targets, await operations(options));

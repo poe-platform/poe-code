@@ -69,7 +69,7 @@ struct Timespec {
 
 fn mutation(options: &FuseMutationOptions<'_>) -> Result<(), String> {
     options.operation.check()?;
-    if !options.entries.is_empty() || !options.ancestors.is_empty() {
+    if !options.entries.is_empty() || !options.ancestors.is_empty() || !options.observations.is_empty() {
         return Err("ENOTSUP: real filesystem cannot atomically guard namespace bindings".into());
     }
     Ok(())

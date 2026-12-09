@@ -802,8 +802,6 @@ impl FuseFileSystem for OverlayFuse {
             for restore in restores { self.record(restore.restore().await); }
             let failed = self.shared.state.lock().unwrap().failed_cleanups.clone();
             for cleanup in failed { self.discard_cleanup(cleanup).await; }
-            let cleanups: Vec<_> = self.shared.state.lock().unwrap().cleanups.values().cloned().collect();
-            for cleanup in cleanups { self.record(cleanup.remove(&Default::default()).await); }
             let _mutation = self.mutation(&Default::default()).await?;
             let work = {
                 let mut state = self.shared.state.lock().unwrap();
@@ -814,6 +812,9 @@ impl FuseFileSystem for OverlayFuse {
                     None
                 } else {
                     state.destroying = true;
+                    // Caller leases belong to the borrowed upper provider and
+                    // remain usable independently of this destroyed view.
+                    state.cleanups.clear();
                     state.whiteouts = HashMap::new();
                     state.whiteout_bytes = 0;
                     Some((

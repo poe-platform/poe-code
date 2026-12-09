@@ -87,6 +87,9 @@ impl Cleanup {
             },
             None => None,
         };
+        let active_fs = fs.as_ref().filter(|fs| {
+            _mutation.is_some() && !fs.shared.state.lock().unwrap().destroying
+        });
         let result = async {
             if let Some(reason) = admission_error {
                 self.backing.close().await?;
@@ -99,8 +102,7 @@ impl Cleanup {
                 self.backing.close().await?;
                 return Err(reason);
             }
-            let whiteout = fs
-                .as_ref()
+            let whiteout = active_fs
                 .map(|fs| {
                     let state = fs.shared.state.lock().unwrap();
                     let owner = state.nodes.get(&self.parent.id).ok_or("EAGAIN: overlay cleanup parent changed")?;
@@ -151,14 +153,14 @@ impl Cleanup {
                     return Err(reason);
                 }
             };
-            let _removing = fs.as_ref().map(|fs| {
+            let _removing = active_fs.map(|fs| {
                 let mut state = fs.shared.state.lock().unwrap();
                 state.removing = vec![OverlayFuse::child_path(&state, self.parent.id, &self.name)];
                 state.generation = state.generation.wrapping_add(1);
                 removal::Removing(fs)
             });
             self.backing.remove(options).await?;
-            if let Some(fs) = &fs {
+            if let Some(fs) = active_fs {
                 fs.hide_entry(self.parent, &self.name, self.ino, whiteout, self.directory);
             }
             Ok(())
@@ -168,10 +170,11 @@ impl Cleanup {
         if let Some(fs) = &fs {
             let retired = {
                 let mut state = fs.shared.state.lock().unwrap();
-                state.cleanups.remove(&self.id);
-                state.nodes.get_mut(&self.ino.id).unwrap().pending -= 1;
                 let mut retired = Vec::new();
-                fs.collect(&mut state, self.ino.id, &mut retired);
+                if state.cleanups.remove(&self.id).is_some() {
+                    state.nodes.get_mut(&self.ino.id).unwrap().pending -= 1;
+                    fs.collect(&mut state, self.ino.id, &mut retired);
+                }
                 retired
             };
             fs.record(fs.forget_backing(retired));
@@ -362,7 +365,7 @@ mod tests {
 
     #[test]
     fn pending_overlay_cleanup_survives_drop_and_destruction() {
-        for drop_view in [false, true] {
+        for action in ["drop_view", "drop_pending", "pending_destroy"] {
             let upper = Arc::new(crate::MemoryVfs::new().fuse());
             let backing = block_on(upper.mkdir(
                 upper.root(),
@@ -410,12 +413,17 @@ mod tests {
                 matches!(waiter.as_mut().poll(&mut Context::from_waker(Waker::noop())), std::task::Poll::Ready(Err(reason)) if reason.starts_with("ECANCELED:"))
             );
             drop(waiter);
-            if drop_view {
+            if action == "drop_view" {
                 drop(fs);
                 gate.cancel();
                 block_on(pending).unwrap();
-            } else {
+            } else if action == "drop_pending" {
                 drop(pending);
+                block_on(fs.destroy()).unwrap();
+                let retained = upper.lookup(upper.root(), b"dir", &Default::default()).unwrap();
+                upper.forget(retained.ino, 1).unwrap();
+                gate.cancel();
+            } else {
                 let mut destroy = fs.destroy();
                 assert!(
                     destroy
@@ -426,6 +434,7 @@ mod tests {
                 // Dropping a destruction attempt also leaves the lease resumable.
                 drop(destroy);
                 gate.cancel();
+                block_on(pending).unwrap();
                 block_on(fs.destroy()).unwrap();
             }
             block_on(lease.remove(&Default::default())).unwrap();

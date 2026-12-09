@@ -1112,8 +1112,8 @@ test("overlay directory restoration preserves foreign modes and runs on destroy"
 });
 
 
-test("overlay restoration retains ancestor guards and precedes owned cleanup", async () => {
-  for (const replace of [false, true]) {
+for (const replace of [false, true]) test(`overlay restoration retains ancestor guards and caller cleanup (replace=${replace})`, async () => {
+
     const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem(), fs = createOverlayFuseFileSystem({ lower, upper });
     try {
       const parent = await fs.mkdir!(fs.root, bytes("work"), 0o755);
@@ -1130,8 +1130,24 @@ test("overlay restoration retains ancestor guards and precedes owned cleanup", a
         await fs.destroy();
         await dir.modeRestore!.restore();
         const work = await upper.lookup(upper.root, bytes("work"));
+        const retained = await upper.lookup(work.ino, bytes("dir"));
+        assert.equal(retained.attr.mode! & 0o7777, 0o555); await upper.forget(retained.ino, 1);
+        await dir.cleanup!.remove();
         await assert.rejects(upper.lookup(work.ino, bytes("dir")), { code: "ENOENT" }); await upper.forget(work.ino, 1);
       }
     } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
-  }
+});
+
+
+for (const remove of [false, true]) test(`overlay destroy preserves caller cleanup until explicit settlement (remove=${remove})`, async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem(), fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.create!(fs.root, bytes("file"), { flag: "wx", ownCleanup: true });
+    await fs.write!(file.ino, file.fh, 0n, bytes("owned"));
+    await fs.release(file.ino, file.fh); await fs.forget(file.ino, 1);
+    await fs.destroy();
+    assert.deepEqual(await readFuseFile(upper, "/file"), bytes("owned"));
+    if (remove) { await file.cleanup!.remove(); await assert.rejects(upper.lookup(upper.root, bytes("file")), { code: "ENOENT" }); }
+    else await file.cleanup!.close();
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });

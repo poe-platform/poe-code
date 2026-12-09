@@ -386,10 +386,10 @@ pub struct FuseRemoveOptions<'a> {
 
 /// One-shot ownership of a previously acquired tree. Close keeps its data;
 /// remove checks the retained binding. Repeated calls return settled results.
-/// Explicit filesystem destruction removes every active owned tree; close its
-/// lease first to preserve data. Leases may outlive a dropped borrowed view.
-/// Dropping the caller's Arc does not settle a registered lease: its retained
-/// bytes remain charged until close, remove or explicit filesystem destruction.
+/// The lease is independent of borrowed views, including their destruction.
+/// Destruction of the owning provider removes its active owned trees; close the
+/// lease first to preserve data. Dropping the caller's Arc does not settle a
+/// registered lease: bytes stay charged until close, remove or owner destruction.
 /// Concurrent calls share the first settlement. Dropping a pending future keeps
 /// the lease active for another call or destruction to resume. Providers keep
 /// required authority across suspension and subscribe to cancellation wakeups.

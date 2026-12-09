@@ -194,6 +194,7 @@ fn symlink_publication_guards_cancellation_and_quota_fail_before_replacement() {
         mutation: FuseMutationOptions {
             operation: FuseOptions {
                 cancel: Some(&cancelled),
+                ..Default::default()
             },
             ..Default::default()
         },

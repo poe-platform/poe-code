@@ -141,7 +141,8 @@ fn tree_removal_checks_revision_guard_type_and_cancellation_before_effects() {
             &FuseTreeRemoveOptions {
                 mutation: FuseMutationOptions {
                     operation: FuseOptions {
-                        cancel: Some(&cancellation)
+                        cancel: Some(&cancellation),
+                        ..Default::default()
                     },
                     ..Default::default()
                 },

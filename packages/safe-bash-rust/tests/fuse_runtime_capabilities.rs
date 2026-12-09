@@ -1,0 +1,357 @@
+use safe_bash_rust::vfs::fuse::*;
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::vfs::{MemoryVfs, SafeBashFs, VfsEntryKind};
+use std::sync::{Arc, Mutex};
+
+struct Provider {
+    inner: safe_bash_rust::vfs::memory::MemoryFuse,
+    implicit: bool,
+    native: bool,
+    refuse: bool,
+    fail_cleanup: bool,
+    cancel: Option<safe_bash_rust::CancellationToken>,
+    contexts: Mutex<Vec<Arc<FuseRemovalContext>>>,
+    materialized: Mutex<Vec<(Vec<u8>, u32)>>,
+    native_calls: Mutex<usize>,
+    atomic_calls: Mutex<usize>,
+}
+impl Provider {
+    fn new(storage: &MemoryVfs) -> Self {
+        Self {
+            inner: storage.fuse(),
+            implicit: false,
+            native: false,
+            refuse: false,
+            fail_cleanup: false,
+            cancel: None,
+            contexts: Mutex::default(),
+            materialized: Mutex::default(),
+            native_calls: Mutex::default(),
+            atomic_calls: Mutex::default(),
+        }
+    }
+    fn observe(&self, options: &FuseOptions<'_>) {
+        if let Some(context) = &options.removal {
+            assert!(context.active());
+            self.contexts.lock().unwrap().push(context.clone());
+        }
+    }
+    fn capabilities(&self, mut stat: FuseStat) -> FuseStat {
+        if stat.metadata.kind == VfsEntryKind::Directory {
+            stat.implicit_directory = self.implicit;
+            stat.recursive_removal = self.native;
+        }
+        stat
+    }
+}
+macro_rules! delegate {
+    ($($name:ident($($arg:ident: $ty:ty),*) -> $ret:ty;)*) => {$(
+        fn $name(&self, $($arg: $ty),*) -> $ret { self.inner.$name($($arg),*) }
+    )*};
+}
+impl FuseFileSystem for Provider {
+    fn root(&self) -> FuseInode {
+        self.inner.root()
+    }
+    fn destroy(&self) -> FuseFuture<'_, ()> {
+        self.inner.destroy()
+    }
+    fn getattr(
+        &self,
+        ino: FuseInode,
+        fh: Option<FuseFileHandle>,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseStat, String> {
+        self.observe(options);
+        self.inner
+            .getattr(ino, fh, options)
+            .map(|stat| self.capabilities(stat))
+    }
+    fn access(&self, ino: FuseInode, mask: u32, options: &FuseOptions<'_>) -> Result<(), String> {
+        self.observe(options);
+        self.inner.access(ino, mask, options)
+    }
+    fn lookup(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseEntry, String> {
+        self.observe(options);
+        self.inner.lookup(parent, name, options).map(|mut entry| {
+            entry.stat = self.capabilities(entry.stat);
+            entry
+        })
+    }
+    fn forget(&self, ino: FuseInode, count: u64) -> Result<(), String> {
+        for context in self.contexts.lock().unwrap().iter() {
+            assert!(context.active());
+        }
+        self.inner.forget(ino, count)?;
+        if self.fail_cleanup {
+            Err("EIO: forget failed".into())
+        } else {
+            Ok(())
+        }
+    }
+    fn mkdir(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        mode: u32,
+        options: &FuseMkdirOptions<'_>,
+    ) -> Result<FuseDirectoryCreation, String> {
+        if options.materialize {
+            self.materialized
+                .lock()
+                .unwrap()
+                .push((name.to_vec(), mode));
+            let entry = self
+                .inner
+                .lookup(parent, name, &options.mutation.operation)?;
+            Ok(FuseDirectoryCreation {
+                entry,
+                cleanup: None,
+                mode_restore: None,
+            })
+        } else {
+            self.inner.mkdir(parent, name, mode, options)
+        }
+    }
+    fn remove_recursive(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseRemoveOptions<'_>,
+    ) -> Result<(), String> {
+        self.observe(&options.mutation.operation);
+        *self.native_calls.lock().unwrap() += 1;
+        if self.refuse {
+            return Err("ENOTSUP: native removal refused".into());
+        }
+        if let Some(cancel) = &self.cancel {
+            cancel.cancel();
+            return options.mutation.operation.check();
+        }
+        self.inner.rmdir(parent, name, options).map(|_| ())
+    }
+    fn remove_tree(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseTreeRemoveOptions<'_>,
+    ) -> Result<(), String> {
+        self.observe(&options.mutation.operation);
+        *self.atomic_calls.lock().unwrap() += 1;
+        self.inner.remove_tree(parent, name, options)
+    }
+    fn opendir(
+        &self,
+        ino: FuseInode,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseDirectoryHandle, String> {
+        self.observe(options);
+        assert!(
+            !self.native,
+            "native removal must not fall back to enumeration"
+        );
+        self.inner.opendir(ino, options)
+    }
+    fn readdir(
+        &self,
+        ino: FuseInode,
+        dh: FuseDirectoryHandle,
+        offset: u64,
+        max_entries: usize,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseDirectoryPage, String> {
+        self.observe(options);
+        self.inner.readdir(ino, dh, offset, max_entries, options)
+    }
+    fn unlink(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseRemoveOptions<'_>,
+    ) -> Result<Option<FuseRemovalReceipt>, String> {
+        self.observe(&options.mutation.operation);
+        self.inner.unlink(parent, name, options)
+    }
+    fn rmdir(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseRemoveOptions<'_>,
+    ) -> Result<Option<FuseRemovalReceipt>, String> {
+        self.observe(&options.mutation.operation);
+        self.inner.rmdir(parent, name, options)
+    }
+    delegate! {
+        open(ino: FuseInode, open: &FuseOpenOptions, options: &FuseOptions<'_>) -> Result<FuseFileHandle, String>;
+        file_info(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseFileInfo, String>;
+        seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;
+        probe_read(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseReadiness, String>;
+        read(ino: FuseInode, fh: FuseFileHandle, offset: u64, size: usize, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
+        write(ino: FuseInode, fh: FuseFileHandle, offset: u64, bytes: &[u8], options: &FuseOptions<'_>) -> Result<usize, String>;
+        append(ino: FuseInode, fh: FuseFileHandle, bytes: &[u8], options: &FuseOptions<'_>) -> Result<FuseAppendResult, String>;
+        release(ino: FuseInode, fh: FuseFileHandle) -> Result<(), String>;
+        releasedir(ino: FuseInode, dh: FuseDirectoryHandle) -> Result<(), String>;
+        readlink(ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
+    }
+}
+
+#[test]
+fn recursive_mkdir_materializes_implicit_ancestors_using_observed_modes() {
+    let storage = MemoryVfs::new();
+    storage.mkdir_all("/parent/child").unwrap();
+    storage.chmod("/parent", 0o750).unwrap();
+    storage.chmod("/parent/child", 0o700).unwrap();
+    storage.symlink("/parent/child", "/alias").unwrap();
+    let mut fs = Provider::new(&storage);
+    fs.implicit = true;
+    assert_eq!(
+        mkdir_fuse_path(
+            &fs,
+            b"/alias",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                mode: 0o777,
+                ..Default::default()
+            }
+        )
+        .unwrap(),
+        None
+    );
+    assert_eq!(
+        *fs.materialized.lock().unwrap(),
+        vec![(b"parent".to_vec(), 0o750), (b"child".to_vec(), 0o700)]
+    );
+}
+
+#[test]
+fn recursive_removal_dispatches_native_operation_and_retires_its_invocation() {
+    for outcome in ["success", "refusal", "cancel", "cleanup"] {
+        let storage = MemoryVfs::new();
+        storage.mkdir_all("/parent/child").unwrap();
+        let mut fs = Provider::new(&storage);
+        fs.native = true;
+        fs.refuse = outcome == "refusal";
+        fs.fail_cleanup = outcome == "cleanup";
+        let cancel = safe_bash_rust::CancellationToken::new();
+        if outcome == "cancel" {
+            fs.cancel = Some(cancel.clone());
+        }
+        let result = remove_fuse_path(
+            &fs,
+            b"/parent/child",
+            &FuseRemovePathOptions {
+                resolution: ResolveFusePathOptions {
+                    operation: FuseOptions {
+                        cancel: Some(&cancel),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+                recursive: true,
+                ..Default::default()
+            },
+        );
+        match outcome {
+            "success" => result.unwrap(),
+            "refusal" => assert!(result.unwrap_err().starts_with("ENOTSUP:")),
+            "cancel" => assert!(result.unwrap_err().starts_with("ECANCELED:")),
+            _ => assert!(result.unwrap_err().starts_with("EIO:")),
+        }
+        assert_eq!(*fs.native_calls.lock().unwrap(), 1);
+        assert_eq!(*fs.atomic_calls.lock().unwrap(), 0);
+        assert_eq!(
+            storage.exists("/parent/child"),
+            matches!(outcome, "refusal" | "cancel")
+        );
+        let contexts = fs.contexts.lock().unwrap();
+        assert!(contexts.len() >= 5);
+        assert!(
+            contexts
+                .iter()
+                .all(|context| Arc::ptr_eq(context, &contexts[0]) && !context.active())
+        );
+    }
+}
+
+#[test]
+fn fallback_removal_shares_one_context_and_separate_calls_get_fresh_contexts() {
+    let storage = MemoryVfs::new();
+    storage.mkdir_all("/parent/tree/sub").unwrap();
+    storage
+        .write_file("/parent/tree/sub/file", b"data")
+        .unwrap();
+    let fs = Provider::new(&storage);
+    remove_fuse_path(
+        &fs,
+        b"/parent/tree",
+        &FuseRemovePathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let first = {
+        let mut contexts = fs.contexts.lock().unwrap();
+        assert!(contexts.len() > 10);
+        let first = contexts[0].clone();
+        assert!(
+            contexts
+                .iter()
+                .all(|context| Arc::ptr_eq(context, &first) && !context.active())
+        );
+        contexts.clear();
+        first
+    };
+    remove_fuse_path(
+        &fs,
+        b"/parent/missing/child",
+        &FuseRemovePathOptions {
+            force: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let contexts = fs.contexts.lock().unwrap();
+    assert!(!contexts.is_empty());
+    assert!(
+        contexts
+            .iter()
+            .all(|context| !Arc::ptr_eq(context, &first) && !context.active())
+    );
+}
+
+#[test]
+fn revision_guarded_recursive_removal_stays_atomic_even_with_native_capability() {
+    let storage = MemoryVfs::new();
+    storage.mkdir_all("/tree").unwrap();
+    let mut fs = Provider::new(&storage);
+    fs.native = true;
+    let mut observed = resolve_fuse_path(&fs, b"/tree", &Default::default()).unwrap();
+    let expected = observed.entry.stat.revision.clone();
+    observed.forget().unwrap();
+    remove_fuse_path(
+        &fs,
+        b"/tree",
+        &FuseRemovePathOptions {
+            recursive: true,
+            expected,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(!storage.exists("/tree"));
+    assert_eq!(*fs.native_calls.lock().unwrap(), 0);
+    assert_eq!(*fs.atomic_calls.lock().unwrap(), 1);
+    assert!(
+        fs.contexts
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|context| !context.active())
+    );
+}

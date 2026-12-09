@@ -193,7 +193,8 @@ fn fuse_cancelled_admission_and_destroy_do_not_leak_pins() {
             fs.root(),
             b"file",
             &FuseOptions {
-                cancel: Some(&cancel)
+                cancel: Some(&cancel),
+                ..Default::default()
             }
         )
         .unwrap_err()
@@ -642,7 +643,8 @@ fn fuse_failure_precedence_matches_handle_and_directory_lifetime() {
             file.ino,
             b".",
             &FuseOptions {
-                cancel: Some(&cancel)
+                cancel: Some(&cancel),
+                ..Default::default()
             }
         )
         .unwrap_err()

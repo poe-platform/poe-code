@@ -353,7 +353,8 @@ fn metadata_guards_and_flush_observe_retained_handles_without_reacquisition() {
             file.ino,
             fh,
             &FuseOptions {
-                cancel: Some(&cancel)
+                cancel: Some(&cancel),
+                ..Default::default()
             }
         )
         .unwrap_err()
@@ -476,7 +477,8 @@ fn anonymous_admission_and_failed_link_leave_namespace_and_eligibility_unchanged
             fs.root(),
             0o600,
             &FuseOptions {
-                cancel: Some(&cancellation)
+                cancel: Some(&cancellation),
+                ..Default::default()
             }
         )
         .unwrap_err()

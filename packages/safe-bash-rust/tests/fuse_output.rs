@@ -498,6 +498,7 @@ fn stream_output_consumes_incrementally_and_cancels_a_pending_source() {
             resolution: ResolveFusePathOptions {
                 operation: FuseOptions {
                     cancel: Some(&cancel),
+                    ..Default::default()
                 },
                 ..Default::default()
             },
@@ -602,6 +603,7 @@ fn pending_output_close_is_cancellable_and_owned_creation_is_removed() {
         resolution: ResolveFusePathOptions {
             operation: FuseOptions {
                 cancel: Some(&cancel),
+                ..Default::default()
             },
             ..Default::default()
         },
@@ -720,6 +722,7 @@ fn output_acquisition_failures_yield_to_concurrent_cancellation() {
                 resolution: ResolveFusePathOptions {
                     operation: FuseOptions {
                         cancel: Some(&cancel),
+                        ..Default::default()
                     },
                     ..Default::default()
                 },

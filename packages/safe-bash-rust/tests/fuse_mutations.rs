@@ -273,6 +273,7 @@ fn mutation_admission_checks_permissions_cancellation_and_limits_without_effects
         mutation: FuseMutationOptions {
             operation: FuseOptions {
                 cancel: Some(&cancel),
+                ..Default::default()
             },
             ..Default::default()
         },

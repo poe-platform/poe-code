@@ -4,7 +4,7 @@
 //! references; an inode's former pathname never grants authority to a replacement.
 use super::{EntryIdentity, FileStat, VfsEntryKind};
 use crate::CancellationToken;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 static NEXT_SCOPE: AtomicU64 = AtomicU64::new(1);
 
@@ -61,9 +61,22 @@ pub struct FuseOpenOptions {
     pub special: Option<FuseSpecialType>,
 }
 
-#[derive(Default)]
+/// One removal invocation, including ancestor traversal and cleanup. Providers
+/// can key aggregate accounting by this Arc and retain only a Weak reference.
+/// The runtime retires it after all synchronous operation/cleanup work settles.
+pub struct FuseRemovalContext {
+    pub(crate) active: AtomicBool,
+}
+impl FuseRemovalContext {
+    pub fn active(&self) -> bool {
+        self.active.load(Ordering::Acquire)
+    }
+}
+
+#[derive(Clone, Default)]
 pub struct FuseOptions<'a> {
     pub cancel: Option<&'a CancellationToken>,
+    pub removal: Option<std::sync::Arc<FuseRemovalContext>>,
 }
 
 impl FuseOptions<'_> {
@@ -88,6 +101,10 @@ pub struct FuseRevision {
 pub struct FuseStat {
     pub metadata: FileStat,
     pub revision: Option<FuseRevision>,
+    /// The directory exists through descendants; mkdir may persist it.
+    pub implicit_directory: bool,
+    /// The provider supports bounded ordinary recursive removal at this inode.
+    pub recursive_removal: bool,
 }
 
 impl FuseStat {
@@ -104,7 +121,12 @@ impl FuseStat {
                     identity,
                     version,
                 });
-        Self { metadata, revision }
+        Self {
+            metadata,
+            revision,
+            implicit_directory: false,
+            recursive_removal: false,
+        }
     }
 }
 
@@ -520,6 +542,16 @@ pub trait FuseFileSystem: Send + Sync {
         _options: &FuseOptions<'_>,
     ) -> Result<(), String> {
         Err("ENOTSUP: tree cleanup validation unavailable".into())
+    }
+    /// Ordinary non-atomic snapshot removal. Providers reserve configured
+    /// aggregate budgets before effects and observe operation.removal liveness.
+    fn remove_recursive(
+        &self,
+        _parent: FuseInode,
+        _name: &[u8],
+        _options: &FuseRemoveOptions<'_>,
+    ) -> Result<(), String> {
+        Err("ENOTSUP: recursive removal unavailable".into())
     }
     /// Atomically remove the observed directory tree without invoking trash.
     fn remove_tree(

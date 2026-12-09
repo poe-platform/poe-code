@@ -1,12 +1,11 @@
-import { createMockFs } from "@poe-code/config-mutations/testing";
+import { createFs } from "../testing/filesystem.js";
+import { mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
 import { MEMORY_ROOT_ENV_VAR, resolveConfiguredMemoryRoot } from "./resolve-root.js";
-
 const cwd = "/repo";
 const homeDir = "/home/test";
 const configPath = `${homeDir}/.poe-code/config.json`;
 const projectConfigPath = `${cwd}/.poe-code/config.json`;
-
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
   callback: () => Promise<T> | T
@@ -20,7 +19,6 @@ async function withObjectPrototypeProperties<T>(
       writable: true
     });
   }
-
   try {
     return await callback();
   } finally {
@@ -33,10 +31,9 @@ async function withObjectPrototypeProperties<T>(
     }
   }
 }
-
 describe("resolveConfiguredMemoryRoot", () => {
   it("returns the default location when no env or config override exists", async () => {
-    const fs = createMockFs(undefined, homeDir);
+    const fs = await createFs();
     const root = await resolveConfiguredMemoryRoot({
       cwd,
       env: {},
@@ -45,18 +42,10 @@ describe("resolveConfiguredMemoryRoot", () => {
     });
     expect(root).toBe(`${cwd}/.poe-code/memory`);
   });
-
   it("prefers the env var over config when both are set", async () => {
-    const fs = createMockFs(
-      {
-        "~/.poe-code/config.json": `${JSON.stringify(
-          { memory: { root: "/from/config" } },
-          null,
-          2
-        )}\n`
-      },
-      homeDir
-    );
+    const fs = await createFs({
+      [configPath]: `${JSON.stringify({ memory: { root: "/from/config" } }, null, 2)}\n`
+    });
     const root = await resolveConfiguredMemoryRoot({
       cwd,
       env: { [MEMORY_ROOT_ENV_VAR]: "/from/env" },
@@ -65,10 +54,8 @@ describe("resolveConfiguredMemoryRoot", () => {
     });
     expect(root).toBe("/from/env");
   });
-
   it("ignores inherited env root overrides", async () => {
-    const fs = createMockFs(undefined, homeDir);
-
+    const fs = await createFs();
     await withObjectPrototypeProperties(
       {
         [MEMORY_ROOT_ENV_VAR]: "/from/prototype-env"
@@ -84,18 +71,10 @@ describe("resolveConfiguredMemoryRoot", () => {
       }
     );
   });
-
   it("reads memory.root from config when env is unset", async () => {
-    const fs = createMockFs(
-      {
-        "~/.poe-code/config.json": `${JSON.stringify(
-          { memory: { root: "/from/config" } },
-          null,
-          2
-        )}\n`
-      },
-      homeDir
-    );
+    const fs = await createFs({
+      [configPath]: `${JSON.stringify({ memory: { root: "/from/config" } }, null, 2)}\n`
+    });
     const root = await resolveConfiguredMemoryRoot({
       cwd,
       env: {},
@@ -104,15 +83,10 @@ describe("resolveConfiguredMemoryRoot", () => {
     });
     expect(root).toBe("/from/config");
   });
-
   it("ignores inherited config memory root values", async () => {
-    const fs = createMockFs(
-      {
-        "~/.poe-code/config.json": '{"memory":{}}\n'
-      },
-      homeDir
-    );
-
+    const fs = await createFs({
+      [configPath]: '{"memory":{}}\n'
+    });
     await withObjectPrototypeProperties(
       {
         memory: { root: "/from/prototype-memory" },
@@ -129,9 +103,8 @@ describe("resolveConfiguredMemoryRoot", () => {
       }
     );
   });
-
   it("resolves relative overrides against cwd", async () => {
-    const fs = createMockFs(undefined, homeDir);
+    const fs = await createFs();
     const root = await resolveConfiguredMemoryRoot({
       cwd,
       env: { [MEMORY_ROOT_ENV_VAR]: "./custom/memory" },
@@ -140,18 +113,10 @@ describe("resolveConfiguredMemoryRoot", () => {
     });
     expect(root).toBe(`${cwd}/custom/memory`);
   });
-
   it("ignores blank env overrides and falls through to config", async () => {
-    const fs = createMockFs(
-      {
-        "~/.poe-code/config.json": `${JSON.stringify(
-          { memory: { root: "/from/config" } },
-          null,
-          2
-        )}\n`
-      },
-      homeDir
-    );
+    const fs = await createFs({
+      [configPath]: `${JSON.stringify({ memory: { root: "/from/config" } }, null, 2)}\n`
+    });
     const root = await resolveConfiguredMemoryRoot({
       cwd,
       env: { [MEMORY_ROOT_ENV_VAR]: "  " },
@@ -160,23 +125,15 @@ describe("resolveConfiguredMemoryRoot", () => {
     });
     expect(root).toBe("/from/config");
   });
-
   it("merges project config over global config", async () => {
-    const fs = createMockFs(
-      {
-        "~/.poe-code/config.json": `${JSON.stringify(
-          { memory: { root: "/global/mem" } },
-          null,
-          2
-        )}\n`
-      },
-      homeDir
-    );
-    await fs.mkdir(`${cwd}/.poe-code`, { recursive: true });
-    await fs.writeFile(
+    const fs = await createFs({
+      [configPath]: `${JSON.stringify({ memory: { root: "/global/mem" } }, null, 2)}\n`
+    });
+    await mkdirFusePath(fs, `${cwd}/.poe-code`, { recursive: true });
+    await writeFuseFile(
+      fs,
       projectConfigPath,
-      `${JSON.stringify({ memory: { root: "/project/mem" } }, null, 2)}\n`,
-      "utf8"
+      new TextEncoder().encode(`${JSON.stringify({ memory: { root: "/project/mem" } }, null, 2)}\n`)
     );
     const root = await resolveConfiguredMemoryRoot({
       cwd,
@@ -187,15 +144,15 @@ describe("resolveConfiguredMemoryRoot", () => {
     });
     expect(root).toBe("/project/mem");
   });
-
   it("rejects malformed project configuration without rewriting it", async () => {
-    const fs = createMockFs(undefined, homeDir);
-    await fs.mkdir(`${cwd}/.poe-code`, { recursive: true });
-    await fs.writeFile(projectConfigPath, "{ malformed", "utf8");
-
+    const fs = await createFs();
+    await mkdirFusePath(fs, `${cwd}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, projectConfigPath, new TextEncoder().encode("{ malformed"));
     await expect(
       resolveConfiguredMemoryRoot({ cwd, env: {}, fs, configPath, projectConfigPath })
     ).rejects.toThrow();
-    await expect(fs.readFile(projectConfigPath, "utf8")).resolves.toBe("{ malformed");
+    await expect(
+      readFuseFile(fs, projectConfigPath).then((bytes) => new TextDecoder().decode(bytes))
+    ).resolves.toBe("{ malformed");
   });
 });

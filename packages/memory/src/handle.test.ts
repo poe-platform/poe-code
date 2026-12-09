@@ -1,18 +1,11 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { vol } from "memfs";
-
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
-
+import { fs, resetFs } from "../testing/filesystem.js";
 describe("openMemory", () => {
   beforeAll(async () => {
     await import("./handle.js");
   });
-
-  beforeEach(() => {
-    vol.reset();
+  beforeEach(async () => {
+    await resetFs();
     vi.restoreAllMocks();
     vi.resetModules();
     vi.doUnmock("./audit.js");
@@ -25,12 +18,9 @@ describe("openMemory", () => {
     vi.doUnmock("./tokens.js");
     vi.doUnmock("./write.js");
   });
-
   it("returns an object with the full memory handle API", async () => {
     const { openMemory } = await import("./handle.js");
-
-    const handle = openMemory({ root: "/repo/.poe-code/memory" });
-
+    const handle = openMemory({ ...{ root: "/repo/.poe-code/memory" }, fs });
     expect(handle.root).toBe("/repo/.poe-code/memory");
     expect(handle.listPages).toBeTypeOf("function");
     expect(handle.listMemoryFiles).toBeTypeOf("function");
@@ -46,23 +36,17 @@ describe("openMemory", () => {
     expect(handle.ingest).toBeTypeOf("function");
     expect(handle.auditClaims).toBeTypeOf("function");
   });
-
   it("throws synchronously when the root is not absolute", async () => {
     const { openMemory } = await import("./handle.js");
-
-    expect(() => openMemory({ root: "./relative" })).toThrowError(
+    expect(() => openMemory({ ...{ root: "./relative" }, fs })).toThrowError(
       "openMemory: root must be absolute, got ./relative"
     );
   });
-
   it("exposes the configured root for inspection", async () => {
     const { openMemory } = await import("./handle.js");
-
-    const handle = openMemory({ root: "/repo/.poe-code/memory" });
-
+    const handle = openMemory({ ...{ root: "/repo/.poe-code/memory" }, fs });
     expect(handle.root).toBe("/repo/.poe-code/memory");
   });
-
   it("binds the root into the underlying free functions", async () => {
     const pages = {
       listPages: vi.fn().mockResolvedValue([]),
@@ -136,7 +120,6 @@ describe("openMemory", () => {
     const audit = {
       auditClaims: vi.fn().mockResolvedValue([])
     };
-
     vi.doMock("./pages.js", () => pages);
     vi.doMock("./search.js", () => search);
     vi.doMock("./status.js", () => status);
@@ -146,10 +129,8 @@ describe("openMemory", () => {
     vi.doMock("./query.js", () => query);
     vi.doMock("./ingest.js", () => ingest);
     vi.doMock("./audit.js", () => audit);
-
     const { openMemory } = await import("./handle.js");
-    const handle = openMemory({ root: "/repo/.poe-code/memory" });
-
+    const handle = openMemory({ ...{ root: "/repo/.poe-code/memory" }, fs });
     await handle.listPages();
     await handle.listMemoryFiles();
     await handle.readPage("pages/a.md");
@@ -166,59 +147,100 @@ describe("openMemory", () => {
       reason: "capture docs"
     });
     await handle.auditClaims({ repoRoot: "/repo", rejectUntagged: true });
-
-    expect(pages.listPages).toHaveBeenCalledWith("/repo/.poe-code/memory", expect.objectContaining({ root: "/repo/.poe-code/memory" }));
-    expect(pages.listMemoryFiles).toHaveBeenCalledWith("/repo/.poe-code/memory", expect.objectContaining({ root: "/repo/.poe-code/memory" }));
-    expect(pages.readPage).toHaveBeenCalledWith("/repo/.poe-code/memory", "pages/a.md", expect.objectContaining({ root: "/repo/.poe-code/memory" }));
-    expect(search.searchMemory).toHaveBeenCalledWith("/repo/.poe-code/memory", "alpha", expect.objectContaining({ root: "/repo/.poe-code/memory" }));
-    expect(status.statusOf).toHaveBeenCalledWith("/repo/.poe-code/memory", expect.objectContaining({ root: "/repo/.poe-code/memory" }));
-    expect(tokens.computeTokenStats).toHaveBeenCalledWith("/repo/.poe-code/memory", expect.objectContaining({ root: "/repo/.poe-code/memory" }));
-    expect(explain.explainPage).toHaveBeenCalledWith("/repo/.poe-code/memory", {
-      relPath: "pages/a.md",
-      budget: 128
-    }, expect.objectContaining({ root: "/repo/.poe-code/memory" }));
-    expect(write.writePage).toHaveBeenCalledWith("/repo/.poe-code/memory", "pages/a.md", "# A\n", {
-      reason: "create page"
-    }, expect.objectContaining({ root: "/repo/.poe-code/memory" }));
+    expect(pages.listPages).toHaveBeenCalledWith(
+      "/repo/.poe-code/memory",
+      expect.objectContaining({ root: "/repo/.poe-code/memory" })
+    );
+    expect(pages.listMemoryFiles).toHaveBeenCalledWith(
+      "/repo/.poe-code/memory",
+      expect.objectContaining({ root: "/repo/.poe-code/memory" })
+    );
+    expect(pages.readPage).toHaveBeenCalledWith(
+      "/repo/.poe-code/memory",
+      "pages/a.md",
+      expect.objectContaining({ root: "/repo/.poe-code/memory" })
+    );
+    expect(search.searchMemory).toHaveBeenCalledWith(
+      "/repo/.poe-code/memory",
+      "alpha",
+      expect.objectContaining({ root: "/repo/.poe-code/memory" })
+    );
+    expect(status.statusOf).toHaveBeenCalledWith(
+      "/repo/.poe-code/memory",
+      expect.objectContaining({ root: "/repo/.poe-code/memory" })
+    );
+    expect(tokens.computeTokenStats).toHaveBeenCalledWith(
+      "/repo/.poe-code/memory",
+      expect.objectContaining({ root: "/repo/.poe-code/memory" })
+    );
+    expect(explain.explainPage).toHaveBeenCalledWith(
+      "/repo/.poe-code/memory",
+      {
+        relPath: "pages/a.md",
+        budget: 128
+      },
+      expect.objectContaining({ root: "/repo/.poe-code/memory" })
+    );
+    expect(write.writePage).toHaveBeenCalledWith(
+      "/repo/.poe-code/memory",
+      "pages/a.md",
+      "# A\n",
+      {
+        reason: "create page"
+      },
+      expect.objectContaining({ root: "/repo/.poe-code/memory" })
+    );
     expect(write.appendToPage).toHaveBeenCalledWith(
       "/repo/.poe-code/memory",
       "pages/a.md",
       "\nMore\n",
-      { reason: "append detail" }, expect.objectContaining({ root: "/repo/.poe-code/memory" })
+      { reason: "append detail" },
+      expect.objectContaining({ root: "/repo/.poe-code/memory" })
     );
-    expect(write.clearMemory).toHaveBeenCalledWith("/repo/.poe-code/memory", expect.objectContaining({ root: "/repo/.poe-code/memory" }));
-    expect(query.queryMemory).toHaveBeenCalledWith("/repo/.poe-code/memory", {
-      question: "alpha?",
-      budget: 256
-    }, expect.objectContaining({ root: "/repo/.poe-code/memory" }));
-    expect(ingest.ingest).toHaveBeenCalledWith("/repo/.poe-code/memory", {
-      source: { kind: "file", absPath: "/repo/docs/a.md" },
-      reason: "capture docs"
-    }, undefined, expect.objectContaining({ root: "/repo/.poe-code/memory" }));
-    expect(audit.auditClaims).toHaveBeenCalledWith("/repo/.poe-code/memory", "/repo", {
-      rejectUntagged: true
-    }, expect.objectContaining({ root: "/repo/.poe-code/memory" }));
+    expect(write.clearMemory).toHaveBeenCalledWith(
+      "/repo/.poe-code/memory",
+      expect.objectContaining({ root: "/repo/.poe-code/memory" })
+    );
+    expect(query.queryMemory).toHaveBeenCalledWith(
+      "/repo/.poe-code/memory",
+      {
+        question: "alpha?",
+        budget: 256
+      },
+      expect.objectContaining({ root: "/repo/.poe-code/memory" })
+    );
+    expect(ingest.ingest).toHaveBeenCalledWith(
+      "/repo/.poe-code/memory",
+      {
+        source: { kind: "file", absPath: "/repo/docs/a.md" },
+        reason: "capture docs"
+      },
+      undefined,
+      expect.objectContaining({ root: "/repo/.poe-code/memory" })
+    );
+    expect(audit.auditClaims).toHaveBeenCalledWith(
+      "/repo/.poe-code/memory",
+      "/repo",
+      {
+        rejectUntagged: true
+      },
+      expect.objectContaining({ root: "/repo/.poe-code/memory" })
+    );
   });
-
   it("isolates writes and reads across two handles with different roots", async () => {
     const { openMemory } = await import("./handle.js");
     const { initMemory } = await import("./init.js");
-
-    await initMemory("/repo-a/.poe-code/memory");
-    await initMemory("/repo-b/.poe-code/memory");
-
-    const left = openMemory({ root: "/repo-a/.poe-code/memory" });
-    const right = openMemory({ root: "/repo-b/.poe-code/memory" });
-
+    await initMemory("/repo-a/.poe-code/memory", { fs });
+    await initMemory("/repo-b/.poe-code/memory", { fs });
+    const left = openMemory({ ...{ root: "/repo-a/.poe-code/memory" }, fs });
+    const right = openMemory({ ...{ root: "/repo-b/.poe-code/memory" }, fs });
     await left.writePage("pages/left.md", "# Left\n", { reason: "create left page" });
     await right.writePage("pages/right.md", "# Right\n", { reason: "create right page" });
-
     await expect(left.readPage("pages/left.md")).resolves.toMatchObject({ body: "# Left\n" });
     await expect(right.readPage("pages/right.md")).resolves.toMatchObject({ body: "# Right\n" });
     await expect(left.readPage("pages/right.md")).rejects.toMatchObject({ code: "ENOENT" });
     await expect(right.readPage("pages/left.md")).rejects.toMatchObject({ code: "ENOENT" });
   });
-
   it("prefers the per-call agent over the handle default", async () => {
     const query = {
       queryMemory: vi.fn().mockResolvedValue({
@@ -229,21 +251,20 @@ describe("openMemory", () => {
         exitCode: 0
       })
     };
-
     vi.doMock("./query.js", () => query);
-
     const { openMemory } = await import("./handle.js");
-    const handle = openMemory({ root: "/repo/.poe-code/memory", agent: "handle-agent" });
-
+    const handle = openMemory({ ...{ root: "/repo/.poe-code/memory", agent: "handle-agent" }, fs });
     await handle.query({ question: "who?", budget: 512, agent: "call-agent" });
-
-    expect(query.queryMemory).toHaveBeenCalledWith("/repo/.poe-code/memory", {
-      question: "who?",
-      budget: 512,
-      agent: "call-agent"
-    }, expect.objectContaining({ root: "/repo/.poe-code/memory" }));
+    expect(query.queryMemory).toHaveBeenCalledWith(
+      "/repo/.poe-code/memory",
+      {
+        question: "who?",
+        budget: 512,
+        agent: "call-agent"
+      },
+      expect.objectContaining({ root: "/repo/.poe-code/memory" })
+    );
   });
-
   it("uses the handle default agent when the call does not provide one", async () => {
     const ingest = {
       ingest: vi.fn().mockResolvedValue({
@@ -259,24 +280,24 @@ describe("openMemory", () => {
         }
       })
     };
-
     vi.doMock("./ingest.js", () => ingest);
-
     const { openMemory } = await import("./handle.js");
-    const handle = openMemory({ root: "/repo/.poe-code/memory", agent: "handle-agent" });
-
+    const handle = openMemory({ ...{ root: "/repo/.poe-code/memory", agent: "handle-agent" }, fs });
     await handle.ingest({
       source: { kind: "file", absPath: "/repo/docs/source.md" },
       reason: "capture docs"
     });
-
-    expect(ingest.ingest).toHaveBeenCalledWith("/repo/.poe-code/memory", {
-      source: { kind: "file", absPath: "/repo/docs/source.md" },
-      reason: "capture docs",
-      agent: "handle-agent"
-    }, undefined, expect.objectContaining({ root: "/repo/.poe-code/memory" }));
+    expect(ingest.ingest).toHaveBeenCalledWith(
+      "/repo/.poe-code/memory",
+      {
+        source: { kind: "file", absPath: "/repo/docs/source.md" },
+        reason: "capture docs",
+        agent: "handle-agent"
+      },
+      undefined,
+      expect.objectContaining({ root: "/repo/.poe-code/memory" })
+    );
   });
-
   it("leaves agent resolution untouched when neither the handle nor the call sets it", async () => {
     const explain = {
       explainPage: vi.fn().mockResolvedValue({
@@ -289,17 +310,17 @@ describe("openMemory", () => {
         outboundSources: []
       })
     };
-
     vi.doMock("./explain.js", () => explain);
-
     const { openMemory } = await import("./handle.js");
-    const handle = openMemory({ root: "/repo/.poe-code/memory" });
-
+    const handle = openMemory({ ...{ root: "/repo/.poe-code/memory" }, fs });
     await handle.explainPage({ relPath: "pages/a.md", budget: 1024 });
-
-    expect(explain.explainPage).toHaveBeenCalledWith("/repo/.poe-code/memory", {
-      relPath: "pages/a.md",
-      budget: 1024
-    }, expect.objectContaining({ root: "/repo/.poe-code/memory" }));
+    expect(explain.explainPage).toHaveBeenCalledWith(
+      "/repo/.poe-code/memory",
+      {
+        relPath: "pages/a.md",
+        budget: 1024
+      },
+      expect.objectContaining({ root: "/repo/.poe-code/memory" })
+    );
   });
 });

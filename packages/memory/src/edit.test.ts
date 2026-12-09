@@ -1,13 +1,7 @@
+import { writeFuseFile, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { vol } from "memfs";
-
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
-
+import { fs, resetFs, seedFs, readText, directoryNames } from "../testing/filesystem.js";
 const { editPage } = await import("./edit.js");
-
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
   callback: () => Promise<T> | T
@@ -21,7 +15,6 @@ async function withObjectPrototypeProperties<T>(
       writable: true
     });
   }
-
   try {
     return await callback();
   } finally {
@@ -34,16 +27,14 @@ async function withObjectPrototypeProperties<T>(
     }
   }
 }
-
 describe("editPage", () => {
-  beforeEach(() => {
-    vol.reset();
+  beforeEach(async () => {
+    await resetFs();
     vi.restoreAllMocks();
   });
-
   it("writes editor output back through writePage when the content changed", async () => {
     const root = "/repo/.poe-code/memory";
-    vol.fromJSON({
+    await seedFs({
       [`${root}/INDEX.md`]: "# Memory index\n",
       [`${root}/LOG.md`]: "",
       [`${root}/pages/architecture.md`]: [
@@ -57,29 +48,34 @@ describe("editPage", () => {
         ""
       ].join("\n")
     });
-
     const launchEditor = vi.fn(async (filePath: string) => {
-      await vol.promises.writeFile(
+      await writeFuseFile(
+        fs,
         filePath,
-        [
-          "---",
-          "name: architecture",
-          "description: Updated overview",
-          "---",
-          "# Architecture",
-          "",
-          "Updated body.",
-          ""
-        ].join("\n"),
-        "utf8"
+        new TextEncoder().encode(
+          [
+            "---",
+            "name: architecture",
+            "description: Updated overview",
+            "---",
+            "# Architecture",
+            "",
+            "Updated body.",
+            ""
+          ].join("\n")
+        )
       );
     });
-
     await expect(
-      editPage(root, "pages/architecture.md", {
-        reason: "refined architecture notes",
-        launchEditor
-      })
+      editPage(
+        root,
+        "pages/architecture.md",
+        {
+          reason: "refined architecture notes",
+          launchEditor
+        },
+        { fs }
+      )
     ).resolves.toEqual({
       changed: true,
       diff: {
@@ -88,61 +84,59 @@ describe("editPage", () => {
         updated: ["pages/architecture.md"]
       }
     });
-
     expect(launchEditor).toHaveBeenCalledTimes(1);
-    await expect(vol.promises.readFile(`${root}/pages/architecture.md`, "utf8")).resolves.toContain(
+    await expect(readText(`${root}/pages/architecture.md`)).resolves.toContain(
       "description: Updated overview"
     );
-    await expect(vol.promises.readFile(`${root}/pages/architecture.md`, "utf8")).resolves.toContain(
-      "Updated body."
-    );
-    await expect(vol.promises.readFile(`${root}/LOG.md`, "utf8")).resolves.toContain(
-      "refined architecture notes"
-    );
+    await expect(readText(`${root}/pages/architecture.md`)).resolves.toContain("Updated body.");
+    await expect(readText(`${root}/LOG.md`)).resolves.toContain("refined architecture notes");
   });
-
   it("returns unchanged without writing when the editor makes no modifications", async () => {
     const root = "/repo/.poe-code/memory";
     const markdown = "# Existing\n";
-    vol.fromJSON({
+    await seedFs({
       [`${root}/INDEX.md`]: "# Memory index\n",
       [`${root}/LOG.md`]: "",
       [`${root}/pages/notes.md`]: markdown
     });
-
     const launchEditor = vi.fn(async () => {});
-
     await expect(
-      editPage(root, "pages/notes.md", {
-        reason: "no-op edit",
-        launchEditor
-      })
+      editPage(
+        root,
+        "pages/notes.md",
+        {
+          reason: "no-op edit",
+          launchEditor
+        },
+        { fs }
+      )
     ).resolves.toEqual({
       changed: false,
       diff: undefined
     });
-
     expect(launchEditor).toHaveBeenCalledTimes(1);
-    await expect(vol.promises.readFile(`${root}/pages/notes.md`, "utf8")).resolves.toBe(markdown);
-    await expect(vol.promises.readFile(`${root}/LOG.md`, "utf8")).resolves.toBe("");
+    await expect(readText(`${root}/pages/notes.md`)).resolves.toBe(markdown);
+    await expect(readText(`${root}/LOG.md`)).resolves.toBe("");
   });
-
   it("creates a new page when editing a missing file under pages/", async () => {
     const root = "/repo/.poe-code/memory";
-    vol.fromJSON({
+    await seedFs({
       [`${root}/INDEX.md`]: "# Memory index\n",
       [`${root}/LOG.md`]: ""
     });
-
     const launchEditor = vi.fn(async (filePath: string) => {
-      await vol.promises.writeFile(filePath, "# New page\n", "utf8");
+      await writeFuseFile(fs, filePath, new TextEncoder().encode("# New page\n"));
     });
-
     await expect(
-      editPage(root, "pages/packages/new-feature.md", {
-        reason: "captured feature notes",
-        launchEditor
-      })
+      editPage(
+        root,
+        "pages/packages/new-feature.md",
+        {
+          reason: "captured feature notes",
+          launchEditor
+        },
+        { fs }
+      )
     ).resolves.toEqual({
       changed: true,
       diff: {
@@ -151,88 +145,90 @@ describe("editPage", () => {
         updated: []
       }
     });
-
-    await expect(
-      vol.promises.readFile(`${root}/pages/packages/new-feature.md`, "utf8")
-    ).resolves.toContain("# New page");
+    await expect(readText(`${root}/pages/packages/new-feature.md`)).resolves.toContain(
+      "# New page"
+    );
   });
-
   it("does not open the editor for read errors with inherited missing codes", async () => {
     const root = "/repo/.poe-code/memory";
-    const pagePath = `${root}/pages/packages/new-feature.md`;
-    vol.fromJSON({
+    await seedFs({
       [`${root}/INDEX.md`]: "# Memory index\n",
       [`${root}/LOG.md`]: ""
     });
-    const readFile = vol.promises.readFile.bind(vol.promises);
-    vi.spyOn(vol.promises, "readFile").mockImplementation(async (...args) => {
-      if (String(args[0]) === pagePath) {
+    const lookup = fs.lookup;
+    vi.spyOn(fs, "lookup").mockImplementation(async (...args) => {
+      if (new TextDecoder().decode(args[1]) === "new-feature.md") {
         throw new Error("editor source read denied");
       }
-
-      return readFile(...args);
+      return lookup(...args);
     });
     const launchEditor = vi.fn(async () => {});
-
     await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
       await expect(
-        editPage(root, "pages/packages/new-feature.md", {
-          reason: "captured feature notes",
-          launchEditor
-        })
+        editPage(
+          root,
+          "pages/packages/new-feature.md",
+          {
+            reason: "captured feature notes",
+            launchEditor
+          },
+          { fs }
+        )
       ).rejects.toThrow("editor source read denied");
     });
-
     expect(launchEditor).not.toHaveBeenCalled();
   });
-
   it("rejects traversal paths before copying source content to the editor", async () => {
     const root = "/repo/.poe-code/memory";
     const launchEditor = vi.fn(async () => {});
-    vol.fromJSON({
+    await seedFs({
       [`${root}/pages/.keep`]: "",
       "/repo/.poe-code/secret.md": "outside-memory-secret\n"
     });
-
     await expect(
-      editPage(root, "../secret.md", { reason: "inspect", launchEditor })
+      editPage(root, "../secret.md", { reason: "inspect", launchEditor }, { fs })
     ).rejects.toThrow("cannot escape");
     expect(launchEditor).not.toHaveBeenCalled();
   });
-
   it("rejects a symlinked temporary directory before copying page content", async () => {
     const root = "/repo/.poe-code/memory";
-    vol.fromJSON({
+    await seedFs({
       [`${root}/pages/note.md`]: "# Secret page\n",
       "/outside/.keep": ""
     });
-    await vol.promises.symlink("/outside", `${root}/.tmp`);
+    await symlinkFusePath(fs, "/outside", `${root}/.tmp`);
     const launchEditor = vi.fn(async () => {});
-
     await expect(
-      editPage(root, "pages/note.md", { reason: "read", launchEditor })
+      editPage(root, "pages/note.md", { reason: "read", launchEditor }, { fs })
     ).rejects.toThrow(/symbolic link/i);
     expect(launchEditor).not.toHaveBeenCalled();
-    await expect(vol.promises.readdir("/outside")).resolves.toEqual([".keep"]);
+    await expect(directoryNames("/outside")).resolves.toEqual([".keep"]);
   });
-
   it("returns a persisted update even when temporary cleanup fails", async () => {
     const root = "/repo/.poe-code/memory";
-    vol.fromJSON({
+    await seedFs({
       [`${root}/INDEX.md`]: "# Memory index\n",
       [`${root}/LOG.md`]: "",
       [`${root}/pages/note.md`]: "---\nname: note\n---\nOriginal\n"
     });
-    vi.spyOn(vol.promises, "rm").mockRejectedValue(new Error("temp cleanup denied"));
-
+    vi.spyOn(fs, "unlink").mockRejectedValue(new Error("temp cleanup denied"));
     await expect(
-      editPage(root, "pages/note.md", {
-        reason: "update note",
-        launchEditor: async (filePath) => {
-          await vol.promises.writeFile(filePath, "---\nname: note\n---\nUpdated\n", "utf8");
-        }
-      })
+      editPage(
+        root,
+        "pages/note.md",
+        {
+          reason: "update note",
+          launchEditor: async (filePath) => {
+            await writeFuseFile(
+              fs,
+              filePath,
+              new TextEncoder().encode("---\nname: note\n---\nUpdated\n")
+            );
+          }
+        },
+        { fs }
+      )
     ).resolves.toMatchObject({ changed: true });
-    await expect(vol.promises.readFile(`${root}/pages/note.md`, "utf8")).resolves.toContain("Updated");
+    await expect(readText(`${root}/pages/note.md`)).resolves.toContain("Updated");
   });
 });

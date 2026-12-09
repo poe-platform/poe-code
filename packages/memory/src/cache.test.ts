@@ -1,13 +1,8 @@
+import { symlinkFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { vol } from "memfs";
-
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
-
-const { cacheStatus, clearCache, computeIngestKey, readCacheEntry, writeCacheEntry } = await import("./cache.js");
-
+import { fs, resetFs, seedFs, readText } from "../testing/filesystem.js";
+const { cacheStatus, clearCache, computeIngestKey, readCacheEntry, writeCacheEntry } =
+  await import("./cache.js");
 const baseEntry = {
   key: "abc123",
   ingestedAt: "2026-04-19T10:00:00.000Z",
@@ -23,8 +18,7 @@ const baseEntry = {
   sourceTokens: 840,
   promptTemplateVersion: "v1",
   agentId: "claude-code@1.2.3"
-} as const;
-
+} satisfies import("./types.js").IngestCacheEntry;
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
   callback: () => Promise<T> | T
@@ -38,7 +32,6 @@ async function withObjectPrototypeProperties<T>(
       writable: true
     });
   }
-
   try {
     return await callback();
   } finally {
@@ -51,7 +44,6 @@ async function withObjectPrototypeProperties<T>(
     }
   }
 }
-
 describe("computeIngestKey", () => {
   it("is deterministic and separates each cache-key component", () => {
     const left = computeIngestKey({
@@ -60,14 +52,12 @@ describe("computeIngestKey", () => {
       promptTemplateVersion: "d",
       agentId: "e"
     });
-
     const right = computeIngestKey({
       sourceBytes: Buffer.from("a"),
       indexMdBytes: Buffer.from("bc"),
       promptTemplateVersion: "d",
       agentId: "e"
     });
-
     expect(left).toHaveLength(64);
     expect(left).toMatch(/^[0-9a-f]{64}$/);
     expect(
@@ -81,140 +71,118 @@ describe("computeIngestKey", () => {
     expect(right).not.toBe(left);
   });
 });
-
 describe("readCacheEntry and writeCacheEntry", () => {
-  beforeEach(() => {
-    vol.reset();
+  beforeEach(async () => {
+    await resetFs();
   });
-
   afterEach(() => {
     vi.restoreAllMocks();
   });
-
   it("writes a cache entry into the ingest cache directory and reads it back", async () => {
-    await writeCacheEntry("/repo/.poe-code/memory", baseEntry);
-
-    await expect(
-      vol.promises.readFile("/repo/.poe-code/memory/.cache/ingest/abc123.json", "utf8")
-    ).resolves.toContain('"sourceLabel":"docs/memory.md"');
-
-    await expect(readCacheEntry("/repo/.poe-code/memory", "abc123")).resolves.toEqual(baseEntry);
+    await writeCacheEntry("/repo/.poe-code/memory", baseEntry, { fs });
+    await expect(readText("/repo/.poe-code/memory/.cache/ingest/abc123.json")).resolves.toContain(
+      '"sourceLabel":"docs/memory.md"'
+    );
+    await expect(readCacheEntry("/repo/.poe-code/memory", "abc123", { fs })).resolves.toEqual(
+      baseEntry
+    );
   });
-
   it("rejects writes through symlinked memory root ancestors", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/.keep": "",
       "/outside/.keep": ""
     });
-    await vol.promises.symlink("/outside", "/repo/.poe-code");
-
-    await expect(writeCacheEntry("/repo/.poe-code/memory", baseEntry)).rejects.toThrow(
+    await symlinkFusePath(fs, "/outside", "/repo/.poe-code");
+    await expect(writeCacheEntry("/repo/.poe-code/memory", baseEntry, { fs })).rejects.toThrow(
       /symbolic link/i
     );
-    await expect(vol.promises.stat("/outside/memory/.cache/ingest/abc123.json")).rejects.toMatchObject({
+    await expect(
+      statFusePath(fs, "/outside/memory/.cache/ingest/abc123.json")
+    ).rejects.toMatchObject({
       code: "ENOENT"
     });
   });
-
   it("rejects reads through a symlinked cache directory", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/.keep": "",
       "/outside/ingest/abc123.json": JSON.stringify(baseEntry)
     });
-    await vol.promises.symlink("/outside", "/repo/.poe-code/memory/.cache");
-
-    await expect(readCacheEntry("/repo/.poe-code/memory", "abc123")).rejects.toThrow(
+    await symlinkFusePath(fs, "/outside", "/repo/.poe-code/memory/.cache");
+    await expect(readCacheEntry("/repo/.poe-code/memory", "abc123", { fs })).rejects.toThrow(
       /symbolic link/i
     );
   });
-
   it("rejects writes through a symlinked ingest cache directory", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/.cache/.keep": "",
       "/outside/.keep": ""
     });
-    await vol.promises.symlink("/outside", "/repo/.poe-code/memory/.cache/ingest");
-
-    await expect(writeCacheEntry("/repo/.poe-code/memory", baseEntry)).rejects.toThrow(
+    await symlinkFusePath(fs, "/outside", "/repo/.poe-code/memory/.cache/ingest");
+    await expect(writeCacheEntry("/repo/.poe-code/memory", baseEntry, { fs })).rejects.toThrow(
       /symbolic link/i
     );
-    await expect(vol.promises.stat("/outside/abc123.json")).rejects.toMatchObject({
+    await expect(statFusePath(fs, "/outside/abc123.json")).rejects.toMatchObject({
       code: "ENOENT"
     });
   });
-
   it("returns null when the cache entry does not exist", async () => {
-    await expect(readCacheEntry("/repo/.poe-code/memory", "missing")).resolves.toBeNull();
+    await expect(readCacheEntry("/repo/.poe-code/memory", "missing", { fs })).resolves.toBeNull();
   });
-
   it("does not treat inherited filesystem error codes as missing cache entries", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/.cache/ingest/.keep": ""
     });
-    const readFile = vol.promises.readFile.bind(vol.promises);
-    vi.spyOn(vol.promises, "readFile").mockImplementation(async (filePath, options) => {
-      if (String(filePath).endsWith("/abc123.json")) {
+    const lookup = fs.lookup;
+    vi.spyOn(fs, "lookup").mockImplementation(async (...args) => {
+      if (new TextDecoder().decode(args[1]) === "abc123.json") {
         throw new Error("cache permission denied");
       }
-
-      return readFile(filePath, options);
+      return lookup(...args);
     });
-
     await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
-      await expect(readCacheEntry("/repo/.poe-code/memory", "abc123")).rejects.toThrow(
+      await expect(readCacheEntry("/repo/.poe-code/memory", "abc123", { fs })).rejects.toThrow(
         "cache permission denied"
       );
     });
   });
-
   it("returns null and warns when the cache entry JSON is malformed", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/.cache/ingest/bad.json": "{not valid json"
     });
-
-    await expect(readCacheEntry("/repo/.poe-code/memory", "bad")).resolves.toBeNull();
+    await expect(readCacheEntry("/repo/.poe-code/memory", "bad", { fs })).resolves.toBeNull();
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0]?.[0]).toContain('Ignoring ingest cache entry "bad":');
   });
-
   it("returns null and warns when the cache entry shape is invalid", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/.cache/ingest/bad-shape.json": JSON.stringify({
         key: "bad-shape",
         diff: { created: [], updated: [], deleted: [] }
       })
     });
-
-    await expect(readCacheEntry("/repo/.poe-code/memory", "bad-shape")).resolves.toBeNull();
+    await expect(readCacheEntry("/repo/.poe-code/memory", "bad-shape", { fs })).resolves.toBeNull();
     expect(warn).toHaveBeenCalledWith(
       'Ignoring ingest cache entry "bad-shape": Expected string at "ingestedAt".'
     );
   });
-
   it("returns null and warns when the embedded cache key does not match the requested key", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/.cache/ingest/abc123.json": JSON.stringify({
         ...baseEntry,
         key: "other"
       })
     });
-
-    await expect(readCacheEntry("/repo/.poe-code/memory", "abc123")).resolves.toBeNull();
+    await expect(readCacheEntry("/repo/.poe-code/memory", "abc123", { fs })).resolves.toBeNull();
     expect(warn).toHaveBeenCalledWith(
       'Ignoring ingest cache entry "abc123": Cache entry key "other" does not match requested key "abc123".'
     );
   });
-
   it("returns null and warns when cache entry numeric metadata is impossible", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/.cache/ingest/abc123.json": JSON.stringify({
         ...baseEntry,
         exitCode: 1.5,
@@ -223,96 +191,109 @@ describe("readCacheEntry and writeCacheEntry", () => {
         sourceTokens: -3
       })
     });
-
-    await expect(readCacheEntry("/repo/.poe-code/memory", "abc123")).resolves.toBeNull();
+    await expect(readCacheEntry("/repo/.poe-code/memory", "abc123", { fs })).resolves.toBeNull();
     expect(warn.mock.calls[0]?.[0]).toContain('Ignoring ingest cache entry "abc123":');
   });
-
   it("returns null and warns when cache entry fields are inherited", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/.cache/ingest/abc123.json": "{}"
     });
-
-    await withObjectPrototypeProperties(baseEntry as unknown as Record<string, unknown>, async () => {
-      await expect(readCacheEntry("/repo/.poe-code/memory", "abc123")).resolves.toBeNull();
-    });
+    await withObjectPrototypeProperties(
+      baseEntry as unknown as Record<string, unknown>,
+      async () => {
+        await expect(
+          readCacheEntry("/repo/.poe-code/memory", "abc123", { fs })
+        ).resolves.toBeNull();
+      }
+    );
     expect(warn).toHaveBeenCalledWith(
       'Ignoring ingest cache entry "abc123": Expected string at "key".'
     );
   });
-
   it("rejects traversal cache keys before reading or writing", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/victim/secret.json": JSON.stringify(baseEntry)
     });
-
-    await expect(readCacheEntry("/repo/.poe-code/memory", "../../victim/secret")).rejects.toThrow(
-      "cannot escape"
-    );
     await expect(
-      writeCacheEntry("/repo/.poe-code/memory", {
-        ...baseEntry,
-        key: "../../victim/written"
-      })
+      readCacheEntry("/repo/.poe-code/memory", "../../victim/secret", { fs })
     ).rejects.toThrow("cannot escape");
-    await expect(vol.promises.stat("/repo/.poe-code/memory/victim/written.json")).rejects.toMatchObject({
+    await expect(
+      writeCacheEntry(
+        "/repo/.poe-code/memory",
+        {
+          ...baseEntry,
+          key: "../../victim/written"
+        },
+        { fs }
+      )
+    ).rejects.toThrow("cannot escape");
+    await expect(
+      statFusePath(fs, "/repo/.poe-code/memory/victim/written.json")
+    ).rejects.toMatchObject({
       code: "ENOENT"
     });
   });
-
   it("preserves a prior cache hit when refresh persistence fails", async () => {
     const cachePath = "/repo/.poe-code/memory/.cache/ingest/abc123.json";
-    vol.fromJSON({ [cachePath]: `${JSON.stringify(baseEntry)}\n` });
-    vi.spyOn(vol.promises, "writeFile").mockImplementation(async (filePath, data, options) => {
-      if (String(filePath).startsWith(cachePath)) {
-        vol.writeFileSync(String(filePath), "{");
+    await seedFs({ [cachePath]: `${JSON.stringify(baseEntry)}\n` });
+    const create = fs.create!;
+    let doomed: import("@poe-code/safe-fs/contracts").FuseInode | undefined;
+    const write = fs.write!;
+    vi.spyOn(fs, "create").mockImplementation(async (...args) => {
+      if (new TextDecoder().decode(args[1]).startsWith("abc123.json.")) {
+        const entry = await create(...args);
+        doomed = entry.ino;
+        return entry;
+      }
+      return create(...args);
+    });
+    vi.spyOn(fs, "write").mockImplementation(async (...args) => {
+      if (args[0] === doomed) {
+        await write(args[0], args[1], args[2], new TextEncoder().encode("{"), args[4]);
         throw new Error("cache disk full");
       }
-
-      vol.writeFileSync(String(filePath), data as string, options as never);
+      return write(...args);
     });
-
     await expect(
-      writeCacheEntry("/repo/.poe-code/memory", { ...baseEntry, sourceLabel: "updated" })
+      writeCacheEntry("/repo/.poe-code/memory", { ...baseEntry, sourceLabel: "updated" }, { fs })
     ).rejects.toThrow("cache disk full");
-    await expect(readCacheEntry("/repo/.poe-code/memory", "abc123")).resolves.toEqual(baseEntry);
+    await expect(readCacheEntry("/repo/.poe-code/memory", "abc123", { fs })).resolves.toEqual(
+      baseEntry
+    );
   });
 });
-
 describe("clearCache", () => {
-  beforeEach(() => {
-    vol.reset();
+  beforeEach(async () => {
+    await resetFs();
     vi.setSystemTime(new Date("2026-04-19T12:00:00.000Z"));
   });
-
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
-
   it("returns zero when the cache directory does not exist", async () => {
-    await expect(clearCache("/repo/.poe-code/memory")).resolves.toEqual({ removed: 0 });
+    await expect(clearCache("/repo/.poe-code/memory", undefined, { fs })).resolves.toEqual({
+      removed: 0
+    });
   });
-
   it("removes the whole cache directory when no age filter is provided", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/.cache/ingest/first.json": JSON.stringify(baseEntry),
       "/repo/.poe-code/memory/.cache/ingest/second.json": JSON.stringify({
         ...baseEntry,
         key: "second"
       })
     });
-
-    await expect(clearCache("/repo/.poe-code/memory")).resolves.toEqual({ removed: 2 });
-    await expect(vol.promises.stat("/repo/.poe-code/memory/.cache")).rejects.toMatchObject({
+    await expect(clearCache("/repo/.poe-code/memory", undefined, { fs })).resolves.toEqual({
+      removed: 2
+    });
+    await expect(statFusePath(fs, "/repo/.poe-code/memory/.cache")).rejects.toMatchObject({
       code: "ENOENT"
     });
   });
-
   it("removes only entries older than the requested age", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/.cache/ingest/old.json": JSON.stringify({
         ...baseEntry,
         key: "old",
@@ -324,84 +305,84 @@ describe("clearCache", () => {
         ingestedAt: "2026-04-19T11:30:00.000Z"
       })
     });
-
-    await expect(clearCache("/repo/.poe-code/memory", { olderThanMs: 60 * 60 * 1000 })).resolves.toEqual({
+    await expect(
+      clearCache("/repo/.poe-code/memory", { olderThanMs: 60 * 60 * 1000 }, { fs })
+    ).resolves.toEqual({
       removed: 1
     });
-
-    await expect(vol.promises.stat("/repo/.poe-code/memory/.cache/ingest/old.json")).rejects.toMatchObject({
+    await expect(
+      statFusePath(fs, "/repo/.poe-code/memory/.cache/ingest/old.json")
+    ).rejects.toMatchObject({
       code: "ENOENT"
     });
-    await expect(vol.promises.readFile("/repo/.poe-code/memory/.cache/ingest/new.json", "utf8")).resolves.toContain(
+    await expect(readText("/repo/.poe-code/memory/.cache/ingest/new.json")).resolves.toContain(
       '"key":"new"'
     );
   });
-
   it("rejects filtered cleanup through a symlinked ingest cache directory", async () => {
     const externalEntry = JSON.stringify({
       ...baseEntry,
       key: "old",
       ingestedAt: "2026-04-19T09:00:00.000Z"
     });
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/.cache/.keep": "",
       "/outside/old.json": externalEntry
     });
-    await vol.promises.symlink("/outside", "/repo/.poe-code/memory/.cache/ingest");
-
+    await symlinkFusePath(fs, "/outside", "/repo/.poe-code/memory/.cache/ingest");
     await expect(
-      clearCache("/repo/.poe-code/memory", { olderThanMs: 60 * 60 * 1000 })
+      clearCache("/repo/.poe-code/memory", { olderThanMs: 60 * 60 * 1000 }, { fs })
     ).rejects.toThrow(/symbolic link/i);
-    await expect(vol.promises.readFile("/outside/old.json", "utf8")).resolves.toBe(
-      externalEntry
-    );
+    await expect(readText("/outside/old.json")).resolves.toBe(externalEntry);
   });
-
   it("restores earlier expired entries when a later filtered removal fails", async () => {
     const root = "/repo/.poe-code/memory";
-    vol.fromJSON({
-      [`${root}/.cache/ingest/a.json`]: JSON.stringify({ ...baseEntry, key: "a", ingestedAt: "2026-04-19T09:00:00.000Z" }),
-      [`${root}/.cache/ingest/b.json`]: JSON.stringify({ ...baseEntry, key: "b", ingestedAt: "2026-04-19T09:00:00.000Z" })
+    await seedFs({
+      [`${root}/.cache/ingest/a.json`]: JSON.stringify({
+        ...baseEntry,
+        key: "a",
+        ingestedAt: "2026-04-19T09:00:00.000Z"
+      }),
+      [`${root}/.cache/ingest/b.json`]: JSON.stringify({
+        ...baseEntry,
+        key: "b",
+        ingestedAt: "2026-04-19T09:00:00.000Z"
+      })
     });
-    const remove = vol.promises.rm.bind(vol.promises);
-    vi.spyOn(vol.promises, "rm").mockImplementation(async (filePath, options) => {
-      if (String(filePath).endsWith("/b.json")) {
+    const unlink = fs.unlink!;
+    vi.spyOn(fs, "unlink").mockImplementation(async (...args) => {
+      if (new TextDecoder().decode(args[1]) === "b.json")
         throw new Error("injected second removal failure");
-      }
-
-      return remove(filePath, options);
+      return unlink(...args);
     });
-
-    await expect(clearCache(root, { olderThanMs: 60 * 60 * 1000 })).rejects.toThrow(
+    await expect(clearCache(root, { olderThanMs: 60 * 60 * 1000 }, { fs })).rejects.toThrow(
       "injected second removal failure"
     );
-    await expect(vol.promises.readFile(`${root}/.cache/ingest/a.json`, "utf8")).resolves.toContain('"key":"a"');
-    await expect(vol.promises.readFile(`${root}/.cache/ingest/b.json`, "utf8")).resolves.toContain('"key":"b"');
+    await expect(readText(`${root}/.cache/ingest/a.json`)).resolves.toContain('"key":"a"');
+    await expect(readText(`${root}/.cache/ingest/b.json`)).resolves.toContain('"key":"b"');
   });
 });
-
 describe("cacheStatus", () => {
-  beforeEach(() => {
-    vol.reset();
+  beforeEach(async () => {
+    await resetFs();
   });
-
   it("reports ingest cache entry count and total bytes", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/.cache/ingest/a.json": "abc",
       "/repo/.poe-code/memory/.cache/ingest/b.json": "12345",
       "/repo/.poe-code/memory/.cache/ingest/ignore.txt": "ignored"
     });
-
-    await expect(cacheStatus("/repo/.poe-code/memory")).resolves.toEqual({ entries: 2, bytes: 8 });
+    await expect(cacheStatus("/repo/.poe-code/memory", { fs })).resolves.toEqual({
+      entries: 2,
+      bytes: 8
+    });
   });
-
   it("rejects status through a symlinked ingest cache directory", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/.cache/.keep": "",
       "/outside/a.json": "abc"
     });
-    await vol.promises.symlink("/outside", "/repo/.poe-code/memory/.cache/ingest");
-
-    await expect(cacheStatus("/repo/.poe-code/memory")).rejects.toThrow(/symbolic link/i);
+    await symlinkFusePath(fs, "/outside", "/repo/.poe-code/memory/.cache/ingest");
+    await expect(cacheStatus("/repo/.poe-code/memory", { fs })).rejects.toThrow(/symbolic link/i);
   });
 });

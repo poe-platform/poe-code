@@ -1,13 +1,7 @@
+import { symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { vol } from "memfs";
-
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
-
+import { fs, resetFs, seedFs } from "../testing/filesystem.js";
 const { listMemoryFiles, listPages, readPage } = await import("./pages.js");
-
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
   callback: () => Promise<T> | T
@@ -21,7 +15,6 @@ async function withObjectPrototypeProperties<T>(
       writable: true
     });
   }
-
   try {
     return await callback();
   } finally {
@@ -34,20 +27,16 @@ async function withObjectPrototypeProperties<T>(
     }
   }
 }
-
 describe("listPages", () => {
-  beforeEach(() => {
-    vol.reset();
+  beforeEach(async () => {
+    await resetFs();
   });
-
   afterEach(() => {
     vi.restoreAllMocks();
   });
-
   it("sorts markdown pages by relPath and skips non-markdown files", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/pages/zeta.md": "# Zeta\n",
       "/repo/.poe-code/memory/pages/packages/alpha.md": [
         "---",
@@ -61,8 +50,7 @@ describe("listPages", () => {
       "/repo/.poe-code/memory/pages/notes.txt": "ignore me",
       "/repo/.poe-code/memory/INDEX.md": "# Index\n"
     });
-
-    await expect(listPages("/repo/.poe-code/memory")).resolves.toEqual([
+    await expect(listPages("/repo/.poe-code/memory", { fs })).resolves.toEqual([
       {
         relPath: "pages/packages/alpha.md",
         frontmatter: {
@@ -83,106 +71,84 @@ describe("listPages", () => {
       }
     ]);
   });
-
   it("does not discover markdown pages through symlinked directories", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/pages/local.md": "# Local\n",
       "/outside/secret.md": "# Outside\nsecret text\n"
     });
-    await vol.promises.symlink("/outside", "/repo/.poe-code/memory/pages/linked");
-
-    await expect(listPages("/repo/.poe-code/memory")).resolves.toMatchObject([
+    await symlinkFusePath(fs, "/outside", "/repo/.poe-code/memory/pages/linked");
+    await expect(listPages("/repo/.poe-code/memory", { fs })).resolves.toMatchObject([
       { relPath: "pages/local.md", body: "# Local\n" }
     ]);
   });
-
   it("rejects a symlinked top-level pages directory", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/INDEX.md": "# Index\n",
       "/outside/pages/secret.md": "# Outside\nsecret text\n"
     });
-    await vol.promises.symlink("/outside/pages", "/repo/.poe-code/memory/pages");
-
-    await expect(listPages("/repo/.poe-code/memory")).rejects.toThrow(/symbolic link/i);
+    await symlinkFusePath(fs, "/outside/pages", "/repo/.poe-code/memory/pages");
+    await expect(listPages("/repo/.poe-code/memory", { fs })).rejects.toThrow(/symbolic link/i);
   });
-
   it("does not treat inherited lstat error codes as missing path segments", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/pages/local.md": "# Local\n"
     });
-    const lstat = vol.promises.lstat.bind(vol.promises);
-    vi.spyOn(vol.promises, "lstat").mockImplementation(async (targetPath) => {
-      if (String(targetPath) === "/repo/.poe-code/memory/pages") {
+    const lookup = fs.lookup;
+    vi.spyOn(fs, "lookup").mockImplementation(async (...args) => {
+      if (new TextDecoder().decode(args[1]) === "pages") {
         throw new Error("page lstat denied");
       }
-
-      return lstat(targetPath);
+      return lookup(...args);
     });
-
     await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
-      await expect(listPages("/repo/.poe-code/memory")).rejects.toThrow("page lstat denied");
+      await expect(listPages("/repo/.poe-code/memory", { fs })).rejects.toThrow(
+        "page lstat denied"
+      );
     });
   });
-
   it("does not treat inherited readdir error codes as missing page directories", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/pages/local.md": "# Local\n"
     });
-    const readdir = vol.promises.readdir.bind(vol.promises);
-    vi.spyOn(vol.promises, "readdir").mockImplementation(async (targetPath, options) => {
-      if (String(targetPath) === "/repo/.poe-code/memory/pages") {
-        throw new Error("page scan denied");
-      }
-
-      return readdir(targetPath, options);
-    });
-
+    vi.spyOn(fs, "readdir").mockRejectedValue(new Error("page scan denied"));
     await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
-      await expect(listPages("/repo/.poe-code/memory")).rejects.toThrow("page scan denied");
+      await expect(listPages("/repo/.poe-code/memory", { fs })).rejects.toThrow("page scan denied");
     });
   });
 });
-
 describe("listMemoryFiles", () => {
-  beforeEach(() => {
-    vol.reset();
+  beforeEach(async () => {
+    await resetFs();
   });
-
   it("lists the memory root INDEX.md and LOG.md alongside pages", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/INDEX.md": "# Memory index\n",
       "/repo/.poe-code/memory/LOG.md": "",
       "/repo/.poe-code/memory/pages/one.md": "# One\n"
     });
-
-    await expect(listMemoryFiles("/repo/.poe-code/memory")).resolves.toMatchObject([
+    await expect(listMemoryFiles("/repo/.poe-code/memory", { fs })).resolves.toMatchObject([
       { relPath: "INDEX.md", body: "# Memory index\n" },
       { relPath: "LOG.md", body: "" },
       { relPath: "pages/one.md", body: "# One\n" }
     ]);
   });
-
   it("skips ingest cache entries at the memory root", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/INDEX.md": "# Memory index\n",
       "/repo/.poe-code/memory/.cache/ingest/entry.md": "# Cached\n"
     });
-
-    await expect(listMemoryFiles("/repo/.poe-code/memory")).resolves.toMatchObject([
+    await expect(listMemoryFiles("/repo/.poe-code/memory", { fs })).resolves.toMatchObject([
       { relPath: "INDEX.md" }
     ]);
   });
 });
-
 describe("readPage", () => {
-  beforeEach(() => {
-    vol.reset();
+  beforeEach(async () => {
+    await resetFs();
   });
-
   afterEach(() => {
     vi.restoreAllMocks();
   });
-
   it("parses frontmatter for a markdown page inside the memory root", async () => {
     const content = [
       "---",
@@ -194,13 +160,11 @@ describe("readPage", () => {
       "Body",
       ""
     ].join("\n");
-
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/pages/packages/superintendent.md": content
     });
-
     await expect(
-      readPage("/repo/.poe-code/memory", "pages/packages/superintendent.md")
+      readPage("/repo/.poe-code/memory", "pages/packages/superintendent.md", { fs })
     ).resolves.toEqual({
       relPath: "pages/packages/superintendent.md",
       frontmatter: {
@@ -212,16 +176,13 @@ describe("readPage", () => {
       mtimeMs: expect.any(Number)
     });
   });
-
   it("falls back to the raw body and warns when frontmatter is malformed", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const content = ["---", "name: [broken", "---", "# Broken", ""].join("\n");
-
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/pages/broken.md": content
     });
-
-    await expect(readPage("/repo/.poe-code/memory", "pages/broken.md")).resolves.toEqual({
+    await expect(readPage("/repo/.poe-code/memory", "pages/broken.md", { fs })).resolves.toEqual({
       relPath: "pages/broken.md",
       frontmatter: {},
       body: content,
@@ -232,23 +193,22 @@ describe("readPage", () => {
       expect.stringContaining('Failed to parse frontmatter for "pages/broken.md"')
     );
   });
-
   it("rejects traversal and non-markdown paths", async () => {
-    await expect(readPage("/repo/.poe-code/memory", "../secrets.md")).rejects.toThrow(/escape/i);
-    await expect(readPage("/repo/.poe-code/memory", "pages/notes.txt")).rejects.toThrow(
+    await expect(readPage("/repo/.poe-code/memory", "../secrets.md", { fs })).rejects.toThrow(
+      /escape/i
+    );
+    await expect(readPage("/repo/.poe-code/memory", "pages/notes.txt", { fs })).rejects.toThrow(
       /markdown/i
     );
   });
-
   it("rejects reads through symlinked page directories", async () => {
-    vol.fromJSON({
+    await seedFs({
       "/repo/.poe-code/memory/pages/.keep": "",
       "/outside/secret.md": "# Outside\nsecret text\n"
     });
-    await vol.promises.symlink("/outside", "/repo/.poe-code/memory/pages/linked");
-
+    await symlinkFusePath(fs, "/outside", "/repo/.poe-code/memory/pages/linked");
     await expect(
-      readPage("/repo/.poe-code/memory", "pages/linked/secret.md")
+      readPage("/repo/.poe-code/memory", "pages/linked/secret.md", { fs })
     ).rejects.toThrow(/symbolic link/i);
   });
 });

@@ -1,7 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { MemoryHandle, OpenMemoryOptions } from "./index.js";
 import * as entrypoint from "./index.js";
-
 describe("memory index exports", () => {
   it("exposes the public package API", () => {
     expect(entrypoint.resolveMemoryRoot("/repo")).toBe("/repo/.poe-code/memory");
@@ -42,12 +41,13 @@ describe("memory index exports", () => {
     expect(entrypoint).not.toHaveProperty("LintOptions");
     expect(entrypoint).not.toHaveProperty("LintResult");
   });
-
   it("exposes the memory handle types", () => {
-    expectTypeOf<OpenMemoryOptions>().toEqualTypeOf<{
-      root: string;
-      agent?: string;
-    }>();
+    expectTypeOf<OpenMemoryOptions>().toEqualTypeOf<
+      import("./filesystem.js").MemoryRuntime & {
+        root: string;
+        agent?: string;
+      }
+    >();
     expectTypeOf<MemoryHandle>().toMatchTypeOf<{
       root: string;
       listPages: () => Promise<unknown[]>;

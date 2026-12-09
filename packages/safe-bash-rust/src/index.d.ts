@@ -24,7 +24,6 @@ export interface RustWasmBashOptions<F extends RustWasmFileSystem = RustWasmFile
     maxFileBytes?: number;
     maxRetainedBytes?: number;
     maxMetadataUnits?: number;
-    maxFiles?: number;
   }>;
   readonly forceNative?: boolean;
   readonly deviceView?: "default" | "provided";

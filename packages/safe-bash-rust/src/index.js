@@ -2237,17 +2237,27 @@ export class RustWasmBash extends WasmShell {
     if (options.fs != null && [options.files, options.directories, options.symlinks, options.profile, options.memoryFsOptions].some(v => v !== undefined)) {
       throw new TypeError("Seed and configure a host filesystem before supplying it to the shell");
     }
-    const memoryLimits = [
-      ["maxBytes", 256 * 1024 * 1024], ["maxFileBytes", Infinity],
-      ["maxRetainedBytes", Infinity], ["maxMetadataUnits", Infinity], ["maxFiles", 100_000],
-    ].map(([key, fallback]) => {
-      const value = options.memoryFsOptions?.[key];
-      if (value === undefined) return fallback;
-      if (value !== Infinity && (typeof value !== "number" || !Number.isSafeInteger(value) || value < (key === "maxMetadataUnits" ? 1 : 0))) {
-        throw new RangeError(`${key} must be a ${key === "maxMetadataUnits" ? "positive" : "nonnegative"} safe integer or Infinity`);
+    const memoryKeys = ["maxBytes", "maxFileBytes", "maxRetainedBytes", "maxMetadataUnits"];
+    const memoryLimits = memoryKeys.map(() => Infinity);
+    const memoryOptions = options.memoryFsOptions;
+    if (memoryOptions !== undefined) {
+      if (typeof memoryOptions !== "object" || memoryOptions === null || Array.isArray(memoryOptions)
+          || ![Object.prototype, null].includes(Object.getPrototypeOf(memoryOptions))) {
+        throw new TypeError("memoryFsOptions must be a plain record");
       }
-      return value;
-    });
+      for (const key of Reflect.ownKeys(memoryOptions)) {
+        const index = memoryKeys.indexOf(key);
+        if (index < 0) throw new TypeError(`Unknown memory option: ${String(key)}`);
+        const property = Object.getOwnPropertyDescriptor(memoryOptions, key);
+        if (!("value" in property)) throw new TypeError(`memory option ${key} must be a data property`);
+        const value = property.value;
+        if (value === undefined || value === Infinity) continue;
+        if (typeof value !== "number" || !Number.isSafeInteger(value) || value < (key === "maxMetadataUnits" ? 1 : 0)) {
+          throw new RangeError(`${key} must be a ${key === "maxMetadataUnits" ? "positive" : "nonnegative"} safe integer or Infinity`);
+        }
+        memoryLimits[index] = value;
+      }
+    }
     instance ??= createWasmInstance();
     super(instance.exports, instance.exports.safe_bash_create_session(...memoryLimits), options.cwd ?? "/workspace", options.env, options.ShellLimitError ?? ShellLimitError);
     if (this.sessionId === 0) throw fsErr("ENOSPC", "Memory limits cannot admit the initial shell namespace");

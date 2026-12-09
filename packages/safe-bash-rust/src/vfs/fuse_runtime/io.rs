@@ -76,7 +76,7 @@ pub async fn open_fuse_file<'a>(
         .map_err(|error| options.operation.check().err().unwrap_or(error))
 }
 
-pub(super) async fn open_resolved<'a>(
+pub(crate) async fn open_resolved<'a>(
     fs: &'a dyn FuseFileSystem,
     mut path: ResolvedFusePath<'a>,
     open: &FuseOpenOptions,

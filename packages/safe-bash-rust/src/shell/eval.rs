@@ -1,4 +1,6 @@
 pub use super::file::ShellFile;
+use crate::vfs::fuse::{FuseAccess, FuseCreateFlag, FuseFileSystem, FuseMutationOptions, FuseOpenOptions, FuseOptions, FuseWriteOperation};
+use crate::vfs::fuse_runtime::{OpenFuseOutputOptions, open_fuse_file, open_fuse_output, open_resolved, resolve_fuse_path, run_fuse_future};
 use crate::backend::{
     BackendMode, CommandContext, CommandFailure, CommandResult, HybridBackend, RustCommand,
 };
@@ -583,65 +585,6 @@ impl PartialEq for StdinStream {
 }
 impl Eq for StdinStream {}
 
-pub struct ExclusiveOutput(RefCell<crate::vfs::ChunkWriter<'static>>);
-impl std::fmt::Debug for ExclusiveOutput {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("ExclusiveOutput")
-    }
-}
-impl PartialEq for ExclusiveOutput {
-    fn eq(&self, other: &Self) -> bool {
-        std::ptr::eq(self, other)
-    }
-}
-impl Eq for ExclusiveOutput {}
-
-// The pathname output adapter shares its last written contents across opens of
-// the same name. Each independent open retains its own position.
-#[derive(Debug, PartialEq, Eq)]
-pub struct PathOutput {
-    key: String,
-    data: RefCell<Option<Vec<u8>>>,
-}
-
-impl PathOutput {
-    fn write(
-        &self,
-        fs: &dyn SafeBashFs,
-        path: &str,
-        offset: Option<usize>,
-        bytes: &[u8],
-        credited: usize,
-    ) -> Result<(), String> {
-        let mut data = self.data.borrow_mut();
-        let append = match offset {
-            None => true,
-            Some(pos) if data.as_ref().is_some_and(|old| old.len() == pos) => {
-                fs.command_descriptor_op()?;
-                fs.stat(path).is_ok_and(|st| st.size == pos)
-            }
-            Some(_) => false,
-        };
-        if append {
-            fs.write_redirect_path(path, bytes, true, crate::vfs::RedirectCharge(credited))?;
-            if let Some(old) = data.as_mut() {
-                old.extend_from_slice(bytes);
-            }
-        } else {
-            let pos = offset.unwrap();
-            let mut next = data.clone().unwrap_or_default();
-            if next.len() < pos + bytes.len() {
-                next.resize(pos + bytes.len(), 0);
-            }
-            next[pos..pos + bytes.len()].copy_from_slice(bytes);
-            let credit = next.len() - bytes.len() + credited;
-            fs.write_redirect_path(path, &next, false, crate::vfs::RedirectCharge(credit))?;
-            *data = Some(next);
-        }
-        Ok(())
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FdTarget {
     Stdout,
@@ -654,28 +597,23 @@ pub enum FdTarget {
     },
     Stderr,
     SavedStderr(Rc<RefCell<String>>),
-    Exclusive {
-        path: String,
-        output: Rc<ExclusiveOutput>,
-    },
     File {
         path: String,
-        file: Option<Rc<dyn crate::vfs::OpenRedirectFile>>,
+        file: Option<Rc<ShellFile>>,
         offset: Option<Rc<Cell<usize>>>,
-        image: Option<Rc<PathOutput>>,
     },
     InputFile {
         writable: bool,
         path: String,
         unread: InputCursor,
-        file: Option<Rc<dyn crate::vfs::OpenRedirectFile>>,
-        position: Rc<Cell<FileInputPosition>>,
+        file: Option<Rc<ShellFile>>,
+        position: Rc<RefCell<FileInputPosition>>,
     },
     InputStream {
         endless: bool,
         reader: StdinStream,
         unread: InputCursor,
-        position: Rc<Cell<FileInputPosition>>,
+        position: Rc<RefCell<FileInputPosition>>,
     },
     Closed,
 }
@@ -684,8 +622,7 @@ impl FdTarget {
     fn is_redirected_output(&self) -> bool {
         matches!(
             self,
-            Self::Exclusive { .. }
-                | Self::File { .. }
+            Self::File { .. }
                 | Self::SavedStdout { .. }
                 | Self::SavedStderr(_)
                 | Self::InputFile { writable: true, .. }
@@ -698,7 +635,6 @@ impl FdTarget {
             (Stdout | PipeStdout { .. }, Stdout | PipeStdout { .. }) | (Stderr, Stderr) => true,
             (SavedStdout { data: a, .. }, SavedStdout { data: b, .. })
             | (SavedStderr(a), SavedStderr(b)) => Rc::ptr_eq(a, b),
-            (Exclusive { output: a, .. }, Exclusive { output: b, .. }) => Rc::ptr_eq(a, b),
             (
                 File {
                     offset: Some(a), ..
@@ -796,7 +732,6 @@ pub struct CallerFrame {
 }
 
 struct FdWriter<'a> {
-    fs: &'a dyn SafeBashFs,
     budget: &'a ExecutionBudget,
     provided_devices: bool,
 }
@@ -827,22 +762,10 @@ impl FdWriter<'_> {
                     .budget
                     .add_output_bytes(stream_byte_len(data) - charged);
             }
-            FdTarget::Exclusive { path, output } => {
-                let bytes = stream_string_to_bytes(data);
-                if let Err(e) = self
-                    .budget
-                    .add_output_bytes(bytes.len() - charged)
-                    .and_then(|_| output.0.borrow_mut()(Some(&bytes)))
-                {
-                    out.stderr.push_str(&format!("{path}: {e}\n"));
-                    out.exit_code = 1;
-                }
-            }
             FdTarget::File {
                 path,
                 file,
                 offset,
-                image,
             } => {
                 let null = !self.provided_devices && path == "/dev/null";
                 let bytes = (!null).then(|| stream_string_to_bytes(data));
@@ -860,32 +783,20 @@ impl FdWriter<'_> {
                             .tick_fs_op()
                             .and_then(|_| self.budget.add_output_bytes(size - credit))
                     };
-                    let result = match (&bytes, file) {
-                        (Some(bytes), Some(file)) => charge().and_then(|_| {
-                            file.write_at(offset.as_ref().map(|p| p.get()), &bytes[start..end])
-                        }),
-                        (Some(bytes), None) if let Some(image) = image => image.write(
-                            self.fs,
-                            path,
-                            offset.as_ref().map(|p| p.get()),
-                            &bytes[start..end],
-                            credit,
-                        ),
-                        (Some(bytes), None) => self.fs.write_redirect_path(
-                            path,
-                            &bytes[start..end],
-                            true,
-                            crate::vfs::RedirectCharge(credit),
-                        ),
-                        (None, _) => charge(),
-                    };
+                    let result = charge().and_then(|_| {
+                        let (Some(bytes), Some(file)) = (&bytes, file) else { return Ok(()); };
+                        let mut pos = offset.as_ref().map(|p| p.get());
+                        let result = file.write(&bytes[start..end], pos.as_mut(), &FuseMutationOptions {
+                            operation: FuseOptions { cancel: Some(&self.budget.cancel_token), ..Default::default() },
+                            ..Default::default()
+                        });
+                        if let (Some(p), Some(pos)) = (offset, pos) { p.set(pos); }
+                        result
+                    });
                     if let Err(e) = result {
                         out.stderr.push_str(&format!("{path}: {e}\n"));
                         out.exit_code = 1;
                         break;
-                    }
-                    if let Some(p) = offset {
-                        p.set(p.get() + size);
                     }
                 }
             }
@@ -903,37 +814,28 @@ impl FdWriter<'_> {
                 position,
                 writable: true,
             } => {
-                let mut pos = position.get();
+                let mut pos = position.borrow().clone();
                 pos.consume(stream_byte_len(&unread.borrow()));
                 let cur_off = pos.offset;
                 let write_bytes = stream_string_to_bytes(data);
-                let Some(file) = file else {
-                    if let Err(e) = self.fs.write_redirect_path(
-                        path,
-                        &write_bytes,
-                        false,
-                        crate::vfs::RedirectCharge(charged),
-                    ) {
-                        out.stderr.push_str(&format!("{path}: {e}\n"));
-                        out.exit_code = 1;
-                    }
-                    return;
-                };
-                let end_off = cur_off + write_bytes.len();
-                if let Err(e) = self
-                    .budget
-                    .tick_fs_op()
+                let mut next = cur_off;
+                let result = self.budget.tick_fs_op()
                     .and_then(|_| self.budget.add_output_bytes(write_bytes.len() - charged))
-                    .and_then(|_| file.write_at(Some(cur_off), &write_bytes))
-                {
+                    .and_then(|_| match file {
+                        Some(file) => file.write(&write_bytes, Some(&mut next), &FuseMutationOptions {
+                            operation: FuseOptions { cancel: Some(&self.budget.cancel_token), ..Default::default() },
+                            ..Default::default()
+                        }),
+                        None => Ok(()),
+                    });
+                if let Err(e) = result {
                     out.stderr.push_str(&format!("{path}: {e}\n"));
                     out.exit_code = 1;
-                    return;
                 }
                 pos.replace_tail(&mut unread.borrow_mut(), &[]);
-                pos.offset = end_off;
+                pos.offset = next;
                 pos.revision = None;
-                position.set(pos);
+                position.replace(pos);
             }
             FdTarget::Closed => {}
         }
@@ -950,7 +852,7 @@ enum InputMode {
 pub struct EvalState<'a> {
     pub cwd: &'a mut String,
     pub env: &'a mut BTreeMap<String, String>,
-    pub fs: &'a dyn SafeBashFs,
+    pub fs: &'a Arc<dyn FuseFileSystem>,
     pub budget: &'a ExecutionBudget,
     pub custom_commands: &'a BTreeMap<String, RustCommand>,
     pub(crate) middleware: Option<&'a RustCommand>,
@@ -966,11 +868,10 @@ pub struct EvalState<'a> {
     pub(crate) default_input_fds: BTreeSet<u32>,
     exec_replaced_stdin: bool,
     // An output remains private while its command runs or a descriptor still refers to it.
-    exclusive_outputs: Vec<(usize, Rc<ExclusiveOutput>)>,
+    output_files: Vec<(usize, Rc<ShellFile>)>,
     stage_depth: usize,
     // Only a direct producer stage can hand its stdout reader to the next stage.
     pipeline_reader: Option<Option<FdTarget>>,
-    path_outputs: Rc<RefCell<Vec<std::rc::Weak<PathOutput>>>>,
     pub in_fds: BTreeMap<u32, InputCursor>,
     pub in_fd_aliases: BTreeMap<u32, u32>,
     pub mapfile_callback_depth: usize,
@@ -1032,7 +933,7 @@ impl<'a> EvalState<'a> {
     pub fn new(
         cwd: &'a mut String,
         env: &'a mut BTreeMap<String, String>,
-        fs: &'a dyn SafeBashFs,
+        fs: &'a Arc<dyn FuseFileSystem>,
         budget: &'a ExecutionBudget,
         custom_commands: &'a BTreeMap<String, RustCommand>,
         allow_unported_fallback: bool,
@@ -1099,10 +1000,9 @@ impl<'a> EvalState<'a> {
             fd_table,
             default_input_fds: BTreeSet::new(),
             exec_replaced_stdin: false,
-            exclusive_outputs: Vec::new(),
+            output_files: Vec::new(),
             stage_depth: 0,
             pipeline_reader: None,
-            path_outputs: Rc::default(),
             in_fds: BTreeMap::new(),
             in_fd_aliases: BTreeMap::new(),
             mapfile_callback_depth: 0,
@@ -1261,10 +1161,9 @@ impl<'a> EvalState<'a> {
             fd_table: self.fd_table.clone(),
             default_input_fds: self.default_input_fds.clone(),
             exec_replaced_stdin: false,
-            exclusive_outputs: Vec::new(),
+            output_files: Vec::new(),
             stage_depth: 0,
             pipeline_reader: None,
-            path_outputs: self.path_outputs.clone(),
             in_fds: self.in_fds.clone(),
             in_fd_aliases: self.in_fd_aliases.clone(),
             mapfile_callback_depth: 0,
@@ -1377,7 +1276,6 @@ impl<'a> EvalState<'a> {
                     | FdTarget::Stderr
                     | FdTarget::SavedStderr(_)
                     | FdTarget::File { .. }
-                    | FdTarget::Exclusive { .. }
                     | FdTarget::InputFile { writable: true, .. }
             )
         )
@@ -2556,14 +2454,14 @@ impl<'a> EvalState<'a> {
         Ok((stdout, stderr))
     }
 
-    fn finish_exclusive_outputs(&mut self, out: &mut BuiltinOutcome) -> Result<(), EvalError> {
-        if self.exclusive_outputs.is_empty() {
+    fn finish_output_files(&mut self, out: &mut BuiltinOutcome) -> Result<(), EvalError> {
+        if self.output_files.is_empty() {
             return Ok(());
         }
         let mut failure = None;
         let prefix = self.diag_prefix();
         let cancelled = self.budget.check_cancelled().is_err();
-        self.exclusive_outputs.retain_mut(|(depth, output)| {
+        self.output_files.retain_mut(|(depth, output)| {
             if *depth != 0 && *depth < self.stage_depth {
                 return true;
             }
@@ -2572,7 +2470,7 @@ impl<'a> EvalState<'a> {
                 *depth = 0;
                 return true;
             }
-            if !cancelled && let Err(e) = output.0.borrow_mut()(None) {
+            if let Err(e) = output.finish(&FuseOptions { cancel: Some(&self.budget.cancel_token), ..Default::default() }, cancelled) {
                 if persistent {
                     failure.get_or_insert(EvalError::OutputClose(e));
                 } else if out.exit_code == 0 {
@@ -2586,10 +2484,10 @@ impl<'a> EvalState<'a> {
     }
 
     fn close_shell_outputs(&mut self, out: &mut BuiltinOutcome) -> Result<(), EvalError> {
-        if !self.exclusive_outputs.is_empty() {
+        if !self.output_files.is_empty() {
             self.fd_table
-                .retain(|_, fd| !matches!(fd, FdTarget::Exclusive { .. }));
-            return self.finish_exclusive_outputs(out);
+                .retain(|_, fd| !matches!(fd, FdTarget::File { .. } | FdTarget::InputFile { writable: true, .. }));
+            return self.finish_output_files(out);
         }
         Ok(())
     }
@@ -2659,7 +2557,7 @@ impl<'a> EvalState<'a> {
             });
         }
         if let Ok(out) = &mut res
-            && let Err(e) = self.finish_exclusive_outputs(out)
+            && let Err(e) = self.finish_output_files(out)
         {
             res = Err(e);
         }
@@ -6734,14 +6632,13 @@ impl<'a> EvalState<'a> {
             fs_ref,
             match inherited_targets.get(&1) {
                 Some(FdTarget::File { file, offset, .. }) => {
-                    offset.is_some() && file.as_ref().is_none_or(|f| !f.is_stream())
+                    offset.is_some() && file.as_ref().is_none_or(|f| f.regular && f.info.seekable)
                 }
                 Some(FdTarget::InputFile {
                     writable: true,
                     file,
                     ..
-                }) => file.as_ref().is_some_and(|f| !f.is_stream()),
-                Some(FdTarget::Exclusive { .. }) => true,
+                }) => file.as_ref().is_some_and(|f| f.regular && f.info.seekable),
                 _ => false,
             },
             &mut |fd, data, out| {
@@ -6838,10 +6735,9 @@ impl<'a> EvalState<'a> {
                     fd_table,
                     default_input_fds: self.default_input_fds.clone(),
                     exec_replaced_stdin: false,
-                    exclusive_outputs: Vec::new(),
+                    output_files: Vec::new(),
                     stage_depth: 0,
                     pipeline_reader: None,
-                    path_outputs: self.path_outputs.clone(),
                     in_fds: inherited_inputs.clone(),
                     in_fd_aliases: inherited_aliases.clone(),
                     mapfile_callback_depth: 0,
@@ -10538,7 +10434,7 @@ impl<'a> EvalState<'a> {
             }
             if !self.is_fd_readable(fd_num) {
                 match self.fd_table.get(&fd_num) {
-                    Some(FdTarget::File { path, .. } | FdTarget::Exclusive { path, .. })
+                    Some(FdTarget::File { path, .. })
                         if !self.is_default_null(path) =>
                     {
                         return Ok(BuiltinOutcome {
@@ -10611,7 +10507,7 @@ impl<'a> EvalState<'a> {
         if !self.is_fd_readable(fd_num) && nchars != Some(0) {
             if effective_timeout.is_some_and(|t| t > 0.0) {
                 match self.fd_table.get(&fd_num) {
-                    Some(FdTarget::File { path, .. } | FdTarget::Exclusive { path, .. })
+                    Some(FdTarget::File { path, .. })
                         if !self.is_default_null(path) => {}
                     Some(
                         FdTarget::PipeStdout { peer_retired }
@@ -11678,253 +11574,97 @@ impl<'a> EvalState<'a> {
         &self,
         target: &str,
         kind: &RedirectKind,
+        outputs: &mut Vec<(usize, Rc<ShellFile>)>,
     ) -> Result<(InputCursor, Option<FdTarget>), BuiltinOutcome> {
-        use crate::vfs::{RedirectAccess, VfsEntryKind};
         let writable = matches!(kind, RedirectKind::ReadWrite(_));
-        let operand = crate::vfs::path::absolute_operand(self.cwd, target);
+        let path = crate::vfs::path::absolute_operand(self.cwd, target);
         let error = |e: String| self.redirect_error(target, &e);
-        let path = if writable {
-            self.output_redirect_path(target, kind)?
-        } else {
-            let (path, st) = self
-                .fs
-                .inspect_command_entry(&operand, true, "stat")
-                .map_err(error)?;
-            if st.kind == VfsEntryKind::Directory {
-                if self.in_cmdsub_file_shortcut {
-                    return Ok((InputCursor::default(), None));
-                }
-                return Err(error("EISDIR".into()));
+        let resolution = self.budget.fuse_path_options(&path).map_err(error)?;
+        let unread = InputCursor::default();
+        let file = if self.is_default_null(&path) {
+            if !writable {
+                return Ok((unread, None));
             }
-            if st.mode & 0o400 == 0 {
-                return Err(error("EACCES".into()));
-            }
-            path
-        };
-        let access = if writable {
-            RedirectAccess::ReadWrite
-        } else {
-            RedirectAccess::Read
-        };
-        let null = self.is_default_null(&path);
-        let file = if null {
             None
         } else {
-            self.fs
-                .open_redirect_file(&path, access, Some(self.redirect_create_mode()))
-                .map_err(|e| {
-                    if writable && e.starts_with("ENOTSUP:") {
-                        BuiltinOutcome {
-                            stdout: String::new(),
-                            stderr: format!(
-                                "{}ENOTSUP: operation not supported, open '{operand}'\n",
-                                self.diag_prefix()
-                            ),
-                            exit_code: 1,
-                        }
-                    } else {
-                        error(e)
-                    }
-                })?
-        };
-        let unread = if file.is_none() && !null {
-            let bytes = self.fs.read_file(&path).map_err(error)?;
-            if bytes.len() > self.budget.limits.max_input_bytes {
-                return Err(BuiltinOutcome {
-                    stdout: String::new(),
-                    stderr: format!("{target}: EFBIG: File too large\n"),
-                    exit_code: 1,
-                });
+            let bytes = stream_string_to_bytes(&path);
+            let opening = if writable {
+                run_fuse_future(open_fuse_output(self.fs.as_ref(), &bytes, &OpenFuseOutputOptions {
+                    flag: FuseCreateFlag::Append,
+                    access: FuseAccess::ReadWrite,
+                    write_operation: Some(FuseWriteOperation::Write),
+                    mode: self.redirect_create_mode(),
+                    resolution: resolution.clone(),
+                    ..Default::default()
+                }))
+            } else {
+                run_fuse_future(open_fuse_file(self.fs.as_ref(), &bytes, &FuseOpenOptions {
+                    access: FuseAccess::Read, write_operation: None, special: None, synchronization: None,
+                }, &resolution))
+            };
+            let opened = match opening {
+                Err(reason) if self.in_cmdsub_file_shortcut && reason.starts_with("EISDIR:") => return Ok((unread, None)),
+                result => result.map_err(error)?,
+            };
+            let file = Rc::new(ShellFile::acquire(self.fs, opened, &resolution.operation).map_err(error)?);
+            if writable {
+                outputs.push((self.stage_depth, file.clone()));
             }
-            Rc::new(bytes_to_stream_string(&bytes).into())
-        } else {
-            InputCursor::default()
+            Some(file)
         };
-        let description = (writable || file.is_some()).then(|| FdTarget::InputFile {
-            writable,
-            path,
-            unread: unread.clone(),
-            file,
-            position: Rc::default(),
-        });
-        Ok((unread, description))
+        let description = FdTarget::InputFile {
+            writable, path, unread: unread.clone(), file, position: Rc::default(),
+        };
+        Ok((unread, Some(description)))
     }
 
     fn open_output_target(
         &self,
         operand: &str,
         kind: &RedirectKind,
-        opened: &mut Vec<(usize, Rc<ExclusiveOutput>)>,
+        outputs: &mut Vec<(usize, Rc<ShellFile>)>,
     ) -> Result<FdTarget, BuiltinOutcome> {
-        use crate::vfs::RedirectAccess;
+        let path = crate::vfs::path::absolute_operand(self.cwd, operand);
         let append = matches!(kind, RedirectKind::Append(_) | RedirectKind::BothAppend);
         let exclusive = self.noclobber && !append && !matches!(kind, RedirectKind::Clobber(_));
-        let access = if exclusive {
-            RedirectAccess::Exclusive
-        } else if append {
-            RedirectAccess::Append
-        } else {
-            RedirectAccess::Truncate
-        };
-        let mode = self.redirect_create_mode();
-        let error = |e: String| {
-            if exclusive && e.starts_with("EEXIST:") {
+        let error = |reason: String| {
+            if exclusive && reason.starts_with("EEXIST:") {
                 self.redirect_error(operand, "cannot overwrite existing file")
-            } else if exclusive && (e.starts_with("EBUSY:") || e.starts_with("ENOTSUP:")) {
-                BuiltinOutcome {
-                    stdout: String::new(),
-                    stderr: format!("{}{e}\n", self.diag_prefix()),
-                    exit_code: 1,
-                }
             } else {
-                self.redirect_error(operand, &e)
+                self.redirect_error(operand, &reason)
             }
         };
-        let raw = crate::vfs::path::absolute_operand(self.cwd, operand);
-        if self.fs.has_path_capabilities()
-            && !self.is_default_null(&raw)
-            && !self.fs.supports_command_descriptor(&raw)
-        {
-            let opened = (|| {
-                if exclusive {
-                    match self.fs.inspect_command_entry(&raw, false, "lstat") {
-                        Ok((_, st)) if st.kind == crate::vfs::VfsEntryKind::Symlink => {
-                            if let Err(e) = self.fs.inspect_command_entry(&raw, true, "stat")
-                                && !e.starts_with("ENOENT:")
-                                && !e.starts_with("ELOOP:")
-                            {
-                                return Err(e);
-                            }
-                        }
-                        Err(e) if !e.starts_with("ENOENT:") && !e.starts_with("ELOOP:") => {
-                            return Err(e);
-                        }
-                        _ => {}
-                    }
-                }
-                // The shell and then its pathname output adapter resolve capabilities.
-                let entry = self.fs.access_path(&raw, !exclusive)?;
-                self.fs.command_descriptor_op()?;
-                if exclusive {
-                    if let Some(stream) = self.fs.open_exclusive_redirect(&entry, mode)? {
-                        let output = Rc::new(ExclusiveOutput(RefCell::new(stream)));
-                        opened.push((self.stage_depth, output.clone()));
-                        return Ok(FdTarget::Exclusive {
-                            path: entry,
-                            output,
-                        });
-                    }
-                } else {
-                    self.fs.command_descriptor_op()?;
-                    if self.fs.lstat(&entry).is_ok_and(|st| st.mode & 0o200 == 0) {
-                        return Err("EACCES: permission denied".into());
-                    }
-                    self.fs.write_command_path(&entry, b"", append, mode)?;
-                }
-                let (offset, image) = if exclusive {
-                    (None, None)
-                } else {
-                    let key = resolve_posix_path(self.cwd, operand);
-                    let mut open = self.path_outputs.borrow_mut();
-                    open.retain(|file| file.strong_count() != 0);
-                    let file = open
-                        .iter()
-                        .filter_map(std::rc::Weak::upgrade)
-                        .find(|file| file.key == key)
-                        .unwrap_or_else(|| {
-                            let file = Rc::new(PathOutput {
-                                key,
-                                data: RefCell::default(),
-                            });
-                            open.push(Rc::downgrade(&file));
-                            file
-                        });
-                    if !append {
-                        *file.data.borrow_mut() = Some(Vec::new());
-                    }
-                    ((!append).then(|| Rc::new(Cell::new(0))), Some(file))
-                };
-                Ok(FdTarget::File {
-                    path: entry,
-                    file: None,
-                    offset,
-                    image,
-                })
-            })();
-            return opened.map_err(error);
-        }
-        let path = if exclusive {
-            let entry = self.fs.access_path(&raw, false).map_err(error)?;
-            // Only device links may be followed under noclobber. Leave a dangling or
-            // looping final link in place so exclusive acquisition reports EEXIST.
-            match self.fs.inspect_command_entry(&entry, true, "stat") {
-                Ok((path, st)) if st.mode & 0o170000 == 0o020000 => path,
-                Ok(_) => entry,
-                Err(e)
-                    if e.starts_with("ENOENT:")
-                        || e.starts_with("ELOOP:")
-                        || e.ends_with("(os error 2)") =>
-                {
-                    entry
-                }
-                Err(e) => return Err(error(e)),
-            }
-        } else {
-            self.output_redirect_path(operand, kind)?
-        };
-        let null = self.is_default_null(&path);
-        let descriptor = null || self.fs.supports_command_descriptor(&path);
-        if exclusive && !descriptor {
-            if let Some(stream) = self
-                .fs
-                .open_exclusive_redirect(&path, mode)
-                .map_err(error)?
-            {
-                let output = Rc::new(ExclusiveOutput(RefCell::new(stream)));
-                opened.push((self.stage_depth, output.clone()));
-                return Ok(FdTarget::Exclusive { path, output });
-            }
-            return Ok(FdTarget::File {
-                path,
-                file: None,
-                offset: None,
-                image: None,
-            });
-        }
-        if descriptor {
-            // The shell and the output adapter query capabilities; the descriptor
-            // queries again for a nonexclusive open. Path lookup above accounts
-            // for the first query (or the extra metadata lookup under noclobber).
-            self.fs.command_descriptor_op().map_err(error)?;
-            if !exclusive || null {
-                self.fs.command_descriptor_op().map_err(error)?;
-            }
-        }
-        let file = if null {
-            self.fs.command_descriptor_op().map_err(error)?;
+        let resolution = self.budget.fuse_path_options(&path).map_err(error)?;
+        let file = if self.is_default_null(&path) {
             None
         } else {
-            let file = self
-                .fs
-                .open_redirect_file(&path, access, Some(mode))
-                .map_err(error)?;
-            if file.is_none() && !exclusive {
-                let existed = self.fs.exists(&path);
-                if !existed && self.env.contains_key("\0umask") {
-                    self.fs.create_file(&path, b"", mode).map_err(error)?;
-                } else if !append || !existed {
-                    self.fs.write_file(&path, b"").map_err(error)?;
+            let bytes = stream_string_to_bytes(&path);
+            let write_operation = Some(if append { FuseWriteOperation::Append } else { FuseWriteOperation::Write });
+            let device = if exclusive {
+                match resolve_fuse_path(self.fs.as_ref(), &bytes, &resolution) {
+                    Ok(found) if found.entry.stat.metadata.mode & 0o170000 == 0o020000 => Some(found),
+                    Ok(mut found) => { found.forget().map_err(error)?; None }
+                    Err(e) if e.starts_with("ENOENT:") || e.starts_with("ELOOP:") => None,
+                    Err(e) => return Err(error(e)),
                 }
-            }
-            file
+            } else { None };
+            let opened = if let Some(device) = device {
+                run_fuse_future(open_resolved(self.fs.as_ref(), device, &FuseOpenOptions {
+                    access: FuseAccess::Write, write_operation, special: None, synchronization: None,
+                }, &resolution.operation))
+            } else {
+                let flag = if exclusive { FuseCreateFlag::WriteExclusive }
+                    else if append { FuseCreateFlag::Append } else { FuseCreateFlag::Write };
+                run_fuse_future(open_fuse_output(self.fs.as_ref(), &bytes, &OpenFuseOutputOptions {
+                    flag, write_operation, mode: self.redirect_create_mode(),
+                    resolution: resolution.clone(), ..Default::default()
+                }))
+            }.map_err(error)?;
+            let file = Rc::new(ShellFile::acquire(self.fs, opened, &resolution.operation).map_err(error)?);
+            outputs.push((self.stage_depth, file.clone()));
+            Some(file)
         };
-        let offset = (file.is_some() && !append).then(|| Rc::new(Cell::new(0)));
-        Ok(FdTarget::File {
-            path,
-            file,
-            offset,
-            image: None,
-        })
+        Ok(FdTarget::File { path, file, offset: (!append).then(|| Rc::new(Cell::new(0))) })
     }
 
     fn is_default_null(&self, path: &str) -> bool {
@@ -11950,58 +11690,7 @@ impl<'a> EvalState<'a> {
         }
     }
 
-    fn output_redirect_path(
-        &self,
-        target: &str,
-        kind: &RedirectKind,
-    ) -> Result<String, BuiltinOutcome> {
-        let operand = crate::vfs::path::absolute_operand(self.cwd, target);
-        let error = |e: &str| self.redirect_error(target, e);
-        if operand.is_empty() {
-            return Err(error("ENOENT"));
-        }
-        let entry = operand.trim_end_matches('/');
-        if entry.is_empty() {
-            return Err(error("EISDIR"));
-        }
-        let path = self.fs.access_path(entry, true).map_err(|e| error(&e))?;
-        if target.ends_with('/') {
-            return Err(error("EISDIR"));
-        }
-        if self.is_default_null(&path) {
-            return Ok(path);
-        }
-        let stat = match self.fs.lstat(&path) {
-            Ok(st) => Some(st),
-            Err(e) if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") => None,
-            Err(e) => return Err(error(&e)),
-        };
-        if let Some(st) = stat {
-            if st.kind == crate::vfs::VfsEntryKind::Directory {
-                return Err(error("EISDIR"));
-            }
-            let required = if matches!(kind, RedirectKind::ReadWrite(_)) {
-                0o600
-            } else {
-                0o200
-            };
-            if st.mode & required != required {
-                return Err(error("EACCES"));
-            }
-        } else {
-            let parent = crate::vfs::dirname_posix_path(&path);
-            let parent = self.fs.stat(&parent).map_err(|e| error(&e))?;
-            if parent.kind != crate::vfs::VfsEntryKind::Directory {
-                return Err(error("ENOTDIR"));
-            }
-            if parent.mode & 0o300 != 0o300 {
-                return Err(error("EACCES"));
-            }
-        }
-        Ok(path)
-    }
 
-    #[allow(clippy::type_complexity)]
     fn setup_redirects(
         &mut self,
         redirects: &[Redirect],
@@ -12042,7 +11731,7 @@ impl<'a> EvalState<'a> {
                 self.pending_stderr.push_str(&dummy.stderr);
             }
         }
-        let mut exclusive_outputs = Vec::new();
+        let mut output_files = Vec::new();
         let mut saved_fd_table = Vec::new();
         let mut saved_aliases: Vec<(u32, Option<u32>)> = Vec::new();
         let mut saved_in: Vec<(u32, Option<InputCursor>)> = Vec::new();
@@ -12137,7 +11826,7 @@ impl<'a> EvalState<'a> {
                             ));
                         }
                     };
-                    let (content, description) = match self.open_input_target(&target, &r.kind) {
+                    let (content, description) = match self.open_input_target(&target, &r.kind, &mut output_files) {
                         Ok(opened) => opened,
                         Err(mut err_out) => {
                             self.route_outcome(&mut err_out);
@@ -12359,7 +12048,7 @@ impl<'a> EvalState<'a> {
                             let opened = match self.open_output_target(
                                 &target,
                                 &r.kind,
-                                &mut exclusive_outputs,
+                                &mut output_files,
                             ) {
                                 Ok(opened) => opened,
                                 Err(mut err_out) => {
@@ -12615,7 +12304,7 @@ impl<'a> EvalState<'a> {
                         }
                     };
                     let opened =
-                        match self.open_output_target(&target, &r.kind, &mut exclusive_outputs) {
+                        match self.open_output_target(&target, &r.kind, &mut output_files) {
                             Ok(opened) => opened,
                             Err(mut err_out) => {
                                 self.route_outcome(&mut err_out);
@@ -12661,7 +12350,7 @@ impl<'a> EvalState<'a> {
                         }
                     };
                     let opened =
-                        match self.open_output_target(&target, &r.kind, &mut exclusive_outputs) {
+                        match self.open_output_target(&target, &r.kind, &mut output_files) {
                             Ok(opened) => opened,
                             Err(mut err_out) => {
                                 self.route_outcome(&mut err_out);
@@ -12709,7 +12398,7 @@ impl<'a> EvalState<'a> {
             }
         }
 
-        self.exclusive_outputs.extend(exclusive_outputs);
+        self.output_files.extend(output_files);
         Ok((
             (saved_fd_table, saved_aliases),
             saved_in,
@@ -12785,7 +12474,6 @@ impl<'a> EvalState<'a> {
 
     fn fd_writer(&self) -> FdWriter<'a> {
         FdWriter {
-            fs: self.fs,
             budget: self.budget,
             provided_devices: self.provided_devices,
         }

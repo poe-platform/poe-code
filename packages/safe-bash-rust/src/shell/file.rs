@@ -20,7 +20,9 @@ impl ShellFile {
         opened: OpenedFuseFile<'_>,
         options: &FuseOptions<'_>,
     ) -> Result<Self, String> {
-        let regular = opened.path.entry.stat.metadata.kind == crate::vfs::VfsEntryKind::File;
+        let metadata = &opened.path.entry.stat.metadata;
+        let regular = metadata.kind == crate::vfs::VfsEntryKind::File
+            && metadata.mode & 0o170000 == 0o100000;
         let info = fs.file_info(opened.path.entry.ino, opened.fh, options)?;
         let (ino, fh) = opened.into_handle()?;
         Ok(Self {

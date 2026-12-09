@@ -1,6 +1,6 @@
 import {expect,it} from "vitest";
 import sharp,{decodeImage,readImageMetadata} from "@poe-code/image-ast";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import {runSipsCli} from "./index.js";
 
 // Streaming PNGs can split IDAT differently; the compressed stream and pixels must agree.
@@ -21,12 +21,11 @@ const actions=[
 for(const format of ["png","jpeg","webp","tiff","gif","bmp","ppm","pgm","pbm"] as const)
 for(const args of actions)it(`retains ${format} mutation ${args.join(" ")} in caller storage`,async()=>{
  const pixels=Uint8Array.from({length:15*11*4},(_,index)=>(index*31+Math.floor(index/7))%256);
- const bytes=await sharp(pixels,{raw:{width:15,height:11,channels:4}}).toFormat(format).toBuffer(),fs=new MemoryFileSystem();await fs.writeFile("/in",bytes);
+ const bytes=await sharp(pixels,{raw:{width:15,height:11,channels:4}}).toFormat(format).toBuffer(),fs=createMemoryFuseFileSystem();await writeFuseFile(fs, "/in",bytes);
  const files=new Map([["in",bytes]]),argv=[...args,"in","-o","out"],expected=await runSipsCli(argv,files);
- const filesystem=fs;
- expect(await runSipsCli(argv,{filesystem:filesystem.fuse!,cwd:"/"})).toEqual(expected);
- if(expected.exitCode!==0){await expect(fs.stat("/out")).rejects.toMatchObject({code:"ENOENT"});return;}
- const actual=await fs.readFile("/out"),expectedBytes=files.get("out")!;
+ expect(await runSipsCli(argv,{filesystem:fs,cwd:"/"})).toEqual(expected);
+ if(expected.exitCode!==0){await expect(statFusePath(fs, "/out")).rejects.toMatchObject({code:"ENOENT"});return;}
+ const actual=await readFuseFile(fs, "/out"),expectedBytes=files.get("out")!;
  expect(decodeImage(actual).data).toEqual(decodeImage(expectedBytes).data);
  const {size:ignoredActualSize,...actualMetadata}=readImageMetadata(actual),{size:ignoredExpectedSize,...expectedMetadata}=readImageMetadata(expectedBytes);
  expect(actualMetadata).toEqual(expectedMetadata);
@@ -36,8 +35,8 @@ for(const args of actions)it(`retains ${format} mutation ${args.join(" ")} in ca
 import {runIdentifyCli} from "./index.js";
 for(const length of [8,32,64])for(const command of ["identify","query","mutate"] as const)
 it(`preserves ${command} diagnostics for a ${length}-byte TIFF prefix`,async()=>{
- const bytes=(await sharp({create:{width:13,height:11,channels:4,background:"red"}}).tiff().toBuffer()).slice(0,length),fs=new MemoryFileSystem();await fs.writeFile("/in",bytes);
+ const bytes=(await sharp({create:{width:13,height:11,channels:4,background:"red"}}).tiff().toBuffer()).slice(0,length),fs=createMemoryFuseFileSystem();await writeFuseFile(fs, "/in",bytes);
  const args=command==="identify"?["in"]:command==="query"?["-g","all","in"]:["-r","90","in","-o","out"],run=command==="identify"?runIdentifyCli:runSipsCli;
  const expected=await run(args,new Map([["in",bytes]]));expect(expected.stderr).toContain("Truncated TIFF directory");
- expect(await run(args,{filesystem:fs.fuse!,cwd:"/"})).toEqual(expected);
+ expect(await run(args,{filesystem:fs,cwd:"/"})).toEqual(expected);
 });

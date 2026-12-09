@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import {workerdBundle} from "../../../scripts/workerd-bundle.fixture.js";
 import {computeImageStatsSteps} from "./ops/transform.js";
 import {decodeImage,encodeImage} from "./codecs/index.js";
@@ -3839,17 +3840,20 @@ it.each(jpegInputVectors)("decodes retained JPEG against frozen input $name", as
 it.each(["png", "ppm", "pgm", "pbm", "bmp", "tiff", "gif", "jpeg"] as const)(
   "publishes retained JPEG as %s without whole-file I/O",
   async (format) => {
-    const { MemoryFileSystem } = await import("@poe-code/safe-fs/core"),
-      { default: sharp } = await import("./index.js");
-    const fs = new MemoryFileSystem(),
+    const { default: sharp } = await import("./index.js");
+    const fs = createMemoryFuseFileSystem(),
       bytes = jpegInputFixture({ kind: "encoded", width: 37, height: 29 });
-    await fs.writeFile("/in", bytes);
-    const guarded = new Proxy(fs.fuse!, {
+    await writeFuseFile(fs, "/in", bytes);
+    const guarded = new Proxy(fs, {
       get(target, key) {
-        if (key === "readFile" || key === "writeFile")
-          return () => {
-            throw new Error("whole-file I/O forbidden");
-          };
+        if (key === "read") return (...args: Parameters<typeof target.read>) => {
+          expect(args[3]).toBeLessThanOrEqual(16384);
+          return target.read(...args);
+        };
+        if (key === "write") return (...args: Parameters<NonNullable<typeof target.write>>) => {
+          expect(args[3].length).toBeLessThanOrEqual(16384);
+          return target.write!(...args);
+        };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
       }
@@ -3858,26 +3862,29 @@ it.each(["png", "ppm", "pgm", "pbm", "bmp", "tiff", "gif", "jpeg"] as const)(
       image.resize(19, 13).flip().rotate(17).toFormat(format);
     const expected = pipeline(sharp(bytes)).toBufferWithObjectSync(),
       info = await pipeline(sharp("/in", { filesystem: guarded })).toFile("/out"),
-      actual = await fs.readFile("/out");
+      actual = await readFuseFile(fs, "/out");
     expect(info).toEqual({ ...expected.info, size: actual.length });
     expect(sharp(actual).raw().toBufferSync()).toEqual(sharp(expected.data).raw().toBufferSync());
-    expect((await fs.readdir("/")).map((entry) => entry.name)).toEqual(["in", "out"]);
+    expect((await readFuseDirectory(fs, "/")).map((entry) => new TextDecoder().decode(entry.name)).sort()).toEqual(["in", "out"]);
   }
 );
 it("resolves JPEG overlays only through the supplied parent filesystem", async () => {
-  const { MemoryFileSystem } = await import("@poe-code/safe-fs/core"),
-    { default: sharp } = await import("./index.js");
-  const fs = new MemoryFileSystem(),
+  const { default: sharp } = await import("./index.js");
+  const fs = createMemoryFuseFileSystem(),
     base = jpegInputFixture({ kind: "encoded", width: 37, height: 29 }),
     overlay = jpegInputFixture({ kind: "encoded", width: 7, height: 9 });
-  await fs.writeFile("/base", base);
-  await fs.writeFile("/overlay", overlay);
-  const guarded = new Proxy(fs.fuse!, {
+  await writeFuseFile(fs, "/base", base);
+  await writeFuseFile(fs, "/overlay", overlay);
+  const guarded = new Proxy(fs, {
     get(target, key) {
-      if (key === "readFile" || key === "writeFile")
-        return () => {
-          throw new Error("whole-file I/O forbidden");
-        };
+      if (key === "read") return (...args: Parameters<typeof target.read>) => {
+        expect(args[3]).toBeLessThanOrEqual(16384);
+        return target.read(...args);
+      };
+      if (key === "write") return (...args: Parameters<NonNullable<typeof target.write>>) => {
+        expect(args[3].length).toBeLessThanOrEqual(16384);
+        return target.write!(...args);
+      };
       const value = Reflect.get(target, key, target);
       return typeof value === "function" ? value.bind(target) : value;
     }
@@ -3891,11 +3898,11 @@ it("resolves JPEG overlays only through the supplied parent filesystem", async (
     .png()
     .toFile("/out");
   expect(
-    sharp(await fs.readFile("/out"))
+    sharp(await readFuseFile(fs, "/out"))
       .raw()
       .toBufferSync()
   ).toEqual(sharp(expected).raw().toBufferSync());
-  expect((await fs.readdir("/")).map((entry) => entry.name)).toEqual(["base", "out", "overlay"]);
+  expect((await readFuseDirectory(fs, "/")).map((entry) => new TextDecoder().decode(entry.name)).sort()).toEqual(["base", "out", "overlay"]);
 });
 
 type Event = "source" | "read" | "write" | "allocate";

@@ -7,7 +7,7 @@ import sharp from "./index.js";
 import {readPngMetadata} from "./codecs/png.js";
 import {buildExifApp1Segment} from "./codecs/exif.js";
 import {makeChunk,PNG_SIGNATURE} from "./codecs/png-chunks.js";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 
 function join(chunks:Uint8Array[]):Uint8Array {
  const bytes=new Uint8Array(chunks.reduce((n,c)=>n+c.length,0));let at=0;
@@ -37,11 +37,11 @@ for(const length of [0,8,23,24,28,29,32,33,45,76,128]) it(`preserves truncated P
  expect(actual).toEqual(result);
 });
 for(const format of ["png","jpeg","webp","bmp","ppm","pgm","pbm"] as const) it(`reads file ${format} metadata without whole-file I/O or pixel storage`,async()=>{
- const fs=new MemoryFileSystem();
+ const fs=createMemoryFuseFileSystem();
  const bytes=await sharp({create:{width:91,height:73,channels:3,background:"red"}}).toFormat(format).toBuffer();
- await fs.writeFile("/image",bytes);
+ await writeFuseFile(fs, "/image",bytes);
  const expected=await sharp(bytes).metadata();
- const guarded=new Proxy(fs.fuse!,{get(target,key){
+ const guarded=new Proxy(fs,{get(target,key){
   if(key==="createAnonymous")return ()=>{throw new Error("metadata must not buffer the file or allocate pixel storage");};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
@@ -70,10 +70,10 @@ it("seeks across large PNG ancillary blocks and offset EXIF values with bounded 
  expect(await readPngMetadataFromSource(source(bytes),new AbortController().signal)).toEqual(readPngMetadata(bytes));
 });
 for(const mode of ["read","cancel","changed","close"] as const)it(`closes metadata source on ${mode}`,async()=>{
- const fs=new MemoryFileSystem(),controller=new AbortController(),reason=new Error(mode);
- await fs.writeFile("/image",png(8,6,false,0));let closed=0,reads=0,callbackCount=0;
+ const fs=createMemoryFuseFileSystem(),controller=new AbortController(),reason=new Error(mode);
+ await writeFuseFile(fs, "/image",png(8,6,false,0));let closed=0,reads=0,callbackCount=0;
  let stats=0;
- const guarded=new Proxy(fs.fuse!,{get(target,key){
+ const guarded=new Proxy(fs,{get(target,key){
   if(key==="read")return async(...args:Parameters<typeof target.read>)=>{reads++;if(reads===2 && mode==="read")throw reason;if(reads===2 && mode==="cancel")controller.abort(reason);return target.read(...args);};
   if(key==="getattr")return async(...args:Parameters<typeof target.getattr>)=>{const attr=await target.getattr(...args);return args[1] && ++stats>2 && mode==="changed"?{...attr,size:attr.size+1n}:attr;};
   if(key==="release")return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);if(mode==="close")throw reason;};
@@ -84,20 +84,20 @@ for(const mode of ["read","cancel","changed","close"] as const)it(`closes metada
  expect(closed).toBe(1);expect(callbackCount).toBe(1);
 });
 it("reads raw metadata from stat without reading samples",async()=>{
- const fs=new MemoryFileSystem();await fs.writeFile("/raw",new Uint8Array(4096));
+ const fs=createMemoryFuseFileSystem();await writeFuseFile(fs, "/raw",new Uint8Array(4096));
  const raw={width:17,height:19,channels:2 as const,depth:"ushort" as const};
  const expected=await sharp(new Uint8Array(4096),{raw}).metadata();
- const guarded=new Proxy(fs.fuse!,{get(target,key){
+ const guarded=new Proxy(fs,{get(target,key){
   if(key==="read" || key==="createAnonymous")return ()=>{throw new Error("raw metadata must not read samples or allocate backing");};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  expect(await sharp("/raw",{raw,filesystem:guarded}).metadata()).toEqual(expected);
 });
 it("does not turn metadata inspection into an implicit file snapshot",async()=>{
- const fs=new MemoryFileSystem();
- await fs.writeFile("/image",await sharp({create:{width:7,height:9,channels:3,background:"red"}}).png().toBuffer());
- const image=sharp("/image",{filesystem:fs.fuse!});expect((await image.metadata()).width).toBe(7);
- await fs.writeFile("/image",await sharp({create:{width:11,height:13,channels:3,background:"blue"}}).png().toBuffer());
+ const fs=createMemoryFuseFileSystem();
+ await writeFuseFile(fs, "/image",await sharp({create:{width:7,height:9,channels:3,background:"red"}}).png().toBuffer());
+ const image=sharp("/image",{filesystem:fs});expect((await image.metadata()).width).toBe(7);
+ await writeFuseFile(fs, "/image",await sharp({create:{width:11,height:13,channels:3,background:"blue"}}).png().toBuffer());
  expect((await image.metadata()).width).toBe(11);expect((await image.png().toFile("/output.png")).width).toBe(11);
 });
 
@@ -188,17 +188,17 @@ for(const magic of ["P1","P2","P3","P4","P5","P6"])for(const end of ["\n","\r\n"
  expect(await readImageMetadataFromSource(source(bytes),new AbortController().signal)).toEqual(readImageMetadata(bytes));
 });
 for(const format of ["png","jpeg","bmp","ppm","tiff"] as const)it(`preserves ${format} pixel admission during file metadata`,async()=>{
- const fs=new MemoryFileSystem();
- const bytes=await sharp({create:{width:31,height:19,channels:3,background:"red"}}).toFormat(format).toBuffer();await fs.writeFile("/image",bytes);
- await expect(sharp("/image",{filesystem:fs.fuse!,limitInputPixels:1}).metadata()).rejects.toThrow("Input image exceeds pixel limit");
+ const fs=createMemoryFuseFileSystem();
+ const bytes=await sharp({create:{width:31,height:19,channels:3,background:"red"}}).toFormat(format).toBuffer();await writeFuseFile(fs, "/image",bytes);
+ await expect(sharp("/image",{filesystem:fs,limitInputPixels:1}).metadata()).rejects.toThrow("Input image exceeds pixel limit");
 });
 
 for(const compression of ["none","deflate","lzw","packbits"] as const) it(`reads TIFF ${compression} metadata without caller backing`,async()=>{
- const fs=new MemoryFileSystem();
+ const fs=createMemoryFuseFileSystem();
  const bytes=await sharp({create:{width:531,height:513,channels:4,background:"red"}}).tiff({compression}).toBuffer();
- await fs.writeFile("/image",bytes);let opened=0,closed=0;
- const guarded=new Proxy(fs.fuse!,{get(target,key){
-  if(key==="readFile" || key==="writeFile")return ()=>{throw new Error("whole-file metadata I/O forbidden");};
+ await writeFuseFile(fs, "/image",bytes);let opened=0,closed=0;
+ const guarded=new Proxy(fs,{get(target,key){
+  if(key==="read")return async(...args:Parameters<typeof target.read>)=>{expect(args[3]).toBeLessThanOrEqual(16384);return target.read(...args);};
   if(key==="createAnonymous")return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{opened++;return target.createAnonymous!(...args);};
   if(key==="release")return async(...args:Parameters<typeof target.release>)=>{await target.release(...args);if(args[0]!==target.root)closed++;};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
@@ -208,12 +208,12 @@ for(const compression of ["none","deflate","lzw","packbits"] as const) it(`reads
 });
 
 for(const mode of ["success","read","cancel","close"] as const) it(`closes TIFF metadata source on ${mode}`,async()=>{
- const fs=new MemoryFileSystem(),controller=new AbortController(),failure=new Error(`injected ${mode}`);
+ const fs=createMemoryFuseFileSystem(),controller=new AbortController(),failure=new Error(`injected ${mode}`);
  const bytes=await sharp({create:{width:31,height:19,channels:4,background:"red"}}).tiff().toBuffer();
- await fs.writeFile("/input.tiff",bytes);
+ await writeFuseFile(fs, "/input.tiff",bytes);
  const expected=await sharp(bytes).metadata();
  let sourceHandles=0,reads=0;
- const guarded=new Proxy(fs.fuse!,{get(target,key){
+ const guarded=new Proxy(fs,{get(target,key){
   if(key==="createAnonymous") return ()=>{throw new Error("metadata must not buffer pixels or allocate scratch");};
   if(key==="open") return async(...args:Parameters<typeof target.open>)=>{const handle=await target.open(...args);sourceHandles++;return handle;};
   if(key==="read") return async(...args:Parameters<typeof target.read>)=>{
@@ -229,6 +229,6 @@ for(const mode of ["success","read","cancel","close"] as const) it(`closes TIFF 
  });
  if(mode==="success") expect(await result).toEqual(expected);else await expect(result).rejects.toBe(failure);
  expect(callbackCount).toBe(1);expect(sourceHandles).toBe(0);
- expect(await fs.readdir("/")).toEqual([{name:"input.tiff",type:"file"}]);
- expect(await fs.readFile("/input.tiff")).toEqual(bytes);
+ expect((await readFuseDirectory(fs, "/")).map(({name,type})=>({name:new TextDecoder().decode(name),type}))).toEqual([{name:"input.tiff",type:"file"}]);
+ expect(await readFuseFile(fs, "/input.tiff")).toEqual(bytes);
 });

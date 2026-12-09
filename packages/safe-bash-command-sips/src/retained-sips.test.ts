@@ -1,6 +1,6 @@
 import {expect,it} from "vitest";
 import sharp,{decodeImage} from "@poe-code/image-ast";
-import {MemoryFileSystem,MountFileSystem} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, createMountFuseFileSystem, linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, removeFusePath, resolveFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import {createCommandArguments,type CommandContext} from "safe-bash-contracts/command";
 import {createSipsCommand,runSipsCli} from "./index.js";
 import {writeProperties} from "./properties.js";
@@ -10,35 +10,34 @@ for(const args of [["-g","all"],["-g","allxml"],["-g","description"],["-v"]])
 it(`queries ${format} ${args.join(" ")} through retained caller input`,async()=>{
  let bytes=await sharp({create:{width:13,height:7,channels:4,background:"blue"}}).toFormat(format).toBuffer();
  if(format==="png"||format==="jpeg")bytes=writeProperties(bytes,format,new Map([["description","owned input"]]));
- const fs=new MemoryFileSystem();await fs.writeFile("/in",bytes);
- const filesystem=fs;
+ const fs=createMemoryFuseFileSystem();await writeFuseFile(fs, "/in",bytes);
  const argv=[...args,"in"],expected=await runSipsCli(argv,new Map([["in",bytes]]));
- expect(await runSipsCli(argv,{filesystem:filesystem.fuse!,cwd:"/"})).toEqual(expected);
+ expect(await runSipsCli(argv,{filesystem:fs,cwd:"/"})).toEqual(expected);
  const arguments_=createCommandArguments(argv),output:string[]=[],errors:string[]=[];
- const context={command:"sips",args:arguments_.args,argumentValues:arguments_,cwd:"/",env:{},fs:filesystem.fuse!,signal:new AbortController().signal,stdin:(async function*(){})(),stdout:{async write(bytes:Uint8Array){output.push(new TextDecoder().decode(bytes));}},stderr:{async write(bytes:Uint8Array){errors.push(new TextDecoder().decode(bytes));}}} as CommandContext;
+ const context={command:"sips",args:arguments_.args,argumentValues:arguments_,cwd:"/",env:{},fs,signal:new AbortController().signal,stdin:(async function*(){})(),stdout:{async write(bytes:Uint8Array){output.push(new TextDecoder().decode(bytes));}},stderr:{async write(bytes:Uint8Array){errors.push(new TextDecoder().decode(bytes));}}} as CommandContext;
  expect({...await createSipsCommand().execute(context),stdout:output.join(""),stderr:errors.join("")}).toEqual(expected);
 });
 
 it("preserves mutation output through the same filesystem SDK",async()=>{
- const fs=new MemoryFileSystem();await fs.mkdir("/dir");const bytes=await sharp({create:{width:5,height:3,channels:3,background:"red"}}).png().toBuffer();await fs.writeFile("/in",bytes);
+ const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, "/dir");const bytes=await sharp({create:{width:5,height:3,channels:3,background:"red"}}).png().toBuffer();await writeFuseFile(fs, "/in",bytes);
  const files=new Map([["in",bytes]]),args=["-r","90","in","-o","dir/"];
- expect(await runSipsCli(args,{filesystem:fs.fuse!,cwd:"/"})).toEqual(await runSipsCli(args,files));
- expect(decodeImage(await fs.readFile("/dir/in"))).toEqual(decodeImage(files.get("dir/in")!));
+ expect(await runSipsCli(args,{filesystem:fs,cwd:"/"})).toEqual(await runSipsCli(args,files));
+ expect(decodeImage(await readFuseFile(fs, "/dir/in"))).toEqual(decodeImage(files.get("dir/in")!));
 });
 
 it("retains intermediate writes when the same file is mutated twice",async()=>{
- const bytes=await sharp({create:{width:5,height:3,channels:3,background:"red"}}).png().toBuffer(),fs=new MemoryFileSystem();await fs.writeFile("/in",bytes);
+ const bytes=await sharp({create:{width:5,height:3,channels:3,background:"red"}}).png().toBuffer(),fs=createMemoryFuseFileSystem();await writeFuseFile(fs, "/in",bytes);
  const files=new Map([["in",bytes]]),args=["-r","90","in","in"];
- expect(await runSipsCli(args,{filesystem:fs.fuse!,cwd:"/"})).toEqual(await runSipsCli(args,files));
- expect(decodeImage(await fs.readFile("/in"))).toEqual(decodeImage(files.get("in")!));
+ expect(await runSipsCli(args,{filesystem:fs,cwd:"/"})).toEqual(await runSipsCli(args,files));
+ expect(decodeImage(await readFuseFile(fs, "/in"))).toEqual(decodeImage(files.get("in")!));
 });
 
 it("checks file admission before payload reads and closes rejected sources",async()=>{
- const fs=new MemoryFileSystem(),bytes=await sharp({create:{width:3,height:2,channels:3,background:"red"}}).png().toBuffer();await fs.writeFile("/in",bytes);
- let reads=0,closed=0;const failure=new Error("admission"),native=fs.fuse!;
- const filesystem=new Proxy(native,{get(target,key){
-  if(key==="read")return async(...args:Parameters<typeof native.read>)=>{reads++;return native.read(...args);};
-  if(key==="release")return async(...args:Parameters<typeof native.release>)=>{closed++;return native.release(...args);};
+ const fs=createMemoryFuseFileSystem(),bytes=await sharp({create:{width:3,height:2,channels:3,background:"red"}}).png().toBuffer();await writeFuseFile(fs, "/in",bytes);
+ let reads=0,closed=0;const failure=new Error("admission");
+ const filesystem=new Proxy(fs,{get(target,key){
+  if(key==="read")return async(...args:Parameters<typeof fs.read>)=>{reads++;return fs.read(...args);};
+  if(key==="release")return async(...args:Parameters<typeof fs.release>)=>{closed++;return fs.release(...args);};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  await expect(runSipsCli(["-g","all","in"],{filesystem,cwd:"/",inputBudget:{check(){throw failure;}}})).rejects.toBe(failure);
@@ -47,127 +46,127 @@ it("checks file admission before payload reads and closes rejected sources",asyn
 
 it("propagates cancellation before help or file access",async()=>{
  const controller=new AbortController(),reason=new Error("cancel Sips");controller.abort(reason);
- await expect(runSipsCli(["--help"],{filesystem:new MemoryFileSystem().fuse!,cwd:"/"},controller.signal)).rejects.toBe(reason);
+ await expect(runSipsCli(["--help"],{filesystem:createMemoryFuseFileSystem(),cwd:"/"},controller.signal)).rejects.toBe(reason);
 });
 
 it("allows a later operand to consume output generated by an earlier operand",async()=>{
- const bytes=await sharp({create:{width:5,height:3,channels:3,background:"red"}}).png().toBuffer(),fs=new MemoryFileSystem();await fs.writeFile("/in",bytes);
- await fs.mkdir("/dir");
+ const bytes=await sharp({create:{width:5,height:3,channels:3,background:"red"}}).png().toBuffer(),fs=createMemoryFuseFileSystem();await writeFuseFile(fs, "/in",bytes);
+ await mkdirFusePath(fs, "/dir");
  const files=new Map([["in",bytes]]),args=["-r","90","in","dir/in","-o","dir/"];
- expect(await runSipsCli(args,{filesystem:fs.fuse!,cwd:"/"})).toEqual(await runSipsCli(args,files));
- expect(decodeImage(await fs.readFile("/dir/in"))).toEqual(decodeImage(files.get("dir/in")!));
+ expect(await runSipsCli(args,{filesystem:fs,cwd:"/"})).toEqual(await runSipsCli(args,files));
+ expect(decodeImage(await readFuseFile(fs, "/dir/in"))).toEqual(decodeImage(files.get("dir/in")!));
 });
 
 for(const format of ["png","jpeg","webp","gif","tiff","bmp","ppm"] as const)
 it(`mutates ${format} through retained ranges without whole-file I/O`,async()=>{
  const bytes=await sharp({create:{width:13,height:7,channels:4,background:"blue"}}).toFormat(format).toBuffer();
- const fs=new MemoryFileSystem();await fs.writeFile("/in",bytes);
- const filesystem=fs;
+ const fs=createMemoryFuseFileSystem();await writeFuseFile(fs, "/in",bytes);
  const args=["-r","90","-s","format","png","in","-o","out"],expected=new Map([["in",bytes]]);
- expect(await runSipsCli(args,{filesystem:filesystem.fuse!,cwd:"/"})).toEqual(await runSipsCli(args,expected));
- expect(await sharp(await fs.readFile("/out")).raw().toBuffer()).toEqual(await sharp(expected.get("out")!).raw().toBuffer());
- expect((await fs.readdir("/")).map(entry=>entry.name).sort()).toEqual(["in","out"]);
+ expect(await runSipsCli(args,{filesystem:fs,cwd:"/"})).toEqual(await runSipsCli(args,expected));
+ expect(await sharp(await readFuseFile(fs, "/out")).raw().toBuffer()).toEqual(await sharp(expected.get("out")!).raw().toBuffer());
+ expect((await readFuseDirectory(fs, "/")).map(entry=>new TextDecoder().decode(entry.name)).sort()).toEqual(["in","out"]);
 });
 
 for(const args of [["-z","9","17"],["-c","4","8"],["-p","10","16"],["-r","45"],["-f","vertical"],["-z","9","17","-r","90","-c","8","4"],["-z","9","17","-z","4","5"],["-c","4","8","--cropOffset","1","2"]])
 it(`preserves retained transform pixels for ${args.join(" ")}`,async()=>{
  const pixels=Uint8Array.from({length:13*7*4},(_,index)=>(index*37+11)%256),bytes=await sharp(pixels,{raw:{width:13,height:7,channels:4}}).png().toBuffer();
- const fs=new MemoryFileSystem();await fs.writeFile("/in",bytes);const expected=new Map([["in",bytes]]),argv=[...args,"in"];
- expect(await runSipsCli(argv,{filesystem:fs.fuse!,cwd:"/"})).toEqual(await runSipsCli(argv,expected));
- expect(await sharp(await fs.readFile("/in")).raw().toBuffer({resolveWithObject:true})).toEqual(await sharp(expected.get("in")!).raw().toBuffer({resolveWithObject:true}));
+ const fs=createMemoryFuseFileSystem();await writeFuseFile(fs, "/in",bytes);const expected=new Map([["in",bytes]]),argv=[...args,"in"];
+ expect(await runSipsCli(argv,{filesystem:fs,cwd:"/"})).toEqual(await runSipsCli(argv,expected));
+ expect(await sharp(await readFuseFile(fs, "/in")).raw().toBuffer({resolveWithObject:true})).toEqual(await sharp(expected.get("in")!).raw().toBuffer({resolveWithObject:true}));
 });
 
 it("admits one retained mutation source before reads and closes it on rejection",async()=>{
- const fs=new MemoryFileSystem(),bytes=await sharp({create:{width:3,height:2,channels:3,background:"red"}}).png().toBuffer();await fs.writeFile("/in",bytes);
- const native=fs.fuse!,open=native.open.bind(native);let opened=0,closed=0,reads=0;
- const filesystem=new Proxy(native,{get(target,key){
+ const fs=createMemoryFuseFileSystem(),bytes=await sharp({create:{width:3,height:2,channels:3,background:"red"}}).png().toBuffer();await writeFuseFile(fs, "/in",bytes);
+ const open=fs.open.bind(fs);let opened=0,closed=0,reads=0;
+ const filesystem=new Proxy(fs,{get(target,key){
   if(key==="open")return async(...args:Parameters<typeof open>)=>{opened++;return open(...args);};
-  if(key==="read")return async(...args:Parameters<typeof native.read>)=>{reads++;return native.read(...args);};
-  if(key==="release")return async(...args:Parameters<typeof native.release>)=>{closed++;return native.release(...args);};
+  if(key==="read")return async(...args:Parameters<typeof fs.read>)=>{reads++;return fs.read(...args);};
+  if(key==="release")return async(...args:Parameters<typeof fs.release>)=>{closed++;return fs.release(...args);};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  const failure=new Error("mutation admission");
  await expect(runSipsCli(["-r","90","in"],{filesystem,cwd:"/",inputBudget:{check(){throw failure;}}})).rejects.toBe(failure);
- expect({opened,closed,reads}).toEqual({opened:1,closed:1,reads:0});expect(await fs.readFile("/in")).toEqual(bytes);
+ expect({opened,closed,reads}).toEqual({opened:1,closed:1,reads:0});expect(await readFuseFile(fs, "/in")).toEqual(bytes);
 });
 
 for(const terminal of ["read","close"] as const)
 it(`preserves mutation source ${terminal} failure identity`,async()=>{
- const fs=new MemoryFileSystem(),bytes=await sharp({create:{width:3,height:2,channels:3,background:"red"}}).png().toBuffer();await fs.writeFile("/in",bytes);
- const native=fs.fuse!,failure=new Error(`source ${terminal}`);let closed=0;
- const filesystem=new Proxy(native,{get(target,key){
-  if(key==="read")return async(...args:Parameters<typeof native.read>)=>{if(terminal==="read")throw failure;return native.read(...args);};
-  if(key==="release")return async(...args:Parameters<typeof native.release>)=>{closed++;await native.release(...args);if(terminal==="close")throw failure;};
+ const fs=createMemoryFuseFileSystem(),bytes=await sharp({create:{width:3,height:2,channels:3,background:"red"}}).png().toBuffer();await writeFuseFile(fs, "/in",bytes);
+ const failure=new Error(`source ${terminal}`);let closed=0;
+ const filesystem=new Proxy(fs,{get(target,key){
+  if(key==="read")return async(...args:Parameters<typeof fs.read>)=>{if(terminal==="read")throw failure;return fs.read(...args);};
+  if(key==="release")return async(...args:Parameters<typeof fs.release>)=>{closed++;await fs.release(...args);if(terminal==="close")throw failure;};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  await expect(runSipsCli(["-r","90","in"],{filesystem,cwd:"/"})).rejects.toBe(failure);
- expect(closed).toBe(1);expect(await fs.readFile("/in")).toEqual(bytes);
+ expect(closed).toBe(1);expect(await readFuseFile(fs, "/in")).toEqual(bytes);
 });
 
 it("mutates an input in a mounted filesystem",async()=>{
- const fs=new MemoryFileSystem(),bytes=await sharp({create:{width:5,height:3,channels:3,background:"red"}}).png().toBuffer();await fs.writeFile("/in",bytes);
- const filesystem=new MountFileSystem({root:new MemoryFileSystem(),mounts:{"/mounted":fs}});
- expect((await runSipsCli(["-r","90","in"],{filesystem:filesystem.fuse!,cwd:"/mounted"})).exitCode).toBe(0);
- expect(await sharp(await fs.readFile("/in")).metadata()).toMatchObject({width:3,height:5});
+ const fs=createMemoryFuseFileSystem(),bytes=await sharp({create:{width:5,height:3,channels:3,background:"red"}}).png().toBuffer();await writeFuseFile(fs, "/in",bytes);
+ const filesystem=createMountFuseFileSystem([{path:"/",core:createMemoryFuseFileSystem(),readOnly:false},{path:"/mounted",core:fs,readOnly:false}]);
+ expect((await runSipsCli(["-r","90","in"],{filesystem,cwd:"/mounted"})).exitCode).toBe(0);
+ expect(await sharp(await readFuseFile(fs, "/in")).metadata()).toMatchObject({width:3,height:5});
 });
 
 for(const inPlace of [false,true])
-it(`streams publication through a final symlink while preserving links (${inPlace})`,async()=>{
- const fs=new MemoryFileSystem(),bytes=await sharp({create:{width:5,height:3,channels:4,background:"red"}}).png().toBuffer();
- await fs.writeFile("/target",bytes);await fs.link("/target","/hard");await fs.symlink("target","/link");await fs.writeFile("/input",bytes);
- const before=await fs.stat("/target");
- const filesystem=fs;
+it(`streams publication through a final symlink while preserving links (${inPlace})`,async({onTestFinished})=>{
+ const fs=createMemoryFuseFileSystem(),bytes=await sharp({create:{width:5,height:3,channels:4,background:"red"}}).png().toBuffer();
+ await writeFuseFile(fs, "/target",bytes);await linkFusePath(fs, "/target","/hard");await symlinkFusePath(fs, "target","/link");await writeFuseFile(fs, "/input",bytes);
+ const before=await resolveFusePath(fs, "/target");
+ onTestFinished(()=>before.forget());
  const args=inPlace?["-r","90","link"]:["-r","90","input","-o","link"];
- expect((await runSipsCli(args,{filesystem:filesystem.fuse!,cwd:"/"})).exitCode).toBe(0);
- expect(await sharp(await fs.readFile("/target")).metadata()).toMatchObject({width:3,height:5});
- expect(await fs.readFile("/hard")).toEqual(await fs.readFile("/target"));expect((await fs.stat("/target")).ino).toBe(before.ino);
- expect(await fs.readlink("/link")).toBe("target");expect((await fs.readdir("/")).map(entry=>entry.name).sort()).toEqual(["hard","input","link","target"]);
+ expect((await runSipsCli(args,{filesystem:fs,cwd:"/"})).exitCode).toBe(0);
+ expect(await sharp(await readFuseFile(fs, "/target")).metadata()).toMatchObject({width:3,height:5});
+ expect(await readFuseFile(fs, "/hard")).toEqual(await readFuseFile(fs, "/target"));
+ const after=await resolveFusePath(fs, "/target");
+ onTestFinished(()=>after.forget());
+ expect(await fs.sameInode!(before.ino,after.ino)).toBe(true);
+ expect(await readlinkFusePath(fs, "/link")).toBe("target");expect((await readFuseDirectory(fs, "/")).map(entry=>new TextDecoder().decode(entry.name)).sort()).toEqual(["hard","input","link","target"]);
 });
 
 it("rejects a replaced input symlink before publication and cleans owned staging",async()=>{
- const fs=new MemoryFileSystem(),bytes=await sharp({create:{width:5,height:3,channels:4,background:"red"}}).png().toBuffer();
- await fs.writeFile("/target",bytes);await fs.writeFile("/other",bytes);await fs.symlink("target","/link");let raced=false;
- const native=fs.fuse!,filesystem=new Proxy(native,{get(target,key){if(key==="open")return async(...args:Parameters<typeof native.open>)=>{const handle=await native.open(...args);if(!raced){raced=true;await fs.rm("/link");await fs.symlink("other","/link");}return handle;};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+ const fs=createMemoryFuseFileSystem(),bytes=await sharp({create:{width:5,height:3,channels:4,background:"red"}}).png().toBuffer();
+ await writeFuseFile(fs, "/target",bytes);await writeFuseFile(fs, "/other",bytes);await symlinkFusePath(fs, "target","/link");let raced=false;
+ const filesystem=new Proxy(fs,{get(target,key){if(key==="open")return async(...args:Parameters<typeof fs.open>)=>{const handle=await fs.open(...args);if(!raced){raced=true;await removeFusePath(fs, "/link");await symlinkFusePath(fs, "other","/link");}return handle;};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
  await expect(runSipsCli(["-r","90","link"],{filesystem,cwd:"/"})).rejects.toMatchObject({code:"EAGAIN"});
- expect(await fs.readFile("/target")).toEqual(bytes);expect(await fs.readFile("/other")).toEqual(bytes);
- expect((await fs.readdir("/")).map(entry=>entry.name).sort()).toEqual(["link","other","target"]);
+ expect(await readFuseFile(fs, "/target")).toEqual(bytes);expect(await readFuseFile(fs, "/other")).toEqual(bytes);
+ expect((await readFuseDirectory(fs, "/")).map(entry=>new TextDecoder().decode(entry.name)).sort()).toEqual(["link","other","target"]);
 });
 
 it("streams output through a dangling final symlink without replacing the link",async()=>{
- const fs=new MemoryFileSystem(),bytes=await sharp({create:{width:5,height:3,channels:4,background:"red"}}).png().toBuffer();await fs.writeFile("/in",bytes);await fs.symlink("missing","/link");
- const filesystem=fs;
- expect((await runSipsCli(["-r","90","in","-o","link"],{filesystem:filesystem.fuse!,cwd:"/"})).exitCode).toBe(0);
- expect(await sharp(await fs.readFile("/missing")).metadata()).toMatchObject({width:3,height:5});expect(await fs.readlink("/link")).toBe("missing");
+ const fs=createMemoryFuseFileSystem(),bytes=await sharp({create:{width:5,height:3,channels:4,background:"red"}}).png().toBuffer();await writeFuseFile(fs, "/in",bytes);await symlinkFusePath(fs, "missing","/link");
+ expect((await runSipsCli(["-r","90","in","-o","link"],{filesystem:fs,cwd:"/"})).exitCode).toBe(0);
+ expect(await sharp(await readFuseFile(fs, "/missing")).metadata()).toMatchObject({width:3,height:5});expect(await readlinkFusePath(fs, "/link")).toBe("missing");
 });
 
 it("validates the retained symlink at the publication commit and removes private output on conflict",async()=>{
- const fs=new MemoryFileSystem(),bytes=await sharp({create:{width:5,height:3,channels:4,background:"red"}}).png().toBuffer();
- await fs.writeFile("/in",bytes);await fs.writeFile("/target",bytes);await fs.writeFile("/other",bytes);await fs.symlink("target","/link");
- const native=fs.fuse!,filesystem=new Proxy(native,{get(target,key){
-  if(key==="publish")return async(...args:Parameters<NonNullable<typeof native.publish>>)=>{await fs.rm("/link");await fs.symlink("other","/link");return native.publish!(...args);};
+ const fs=createMemoryFuseFileSystem(),bytes=await sharp({create:{width:5,height:3,channels:4,background:"red"}}).png().toBuffer();
+ await writeFuseFile(fs, "/in",bytes);await writeFuseFile(fs, "/target",bytes);await writeFuseFile(fs, "/other",bytes);await symlinkFusePath(fs, "target","/link");
+ const filesystem=new Proxy(fs,{get(target,key){
+  if(key==="publish")return async(...args:Parameters<NonNullable<typeof fs.publish>>)=>{await removeFusePath(fs, "/link");await symlinkFusePath(fs, "other","/link");return fs.publish!(...args);};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  await expect(runSipsCli(["-r","90","in","-o","link"],{filesystem,cwd:"/"})).rejects.toMatchObject({code:"EAGAIN"});
- expect(await fs.readFile("/target")).toEqual(bytes);expect(await fs.readFile("/other")).toEqual(bytes);expect((await fs.readdir("/")).map(entry=>entry.name).sort()).toEqual(["in","link","other","target"]);
+ expect(await readFuseFile(fs, "/target")).toEqual(bytes);expect(await readFuseFile(fs, "/other")).toEqual(bytes);expect((await readFuseDirectory(fs, "/")).map(entry=>new TextDecoder().decode(entry.name)).sort()).toEqual(["in","link","other","target"]);
 });
 
 for(const paths of [["link","target"],["target","link"],["hard","target"],["target","hard"]])
 it(`preserves sequential publication through aliases: ${paths.join(",")}`,async()=>{
- const fs=new MemoryFileSystem(),bytes=await sharp({create:{width:5,height:3,channels:4,background:"red"}}).png().toBuffer();await fs.writeFile("/target",bytes);await fs.link("/target","/hard");await fs.symlink("target","/link");
- const filesystem=fs;
- expect((await runSipsCli(["-r","90",...paths],{filesystem:filesystem.fuse!,cwd:"/"})).exitCode).toBe(0);
- for(const path of ["/target","/hard","/link"])expect(await sharp(await fs.readFile(path)).metadata()).toMatchObject({width:3,height:5});
+ const fs=createMemoryFuseFileSystem(),bytes=await sharp({create:{width:5,height:3,channels:4,background:"red"}}).png().toBuffer();await writeFuseFile(fs, "/target",bytes);await linkFusePath(fs, "/target","/hard");await symlinkFusePath(fs, "target","/link");
+ expect((await runSipsCli(["-r","90",...paths],{filesystem:fs,cwd:"/"})).exitCode).toBe(0);
+ for(const path of ["/target","/hard","/link"])expect(await sharp(await readFuseFile(fs, path)).metadata()).toMatchObject({width:3,height:5});
 });
 
 for(const paths of [["link","target"],["target","link"],["hard","target"],["target","hard"]])
 it(`guards every coalesced alias at commit: ${paths.join(",")}`,async()=>{
- const fs=new MemoryFileSystem(),bytes=await sharp({create:{width:5,height:3,channels:4,background:"red"}}).png().toBuffer();
- await fs.writeFile("/target",bytes);await fs.link("/target","/hard");await fs.symlink("target","/link");await fs.writeFile("/other",bytes);
- const native=fs.fuse!,filesystem=new Proxy(native,{get(target,key){
-  if(key==="publish")return async(...args:Parameters<NonNullable<typeof native.publish>>)=>{const alias=paths.includes("link")?"/link":"/hard";await fs.rm(alias);await fs.symlink("other",alias);return native.publish!(...args);};
+ const fs=createMemoryFuseFileSystem(),bytes=await sharp({create:{width:5,height:3,channels:4,background:"red"}}).png().toBuffer();
+ await writeFuseFile(fs, "/target",bytes);await linkFusePath(fs, "/target","/hard");await symlinkFusePath(fs, "target","/link");await writeFuseFile(fs, "/other",bytes);
+ const filesystem=new Proxy(fs,{get(target,key){
+  if(key==="publish")return async(...args:Parameters<NonNullable<typeof fs.publish>>)=>{const alias=paths.includes("link")?"/link":"/hard";await removeFusePath(fs, alias);await symlinkFusePath(fs, "other",alias);return fs.publish!(...args);};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  await expect(runSipsCli(["-r","90",...paths],{filesystem,cwd:"/"})).rejects.toMatchObject({code:"EAGAIN"});
- expect(await fs.readFile("/target")).toEqual(bytes);expect(await fs.readFile("/other")).toEqual(bytes);
- expect((await fs.readdir("/")).map(entry=>entry.name).sort()).toEqual(["hard","link","other","target"]);
+ expect(await readFuseFile(fs, "/target")).toEqual(bytes);expect(await readFuseFile(fs, "/other")).toEqual(bytes);
+ expect((await readFuseDirectory(fs, "/")).map(entry=>new TextDecoder().decode(entry.name)).sort()).toEqual(["hard","link","other","target"]);
 });

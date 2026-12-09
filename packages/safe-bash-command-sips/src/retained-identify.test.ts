@@ -4,24 +4,23 @@ import { decodeImage } from "@poe-code/image-ast";
 import {expect,it} from "vitest";
 import sharp from "@poe-code/image-ast";
 import type {FuseRevision} from "@poe-code/safe-fs/contracts";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import {createCommandArguments,type CommandContext} from "safe-bash-contracts/command";
 import {createIdentifyCommand,runIdentifyCli,runSipsCli} from "./index.js";
 
 for(const format of ["png","jpeg","webp","tiff","gif","bmp","ppm","pgm","pbm","heic","heif","avif"] as const)
 for(const args of [[],["-format","%f %wx%h %[size] %[channels]"],["-verbose"]])
 it(`identifies retained ${format} ${args.join(" ")} without whole-file reads`,async()=>{
- const options={create:{width:17,height:13,channels:4 as const,background:"green"}},bytes=format==="heic"||format==="heif"||format==="avif"?legacyHeifFixture(decodeImage(undefined,options),{format}):await sharp(options).toFormat(format).toBuffer(),fs=new MemoryFileSystem();await fs.writeFile("/in",bytes);
- const guarded=fs;
+ const options={create:{width:17,height:13,channels:4 as const,background:"green"}},bytes=format==="heic"||format==="heif"||format==="avif"?legacyHeifFixture(decodeImage(undefined,options),{format}):await sharp(options).toFormat(format).toBuffer(),fs=createMemoryFuseFileSystem();await writeFuseFile(fs, "/in",bytes);
  const arguments_=createCommandArguments([...args,"in"]),stdout:string[]=[],stderr:string[]=[];
- const context={command:"identify",args:arguments_.args,argumentValues:arguments_,cwd:"/",env:{},fs:guarded.fuse!,signal:new AbortController().signal,stdin:(async function*(){})(),stdout:{async write(bytes:Uint8Array){stdout.push(new TextDecoder().decode(bytes));}},stderr:{async write(bytes:Uint8Array){stderr.push(new TextDecoder().decode(bytes));}}} as CommandContext;
+ const context={command:"identify",args:arguments_.args,argumentValues:arguments_,cwd:"/",env:{},fs,signal:new AbortController().signal,stdin:(async function*(){})(),stdout:{async write(bytes:Uint8Array){stdout.push(new TextDecoder().decode(bytes));}},stderr:{async write(bytes:Uint8Array){stderr.push(new TextDecoder().decode(bytes));}}} as CommandContext;
  const expected=await runIdentifyCli([...args,"in"],new Map([["in",bytes]])),actual=await createIdentifyCommand().execute(context);
  expect({...actual,stdout:stdout.join(""),stderr:stderr.join("")}).toEqual(expected);
 });
 
 it("keeps SDK file inspection parity and caller input admission before reads",async()=>{
- const fs=new MemoryFileSystem(),bytes=await sharp({create:{width:13,height:7,channels:3,background:"red"}}).png().toBuffer();await fs.writeFile("/a",bytes);await fs.writeFile("/b",bytes);
- const counts:number[]=[],input={filesystem:fs.fuse!,cwd:"/",inputBudget:{check(size:number){counts.push(size);}}};
+ const fs=createMemoryFuseFileSystem(),bytes=await sharp({create:{width:13,height:7,channels:3,background:"red"}}).png().toBuffer();await writeFuseFile(fs, "/a",bytes);await writeFuseFile(fs, "/b",bytes);
+ const counts:number[]=[],input={filesystem:fs,cwd:"/",inputBudget:{check(size:number){counts.push(size);}}};
  expect(await runIdentifyCli(["-verbose","a","b"],input)).toEqual(await runIdentifyCli(["-verbose","a","b"],new Map([["a",bytes],["b",bytes]])));
  expect(counts).toEqual([bytes.length,bytes.length*2]);
  const failure=new Error("caller budget");await expect(runIdentifyCli(["a"],{...input,inputBudget:{check(){throw failure;}}})).rejects.toBe(failure);
@@ -33,20 +32,19 @@ for(const args of [[],["--help"]])it(`observes SDK cancellation before ${JSON.st
 });
 
 it("preserves missing and malformed image diagnostics",async()=>{
- const fs=new MemoryFileSystem(),bytes=new Uint8Array([1,2,3]);await fs.writeFile("/bad",bytes);
- expect(await runIdentifyCli(["missing","bad"],{filesystem:fs.fuse!,cwd:"/"})).toEqual(await runIdentifyCli(["missing","bad"],new Map([["bad",bytes]])));
+ const fs=createMemoryFuseFileSystem(),bytes=new Uint8Array([1,2,3]);await writeFuseFile(fs, "/bad",bytes);
+ expect(await runIdentifyCli(["missing","bad"],{filesystem:fs,cwd:"/"})).toEqual(await runIdentifyCli(["missing","bad"],new Map([["bad",bytes]])));
 });
 
 for(const mode of ["success","read","close","changed","cancel"] as const)
 it(`owns one source across metadata and statistics on ${mode}`,async()=>{
- const fs=new MemoryFileSystem(),bytes=await sharp({create:{width:37,height:23,channels:4,background:"red"}}).png().toBuffer();await fs.writeFile("/in",bytes);
+ const fs=createMemoryFuseFileSystem(),bytes=await sharp({create:{width:37,height:23,channels:4,background:"red"}}).png().toBuffer();await writeFuseFile(fs, "/in",bytes);
  const controller=new AbortController(),failure=new Error(mode);let opened=0,closed=0,stats=0;
- const native=fs.fuse!;
- const supplied=new Proxy(native,{get(target,key){
-  if(key==="open")return async(...args:Parameters<typeof native.open>)=>{opened++;return native.open(...args);};
-  if(key==="getattr")return async(...args:Parameters<typeof native.getattr>)=>{const receipt=await native.getattr(...args);if(args[1]){stats++;if(mode==="changed")return {...receipt,revision:{} as FuseRevision};}return receipt;};
-  if(key==="read")return async(...args:Parameters<typeof native.read>)=>{if(mode==="read")throw failure;if(mode==="cancel")controller.abort(failure);return native.read(...args);};
-  if(key==="release")return async(...args:Parameters<typeof native.release>)=>{closed++;await native.release(...args);if(mode==="close")throw failure;};
+ const supplied=new Proxy(fs,{get(target,key){
+  if(key==="open")return async(...args:Parameters<typeof fs.open>)=>{opened++;return fs.open(...args);};
+  if(key==="getattr")return async(...args:Parameters<typeof fs.getattr>)=>{const receipt=await fs.getattr(...args);if(args[1]){stats++;if(mode==="changed")return {...receipt,revision:{} as FuseRevision};}return receipt;};
+  if(key==="read")return async(...args:Parameters<typeof fs.read>)=>{if(mode==="read")throw failure;if(mode==="cancel")controller.abort(failure);return fs.read(...args);};
+  if(key==="release")return async(...args:Parameters<typeof fs.release>)=>{closed++;await fs.release(...args);if(mode==="close")throw failure;};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  const result=runIdentifyCli(["-verbose","in"],{filesystem:supplied,cwd:"/"},controller.signal);
@@ -55,23 +53,23 @@ it(`owns one source across metadata and statistics on ${mode}`,async()=>{
 });
 
 it("closes an admitted source without reading when the caller rejects its size",async()=>{
- const fs=new MemoryFileSystem(),bytes=await sharp({create:{width:2,height:2,channels:3,background:"blue"}}).png().toBuffer();await fs.writeFile("/in",bytes);
- const failure=new Error("too large"),native=fs.fuse!;let reads=0,closed=0;
- const supplied=new Proxy(native,{get(target,key){
-  if(key==="read")return async(...args:Parameters<typeof native.read>)=>{reads++;return native.read(...args);};
-  if(key==="release")return async(...args:Parameters<typeof native.release>)=>{closed++;return native.release(...args);};
+ const fs=createMemoryFuseFileSystem(),bytes=await sharp({create:{width:2,height:2,channels:3,background:"blue"}}).png().toBuffer();await writeFuseFile(fs, "/in",bytes);
+ const failure=new Error("too large");let reads=0,closed=0;
+ const supplied=new Proxy(fs,{get(target,key){
+  if(key==="read")return async(...args:Parameters<typeof fs.read>)=>{reads++;return fs.read(...args);};
+  if(key==="release")return async(...args:Parameters<typeof fs.release>)=>{closed++;return fs.release(...args);};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  await expect(runIdentifyCli(["in"],{filesystem:supplied,cwd:"/",inputBudget:{check(){throw failure;}}})).rejects.toBe(failure);expect(reads).toBe(0);expect(closed).toBe(1);
 });
 
 it("rejects an unverifiable native source before reading and releases its handle",async()=>{
- const fs=new MemoryFileSystem(),bytes=await sharp({create:{width:2,height:2,channels:3,background:"blue"}}).png().toBuffer();await fs.writeFile("/in",bytes);
- const native=fs.fuse!;let reads=0,closed=0;
- const filesystem=new Proxy(native,{get(target,key){
-  if(key==="getattr")return async(...args:Parameters<typeof native.getattr>)=>{const {revision:ignoredRevision,...stat}=await native.getattr(...args);return stat;};
-  if(key==="read")return async(...args:Parameters<typeof native.read>)=>{reads++;return native.read(...args);};
-  if(key==="release")return async(...args:Parameters<typeof native.release>)=>{closed++;return native.release(...args);};
+ const fs=createMemoryFuseFileSystem(),bytes=await sharp({create:{width:2,height:2,channels:3,background:"blue"}}).png().toBuffer();await writeFuseFile(fs, "/in",bytes);
+ let reads=0,closed=0;
+ const filesystem=new Proxy(fs,{get(target,key){
+  if(key==="getattr")return async(...args:Parameters<typeof fs.getattr>)=>{const {revision:ignoredRevision,...stat}=await fs.getattr(...args);return stat;};
+  if(key==="read")return async(...args:Parameters<typeof fs.read>)=>{reads++;return fs.read(...args);};
+  if(key==="release")return async(...args:Parameters<typeof fs.release>)=>{closed++;return fs.release(...args);};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  await expect(runIdentifyCli(["in"],{filesystem,cwd:"/"})).rejects.toMatchObject({code:"ENOTSUP"});
@@ -117,7 +115,7 @@ it("preserves byte maps supplied by another JavaScript realm",async()=>{
 
 for(const brandOffset of [64,1028,16384])it(`preserves HEIF compatible brand admission at ${brandOffset}`,async()=>{
  const bytes=new Uint8Array(brandOffset+4),view=new DataView(bytes.buffer);view.setUint32(0,bytes.length);bytes.set(new TextEncoder().encode("ftypzzzz"),4);bytes.set(new TextEncoder().encode("heic"),brandOffset);
- const fs=new MemoryFileSystem();await fs.writeFile("/in",bytes);
+ const fs=createMemoryFuseFileSystem();await writeFuseFile(fs, "/in",bytes);
  const expected=await runIdentifyCli(["in"],new Map([["in",bytes]]));
- expect(await runIdentifyCli(["in"],{filesystem:fs.fuse!,cwd:"/"})).toEqual(expected);
+ expect(await runIdentifyCli(["in"],{filesystem:fs,cwd:"/"})).toEqual(expected);
 });

@@ -1,13 +1,13 @@
 import {workerdBundle} from "../../../scripts/workerd-bundle.fixture.js";
 import {expect,it,vi} from "vitest";
 import sharp from "./index.js";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/core";
 import type {OutputInfo} from "./ast.js";
 
 for(const format of ["raw","png","jpeg","webp","tiff","gif","bmp","ppm","pgm","pbm"] as const)
 for(const observeInfo of [false,true])it(`streams ${format} output from retained file input with info=${observeInfo}`,async()=>{
- const fs=new MemoryFileSystem(),bytes=await sharp({create:{width:17,height:13,channels:3,background:"green"}}).png().toBuffer();await fs.writeFile("/in",bytes);
- const guarded=new Proxy(fs.fuse!,{get(target,key){if(key==="readFile")return ()=>{throw new Error("buffered input forbidden");};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
+ const fs=createMemoryFuseFileSystem(),bytes=await sharp({create:{width:17,height:13,channels:3,background:"green"}}).png().toBuffer();await writeFuseFile(fs, "/in",bytes);
+ const guarded=new Proxy(fs,{get(target,key){if(key==="read")return async(...args:Parameters<typeof target.read>)=>{expect(args[3]).toBeLessThanOrEqual(16384);return target.read(...args);};const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
  const input=sharp("/in",{filesystem:guarded}).toFormat(format),chunks:Uint8Array[]=[];let info:OutputInfo|undefined;if(observeInfo)input.on("info",value=>{info=value as OutputInfo;});
  for await(const chunk of input){if(observeInfo)expect(info).toMatchObject({width:17,height:13,format});expect(chunk.length).toBeLessThanOrEqual(16384);chunks.push(chunk);}
  const actual=new Uint8Array(chunks.reduce((size,bytes)=>size+bytes.length,0));let offset=0;for(const chunk of chunks){actual.set(chunk,offset);offset+=chunk.length;}
@@ -16,18 +16,18 @@ for(const observeInfo of [false,true])it(`streams ${format} output from retained
 });
 
 for(const observeInfo of [false,true])it(`bounds large generated stream output with info=${observeInfo}`,async()=>{
- const fs=new MemoryFileSystem(),input=sharp({create:{width:1024,height:513,channels:4,background:"red"},filesystem:fs.fuse!,workingDirectory:"/"}).raw();
+ const fs=createMemoryFuseFileSystem(),input=sharp({create:{width:1024,height:513,channels:4,background:"red"},filesystem:fs,workingDirectory:"/"}).raw();
  const buffer=vi.spyOn(input,"toBufferWithObjectSync").mockImplementation(()=>{throw new Error("buffered encoding forbidden");});
  let info:OutputInfo|undefined,total=0,count=0;if(observeInfo)input.on("info",value=>{info=value as OutputInfo;});
  for await(const chunk of input){if(observeInfo)expect(info?.size).toBe(1024*513*4);expect(chunk.length).toBeLessThanOrEqual(16384);total+=chunk.length;count++;}
- expect(total).toBe(1024*513*4);expect(count).toBeGreaterThan(128);expect(buffer).not.toHaveBeenCalled();await input.dispose();expect(await fs.readdir("/")).toEqual([]);
+ expect(total).toBe(1024*513*4);expect(count).toBeGreaterThan(128);expect(buffer).not.toHaveBeenCalled();await input.dispose();expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 it("stops encoding between reader requests and releases scratch on cancellation",async()=>{
- const fs=new MemoryFileSystem(),input=sharp({create:{width:1024,height:513,channels:4,background:"red"},filesystem:fs.fuse!,workingDirectory:"/"}).raw();
+ const fs=createMemoryFuseFileSystem(),input=sharp({create:{width:1024,height:513,channels:4,background:"red"},filesystem:fs,workingDirectory:"/"}).raw();
  const reads=vi.spyOn(PagedStorage.prototype,"read"),reader=input.readable.getReader();
- try {const first=await reader.read();expect(first.value?.length).toBeLessThanOrEqual(16384);const before=reads.mock.calls.length;await Promise.resolve();await Promise.resolve();expect(reads).toHaveBeenCalledTimes(before);await reader.cancel();expect(await fs.readdir("/")).toEqual([]);}
+ try {const first=await reader.read();expect(first.value?.length).toBeLessThanOrEqual(16384);const before=reads.mock.calls.length;await Promise.resolve();await Promise.resolve();expect(reads).toHaveBeenCalledTimes(before);await reader.cancel();expect(await readFuseDirectory(fs, "/")).toEqual([]);}
  finally {reads.mockRestore();await input.dispose();}
 });
 
@@ -66,29 +66,29 @@ it("streams a raster larger than its cache in Workerd through external scratch",
 
 for(const mode of ["write","read","close"] as const)for(const observeInfo of [false,true])
 it(`closes output backing after ${mode} failure with info=${observeInfo}`,async()=>{
- const fs=new MemoryFileSystem(),native=fs.fuse!,create=native.createAnonymous!,release=native.release,failure=new Error(`${mode} failed`);let acquired=0,closed=0;
- native.createAnonymous=async(...args)=>{acquired++;return create(...args);};
- native.release=async(...args)=>{closed++;await release(...args);if(mode==="close")throw failure;};
- if(mode==="write")native.write=async()=>{throw failure;};
- if(mode==="read")native.read=async()=>{throw failure;};
- const input=sharp({create:{width:1024,height:513,channels:4,background:"red"},filesystem:fs.fuse!,workingDirectory:"/"}).raw();if(observeInfo)input.on("info",()=>{});
+ const fs=createMemoryFuseFileSystem(),create=fs.createAnonymous!,release=fs.release,failure=new Error(`${mode} failed`);let acquired=0,closed=0;
+ fs.createAnonymous=async(...args)=>{acquired++;return create(...args);};
+ fs.release=async(...args)=>{closed++;await release(...args);if(mode==="close")throw failure;};
+ if(mode==="write")fs.write=async()=>{throw failure;};
+ if(mode==="read")fs.read=async()=>{throw failure;};
+ const input=sharp({create:{width:1024,height:513,channels:4,background:"red"},filesystem:fs,workingDirectory:"/"}).raw();if(observeInfo)input.on("info",()=>{});
  const consume=async()=>{for await(const ignoredChunk of input){/* drain */}};
- await expect(consume()).rejects.toBe(failure);await input.dispose().catch(error=>{expect(error).toBe(failure);});expect(acquired).toBeGreaterThan(0);expect(closed).toBe(acquired);expect(await fs.readdir("/")).toEqual([]);
+ await expect(consume()).rejects.toBe(failure);await input.dispose().catch(error=>{expect(error).toBe(failure);});expect(acquired).toBeGreaterThan(0);expect(closed).toBe(acquired);expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("cancels one output clone without invalidating the retained parent input",async()=>{
- const fs=new MemoryFileSystem(),parent=sharp({raw:{width:32,height:32,channels:4},filesystem:fs.fuse!,workingDirectory:"/"}),child=parent.clone().raw();
+ const fs=createMemoryFuseFileSystem(),parent=sharp({raw:{width:32,height:32,channels:4},filesystem:fs,workingDirectory:"/"}),child=parent.clone().raw();
  const writer=parent.writable.getWriter();await writer.write(new Uint8Array(4096).fill(137));await writer.close();
  const reader=child.readable.getReader();expect((await reader.read()).value?.length).toBeGreaterThan(0);await reader.cancel();
  expect(await parent.metadata()).toMatchObject({width:32,height:32});expect((await parent.raw().toBuffer())[0]).toBe(137);await parent.dispose();
 });
 
 for(const observeInfo of [false,true])it(`awaits cancellation during ${observeInfo?"encoded output retention":"raster preparation"}`,async()=>{
- const fs=new MemoryFileSystem(),native=fs.fuse!,create=native.createAnonymous!,release=native.release;let acquired=0,closed=0,resume!:()=>void,entered!:()=>void;
+ const fs=createMemoryFuseFileSystem(),create=fs.createAnonymous!,release=fs.release;let acquired=0,closed=0,resume!:()=>void,entered!:()=>void;
  const pending=new Promise<void>(resolve=>{resume=resolve;}),waiting=new Promise<void>(resolve=>{entered=resolve;});
- native.createAnonymous=async(...args)=>{const id=++acquired,file=await create(...args);if(id===(observeInfo?2:1)){entered();await pending;}return file;};
- native.release=async(...args)=>{closed++;return release(...args);};
- const input=sharp({create:{width:1024,height:513,channels:4,background:"red"},filesystem:fs.fuse!,workingDirectory:"/"}).raw();if(observeInfo)input.on("info",()=>{});
+ fs.createAnonymous=async(...args)=>{const id=++acquired,file=await create(...args);if(id===(observeInfo?2:1)){entered();await pending;}return file;};
+ fs.release=async(...args)=>{closed++;return release(...args);};
+ const input=sharp({create:{width:1024,height:513,channels:4,background:"red"},filesystem:fs,workingDirectory:"/"}).raw();if(observeInfo)input.on("info",()=>{});
  const reader=input.readable.getReader(),reading=reader.read();await waiting;let cancelled=false;
- const cancellation=reader.cancel().then(()=>{cancelled=true;});await Promise.resolve();expect(cancelled).toBe(false);resume();await cancellation;await reading;expect(closed).toBe(acquired);expect(await fs.readdir("/")).toEqual([]);
+ const cancellation=reader.cancel().then(()=>{cancelled=true;});await Promise.resolve();expect(cancelled).toBe(false);resume();await cancellation;await reading;expect(closed).toBe(acquired);expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });

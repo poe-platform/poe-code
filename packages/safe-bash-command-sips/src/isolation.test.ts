@@ -1,7 +1,7 @@
 import { bindFileOutputBudget } from "safe-bash-contracts/filesystem-output-budget";
 import { expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createSipsCommand, runSipsCli } from "./index.js";
 
@@ -17,15 +17,15 @@ it.each(["png", "jpeg"] as const)("isolates %s metadata from identical files and
 });
 
 it("refuses missing output parents without creating directories", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in.png", await sharp({ create: { width: 1, height: 1, channels: 3, background: "red" } }).png().toBuffer());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.png", await sharp({ create: { width: 1, height: 1, channels: 3, background: "red" } }).png().toBuffer());
   const args = createCommandArguments(["-r", "90", "in.png", "-o", "missing/out.png"]);
-  const context = { command: "sips", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+  const context = { command: "sips", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} }
   } as CommandContext;
   expect(await createSipsCommand().execute(context)).toEqual({ exitCode: 1 });
-  await expect(fs.stat("/missing")).rejects.toThrow();
+  await expect(statFusePath(fs, "/missing")).rejects.toThrow();
 });
 
 it.each(["png", "jpeg"] as const)("replaces %s metadata without accumulating history and rejects oversized values", async format => {
@@ -45,16 +45,16 @@ it.each(["png", "jpeg"] as const)("replaces %s metadata without accumulating his
 });
 
 it("normalizes relative VFS paths and preserves metadata across independent filesystems", async () => {
-  const fs = createMemoryFileSystem();
-  const other = createMemoryFileSystem();
-  await fs.mkdir("/work");
+  const fs = createMemoryFuseFileSystem();
+  const other = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
   const original = await sharp({ create: { width: 1, height: 1, channels: 3, background: "green" } }).png().toBuffer();
-  await fs.writeFile("/in.png", original);
-  await other.writeFile("/in.png", original);
+  await writeFuseFile(fs, "/in.png", original);
+  await writeFuseFile(other, "/in.png", original);
   const execute = async (filesystem: typeof fs, cwd: string, argv: string[]) => {
     const output: string[] = [];
     const args = createCommandArguments(argv);
-    const context = { command: "sips", args: args.args, argumentValues: args, cwd, env: {}, fs:filesystem.fuse!,
+    const context = { command: "sips", args: args.args, argumentValues: args, cwd, env: {}, fs:filesystem,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(bytes: Uint8Array) { output.push(new TextDecoder().decode(bytes)); } }, stderr: { async write() {} }
     } as CommandContext;
@@ -64,16 +64,16 @@ it("normalizes relative VFS paths and preserves metadata across independent file
   await execute(fs, "/work", ["-s", "description", "tenant A", "../in.png", "-o", "./../out.png"]);
   expect(await execute(fs, "/", ["-g", "description", "out.png"])).toContain("description: tenant A");
   expect(await execute(other, "/", ["-g", "description", "in.png"])).toContain("description: <nil>");
-  await other.writeFile("/copy.png", (await fs.readFile("/out.png")).slice());
+  await writeFuseFile(other, "/copy.png", (await readFuseFile(fs, "/out.png")).slice());
   expect(await execute(other, "/", ["-g", "description", "copy.png"])).toContain("description: tenant A");
 });
 
 it("charges serialized metadata to file output and subsequent input budgets", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const original = await sharp({ create: { width: 1, height: 1, channels: 3, background: "red" } }).png().toBuffer();
-  await fs.writeFile("/in.png", original);
+  await writeFuseFile(fs, "/in.png", original);
   const args = createCommandArguments(["-s", "description", "budgeted metadata", "in.png"]);
-  const context = { command: "sips", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+  const context = { command: "sips", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
     stdin: (async function* () {})(), signal: new AbortController().signal, registerCleanup() {},
     stdout: { async write() {} }, stderr: { async write() {} }
   } as CommandContext;
@@ -86,7 +86,7 @@ it("charges serialized metadata to file output and subsequent input budgets", as
   } }));
   await expect(createSipsCommand().execute(context)).rejects.toBe(failure);
   expect(charged).toBeGreaterThan(original.length);
-  expect(await fs.readFile("/in.png")).toEqual(original);
+  expect(await readFuseFile(fs, "/in.png")).toEqual(original);
   bindFileOutputBudget(context, sink => sink);
   expect((await createSipsCommand().execute(context)).exitCode).toBe(0);
   await expect(createSipsCommand({ limits: { maxInputBytes: original.length } }).execute(context)).rejects.toThrow("input byte limit");

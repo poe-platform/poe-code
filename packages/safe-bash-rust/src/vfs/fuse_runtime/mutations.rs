@@ -121,10 +121,14 @@ pub fn mkdir_fuse_path(
                     if !error.starts_with("ENOENT:") {
                         return Err(error);
                     }
+                    let parent = split_path(fs, current, resolution, true)?.0;
+                    if parent == current {
+                        return Err(error);
+                    }
+                    missing.push(current);
+                    current = parent;
                 }
             }
-            missing.push(current);
-            current = split_path(fs, current, resolution, true)?.0;
         }
     } else {
         missing.push(path);
@@ -421,7 +425,7 @@ pub fn remove_fuse_path(
             child: false,
         }];
         let child_result = |result: Result<(), String>, child: bool| {
-            if child
+            if (child || options.force)
                 && result
                     .as_ref()
                     .is_err_and(|error| error.starts_with("ENOENT:"))
@@ -488,7 +492,7 @@ pub fn remove_fuse_path(
                             });
                         } else {
                             let result = fs.unlink(parent, &name, &removing).map(|_| ());
-                            child_result(combine_cleanup(result, references.forget()), child)?;
+                            combine_cleanup(child_result(result, child), references.forget())?;
                         }
                     }
                     RemovalStep::Directory {
@@ -499,9 +503,20 @@ pub fn remove_fuse_path(
                         child,
                     } => {
                         let reading = (|| {
-                            let dh = fs.opendir(ino, controls)?;
-                            let result = fs.readdir(ino, dh, 0, 64, controls);
-                            let page = combine_cleanup(result, fs.releasedir(ino, dh))?;
+                            let dh = match fs.opendir(ino, controls) {
+                                Ok(dh) => dh,
+                                Err(error) => {
+                                    return child_result(Err(error), child).map(|()| None);
+                                }
+                            };
+                            let result = match fs.readdir(ino, dh, 0, 64, controls) {
+                                Ok(page) => Ok(Some(page)),
+                                Err(error) => child_result(Err(error), child).map(|()| None),
+                            };
+                            let Some(page) = combine_cleanup(result, fs.releasedir(ino, dh))?
+                            else {
+                                return Ok(None);
+                            };
                             controls.check()?;
                             if page.entries.len() > 64
                                 || page.entries.is_empty() && !page.eof
@@ -515,10 +530,10 @@ pub fn remove_fuse_path(
                             {
                                 return Err("EIO: invalid removal directory page".into());
                             }
-                            Ok(page.entries)
+                            Ok(Some(page.entries))
                         })();
                         match reading {
-                            Ok(entries) if !entries.is_empty() => {
+                            Ok(Some(entries)) if !entries.is_empty() => {
                                 stack.push(RemovalStep::Directory {
                                     parent,
                                     name,
@@ -535,21 +550,17 @@ pub fn remove_fuse_path(
                                     });
                                 }
                             }
-                            Ok(_) => {
-                                child_result(
-                                    combine_cleanup(
+                            Ok(Some(_)) => {
+                                combine_cleanup(
+                                    child_result(
                                         fs.rmdir(parent, &name, &removing).map(|_| ()),
-                                        references.forget(),
+                                        child,
                                     ),
-                                    child,
+                                    references.forget(),
                                 )?;
                             }
-                            Err(error) => {
-                                child_result(
-                                    combine_cleanup(Err(error), references.forget()),
-                                    child,
-                                )?;
-                            }
+                            Ok(None) => references.forget()?,
+                            Err(error) => return combine_cleanup(Err(error), references.forget()),
                         }
                     }
                 }

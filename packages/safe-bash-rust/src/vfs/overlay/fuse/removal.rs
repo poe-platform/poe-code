@@ -2,9 +2,9 @@ use super::*;
 
 // Whiteouts outlive inode references. Bound their retained path metadata even
 // when both borrowed layers allow an unlimited sequence of temporary names.
-const MAX_WHITEOUT_BYTES: usize = 16 * 1024 * 1024;
+pub(super) const MAX_WHITEOUT_BYTES: usize = 16 * 1024 * 1024;
 
-struct Removing<'a>(&'a OverlayFuse);
+pub(super) struct Removing<'a>(pub(super) &'a OverlayFuse);
 impl Drop for Removing<'_> {
     fn drop(&mut self) {
         let mut state = self.0.state.lock().unwrap();
@@ -30,7 +30,7 @@ impl OverlayFuse {
         let path = Self::child_path(&state, parent, name);
         !(1..=path.len()).any(|length| state.whiteouts.contains_key(&path[..length]))
     }
-    fn prepare_whiteout(&self, parent: FuseInode, name: &[u8], directory: bool) -> Result<Option<(Vec<Vec<u8>>, usize)>, String> {
+    pub(super) fn prepare_whiteout(&self, parent: FuseInode, name: &[u8], directory: bool) -> Result<Option<(Vec<Vec<u8>>, usize)>, String> {
         let state = self.state.lock().unwrap();
         if state.nodes[&parent.id].lower.is_none() { return Ok(None); }
         let path = Self::child_path(&state, parent.id, name);
@@ -44,7 +44,7 @@ impl OverlayFuse {
         }
         Ok(Some((path, bytes)))
     }
-    fn hide_entry(&self, parent: FuseInode, name: &[u8], ino: FuseInode, whiteout: Option<(Vec<Vec<u8>>, usize)>, directory: bool) {
+    pub(super) fn hide_entry(&self, parent: FuseInode, name: &[u8], ino: FuseInode, whiteout: Option<(Vec<Vec<u8>>, usize)>, directory: bool) {
         let mut state = self.state.lock().unwrap();
         if let Some((path, bytes)) = whiteout {
             let mut reclaimed = 0;

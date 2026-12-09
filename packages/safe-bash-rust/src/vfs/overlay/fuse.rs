@@ -4,6 +4,7 @@ mod link;
 mod metadata;
 mod publication;
 mod removal;
+mod rename;
 mod namespace;
 use crate::CancellationToken;
 use crate::vfs::fuse::*;
@@ -1023,6 +1024,16 @@ impl FuseFileSystem for OverlayFuse {
             self.publish_entry(parent, name, publication::Content::Symlink(target), options)
                 .await.map(|published| published.entry)
         })
+    }
+    fn rename<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &'a [u8],
+        destination: FuseInode,
+        new_name: &'a [u8],
+        options: &'a FuseRenameOptions<'a>,
+    ) -> FuseFuture<'a, ()> {
+        Box::pin(self.rename_file(parent, name, destination, new_name, options))
     }
     fn unlink<'a>(
         &'a self,

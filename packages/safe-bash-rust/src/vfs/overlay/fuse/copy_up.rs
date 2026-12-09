@@ -16,15 +16,15 @@ impl Drop for Mutation<'_> {
         done.cancel();
     }
 }
-struct Source<'a> {
-    fs: &'a OverlayFuse,
-    ino: FuseInode,
-    fh: FuseFileHandle,
-    options: FuseOptions<'a>,
-    revision: FuseRevision,
-    size: usize,
-    offset: u64,
-    closed: bool,
+pub(super) struct Source<'a> {
+    pub(super) fs: &'a OverlayFuse,
+    pub(super) ino: FuseInode,
+    pub(super) fh: FuseFileHandle,
+    pub(super) options: FuseOptions<'a>,
+    pub(super) revision: FuseRevision,
+    pub(super) size: usize,
+    pub(super) offset: u64,
+    pub(super) closed: bool,
 }
 impl Drop for Source<'_> {
     fn drop(&mut self) {

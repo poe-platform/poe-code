@@ -1,6 +1,6 @@
-import { hostFs, hostCwd } from "#safe-js-platform";
-import {createFsBridge, type FileSystem} from "@poe-code/safe-fs/core";
-import {fsCodec} from "./modules/fs-codec.js";
+import { hostCwd } from "#safe-js-platform";
+import {resolveFuseParent, type FuseFileSystem} from "@poe-code/safe-fs/core";
+import { readTextFile, withFileSystem } from "./filesystem.js";
 import path from "./modules/paths.js";
 import { hasOwnErrorCode } from "./error-codes.js";
 
@@ -13,7 +13,7 @@ import type { SafeJSSnapshot } from "./restore.js";
 import { serializeSafeJSSnapshot } from "./snapshot/dump-format.js";
 
 export type SnapshotMigrationFileOptions = {
-  adapter?: FileSystem;
+  adapter?: FuseFileSystem;
   snapshotPath: string;
   sourcePath: string;
   targetSourcePath?: string;
@@ -25,9 +25,6 @@ export type SnapshotMigrationFileOptions = {
 };
 
 export async function migrateSnapshotFile(options: SnapshotMigrationFileOptions) {
-  const adapter = options.adapter;
-  const io = adapter ? createFsBridge(adapter, {codec: fsCodec}) : hostFs;
-  const readFile = io.readFile.bind(io);
   const cwd = options.cwd ?? hostCwd();
   const resolvePath = (value: string | undefined, label: string) => {
     if (typeof value !== "string" || value.trim().length === 0)
@@ -58,11 +55,12 @@ export async function migrateSnapshotFile(options: SnapshotMigrationFileOptions)
         "Migration source paths must name executable .ajs or .safejs files, not harness Markdown."
       );
   }
-  const snapshot: SafeJSSnapshot = JSON.parse(await readFile(snapshotPath, "utf8"));
-  const source = await readFile(sourcePath, "utf8");
+  return withFileSystem(options.adapter, async adapter => {
+  const snapshot: SafeJSSnapshot = JSON.parse(await readTextFile(adapter, snapshotPath));
+  const source = await readTextFile(adapter, sourcePath);
   const inspection = inspectSnapshotMigration(snapshot, { source });
   if (options.inspect) return { inspection };
-  const plan: unknown = JSON.parse(await readFile(planPath!, "utf8"));
+  const plan: unknown = JSON.parse(await readTextFile(adapter, planPath!));
   if (
     plan === null ||
     typeof plan !== "object" ||
@@ -70,7 +68,7 @@ export async function migrateSnapshotFile(options: SnapshotMigrationFileOptions)
     !Object.hasOwn(plan, "reconciliation")
   )
     throw new TypeError("Migration plan requires explicit state and reconciliation fields.");
-  const targetSource = await readFile(targetSourcePath!, "utf8");
+  const targetSource = await readTextFile(adapter, targetSourcePath!);
   const migrated = migrateSnapshot(snapshot, {
     source,
     targetSource,
@@ -79,42 +77,37 @@ export async function migrateSnapshotFile(options: SnapshotMigrationFileOptions)
   });
   const contents = serializeSafeJSSnapshot(migrated);
   if (!options.dryRun) {
-    const temporaryPath = path.join(
-      path.dirname(outputPath!),
-      `.safejs-migration-${globalThis.crypto.randomUUID()}.tmp`
-    );
-    let created = false;
     try {
-      if (adapter) {
-        if (!adapter.open || !adapter.link || !adapter.unlink)
-          throw new TypeError("Migration filesystem must support retained writes, hard links and unlink.");
-        const handle = await adapter.open(temporaryPath, {access: "write", creation: "exclusive", mode: 0o600});
-        created = true;
+        if (!adapter.createAnonymous || !adapter.write || !adapter.fsync || !adapter.link)
+          throw new TypeError("Migration filesystem must support anonymous files, retained writes, sync and hard links.");
+        const parent = await resolveFuseParent(adapter, outputPath!);
+        let file: Awaited<ReturnType<NonNullable<FuseFileSystem["createAnonymous"]>>> | undefined;
+        let failure: { reason: unknown } | undefined;
         try {
+          file = await adapter.createAnonymous(parent.ino, 0o600);
           const bytes = new TextEncoder().encode(contents);
           let position = 0;
           while (position < bytes.byteLength) {
-            const written = await handle.write(bytes.subarray(position), position);
-            if (!Number.isSafeInteger(written) || written <= 0 || written > bytes.byteLength - position)
+            const chunk = bytes.subarray(position, position + 65536);
+            const written = await adapter.write(file.ino, file.fh, BigInt(position), chunk);
+            if (!Number.isSafeInteger(written) || written <= 0 || written > chunk.length)
               throw new Error("Migration filesystem returned an invalid write count.");
             position += written;
           }
-          await handle.sync(false);
-        } finally {await handle.close();}
-      } else {
-        const handle = await hostFs.open(temporaryPath, "wx", 0o600);
-        created = true;
-        try {
-          await handle.writeFile(contents, "utf8");
-          await handle.sync();
-        } finally {
-          await handle.close();
+          await adapter.fsync(file.ino, file.fh, false);
+          const linked = await adapter.link(file.ino, parent.ino, parent.name);
+          await adapter.forget(linked.ino, 1);
+        } catch (reason) { failure = { reason }; }
+        {
+          const cleanup = await Promise.allSettled([
+            parent.forget(),
+            ...(file ? [adapter.release(file.ino, file.fh), adapter.forget(file.ino, 1)] : [])
+          ]);
+          const rejection = cleanup.find(result => result.status === "rejected");
+          if (rejection?.status === "rejected") failure ??= { reason: rejection.reason };
         }
-      }
-      try {
-        if (adapter) await adapter.link!(temporaryPath, outputPath!);
-        else await hostFs.link(temporaryPath, outputPath!);
-      } catch (error) {
+        if (failure) throw failure.reason;
+    } catch (error) {
         if (hasOwnErrorCode(error, "EEXIST"))
           throw Object.assign(
             new Error(
@@ -124,13 +117,8 @@ export async function migrateSnapshotFile(options: SnapshotMigrationFileOptions)
             { code: "EEXIST" }
           );
         throw error;
-      }
-    } finally {
-      if (created) {
-        if (adapter) await adapter.unlink!(temporaryPath);
-        else await hostFs.unlink(temporaryPath);
-      }
     }
   }
   return { inspection, outputPath, dryRun: options.dryRun === true };
+  });
 }

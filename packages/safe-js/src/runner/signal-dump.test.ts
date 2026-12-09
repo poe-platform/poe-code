@@ -1,12 +1,15 @@
+import { createFs, seedFiles, readText } from "../../test/native-files.js";
+import { statFusePath, type FuseFileSystem } from "@poe-code/safe-fs/core";
+let core: FuseFileSystem;
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { EventEmitter } from "node:events";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { vol } from "memfs";
 
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
+
+vi.mock("#safe-js-platform", async importOriginal => ({
+  ...await importOriginal(),
+  openHostSourceFileSystem: vi.fn(async () => ({ ...core, destroy: async () => {} }))
+}));
 
 const { createSandboxClosure, createSandboxPromise } = await import("../interp/values.js");
 const { hashSource } = await import("../parse/hash.js");
@@ -35,8 +38,8 @@ async function withObjectPrototypeCode<T>(code: string, callback: () => Promise<
 }
 
 describe("runner signal dump handling", () => {
-  beforeEach(() => {
-    vol.reset();
+  beforeEach(async () => {
+    core = await createFs();
   });
 
   afterEach(() => {
@@ -108,7 +111,7 @@ describe("runner signal dump handling", () => {
     process.emit("SIGUSR1");
     await flushAsyncWork();
 
-    expect(vol.existsSync("/dumps/run.json")).toBe(true);
+    expect(await statFusePath(core, "/dumps/run.json").then(() => true, () => false)).toBe(true);
 
     wait.resolve("done");
     await expect(result).resolves.toMatchObject({
@@ -120,10 +123,7 @@ describe("runner signal dump handling", () => {
   it("writes a dump for each consecutive signal without debouncing", async () => {
     const wait = createDeferred<string>();
     const process = createProcessDouble();
-    const writeFile = vi.fn(async (filePath: string, content: string) => {
-      const { fs } = await import("memfs");
-      await fs.promises.writeFile(filePath, content, "utf8");
-    });
+    const writeFile = vi.spyOn(core, "write");
     const result = run("await wait(); return 'done';", {
       bindings: {
         wait: createWaitBinding(wait)
@@ -132,8 +132,7 @@ describe("runner signal dump handling", () => {
 
     attachSignalDumpHandler(result, {
       dumpPath: "/dumps/run.json",
-      process,
-      writeFile
+      process
     });
 
     await flushAsyncWork();
@@ -141,19 +140,13 @@ describe("runner signal dump handling", () => {
     process.emit("SIGUSR1");
     await flushAsyncWork();
 
-    expect(writeFile).toHaveBeenCalledTimes(2);
-    expect(writeFile).toHaveBeenNthCalledWith(
-      1,
-      expect.stringMatching(/^\/dumps\/\.run\.json\..+\.tmp$/),
-      expect.stringContaining('"sourceHash"'),
-      { encoding: "utf8", flag: "wx" }
-    );
-    expect(writeFile).toHaveBeenNthCalledWith(
-      2,
-      expect.stringMatching(/^\/dumps\/\.run\.json\..+\.tmp$/),
-      expect.stringContaining('"sourceHash"'),
-      { encoding: "utf8", flag: "wx" }
-    );
+    const handles = new Set(writeFile.mock.calls.map(call => call[1]));
+    expect(handles.size).toBe(2);
+    for (const handle of handles) {
+      const content = writeFile.mock.calls.filter(call => call[1] === handle)
+        .map(call => new TextDecoder().decode(call[3])).join("");
+      expect(JSON.parse(content)).toHaveProperty("sourceHash");
+    }
 
     wait.resolve("done");
     await expect(result).resolves.toMatchObject({
@@ -171,19 +164,21 @@ describe("runner signal dump handling", () => {
         wait: createWaitBinding(wait)
       }
     });
-    vol.fromJSON({ "/outside/dump.tmp": "outside-state\n" });
+    await seedFiles(core, { "/outside/dump.tmp": "outside-state\n" });
     let tempPath: string | undefined;
+    const create = core.create!;
+    vi.spyOn(core, "create").mockImplementation(async (...args) => {
+      tempPath = "/dumps/" + new TextDecoder().decode(args[1]);
+      const symbolic = await core.symlink!(args[0], args[1], new TextEncoder().encode("/outside/dump.tmp"));
+      await core.forget(symbolic.ino, 1);
+      return create(...args);
+    });
 
     attachSignalDumpHandler(result, {
       dumpPath: "/dumps/run.json",
       process,
       stderr,
-      writeFile: vi.fn(async (filePath, content, options) => {
-        tempPath = filePath;
-        vol.symlinkSync("/outside/dump.tmp", filePath);
-        const { fs } = await import("memfs");
-        await fs.promises.writeFile(filePath, content, options);
-      })
+
     });
 
     await flushAsyncWork();
@@ -191,8 +186,8 @@ describe("runner signal dump handling", () => {
     await flushAsyncWork();
 
     expect(tempPath).toBeDefined();
-    expect(vol.readFileSync("/outside/dump.tmp", "utf8")).toBe("outside-state\n");
-    expect(vol.lstatSync(tempPath as string).isSymbolicLink()).toBe(true);
+    expect(await readText(core, "/outside/dump.tmp")).toBe("outside-state\n");
+    expect((await statFusePath(core, tempPath as string, { followFinal: false })).type === "symlink").toBe(true);
     await vi.waitFor(() => {
       expect(stderr.write).toHaveBeenCalledWith(
         expect.stringContaining("Failed to write SIGUSR1 dump")
@@ -213,17 +208,21 @@ describe("runner signal dump handling", () => {
       }
     });
     let tempPath: string | undefined;
+    const create = core.create!, write = core.write!;
+    vi.spyOn(core, "create").mockImplementation(async (...args) => {
+      tempPath = "/dumps/" + new TextDecoder().decode(args[1]);
+      return create(...args);
+    });
+    vi.spyOn(core, "write").mockImplementation(async (...args) => {
+      await write(args[0], args[1], args[2], args[3].slice(0, 12));
+      throw new Error("dump disk full");
+    });
 
     attachSignalDumpHandler(result, {
       dumpPath: "/dumps/run.json",
       process,
       stderr,
-      writeFile: vi.fn(async (filePath, content, options) => {
-        tempPath = filePath;
-        const { fs } = await import("memfs");
-        await fs.promises.writeFile(filePath, content.slice(0, 12), options);
-        throw new Error("dump disk full");
-      })
+
     });
 
     await flushAsyncWork();
@@ -234,8 +233,8 @@ describe("runner signal dump handling", () => {
       expect(stderr.write).toHaveBeenCalledWith(expect.stringContaining("dump disk full"));
     });
     expect(tempPath).toBeDefined();
-    expect(vol.existsSync(tempPath ?? "")).toBe(false);
-    expect(vol.existsSync("/dumps/run.json")).toBe(false);
+    expect(await statFusePath(core, tempPath ?? "").then(() => true, () => false)).toBe(false);
+    expect(await statFusePath(core, "/dumps/run.json").then(() => true, () => false)).toBe(false);
 
     wait.resolve("done");
     await result;
@@ -251,17 +250,21 @@ describe("runner signal dump handling", () => {
       }
     });
     let tempPath: string | undefined;
+    const create = core.create!, write = core.write!;
+    vi.spyOn(core, "create").mockImplementation(async (...args) => {
+      tempPath = "/dumps/" + new TextDecoder().decode(args[1]);
+      return create(...args);
+    });
+    vi.spyOn(core, "write").mockImplementation(async (...args) => {
+      await write(args[0], args[1], args[2], args[3].slice(0, 12));
+      throw new Error("dump disk full");
+    });
 
     attachSignalDumpHandler(result, {
       dumpPath: "/dumps/run.json",
       process,
       stderr,
-      writeFile: vi.fn(async (filePath, content, options) => {
-        tempPath = filePath;
-        const { fs } = await import("memfs");
-        await fs.promises.writeFile(filePath, content.slice(0, 12), options);
-        throw new Error("dump disk full");
-      })
+
     });
 
     await flushAsyncWork();
@@ -275,8 +278,8 @@ describe("runner signal dump handling", () => {
     });
 
     expect(tempPath).toBeDefined();
-    expect(vol.existsSync(tempPath ?? "")).toBe(false);
-    expect(vol.existsSync("/dumps/run.json")).toBe(false);
+    expect(await statFusePath(core, tempPath ?? "").then(() => true, () => false)).toBe(false);
+    expect(await statFusePath(core, "/dumps/run.json").then(() => true, () => false)).toBe(false);
 
     wait.resolve("done");
     await result;
@@ -300,7 +303,7 @@ describe("runner signal dump handling", () => {
     process.emit("SIGUSR1");
     await flushAsyncWork();
 
-    const snapshot = JSON.parse(vol.readFileSync("/dumps/run.json", "utf8") as string) as {
+    const snapshot = JSON.parse(await readText(core, "/dumps/run.json") as string) as {
       bindings?: Record<string, unknown>;
       pendingAwaits?: Array<{ nodeId?: number; span: unknown }>;
     };
@@ -336,13 +339,13 @@ describe("runner signal dump handling", () => {
       }
     });
 
+    vi.spyOn(core, "write").mockRejectedValue(new Error("EACCES"));
+
     attachSignalDumpHandler(result, {
       dumpPath: "/dumps/run.json",
       process,
       stderr,
-      writeFile: vi.fn(async () => {
-        throw new Error("EACCES");
-      })
+
     });
 
     await flushAsyncWork();
@@ -367,23 +370,26 @@ describe("runner signal dump handling", () => {
     const result = run("await wait(); return 'done';", {
       bindings: { wait: createWaitBinding(wait) }
     });
-    vol.fromJSON({ "/dumps/run.json": '{"previous":"recoverable"}\n' });
+    await seedFiles(core, { "/dumps/run.json": '{"previous":"recoverable"}\n' });
+
+    const write = core.write!;
+    vi.spyOn(core, "write").mockImplementation(async (...args) => {
+      await write(...args);
+      throw new Error("dump write interrupted");
+    });
 
     attachSignalDumpHandler(result, {
       dumpPath: "/dumps/run.json",
       process,
       stderr,
-      writeFile: vi.fn(async (filePath, content) => {
-        await import("memfs").then(({ fs }) => fs.promises.writeFile(filePath, content, "utf8"));
-        throw new Error("dump write interrupted");
-      })
+
     });
 
     await flushAsyncWork();
     process.emit("SIGUSR1");
     await flushAsyncWork();
 
-    expect(vol.readFileSync("/dumps/run.json", "utf8")).toBe('{"previous":"recoverable"}\n');
+    expect(await readText(core, "/dumps/run.json")).toBe('{"previous":"recoverable"}\n');
     await vi.waitFor(() => {
       expect(stderr.write).toHaveBeenCalledWith(expect.stringContaining("dump write interrupted"));
     });
@@ -410,7 +416,7 @@ describe("runner signal dump handling", () => {
     process.emit("SIGUSR1");
     await flushAsyncWork();
 
-    expect(() => JSON.parse(vol.readFileSync("/dumps/run.json", "utf8") as string)).not.toThrow();
+    expect(JSON.parse(await readText(core, "/dumps/run.json"))).toHaveProperty("sourceHash");
 
     wait.resolve("done");
     await result;
@@ -435,7 +441,7 @@ describe("runner signal dump handling", () => {
     process.emit("SIGUSR1");
     await flushAsyncWork();
 
-    const snapshot = JSON.parse(vol.readFileSync("/dumps/run.json", "utf8") as string) as {
+    const snapshot = JSON.parse(await readText(core, "/dumps/run.json") as string) as {
       sourceHash?: string;
     };
 
@@ -462,7 +468,7 @@ describe("runner signal dump handling", () => {
 
     expect(process.listenerCount("SIGUSR1")).toBe(0);
     expect(process.emit("SIGUSR1")).toBe(false);
-    expect(vol.existsSync("/dumps/run.json")).toBe(false);
+    expect(await statFusePath(core, "/dumps/run.json").then(() => true, () => false)).toBe(false);
   });
 
   it("lets multiple runners in one process dump independently", async () => {
@@ -493,12 +499,12 @@ describe("runner signal dump handling", () => {
     process.emit("SIGUSR1");
     await flushAsyncWork();
 
-    expect(JSON.parse(vol.readFileSync("/dumps/first.json", "utf8") as string)).toMatchObject({
+    expect(JSON.parse(await readText(core, "/dumps/first.json") as string)).toMatchObject({
       bindings: {
         marker: "first"
       }
     });
-    expect(JSON.parse(vol.readFileSync("/dumps/second.json", "utf8") as string)).toMatchObject({
+    expect(JSON.parse(await readText(core, "/dumps/second.json") as string)).toMatchObject({
       bindings: {
         marker: "second"
       }

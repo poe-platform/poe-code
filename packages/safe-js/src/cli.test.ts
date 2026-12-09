@@ -1,14 +1,17 @@
+import { createFs, seedFiles, readText } from "../test/native-files.js";
+import { mkdirFusePath, writeFuseFile, type FuseFileSystem } from "@poe-code/safe-fs/core";
+let core: FuseFileSystem;
 import { EventEmitter } from "node:events";
 
-import { fs, vol } from "memfs";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createBrokenPipeSink, createSink } from "../test/sinks.js";
 
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
+vi.mock("#safe-js-platform", async importOriginal => ({
+  ...await importOriginal(),
+  openHostSourceFileSystem: vi.fn(async () => ({ ...core, destroy: async () => {} }))
+}));
 
 const { createSandboxClosure, createSandboxPromise } = await import("./interp/values.js");
 const { runResources } = await import("./interp/resources.js");
@@ -46,8 +49,7 @@ describe("SafeJS CLI", () => {
     const stdout = createSink();
     const stderr = createSink();
     const exitCode = await runCli(["script.ajs"], {
-      readFile: async () => 'import { checkpoint } from "git"; return typeof checkpoint;',
-      stat: async () => ({ isFile: () => true }),
+      cwd: "/repo", adapter: await createFs({ "/repo/script.ajs": 'import { checkpoint } from "git"; return typeof checkpoint;' }),
       stdout,
       stderr
     });
@@ -60,7 +62,7 @@ describe("SafeJS CLI", () => {
     const { dump, run } = await import("./index.js");
     const execution = run("return 1;");
     await execution;
-    vol.fromJSON({
+    await seedFiles(core, {
       "/repo/old.ajs": "return 1;",
       "/repo/new.ajs": "return import.meta.migration.count;",
       "/repo/old.json": await dump(execution)
@@ -75,7 +77,7 @@ describe("SafeJS CLI", () => {
       })
     ).toBe(0);
     const inspection = JSON.parse(stdout.output()).inspection;
-    vol.fromJSON({
+    await seedFiles(core, {
       "/repo/plan.json": JSON.stringify({
         state: { count: 3 },
         reconciliation: {
@@ -123,7 +125,7 @@ describe("SafeJS CLI", () => {
   });
 
   it("registers only an explicit environment capability config", async () => {
-    vol.fromJSON({
+    await seedFiles(core, {
       "/repo/script.ajs":
         'import {get} from "env"; let denied; try{get("DENIED");}catch(error){denied=error.code;} return [get("TOKEN"),get("EMPTY"),get("MISSING"),denied];',
       "/repo/env.json": JSON.stringify({
@@ -149,7 +151,7 @@ describe("SafeJS CLI", () => {
   });
 
   it("accepts environment options through the CLI SDK", async () => {
-    vol.fromJSON({ "/repo/script.ajs": 'import {get} from "env"; return get("TOKEN");' });
+    await seedFiles(core, { "/repo/script.ajs": 'import {get} from "env"; return get("TOKEN");' });
     const stdout = createSink();
     expect(
       await runCli(["script.ajs"], {
@@ -165,7 +167,7 @@ describe("SafeJS CLI", () => {
   it.each(["options-and-file", "custom-module"])(
     "rejects ambiguous environment registration: %s",
     async (mode) => {
-      vol.fromJSON({ "/repo/script.ajs": "return true;", "/repo/env.json": '{"allow":[]}' });
+      await seedFiles(core, { "/repo/script.ajs": "return true;", "/repo/env.json": '{"allow":[]}' });
       const stderr = createSink();
       const code = await runCli(
         [...(mode === "options-and-file" ? ["--env-config", "env.json"] : []), "script.ajs"],
@@ -187,7 +189,7 @@ describe("SafeJS CLI", () => {
   );
 
   it("does not grant environment access from script frontmatter", async () => {
-    vol.fromJSON({
+    await seedFiles(core, {
       "/repo/script.md":
         '---\nkind: test\nversion: 1\nenv:\n  allow: [TOKEN]\n---\n```js\nimport {get} from "env"; export default (frontmatter) => get("TOKEN");\n```\n'
     });
@@ -197,7 +199,7 @@ describe("SafeJS CLI", () => {
   });
 
   it("validates the environment config before running script effects", async () => {
-    vol.fromJSON({
+    await seedFiles(core, {
       "/repo/script.ajs": 'import {effect} from "host"; effect();',
       "/repo/env.json": '{"allow":"*"}'
     });
@@ -216,7 +218,7 @@ describe("SafeJS CLI", () => {
   });
 
   it("registers only explicitly configured MCP servers", async () => {
-    vol.fromJSON({
+    await seedFiles(core, {
       "/repo/script.ajs":
         'import {servers,server} from "mcp"; return [Object.keys(servers),server("docs")];',
       "/repo/mcp.json": JSON.stringify({ servers: { docs: { command: "never-start-this" } } })
@@ -234,7 +236,7 @@ describe("SafeJS CLI", () => {
   });
 
   it("accepts the same MCP options through the CLI SDK", async () => {
-    vol.fromJSON({
+    await seedFiles(core, {
       "/repo/script.ajs": 'import {servers} from "mcp"; return Object.keys(servers);'
     });
     const stdout = createSink();
@@ -249,9 +251,9 @@ describe("SafeJS CLI", () => {
     expect(JSON.parse(stdout.output()).returnValue).toEqual(["docs"]);
   });
 
-  beforeEach(() => {
-    vol.reset();
-    vol.mkdirSync("/repo", { recursive: true });
+  beforeEach(async () => {
+    core = await createFs();
+    await mkdirFusePath(core, "/repo", { recursive: true });
   });
 
   afterEach(() => {
@@ -287,11 +289,8 @@ describe("SafeJS CLI", () => {
   it("exposes no fs module by default", async () => {
     const stdout = createSink();
     const stderr = createSink();
-    vol.writeFileSync("/repo/data.txt", "secret");
-    vol.writeFileSync(
-      "/repo/script.ajs",
-      'import { readFile } from "fs";\nreturn await readFile("data.txt", "utf8");\n'
-    );
+    await writeFuseFile(core, "/repo/data.txt", new TextEncoder().encode("secret"));
+    await writeFuseFile(core, "/repo/script.ajs", new TextEncoder().encode('import { readFile } from "fs";\nreturn await readFile("data.txt", "utf8");\n'));
 
     const exitCode = await runCli(["script.ajs"], { cwd: "/repo", stdout, stderr });
 
@@ -300,17 +299,14 @@ describe("SafeJS CLI", () => {
     expect(stderr.output()).toContain("Unknown module 'fs'");
   });
 
-  it("registers a real fs module rooted at the script directory for --fs", async () => {
+  it("registers a native fs module rooted at the script directory for --fs", async () => {
     const stdout = createSink();
     const stderr = createSink();
-    vol.mkdirSync("/repo/harness", { recursive: true });
-    vol.writeFileSync("/repo/harness/data.txt", "hello");
-    vol.writeFileSync(
-      "/repo/harness/script.ajs",
-      'import { readFile } from "fs";\nreturn await readFile("data.txt", "utf8");\n'
-    );
+    await mkdirFusePath(core, "/repo/harness", { recursive: true });
+    await writeFuseFile(core, "/repo/harness/data.txt", new TextEncoder().encode("hello"));
+    await writeFuseFile(core, "/repo/harness/script.ajs", new TextEncoder().encode('import { readFile } from "fs";\nreturn await readFile("data.txt", "utf8");\n'));
 
-    const exitCode = await runCli(["--fs", "harness/script.ajs"], { cwd: "/repo", stdout, stderr });
+    const exitCode = await runCli(["--fs", "harness/script.ajs"], { adapter: core, cwd: "/repo", stdout, stderr });
 
     expect(exitCode).toBe(0);
     expect(stderr.output()).toBe("");
@@ -322,11 +318,9 @@ describe("SafeJS CLI", () => {
   it("denies an --fs read escaping the root with a node-shaped EACCES", async () => {
     const stdout = createSink();
     const stderr = createSink();
-    vol.mkdirSync("/repo/harness", { recursive: true });
-    vol.writeFileSync("/repo/outside.txt", "secret");
-    vol.writeFileSync(
-      "/repo/harness/script.ajs",
-      [
+    await mkdirFusePath(core, "/repo/harness", { recursive: true });
+    await writeFuseFile(core, "/repo/outside.txt", new TextEncoder().encode("secret"));
+    await writeFuseFile(core, "/repo/harness/script.ajs", new TextEncoder().encode([
         'import { readFile } from "fs";',
         "const read = async () => {",
         "  try {",
@@ -336,10 +330,9 @@ describe("SafeJS CLI", () => {
         "  }",
         "};",
         "return await read();"
-      ].join("\n")
-    );
+      ].join("\n")));
 
-    const exitCode = await runCli(["--fs", "harness/script.ajs"], { cwd: "/repo", stdout, stderr });
+    const exitCode = await runCli(["--fs", "harness/script.ajs"], { adapter: core, cwd: "/repo", stdout, stderr });
 
     expect(exitCode).toBe(0);
     expect(stdout.output()).toBe(`${JSON.stringify({ ok: true, returnValue: "EACCES" })}\n`);
@@ -348,14 +341,12 @@ describe("SafeJS CLI", () => {
   it("roots --fs at --fs-root resolved against the cwd", async () => {
     const stdout = createSink();
     const stderr = createSink();
-    vol.mkdirSync("/repo/harness", { recursive: true });
-    vol.writeFileSync("/repo/outside.txt", "reachable");
-    vol.writeFileSync(
-      "/repo/harness/script.ajs",
-      'import { readFile } from "fs";\nreturn await readFile("outside.txt", "utf8");\n'
-    );
+    await mkdirFusePath(core, "/repo/harness", { recursive: true });
+    await writeFuseFile(core, "/repo/outside.txt", new TextEncoder().encode("reachable"));
+    await writeFuseFile(core, "/repo/harness/script.ajs", new TextEncoder().encode('import { readFile } from "fs";\nreturn await readFile("outside.txt", "utf8");\n'));
 
     const exitCode = await runCli(["--fs", "--fs-root", ".", "harness/script.ajs"], {
+      adapter: core,
       cwd: "/repo",
       stdout,
       stderr
@@ -369,7 +360,7 @@ describe("SafeJS CLI", () => {
   it("rejects --fs-root without --fs and names the fix", async () => {
     const stdout = createSink();
     const stderr = createSink();
-    vol.writeFileSync("/repo/script.ajs", "return 1;");
+    await writeFuseFile(core, "/repo/script.ajs", new TextEncoder().encode("return 1;"));
 
     const exitCode = await runCli(["--fs-root", "/repo", "script.ajs"], {
       cwd: "/repo",
@@ -384,7 +375,7 @@ describe("SafeJS CLI", () => {
 
   it("rejects a blank --fs-root rather than silently widening the root", async () => {
     const stderr = createSink();
-    vol.writeFileSync("/repo/script.ajs", "return 1;");
+    await writeFuseFile(core, "/repo/script.ajs", new TextEncoder().encode("return 1;"));
 
     const exitCode = await runCli(["--fs", "--fs-root", "", "script.ajs"], {
       cwd: "/repo",
@@ -456,9 +447,7 @@ describe("SafeJS CLI", () => {
     await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
       const exitCode = await runCli(["script.md"], {
         cwd: "/repo",
-        stat: async () => {
-          throw new Error("stat denied");
-        },
+        adapter: { ...core, lookup: async () => { throw new Error("stat denied"); } },
         stdout,
         stderr
       });
@@ -473,7 +462,7 @@ describe("SafeJS CLI", () => {
   it("reports a clear error when the path is a directory", async () => {
     const stdout = createSink();
     const stderr = createSink();
-    vol.mkdirSync("/repo/directory.md");
+    await mkdirFusePath(core, "/repo/directory.md");
 
     const exitCode = await runCli(["directory.md"], { cwd: "/repo", stdout, stderr });
 
@@ -485,10 +474,7 @@ describe("SafeJS CLI", () => {
   it("writes a snapshot at the requested path when the run completes", async () => {
     const stdout = createSink();
     const stderr = createSink();
-    vol.writeFileSync(
-      "/repo/script.md",
-      ["```js", 'console.log("done");', "return 7;", "```"].join("\n")
-    );
+    await writeFuseFile(core, "/repo/script.md", new TextEncoder().encode(["```js", 'console.log("done");', "return 7;", "```"].join("\n")));
 
     const exitCode = await runCli(["--snapshot", "snapshots/run.json", "script.md"], {
       cwd: "/repo",
@@ -500,7 +486,7 @@ describe("SafeJS CLI", () => {
     expect(stderr.output()).toBe("");
     expect(stdout.output()).toContain("done\n");
     expect(
-      JSON.parse(vol.readFileSync("/repo/snapshots/run.json", "utf8") as string)
+      JSON.parse(await readText(core, "/repo/snapshots/run.json") as string)
     ).toMatchObject({
       sourceHash: expect.any(String)
     });
@@ -518,9 +504,9 @@ describe("SafeJS CLI", () => {
       stderr: createSink(),
       modulesFor: () => ({ test: { effect } })
     };
-    vol.writeFileSync("/repo/script.ajs", "return 1;");
+    await writeFuseFile(core, "/repo/script.ajs", new TextEncoder().encode("return 1;"));
     expect(await runCli(["--snapshot", "state.json", "script.ajs"], options)).toBe(0);
-    vol.writeFileSync("/repo/script.ajs", `import {effect} from "test"; ${body}`);
+    await writeFuseFile(core, "/repo/script.ajs", new TextEncoder().encode(`import {effect} from "test"; ${body}`));
     expect(await runCli(["--snapshot", "state.json", "script.ajs"], options)).toBe(1);
     const stderr = createSink();
     expect(await runCli(["--restore", "state.json", "script.ajs"], { ...options, stderr })).toBe(1);
@@ -531,7 +517,7 @@ describe("SafeJS CLI", () => {
 
   it("writes a recoverable snapshot when cleanup fails after the script completes", async () => {
     let effects = 0;
-    vol.writeFileSync("/repo/script.ajs", 'import {effect} from "test"; effect(); return 1;');
+    await writeFuseFile(core, "/repo/script.ajs", new TextEncoder().encode('import {effect} from "test"; effect(); return 1;'));
     const options = {
       cwd: "/repo",
       stdout: createSink(),
@@ -556,7 +542,7 @@ describe("SafeJS CLI", () => {
   it("restores from a snapshot and fails clearly when restore is invalid", async () => {
     const stdout = createSink();
     const stderr = createSink();
-    vol.writeFileSync("/repo/script.md", ["```js", "return Math.random();", "```"].join("\n"));
+    await writeFuseFile(core, "/repo/script.md", new TextEncoder().encode(["```js", "return Math.random();", "```"].join("\n")));
 
     const firstExitCode = await runCli(["--snapshot", "snapshots/run.json", "script.md"], {
       cwd: "/repo",
@@ -569,10 +555,7 @@ describe("SafeJS CLI", () => {
       stderr: createSink()
     });
 
-    vol.writeFileSync(
-      "/repo/snapshots/bad.json",
-      JSON.stringify({ version: 1, sourceHash: "not-the-current-source" })
-    );
+    await writeFuseFile(core, "/repo/snapshots/bad.json", new TextEncoder().encode(JSON.stringify({ version: 1, sourceHash: "not-the-current-source" })));
     const badStderr = createSink();
     const badExitCode = await runCli(["--restore", "snapshots/bad.json", "script.md"], {
       cwd: "/repo",
@@ -587,9 +570,9 @@ describe("SafeJS CLI", () => {
   });
 
   it("rejects a truncated restore snapshot from memfs", async () => {
-    vol.writeFileSync("/repo/script.ajs", "return 1;");
-    vol.mkdirSync("/repo/snapshots", { recursive: true });
-    vol.writeFileSync("/repo/snapshots/truncated.json", '{"version":1,"sourceHash":');
+    await writeFuseFile(core, "/repo/script.ajs", new TextEncoder().encode("return 1;"));
+    await mkdirFusePath(core, "/repo/snapshots", { recursive: true });
+    await writeFuseFile(core, "/repo/snapshots/truncated.json", new TextEncoder().encode('{"version":1,"sourceHash":'));
     const stderr = createSink();
 
     const exitCode = await runCli(["--restore", "snapshots/truncated.json", "script.ajs"], {
@@ -605,17 +588,18 @@ describe("SafeJS CLI", () => {
   it("does not treat inherited snapshot read error codes as missing restore files", async () => {
     const stdout = createSink();
     const stderr = createSink();
-    vol.writeFileSync("/repo/script.md", ["```js", "return 1;", "```"].join("\n"));
+    await writeFuseFile(core, "/repo/script.md", new TextEncoder().encode(["```js", "return 1;", "```"].join("\n")));
 
+    await mkdirFusePath(core, "/repo/snapshots", { recursive: true });
     await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
       const exitCode = await runCli(["--restore", "snapshots/run.json", "script.md"], {
         cwd: "/repo",
-        readFile: async (filePath, encoding) => {
-          if (filePath === "/repo/snapshots/run.json") {
-            throw new Error("snapshot read denied");
+        adapter: {
+          ...core,
+          lookup: async (parent, name, options) => {
+            if (new TextDecoder().decode(name) === "run.json") throw new Error("snapshot read denied");
+            return core.lookup(parent, name, options);
           }
-
-          return fs.promises.readFile(filePath, encoding);
         },
         stdout,
         stderr
@@ -631,7 +615,7 @@ describe("SafeJS CLI", () => {
   it.each([{ flags: [] }, { flags: ["--max-steps", "1000000"] }])("leaves omitted regex budgets unlimited with %j", async ({ flags }) => {
     const stdout = createSink();
     const stderr = createSink();
-    vol.writeFileSync("/repo/script.ajs", 'return new RegExp("a".repeat(5000)).source.length + Number(/a+/.test("a".repeat(3000)));');
+    await writeFuseFile(core, "/repo/script.ajs", new TextEncoder().encode('return new RegExp("a".repeat(5000)).source.length + Number(/a+/.test("a".repeat(3000)));'));
     const status = await runCli([...flags, "script.ajs"], { cwd: "/repo", stdout, stderr });
     expect(stderr.output()).toBe("");
     expect(status).toBe(0);
@@ -640,10 +624,7 @@ describe("SafeJS CLI", () => {
   it("enforces --max-steps and exits with the budget message when exceeded", async () => {
     const stdout = createSink();
     const stderr = createSink();
-    vol.writeFileSync(
-      "/repo/script.ajs",
-      ["const loop = (value) => loop(value + 1);", "return loop(0);"].join("\n")
-    );
+    await writeFuseFile(core, "/repo/script.ajs", new TextEncoder().encode(["const loop = (value) => loop(value + 1);", "return loop(0);"].join("\n")));
 
     const exitCode = await runCli(["--max-steps", "20", "script.ajs"], {
       cwd: "/repo",
@@ -659,10 +640,7 @@ describe("SafeJS CLI", () => {
   it("enforces --data-size and exits with the budget message when exceeded", async () => {
     const stdout = createSink();
     const stderr = createSink();
-    vol.writeFileSync(
-      "/repo/script.ajs",
-      'const values = ["aa", "bb", "cc", "dd", "ee", "ff"]; return values;'
-    );
+    await writeFuseFile(core, "/repo/script.ajs", new TextEncoder().encode('const values = ["aa", "bb", "cc", "dd", "ee", "ff"]; return values;'));
 
     const exitCode = await runCli(["--data-size", "12", "script.ajs"], {
       cwd: "/repo",
@@ -678,7 +656,7 @@ describe("SafeJS CLI", () => {
   it("preserves injected __proto__ modules for raw scripts", async () => {
     const stdout = createSink();
     const stderr = createSink();
-    vol.writeFileSync("/repo/script.ajs", 'import { value } from "__proto__";\nreturn value;\n');
+    await writeFuseFile(core, "/repo/script.ajs", new TextEncoder().encode('import { value } from "__proto__";\nreturn value;\n'));
 
     const exitCode = await runCli(["script.ajs"], {
       cwd: "/repo",
@@ -695,10 +673,7 @@ describe("SafeJS CLI", () => {
   it("does not expose the harness module to .safejs files", async () => {
     const stdout = createSink();
     const stderr = createSink();
-    vol.writeFileSync(
-      "/repo/script.safejs",
-      'import { meta } from "harness";\nreturn meta.filepath;\n'
-    );
+    await writeFuseFile(core, "/repo/script.safejs", new TextEncoder().encode('import { meta } from "harness";\nreturn meta.filepath;\n'));
 
     const exitCode = await runCli(["script.safejs"], {
       cwd: "/repo",
@@ -714,13 +689,11 @@ describe("SafeJS CLI", () => {
   it("handles SIGINT with graceful shutdown, finally blocks, and a non-zero exit", async () => {
     const stdout = createSink();
     const stderr = createSink();
-    const process = new EventEmitter();
+    const process = new EventEmitter() as EventEmitter & Pick<NodeJS.Process, "on" | "off">;
     const wait = createDeferred<void>();
     const entered = createDeferred<void>();
 
-    vol.writeFileSync(
-      "/repo/script.md",
-      [
+    await writeFuseFile(core, "/repo/script.md", new TextEncoder().encode([
         "```js",
         'import { wait } from "api";',
         "const main = async () => {",
@@ -732,8 +705,7 @@ describe("SafeJS CLI", () => {
         "};",
         "return await main();",
         "```"
-      ].join("\n")
-    );
+      ].join("\n")));
 
     const result = runCli(["--snapshot", "snapshots/signal.json", "script.md"], {
       cwd: "/repo",
@@ -743,7 +715,7 @@ describe("SafeJS CLI", () => {
             async: true,
             call: () => {
               entered.resolve();
-              return createSandboxPromise(wait.promise);
+              return createSandboxPromise(wait.promise.then(() => undefined));
             },
             name: "wait"
           })
@@ -762,7 +734,7 @@ describe("SafeJS CLI", () => {
     expect(stdout.output()).toBe(`${JSON.stringify({ ok: true, returnValue: "cleanup" })}\n`);
     expect(stderr.output()).toContain("Interrupted by SIGINT");
     expect(
-      JSON.parse(vol.readFileSync("/repo/snapshots/signal.json", "utf8") as string)
+      JSON.parse(await readText(core, "/repo/snapshots/signal.json") as string)
     ).toMatchObject({
       sourceHash: expect.any(String)
     });
@@ -771,17 +743,14 @@ describe("SafeJS CLI", () => {
   it("routes console.log to stdout and console.error plus runtime errors to stderr", async () => {
     const stdout = createSink();
     const stderr = createSink();
-    vol.writeFileSync(
-      "/repo/script.md",
-      [
+    await writeFuseFile(core, "/repo/script.md", new TextEncoder().encode([
         "```js",
         'console.log("hello", 3);',
         'console.log("%s%s", "a", "b");',
         'console.error("bad");',
         'throw Error("boom");',
         "```"
-      ].join("\n")
-    );
+      ].join("\n")));
 
     const exitCode = await runCli(["script.md"], { cwd: "/repo", stdout, stderr });
 
@@ -795,10 +764,7 @@ describe("SafeJS CLI", () => {
   it("treats stdout EPIPE as a clean early exit", async () => {
     const stdout = createBrokenPipeSink({ failAfterWrites: 1 });
     const stderr = createSink();
-    vol.writeFileSync(
-      "/repo/script.ajs",
-      ['console.log("one");', 'console.log("two");', 'console.log("three");'].join("\n")
-    );
+    await writeFuseFile(core, "/repo/script.ajs", new TextEncoder().encode(['console.log("one");', 'console.log("two");', 'console.log("three");'].join("\n")));
 
     const exitCode = await runCli(["script.ajs"], { cwd: "/repo", stdout, stderr });
 
@@ -808,12 +774,9 @@ describe("SafeJS CLI", () => {
   });
 
   it("maps parse, runtime, and budget failures to documented exit codes", async () => {
-    vol.writeFileSync("/repo/parse.ajs", "const value = ;");
-    vol.writeFileSync("/repo/runtime.ajs", 'throw Error("boom");');
-    vol.writeFileSync(
-      "/repo/budget.ajs",
-      ["const loop = (value) => loop(value + 1);", "return loop(0);"].join("\n")
-    );
+    await writeFuseFile(core, "/repo/parse.ajs", new TextEncoder().encode("const value = ;"));
+    await writeFuseFile(core, "/repo/runtime.ajs", new TextEncoder().encode('throw Error("boom");'));
+    await writeFuseFile(core, "/repo/budget.ajs", new TextEncoder().encode(["const loop = (value) => loop(value + 1);", "return loop(0);"].join("\n")));
 
     await expectRunExitCode(["parse.ajs"], 2);
     await expectRunExitCode(["runtime.ajs"], 1);
@@ -821,7 +784,7 @@ describe("SafeJS CLI", () => {
   });
 
   it("does not treat inherited error names as parse failures", async () => {
-    vol.writeFileSync("/repo/runtime.ajs", "throw {};");
+    await writeFuseFile(core, "/repo/runtime.ajs", new TextEncoder().encode("throw {};"));
 
     await withObjectPrototypeProperties({ name: "ParseError" }, async () => {
       await expectRunExitCode(["runtime.ajs"], 1);

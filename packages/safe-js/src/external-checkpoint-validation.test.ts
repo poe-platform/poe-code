@@ -1,12 +1,10 @@
 import { waitForRetryEffects } from "../test/fixtures/retry-effects.js";
 import { EventEmitter } from "node:events";
-import { vol } from "memfs";
+import { createFs, readText } from "../test/native-files.js";
+import { statFusePath } from "@poe-code/safe-fs/core";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
+
 
 import {
   Budget,
@@ -355,7 +353,6 @@ function receiptsProvider(receipts: HostCallRecord[], requests: HostCallResumeRe
 }
 
 afterEach(() => {
-  vol.reset();
 });
 
 describe("independent AR-001 original workflows", () => {
@@ -625,12 +622,13 @@ return { same: shared === alias, closures: readers[0]() === readers[1](), count:
 describe("CLI parity for externally requested checkpoints", () => {
   it("does not claim undocumented CLI SIGUSR1 support or mistake completed snapshots for pending captures", async () => {
     const source = 'import { checkpoint } from "api"; return await checkpoint("hold");';
-    vol.fromJSON({ "/validation/source.ajs": source });
+    const adapter = await createFs({ "/validation/source.ajs": source });
     const host = makeFixture("reduction");
     const signals = new EventEmitter();
     const output: string[] = [];
     const errors: string[] = [];
     const cli = runCli(["source.ajs", "--snapshot", "pending.json"], {
+      adapter,
       cwd: "/validation",
       process: signals as unknown as Pick<NodeJS.Process, "on" | "off">,
       modulesFor: () => ({ api: { checkpoint: host.bindings.checkpoint } }),
@@ -656,7 +654,7 @@ describe("CLI parity for externally requested checkpoints", () => {
       expect(signals.listenerCount("SIGUSR1")).toBe(0);
       expect(signals.emit("SIGUSR1")).toBe(false);
       await new Promise<void>((resolve) => setImmediate(resolve));
-      capturedWhilePending = host.isHeld() && vol.existsSync("/validation/pending.json");
+      capturedWhilePending = host.isHeld() && await statFusePath(adapter, "/validation/pending.json").then(() => true, () => false);
     } finally {
       host.release();
     }
@@ -667,11 +665,12 @@ describe("CLI parity for externally requested checkpoints", () => {
 
   it("preserves documented SIGINT checkpoint recovery while the ordinary host call is still pending", async () => {
     const source = 'import { checkpoint } from "api"; return await checkpoint("hold");';
-    vol.fromJSON({ "/validation/source.ajs": source });
+    const adapter = await createFs({ "/validation/source.ajs": source });
     const host = makeFixture("reduction");
     const signals = new EventEmitter();
     const errors: string[] = [];
     const cli = runCli(["source.ajs", "--snapshot", "interrupted.json"], {
+      adapter,
       cwd: "/validation",
       process: signals as unknown as Pick<NodeJS.Process, "on" | "off">,
       modulesFor: () => ({ api: { checkpoint: host.bindings.checkpoint } }),
@@ -694,7 +693,7 @@ describe("CLI parity for externally requested checkpoints", () => {
       expect(host.isHeld()).toBe(true);
       expect(errors.join("")).toContain("Interrupted by SIGINT");
       const snapshot = JSON.parse(
-        vol.readFileSync("/validation/interrupted.json", "utf8") as string
+        await readText(adapter, "/validation/interrupted.json")
       );
       expect(snapshot.executionSemantics).toBe("jobs-v9");
       const rebound = makeFixture("reduction", false);

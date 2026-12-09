@@ -2,41 +2,12 @@ import { constants as nodeFsConstants } from "node:fs";
 import * as nodeUtil from "node:util";
 import { Volume, createFsFromVolume } from "memfs";
 
-import { makeFsModule, type FsImplementation } from "./fs.js";
+import { makeFsModule } from "./fs.js";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, symlinkFusePath, linkFusePath, setattrFusePath } from "@poe-code/safe-fs/core";
 
-// The one case table the fs module's conformance is measured against. It is data rather than
-// assertions because three suites read it and each asks it a different question:
-//
-//   - fs.conformance.test.ts drives every case twice over identical volumes — once through the
-//     module and once against memfs directly — and proves the two answers are the same; it then
-//     drives each case once more and holds the answer against real node's recorded truth;
-//   - fs.test.ts drives each case against a stub replaying `node`, so node's full truth
-//     (errno, syscall, and dest included) is asserted with no real filesystem, and drives the
-//     cases memfs models node's way over a volume so the operation's effect is exercised;
-//   - scripts/record-fs-conformance.ts records what real node:fs/promises answers for every case
-//     into fs.node-truth.json, in a temporary directory it removes again. Refresh it with
-//     `npm run record:fs-conformance`, on each platform the suite runs on; the suite fails when a
-//     case it defines has no recording, so adding a case here forces a re-record.
-//
-// Every case's semantics below were recorded from real node v22.22.2 on darwin with a umask of
-// 0o022, and the fixture is what proves they still are: the recorder answers for the same table.
-//
-// What a case may state and what it must derive is the whole of how this table stays honest
-// across platforms. A case states its code, the syscall node blamed, and the paths it was
-// handed — that is the semantic claim, and it holds wherever node runs. It never states an
-// errno: an errno is the number the running platform gives the code (ENOTEMPTY is -66 on darwin
-// and -39 on linux), so systemErrorTruth reads it back from node's own table instead, and
-// fs.conformance.test.ts fails any case whose errno disagrees with the running platform's. The
-// message text is composed the same way for consistency rather than necessity — libuv carries
-// its own description strings, so only the number moves between platforms.
-//
-// What no derivation can settle is a case where the platform picks a different code altogether:
-// darwin's copyfile refuses a directory source with ENOTSUP where linux answers EISDIR. The one
-// such case is marked below, and the per-platform fixture is what answers for it.
-//
-// A case is a title, the volume it needs, and one call. It carries no assertion: what the two
-// drives prove is fixed, so a case that wants its own expectation wants a test rather than a
-// row here.
+// Shared cases for native FUSE conformance and the Node recording script.
+// Fixtures describe semantic results and errno names. The recorder supplies
+// platform-specific Node details; native conformance compares portable outcomes.
 
 const SAMPLE_TEXT = "héllo ✓";
 
@@ -182,33 +153,6 @@ export function systemErrorMessage(
   return `${code}: ${description}, ${syscall}${target}${destination}`;
 }
 
-// Answers exactly what real node answered for the case. Every operation name is stubbed with
-// the same answer rather than a per-case list: only the operation the case invokes is reached,
-// because with no root the module calls nothing else, so answering every name cannot let a
-// case pass through an operation it did not name.
-export function createNodeTruthFs(truth: RecordedTruth): FsImplementation {
-  const answer = async (): Promise<unknown> => {
-    if ("result" in truth) {
-      return truth.result;
-    }
-
-    const error: NodeJS.ErrnoException & { dest?: string } = new Error(truth.message);
-    error.name = truth.name;
-    error.code = truth.code;
-    error.errno = truth.errno;
-    error.syscall = truth.syscall;
-    error.path = truth.path;
-
-    if (truth.dest !== undefined) {
-      error.dest = truth.dest;
-    }
-
-    throw error;
-  };
-
-  return new Proxy({} as FsImplementation, { get: () => answer });
-}
-
 // Reads every field node carries, so a replay proves errno, syscall, and dest cross
 // unchanged rather than only the message.
 export async function readRecordedOutcome(operation: Promise<unknown>): Promise<RecordedTruth> {
@@ -267,21 +211,51 @@ export function toRecordedObserved(entry: RecordedCase): Observed {
 
 // The volume every case starts from, and the two drivers a differential needs: the module over
 // one copy of it and memfs's own promises API over an identical copy.
-export function driveCase(testCase: FsConformanceCase): {
+export async function driveCase(testCase: FsConformanceCase): Promise<{
   fs: FsCaseDriver;
   reference: FsCaseDriver;
   volume: Volume;
-} {
+}> {
   const volume = createCaseVolume(testCase);
   const referenceVolume = createCaseVolume(testCase);
-
+  const adapter = await createFuseFixture(volume);
   return {
-    fs: makeFsModule({
-      fs: createFsFromVolume(volume).promises as unknown as FsImplementation
-    }) as unknown as FsCaseDriver,
+    fs: makeFsModule({ adapter }) as unknown as FsCaseDriver,
     reference: createFsFromVolume(referenceVolume).promises as unknown as FsCaseDriver,
     volume
   };
+}
+
+export async function createFuseFixture(volume: Volume) {
+  const core = createMemoryFuseFileSystem();
+  const directories = ["/"];
+  const metadata: { path: string; mode: number; atimeMs: number; mtimeMs: number }[] = [];
+  const files = new Map<number, string>();
+  for (const directory of directories) {
+    for (const name of volume.readdirSync(directory) as string[]) {
+      const path = (directory === "/" ? "" : directory) + "/" + name;
+      const stat = volume.lstatSync(path);
+      if (stat.isDirectory()) {
+        await mkdirFusePath(core, path);
+        directories.push(path);
+      } else if (files.has(Number(stat.ino))) {
+        await linkFusePath(core, files.get(Number(stat.ino))!, path);
+      } else if (stat.isSymbolicLink()) {
+        await symlinkFusePath(core, String(volume.readlinkSync(path)), path);
+        files.set(Number(stat.ino), path);
+      } else {
+        await writeFuseFile(core, path, volume.readFileSync(path) as Uint8Array);
+        files.set(Number(stat.ino), path);
+      }
+      if (!stat.isSymbolicLink()) metadata.push({ path, mode: stat.mode & 0o7777, atimeMs: stat.atimeMs, mtimeMs: stat.mtimeMs });
+    }
+  }
+  for (const entry of metadata.reverse()) await setattrFusePath(core, entry.path, {
+    mode: entry.mode,
+    atimeNs: BigInt(Math.round(entry.atimeMs)) * 1_000_000n,
+    mtimeNs: BigInt(Math.round(entry.mtimeMs)) * 1_000_000n
+  });
+  return core;
 }
 
 // The directory every case's paths are spelled under. The recorder rebuilds the volume below

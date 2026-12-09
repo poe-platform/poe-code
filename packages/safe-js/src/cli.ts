@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { resolvePath } from "@poe-code/safe-fs/core";
-import { createHostFileSystem } from "@poe-code/safe-fs/node";
+import { realpath } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 import type { RunCliOptions } from "./cli-runtime.js";
@@ -10,7 +10,7 @@ import {
   withBrokenPipeGuard
 } from "./output-stream.js";
 
-export type { ReadMarkdownFile, WriteMarkdownFile, RunCliOptions } from "./cli-runtime.js";
+export type { RunCliOptions } from "./cli-runtime.js";
 
 export async function runCli(
   argv: readonly string[],
@@ -84,10 +84,9 @@ async function isDirectExecution(entryPoint: string | undefined): Promise<boolea
   }
 
   try {
-    const fs = createHostFileSystem();
     const [resolvedEntryPoint, resolvedModule] = await Promise.all([
-      fs.realpath(resolvePath(process.cwd(), entryPoint)),
-      fs.realpath(fileURLToPath(import.meta.url))
+      realpath(resolvePath(process.cwd(), entryPoint)),
+      realpath(fileURLToPath(import.meta.url))
     ]);
     return resolvedEntryPoint === resolvedModule;
   } catch {

@@ -1,10 +1,13 @@
+import { createFs, seedFiles, readText } from "../../test/native-files.js";
+import { mkdirFusePath, writeFuseFile, statFusePath, type FuseFileSystem } from "@poe-code/safe-fs/core";
+let core: FuseFileSystem;
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { vol } from "memfs";
 
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
+
+vi.mock("#safe-js-platform", async importOriginal => ({
+  ...await importOriginal(),
+  openHostSourceFileSystem: vi.fn(async () => ({ ...core, destroy: async () => {} }))
+}));
 
 const { createSandboxClosure, createSandboxPromise } = await import("../interp/values.js");
 const { makeHarnessModule } = await import("../modules/harness.js");
@@ -38,8 +41,8 @@ async function withObjectPrototypeProperties<T>(
 }
 
 describe("runHarness", () => {
-  beforeEach(() => {
-    vol.reset();
+  beforeEach(async () => {
+    core = await createFs();
   });
 
   afterEach(() => {
@@ -50,7 +53,7 @@ describe("runHarness", () => {
   it("loads frontmatter and the first js block, builds modules, and returns the run result", async () => {
     const filepath = "/repo/docs/plans/example.md";
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [filepath]: [
         "---",
         "kind: pipeline",
@@ -107,7 +110,7 @@ describe("runHarness", () => {
 
   it("ignores inherited frontmatter metadata for markdown harnesses", async () => {
     const filepath = "/repo/docs/plans/no-frontmatter.md";
-    vol.fromJSON({
+    await seedFiles(core, {
       [filepath]: [
         "```js",
         'import { meta } from "harness";',
@@ -156,8 +159,8 @@ describe("runHarness", () => {
 
   it("normalizes harness paths under a file parent", async () => {
     const filepath = "/repo/docs/plans/missing.md";
-    vol.mkdirSync("/repo", { recursive: true });
-    vol.writeFileSync("/repo/docs", "not a directory");
+    await mkdirFusePath(core, "/repo", { recursive: true });
+    await writeFuseFile(core, "/repo/docs", new TextEncoder().encode("not a directory"));
 
     await expect(
       runHarness(filepath, {
@@ -169,7 +172,7 @@ describe("runHarness", () => {
   it("normalizes missing paired raw script files", async () => {
     const filepath = "/repo/docs/plans/example.md";
     const scriptPath = "/repo/docs/plans/example.ajs";
-    vol.fromJSON({
+    await seedFiles(core, {
       [filepath]: "---\nkind: pipeline\n---\nbody"
     });
 
@@ -182,7 +185,7 @@ describe("runHarness", () => {
 
   it("throws a clear error when the path points at a directory", async () => {
     const filepath = "/repo/docs/plans/directory.md";
-    vol.mkdirSync(filepath, { recursive: true });
+    await mkdirFusePath(core, filepath, { recursive: true });
 
     await expect(
       runHarness(filepath, {
@@ -194,7 +197,7 @@ describe("runHarness", () => {
   it("throws a no code block error when the file is empty", async () => {
     const filepath = "/repo/docs/plans/empty.md";
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [filepath]: ""
     });
 
@@ -209,7 +212,7 @@ describe("runHarness", () => {
     const rawPath = "/repo/docs/plans/raw.ajs";
     const markdownPath = "/repo/docs/plans/markdown.md";
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [rawPath]: "#!/usr/bin/env bun\nreturn 1;",
       [markdownPath]: ["# Example", "", "```js", "#!/usr/bin/env node", "return 2;", "```"].join(
         "\n"
@@ -238,7 +241,7 @@ describe("runHarness", () => {
   it("reports parse errors on source-mapped markdown lines", async () => {
     const filepath = "/repo/docs/plans/syntax.md";
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [filepath]: [
         "---",
         "kind: pipeline",
@@ -266,7 +269,7 @@ describe("runHarness", () => {
     const filepath = "/repo/docs/plans/await-throws.md";
     const cleanup = vi.fn(() => undefined);
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [filepath]: [
         "---",
         "kind: pipeline",
@@ -287,7 +290,7 @@ describe("runHarness", () => {
 
     const ajsPath = "/repo/docs/plans/await-throws.ajs";
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [ajsPath]: [
         'import { cleanup, fail } from "api";',
         "export default async (frontmatter) => {",
@@ -330,7 +333,7 @@ describe("runHarness", () => {
   it("returns the value when the harness completes with no awaits", async () => {
     const filepath = "/repo/docs/plans/no-awaits.md";
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [filepath]: [
         "---",
         "kind: pipeline",
@@ -356,7 +359,7 @@ describe("runHarness", () => {
   it("invokes a markdown default export with no arguments", async () => {
     const filepath = "/repo/docs/plans/default-export.md";
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [filepath]: [
         "---",
         "kind: pipeline",
@@ -383,7 +386,7 @@ describe("runHarness", () => {
     const filepath = "/repo/docs/plans/modules-for-throws.md";
     const error = new Error("module setup failed");
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [filepath]: ["```js", "return 'missed';", "```"].join("\n")
     });
 
@@ -399,7 +402,7 @@ describe("runHarness", () => {
   it("names the missing module when modulesFor omits a required module", async () => {
     const filepath = "/repo/docs/plans/missing-module.md";
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [filepath]: [
         "---",
         "kind: pipeline",
@@ -424,7 +427,7 @@ describe("runHarness", () => {
     const filepath = "/repo/docs/plans/no-snapshots.md";
     const write = vi.fn(async () => undefined);
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [filepath]: [
         "---",
         "kind: pipeline",
@@ -467,7 +470,7 @@ describe("runHarness", () => {
   it("allows harness applyConstraints through lint and runtime module exports", async () => {
     const filepath = "/repo/docs/plans/constrained.md";
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [filepath]: [
         "---",
         "kind: pipeline",
@@ -501,7 +504,7 @@ describe("runHarness", () => {
     const filepath = "/repo/docs/plans/invalid.md";
     const execute = vi.fn(() => "ran");
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [filepath]: [
         "---",
         "kind: pipeline",
@@ -541,7 +544,7 @@ describe("runHarness", () => {
   it("reports lint diagnostics on the original file lines for BOM and CRLF content", async () => {
     const filepath = "/repo/docs/plans/windows.md";
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [filepath]: [
         "\uFEFF---",
         "kind: pipeline",
@@ -579,7 +582,7 @@ describe("runHarness", () => {
   it("supports map-based module registries for linting and execution", async () => {
     const filepath = "/repo/docs/plans/map-registry.md";
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [filepath]: [
         "---",
         "kind: pipeline",
@@ -620,7 +623,7 @@ describe("runHarness", () => {
   it("runs the body directly when the file has frontmatter but no fenced script block", async () => {
     const filepath = "/repo/docs/plans/no-fence.md";
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [filepath]: ["---", "kind: pipeline", "version: 1", "---", "", "return 42;"].join("\n")
     });
 
@@ -646,7 +649,7 @@ describe("runHarness", () => {
       }
     }));
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [filepath]: [
         "/*",
         "```js",
@@ -688,7 +691,7 @@ describe("runHarness", () => {
       }
     }));
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [filepath]: [
         "/*",
         "```js",
@@ -720,7 +723,7 @@ describe("runHarness", () => {
   it("does not register the harness module for .ajs files", async () => {
     const filepath = "/repo/scripts/no-harness.ajs";
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [filepath]: ['import { meta } from "harness";', "return meta.filepath;"].join("\n")
     });
 
@@ -753,7 +756,7 @@ describe("runHarness", () => {
   it("does not register the harness module for .safejs files", async () => {
     const filepath = "/repo/scripts/no-harness.safejs";
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [filepath]: ['import { meta } from "harness";', "return meta.filepath;"].join("\n")
     });
 
@@ -788,7 +791,7 @@ describe("runHarness", () => {
     const controller = new AbortController();
     const after = vi.fn(() => "after");
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [filepath]: [
         "---",
         "kind: pipeline",
@@ -830,7 +833,7 @@ describe("runHarness", () => {
   it("does not mark inherited error names as aborted", async () => {
     const filepath = "/repo/docs/plans/inherited-abort.md";
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [filepath]: [
         "---",
         "kind: pipeline",
@@ -866,7 +869,7 @@ describe("runHarness", () => {
   });
 
   it("checkpoints the running script to snapshotPath", async () => {
-    vol.mkdirSync("/checkpoints");
+    await mkdirFusePath(core, "/checkpoints");
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-04-29T00:00:00.000Z"));
 
@@ -875,7 +878,7 @@ describe("runHarness", () => {
     const second = createDeferred<string>();
     let waitCalls = 0;
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [filepath]: [
         "---",
         "kind: pipeline",
@@ -910,14 +913,14 @@ describe("runHarness", () => {
 
     await vi.advanceTimersByTimeAsync(0);
     expect(waitCalls).toBe(1);
-    expect(vol.existsSync("/checkpoints/harness.json")).toBe(false);
+    expect(await statFusePath(core, "/checkpoints/harness.json").then(() => true, () => false)).toBe(false);
 
     await vi.advanceTimersByTimeAsync(30_000);
     first.resolve("alpha");
     await flushMicrotasks();
     await vi.waitFor(() => expect(waitCalls).toBe(2), { interval: 1, timeout: 1000 });
     expect(
-      JSON.parse(vol.readFileSync("/checkpoints/harness.json", "utf8") as string)
+      JSON.parse(await readText(core, "/checkpoints/harness.json") as string)
     ).toMatchObject({
       sourceHash: expect.any(String)
     });
@@ -931,8 +934,8 @@ describe("runHarness", () => {
 });
 
 describe("runHarnessPair", () => {
-  beforeEach(() => {
-    vol.reset();
+  beforeEach(async () => {
+    core = await createFs();
   });
 
   afterEach(() => {
@@ -943,7 +946,7 @@ describe("runHarnessPair", () => {
     const mdPath = "/repo/harnesses/no-frontmatter.md";
     const ajsPath = "/repo/harnesses/no-frontmatter.ajs";
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [mdPath]: "Body",
       [ajsPath]: [
         "export default async (frontmatter) =>",
@@ -981,7 +984,7 @@ describe("runHarnessPair", () => {
     const mdPath = "/repo/harnesses/unsupported-mode.md";
     const ajsPath = "/repo/harnesses/unsupported-mode.ajs";
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [mdPath]: [
         "---",
         "agents:",
@@ -1007,7 +1010,7 @@ describe("runHarnessPair", () => {
     const mdPath = "/repo/harnesses/supported-mode.md";
     const ajsPath = "/repo/harnesses/supported-mode.ajs";
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [mdPath]: [
         "---",
         "agents:",
@@ -1030,7 +1033,7 @@ describe("runHarnessPair", () => {
     const mdPath = "/repo/harnesses/example.md";
     const ajsPath = "/repo/harnesses/example.ajs";
 
-    vol.fromJSON({
+    await seedFiles(core, {
       [mdPath]: ["---", "name: alpha", "---", "", "Body"].join("\n"),
       [ajsPath]: [
         'import { step } from "state";',

@@ -2,13 +2,10 @@ import { fileURLToPath } from "node:url";
 import { fs, vol } from "memfs";
 import { expect, it, vi } from "vitest";
 
-vi.mock("node:fs/promises", () => fs.promises);
 const { realpath } = vi.hoisted(() => ({ realpath: vi.fn() }));
-vi.mock("@poe-code/safe-fs/node", () => ({
-  createHostFileSystem: () => ({ realpath })
-}));
+vi.mock("node:fs/promises", () => ({ ...fs.promises, realpath }));
 
-it.each([true, false])("uses safe-fs canonical paths to detect a symlinked CLI entry (direct=%s)", async direct => {
+it.each([true, false])("uses native canonical paths to detect a symlinked CLI entry (direct=%s)", async direct => {
   vi.resetModules();
   vol.reset();
   realpath.mockReset().mockImplementation(async (path: string) =>

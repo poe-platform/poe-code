@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { fs, vol } from "memfs";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createFs } from "../../test/native-files.js";
+import { describe, expect, it, vi } from "vitest";
 
 import type { ModuleExports, ModuleRegistry } from "./registry.js";
 
@@ -38,9 +38,7 @@ type Runtime = Pick<typeof import("../index.js"), "dump" | "Budget" | "restore" 
 const runtime = { exports: {} as Runtime };
 const require = createRequire(import.meta.url);
 new Function("require", "module", "exports", bundled.outputFiles[0]!.text)(
-  (name: string) => name === "node:fs/promises"
-    ? fs.promises
-    : require(name),
+  require,
   runtime,
   runtime.exports
 );
@@ -442,10 +440,6 @@ const checkpointSource =
   'import * as first from "api";\nimport * as second from "api";\nimport { read, data } from "api";\nconst saved = [first, { namespace: second }];\nlet total = 0;\nfor (let index = 0; index < 80; index += 1) total += index;\ndata.count += 1;\nconst firstValue = await first.read(data.count);\nfor (let index = 0; index < 80; index += 1) total += index;\ndata.count += 1;\nconst secondValue = await read(data.count);\nfor (let index = 0; index < 80; index += 1) total += index;\nreturn [first === second, saved[0] === saved[1].namespace,\nfirst.read === read, first.data === data, data.count, firstValue, secondValue, total];';
 const checkpointExpected = [true, true, true, true, 2, 11, 12, 9480];
 
-beforeEach(() => {
-  vol.reset();
-});
-
 describe("MC-002 independent original graph validation", () => {
   it("retains the exact substantial original source bytes", () => {
     expect(createHash("sha256").update(originalGraph).digest("hex")).toBe(
@@ -472,12 +466,13 @@ describe("MC-002 independent original graph validation", () => {
     }
   );
 
-  it("matches the complete original graph through the public memfs harness", async () => {
+  it("matches the complete original graph through the public native-memory harness", async () => {
     const filepath = "/validation/original-graph.safejs";
-    vol.fromJSON({ [filepath]: originalGraph });
+    const adapter = await createFs({ [filepath]: originalGraph });
     const { modules, calls } = createGraphModules("object", "object");
     const modulesFor = vi.fn(() => modules);
     const result = await runHarness(filepath, {
+      adapter,
       modulesFor,
       budget: new Budget({ maxSteps: 100_000 })
     });

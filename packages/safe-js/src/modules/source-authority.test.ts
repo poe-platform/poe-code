@@ -1,5 +1,6 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import {beforeEach, expect, it, onTestFinished, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs/core";
 import {createRootedSourceResolver} from "./source-files.js";
 import {SourceModuleGraph} from "./source-graph.js";
 import {createModuleEnvironment} from "./registry.js";
@@ -13,10 +14,10 @@ import {createSink} from "../../test/sinks.js";
 beforeEach(() => {vi.restoreAllMocks();});
 
 async function grant(files: Record<string, string> = {"/grant/dep.js": "export const value=1"}) {
-  const adapter = new MemoryFileSystem();
+  const adapter = createMemoryFuseFileSystem();
   for (const [filename, source] of Object.entries(files)) {
-    await adapter.mkdir(filename.slice(0, filename.lastIndexOf("/")), {recursive: true});
-    await adapter.writeFile(filename, new TextEncoder().encode(source));
+    await mkdirFusePath(adapter, filename.slice(0, filename.lastIndexOf("/")), {recursive: true});
+    await writeFuseFile(adapter, filename, new TextEncoder().encode(source));
   }
   const resolver = await createRootedSourceResolver("/grant", adapter);
   onTestFinished(() => resolver.dispose());
@@ -26,18 +27,16 @@ async function grant(files: Record<string, string> = {"/grant/dep.js": "export c
 it.each(["acorn", "node:fs", "/grant/dep.js", "file:///grant/dep.js", "https://allowed.test/dep.js",
   "../outside/secret.js", "./../../outside/secret.js"])("denies %s before filesystem access", async specifier => {
   const {adapter, resolver} = await grant();
-  const lookup = vi.spyOn(adapter.fuse!, "lookup");
-  const open = vi.spyOn(adapter.fuse!, "open");
-  const realpath = vi.spyOn(adapter, "realpath");
+  const lookup = vi.spyOn(adapter, "lookup");
+  const open = vi.spyOn(adapter, "open");
   expect(await resolver(specifier, "/grant/entry.js", {})).toBeUndefined();
-  expect(realpath).not.toHaveBeenCalled();
   expect(lookup).not.toHaveBeenCalled();
   expect(open).not.toHaveBeenCalled();
 });
 
 it.each(["./dep.js", "./sub/../dep.js", "././dep.js"])("canonicalizes allowed dot segments in %s", async specifier => {
   const {adapter, resolver} = await grant();
-  await adapter.mkdir("/grant/sub");
+  await mkdirFusePath(adapter, "/grant/sub");
   expect(await resolver(specifier, "/grant/entry.js", {}))
     .toEqual({id: "/grant/dep.js", source: "export const value=1"});
 });
@@ -50,9 +49,8 @@ it.each(["%2f", "%2F", "%5c", "%2e%2e"])("treats %s as literal filesystem text w
 
 it("denies an outside referrer and an already revoked signal before filesystem access", async () => {
   const {adapter, resolver} = await grant();
-  const open = vi.spyOn(adapter.fuse!, "open");
-  const lookup = vi.spyOn(adapter.fuse!, "lookup");
-  const realpath = vi.spyOn(adapter, "realpath");
+  const open = vi.spyOn(adapter, "open");
+  const lookup = vi.spyOn(adapter, "lookup");
   expect(await resolver("./dep.js", "/outside/entry.js", {})).toBeUndefined();
   const controller = new AbortController();
   const reason = new Error("grant revoked");
@@ -60,7 +58,6 @@ it("denies an outside referrer and an already revoked signal before filesystem a
   await expect(resolver("./dep.js", "/grant/entry.js", {signal: controller.signal})).rejects.toBe(reason);
   expect(open).not.toHaveBeenCalled();
   expect(lookup).not.toHaveBeenCalled();
-  expect(realpath).not.toHaveBeenCalled();
 });
 
 it("preserves opaque host-approved specifiers and redirect canonical identity", async () => {
@@ -137,7 +134,7 @@ it.each(["./dep.js", "../outside/secret.js", "file:///grant/dep.js", "acorn", "n
   const stdout = createSink();
   const stderr = createSink();
   const code = await runCli(["--source-type", "module", "--source-root", "/grant", "/grant/entry.mjs"], {
-    adapter, cwd: "/", stdout, stderr
+    adapter: adapter, cwd: "/", stdout, stderr
   });
   const execution = run(source, {sourceType: "module", sourceResolver: resolver, filename: await resolver.entryId("entry.mjs")});
   if (specifier === "./dep.js") {

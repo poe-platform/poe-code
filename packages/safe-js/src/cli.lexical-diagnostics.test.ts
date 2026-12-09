@@ -1,3 +1,4 @@
+import { createFs } from "../test/native-files.js";
 import { expect, it } from "vitest";
 import { createSink } from "../test/sinks.js";
 import { runCli } from "./cli.js";
@@ -6,8 +7,7 @@ it.each(["agent", "module"])("renders %s syntax diagnostics from original source
   const stderr = createSink();
   const stdout = createSink();
   const code = await runCli([...(grammar === "module" ? ["--source-type", "module"] : []), "broken.ajs"], {
-    cwd: "/guest", readFile: async () => 'const 𐐀 = 1;\r\nconst broken = );',
-    stat: async () => ({ isFile: () => true }), stderr, stdout
+    cwd: "/guest", adapter: await createFs({ "/guest/broken.ajs": 'const 𐐀 = 1;\r\nconst broken = );' }), stderr, stdout
   });
   expect(code).toBe(2);
   expect(stdout.output()).toBe("");
@@ -20,8 +20,7 @@ it.each(["agent", "module"])("renders %s syntax diagnostics from original source
 it.each(["agent", "module"])("executes the valid %s neighbor", async grammar => {
   const stderr = createSink();
   expect(await runCli([...(grammar === "module" ? ["--source-type", "module"] : []), "valid.ajs"], {
-    cwd: "/guest", readFile: async () => 'const 𐐀 = 1;\r\nconst valid = 2; void (𐐀 + valid);',
-    stat: async () => ({ isFile: () => true }), stderr, stdout: createSink()
+    cwd: "/guest", adapter: await createFs({ "/guest/valid.ajs": 'const 𐐀 = 1;\r\nconst valid = 2; void (𐐀 + valid);' }), stderr, stdout: createSink()
   })).toBe(0);
   expect(stderr.output()).toBe("");
 });
@@ -29,8 +28,7 @@ it.each(["agent", "module"])("executes the valid %s neighbor", async grammar => 
 it("keeps guest-thrown SyntaxError a runtime failure", async () => {
   const stderr = createSink();
   expect(await runCli(["runtime.ajs"], {
-    cwd: "/guest", readFile: async () => 'throw new SyntaxError("guest failure")',
-    stat: async () => ({ isFile: () => true }), stderr, stdout: createSink()
+    cwd: "/guest", adapter: await createFs({ "/guest/runtime.ajs": 'throw new SyntaxError("guest failure")' }), stderr, stdout: createSink()
   })).toBe(1);
   expect(stderr.output()).toContain("guest failure");
 });

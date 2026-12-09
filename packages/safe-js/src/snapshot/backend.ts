@@ -1,6 +1,6 @@
-import { hostFs } from "#safe-js-platform";
-import { createFsBridge, type FileSystem } from "@poe-code/safe-fs/core";
-import { fsCodec } from "../modules/fs-codec.js";
+import { openHostSourceFileSystem } from "#safe-js-platform";
+import { BytePath, openFuseFile, readFuseFile, resolveFuseParent, statFusePath, type FuseFileSystem } from "@poe-code/safe-fs/core";
+import { withFileSystem } from "../filesystem.js";
 import { dirname } from "../modules/paths.js";
 
 import { getOwnErrorCode, hasOwnErrorCode } from "../error-codes.js";
@@ -16,7 +16,7 @@ export interface SnapshotBackend {
 }
 
 export type FileSnapshotBackendOptions = {
-  adapter?: FileSystem;
+  adapter?: FuseFileSystem;
   writeMaxAttempts?: number;
   writeRetryDelayMs?: number;
 };
@@ -26,16 +26,8 @@ const DEFAULT_WRITE_RETRY_DELAY_MS = 100;
 const LOCKED_FILE_ERROR_CODES = new Set(["EACCES", "EBUSY", "EPERM"]);
 const adapterOperations = new WeakMap<object, Map<string, Promise<void>>>();
 
-type SnapshotIo = {
-  readFile(path: string, encoding: "utf8"): Promise<string>;
-  writeFile(path: string, contents: string, options: { encoding: "utf8"; flag: "wx" }): Promise<void>;
-  rename(from: string, to: string): Promise<void>;
-  stat(path: string): Promise<{ isDirectory(): boolean }>;
-  unlink(path: string): Promise<void>;
-};
-
 export class FileSnapshotBackend implements SnapshotBackend {
-  readonly #io: SnapshotIo;
+  readonly #adapter: FuseFileSystem | undefined;
   readonly #pendingOperations: Map<string, Promise<void>>;
   readonly #writeMaxAttempts: number;
   readonly #writeRetryDelayMs: number;
@@ -44,21 +36,21 @@ export class FileSnapshotBackend implements SnapshotBackend {
     readonly path: string,
     options: FileSnapshotBackendOptions = {}
   ) {
-    const adapter = options.adapter ?? hostFs;
+    const adapter = options.adapter ?? openHostSourceFileSystem;
     let pending = adapterOperations.get(adapter);
     if (pending === undefined) {
       pending = new Map();
       adapterOperations.set(adapter, pending);
     }
     this.#pendingOperations = pending;
-    this.#io = options.adapter === undefined ? hostFs : createFsBridge(options.adapter, { codec: fsCodec });
+    this.#adapter = options.adapter;
     this.#writeMaxAttempts = options.writeMaxAttempts ?? DEFAULT_WRITE_MAX_ATTEMPTS;
     this.#writeRetryDelayMs = options.writeRetryDelayMs ?? DEFAULT_WRITE_RETRY_DELAY_MS;
   }
 
   async read(): Promise<Snapshot | undefined> {
     try {
-      return JSON.parse(await this.#io.readFile(this.path, "utf8")) as Snapshot;
+      return JSON.parse(await withFileSystem(this.#adapter, async fs => new TextDecoder("utf-8", { ignoreBOM: true }).decode(await readFuseFile(fs, this.path)))) as Snapshot;
     } catch (error) {
       if (hasErrorCode(error, "ENOENT")) {
         return undefined;
@@ -74,17 +66,23 @@ export class FileSnapshotBackend implements SnapshotBackend {
 
   async write(snapshot: Snapshot): Promise<void> {
     await enqueueOperation(this.#pendingOperations, this.path, () =>
-      writeSnapshotAtomically(this.#io, this.path, snapshot, {
+      withFileSystem(this.#adapter, fs => writeSnapshotAtomically(fs, this.path, snapshot, {
         maxAttempts: this.#writeMaxAttempts,
         retryDelayMs: this.#writeRetryDelayMs
-      })
+      }))
     );
   }
 
   async remove(): Promise<void> {
     await enqueueOperation(this.#pendingOperations, this.path, async () => {
       try {
-        await this.#io.unlink(this.path);
+        await withFileSystem(this.#adapter, async fs => {
+          const parent = await resolveFuseParent(fs, this.path);
+          try {
+            if (!fs.unlink) throw new TypeError("Snapshot storage does not support unlink.");
+            await fs.unlink(parent.ino, parent.name);
+          } finally { await parent.forget(); }
+        });
       } catch (error) {
         if (!hasErrorCode(error, "ENOENT")) {
           throw error;
@@ -95,7 +93,7 @@ export class FileSnapshotBackend implements SnapshotBackend {
 }
 
 async function writeSnapshotAtomically(
-  io: SnapshotIo,
+  fs: FuseFileSystem,
   snapshotPath: string,
   snapshot: Snapshot,
   options: {
@@ -106,12 +104,12 @@ async function writeSnapshotAtomically(
   const parentPath = dirname(snapshotPath);
   const contents = serializeSafeJSSnapshot(snapshot);
 
-  await assertParentDirectoryExists(io, snapshotPath, parentPath);
+  await assertParentDirectoryExists(fs, snapshotPath, parentPath);
 
   for (let attempt = 1; attempt <= options.maxAttempts; attempt += 1) {
     try {
       const temporaryPath = `${snapshotPath}.${globalThis.crypto.randomUUID()}.tmp`;
-      await writeSnapshotOnce(io, temporaryPath, snapshotPath, contents);
+      await writeSnapshotOnce(fs, temporaryPath, snapshotPath, contents);
       return;
     } catch (error) {
       if (hasErrorCode(error, "EEXIST")) {
@@ -146,13 +144,13 @@ async function writeSnapshotAtomically(
 }
 
 async function assertParentDirectoryExists(
-  io: SnapshotIo,
+  fs: FuseFileSystem,
   snapshotPath: string,
   parentPath: string
 ): Promise<void> {
   try {
-    const parent = await io.stat(parentPath);
-    if (!parent.isDirectory()) {
+    const parent = await statFusePath(fs, parentPath);
+    if (parent.type !== "directory") {
       throw new Error(
         `Cannot write snapshot at ${snapshotPath}: parent path ${parentPath} is not a directory`
       );
@@ -171,31 +169,42 @@ async function assertParentDirectoryExists(
   }
 }
 
-async function writeSnapshotOnce(
-  io: SnapshotIo,
+export async function writeSnapshotOnce(
+  fs: FuseFileSystem,
   temporaryPath: string,
   snapshotPath: string,
   contents: string
 ): Promise<void> {
-  let temporaryCreated = false;
-  let renamed = false;
+  const parent = await resolveFuseParent(fs, snapshotPath);
+  const temporaryName = new TextEncoder().encode(temporaryPath.slice(temporaryPath.lastIndexOf("/") + 1));
+  let file: Awaited<ReturnType<typeof openFuseFile>> | undefined;
+  let failure: { reason: unknown } | undefined;
   try {
-    try {
-      await io.writeFile(temporaryPath, contents, { encoding: "utf8", flag: "wx" });
-      temporaryCreated = true;
-    } catch (error) {
-      if (!hasErrorCode(error, "EEXIST")) {
-        await removeTemporarySnapshot(io, temporaryPath).catch(() => undefined);
-      }
-      throw error;
+    if (!fs.write || !fs.rename) throw new TypeError("Snapshot storage requires writes and rename.");
+    file = await openFuseFile(fs, new BytePath(temporaryName), { root: parent.ino, flag: "wx", ...((await fs.getattr(parent.ino)).treeCleanup === true ? { ownCleanup: true } : {}) });
+    const bytes = new TextEncoder().encode(contents);
+    for (let offset = 0; offset < bytes.length;) {
+      const chunk = bytes.subarray(offset, offset + 65536);
+      const written = await fs.write(file.ino, file.fh, BigInt(offset), chunk);
+      if (!Number.isSafeInteger(written) || written <= 0 || written > chunk.length)
+        throw new Error("Snapshot storage returned an invalid write count.");
+      offset += written;
     }
-    await io.rename(temporaryPath, snapshotPath);
-    renamed = true;
-  } finally {
-    if (temporaryCreated && !renamed) {
-      await removeTemporarySnapshot(io, temporaryPath).catch(() => undefined);
-    }
+    await fs.flush?.(file.ino, file.fh);
+    await file.release();
+    await fs.rename(parent.ino, temporaryName, parent.ino, parent.name);
+  } catch (reason) {
+    failure = { reason };
+    await file?.cleanup?.remove().catch(() => undefined);
   }
+  {
+    const cleanup = await Promise.allSettled([
+      file?.release(), file?.cleanup?.close(), parent.forget()
+    ]);
+    const rejected = cleanup.find(result => result.status === "rejected");
+    if (rejected?.status === "rejected") failure ??= { reason: rejected.reason };
+  }
+  if (failure) throw failure.reason;
 }
 
 async function enqueueOperation(pendingOperations: Map<string, Promise<void>>, path: string, operation: () => Promise<void>): Promise<void> {
@@ -208,16 +217,6 @@ async function enqueueOperation(pendingOperations: Map<string, Promise<void>>, p
   } finally {
     if (pendingOperations.get(path) === queued) {
       pendingOperations.delete(path);
-    }
-  }
-}
-
-async function removeTemporarySnapshot(io: SnapshotIo, temporaryPath: string): Promise<void> {
-  try {
-    await io.unlink(temporaryPath);
-  } catch (error) {
-    if (!hasErrorCode(error, "ENOENT")) {
-      throw error;
     }
   }
 }

@@ -43,8 +43,9 @@ test(`portable SDK executes without Node globals or shared memory under ${condit
   const result = await build({
     stdin: { contents: `import { run, makeFsModule, makeEnvModule, makeLogModule, dump, restore, parse, parseModule, parseSourceModule, deepCopyFromSandbox, deepCopyToSandbox, SandboxError, SnapshotValidationError, declareHostOperation } from "@poe-code/safe-js";
       import { createRealm, createRootedSourceResolver } from "./core.js";
-      import { MemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
-      export { run, makeFsModule, makeEnvModule, makeLogModule, createRealm, createRootedSourceResolver, MemoryFileSystem, dump, restore, parse, parseModule, parseSourceModule, deepCopyFromSandbox, deepCopyToSandbox, SandboxError, SnapshotValidationError, declareHostOperation };`, resolveDir: directory },
+      import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+      import { writeFuseFile, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+      export { run, makeFsModule, makeEnvModule, makeLogModule, createRealm, createRootedSourceResolver, createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, dump, restore, parse, parseModule, parseSourceModule, deepCopyFromSandbox, deepCopyToSandbox, SandboxError, SnapshotValidationError, declareHostOperation };`, resolveDir: directory },
     bundle: true, platform: "neutral", format: "esm", conditions: [condition], write: false,
     outdir: "/memory/safe-js", loader: {".wasm": "copy"}
   });
@@ -58,7 +59,7 @@ test(`portable SDK executes without Node globals or shared memory under ${condit
     globalThis.process = undefined; globalThis.Buffer = undefined;
     globalThis.SharedArrayBuffer = undefined;`;
   const script = `${initialize}
-    const { run, createRealm, createRootedSourceResolver, makeFsModule, makeEnvModule, makeLogModule, MemoryFileSystem, dump, restore, parse, parseModule, parseSourceModule, deepCopyFromSandbox, deepCopyToSandbox, SandboxError, SnapshotValidationError, declareHostOperation } = ${condition === "workerd" ? "sdk" : `await import(${JSON.stringify(url)})`};
+    const { run, createRealm, createRootedSourceResolver, makeFsModule, makeEnvModule, makeLogModule, createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, dump, restore, parse, parseModule, parseSourceModule, deepCopyFromSandbox, deepCopyToSandbox, SandboxError, SnapshotValidationError, declareHostOperation } = ${condition === "workerd" ? "sdk" : `await import(${JSON.stringify(url)})`};
     if ([dump, restore, parse, parseModule, parseSourceModule, deepCopyFromSandbox, deepCopyToSandbox, SandboxError, SnapshotValidationError, declareHostOperation].some(value => typeof value !== "function")) throw new Error("Missing portable API");
     const source = 'return "x".repeat(1100000);';
     const execution = run(source);
@@ -72,13 +73,13 @@ test(`portable SDK executes without Node globals or shared memory under ${condit
     const log = makeLogModule();
     log.info("portable"); log.error("failure"); log.event("ready", { ok: true });
     if (JSON.stringify(lines.map(line => line.type)) !== '["info","error","event"]') throw new Error("Portable logging failed");
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/value", new TextEncoder().encode("portable"));
-    const modules = { fs: makeFsModule({ adapter: fs.fuse, readFileMaxBytes: Infinity, hostReadMemoryLimit: Infinity }) };
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/value", new TextEncoder().encode("portable"));
+    const modules = { fs: makeFsModule({ adapter: fs, readFileMaxBytes: Infinity, hostReadMemoryLimit: Infinity }) };
     const result = await run('import {readFile} from "fs"; return await readFile("/value", "utf8");', { modules });
     if (result.returnValue !== "portable") throw new Error("Portable filesystem read failed");
-    await fs.mkdir("/source");
-    await fs.writeFile("/source/value.ajs", new TextEncoder().encode("export const value = 42;"));
+    await mkdirFusePath(fs, "/source");
+    await writeFuseFile(fs, "/source/value.ajs", new TextEncoder().encode("export const value = 42;"));
     const resolver = await createRootedSourceResolver("/source", fs);
     try {
       const imported = await run('export {value} from "./value.ajs";', {

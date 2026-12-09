@@ -1,4 +1,5 @@
-import { Volume, createFsFromVolume } from "memfs";
+import { createFs } from "../test/native-files.js";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
@@ -6,7 +7,7 @@ import { createSink } from "../test/sinks.js";
 import { runCli } from "./cli.js";
 import { createLintModulesFromRuntimeRegistry } from "./lint/runtime-modules.js";
 import { lint } from "./lint/index.js";
-import { makeFsModule, type FsImplementation } from "./modules/fs.js";
+import { makeFsModule } from "./modules/fs.js";
 import { makeTimeModule } from "./modules/time.js";
 import { run } from "./run.js";
 
@@ -288,9 +289,11 @@ describe("filesystem access at the sandbox boundary", () => {
     return `import { readFile } from "${moduleName}";\nreturn await readFile("/repo/file.txt", "utf8");`;
   }
 
-  function createMemoryFs(): FsImplementation {
-    const volume = Volume.fromJSON({ "/repo/file.txt": "contents" }, "/");
-    return createFsFromVolume(volume).promises as unknown as FsImplementation;
+  async function createMemoryFs() {
+    const core = createMemoryFuseFileSystem();
+    await mkdirFusePath(core, "/repo");
+    await writeFuseFile(core, "/repo/file.txt", new TextEncoder().encode("contents"));
+    return core;
   }
 
   it("leaves a default run() without an 'fs' module", async () => {
@@ -327,8 +330,7 @@ describe("filesystem access at the sandbox boundary", () => {
 
     const exitCode = await runCli(["script.ajs"], {
       cwd: "/repo",
-      readFile: async () => readFileSource("fs"),
-      stat: async () => ({ isFile: () => true }),
+      adapter: await createFs({ "/repo/script.ajs": readFileSource("fs") }),
       stderr,
       stdout
     });
@@ -360,8 +362,7 @@ describe("filesystem access at the sandbox boundary", () => {
 
     const exitCode = await runCli(["script.ajs"], {
       cwd: "/repo",
-      readFile: async () => readFileSource("node:fs"),
-      stat: async () => ({ isFile: () => true }),
+      adapter: await createFs({ "/repo/script.ajs": readFileSource("node:fs") }),
       stderr,
       stdout
     });
@@ -374,7 +375,7 @@ describe("filesystem access at the sandbox boundary", () => {
   // The prefix is not a way around the registry either: registering fs under 'node:fs' still
   // leaves the specifier unparseable, so the mirror case below has to use the bare name.
   it("keeps a 'node:fs' specifier refused even when an embedder registers that name", async () => {
-    const modules = { "node:fs": makeFsModule({ fs: createMemoryFs() }) };
+    const modules = { "node:fs": makeFsModule({ adapter: await createMemoryFs() }) };
 
     await expect(run(readFileSource("node:fs"), { modules })).rejects.toThrow(
       "Invalid import specifier 'node:fs' at line 1, column 26."
@@ -382,7 +383,7 @@ describe("filesystem access at the sandbox boundary", () => {
   });
 
   it("lints and runs the same 'fs' import once makeFsModule is registered", async () => {
-    const modules = { fs: makeFsModule({ fs: createMemoryFs() }) };
+    const modules = { fs: makeFsModule({ adapter: await createMemoryFs() }) };
 
     expect(
       lint(readFileSource("fs"), { modules: createLintModulesFromRuntimeRegistry(modules) })

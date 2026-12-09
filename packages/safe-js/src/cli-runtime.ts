@@ -1,9 +1,8 @@
-import {createFsBridge, type FileSystem} from "@poe-code/safe-fs/core";
-import {fsCodec} from "./modules/fs-codec.js";
+import {writeFuseFile, statFusePath, mkdirFusePath, type FuseFileSystem} from "@poe-code/safe-fs/core";
+import { readTextFile, withFileSystem } from "./filesystem.js";
 import {createRootedSourceResolver} from "./modules/source-files.js";
 import {awaitWithSignal} from "./interp/cancel.js";
 import {parseSourceModule} from "./parse/source-module.js";
-import { hostFs } from "#safe-js-platform";
 import path, { dirname, extname } from "./modules/paths.js";
 import { formatWithOptions } from "#safe-js-platform";
 
@@ -39,19 +38,8 @@ type CliStream = OutputStream;
 
 type CliProcess = Pick<NodeJS.Process, "off" | "on">;
 
-type FileStats = {
-  isFile(): boolean;
-};
-
-export type ReadMarkdownFile = (filepath: string, encoding: "utf8") => Promise<string>;
-export type WriteMarkdownFile = (
-  filepath: string,
-  source: string,
-  options: { encoding: "utf8" }
-) => Promise<void>;
-
 export type RunCliOptions = {
-  adapter?: FileSystem;
+  adapter?: FuseFileSystem;
   cwd?: string;
   env?: EnvModuleOptions;
   mcp?: McpModuleOptions;
@@ -61,11 +49,8 @@ export type RunCliOptions = {
     streams: { stderr: CliStream; stdout: CliStream }
   ) => ModuleRegistry;
   process?: CliProcess;
-  readFile?: ReadMarkdownFile;
-  stat?: (filepath: string) => Promise<FileStats>;
   stdout?: CliStream;
   stderr?: CliStream;
-  writeFile?: WriteMarkdownFile;
 };
 
 type HarnessMeta = {
@@ -113,10 +98,6 @@ export async function runCli(
   options: RunCliOptions,
   usage: string
 ): Promise<number> {
-  const io = options.adapter ? createFsBridge(options.adapter, {codec: fsCodec}) : hostFs;
-  const readFile = io.readFile.bind(io);
-  const writeFile = io.writeFile.bind(io);
-  const stat = io.stat.bind(io);
   const brokenPipe = createBrokenPipeState();
   const stdout = createSafeOutputStream(options.stdout ?? process.stdout, brokenPipe);
   const stderr = createSafeOutputStream(options.stderr ?? process.stderr, brokenPipe);
@@ -125,6 +106,7 @@ export async function runCli(
     [options.stdout ?? process.stdout, options.stderr ?? process.stderr],
     brokenPipe,
     async () => {
+      let result: number | undefined;
       try {
         if (argv[0] === "migrate") {
           const { migrateSnapshotFile } = await import("./migration-file.js");
@@ -143,36 +125,30 @@ export async function runCli(
         }
 
         const cwd = options.cwd ?? readCurrentWorkingDirectory();
-        const filepath = path.resolve(cwd, parsed.filepath);
-        const configuredFs =
-          parsed.fsConfig === undefined
-            ? undefined
-            : await resolveFsConfig(
-                parseFsConfig(
-                  await (options.readFile ?? readFile)(path.resolve(cwd, parsed.fsConfig), "utf8")
-                )
-              );
-        await assertHarnessFile({
-          displayPath: parsed.filepath,
-          filepath,
-          statFile: options.stat ?? stat
-        });
-
-        return await runScriptFile(filepath, parsed, {
-          cwd,
-          configuredFs,
-          adapter: options.adapter,
-          env: options.env,
-          mcp: options.mcp,
-          modulesFor: options.modulesFor,
-          process: options.process ?? process,
-          readFile: options.readFile ?? readFile,
-          brokenPipe,
-          stderr,
-          stdout,
-          writeFile: options.writeFile ?? writeFile
+        const displayPath = parsed.filepath;
+        const filepath = path.resolve(cwd, displayPath);
+        return await withFileSystem(options.adapter, async adapter => {
+          const configuredFs = parsed.fsConfig === undefined ? undefined : await resolveFsConfig(
+            parseFsConfig(await readTextFile(adapter, path.resolve(cwd, parsed.fsConfig)))
+          );
+          try {
+            await assertHarnessFile(adapter, displayPath, filepath);
+            result = await runScriptFile(filepath, parsed, {
+              cwd, configuredFs, adapter, sourceAdapter: options.adapter, env: options.env, mcp: options.mcp,
+              modulesFor: options.modulesFor, process: options.process ?? process,
+              brokenPipe, stderr, stdout
+            });
+            return result;
+          } finally {
+            if (configuredFs) {
+              const close = Promise.resolve().then(() => configuredFs.adapter.destroy());
+              if (result === 0) await close;
+              else await close.catch(() => undefined);
+            }
+          }
         });
       } catch (error) {
+        if (result !== undefined && result !== 0) return result;
         if (brokenPipe.closed) {
           return 0;
         }
@@ -363,24 +339,20 @@ function readPositiveInteger(value: string, flag: string): number {
   return parsed;
 }
 
-async function assertHarnessFile(input: {
-  displayPath: string;
-  filepath: string;
-  statFile: (filepath: string) => Promise<FileStats>;
-}): Promise<void> {
-  let stats: FileStats;
+async function assertHarnessFile(adapter: FuseFileSystem, displayPath: string, filepath: string): Promise<void> {
+  let isFile: boolean;
   try {
-    stats = await input.statFile(input.filepath);
+    isFile = (await statFusePath(adapter, filepath)).type === "file";
   } catch (error) {
     if (hasErrorCode(error, "ENOENT")) {
-      throw new CliExitError(`File not found: ${input.displayPath}`, EXIT_RUNTIME);
+      throw new CliExitError(`File not found: ${displayPath}`, EXIT_RUNTIME);
     }
 
     throw error;
   }
 
-  if (!stats.isFile()) {
-    throw new CliExitError(`Harness path must point to a file: ${input.displayPath}`, EXIT_RUNTIME);
+  if (!isFile) {
+    throw new CliExitError(`Harness path must point to a file: ${displayPath}`, EXIT_RUNTIME);
   }
 }
 
@@ -390,32 +362,30 @@ async function runScriptFile(
   options: {
     cwd: string;
     configuredFs: FsModuleOptions | undefined;
+    sourceAdapter?: FuseFileSystem;
     env: EnvModuleOptions | undefined;
     mcp: McpModuleOptions | undefined;
     modulesFor: RunCliOptions["modulesFor"];
     brokenPipe: BrokenPipeState;
     process: CliProcess;
-    readFile: ReadMarkdownFile;
     stderr: CliStream;
     stdout: CliStream;
-    writeFile: WriteMarkdownFile;
-    adapter?: FileSystem;
+    adapter: FuseFileSystem;
   }
 ): Promise<number> {
   const [{ run }, { restore }, { dump, dumpCurrent }, { createLintModulesFromRuntimeRegistry }, { makeFsModule }, { makeMcpModule }] = await Promise.all([
     import("./run.js"), import("./restore.js"), import("./snapshot/dump.js"),
     import("./lint/runtime-modules.js"), import("./modules/fs.js"), import("./modules/mcp.js")
   ]);
-  const loaded = loadExecutableSource(filepath, await options.readFile(filepath, "utf8"));
+  const loaded = loadExecutableSource(filepath, await readTextFile(options.adapter, filepath));
   const meta = {
     filepath,
     kind: loaded.frontmatter.kind,
     version: loaded.frontmatter.version
   };
-  if (parsed.fs && options.adapter && !options.adapter.fuse) throw new TypeError("Configured filesystem has no native FUSE core");
   const runtime = await createRuntime(loaded.frontmatter, meta, {
     fs: parsed.fs
-      ? { root: path.resolve(options.cwd, parsed.fsRoot ?? dirname(filepath)), ...(options.adapter ? {adapter: options.adapter.fuse!} : {}) }
+      ? { root: path.resolve(options.cwd, parsed.fsRoot ?? dirname(filepath)), adapter: options.adapter }
       : undefined,
     modulesFor: options.modulesFor,
     stderr: options.stderr,
@@ -434,7 +404,7 @@ async function runScriptFile(
     if (env !== undefined)
       throw new TypeError("Pass environment options or --env-config, not both.");
     const configPath = path.resolve(options.cwd, parsed.envConfig);
-    env = parseEnvConfig(await options.readFile(configPath, "utf8"));
+    env = parseEnvConfig(await readTextFile(options.adapter, configPath));
   }
   if (env !== undefined) {
     const registry = new Map(
@@ -449,7 +419,7 @@ async function runScriptFile(
   if (parsed.mcpConfig !== undefined) {
     if (mcp !== undefined) throw new TypeError("Pass MCP options or --mcp-config, not both.");
     const configPath = path.resolve(options.cwd, parsed.mcpConfig);
-    mcp = parseMcpConfig(await options.readFile(configPath, "utf8"), dirname(configPath));
+    mcp = parseMcpConfig(await readTextFile(options.adapter, configPath), dirname(configPath));
   }
   if (mcp !== undefined) {
     const registry = new Map(
@@ -488,13 +458,8 @@ async function runScriptFile(
   if (!Array.isArray(lintResult)) {
     executableSource = lintResult.fixed;
     if (lintResult.fixed !== loaded.executableSource) {
-      await options.writeFile(
-        filepath,
-        replaceExecutableSource(loaded.rawSource, loaded, lintResult.fixes),
-        {
-          encoding: "utf8"
-        }
-      );
+      const fixed = replaceExecutableSource(loaded.rawSource, loaded, lintResult.fixes);
+      await writeFuseFile(options.adapter, filepath, new TextEncoder().encode(fixed));
     }
   }
 
@@ -538,8 +503,9 @@ async function runScriptFile(
   let failed = false;
   try {
     options.process.on("SIGINT", onSigint);
-    sourceResolver = parsed.sourceRoot !== undefined && options.adapter !== undefined
-      ? await createRootedSourceResolver(path.resolve(options.cwd, parsed.sourceRoot), options.adapter, {signal: abortController.signal})
+    // An owned source grant may still be retiring a read after SIGINT returns.
+    sourceResolver = parsed.sourceRoot !== undefined
+      ? await createRootedSourceResolver(path.resolve(options.cwd, parsed.sourceRoot), options.sourceAdapter, {signal: abortController.signal})
       : undefined;
     runPromise = run(executableSource, {
       budget:
@@ -549,7 +515,6 @@ async function runScriptFile(
       entryPointArgs: parsed.sourceType === "module" ? undefined : hasDefaultExport(executableSource, diagnosticFilename) ? [] : undefined,
       sourceType:parsed.sourceType,
       sourceResolver,
-      sourceRoot:sourceResolver !== undefined || parsed.sourceRoot === undefined ? undefined : path.resolve(options.cwd,parsed.sourceRoot),
       filename: sourceResolver === undefined ? diagnosticFilename : await sourceResolver.entryId(filepath, {signal: abortController.signal}),
       modules,
       signal: abortController.signal,
@@ -736,7 +701,7 @@ async function readRestoreSnapshot(
   restorePath: string | undefined,
   options: {
     cwd: string;
-    readFile: ReadMarkdownFile;
+    adapter: FuseFileSystem;
   }
 ): Promise<SafeJSSnapshot | undefined> {
   if (restorePath === undefined) {
@@ -746,7 +711,7 @@ async function readRestoreSnapshot(
   const snapshotPath = path.resolve(options.cwd, restorePath);
   let rawSnapshot: string;
   try {
-    rawSnapshot = await options.readFile(snapshotPath, "utf8");
+    rawSnapshot = await readTextFile(options.adapter, snapshotPath);
   } catch (error) {
     if (hasErrorCode(error, "ENOENT")) {
       throw new CliExitError(`Snapshot not found: ${restorePath}`, EXIT_RUNTIME);
@@ -768,8 +733,7 @@ async function writeCurrentSnapshot(
   options: {
     cwd: string;
     stderr: CliStream;
-    writeFile: WriteMarkdownFile;
-    adapter?: FileSystem;
+    adapter: FuseFileSystem;
   },
   capture: typeof import("./snapshot/dump.js").dumpCurrent
 ): Promise<void> {
@@ -787,13 +751,12 @@ async function writeSnapshot(
   content: string,
   options: {
     cwd: string;
-    writeFile: WriteMarkdownFile;
-    adapter?: FileSystem;
+    adapter: FuseFileSystem;
   }
 ): Promise<void> {
   const resolvedPath = path.resolve(options.cwd, snapshotPath);
-  await (options.adapter ? createFsBridge(options.adapter, {codec: fsCodec}) : hostFs).mkdir(dirname(resolvedPath), { recursive: true });
-  await options.writeFile(resolvedPath, content, { encoding: "utf8" });
+  await mkdirFusePath(options.adapter, dirname(resolvedPath), { recursive: true });
+  await writeFuseFile(options.adapter, resolvedPath, new TextEncoder().encode(content));
 }
 
 function createConsoleSink(

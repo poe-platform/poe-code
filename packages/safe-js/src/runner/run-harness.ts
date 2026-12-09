@@ -1,6 +1,5 @@
-import {createFsBridge, type FileSystem} from "@poe-code/safe-fs/core";
-import {fsCodec} from "../modules/fs-codec.js";
-import { hostFs } from "#safe-js-platform";
+import {readFuseFile, statFusePath, type FuseFileSystem} from "@poe-code/safe-fs/core";
+import { withFileSystem } from "../filesystem.js";
 import { extname } from "../modules/paths.js";
 
 import { supportsSpawnMode } from "@poe-code/agent-spawn/configs";
@@ -23,7 +22,7 @@ type HarnessMeta = {
 };
 
 export type RunHarnessOptions = {
-  adapter?: FileSystem;
+  adapter?: FuseFileSystem;
   budget?: RunOptions["budget"];
   modulesFor: (frontmatter: Record<string, unknown>, meta: HarnessMeta) => ModuleRegistry;
   otelSink?: OtelSink;
@@ -173,15 +172,15 @@ export async function runHarnessPair(
   });
 }
 
-async function readHarnessFile(filepath: string, adapter?: FileSystem): Promise<string> {
-  const io = adapter ? createFsBridge(adapter, {codec: fsCodec}) : hostFs;
+async function readHarnessFile(filepath: string, adapter?: FuseFileSystem): Promise<string> {
+  return withFileSystem(adapter, async fs => {
   try {
-    const stats = await io.stat(filepath);
-    if (!stats.isFile()) {
+    const stats = await statFusePath(fs, filepath);
+    if (stats.type !== "file") {
       throw new Error(`Harness path must point to a file: ${filepath}`);
     }
 
-    return await io.readFile(filepath, "utf8");
+    return new TextDecoder("utf-8", { ignoreBOM: true }).decode(await readFuseFile(fs, filepath));
   } catch (error) {
     if (hasOwnErrorCode(error, "ENOENT") || hasOwnErrorCode(error, "ENOTDIR")) {
       throw new Error(`Harness file not found: ${filepath}`);
@@ -189,6 +188,7 @@ async function readHarnessFile(filepath: string, adapter?: FileSystem): Promise<
 
     throw error;
   }
+  });
 }
 
 function loadExecutableSource(

@@ -1,7 +1,6 @@
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import path from "node:path";
-import {createFsBridge, MemoryFileSystem, type FuseFileSystem} from "@poe-code/safe-fs/core";
-import {fsCodec} from "./fs-codec.js";
+import {mkdirFusePath, writeFuseFile, symlinkFusePath, renameFusePath, createMemoryFuseFileSystem, type FuseFileSystem} from "@poe-code/safe-fs/core";
 import * as platform from "#safe-js-platform";
 import {createRootedSourceResolver} from "./source-files.js";
 
@@ -9,37 +8,32 @@ import {createRootedSourceResolver} from "./source-files.js";
 // actual host descriptors without creating files in unit tests.
 vi.mock("#safe-js-platform", async importOriginal => ({
   ...await importOriginal<typeof import("../platform/node.js")>(),
-  hostFs: {realpath: vi.fn()},
   openHostSourceFileSystem: vi.fn()
 }));
-let fs: ReturnType<typeof createFsBridge>;
 let directory: string;
 let grant: string;
 let outside: string;
-let core: FuseFileSystem | undefined;
+let core: FuseFileSystem;
 let resolver: Awaited<ReturnType<typeof createRootedSourceResolver>> | undefined;
 beforeEach(async () => {
   vi.clearAllMocks();
-  const memory = new MemoryFileSystem();
-  fs = createFsBridge(memory, {codec: fsCodec});
-  core = memory.fuse!;
-  vi.mocked(platform.hostFs.realpath).mockRejectedValue(new Error("legacy host realpath"));
+  const memory = createMemoryFuseFileSystem();
+  core = memory;
   vi.mocked(platform.openHostSourceFileSystem).mockResolvedValue(core);
   vi.spyOn(core, "destroy");
   directory = "/source-host";
   grant = path.join(directory, "grant");
   outside = path.join(directory, "outside");
-  await fs.mkdir(grant, {recursive: true});
-  await fs.mkdir(outside);
-  await fs.writeFile(path.join(grant, "dep.js"), "export const value=1");
-  await fs.writeFile(path.join(outside, "secret.js"), "export const secret=true");
+  await mkdirFusePath(core, grant, {recursive: true});
+  await mkdirFusePath(core, outside);
+  await writeFuseFile(core, path.join(grant, "dep.js"), new TextEncoder().encode("export const value=1"));
+  await writeFuseFile(core, path.join(outside, "secret.js"), new TextEncoder().encode("export const secret=true"));
 });
 afterEach(async () => {
   try {await resolver?.dispose();}
   finally {
     await core?.destroy();
     resolver = undefined;
-    core = undefined;
     vi.restoreAllMocks();
   }
 });
@@ -54,16 +48,16 @@ it("loads only explicitly rooted relative host sources", async () => {
 });
 
 it("canonicalizes aliases and denies escaping host symlinks", async () => {
-  await fs.symlink("dep.js", path.join(grant, "alias.js"));
-  await fs.symlink(path.join(outside, "secret.js"), path.join(grant, "escape.js"));
+  await symlinkFusePath(core, "dep.js", path.join(grant, "alias.js"));
+  await symlinkFusePath(core, path.join(outside, "secret.js"), path.join(grant, "escape.js"));
   resolver = await createRootedSourceResolver(grant);
   expect(await resolver("./alias.js", entry(), {})).toEqual(await resolver("./dep.js", entry(), {}));
   expect(await resolver("./escape.js", entry(), {})).toBeUndefined();
 });
 
 it("does not search extensions, package files, or directory indexes", async () => {
-  await fs.mkdir(path.join(grant, "pkg"));
-  await fs.writeFile(path.join(grant, "pkg/index.js"), "export default 2");
+  await mkdirFusePath(core, path.join(grant, "pkg"));
+  await writeFuseFile(core, path.join(grant, "pkg/index.js"), new TextEncoder().encode("export default 2"));
   resolver = await createRootedSourceResolver(grant);
   expect(await resolver("./dep", entry(), {})).toBeUndefined();
   expect(await resolver("./pkg", entry(), {})).toBeUndefined();
@@ -71,7 +65,7 @@ it("does not search extensions, package files, or directory indexes", async () =
 
 it("accepts referrers through the granted root's canonical alias", async () => {
   const alias = path.join(directory, "alias");
-  await fs.symlink(grant, alias);
+  await symlinkFusePath(core, grant, alias);
   resolver = await createRootedSourceResolver(alias);
   expect(await resolver("./dep.js", path.join(alias, "entry.js"), {}))
     .toEqual({id: path.join(grant, "dep.js"), source: "export const value=1"});
@@ -83,8 +77,8 @@ it("keeps a host root acquired before its pathname is replaced", async () => {
   vi.spyOn(core!, "lookup").mockImplementation(async (...args) => {
     const result = await lookup(...args);
     if (new TextDecoder().decode(args[1]) === "grant") {
-      await fs.rename(grant, path.join(directory, "held"));
-      await fs.symlink(outside, grant);
+      await renameFusePath(core, grant, path.join(directory, "held"));
+      await symlinkFusePath(core, outside, grant);
     }
     return result;
   });
@@ -98,8 +92,8 @@ it("does not read a replacement ancestor outside the pinned host grant", async (
   resolver = await createRootedSourceResolver(grant);
   const open = core!.open.bind(core);
   vi.spyOn(core!, "open").mockImplementationOnce(async (...args) => {
-    await fs.rename(grant, path.join(directory, "held"));
-    await fs.symlink(outside, grant);
+    await renameFusePath(core, grant, path.join(directory, "held"));
+    await symlinkFusePath(core, outside, grant);
     return open(...args);
   });
   expect(await resolver("./dep.js", entry(), {})).toEqual({id: path.join(grant, "dep.js"), source: "export const value=1"});
@@ -109,8 +103,8 @@ it("reads the original host inode after its pathname is replaced during read", a
   resolver = await createRootedSourceResolver(grant);
   const read = core!.read.bind(core);
   vi.spyOn(core!, "read").mockImplementationOnce(async (...args) => {
-    await fs.rename(path.join(grant, "dep.js"), path.join(grant, "prior.js"));
-    await fs.writeFile(path.join(grant, "dep.js"), "export const value=2");
+    await renameFusePath(core, path.join(grant, "dep.js"), path.join(grant, "prior.js"));
+    await writeFuseFile(core, path.join(grant, "dep.js"), new TextEncoder().encode("export const value=2"));
     return read(...args);
   });
   expect(await resolver("./dep.js", entry(), {}))
@@ -131,14 +125,15 @@ it.each(["file", "directory"])("keeps the acquired host inode when a %s replaces
   const open = core!.open.bind(core);
   const release = vi.spyOn(core!, "release");
   vi.spyOn(core!, "open").mockImplementationOnce(async (...args) => {
-    await fs.rename(path.join(grant, "dep.js"), path.join(grant, "prior.js"));
-    if (replacement === "file") await fs.writeFile(path.join(grant, "dep.js"), "export const value=2");
-    else await fs.mkdir(path.join(grant, "dep.js"));
+    await renameFusePath(core, path.join(grant, "dep.js"), path.join(grant, "prior.js"));
+    if (replacement === "file") await writeFuseFile(core, path.join(grant, "dep.js"), new TextEncoder().encode("export const value=2"));
+    else await mkdirFusePath(core, path.join(grant, "dep.js"));
     return open(...args);
   });
   expect(await resolver("./dep.js", entry(), {}))
     .toEqual({id: path.join(grant, "dep.js"), source: "export const value=1"});
-  expect(release).toHaveBeenCalledOnce();
+  const sourceInode = vi.mocked(core!.open).mock.calls[0]![0];
+  expect(release.mock.calls.filter(([ino]) => ino === sourceInode)).toHaveLength(1);
 });
 
 it("closes the host source handle after cancellation during open", async () => {
@@ -196,7 +191,7 @@ it("destroys the owned host core even when grant cleanup fails, preserving the f
 
 
 it("retires an invalid canonical host grant before destroying its owned core", async () => {
-  await fs.symlink("/source-host/grant", "/root-link");
+  await symlinkFusePath(core, "/source-host/grant", "/root-link");
   const readlink = core!.readlink.bind(core);
   const lookup = core!.lookup.bind(core);
   vi.spyOn(core!, "readlink").mockImplementation(async (...args) => {

@@ -1,11 +1,8 @@
+import { seedFiles, readText } from "../../test/native-files.js";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { vol } from "memfs";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { runHarness } = await import("../runner/run-harness.js");
 const { runCli } = await import("../cli.js");
@@ -15,6 +12,8 @@ const { hashSource } = await import("../parse/hash.js");
 const runModule = await import("../run.js");
 const lintModule = await import("../lint.js");
 const { createSink } = await import("../../test/sinks.js");
+
+let adapter: ReturnType<typeof createMemoryFuseFileSystem>;
 
 const originalMarkdown = [
   "---",
@@ -82,8 +81,8 @@ function originalSpan(source: string, token: string) {
 }
 
 describe("HI-002 independent original-document validation", () => {
-  beforeEach(() => vol.reset());
-  afterEach(() => vi.restoreAllMocks());
+  beforeEach(() => { adapter = createMemoryFuseFileSystem(); });
+  afterEach(async () => { vi.restoreAllMocks(); await adapter.destroy(); });
 
   it("pins actual audit bytes and manual indices before executing the SDK", async () => {
     expect(createHash("sha256").update(originalMarkdown).digest("hex")).toBe(
@@ -100,8 +99,8 @@ describe("HI-002 independent original-document validation", () => {
       start: { offset: 151, line: 14, column: 20 },
       end: { offset: 171, line: 14, column: 40 }
     });
-    vol.fromJSON({ "/repo/original.md": originalMarkdown });
-    await expect(runHarness("/repo/original.md", { modulesFor: () => ({}) })).rejects.toMatchObject(
+    await seedFiles(adapter, { "/repo/original.md": originalMarkdown });
+    await expect(runHarness("/repo/original.md", { adapter, modulesFor: () => ({}) })).rejects.toMatchObject(
       {
         diagnostics: expect.arrayContaining([
           expect.objectContaining({
@@ -120,9 +119,9 @@ describe("HI-002 independent original-document validation", () => {
       const expected = originalSpan(source, "missingTotal");
       expect(expected.start.offset).toBe(214 + (newline === "\r\n" ? 13 : 0) + bom.length);
       const filepath = "/repo/lint.md";
-      vol.fromJSON({ [filepath]: source });
+      await seedFiles(adapter, { [filepath]: source });
       const lintSpy = vi.spyOn(lintModule, "lint");
-      await expect(runHarness(filepath, { modulesFor: () => ({}) })).rejects.toMatchObject({
+      await expect(runHarness(filepath, { adapter, modulesFor: () => ({}) })).rejects.toMatchObject({
         diagnostics: expect.arrayContaining([
           expect.objectContaining({ code: "AS003", span: expected })
         ])
@@ -133,8 +132,8 @@ describe("HI-002 independent original-document validation", () => {
         const stderr = createSink();
         const exitCode =
           entry === "cli"
-            ? await runCli([filepath], { stdout, stderr, modulesFor: () => ({}) })
-            : await runExampleFile(filepath, { stdout, stderr });
+            ? await runCli([filepath], { adapter, stdout, stderr, modulesFor: () => ({}) })
+            : await runExampleFile(filepath, { adapter, stdout, stderr });
         expect(exitCode).toBe(1);
         expect(stdout.output()).toBe("");
         expect(stderr.output()).toContain(`${filepath}:14:56 AS003`);
@@ -145,7 +144,7 @@ describe("HI-002 independent original-document validation", () => {
           "missingTotal"
         );
       }
-      expect(vol.readFileSync(filepath, "utf8")).toBe(source);
+      expect(await readText(adapter, filepath)).toBe(source);
     }
   );
 
@@ -185,10 +184,10 @@ describe("HI-002 independent original-document validation", () => {
     async ({ newline, bom }) => {
       const source =
         bom + ["---", "kind: validation", "---", "return absentFallback;"].join(newline);
-      vol.fromJSON({ "/repo/fallback.md": source });
+      await seedFiles(adapter, { "/repo/fallback.md": source });
       const expected = originalSpan(source, "absentFallback");
       await expect(
-        runHarness("/repo/fallback.md", { modulesFor: () => ({}) })
+        runHarness("/repo/fallback.md", { adapter, modulesFor: () => ({}) })
       ).rejects.toMatchObject({
         diagnostics: expect.arrayContaining([
           expect.objectContaining({ code: "AS003", span: expected })
@@ -196,7 +195,7 @@ describe("HI-002 independent original-document validation", () => {
       });
       const lintSpy = vi.spyOn(lintModule, "lint");
       expect(
-        await runCli(["/repo/fallback.md"], {
+        await runCli(["/repo/fallback.md"], { adapter,
           stdout: createSink(),
           stderr: createSink(),
           modulesFor: () => ({})
@@ -214,8 +213,8 @@ describe("HI-002 independent original-document validation", () => {
       const source = bom + runtimeMarkdown.split("\n").join(newline);
       const expected = originalSpan(source, "throw Error(message)");
       expect(expected.start.offset).toBe(151 + (newline === "\r\n" ? 13 : 0) + bom.length);
-      vol.fromJSON({ "/repo/runtime.md": source });
-      expect(await runHarness("/repo/runtime.md", { modulesFor: () => ({}) })).toMatchObject({
+      await seedFiles(adapter, { "/repo/runtime.md": source });
+      expect(await runHarness("/repo/runtime.md", { adapter, modulesFor: () => ({}) })).toMatchObject({
         ok: false,
         error: { message: "coordinate-stop", span: expected }
       });
@@ -226,8 +225,8 @@ describe("HI-002 independent original-document validation", () => {
         const stderr = createSink();
         const exitCode =
           entry === "cli"
-            ? await runCli(["/repo/runtime.md"], { stdout, stderr, modulesFor: () => ({}) })
-            : await runExampleFile("/repo/runtime.md", { stdout, stderr });
+            ? await runCli(["/repo/runtime.md"], { adapter, stdout, stderr, modulesFor: () => ({}) })
+            : await runExampleFile("/repo/runtime.md", { adapter, stdout, stderr });
         expect(exitCode).toBe(1);
         expect(stderr.output()).toContain("coordinate-stop");
         if (entry === "cli") expect(stderr.output()).toContain("14:20");
@@ -265,8 +264,8 @@ describe("HI-002 independent original-document validation", () => {
           "```",
           "Trailing é"
         ].join(newline);
-      vol.fromJSON({ "/repo/multi.md": source });
-      await expect(runHarness("/repo/multi.md", { modulesFor: () => ({}) })).rejects.toMatchObject({
+      await seedFiles(adapter, { "/repo/multi.md": source });
+      await expect(runHarness("/repo/multi.md", { adapter, modulesFor: () => ({}) })).rejects.toMatchObject({
         diagnostics: expect.arrayContaining(
           ["absentFirst", "absentSecond", "absentThird"].map((token) =>
             expect.objectContaining({ code: "AS003", span: originalSpan(source, token) })
@@ -299,17 +298,17 @@ describe("HI-002 independent original-document validation", () => {
         .replace('const first = `${"value"}`;', 'const first = String("value");')
         .replace("return `${first}`;", "return String(first);");
       for (const entry of ["cli", "example"]) {
-        vol.fromJSON({ "/repo/fix.md": source });
+        await seedFiles(adapter, { "/repo/fix.md": source });
         const stdout = createSink();
         const stderr = createSink();
         const exitCode =
           entry === "cli"
-            ? await runCli(["--fix", "/repo/fix.md"], { stdout, stderr, modulesFor: () => ({}) })
-            : await runExampleFile("/repo/fix.md", { fix: true, stdout, stderr });
+            ? await runCli(["--fix", "/repo/fix.md"], { adapter, stdout, stderr, modulesFor: () => ({}) })
+            : await runExampleFile("/repo/fix.md", { adapter, fix: true, stdout, stderr });
         expect(stderr.output()).toBe("");
         expect(exitCode).toBe(0);
         expect(JSON.parse(stdout.output())).toEqual({ ok: true, returnValue: "value" });
-        expect(vol.readFileSync("/repo/fix.md", "utf8")).toBe(expected);
+        expect(await readText(adapter, "/repo/fix.md")).toBe(expected);
       }
     }
   );
@@ -334,13 +333,13 @@ describe("HI-002 independent original-document validation", () => {
       const serialized = await dump(saved);
       const snapshot = JSON.parse(serialized);
       expect(snapshot.sourceHash).toBe(hashSource(legacySource));
-      vol.fromJSON({ "/repo/restore.md": source, "/repo/old.json": serialized });
+      await seedFiles(adapter, { "/repo/restore.md": source, "/repo/old.json": serialized });
       const nextHost = vi.fn(() => 900);
       const runSpy = vi.spyOn(runModule, "run");
       const stdout = createSink();
       const stderr = createSink();
       expect(
-        await runCli(["--restore", "/repo/old.json", "/repo/restore.md"], {
+        await runCli(["--restore", "/repo/old.json", "/repo/restore.md"], { adapter,
           stdout,
           stderr,
           modulesFor: () => ({ fixture: { next: nextHost } })
@@ -355,12 +354,9 @@ describe("HI-002 independent original-document validation", () => {
       expect(hashSource(projected)).toBe(snapshot.sourceHash);
       expect(runSpy.mock.calls[0]![1]?.snapshot?.sourceHash).toBe(snapshot.sourceHash);
 
-      vol.writeFileSync(
-        "/repo/restore.md",
-        source.replace("# Old 🧩 prefix", "# Changed prose Ω 🧪")
-      );
+      await writeFuseFile(adapter, "/repo/restore.md", new TextEncoder().encode(source.replace("# Old 🧩 prefix", "# Changed prose Ω 🧪")));
       expect(
-        await runCli(["--restore", "/repo/old.json", "/repo/restore.md"], {
+        await runCli(["--restore", "/repo/old.json", "/repo/restore.md"], { adapter,
           stdout: createSink(),
           stderr: createSink(),
           modulesFor: () => ({ fixture: { next: nextHost } })
@@ -368,11 +364,11 @@ describe("HI-002 independent original-document validation", () => {
       ).toBe(0);
       expect(nextHost).not.toHaveBeenCalled();
 
-      vol.writeFileSync("/repo/restore.md", source.replace("saved + 1", "saved + 2"));
+      await writeFuseFile(adapter, "/repo/restore.md", new TextEncoder().encode(source.replace("saved + 1", "saved + 2")));
       runSpy.mockClear();
       const mismatch = createSink();
       expect(
-        await runCli(["--restore", "/repo/old.json", "/repo/restore.md"], {
+        await runCli(["--restore", "/repo/old.json", "/repo/restore.md"], { adapter,
           stdout: createSink(),
           stderr: mismatch,
           modulesFor: () => ({ fixture: { next: nextHost } })
@@ -382,10 +378,10 @@ describe("HI-002 independent original-document validation", () => {
       expect(runSpy).not.toHaveBeenCalled();
       expect(nextHost).not.toHaveBeenCalled();
 
-      vol.writeFileSync("/repo/restore.md", source);
+      await writeFuseFile(adapter, "/repo/restore.md", new TextEncoder().encode(source));
       const fresh = createSink();
       expect(
-        await runCli(["/repo/restore.md"], {
+        await runCli(["/repo/restore.md"], { adapter,
           stdout: fresh,
           stderr: createSink(),
           modulesFor: () => ({ fixture: { next: nextHost } })

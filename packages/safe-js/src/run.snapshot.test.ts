@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { vol } from "memfs";
+import { createFs, readText } from "../test/native-files.js";
+import { mkdirFusePath, statFusePath, type FuseFileSystem } from "@poe-code/safe-fs/core";
+let core: FuseFileSystem;
 
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
+vi.mock("#safe-js-platform", async importOriginal => ({
+  ...await importOriginal(),
+  openHostSourceFileSystem: vi.fn(async () => ({ ...core, destroy: async () => {} }))
+}));
 
 const { dump } = await import("./dump.js");
 const { digestHostCallArguments, HostCallResumabilityError } =
@@ -19,8 +21,8 @@ const { DUMP_FORMAT_VERSION } = await import("./snapshot/dump-format.js");
 const { UnsnapshotableValueError } = await import("./snapshot/serialize.js");
 
 describe("run snapshot checkpointing", () => {
-  beforeEach(() => {
-    vol.reset();
+  beforeEach(async () => {
+    core = await createFs();
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-04-29T00:00:00.000Z"));
   });
@@ -31,7 +33,7 @@ describe("run snapshot checkpointing", () => {
   });
 
   it("writes the current snapshot at the next yield after the interval elapses", async () => {
-    vol.mkdirSync("/checkpoints");
+    await mkdirFusePath(core, "/checkpoints");
     const first = createDeferred<string>();
     const second = createDeferred<string>();
     let waitCalls = 0;
@@ -56,7 +58,7 @@ describe("run snapshot checkpointing", () => {
 
     await Promise.resolve();
     await Promise.resolve();
-    expect(vol.existsSync("/checkpoints/SafeJS.json")).toBe(false);
+    await expect(statFusePath(core, "/checkpoints/SafeJS.json")).rejects.toMatchObject({ code: "ENOENT" });
 
     vi.advanceTimersByTime(30_000);
     first.resolve("alpha");
@@ -77,7 +79,7 @@ describe("run snapshot checkpointing", () => {
     });
 
     const checkpoint = JSON.parse(
-      vol.readFileSync("/checkpoints/SafeJS.json", "utf8") as string
+      await readText(core, "/checkpoints/SafeJS.json")
     ) as {
       random?: {
         seed: number;
@@ -115,7 +117,7 @@ describe("run snapshot checkpointing", () => {
 
     await flushMicrotasks();
     expect(waitCalls).toBe(1);
-    expect(vol.existsSync("/checkpoints/SafeJS.json")).toBe(false);
+    await expect(statFusePath(core, "/checkpoints/SafeJS.json")).rejects.toMatchObject({ code: "ENOENT" });
 
     vi.advanceTimersByTime(30_000);
     first.resolve("done");
@@ -124,7 +126,7 @@ describe("run snapshot checkpointing", () => {
       ok: true,
       returnValue: "done"
     });
-    expect(vol.existsSync("/checkpoints/SafeJS.json")).toBe(false);
+    await expect(statFusePath(core, "/checkpoints/SafeJS.json")).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("continues execution after a scheduled snapshot write fails and surfaces the write error at finish", async () => {

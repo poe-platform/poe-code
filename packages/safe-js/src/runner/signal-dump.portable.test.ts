@@ -4,7 +4,7 @@ import { attachSignalDumpHandler } from "./signal-dump.js";
 
 vi.mock("#safe-js-platform", async importOriginal => ({
   ...await importOriginal<typeof import("#safe-js-platform")>(),
-  hostFs: new Proxy({}, { get() { throw new Error("No ambient filesystem"); } })
+  openHostSourceFileSystem: async () => { throw new Error("No ambient filesystem"); }
 }));
 
 afterEach(() => vi.unstubAllGlobals());

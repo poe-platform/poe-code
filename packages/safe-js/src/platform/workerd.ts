@@ -35,9 +35,6 @@ export const hostPlatform = "workerd";
 export const hostEnv = (): Readonly<Record<string, string | undefined>> => ({});
 
 export const fsConstants = { F_OK: 0, R_OK: 4, W_OK: 2, X_OK: 1, COPYFILE_EXCL: 1 };
-export const hostFs = new Proxy({} as import("@poe-code/safe-fs/core").FsBridge, {
-  get() { throw new TypeError("A filesystem adapter is required on this host."); }
-});
 export async function openHostSourceFileSystem(_options?: FsOptions): Promise<FuseFileSystem> {
   throw new FsError("ENOTSUP", {syscall: "source", message: "A native filesystem adapter is required on this host."});
 }

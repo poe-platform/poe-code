@@ -1,21 +1,21 @@
+import { mkdirFusePath, writeFuseFile, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { createFs } from "../../config-mutations/testing/native.js";
 import { buildCachePath } from "./github/clone.js";
 import { assertPathHasNoSymbolicLinks } from "./path-safety.js";
 import { resolveWorkspace } from "./resolve.js";
 import { parseLocator } from "./parse.js";
-import type { ResolverFileSystem, WorkspaceResolverOptions } from "./types.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { WorkspaceResolverOptions } from "./types.js";
 
-function createFs(): ResolverFileSystem {
-  return createFsFromVolume(new Volume()).promises as unknown as ResolverFileSystem;
-}
-
-function createOptions(overrides: Partial<WorkspaceResolverOptions> = {}): WorkspaceResolverOptions {
+async function createOptions(
+  overrides: Partial<WorkspaceResolverOptions> = {}
+): Promise<WorkspaceResolverOptions> {
   return {
     baseDir: "/workspace",
     homeDir: "/home/test",
     mode: overrides.mode ?? "read",
-    fs: overrides.fs ?? createFs(),
+    fs: overrides.fs ?? (await createFs()),
     exec: overrides.exec ?? (async () => ({ stdout: "", stderr: "", exitCode: 0 }))
   };
 }
@@ -132,16 +132,16 @@ describe("parseLocator", () => {
 
   it("rejects github locators with subdir in both path and fragment", () => {
     expect(() => parseLocator("github://owner/repo/path-sub#ref:frag-sub")).toThrow(
-      'Invalid github workspace locator'
+      "Invalid github workspace locator"
     );
   });
 
   it("rejects github locators with only owner", () => {
-    expect(() => parseLocator("github://owner")).toThrow('Invalid github workspace locator');
+    expect(() => parseLocator("github://owner")).toThrow("Invalid github workspace locator");
   });
 
   it("rejects github locators with empty authority", () => {
-    expect(() => parseLocator("github://")).toThrow('Invalid github workspace locator');
+    expect(() => parseLocator("github://")).toThrow("Invalid github workspace locator");
   });
 
   it("strips leading/trailing whitespace", () => {
@@ -187,7 +187,7 @@ describe("parseLocator", () => {
 
   it("rejects docker locators without a path", () => {
     expect(() => parseLocator("docker://container-only")).toThrow(
-      'Invalid docker workspace locator'
+      "Invalid docker workspace locator"
     );
   });
 
@@ -207,14 +207,17 @@ describe("parseLocator", () => {
   });
 
   it("rejects unknown locator schemes", () => {
-    expect(() => parseLocator("s3://bucket/repo")).toThrow('Unsupported workspace locator scheme "s3".');
+    expect(() => parseLocator("s3://bucket/repo")).toThrow(
+      'Unsupported workspace locator scheme "s3".'
+    );
   });
 });
 
 describe("assertPathHasNoSymbolicLinks", () => {
   it("does not treat inherited lstat error codes as missing local path segments", async () => {
     const fs = {
-      lstat: vi.fn(async () => {
+      ...(await createFs()),
+      lookup: vi.fn(async () => {
         throw new Error("workspace lstat denied");
       })
     };
@@ -229,46 +232,45 @@ describe("assertPathHasNoSymbolicLinks", () => {
 
 describe("resolveWorkspace", () => {
   it("resolves relative local paths against baseDir", async () => {
-    const fs = createFs();
-    await fs.mkdir("/workspace/apps/api", { recursive: true });
+    const fs = await createFs();
+    await mkdirFusePath(fs, "/workspace/apps/api", { recursive: true });
 
-    await expect(resolveWorkspace("./apps/api", createOptions({ fs }))).resolves.toEqual({
+    await expect(resolveWorkspace("./apps/api", await createOptions({ fs }))).resolves.toEqual({
       cwd: "/workspace/apps/api",
       locator: { scheme: "local", path: "./apps/api" }
     });
   });
 
   it("rejects local paths that do not exist", async () => {
-    const fs = createFs();
+    const fs = await createFs();
 
-    await expect(resolveWorkspace("./missing-dir", createOptions({ fs }))).rejects.toThrow(
+    await expect(resolveWorkspace("./missing-dir", await createOptions({ fs }))).rejects.toThrow(
       'Workspace path "/workspace/missing-dir" does not exist.'
     );
   });
 
   it("rejects local paths that are not directories", async () => {
-    const fs = createFs();
-    await fs.mkdir("/workspace", { recursive: true });
-    await (fs as ResolverFileSystem & { writeFile(path: string, content: string): Promise<void> })
-      .writeFile("/workspace/file.txt", "not a directory");
+    const fs = await createFs();
+    await mkdirFusePath(fs, "/workspace", { recursive: true });
+    await writeFuseFile(fs, "/workspace/file.txt", new TextEncoder().encode("not a directory"));
 
-    await expect(resolveWorkspace("./file.txt", createOptions({ fs }))).rejects.toThrow(
+    await expect(resolveWorkspace("./file.txt", await createOptions({ fs }))).rejects.toThrow(
       'Workspace path "/workspace/file.txt" is not a directory.'
     );
   });
 
   it("resolves github locators to the shared cache in read mode", async () => {
-    const fs = createFs();
+    const fs = await createFs();
     const cachePath = buildCachePath("/home/test", {
       scheme: "github",
       owner: "poe-platform",
       repo: "poe-code"
     });
-    await fs.mkdir(`${cachePath}/packages/process-runner`, { recursive: true });
+    await mkdirFusePath(fs, `${cachePath}/packages/process-runner`, { recursive: true });
 
     const result = await resolveWorkspace(
       "github://poe-platform/poe-code/packages/process-runner",
-      createOptions({ fs })
+      await createOptions({ fs })
     );
 
     expect(result.cwd).toBe(`${cachePath}/packages/process-runner`);
@@ -282,23 +284,23 @@ describe("resolveWorkspace", () => {
   });
 
   it("creates isolated writable checkouts for edit mode", async () => {
-    const fs = createFs();
+    const fs = await createFs();
     const cachePath = buildCachePath("/home/test", {
       scheme: "github",
       owner: "poe-platform",
       repo: "poe-code"
     });
-    await fs.mkdir(`${cachePath}/packages/process-runner`, { recursive: true });
+    await mkdirFusePath(fs, `${cachePath}/packages/process-runner`, { recursive: true });
 
     const result = await resolveWorkspace(
       "github://poe-platform/poe-code#main:packages/process-runner",
-      createOptions({
+      await createOptions({
         fs,
         mode: "edit",
         exec: async (command, args) => {
           if (command === "git" && args[0] === "worktree" && args[1] === "add") {
             const checkoutPath = args[3];
-            await fs.mkdir(`${checkoutPath}/packages/process-runner`, { recursive: true });
+            await mkdirFusePath(fs, `${checkoutPath}/packages/process-runner`, { recursive: true });
           }
           return { stdout: "", stderr: "", exitCode: 0 };
         }
@@ -311,23 +313,23 @@ describe("resolveWorkspace", () => {
   });
 
   it("creates isolated writable checkouts for auto mode", async () => {
-    const fs = createFs();
+    const fs = await createFs();
     const cachePath = buildCachePath("/home/test", {
       scheme: "github",
       owner: "poe-platform",
       repo: "poe-code"
     });
-    await fs.mkdir(`${cachePath}/packages/process-runner`, { recursive: true });
+    await mkdirFusePath(fs, `${cachePath}/packages/process-runner`, { recursive: true });
 
     const result = await resolveWorkspace(
       "github://poe-platform/poe-code#main:packages/process-runner",
-      createOptions({
+      await createOptions({
         fs,
         mode: "auto",
         exec: async (command, args) => {
           if (command === "git" && args[0] === "worktree" && args[1] === "add") {
             const checkoutPath = args[3];
-            await fs.mkdir(`${checkoutPath}/packages/process-runner`, { recursive: true });
+            await mkdirFusePath(fs, `${checkoutPath}/packages/process-runner`, { recursive: true });
           }
           return { stdout: "", stderr: "", exitCode: 0 };
         }
@@ -339,17 +341,25 @@ describe("resolveWorkspace", () => {
   });
 
   it("uses direct cached access for yolo mode", async () => {
-    const fs = createFs();
-    const cachePath = buildCachePath("/home/test", { scheme: "github", owner: "owner", repo: "repo" });
-    await fs.mkdir(cachePath, { recursive: true });
+    const fs = await createFs();
+    const cachePath = buildCachePath("/home/test", {
+      scheme: "github",
+      owner: "owner",
+      repo: "repo"
+    });
+    await mkdirFusePath(fs, cachePath, { recursive: true });
     const calls: string[][] = [];
 
     const result = await resolveWorkspace(
       "github://owner/repo",
-      createOptions({ mode: "yolo", fs, exec: async (_command, args) => {
-        calls.push(args);
-        return { stdout: " M change", stderr: "", exitCode: 0 };
-      } })
+      await createOptions({
+        mode: "yolo",
+        fs,
+        exec: async (_command, args) => {
+          calls.push(args);
+          return { stdout: " M change", stderr: "", exitCode: 0 };
+        }
+      })
     );
 
     expect(result.cwd).toBe(cachePath);
@@ -358,20 +368,27 @@ describe("resolveWorkspace", () => {
   });
 
   it("isolates a read checkout when a ref is requested", async () => {
-    const fs = createFs();
-    const cachePath = buildCachePath("/home/test", { scheme: "github", owner: "owner", repo: "repo" });
-    await fs.mkdir(cachePath, { recursive: true });
+    const fs = await createFs();
+    const cachePath = buildCachePath("/home/test", {
+      scheme: "github",
+      owner: "owner",
+      repo: "repo"
+    });
+    await mkdirFusePath(fs, cachePath, { recursive: true });
     const calls: string[][] = [];
 
     const result = await resolveWorkspace(
       "github://owner/repo#feature",
-      createOptions({ fs, exec: async (_command, args) => {
-        calls.push(args);
-        if (args[0] === "worktree" && args[1] === "add") {
-          await fs.mkdir(args[3], { recursive: true });
+      await createOptions({
+        fs,
+        exec: async (_command, args) => {
+          calls.push(args);
+          if (args[0] === "worktree" && args[1] === "add") {
+            await mkdirFusePath(fs, args[3], { recursive: true });
+          }
+          return { stdout: "", stderr: "", exitCode: 0 };
         }
-        return { stdout: "", stderr: "", exitCode: 0 };
-      } })
+      })
     );
 
     expect(result.cwd).not.toBe(cachePath);
@@ -382,26 +399,26 @@ describe("resolveWorkspace", () => {
   });
 
   it("cleans up isolated writable checkouts when subdir validation fails", async () => {
-    const fs = createFs();
+    const fs = await createFs();
     const cachePath = buildCachePath("/home/test", {
       scheme: "github",
       owner: "poe-platform",
       repo: "poe-code"
     });
-    await fs.mkdir(cachePath, { recursive: true });
+    await mkdirFusePath(fs, cachePath, { recursive: true });
 
     const calls: Array<{ command: string; args: string[]; cwd?: string }> = [];
 
     await expect(
       resolveWorkspace(
         "github://poe-platform/poe-code#main:packages/missing",
-        createOptions({
+        await createOptions({
           fs,
           mode: "edit",
           exec: async (command, args, execOptions) => {
             calls.push({ command, args, cwd: execOptions?.cwd });
             if (command === "git" && args[0] === "worktree" && args[1] === "add") {
-              await fs.mkdir(args[3], { recursive: true });
+              await mkdirFusePath(fs, args[3], { recursive: true });
             }
             return { stdout: "", stderr: "", exitCode: 0 };
           }
@@ -440,113 +457,119 @@ describe("resolveWorkspace", () => {
   });
 
   it("rejects unsupported reserved schemes at resolution time", async () => {
-    await expect(resolveWorkspace("ssh://git@example.com/worktree", createOptions())).rejects.toThrow(
-      'Unsupported workspace locator scheme "ssh".'
-    );
-    await expect(resolveWorkspace("docker://container/workspace", createOptions())).rejects.toThrow(
-      'Unsupported workspace locator scheme "docker".'
-    );
+    await expect(
+      resolveWorkspace("ssh://git@example.com/worktree", await createOptions())
+    ).rejects.toThrow('Unsupported workspace locator scheme "ssh".');
+    await expect(
+      resolveWorkspace("docker://container/workspace", await createOptions())
+    ).rejects.toThrow('Unsupported workspace locator scheme "docker".');
   });
 
   it("resolves absolute local paths directly without baseDir", async () => {
-    const fs = createFs();
-    await fs.mkdir("/tmp/absolute", { recursive: true });
+    const fs = await createFs();
+    await mkdirFusePath(fs, "/tmp/absolute", { recursive: true });
 
-    await expect(resolveWorkspace("/tmp/absolute", createOptions({ fs }))).resolves.toEqual({
+    await expect(resolveWorkspace("/tmp/absolute", await createOptions({ fs }))).resolves.toEqual({
       cwd: "/tmp/absolute",
       locator: { scheme: "local", path: "/tmp/absolute" }
     });
   });
 
   it("resolves dot as the baseDir itself", async () => {
-    const fs = createFs();
-    await fs.mkdir("/workspace", { recursive: true });
+    const fs = await createFs();
+    await mkdirFusePath(fs, "/workspace", { recursive: true });
 
-    await expect(resolveWorkspace(".", createOptions({ baseDir: "/workspace", fs }))).resolves.toEqual({
+    await expect(
+      resolveWorkspace(".", await createOptions({ baseDir: "/workspace", fs }))
+    ).resolves.toEqual({
       cwd: "/workspace",
       locator: { scheme: "local", path: "." }
     });
   });
 
   it("rejects github locators with a non-existent subdir in read mode", async () => {
-    const fs = createFs();
+    const fs = await createFs();
     const cachePath = buildCachePath("/home/test", {
       scheme: "github",
       owner: "owner",
       repo: "repo"
     });
-    await fs.mkdir(cachePath, { recursive: true });
+    await mkdirFusePath(fs, cachePath, { recursive: true });
 
     await expect(
-      resolveWorkspace("github://owner/repo#main:missing/dir", createOptions({ fs }))
+      resolveWorkspace("github://owner/repo#main:missing/dir", await createOptions({ fs }))
     ).rejects.toThrow(
       'Workspace subdirectory "missing/dir" does not exist in github://owner/repo.'
     );
   });
 
   it("rejects a github subdirectory that is a regular file", async () => {
-    const fs = createFs();
-    const cachePath = buildCachePath("/home/test", { scheme: "github", owner: "owner", repo: "repo" });
-    await fs.mkdir(cachePath, { recursive: true });
-    const regularFileFs: ResolverFileSystem = {
-      ...fs,
-      stat: async (target) => target.endsWith("README.md")
-        ? { isDirectory: () => false }
-        : fs.stat(target)
-    };
-
-    await expect(
-      resolveWorkspace("github://owner/repo/README.md", createOptions({ fs: regularFileFs }))
-    ).rejects.toThrow('Workspace subdirectory "README.md" is not a directory');
-  });
-
-  it("rejects a github subdirectory that is a symlink", async () => {
-    const fs = createFs();
-    const cachePath = buildCachePath("/home/test", { scheme: "github", owner: "owner", repo: "repo" });
-    await fs.mkdir(cachePath, { recursive: true });
-    await fs.mkdir("/outside", { recursive: true });
-    await (fs as ResolverFileSystem & { symlink(target: string, path: string): Promise<void> }).symlink(
-      "/outside",
-      `${cachePath}/safe-subdir`
-    );
-
-    await expect(
-      resolveWorkspace("github://owner/repo/safe-subdir", createOptions({ fs }))
-    ).rejects.toThrow('Workspace subdirectory "safe-subdir" must not be a symbolic link.');
-  });
-
-  it("does not treat inherited github subdir lstat codes as missing paths", async () => {
-    const fs = createFs();
-    const cachePath = buildCachePath("/home/test", { scheme: "github", owner: "owner", repo: "repo" });
-    await fs.mkdir(`${cachePath}/safe-subdir`, { recursive: true });
-    const wrappedFs: ResolverFileSystem = {
-      ...fs,
-      lstat: vi.fn(async (target) => {
-        if (String(target) === `${cachePath}/safe-subdir`) {
-          throw new Error("github subdir lstat denied");
-        }
-
-        return fs.lstat(target);
-      })
-    };
-
-    await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
-      await expect(
-        resolveWorkspace("github://owner/repo/safe-subdir", createOptions({ fs: wrappedFs }))
-      ).rejects.toThrow("github subdir lstat denied");
-    });
-  });
-
-  it("resolves github locators without ref or subdir", async () => {
-    const fs = createFs();
+    const fs = await createFs();
     const cachePath = buildCachePath("/home/test", {
       scheme: "github",
       owner: "owner",
       repo: "repo"
     });
-    await fs.mkdir(cachePath, { recursive: true });
+    await mkdirFusePath(fs, cachePath, { recursive: true });
+    await writeFuseFile(fs, `${cachePath}/README.md`, new TextEncoder().encode("readme"));
 
-    const result = await resolveWorkspace("github://owner/repo", createOptions({ fs }));
+    await expect(
+      resolveWorkspace("github://owner/repo/README.md", await createOptions({ fs }))
+    ).rejects.toThrow('Workspace subdirectory "README.md" is not a directory');
+  });
+
+  it("rejects a github subdirectory that is a symlink", async () => {
+    const fs = await createFs();
+    const cachePath = buildCachePath("/home/test", {
+      scheme: "github",
+      owner: "owner",
+      repo: "repo"
+    });
+    await mkdirFusePath(fs, cachePath, { recursive: true });
+    await mkdirFusePath(fs, "/outside", { recursive: true });
+    await symlinkFusePath(fs, "/outside", `${cachePath}/safe-subdir`);
+
+    await expect(
+      resolveWorkspace("github://owner/repo/safe-subdir", await createOptions({ fs }))
+    ).rejects.toThrow('Workspace subdirectory "safe-subdir" must not be a symbolic link.');
+  });
+
+  it("does not treat inherited github subdir lstat codes as missing paths", async () => {
+    const fs = await createFs();
+    const cachePath = buildCachePath("/home/test", {
+      scheme: "github",
+      owner: "owner",
+      repo: "repo"
+    });
+    await mkdirFusePath(fs, `${cachePath}/safe-subdir`, { recursive: true });
+    const wrappedFs: FuseFileSystem = {
+      ...fs,
+      lookup: vi.fn(async (...args: Parameters<typeof fs.lookup>) => {
+        if (new TextDecoder().decode(args[1]) === "safe-subdir") {
+          throw new Error("github subdir lstat denied");
+        }
+
+        return fs.lookup(...args);
+      })
+    };
+
+    await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
+      await expect(
+        resolveWorkspace("github://owner/repo/safe-subdir", await createOptions({ fs: wrappedFs }))
+      ).rejects.toThrow("github subdir lstat denied");
+    });
+  });
+
+  it("resolves github locators without ref or subdir", async () => {
+    const fs = await createFs();
+    const cachePath = buildCachePath("/home/test", {
+      scheme: "github",
+      owner: "owner",
+      repo: "repo"
+    });
+    await mkdirFusePath(fs, cachePath, { recursive: true });
+
+    const result = await resolveWorkspace("github://owner/repo", await createOptions({ fs }));
 
     expect(result.cwd).toBe(cachePath);
     expect(result.cleanup).toBeUndefined();
@@ -558,7 +581,7 @@ describe("resolveWorkspace", () => {
   });
 
   it("runs git clone for a fresh github locator", async () => {
-    const fs = createFs();
+    const fs = await createFs();
     const calls: Array<{ command: string; args: string[] }> = [];
 
     const cachePath = buildCachePath("/home/test", {
@@ -569,12 +592,12 @@ describe("resolveWorkspace", () => {
 
     const result = await resolveWorkspace(
       "github://poe-platform/poe-code",
-      createOptions({
+      await createOptions({
         fs,
         exec: async (command, args) => {
           calls.push({ command, args });
           if (args[0] === "clone") {
-            await fs.mkdir(cachePath, { recursive: true });
+            await mkdirFusePath(fs, cachePath, { recursive: true });
           }
           return { stdout: "", stderr: "", exitCode: 0 };
         }
@@ -589,19 +612,19 @@ describe("resolveWorkspace", () => {
   });
 
   it("runs git pull for an existing clean cache", async () => {
-    const fs = createFs();
+    const fs = await createFs();
     const cachePath = buildCachePath("/home/test", {
       scheme: "github",
       owner: "owner",
       repo: "repo"
     });
-    await fs.mkdir(cachePath, { recursive: true });
+    await mkdirFusePath(fs, cachePath, { recursive: true });
 
     const calls: Array<{ command: string; args: string[] }> = [];
 
     await resolveWorkspace(
       "github://owner/repo",
-      createOptions({
+      await createOptions({
         fs,
         exec: async (command, args) => {
           calls.push({ command, args });
@@ -618,19 +641,19 @@ describe("resolveWorkspace", () => {
   });
 
   it("creates an isolated checkout for a read-mode ref", async () => {
-    const fs = createFs();
+    const fs = await createFs();
     const cachePath = buildCachePath("/home/test", {
       scheme: "github",
       owner: "owner",
       repo: "repo"
     });
-    await fs.mkdir(cachePath, { recursive: true });
+    await mkdirFusePath(fs, cachePath, { recursive: true });
 
     const calls: Array<{ command: string; args: string[] }> = [];
 
     await resolveWorkspace(
       "github://owner/repo#v2.0.0",
-      createOptions({
+      await createOptions({
         fs,
         exec: async (command, args) => {
           calls.push({ command, args });
@@ -655,19 +678,19 @@ describe("resolveWorkspace", () => {
   });
 
   it("does not fetch or checkout when no ref is specified", async () => {
-    const fs = createFs();
+    const fs = await createFs();
     const cachePath = buildCachePath("/home/test", {
       scheme: "github",
       owner: "owner",
       repo: "repo"
     });
-    await fs.mkdir(cachePath, { recursive: true });
+    await mkdirFusePath(fs, cachePath, { recursive: true });
 
     const calls: Array<{ command: string; args: string[] }> = [];
 
     await resolveWorkspace(
       "github://owner/repo",
-      createOptions({
+      await createOptions({
         fs,
         exec: async (command, args) => {
           calls.push({ command, args });
@@ -676,26 +699,26 @@ describe("resolveWorkspace", () => {
       })
     );
 
-    const fetchCalls = calls.filter(c => c.args[0] === "fetch");
-    const checkoutCalls = calls.filter(c => c.args[0] === "checkout");
+    const fetchCalls = calls.filter((c) => c.args[0] === "fetch");
+    const checkoutCalls = calls.filter((c) => c.args[0] === "checkout");
     expect(fetchCalls).toHaveLength(0);
     expect(checkoutCalls).toHaveLength(0);
   });
 
   it("skips pull when worktree is dirty", async () => {
-    const fs = createFs();
+    const fs = await createFs();
     const cachePath = buildCachePath("/home/test", {
       scheme: "github",
       owner: "owner",
       repo: "repo"
     });
-    await fs.mkdir(cachePath, { recursive: true });
+    await mkdirFusePath(fs, cachePath, { recursive: true });
 
     const calls: Array<{ command: string; args: string[] }> = [];
 
     await resolveWorkspace(
       "github://owner/repo",
-      createOptions({
+      await createOptions({
         fs,
         exec: async (command, args) => {
           calls.push({ command, args });
@@ -707,17 +730,17 @@ describe("resolveWorkspace", () => {
       })
     );
 
-    const pullCalls = calls.filter(c => c.args[0] === "pull");
+    const pullCalls = calls.filter((c) => c.args[0] === "pull");
     expect(pullCalls).toHaveLength(0);
   });
 
   it("throws when git clone fails", async () => {
-    const fs = createFs();
+    const fs = await createFs();
 
     await expect(
       resolveWorkspace(
         "github://owner/private-repo",
-        createOptions({
+        await createOptions({
           fs,
           exec: async () => ({
             stdout: "",

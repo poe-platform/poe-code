@@ -1,3 +1,4 @@
+import { statFusePath, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { posixPath as path } from "@poe-code/safe-fs/contracts";
 import { UserError } from "@poe-code/user-error";
 import { assertPathHasNoSymbolicLinks } from "../path-safety.js";
@@ -14,12 +15,14 @@ const cloneFailures: { matches: RegExp; describe: (locator: string) => string }[
       `Cannot clone ${locator}: the repository does not exist or your account cannot see it. Check the owner and repository name, and confirm you have access if it is private.`
   },
   {
-    matches: /authentication failed|could not read username|permission denied|terminal prompts disabled|invalid username or password/i,
+    matches:
+      /authentication failed|could not read username|permission denied|terminal prompts disabled|invalid username or password/i,
     describe: (locator) =>
       `Cannot clone ${locator}: GitHub rejected your credentials. Run 'gh auth login', or configure a credential helper with access to this repository.`
   },
   {
-    matches: /could not resolve host|failed to connect|connection timed out|network is unreachable|unable to access/i,
+    matches:
+      /could not resolve host|failed to connect|connection timed out|network is unreachable|unable to access/i,
     describe: (locator) =>
       `Cannot clone ${locator}: GitHub is unreachable. Check your network connection or proxy settings and try again.`
   }
@@ -51,7 +54,7 @@ export async function cloneOrUpdate(
   const exists = await pathExists(options.fs, cacheDir);
 
   if (!exists) {
-    await options.fs.mkdir(path.dirname(cacheDir), { recursive: true });
+    await mkdirFusePath(options.fs, path.dirname(cacheDir), { recursive: true });
     await assertPathHasNoSymbolicLinks(options.fs, cacheDir);
     assertCloneSuccess(
       await options.exec("git", ["clone", "--depth", "1", buildCloneUrl(locator), cacheDir]),
@@ -90,12 +93,9 @@ export async function fetchRef(
   );
 }
 
-async function pathExists(
-  fs: WorkspaceResolverOptions["fs"],
-  target: string
-): Promise<boolean> {
+async function pathExists(fs: WorkspaceResolverOptions["fs"], target: string): Promise<boolean> {
   try {
-    await fs.stat(target);
+    await statFusePath(fs, target);
     return true;
   } catch {
     return false;

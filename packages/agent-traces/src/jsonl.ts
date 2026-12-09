@@ -1,13 +1,31 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import path from "node:path";
-import { promises as nodeFs } from "node:fs";
-import type { AgentTraceFileSystem, HumanPromptRecord } from "./types.js";
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
+import type { HumanPromptRecord } from "./types.js";
 
 export async function writeHumanPromptJsonl(
   records: HumanPromptRecord[],
   filePath: string,
-  fs: AgentTraceFileSystem = nodeFs
+  injected?: FuseFileSystem
 ): Promise<void> {
-  await fs.mkdir(path.dirname(filePath), { recursive: true });
-  const content = records.map((record) => JSON.stringify(record)).join("\n");
-  await fs.writeFile(filePath, content.length === 0 ? "" : `${content}\n`, { encoding: "utf8" });
+  const fs = injected ?? (await openRealFuseFileSystem("/"));
+  let failed = false;
+  try {
+    await mkdirFusePath(fs, path.dirname(filePath), { recursive: true });
+    const content = records.map((record) => JSON.stringify(record)).join("\n");
+    await writeFuseFile(
+      fs,
+      filePath,
+      new TextEncoder().encode(content.length === 0 ? "" : `${content}\n`)
+    );
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    if (!injected)
+      await fs.destroy().catch((error) => {
+        if (!failed) throw error;
+      });
+  }
 }

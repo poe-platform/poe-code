@@ -1,19 +1,10 @@
-import { getFsBridgeProvider } from "@poe-code/safe-fs/bridge";
-import { fsPromises } from "#agent-platform";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { posixPath as path } from "@poe-code/safe-fs/contracts";
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { openRealFuseFileSystem } from "#agent-platform";
 import { hostEnvironment as os } from "#agent-platform";
-import { nativePath as path } from "#agent-platform";
 import { assertSafeSessionId } from "./runtime/session/session-id.js";
 import type { ChatMessage } from "./runtime/types.js";
-
-interface SessionStoreFs {
-  mkdir(path: string, options?: { recursive?: boolean }): Promise<unknown>;
-  readFile(path: string, encoding: "utf8"): Promise<string | Uint8Array>;
-  writeFile(
-    path: string,
-    content: string,
-    options?: "utf8" | { encoding: "utf8"; flag?: string }
-  ): Promise<unknown>;
-}
 
 export interface PersistedAgentSession {
   version: 1;
@@ -33,55 +24,81 @@ export interface AgentSessionStore {
 export function createAgentSessionStore(
   options: {
     homeDir?: string;
-    fs?: SessionStoreFs;
+    fs?: FuseFileSystem;
   } = {}
 ): AgentSessionStore {
-  const fs = options.fs ?? fsPromises;
-  const paths = getFsBridgeProvider(fs) ? path.posix : path;
-  const sessionsDir = paths.join(options.homeDir ?? (getFsBridgeProvider(fs) ? "/" : os.homedir()), ".poe-code", "sessions");
+  const sessionsDir = path.join(
+    options.homeDir ?? (options.fs ? "/" : os.homedir()),
+    ".poe-code",
+    "sessions"
+  );
+  const withFileSystem = async <T>(operation: (fs: FuseFileSystem) => Promise<T>): Promise<T> => {
+    const fs = options.fs ?? (await openRealFuseFileSystem("/"));
+    let failed = false;
+    try {
+      return await operation(fs);
+    } catch (error) {
+      failed = true;
+      throw error;
+    } finally {
+      if (!options.fs)
+        await fs.destroy().catch((error) => {
+          if (!failed) throw error;
+        });
+    }
+  };
 
   return {
     async load(threadId: string): Promise<PersistedAgentSession | undefined> {
       assertSafeSessionId(threadId);
-      const filePath = paths.join(sessionsDir, `${threadId}.json`);
-      let serialized: string;
-      try {
-        const raw = await fs.readFile(filePath, "utf8");
-        serialized = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
-      } catch (error) {
-        if (isMissingFileError(error)) {
-          return undefined;
+      return withFileSystem(async (fs) => {
+        const filePath = path.join(sessionsDir, `${threadId}.json`);
+        let serialized: string;
+        try {
+          serialized = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+            await readFuseFile(fs, filePath)
+          );
+        } catch (error) {
+          if (isMissingFileError(error)) {
+            return undefined;
+          }
+          throw error;
         }
-        throw error;
-      }
 
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(serialized);
-      } catch (error) {
-        throw new Error(
-          `Unable to parse poe-agent session at ${filePath}: ${toErrorMessage(error)}`
-        );
-      }
-
-      if (!isPersistedAgentSession(parsed)) {
-        const version = getVersion(parsed);
-        if (version !== 1) {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(serialized);
+        } catch (error) {
           throw new Error(
-            `Unsupported poe-agent session version ${String(version)} at ${filePath}.`
+            `Unable to parse poe-agent session at ${filePath}: ${toErrorMessage(error)}`
           );
         }
-        throw new Error(`Invalid poe-agent session at ${filePath}.`);
-      }
 
-      return parsed;
+        if (!isPersistedAgentSession(parsed)) {
+          const version = getVersion(parsed);
+          if (version !== 1) {
+            throw new Error(
+              `Unsupported poe-agent session version ${String(version)} at ${filePath}.`
+            );
+          }
+          throw new Error(`Invalid poe-agent session at ${filePath}.`);
+        }
+
+        return parsed;
+      });
     },
 
     async save(session: PersistedAgentSession): Promise<void> {
       assertSafeSessionId(session.threadId);
-      await fs.mkdir(sessionsDir, { recursive: true });
-      const filePath = paths.join(sessionsDir, `${session.threadId}.json`);
-      await fs.writeFile(filePath, `${JSON.stringify(session, null, 2)}\n`, "utf8");
+      await withFileSystem(async (fs) => {
+        await mkdirFusePath(fs, sessionsDir, { recursive: true });
+        const filePath = path.join(sessionsDir, `${session.threadId}.json`);
+        await writeFuseFile(
+          fs,
+          filePath,
+          new TextEncoder().encode(`${JSON.stringify(session, null, 2)}\n`)
+        );
+      });
     }
   };
 }

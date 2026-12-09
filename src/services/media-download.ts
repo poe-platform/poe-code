@@ -1,13 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { hasOwnErrorCode } from "../utils/error-codes.js";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { writeFuseFile, renameFusePath, removeFusePath } from "@poe-code/safe-fs/runtime-core";
 
 export class MediaDownloadError extends Error {
   readonly kind: "fetch" | "write";
   readonly url: string;
   readonly outputPath: string;
 
-  constructor(message: string, options: { kind: "fetch" | "write"; url: string; outputPath: string }) {
+  constructor(
+    message: string,
+    options: { kind: "fetch" | "write"; url: string; outputPath: string }
+  ) {
     super(message);
     this.name = "MediaDownloadError";
     this.kind = options.kind;
@@ -19,7 +23,7 @@ export class MediaDownloadError extends Error {
 export async function downloadToFile(options: {
   url: string;
   outputPath: string;
-  fs: FileSystem;
+  fs: FuseFileSystem;
   fetcher?: typeof fetch;
 }): Promise<void> {
   const fetcher = options.fetcher ?? globalThis.fetch;
@@ -31,7 +35,7 @@ export async function downloadToFile(options: {
     });
   }
 
-  let buffer: Buffer;
+  let buffer: Uint8Array;
   try {
     const response = await fetcher(options.url);
     if (!response.ok) {
@@ -41,7 +45,7 @@ export async function downloadToFile(options: {
         outputPath: options.outputPath
       });
     }
-    buffer = Buffer.from(await response.arrayBuffer());
+    buffer = new Uint8Array(await response.arrayBuffer());
   } catch (error) {
     if (error instanceof MediaDownloadError) {
       throw error;
@@ -57,13 +61,13 @@ export async function downloadToFile(options: {
   let temporaryCreated = false;
 
   try {
-    await options.fs.writeFile(temporaryPath, buffer, { flag: "wx" });
+    await writeFuseFile(options.fs, temporaryPath, buffer, { flag: "wx" });
     temporaryCreated = true;
-    await options.fs.rename(temporaryPath, options.outputPath);
+    await renameFusePath(options.fs, temporaryPath, options.outputPath);
     temporaryCreated = false;
   } catch (error) {
     if (temporaryCreated || !isAlreadyExists(error)) {
-      await options.fs.unlink(temporaryPath).catch(() => undefined);
+      await removeFusePath(options.fs, temporaryPath).catch(() => undefined);
     }
     throw new MediaDownloadError("Failed to write media", {
       kind: "write",

@@ -1,8 +1,9 @@
+import { statFusePath, setattrFusePath } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import { isNotFound } from "@poe-code/config-mutations";
 import { UserError } from "@poe-code/user-error";
 import type { CliEnvironment } from "./environment.js";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type {
   IsolatedCliSettings,
   IsolatedEnvPath,
@@ -205,11 +206,11 @@ function isAgentBaseUrlReference(
 }
 
 export async function isolatedConfigExists(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   configProbePath: string
 ): Promise<boolean> {
   try {
-    await fs.stat(configProbePath);
+    await statFusePath(fs, configProbePath);
     return true;
   } catch (error) {
     if (isNotFound(error)) {
@@ -220,13 +221,13 @@ export async function isolatedConfigExists(
 }
 
 export async function applyIsolatedEnvRepairs(input: {
-  fs: FileSystem;
+  fs: FuseFileSystem;
   env: CliEnvironment;
   providerName: string;
   isolated: ProviderIsolatedEnv;
 }): Promise<void> {
   const repairs = input.isolated.repairs ?? [];
-  if (repairs.length === 0 || typeof input.fs.chmod !== "function") {
+  if (repairs.length === 0 || typeof input.fs.setattr !== "function") {
     return;
   }
 
@@ -241,7 +242,7 @@ export async function applyIsolatedEnvRepairs(input: {
     }
     const repairPath = path.join(baseDir, repair.relativePath);
     try {
-      await input.fs.chmod(repairPath, repair.mode);
+      await setattrFusePath(input.fs, repairPath, { mode: repair.mode });
     } catch (error) {
       if (isNotFound(error)) {
         continue;

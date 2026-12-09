@@ -1,13 +1,14 @@
-import type { FileSystem } from "./filesystem.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { readMergedDocument } from "./store.js";
 
 /** Memory context budget used when memory.query.defaultBudgetTokens is unset. */
 export const DEFAULT_QUERY_BUDGET_TOKENS = 4_096;
 
 export interface MemoryConfigOptions {
-  fs: FileSystem;
+  fs: FuseFileSystem;
   filePath: string;
   projectFilePath?: string;
+  signal?: AbortSignal;
 }
 
 interface ResolvedMemoryConfig {
@@ -52,7 +53,7 @@ export async function defaultQueryBudget(options: MemoryConfigOptions): Promise<
 async function resolveMemoryConfig(
   options: MemoryConfigOptions
 ): Promise<ResolvedMemoryConfig> {
-  const document = await readMergedDocument(options.fs, options.filePath, options.projectFilePath);
+  const document = await readMergedDocument(options.fs, options.filePath, options.projectFilePath, { signal: options.signal });
   const memory = getOwnRecordEntry(document, "memory");
   const cache = readOptionalRecord(getOwnEntry(memory, "cache"), "memory.cache");
   const mcp = readOptionalRecord(getOwnEntry(memory, "mcp"), "memory.mcp");

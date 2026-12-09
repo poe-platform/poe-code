@@ -36,7 +36,7 @@ Options:
 
 - `cwd: string`
 - `homeDir: string`
-- `fs: AgentTraceFileSystem`
+- `fs: FuseFileSystem` — borrowed native storage from `@poe-code/safe-fs/contracts`.
 - `sources?: AgentTraceSource[]`
 - `allWorkspaces?: boolean`
 - `since?: Date`

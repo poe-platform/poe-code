@@ -1,6 +1,6 @@
 import os from "node:os";
 import path from "node:path";
-import fsPromises from "node:fs/promises";
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
 import { Command } from "commander";
 import { renderAcpStream } from "@poe-code/agent-spawn";
 import { log } from "toolcraft-design";
@@ -8,7 +8,7 @@ import {
   resolveConfigPath,
   resolveProjectConfigPath
 } from "@poe-code/poe-code-config/core";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { FEEDBACK_URL } from "./constants.js";
 import { ValidationError } from "./errors.js";
 import { parseMcpSpawnConfig, resolveMcpSpawnInput } from "./mcp-spawn-config.js";
@@ -23,12 +23,10 @@ function resolveWorkingDirectory(baseDir: string, candidate?: string): string | 
   return path.resolve(baseDir, candidate);
 }
 
-type PoeAgentConfigFs = Pick<FileSystem, "mkdir" | "readFile" | "writeFile">;
-
 interface PoeAgentProgramOptions {
   cwd?: string;
   homeDir?: string;
-  fs?: PoeAgentConfigFs;
+  fs?: FuseFileSystem;
 }
 
 type PoeAgentRunCommandOptions = {
@@ -59,13 +57,13 @@ function configurePoeAgentRunOptions(command: Command): Command {
 async function runPoeAgentCommand(options: {
   baseDir: string;
   homeDir: string;
-  fs: PoeAgentConfigFs;
+  fs: FuseFileSystem;
   promptText?: string;
   commandOptions: PoeAgentRunCommandOptions;
 }): Promise<void> {
   const mcpInput = await resolveMcpSpawnInput(
     options.commandOptions.mcpServers ?? options.commandOptions.mcpConfig,
-    options.fs as unknown as Pick<FileSystem, "readFile">,
+    options.fs,
     options.baseDir
   );
   const mcpServers = parseMcpSpawnConfig(mcpInput);
@@ -139,13 +137,15 @@ export function createPoeAgentProgram(options: PoeAgentProgramOptions = {}): Com
   const program = new Command();
   const baseDir = options.cwd ?? process.cwd();
   const homeDir = options.homeDir ?? os.homedir();
-  const fs = options.fs ?? (fsPromises as unknown as PoeAgentConfigFs);
 
   const runAction = async function (
     promptText: string | undefined,
     _args: string[] = [],
     commandOptions: PoeAgentRunCommandOptions
   ) {
+    const fs = options.fs ?? (await openRealFuseFileSystem("/"));
+    let failed = false;
+    try {
     await runPoeAgentCommand({
       baseDir,
       homeDir,
@@ -153,6 +153,12 @@ export function createPoeAgentProgram(options: PoeAgentProgramOptions = {}): Com
       promptText,
       commandOptions
     });
+    } catch (error) {
+      failed = true;
+      throw error;
+    } finally {
+      if (!options.fs) await fs.destroy().catch(error => { if (!failed) throw error; });
+    }
   };
 
   configurePoeAgentRunOptions(

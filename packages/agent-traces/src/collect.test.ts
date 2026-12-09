@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { createFs } from "../../config-mutations/testing/native.js";
+import { describe, expect, it, vi } from "vitest";
 import { collectHumanPromptsFromReaders } from "./collect.js";
 import type { TraceReader } from "./types.js";
 
@@ -47,6 +48,7 @@ describe("collectHumanPromptsFromReaders", () => {
     ];
 
     const result = await collectHumanPromptsFromReaders(readers, {
+      fs: await createFs(),
       sources: ["codex", "claude"],
       cwd: "/repo",
       homeDir: "/home/me",
@@ -128,6 +130,7 @@ describe("collectHumanPromptsFromReaders", () => {
     ];
 
     const result = await collectHumanPromptsFromReaders(readers, {
+      fs: await createFs(),
       sources: ["codex"],
       cwd: "/repo",
       homeDir: "/home/me"
@@ -167,6 +170,7 @@ describe("collectHumanPromptsFromReaders", () => {
     ];
 
     const result = await collectHumanPromptsFromReaders(readers, {
+      fs: await createFs(),
       sources: ["codex"],
       cwd: "/repo",
       homeDir: "/home/me"
@@ -201,6 +205,7 @@ describe("collectHumanPromptsFromReaders", () => {
 
     await expect(
       collectHumanPromptsFromReaders(readers, {
+        fs: await createFs(),
         sources: ["codex"],
         cwd: "/repo",
         homeDir: "/home/me",
@@ -228,6 +233,7 @@ describe("collectHumanPromptsFromReaders", () => {
     for (const limit of [-1, 1.5, Number.NaN, Infinity]) {
       await expect(
         collectHumanPromptsFromReaders(readers, {
+          fs: await createFs(),
           sources: ["codex"],
           cwd: "/repo",
           homeDir: "/home/me",

@@ -1,16 +1,10 @@
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 export type WorkspaceMode = "read" | "edit" | "auto" | "yolo";
 
 export interface ExecResult {
   stdout: string;
   stderr: string;
   exitCode: number;
-}
-
-export interface ResolverFileSystem {
-  mkdir(path: string, options?: { recursive?: boolean }): Promise<void>;
-  stat(path: string): Promise<{ isDirectory(): boolean }>;
-  lstat(path: string): Promise<{ isSymbolicLink(): boolean }>;
-  rm?(path: string, options?: { recursive?: boolean; force?: boolean }): Promise<void>;
 }
 
 export type LocatorScheme = "local" | "github" | "ssh" | "docker";
@@ -32,5 +26,5 @@ export interface WorkspaceResolverOptions {
   homeDir: string;
   mode?: WorkspaceMode;
   exec: (command: string, args: string[], options?: { cwd?: string }) => Promise<ExecResult>;
-  fs: ResolverFileSystem;
+  fs: FuseFileSystem;
 }

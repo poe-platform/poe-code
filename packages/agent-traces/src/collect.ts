@@ -1,4 +1,4 @@
-import { promises as nodeFs } from "node:fs";
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
 import os from "node:os";
 import { openTraceIndex } from "./index-store/store.js";
 import { traceReaders } from "./readers/index.js";
@@ -69,99 +69,112 @@ export async function collectHumanPromptsFromReaders(
 
   const sources = options.sources ?? DEFAULT_SOURCES;
   const readerById = new Map(readers.map((reader) => [reader.id, reader]));
-  const fs = options.fs ?? nodeFs;
-  const homeDir = options.homeDir ?? os.homedir();
-  const cwd = options.cwd ?? process.cwd();
-  const records: HumanPromptRecord[] = [];
-  const seenRecords = new Set<string>();
-  let traceCount = 0;
+  const fs = options.fs ?? (await openRealFuseFileSystem("/"));
+  let failed = false;
+  try {
+    const homeDir = options.homeDir ?? os.homedir();
+    const cwd = options.cwd ?? process.cwd();
+    const records: HumanPromptRecord[] = [];
+    const seenRecords = new Set<string>();
+    let traceCount = 0;
 
-  let indexedReferences: Map<AgentTraceSource, TraceReference[]> | undefined;
-  if (options.indexDir !== undefined) {
-    try {
-      const indexable = sources
-        .map((source) => readerById.get(source))
-        .filter(
-          (reader): reader is TraceReader =>
-            reader !== undefined &&
-            reader.scan !== undefined &&
-            reader.readHeadMetadata !== undefined
-        );
-      const index = await openTraceIndex({ dir: options.indexDir, fs });
-      await index.sync({ readers: indexable, homeDir });
-      const references = await index.query({
-        cwd,
-        allWorkspaces: options.allWorkspaces,
-        since: options.since,
-        sources: indexable.map((reader) => reader.id),
-        limit: Number.POSITIVE_INFINITY
-      });
-      indexedReferences = new Map(indexable.map((reader) => [reader.id, []]));
+    let indexedReferences: Map<AgentTraceSource, TraceReference[]> | undefined;
+    if (options.indexDir !== undefined) {
+      try {
+        const indexable = sources
+          .map((source) => readerById.get(source))
+          .filter(
+            (reader): reader is TraceReader =>
+              reader !== undefined &&
+              reader.scan !== undefined &&
+              reader.readHeadMetadata !== undefined
+          );
+        const index = await openTraceIndex({ dir: options.indexDir, fs });
+        await index.sync({ readers: indexable, homeDir });
+        const references = await index.query({
+          cwd,
+          allWorkspaces: options.allWorkspaces,
+          since: options.since,
+          sources: indexable.map((reader) => reader.id),
+          limit: Number.POSITIVE_INFINITY
+        });
+        indexedReferences = new Map(indexable.map((reader) => [reader.id, []]));
+        for (const reference of references) {
+          indexedReferences.get(reference.source)?.push(reference);
+        }
+      } catch {
+        indexedReferences = undefined;
+      }
+    }
+
+    for (const source of sources) {
+      const reader = readerById.get(source);
+      if (!reader) {
+        throw new Error(`Unsupported trace source: ${source}`);
+      }
+      const references =
+        indexedReferences?.get(source) ??
+        (await reader.discover({
+          cwd,
+          homeDir,
+          since: options.since,
+          allWorkspaces: options.allWorkspaces,
+          fs,
+          sqlite: options.sqlite
+        }));
+      traceCount += references.length;
       for (const reference of references) {
-        indexedReferences.get(reference.source)?.push(reference);
-      }
-    } catch {
-      indexedReferences = undefined;
-    }
-  }
-
-  for (const source of sources) {
-    const reader = readerById.get(source);
-    if (!reader) {
-      throw new Error(`Unsupported trace source: ${source}`);
-    }
-    const references =
-      indexedReferences?.get(source) ??
-      (await reader.discover({
-        cwd,
-        homeDir,
-        since: options.since,
-        allWorkspaces: options.allWorkspaces,
-        fs,
-        sqlite: options.sqlite
-      }));
-    traceCount += references.length;
-    for (const reference of references) {
-      const trace = await reader.read(reference, { fs });
-      for (const turn of trace.turns) {
-        if (turn.role !== "human" || turn.text.trim().length === 0) {
-          continue;
+        const trace = await reader.read(reference, { fs });
+        for (const turn of trace.turns) {
+          if (turn.role !== "human" || turn.text.trim().length === 0) {
+            continue;
+          }
+          if (options.since && turn.timestamp && turn.timestamp < options.since) {
+            continue;
+          }
+          const text = removeContextTags(turn.text);
+          if (text.length === 0) {
+            continue;
+          }
+          if (isInjectedContext(text)) {
+            continue;
+          }
+          const timestamp =
+            turn.timestamp && isValidDate(turn.timestamp)
+              ? turn.timestamp.toISOString()
+              : undefined;
+          const record = {
+            traceId: trace.id,
+            source: trace.source,
+            ...(trace.cwd ? { cwd: trace.cwd } : {}),
+            ...(trace.title ? { title: trace.title } : {}),
+            ...(timestamp ? { timestamp } : {}),
+            text
+          };
+          const key = recordKey(record);
+          if (seenRecords.has(key)) {
+            continue;
+          }
+          seenRecords.add(key);
+          records.push(record);
         }
-        if (options.since && turn.timestamp && turn.timestamp < options.since) {
-          continue;
-        }
-        const text = removeContextTags(turn.text);
-        if (text.length === 0) {
-          continue;
-        }
-        if (isInjectedContext(text)) {
-          continue;
-        }
-        const timestamp =
-          turn.timestamp && isValidDate(turn.timestamp) ? turn.timestamp.toISOString() : undefined;
-        const record = {
-          traceId: trace.id,
-          source: trace.source,
-          ...(trace.cwd ? { cwd: trace.cwd } : {}),
-          ...(trace.title ? { title: trace.title } : {}),
-          ...(timestamp ? { timestamp } : {}),
-          text
-        };
-        const key = recordKey(record);
-        if (seenRecords.has(key)) {
-          continue;
-        }
-        seenRecords.add(key);
-        records.push(record);
       }
     }
-  }
 
-  records.sort(compareRecordsNewestFirst);
-  return {
-    records: options.limit === undefined ? records : records.slice(0, options.limit),
-    traceCount
-  };
+    records.sort(compareRecordsNewestFirst);
+    return {
+      records: options.limit === undefined ? records : records.slice(0, options.limit),
+      traceCount
+    };
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    if (!options.fs)
+      await fs.destroy().catch((error) => {
+        if (!failed) throw error;
+      });
+  }
 }
 
 export async function collectHumanPrompts(

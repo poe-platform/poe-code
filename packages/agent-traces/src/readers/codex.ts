@@ -1,7 +1,8 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import path from "node:path";
 import { asRecord, newestDate, parseDate, parseJsonLines } from "../line-json.js";
 import type {
-  AgentTraceFileSystem,
   NormalizedTrace,
   NormalizedTraceTurn,
   SqliteTraceDatabase,
@@ -383,8 +384,10 @@ function turnFromRolloutRecord(
   return undefined;
 }
 
-async function readRollout(filePath: string, fs: AgentTraceFileSystem): Promise<RolloutReadResult> {
-  const content = await fs.readFile(filePath, "utf8");
+async function readRollout(filePath: string, fs: FuseFileSystem): Promise<RolloutReadResult> {
+  const content = await readFuseFile(fs, filePath).then((bytes) =>
+    new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+  );
   const records = parseJsonLines(content)
     .map(asRecord)
     .filter((record): record is Record<string, unknown> => record !== undefined);

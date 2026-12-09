@@ -1,10 +1,13 @@
-import {native} from "./native.js";
-const stringTrim=String.prototype.trim;
-const nativeStringTrim=Function.prototype.toString.call(stringTrim)==="function trim() { [native code] }";
+import { removeFusePath, writeFuseFile, renameFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { native } from "./native.js";
+const stringTrim = String.prototype.trim;
+const nativeStringTrim =
+  Function.prototype.toString.call(stringTrim) === "function trim() { [native code] }";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { allAgents, resolveAgentId, type AgentDefinition } from "./agents/index.js";
-import { createTimestamp, readFileIfExists, type FileSystem } from "./filesystem.js";
+import { createTimestamp, readFileIfExists } from "./filesystem.js";
 import {
   allAuthProviders,
   ProviderRegistry,
@@ -12,10 +15,15 @@ import {
   type ApiShapeId
 } from "./providers/index.js";
 import { hasOwnErrorCode } from "./errors.js";
-import { readDocument, readMergedDocument, readMergedDocumentReadonly, writeScope } from "./store.js";
+import {
+  readDocument,
+  readMergedDocument,
+  readMergedDocumentReadonly,
+  writeScope
+} from "./store.js";
 
 export interface ConfigStoreOptions {
-  fs: FileSystem;
+  fs: FuseFileSystem;
   filePath: string;
   projectFilePath?: string;
   providerRegistry?: Pick<ProviderRegistry, "get">;
@@ -72,17 +80,21 @@ export async function saveConfiguredService(options: SaveConfiguredServiceOption
   const document = await readDocument(fs, filePath);
   const services = normalizeConfiguredServices(getOwnEntry(document, configuredServicesScope));
   const registry = options.providerRegistry ?? defaultProviderRegistry;
-  defineDataProperty(services, service, normalizeConfiguredServiceMetadata({
-    ...metadata,
-    apiShape:
-      metadata.apiShape ??
-      deriveApiShape({
-        service,
-        provider: metadata.provider,
-        registry,
-        warn: options.warn ?? console.warn
-      })
-  }));
+  defineDataProperty(
+    services,
+    service,
+    normalizeConfiguredServiceMetadata({
+      ...metadata,
+      apiShape:
+        metadata.apiShape ??
+        deriveApiShape({
+          service,
+          provider: metadata.provider,
+          registry,
+          warn: options.warn ?? console.warn
+        })
+    })
+  );
 
   await writeScope(fs, filePath, configuredServicesScope, services);
 }
@@ -121,7 +133,9 @@ export async function unconfigureService(options: UnconfigureServiceOptions): Pr
     }
   } catch (error) {
     for (const removal of committed.reverse()) {
-      await writeScope(fs, removal.filePath, configuredServicesScope, removal.original).catch(() => undefined);
+      await writeScope(fs, removal.filePath, configuredServicesScope, removal.original).catch(
+        () => undefined
+      );
     }
     throw error;
   }
@@ -143,9 +157,11 @@ async function migrateConfiguredServiceLayers(
   options: ConfigStoreOptions,
   filePaths: string[]
 ): Promise<void> {
-  const migrations = (await Promise.all(
-    filePaths.map((filePath) => prepareConfiguredServicesMigration(options, filePath))
-  )).filter((migration) => migration !== undefined);
+  const migrations = (
+    await Promise.all(
+      filePaths.map((filePath) => prepareConfiguredServicesMigration(options, filePath))
+    )
+  ).filter((migration) => migration !== undefined);
   const committed: ConfiguredServicesMigration[] = [];
 
   try {
@@ -155,7 +171,12 @@ async function migrateConfiguredServiceLayers(
     }
   } catch (error) {
     for (const migration of committed.reverse()) {
-      await writeScope(options.fs, migration.filePath, configuredServicesScope, migration.original).catch(() => undefined);
+      await writeScope(
+        options.fs,
+        migration.filePath,
+        configuredServicesScope,
+        migration.original
+      ).catch(() => undefined);
     }
     throw error;
   }
@@ -273,15 +294,20 @@ function normalizeConfiguredServices(value: unknown): Record<string, ConfiguredS
     const baseUrlValue = getOwnEntry(entry, "baseUrl");
     const shapeBaseUrlValue = getOwnEntry(entry, "shapeBaseUrl");
 
-    defineDataProperty(entries, key, normalizeConfiguredServiceMetadata({
-      provider: typeof providerValue === "string" ? providerValue : "poe",
-      apiShape: isApiShape(apiShapeValue) ? apiShapeValue : undefined,
-      files: Array.isArray(filesValue) ? filesValue : [],
-      model: typeof modelValue === "string" ? modelValue : undefined,
-      reasoningEffort: typeof reasoningEffortValue === "string" ? reasoningEffortValue : undefined,
-      baseUrl: typeof baseUrlValue === "string" ? baseUrlValue : undefined,
-      shapeBaseUrl: Array.isArray(shapeBaseUrlValue) ? shapeBaseUrlValue : undefined
-    }));
+    defineDataProperty(
+      entries,
+      key,
+      normalizeConfiguredServiceMetadata({
+        provider: typeof providerValue === "string" ? providerValue : "poe",
+        apiShape: isApiShape(apiShapeValue) ? apiShapeValue : undefined,
+        files: Array.isArray(filesValue) ? filesValue : [],
+        model: typeof modelValue === "string" ? modelValue : undefined,
+        reasoningEffort:
+          typeof reasoningEffortValue === "string" ? reasoningEffortValue : undefined,
+        baseUrl: typeof baseUrlValue === "string" ? baseUrlValue : undefined,
+        shapeBaseUrl: Array.isArray(shapeBaseUrlValue) ? shapeBaseUrlValue : undefined
+      })
+    );
   }
 
   return entries;
@@ -290,11 +316,11 @@ function normalizeConfiguredServices(value: unknown): Record<string, ConfiguredS
 function normalizeConfiguredServiceMetadata(
   metadata: ConfiguredServiceMetadata
 ): ConfiguredServiceMetadata {
-  const strings:string[]=[];
+  const strings: string[] = [];
   for (const entry of metadata.files ?? []) {
-    if(typeof entry === "string")strings.push(entry);
+    if (typeof entry === "string") strings.push(entry);
   }
-  const files=native.configServiceFiles(strings);
+  const files = native.configServiceFiles(strings);
 
   return omitUndefined({
     provider: metadata.provider,
@@ -308,7 +334,8 @@ function normalizeConfiguredServiceMetadata(
 }
 
 function normalizeOptionalText(value: string | undefined): string | undefined {
-  if(nativeStringTrim && typeof value === "string" && String.prototype.trim === stringTrim)return native.configServiceText(value) ?? undefined;
+  if (nativeStringTrim && typeof value === "string" && String.prototype.trim === stringTrim)
+    return native.configServiceText(value) ?? undefined;
   const normalized = value?.trim();
   return normalized && normalized.length > 0 ? normalized : undefined;
 }
@@ -321,7 +348,10 @@ function normalizeOptionalTextList(value: string[] | undefined): string[] | unde
   return normalized.length > 0 ? normalized : undefined;
 }
 
-async function migrateLegacyCredentialsIfNeeded(fs: FileSystem, filePath: string): Promise<void> {
+async function migrateLegacyCredentialsIfNeeded(
+  fs: FuseFileSystem,
+  filePath: string
+): Promise<void> {
   const currentRaw = await readFileIfExists(fs, filePath);
   if (currentRaw !== null) {
     return;
@@ -330,7 +360,7 @@ async function migrateLegacyCredentialsIfNeeded(fs: FileSystem, filePath: string
   await migrateLegacyCredentialsFile(fs, filePath);
 }
 
-async function migrateLegacyCredentialsFile(fs: FileSystem, configPath: string): Promise<void> {
+async function migrateLegacyCredentialsFile(fs: FuseFileSystem, configPath: string): Promise<void> {
   const legacyPath = path.join(path.dirname(configPath), "credentials.json");
   const raw = await readFileIfExists(fs, legacyPath);
   if (raw === null) {
@@ -343,7 +373,7 @@ async function migrateLegacyCredentialsFile(fs: FileSystem, configPath: string):
   } catch (error) {
     if (error instanceof SyntaxError) {
       await recoverInvalidConfig(fs, legacyPath, raw);
-      await fs.unlink(legacyPath);
+      await removeFusePath(fs, legacyPath);
       return;
     }
     throw error;
@@ -361,7 +391,7 @@ async function migrateLegacyCredentialsFile(fs: FileSystem, configPath: string):
     });
   }
 
-  await fs.unlink(legacyPath);
+  await removeFusePath(fs, legacyPath);
 }
 
 function normalizeLegacyConfigDocument(value: unknown): LegacyConfigDocument {
@@ -384,7 +414,7 @@ function normalizeLegacyConfigDocument(value: unknown): LegacyConfigDocument {
 }
 
 async function recoverInvalidConfig(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   filePath: string,
   content: string
 ): Promise<void> {
@@ -398,7 +428,11 @@ function createInvalidBackupPath(filePath: string): string {
   return path.join(directory, `${baseName}.invalid-${createTimestamp()}.json`);
 }
 
-async function writeInvalidBackup(fs: FileSystem, filePath: string, content: string): Promise<void> {
+async function writeInvalidBackup(
+  fs: FuseFileSystem,
+  filePath: string,
+  content: string
+): Promise<void> {
   const backupPath = createInvalidBackupPath(filePath);
   const backupStem = backupPath.slice(0, -".json".length);
 
@@ -406,28 +440,32 @@ async function writeInvalidBackup(fs: FileSystem, filePath: string, content: str
     const candidate = suffix === 0 ? backupPath : `${backupStem}-${suffix}.json`;
 
     try {
-      await fs.writeFile(candidate, content, { encoding: "utf8", flag: "wx" });
+      await writeFuseFile(fs, candidate, new TextEncoder().encode(content), { flag: "wx" });
       return;
     } catch (error) {
       if (!isAlreadyExists(error)) {
-        await fs.unlink(candidate).catch(() => undefined);
+        await removeFusePath(fs, candidate).catch(() => undefined);
         throw error;
       }
     }
   }
 }
 
-async function writeFileAtomically(fs: FileSystem, filePath: string, content: string): Promise<void> {
+async function writeFileAtomically(
+  fs: FuseFileSystem,
+  filePath: string,
+  content: string
+): Promise<void> {
   const tempPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
   let tempCreated = false;
 
   try {
-    await fs.writeFile(tempPath, content, { encoding: "utf8", flag: "wx" });
+    await writeFuseFile(fs, tempPath, new TextEncoder().encode(content), { flag: "wx" });
     tempCreated = true;
-    await fs.rename(tempPath, filePath);
+    await renameFusePath(fs, tempPath, filePath);
   } catch (error) {
     if (tempCreated || !isAlreadyExists(error)) {
-      await fs.unlink(tempPath).catch(() => undefined);
+      await removeFusePath(fs, tempPath).catch(() => undefined);
     }
     throw error;
   }

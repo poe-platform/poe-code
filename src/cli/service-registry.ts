@@ -1,7 +1,7 @@
 import type { CliEnvironment } from "./environment.js";
 import type { CommandContext } from "./context.js";
 import type { ScopedLogger } from "./logger.js";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { CommandCheck } from "../utils/command-checks.js";
 import type { HttpClient } from "./http.js";
 import type { PromptLibrary, ReasoningEffortInput } from "./prompts.js";
@@ -44,7 +44,7 @@ export interface ProviderContext {
 }
 
 export interface ServiceExecutionContext<Options> {
-  fs: FileSystem;
+  fs: FuseFileSystem;
   env: CliEnvironment;
   command: CommandContext;
   options: Options;
@@ -52,7 +52,7 @@ export interface ServiceExecutionContext<Options> {
 }
 
 export interface ProviderConfigurePayloadContext {
-  fs: FileSystem;
+  fs: FuseFileSystem;
   env: CliEnvironment;
   httpClient: HttpClient;
   logger: ScopedLogger;

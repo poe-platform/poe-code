@@ -1,3 +1,4 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { PROVIDER_NAME } from "../cli/constants.js";
 import {
   createBinaryExistsCheck,
@@ -53,7 +54,7 @@ function getModelArgs(model?: string): string[] {
 
 async function ensureHealthWorkspace(context: ProviderContext): Promise<string> {
   const dir = context.env.resolveHomePath(".poe-code", "opencode-health");
-  await context.command.fs.mkdir(dir, { recursive: true });
+  await mkdirFusePath(context.command.fs, dir, { recursive: true });
 
   const check = await context.command.runCommand("git", [
     "-C",

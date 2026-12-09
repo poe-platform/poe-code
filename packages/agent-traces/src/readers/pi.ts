@@ -1,9 +1,10 @@
+import { readFuseDirectory, statFusePath, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import path from "node:path";
 import { mapConcurrent } from "../index-store/concurrency.js";
 import { readHead } from "../index-store/head.js";
 import { asRecord, newestDate, parseDate, parseJsonLines } from "../line-json.js";
 import type {
-  AgentTraceFileSystem,
   NormalizedTrace,
   NormalizedTraceTurn,
   TraceHeadMetadata,
@@ -22,9 +23,11 @@ function isMissingFile(error: unknown): boolean {
   );
 }
 
-async function listDirectory(fs: AgentTraceFileSystem, directory: string): Promise<string[]> {
+async function listDirectory(fs: FuseFileSystem, directory: string): Promise<string[]> {
   try {
-    return await fs.readdir(directory);
+    return await readFuseDirectory(fs, directory).then((entries) =>
+      entries.map((entry) => new TextDecoder().decode(entry.name))
+    );
   } catch (error) {
     if (isMissingFile(error)) {
       return [];
@@ -33,15 +36,12 @@ async function listDirectory(fs: AgentTraceFileSystem, directory: string): Promi
   }
 }
 
-async function listSessionDirectories(
-  fs: AgentTraceFileSystem,
-  sessionsRoot: string
-): Promise<string[]> {
+async function listSessionDirectories(fs: FuseFileSystem, sessionsRoot: string): Promise<string[]> {
   const directories: string[] = [];
   for (const name of (await listDirectory(fs, sessionsRoot)).sort()) {
     const candidate = path.join(sessionsRoot, name);
     try {
-      if ((await fs.stat(candidate)).isDirectory()) {
+      if ((await statFusePath(fs, candidate)).type === "directory") {
         directories.push(candidate);
       }
     } catch (error) {
@@ -53,7 +53,7 @@ async function listSessionDirectories(
   return directories;
 }
 
-async function listJsonlFiles(fs: AgentTraceFileSystem, directory: string): Promise<string[]> {
+async function listJsonlFiles(fs: FuseFileSystem, directory: string): Promise<string[]> {
   return (await listDirectory(fs, directory))
     .filter((name) => name.endsWith(".jsonl"))
     .sort()
@@ -383,8 +383,9 @@ export const piTraceReader: TraceReader = {
         files,
         DISCOVER_CONCURRENCY,
         async (filePath): Promise<TraceReference | undefined> => {
-          const stat = await options.fs.stat(filePath);
-          const updatedAt = stat.mtime;
+          const stat = await statFusePath(options.fs, filePath);
+          const updatedAt =
+            stat.mtimeNs === undefined ? undefined : new Date(Number(stat.mtimeNs / 1_000_000n));
           if (options.since && updatedAt && updatedAt < options.since) {
             return undefined;
           }
@@ -419,6 +420,11 @@ export const piTraceReader: TraceReader = {
     if (!reference.path) {
       throw new Error(`Pi trace ${reference.id} has no path.`);
     }
-    return readTraceContents(reference.path, await options.fs.readFile(reference.path, "utf8"));
+    return readTraceContents(
+      reference.path,
+      await readFuseFile(options.fs, reference.path).then((bytes) =>
+        new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+      )
+    );
   }
 };

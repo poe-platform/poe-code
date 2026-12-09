@@ -110,10 +110,7 @@ function parseDockerLocator(input: string): Extract<ParsedLocator, { scheme: "do
   };
 }
 
-function splitOnce(
-  input: string,
-  separator: string
-): { head: string; tail?: string } {
+function splitOnce(input: string, separator: string): { head: string; tail?: string } {
   const index = input.indexOf(separator);
   if (index === -1) {
     return { head: input };
@@ -166,9 +163,7 @@ function looksLikeWindowsDrivePath(input: string): boolean {
   }
 
   const drive = input.charCodeAt(0);
-  const isLetter =
-    (drive >= 65 && drive <= 90) ||
-    (drive >= 97 && drive <= 122);
+  const isLetter = (drive >= 65 && drive <= 90) || (drive >= 97 && drive <= 122);
 
   if (!isLetter) {
     return false;

@@ -1,12 +1,9 @@
-import { createFsFromVolume, Volume } from "memfs";
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createFs } from "../../config-mutations/testing/native.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isUserError } from "@poe-code/user-error";
-import type {
-  AgentTraceFileSystem,
-  NormalizedTrace,
-  TraceReader,
-  TraceReference
-} from "@poe-code/agent-traces";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { NormalizedTrace, TraceReader, TraceReference } from "@poe-code/agent-traces";
 
 const mocks = vi.hoisted(() => ({
   traceReaders: [] as TraceReader[],
@@ -66,7 +63,7 @@ function createReader(overrides: Partial<TraceReader> & Pick<TraceReader, "id">)
   };
 }
 
-const fs = {} as AgentTraceFileSystem;
+const fs = {} as FuseFileSystem;
 
 describe("listTraces", () => {
   beforeEach(() => {
@@ -223,8 +220,7 @@ describe("loadTrace", () => {
   });
 
   it("caches token breakdowns per file and reuses them while the file is unchanged", async () => {
-    const volumeFs = createFsFromVolume(Volume.fromJSON({ "/traces/one.jsonl": "contents" }))
-      .promises as unknown as AgentTraceFileSystem;
+    const volumeFs = await createFs({ "/traces/one.jsonl": "contents" });
     mocks.traceReaders.push(
       createReader({
         id: "claude",
@@ -250,8 +246,8 @@ describe("loadTrace", () => {
   });
 
   it("recomputes the breakdown when the trace file changes", async () => {
-    const volume = Volume.fromJSON({ "/traces/one.jsonl": "contents" });
-    const volumeFs = createFsFromVolume(volume).promises as unknown as AgentTraceFileSystem;
+    const volume = { "/traces/one.jsonl": "contents" };
+    const volumeFs = await createFs(volume);
     mocks.traceReaders.push(
       createReader({
         id: "claude",
@@ -270,19 +266,24 @@ describe("loadTrace", () => {
 
     await loadTrace(reference, options);
     const callsAfterFirst = mocks.countTokens.mock.calls.length;
-    volume.writeFileSync("/traces/one.jsonl", "contents grew longer");
+    await writeFuseFile(
+      volumeFs,
+      "/traces/one.jsonl",
+      new TextEncoder().encode("contents grew longer")
+    );
     await loadTrace(reference, options);
 
     expect(mocks.countTokens.mock.calls.length).toBeGreaterThan(callsAfterFirst);
   });
 
-  it("defers exact counting: returns an estimate, then caches exact counts in the background", async ({ onTestFinished }) => {
+  it("defers exact counting: returns an estimate, then caches exact counts in the background", async ({
+    onTestFinished
+  }) => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     onTestFinished(() => {
       vi.useRealTimers();
     });
-    const volumeFs = createFsFromVolume(Volume.fromJSON({ "/traces/one.jsonl": "contents" }))
-      .promises as unknown as AgentTraceFileSystem;
+    const volumeFs = await createFs({ "/traces/one.jsonl": "contents" });
     mocks.traceReaders.push(
       createReader({
         id: "claude",
@@ -324,8 +325,7 @@ describe("loadTrace", () => {
   });
 
   it("does not cache a breakdown computed from an aborted load", async () => {
-    const volumeFs = createFsFromVolume(Volume.fromJSON({ "/traces/one.jsonl": "contents" }))
-      .promises as unknown as AgentTraceFileSystem;
+    const volumeFs = await createFs({ "/traces/one.jsonl": "contents" });
     mocks.traceReaders.push(
       createReader({
         id: "claude",
@@ -391,13 +391,11 @@ describe("loadTraceFromFile", () => {
       })
     );
     mocks.traceReaders.push(createReader({ id: "codex", read }));
-    const memFs = createFsFromVolume(
-      Volume.fromJSON({
-        "/tmp/trace.jsonl": `${JSON.stringify({ type: "session_meta" })}\n${JSON.stringify({
-          type: "event_msg"
-        })}`
-      })
-    ).promises as AgentTraceFileSystem;
+    const memFs = await createFs({
+      "/tmp/trace.jsonl": `${JSON.stringify({ type: "session_meta" })}\n${JSON.stringify({
+        type: "event_msg"
+      })}`
+    });
 
     const view = await loadTraceFromFile("/tmp/trace.jsonl", { fs: memFs });
 
@@ -409,7 +407,7 @@ describe("loadTraceFromFile", () => {
   });
 
   it("reports a missing trace file as a user error instead of ENOENT", async () => {
-    const memFs = createFsFromVolume(Volume.fromJSON({})).promises as AgentTraceFileSystem;
+    const memFs = await createFs({});
 
     const error = await loadTraceFromFile("/tmp/no-such-trace.jsonl", { fs: memFs }).catch(
       (thrown: unknown) => thrown
@@ -422,9 +420,7 @@ describe("loadTraceFromFile", () => {
   });
 
   it("reports a directory trace path as a user error instead of EISDIR", async () => {
-    const memFs = createFsFromVolume(
-      Volume.fromJSON({ "/tmp/traces/keep.jsonl": "{}" })
-    ).promises as AgentTraceFileSystem;
+    const memFs = await createFs({ "/tmp/traces/keep.jsonl": "{}" });
 
     const error = await loadTraceFromFile("/tmp/traces", { fs: memFs }).catch(
       (thrown: unknown) => thrown
@@ -510,11 +506,14 @@ describe("loadSubagentSummaries", () => {
 
   it("returns an empty summary list when there are no children", async () => {
     await expect(
-      loadSubagentSummaries({
-        ...createTrace({ turns: [{ role: "human", text: "parent" }] }),
-        context: { tokens: 6, window: 200000, percent: 0, source: "estimated" },
-        breakdown: { measuredTokens: 6, categories: [], source: "exact" }
-      }, { fs })
+      loadSubagentSummaries(
+        {
+          ...createTrace({ turns: [{ role: "human", text: "parent" }] }),
+          context: { tokens: 6, window: 200000, percent: 0, source: "estimated" },
+          breakdown: { measuredTokens: 6, categories: [], source: "exact" }
+        },
+        { fs }
+      )
     ).resolves.toEqual([]);
   });
 });

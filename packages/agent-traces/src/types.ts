@@ -1,14 +1,5 @@
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 export type AgentTraceSource = "claude" | "codex" | "pi" | "poe-code";
-
-export interface AgentTraceFileSystem {
-  readFile(path: string, encoding: BufferEncoding): Promise<string>;
-  writeFile(path: string, data: string, options?: { encoding?: BufferEncoding }): Promise<void>;
-  mkdir(path: string, options?: { recursive?: boolean }): Promise<unknown>;
-  readdir(path: string): Promise<string[]>;
-  stat(
-    path: string
-  ): Promise<{ isFile(): boolean; isDirectory(): boolean; mtime?: Date; size?: number }>;
-}
 
 export interface SqliteTraceDatabase {
   all(sql: string, params: unknown[]): unknown[] | Promise<unknown[]>;
@@ -22,7 +13,7 @@ export interface TraceDiscoverOptions {
   homeDir: string;
   since?: Date;
   allWorkspaces?: boolean;
-  fs: AgentTraceFileSystem;
+  fs: FuseFileSystem;
   sqlite?: SqliteTraceDatabaseFactory;
 }
 
@@ -91,7 +82,7 @@ export interface CollectHumanPromptsOptions {
   since?: Date;
   limit?: number;
   allWorkspaces?: boolean;
-  fs?: AgentTraceFileSystem;
+  fs?: FuseFileSystem;
   sqlite?: SqliteTraceDatabaseFactory;
   indexDir?: string;
 }
@@ -103,7 +94,7 @@ export interface CollectHumanPromptsResult {
 
 export interface TraceScanOptions {
   homeDir: string;
-  fs: AgentTraceFileSystem;
+  fs: FuseFileSystem;
 }
 
 export interface TraceScanDirectory {

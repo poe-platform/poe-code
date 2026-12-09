@@ -1,7 +1,14 @@
+import {
+  statFusePath,
+  readFuseFile,
+  mkdirFusePath,
+  writeFuseFile
+} from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { resolveCacheDir } from "@poe-code/cached-resource";
-import type { AgentTraceFileSystem } from "@poe-code/agent-traces";
+
 import type { ContextBreakdown } from "./types.js";
 
 const CACHE_VERSION = 2;
@@ -23,30 +30,34 @@ export function defaultTraceTokenCacheDir(): string {
 }
 
 export async function traceFileIdentity(
-  fs: AgentTraceFileSystem,
+  fs: FuseFileSystem,
   filePath: string
 ): Promise<TraceFileIdentity | undefined> {
   try {
-    const stats = await fs.stat(filePath);
-    const mtimeMs = stats.mtime instanceof Date ? stats.mtime.getTime() : undefined;
-    if (mtimeMs === undefined || Number.isNaN(mtimeMs) || typeof stats.size !== "number") {
+    const stats = await statFusePath(fs, filePath);
+    const mtimeMs = stats.mtimeNs === undefined ? undefined : Number(stats.mtimeNs / 1_000_000n);
+    if (mtimeMs === undefined || Number.isNaN(mtimeMs)) {
       return undefined;
     }
-    return { mtimeMs, size: stats.size };
+    return { mtimeMs, size: Number(stats.size) };
   } catch {
     return undefined;
   }
 }
 
 export async function readCachedBreakdown(
-  fs: AgentTraceFileSystem,
+  fs: FuseFileSystem,
   cacheDir: string,
   filePath: string,
   identity: TraceFileIdentity
 ): Promise<ContextBreakdown | undefined> {
   let entry: TokenCacheEntry;
   try {
-    entry = JSON.parse(await fs.readFile(cacheFilePath(cacheDir, filePath), "utf8"));
+    entry = JSON.parse(
+      await readFuseFile(fs, cacheFilePath(cacheDir, filePath)).then((bytes) =>
+        new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+      )
+    );
   } catch {
     return undefined;
   }
@@ -65,7 +76,7 @@ export async function readCachedBreakdown(
 }
 
 export async function writeCachedBreakdown(
-  fs: AgentTraceFileSystem,
+  fs: FuseFileSystem,
   cacheDir: string,
   filePath: string,
   identity: TraceFileIdentity,
@@ -78,8 +89,12 @@ export async function writeCachedBreakdown(
     breakdown
   };
   try {
-    await fs.mkdir(cacheDir, { recursive: true });
-    await fs.writeFile(cacheFilePath(cacheDir, filePath), JSON.stringify(entry));
+    await mkdirFusePath(fs, cacheDir, { recursive: true });
+    await writeFuseFile(
+      fs,
+      cacheFilePath(cacheDir, filePath),
+      new TextEncoder().encode(JSON.stringify(entry))
+    );
   } catch {
     // Token caching is best-effort; recomputing on the next view is always safe.
   }

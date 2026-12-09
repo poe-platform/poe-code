@@ -1,6 +1,5 @@
-import * as fs from "node:fs/promises";
 import * as os from "node:os";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { CliContainer } from "../cli/container.js";
 import { createCliEnvironment } from "../cli/environment.js";
 import { createServiceRegistry } from "../cli/service-registry.js";
@@ -26,6 +25,7 @@ import {
 } from "../cli/provider-auth-storage.js";
 
 export interface SdkContainerOptions {
+  fs: FuseFileSystem;
   /** Working directory (defaults to process.cwd()) */
   cwd?: string;
   /** Home directory (defaults to os.homedir()) */
@@ -42,7 +42,7 @@ export interface SdkContainerOptions {
  * No prompts needed (non-interactive).
  * Minimal logger (silent by default).
  */
-export function createSdkContainer(options?: SdkContainerOptions): CliContainer {
+export function createSdkContainer(options: SdkContainerOptions): CliContainer {
   const cwd = options?.cwd ?? process.cwd();
   const homeDir = options?.homeDir ?? os.homedir();
   const variables = options?.variables ?? process.env;
@@ -67,30 +67,9 @@ export function createSdkContainer(options?: SdkContainerOptions): CliContainer 
   });
   loggerFactory.setErrorLogger(errorLogger);
 
-  // Create async file system adapter
-  const asyncFs: FileSystem = {
-    readFile: ((path: string, encoding?: BufferEncoding) => {
-      if (encoding) {
-        return fs.readFile(path, encoding);
-      }
-      return fs.readFile(path);
-    }) as FileSystem["readFile"],
-    symlink: (target, path) => fs.symlink(target, path),
-    readlink: (path) => fs.readlink(path, { encoding: "utf8" }),
-    realpath: (path) => fs.realpath(path),
-    writeFile: (path, data, opts) => fs.writeFile(path, data, opts),
-    mkdir: (path, opts) => fs.mkdir(path, opts).then(() => {}),
-    stat: (path) => fs.stat(path),
-    lstat: (path) => fs.lstat(path),
-    rename: (oldPath, newPath) => fs.rename(oldPath, newPath),
-    rm: (path, opts) => fs.rm(path, opts),
-    unlink: (path) => fs.unlink(path),
-    readdir: (path) => fs.readdir(path),
-    copyFile: (src, dest) => fs.copyFile(src, dest),
-    chmod: (path, mode) => fs.chmod(path, mode)
-  };
+  const fs = options.fs;
 
-  const contextFactory = createCommandContextFactory({ fs: asyncFs });
+  const contextFactory = createCommandContextFactory({ fs });
   const authProviders = allAuthProviders;
   const requireAuthProvider = (providerId: string): AuthProvider => {
     const provider = authProviders.find((candidate) => candidate.id === providerId);
@@ -100,28 +79,13 @@ export function createSdkContainer(options?: SdkContainerOptions): CliContainer 
     return provider;
   };
 
-  const authFs = {
-    readFile: (filePath: string, encoding: BufferEncoding) => fs.readFile(filePath, encoding),
-    writeFile: (
-      filePath: string,
-      data: string | NodeJS.ArrayBufferView,
-      options?: { encoding?: BufferEncoding; flag?: string }
-    ) => fs.writeFile(filePath, data, options),
-    mkdir: (directoryPath: string, options?: { recursive?: boolean }) =>
-      fs.mkdir(directoryPath, options).then(() => undefined),
-    lstat: (filePath: string) => fs.lstat(filePath),
-    rename: (oldPath: string, newPath: string) => fs.rename(oldPath, newPath),
-    unlink: (filePath: string) => fs.unlink(filePath),
-    chmod: (filePath: string, mode: number) => fs.chmod(filePath, mode)
-  };
-
   const createAuthStore = (defaultFileName: string): SecretStore =>
     createSecretStore({
       backendEnvVar: "POE_AUTH_BACKEND",
       env: variables,
       platform: process.platform,
       fileStore: {
-        fs: authFs,
+        fs,
         salt: "poe-code:encrypted-file-auth-store:v1",
         defaultDirectory: ".poe-code",
         defaultFileName,
@@ -150,7 +114,7 @@ export function createSdkContainer(options?: SdkContainerOptions): CliContainer 
   const writeApiKey = poeAuthStore.set.bind(poeAuthStore);
   const deleteApiKey = poeAuthStore.delete.bind(poeAuthStore);
 
-  const createPreviewProviderStore = (providerId: string, previewFs: FileSystem): SecretStore | undefined => {
+  const createPreviewProviderStore = (providerId: string, previewFs: FuseFileSystem): SecretStore | undefined => {
     const provider = requireAuthProvider(providerId);
     const createPreviewStore = (defaultFileName: string) =>
       createSecretStore({
@@ -158,18 +122,7 @@ export function createSdkContainer(options?: SdkContainerOptions): CliContainer 
         env: variables,
         platform: process.platform,
         fileStore: {
-          fs: {
-            readFile: (filePath: string, encoding: BufferEncoding) => previewFs.readFile(filePath, encoding),
-            writeFile: (filePath: string, data: string | NodeJS.ArrayBufferView, writeOptions?: { encoding?: BufferEncoding; flag?: string }) =>
-              previewFs.writeFile(filePath, data, writeOptions),
-            mkdir: (directoryPath: string, mkdirOptions?: { recursive?: boolean }) =>
-              previewFs.mkdir(directoryPath, mkdirOptions).then(() => undefined),
-            lstat: (filePath: string) => previewFs.lstat(filePath),
-            rename: (oldPath: string, newPath: string) => previewFs.rename(oldPath, newPath),
-            unlink: (filePath: string) => previewFs.unlink(filePath),
-            chmod: (filePath: string, mode: number) =>
-              previewFs.chmod ? previewFs.chmod(filePath, mode) : Promise.resolve()
-          },
+          fs: previewFs,
           salt: "poe-code:encrypted-file-auth-store:v1",
           defaultDirectory: ".poe-code",
           defaultFileName,
@@ -230,7 +183,7 @@ export function createSdkContainer(options?: SdkContainerOptions): CliContainer 
 
   const container: CliContainer = {
     env: environment,
-    fs: asyncFs,
+    fs,
     prompts: noopPrompts,
     promptLibrary,
     loggerFactory,
@@ -243,7 +196,7 @@ export function createSdkContainer(options?: SdkContainerOptions): CliContainer 
     commandRunner: runCommand,
     providers,
     dependencies: {
-      fs: asyncFs,
+      fs,
       prompts: noopPrompts,
       env: {
         cwd,

@@ -7,7 +7,6 @@ export type {
   LocatorScheme,
   ParsedLocator,
   ResolvedWorkspace,
-  ResolverFileSystem,
   WorkspaceMode,
   WorkspaceResolverOptions
 } from "./types.js";

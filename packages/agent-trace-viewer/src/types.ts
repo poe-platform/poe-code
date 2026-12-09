@@ -1,5 +1,5 @@
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type {
-  AgentTraceFileSystem,
   AgentTraceSource,
   NormalizedTrace,
   SqliteTraceDatabaseFactory,
@@ -11,7 +11,7 @@ export type TraceIndexMode = "sync" | "background" | "off";
 export interface ListTracesOptions {
   cwd: string;
   homeDir: string;
-  fs: AgentTraceFileSystem;
+  fs: FuseFileSystem;
   sources?: AgentTraceSource[];
   allWorkspaces?: boolean;
   since?: Date;
@@ -25,7 +25,7 @@ export interface ListTracesOptions {
 }
 
 export interface LoadTraceOptions {
-  fs: AgentTraceFileSystem;
+  fs: FuseFileSystem;
   signal?: AbortSignal;
   cacheDir?: string;
   deferExactTokens?: boolean;

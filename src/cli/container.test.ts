@@ -1,8 +1,7 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { createFs } from "../../packages/config-mutations/testing/native.js";
 import { createCliContainer } from "./container.js";
 import { ProviderRegistry } from "@poe-code/providers";
-import type { FileSystem } from "../utils/file-system.js";
 
 const checkAuthMock = vi.hoisted(() => vi.fn());
 const resolveApiKeyViaOAuthMock = vi.hoisted(() => vi.fn());
@@ -18,11 +17,6 @@ vi.mock("./oauth-login.js", () => ({
 const cwd = "/repo";
 const homeDir = "/home/test";
 
-function createMemfs(): FileSystem {
-  const volume = new Volume();
-  volume.mkdirSync(homeDir, { recursive: true });
-  return createFsFromVolume(volume).promises as unknown as FileSystem;
-}
 
 describe("createCliContainer", () => {
   beforeEach(() => {
@@ -31,18 +25,18 @@ describe("createCliContainer", () => {
     resolveApiKeyViaOAuthMock.mockReset();
     resolveApiKeyViaOAuthMock.mockResolvedValue("oauth-key");
   });
-  it("exposes a ProviderRegistry instance", () => {
+  it("exposes a ProviderRegistry instance", async () => {
     const container = createCliContainer({
-      fs: createMemfs(),
+      fs: await createFs(),
       prompts: vi.fn(),
       env: { cwd, homeDir }
     });
     expect(container.providerRegistry).toBeInstanceOf(ProviderRegistry);
   });
 
-  it("registers Poe, Anthropic, OpenAI, and Cloudflare auth providers", () => {
+  it("registers Poe, Anthropic, OpenAI, and Cloudflare auth providers", async () => {
     const container = createCliContainer({
-      fs: createMemfs(),
+      fs: await createFs(),
       prompts: vi.fn(),
       env: { cwd, homeDir }
     });
@@ -57,7 +51,7 @@ describe("createCliContainer", () => {
 
   it("validates Poe credentials against the base URL without the /v1 API path", async () => {
     const container = createCliContainer({
-      fs: createMemfs(),
+      fs: await createFs(),
       prompts: vi.fn(),
       env: { cwd, homeDir, variables: { POE_BASE_URL: "https://gateway.example.test/v1" } }
     });
@@ -74,7 +68,7 @@ describe("createCliContainer", () => {
 
   it("exchanges OAuth credentials through the configured Poe base URL", async () => {
     const container = createCliContainer({
-      fs: createMemfs(),
+      fs: await createFs(),
       prompts: vi.fn(),
       env: { cwd, homeDir, variables: { POE_BASE_URL: "https://gateway.example.test/v1" } }
     });

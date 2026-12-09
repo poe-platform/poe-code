@@ -1,13 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createFsFromVolume, Volume } from "memfs";
+import { createFs, readText } from "../../config-mutations/testing/native.js";
 import { stripAnsi } from "toolcraft-design";
 import type { ActionContext, ExplorerConfig } from "toolcraft-design";
-import type {
-  AgentTraceFileSystem,
-  NormalizedTrace,
-  TraceReader,
-  TraceReference
-} from "@poe-code/agent-traces";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { NormalizedTrace, TraceReader, TraceReference } from "@poe-code/agent-traces";
 
 const mocks = vi.hoisted(() => ({
   traceReaders: [] as TraceReader[],
@@ -81,7 +77,7 @@ describe("runTraceViewer", () => {
     await runTraceViewer({
       cwd: "/repo",
       homeDir: "/home/me",
-      fs: {} as AgentTraceFileSystem,
+      fs: {} as FuseFileSystem,
       assumeYes: true,
       output
     });
@@ -92,7 +88,7 @@ describe("runTraceViewer", () => {
   it.each([false, true])("prints an empty JSON array with fullTitles=%s", async (fullTitles) => {
     const reader = createReader({ id: "codex" });
     mocks.traceReaders.push(reader);
-    const fs = createFsFromVolume(new Volume()).promises as AgentTraceFileSystem;
+    const fs = await createFs();
     const output = new MemoryOutput();
 
     await runTraceViewer({
@@ -110,32 +106,39 @@ describe("runTraceViewer", () => {
     expect(mocks.runExplorer).not.toHaveBeenCalled();
   });
 
-  it.each([true, false])("preserves the requested empty-list format after source filtering with json=%s", async (json) => {
-    const excluded = createReader({
-      id: "codex",
-      discover: vi.fn(async (): Promise<TraceReference[]> => [{ source: "codex", id: "trace-1", title: "Existing trace" }])
-    });
-    const included = createReader({ id: "claude" });
-    mocks.traceReaders.push(excluded, included);
-    const fs = createFsFromVolume(new Volume()).promises as AgentTraceFileSystem;
-    const output = new MemoryOutput();
+  it.each([true, false])(
+    "preserves the requested empty-list format after source filtering with json=%s",
+    async (json) => {
+      const excluded = createReader({
+        id: "codex",
+        discover: vi.fn(
+          async (): Promise<TraceReference[]> => [
+            { source: "codex", id: "trace-1", title: "Existing trace" }
+          ]
+        )
+      });
+      const included = createReader({ id: "claude" });
+      mocks.traceReaders.push(excluded, included);
+      const fs = await createFs();
+      const output = new MemoryOutput();
 
-    await runTraceViewer({
-      cwd: "/repo",
-      homeDir: "/home/me",
-      fs,
-      sources: ["claude"],
-      assumeYes: true,
-      json,
-      output
-    });
+      await runTraceViewer({
+        cwd: "/repo",
+        homeDir: "/home/me",
+        fs,
+        sources: ["claude"],
+        assumeYes: true,
+        json,
+        output
+      });
 
-    expect(output.value).toBe(json ? "[]\n" : "No traces found\n");
-    if (json) expect(JSON.parse(output.value)).toEqual([]);
-    expect(excluded.discover).not.toHaveBeenCalled();
-    expect(included.discover).toHaveBeenCalledTimes(1);
-    expect(mocks.runExplorer).not.toHaveBeenCalled();
-  });
+      expect(output.value).toBe(json ? "[]\n" : "No traces found\n");
+      if (json) expect(JSON.parse(output.value)).toEqual([]);
+      expect(excluded.discover).not.toHaveBeenCalled();
+      expect(included.discover).toHaveBeenCalledTimes(1);
+      expect(mocks.runExplorer).not.toHaveBeenCalled();
+    }
+  );
 
   it("prints a table in non-interactive mode", async () => {
     mocks.traceReaders.push(
@@ -157,7 +160,7 @@ describe("runTraceViewer", () => {
     await runTraceViewer({
       cwd: "/repo",
       homeDir: "/home/me",
-      fs: {} as AgentTraceFileSystem,
+      fs: {} as FuseFileSystem,
       assumeYes: true,
       output
     });
@@ -188,7 +191,7 @@ describe("runTraceViewer", () => {
     await runTraceViewer({
       cwd: "/repo",
       homeDir: "/home/me",
-      fs: {} as AgentTraceFileSystem,
+      fs: {} as FuseFileSystem,
       assumeYes: true,
       output
     });
@@ -219,7 +222,7 @@ describe("runTraceViewer", () => {
     await runTraceViewer({
       cwd: "/repo",
       homeDir: "/home/me",
-      fs: {} as AgentTraceFileSystem,
+      fs: {} as FuseFileSystem,
       assumeYes: true,
       output
     });
@@ -253,7 +256,7 @@ describe("runTraceViewer", () => {
     await runTraceViewer({
       cwd: "/repo",
       homeDir: "/home/me",
-      fs: {} as AgentTraceFileSystem,
+      fs: {} as FuseFileSystem,
       json: true,
       output
     });
@@ -286,7 +289,7 @@ describe("runTraceViewer", () => {
     await runTraceViewer({
       cwd: "/repo",
       homeDir: "/home/me",
-      fs: {} as AgentTraceFileSystem,
+      fs: {} as FuseFileSystem,
       json: true,
       output
     });
@@ -316,7 +319,7 @@ describe("runTraceViewer", () => {
     await runTraceViewer({
       cwd: "/repo",
       homeDir: "/home/me",
-      fs: {} as AgentTraceFileSystem,
+      fs: {} as FuseFileSystem,
       json: true,
       fullTitles: true,
       output
@@ -343,7 +346,7 @@ describe("runTraceViewer", () => {
     await runTraceViewer({
       cwd: "/repo",
       homeDir: "/home/me",
-      fs: {} as AgentTraceFileSystem,
+      fs: {} as FuseFileSystem,
       json: true,
       output
     });
@@ -378,11 +381,9 @@ describe("runTraceViewer", () => {
           })
     );
     mocks.traceReaders.push(createReader({ id: "codex", read }));
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/tmp/trace.jsonl": `${JSON.stringify({ type: "session_meta" })}\n`
-      })
-    ).promises as AgentTraceFileSystem;
+    const fs = await createFs({
+      "/tmp/trace.jsonl": `${JSON.stringify({ type: "session_meta" })}\n`
+    });
     const output = new MemoryOutput();
 
     await runTraceViewer({
@@ -415,10 +416,10 @@ describe("runTraceViewer", () => {
         )
       })
     );
-    const volume = Volume.fromJSON({
+    const volume = {
       "/tmp/trace.jsonl": `${JSON.stringify({ sessionId: "abc" })}\n`
-    });
-    const fs = createFsFromVolume(volume).promises as AgentTraceFileSystem;
+    };
+    const fs = await createFs(volume);
     const output = new MemoryOutput();
 
     await runTraceViewer({
@@ -432,7 +433,7 @@ describe("runTraceViewer", () => {
 
     expect(stripAnsi(output.value)).toContain("Wrote /tmp/out.html");
     expect(stripAnsi(output.value)).not.toContain("human › hello html");
-    const html = await fs.readFile("/tmp/out.html", "utf8");
+    const html = await readText(fs, "/tmp/out.html");
     expect(html).toContain("<!doctype html>");
     expect(html).toContain("HTML parent");
   });
@@ -452,11 +453,9 @@ describe("runTraceViewer", () => {
         )
       })
     );
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/tmp/trace.jsonl": `${JSON.stringify({ sessionId: "abc" })}\n`
-      })
-    ).promises as AgentTraceFileSystem;
+    const fs = await createFs({
+      "/tmp/trace.jsonl": `${JSON.stringify({ sessionId: "abc" })}\n`
+    });
     const output = new MemoryOutput();
     const openExternal = vi.fn(async () => undefined);
 
@@ -492,11 +491,9 @@ describe("runTraceViewer", () => {
         )
       })
     );
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/tmp/trace.jsonl": `${JSON.stringify({ sessionId: "abc" })}\n`
-      })
-    ).promises as AgentTraceFileSystem;
+    const fs = await createFs({
+      "/tmp/trace.jsonl": `${JSON.stringify({ sessionId: "abc" })}\n`
+    });
     const output = new MemoryOutput();
     const openExternal = vi.fn(async () => {
       throw new Error("Browser launcher exited with code 1");
@@ -516,7 +513,7 @@ describe("runTraceViewer", () => {
     ).rejects.toThrow("Browser launcher exited with code 1");
 
     expect(stripAnsi(output.value)).toContain("Wrote /tmp/fail-open.html");
-    await expect(fs.readFile("/tmp/fail-open.html", "utf8")).resolves.toContain("<!doctype html>");
+    await expect(readText(fs, "/tmp/fail-open.html")).resolves.toContain("<!doctype html>");
   });
 
   it("prints trace detail JSON with ISO dates and subagents", async () => {
@@ -541,11 +538,9 @@ describe("runTraceViewer", () => {
           })
     );
     mocks.traceReaders.push(createReader({ id: "claude", read }));
-    const fs = createFsFromVolume(
-      Volume.fromJSON({
-        "/tmp/trace.jsonl": `${JSON.stringify({ sessionId: "abc" })}\n`
-      })
-    ).promises as AgentTraceFileSystem;
+    const fs = await createFs({
+      "/tmp/trace.jsonl": `${JSON.stringify({ sessionId: "abc" })}\n`
+    });
     const output = new MemoryOutput();
 
     await runTraceViewer({
@@ -587,7 +582,7 @@ describe("runTraceViewer", () => {
         )
       })
     );
-    const fs = createFsFromVolume(new Volume()).promises as AgentTraceFileSystem;
+    const fs = await createFs();
     const openExternal = vi.fn(async () => undefined);
     const stdinIsTTY = process.stdin.isTTY;
     Object.defineProperty(process.stdin, "isTTY", { configurable: true, value: true });
@@ -662,7 +657,7 @@ describe("runTraceViewer", () => {
       await runTraceViewer({
         cwd: "/repo",
         homeDir: "/home/me",
-        fs: {} as AgentTraceFileSystem,
+        fs: {} as FuseFileSystem,
         output
       });
 
@@ -738,7 +733,7 @@ describe("runTraceViewer", () => {
       await runTraceViewer({
         cwd: "/repo",
         homeDir: "/home/me",
-        fs: {} as AgentTraceFileSystem
+        fs: {} as FuseFileSystem
       });
 
       const config = mocks.runExplorer.mock.calls[0]?.[0] as ExplorerConfig<void> | undefined;
@@ -834,7 +829,7 @@ describe("runTraceViewer", () => {
       await runTraceViewer({
         cwd: "/repo",
         homeDir: "/home/me",
-        fs: {} as AgentTraceFileSystem
+        fs: {} as FuseFileSystem
       });
 
       const config = mocks.runExplorer.mock.calls[0]?.[0] as ExplorerConfig<void> | undefined;
@@ -895,7 +890,7 @@ describe("runTraceViewer", () => {
       await runTraceViewer({
         cwd: "/repo",
         homeDir: "/home/me",
-        fs: {} as AgentTraceFileSystem,
+        fs: {} as FuseFileSystem,
         output
       });
 

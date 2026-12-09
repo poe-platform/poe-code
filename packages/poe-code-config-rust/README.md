@@ -1,7 +1,7 @@
 # poe-code-config-rust
 
 Scoped agent configuration with a reusable Rust policy core and a self-contained
-Node addon. Asynchronous runtime-path validation uses the shared native SafeFS core.
+Node addon. Configuration, runtime-path validation and state storage use the shared native FUSE core.
 
 - Define typed scopes and resolve file values, environment overrides and defaults.
 - Read global/project configuration with extension chains and read-only access.
@@ -16,14 +16,19 @@ Node addon. Asynchronous runtime-path validation uses the shared native SafeFS c
 
 ```ts
 import { createConfigStore, defineScope } from "@poe-code/poe-code-config-rust";
-import { promises as fs } from "node:fs";
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
 
 const scope = defineScope("agent", {
   timeout: { type: "number", default: 30, env: "AGENT_TIMEOUT", doc: "Timeout" }
 });
-const settings = createConfigStore({ fs, filePath: "/home/user/.poe-code/config.json" });
-await settings.scope(scope).set("timeout", 60);
-console.log(await settings.scope(scope).getAll());
+const fs = await openRealFuseFileSystem("/");
+try {
+  const settings = createConfigStore({ fs, filePath: "/home/user/.poe-code/config.json" });
+  await settings.scope(scope).set("timeout", 60);
+  console.log(await settings.scope(scope).getAll());
+} finally {
+  await fs.destroy();
+}
 ```
 
 Plain data records use one native document operation with opaque references to

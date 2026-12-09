@@ -1,23 +1,24 @@
-import { createFsFromVolume, Volume } from "memfs";
+import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+import { removeFusePath } from "@poe-code/safe-fs/runtime-core";
+import { createFs, readText } from "../../config-mutations/testing/native.js";
 import { describe, expect, it, vi } from "vitest";
-import type { AgentTraceFileSystem, TraceReference } from "@poe-code/agent-traces";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { TraceReference } from "@poe-code/agent-traces";
 import { listTraces } from "./loader.js";
 
 const HOME = "/trace-index-test-home";
 const INDEX_DIR = "/cache/trace-index";
 
-function makeFs(): AgentTraceFileSystem {
-  return createFsFromVolume(
-    Volume.fromJSON({
-      [`${HOME}/.claude/projects/-repo/session-a.jsonl`]: JSON.stringify({
-        type: "user",
-        sessionId: "claude-a",
-        cwd: "/repo",
-        timestamp: "2026-07-20T10:00:00.000Z",
-        message: { role: "user", content: "Fix the parser" }
-      })
+async function makeFs(): Promise<FuseFileSystem> {
+  return await createFs({
+    [`${HOME}/.claude/projects/-repo/session-a.jsonl`]: JSON.stringify({
+      type: "user",
+      sessionId: "claude-a",
+      cwd: "/repo",
+      timestamp: "2026-07-20T10:00:00.000Z",
+      message: { role: "user", content: "Fix the parser" }
     })
-  ).promises as unknown as AgentTraceFileSystem;
+  });
 }
 
 const failingSqlite = async (): Promise<never> => {
@@ -26,7 +27,7 @@ const failingSqlite = async (): Promise<never> => {
   throw error;
 };
 
-function baseOptions(fs: AgentTraceFileSystem) {
+function baseOptions(fs: FuseFileSystem) {
   return {
     cwd: "/repo",
     homeDir: HOME,
@@ -39,22 +40,22 @@ function baseOptions(fs: AgentTraceFileSystem) {
 
 describe("listTraces index modes", () => {
   it("sync mode builds the index and answers from it without full-file reads", async () => {
-    const fs = makeFs();
+    const fs = await makeFs();
     const first = await listTraces({ ...baseOptions(fs), index: "sync" });
     expect(first.map((reference) => reference.id)).toEqual(["claude-a"]);
-    await expect(fs.readFile(`${INDEX_DIR}/manifest.json`, "utf8")).resolves.toContain("shards");
+    await expect(readText(fs, `${INDEX_DIR}/manifest.json`)).resolves.toContain("shards");
 
-    const readFileSpy = vi.spyOn(fs, "readFile");
+    const readFileSpy = vi.spyOn(fs, "open");
     const second = await listTraces({ ...baseOptions(fs), index: "sync" });
     expect(second.map((reference) => reference.id)).toEqual(["claude-a"]);
-    const traceReads = readFileSpy.mock.calls.filter(([file]) =>
-      String(file).startsWith(`${HOME}/.claude`)
-    );
+    const trace = await resolveFusePath(fs, `${HOME}/.claude/projects/-repo/session-a.jsonl`);
+    const traceReads = readFileSpy.mock.calls.filter(([ino]) => ino === trace.ino);
+    await trace.forget();
     expect(traceReads).toEqual([]);
   });
 
   it("background mode returns stale rows immediately and revalidates once", async () => {
-    const fs = makeFs();
+    const fs = await makeFs();
     const updates: TraceReference[][] = [];
     const updated = new Promise<TraceReference[]>((resolve) => {
       const initial = listTraces({
@@ -76,17 +77,16 @@ describe("listTraces index modes", () => {
   });
 
   it("off mode never touches the index directory", async () => {
-    const fs = makeFs();
+    const fs = await makeFs();
     const references = await listTraces({ ...baseOptions(fs), index: "off" });
     expect(references.map((reference) => reference.id)).toEqual(["claude-a"]);
-    await expect(fs.readFile(`${INDEX_DIR}/manifest.json`, "utf8")).rejects.toThrow();
+    await expect(readText(fs, `${INDEX_DIR}/manifest.json`)).rejects.toThrow();
   });
 
   it("rebuildIndex drops stale index entries", async () => {
-    const fs = makeFs();
+    const fs = await makeFs();
     await listTraces({ ...baseOptions(fs), index: "sync" });
-    const volume = fs as unknown as { unlink(path: string): Promise<void> };
-    await volume.unlink(`${HOME}/.claude/projects/-repo/session-a.jsonl`);
+    await removeFusePath(fs, `${HOME}/.claude/projects/-repo/session-a.jsonl`);
 
     const rebuilt = await listTraces({ ...baseOptions(fs), index: "sync", rebuildIndex: true });
     expect(rebuilt).toEqual([]);

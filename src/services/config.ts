@@ -1,3 +1,4 @@
+import { removeFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import { isNotFound, readFileIfExists } from "@poe-code/config-mutations";
 import {
@@ -16,13 +17,16 @@ import type {
   SaveConfiguredServiceOptions,
   UnconfigureServiceOptions
 } from "@poe-code/poe-code-config/core";
-import { parseNullablePluginConfigEntries, type PluginConfigEntry } from "@poe-code/poe-agent/plugin-config";
+import {
+  parseNullablePluginConfigEntries,
+  type PluginConfigEntry
+} from "@poe-code/poe-agent/plugin-config";
 import { superintendentConfigScope } from "@poe-code/superintendent";
 import { codeReviewConfigScope } from "agent-code-review";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 
 export interface ConfigStoreOptions {
-  fs: FileSystem;
+  fs: FuseFileSystem;
   filePath: string;
   projectFilePath?: string;
 }
@@ -166,7 +170,7 @@ export async function deleteConfig(options: ConfigStoreOptions): Promise<boolean
   const { fs, filePath } = options;
   await assertSafeConfigDeletion(fs, filePath);
   try {
-    await fs.unlink(filePath);
+    await removeFusePath(fs, filePath);
     return true;
   } catch (error) {
     if (isNotFound(error)) {
@@ -176,10 +180,10 @@ export async function deleteConfig(options: ConfigStoreOptions): Promise<boolean
   }
 }
 
-async function assertSafeConfigDeletion(fs: FileSystem, filePath: string): Promise<void> {
+async function assertSafeConfigDeletion(fs: FuseFileSystem, filePath: string): Promise<void> {
   for (const target of [path.dirname(filePath), filePath]) {
     try {
-      if ((await fs.lstat(target)).isSymbolicLink()) {
+      if ((await statFusePath(fs, target, { followFinal: false })).type === "symlink") {
         throw new Error(`Refusing configuration access through symbolic link: ${target}`);
       }
     } catch (error) {
@@ -217,7 +221,7 @@ function normalizeConfiguredServiceMetadata(
   };
 }
 
-async function migrateLegacyConfigIfNeeded(fs: FileSystem, filePath: string): Promise<void> {
+async function migrateLegacyConfigIfNeeded(fs: FuseFileSystem, filePath: string): Promise<void> {
   await migrateLegacyCredentialsIfNeeded(fs, filePath);
 
   const currentRaw = await readFileIfExists(fs, filePath);
@@ -242,7 +246,10 @@ async function migrateLegacyConfigIfNeeded(fs: FileSystem, filePath: string): Pr
   });
 }
 
-async function migrateLegacyCredentialsIfNeeded(fs: FileSystem, filePath: string): Promise<void> {
+async function migrateLegacyCredentialsIfNeeded(
+  fs: FuseFileSystem,
+  filePath: string
+): Promise<void> {
   const currentRaw = await readFileIfExists(fs, filePath);
   if (currentRaw !== null) {
     return;
@@ -251,10 +258,10 @@ async function migrateLegacyCredentialsIfNeeded(fs: FileSystem, filePath: string
   await migrateLegacyCredentialsFile(fs, filePath);
 }
 
-async function migrateLegacyCredentialsFile(fs: FileSystem, configPath: string): Promise<void> {
+async function migrateLegacyCredentialsFile(fs: FuseFileSystem, configPath: string): Promise<void> {
   const legacyPath = path.join(path.dirname(configPath), "credentials.json");
   try {
-    if ((await fs.lstat(legacyPath)).isSymbolicLink()) {
+    if ((await statFusePath(fs, legacyPath, { followFinal: false })).type === "symlink") {
       throw new Error(`Refusing legacy credentials access through symbolic link: ${legacyPath}`);
     }
   } catch (error) {
@@ -289,7 +296,7 @@ async function migrateLegacyCredentialsFile(fs: FileSystem, configPath: string):
     await writeDocument(fs, configPath, document);
   }
 
-  await fs.unlink(legacyPath);
+  await removeFusePath(fs, legacyPath);
 }
 
 function parseLegacyConfigDocument(raw: string): unknown {
@@ -329,20 +336,25 @@ function normalizeConfiguredServices(value: unknown): Record<string, ConfiguredS
       continue;
     }
 
-    defineDataProperty(entries, key, normalizeConfiguredServiceMetadata({
-      provider: typeof entry.provider === "string" ? entry.provider : "poe",
-      apiShape:
-        typeof entry.apiShape === "string"
-          ? (entry.apiShape as ConfiguredServiceMetadata["apiShape"])
-          : undefined,
-      files: Array.isArray(entry.files) ? entry.files : [],
-      model: typeof entry.model === "string" ? entry.model : undefined,
-      reasoningEffort: typeof entry.reasoningEffort === "string" ? entry.reasoningEffort : undefined,
-      baseUrl: typeof entry.baseUrl === "string" ? entry.baseUrl : undefined,
-      shapeBaseUrl: Array.isArray(entry.shapeBaseUrl)
-        ? entry.shapeBaseUrl.filter((value): value is string => typeof value === "string")
-        : undefined
-    }));
+    defineDataProperty(
+      entries,
+      key,
+      normalizeConfiguredServiceMetadata({
+        provider: typeof entry.provider === "string" ? entry.provider : "poe",
+        apiShape:
+          typeof entry.apiShape === "string"
+            ? (entry.apiShape as ConfiguredServiceMetadata["apiShape"])
+            : undefined,
+        files: Array.isArray(entry.files) ? entry.files : [],
+        model: typeof entry.model === "string" ? entry.model : undefined,
+        reasoningEffort:
+          typeof entry.reasoningEffort === "string" ? entry.reasoningEffort : undefined,
+        baseUrl: typeof entry.baseUrl === "string" ? entry.baseUrl : undefined,
+        shapeBaseUrl: Array.isArray(entry.shapeBaseUrl)
+          ? entry.shapeBaseUrl.filter((value): value is string => typeof value === "string")
+          : undefined
+      })
+    );
   }
 
   return entries;

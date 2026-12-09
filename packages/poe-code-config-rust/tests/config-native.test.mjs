@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {Volume, createFsFromVolume} from "memfs";
+import {createFs} from "./native-memory.mjs";
 import {deepMergeDocuments, readDocumentReadonly, readDocument, writeScope, resolveScope} from "../dist/index.js";
 test("config preserves opaque identity, literal keys and safe invalid-document recovery",async()=>{
  const opaque=()=>1, nested={opaque}, array=[opaque];
@@ -9,12 +10,12 @@ test("config preserves opaque identity, literal keys and safe invalid-document r
  const result=deepMergeDocuments(a,b);
  assert.equal(result.core.nested,nested);assert.equal(result.core.array,array);
  assert.deepEqual(result.runtime.build_args,{A:"one",B:"two"});
- const volume=Volume.fromJSON({"/home/config.json":"not json"},"/"),fs=createFsFromVolume(volume).promises;
+ const fs = await createFs({"/home/config.json":"not json"});
  await assert.rejects(readDocumentReadonly(fs,"/home/config.json"),SyntaxError);
- assert.equal(await fs.readFile("/home/config.json","utf8"),"not json");
+ assert.equal(await readFuseFile(fs, "/home/config.json").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)),"not json");
  assert.deepEqual(await readDocument(fs,"/home/config.json"),{});
  await writeScope(fs,"/home/config.json","__proto__",JSON.parse('{"__proto__":"data"}'));
- const data=JSON.parse(await fs.readFile("/home/config.json","utf8"));assert.ok(Object.hasOwn(data,"__proto__"));assert.equal(data.__proto__.__proto__,"data");
+ const data=JSON.parse(await readFuseFile(fs, "/home/config.json").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));assert.ok(Object.hasOwn(data,"__proto__"));assert.equal(data.__proto__.__proto__,"data");
  const field={type:"number",default:2,doc:"test",env:"N"};assert.deepEqual(resolveScope({value:field},{value:"0x10"},{N:"Infinity"}),{value:16});
 });
 test("primitive schema getters are read once and file coercion remains eager",()=>{
@@ -44,18 +45,16 @@ test("record snapshots promote shared shallow shells when runtime needs deeper m
 
 test('stored JSON path preserves duplicate keys, signed zero, UTF16 and deep fallbacks',async()=>{
  const {readDocumentReadonly}=await import('../dist/index.js');
- const {Volume,createFsFromVolume}=await import('memfs');
- const fs=createFsFromVolume(Volume.fromJSON({'/config.json':'{"empty":{},"list":[],"core":{"__proto__":1,"a":1,"a":2,"s":"\\ud800","n":-0,"huge":1e400}}'},'/')).promises;
+ const fs=await createFs({'/config.json':'{"empty":{},"list":[],"core":{"__proto__":1,"a":1,"a":2,"s":"\\ud800","n":-0,"huge":1e400}}'});
  const result=await readDocumentReadonly(fs,'/config.json');
  assert.deepEqual(Object.keys(result),['core']);assert.ok(Object.hasOwn(result.core,'__proto__'));assert.equal(result.core.a,2);assert.equal(result.core.s,'\ud800');assert.ok(Object.is(result.core.n,-0));assert.equal(result.core.huge,Infinity);
- const deep='{"core":{"value":'+ '['.repeat(600)+'0'+']'.repeat(600)+'}}';await fs.writeFile('/config.json',deep,'utf8');
+ const deep='{"core":{"value":'+ '['.repeat(600)+'0'+']'.repeat(600)+'}}';await writeFuseFile(fs, '/config.json', new TextEncoder().encode(deep));
  let value=(await readDocumentReadonly(fs,'/config.json')).core.value;for(let n=0;n<600;n++)value=value[0];assert.equal(value,0);
- await fs.writeFile('/config.json','{bad}','utf8');await assert.rejects(readDocumentReadonly(fs,'/config.json'),SyntaxError);
+ await writeFuseFile(fs, '/config.json', new TextEncoder().encode('{bad}'));await assert.rejects(readDocumentReadonly(fs,'/config.json'),SyntaxError);
 });
 test('stored JSON path preserves changed host parse and enumeration hooks',async()=>{
  const {readDocumentReadonly}=await import('../dist/index.js');
- const {Volume,createFsFromVolume}=await import('memfs');
- const fs=createFsFromVolume(Volume.fromJSON({'/config.json':'{"core":{"a":1}}'},'/')).promises;
+ const fs=await createFs({'/config.json':'{"core":{"a":1}}'});
  const parse=JSON.parse,entries=Object.entries;let parses=0,enumerations=0;
  JSON.parse=function(...args){parses++;return parse(...args);};Object.entries=function(...args){enumerations++;return entries(...args);};
  try{assert.equal((await readDocumentReadonly(fs,'/config.json')).core.a,1);}finally{JSON.parse=parse;Object.entries=entries;}

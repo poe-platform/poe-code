@@ -6,7 +6,6 @@ import {
   removeFusePath,
   renameFusePath
 } from "@poe-code/safe-fs/runtime-core";
-import { createFsBridge } from "@poe-code/safe-fs/bridge";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import {
   hostCwd,
@@ -569,15 +568,7 @@ export async function ingestGaslight(
       since,
       limit,
       allWorkspaces: options.allWorkspaces,
-      fs: createFsBridge(fs, {
-        cwd,
-        root: "/",
-        codec: {
-          isEncoding: (encoding) => encoding === "utf8" || encoding === "utf-8",
-          encode: (text) => new TextEncoder().encode(text),
-          decode: (bytes) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
-        }
-      })
+      fs
     });
     options.onEvent?.({ type: "traces.discovered", count: collection.traceCount });
     options.onEvent?.({

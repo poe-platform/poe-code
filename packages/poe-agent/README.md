@@ -134,7 +134,7 @@ ACP sessions expose `followUp(prompt)` (false once the turn is finishing) and `c
 
 Completed runtime message history is available through `session.getHistory()`. Structured entry history is available through `session.tree()`. By default, SDK sessions stay in memory only; pass `persist.directory` to append entries to `<directory>/<session.id>.jsonl`.
 
-The `poe-agent` CLI has a separate `--resume-thread-id` flow backed by `createAgentSessionStore()` JSON files under `~/.poe-code/sessions`. That CLI resume store is distinct from the SDK `persist.directory` JSONL tree store.
+The `poe-agent` CLI has a separate `--resume-thread-id` flow backed by `createAgentSessionStore()` JSON files under `~/.poe-code/sessions`. That CLI resume store is distinct from the SDK `persist.directory` JSONL tree store. It borrows an injected native `FuseFileSystem`; without one, each load or save opens and closes host storage.
 
 `McpServerDefinition` supports both `stdio` and `http` at the type level, but `createAgentSession()` currently accepts only `stdio` definitions.
 

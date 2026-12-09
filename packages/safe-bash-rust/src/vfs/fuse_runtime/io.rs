@@ -169,6 +169,11 @@ pub struct FuseReadStream<'a> {
 }
 
 impl FuseReadStream<'_> {
+    /// Metadata observed on the retained file handle when it was opened.
+    pub fn stat(&self) -> &FuseStat {
+        &self.file.path.entry.stat
+    }
+
     /// Stop at the regular file size observed on this handle at open.
     pub fn limit_to_open_size(&mut self) {
         let stat = &self.file.path.entry.stat.metadata;

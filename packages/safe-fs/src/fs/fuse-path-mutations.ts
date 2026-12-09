@@ -1,7 +1,7 @@
 import { finishCleanup } from "../contracts/cleanup.js";
 import { FsError, isFsError } from "../contracts/errors.js";
 import type { MkdirOptions } from "../contracts/filesystem.js";
-import type { FuseAttributes, FuseDirectoryHandle, FuseFileSystem, FusePath, FuseRemoveOptions, FuseStat, ResolveFusePathOptions, ResolvedFusePath } from "../contracts/fuse.js";
+import type { FuseAttributes, FuseDirectoryCreation, FuseDirectoryHandle, FuseFileSystem, FusePath, FuseRemoveOptions, FuseStat, ResolveFusePathOptions, ResolvedFusePath } from "../contracts/fuse.js";
 import { BytePath } from "../contracts/object.js";
 import { resolveFusePath, walkFusePath } from "./fuse-runtime.js";
 
@@ -90,7 +90,7 @@ export async function mkdirFusePath(fs: FuseFileSystem, path: FusePath, options:
   const parent = await resolveFuseParent(fs, path, options);
   let failed = false;
   try {
-    let entry;
+    let entry: FuseDirectoryCreation;
     try {
       entry = await fs.mkdir(parent.ino, parent.name, options.mode,
         options.exactMode ? { ...options, restoreMode: options.mode ?? 0o777 } : options);

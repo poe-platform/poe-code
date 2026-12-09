@@ -136,3 +136,55 @@ impl OverlayFuse {
         })
     }
 }
+
+impl OverlayFuse {
+    pub(super) async fn create_private_file(
+        &self,
+        parent: FuseInode,
+        mode: u32,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseCreatedEntry, String> {
+        let result = async {
+            options.check()?;
+            if mode > 0o7777 { return Err("EINVAL: invalid anonymous file mode".into()); }
+            let (_, _operation) = self.admit(parent)?;
+            let cancel = CancellationToken::linked([Some(&self.abort), options.cancel].into_iter().flatten());
+            let controls = FuseOptions { cancel: Some(&cancel), removal: options.removal.clone() };
+            let _mutation = self.mutation(&controls).await?;
+            let node = self.state.lock().unwrap().nodes[&parent.id].clone();
+            let (layer, backing) = node.selected();
+            if self.layers[layer].getattr(backing, None, &controls)?.metadata.kind != VfsEntryKind::Directory {
+                return Err("ENOTDIR: anonymous file parent must be a directory".into());
+            }
+            self.check_access(parent.id, &node, 3, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })?;
+            let (id, handle) = {
+                let mut state = self.state.lock().unwrap();
+                (state.allocate()?, state.allocate()?)
+            };
+            let (upper, _) = self.copy_up(parent.id, &controls, &Default::default()).await?;
+            let created = self.layers[0].create_anonymous(upper, mode, &controls).await?;
+            if let Err(reason) = controls.check() {
+                self.record(self.layers[0].release(created.entry.ino, created.fh));
+                self.record(self.layers[0].forget(created.entry.ino, 1));
+                return Err(reason);
+            }
+            {
+                let mut state = self.state.lock().unwrap();
+                state.nodes.insert(id, Node {
+                    parent: None, name: Vec::new(), upper: Some(created.entry.ino), lower: None,
+                    boundary: None, references: 1, opens: 1, closing: 0, dependents: 0, pending: 0,
+                    children: HashMap::new(),
+                });
+                state.files.insert(handle, File { node: id, layer: 0, ino: created.entry.ino, fh: created.fh });
+            }
+            Ok(FuseCreatedEntry {
+                entry: FuseEntry { ino: self.inode(id), stat: self.qualify(id, created.entry.stat), boundary: None },
+                fh: FuseFileHandle { scope: self.scope, id: handle },
+                creation: created.creation, cleanup: created.cleanup,
+            })
+        }.await;
+        result.map_err(|reason: String| {
+            if self.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") { "EBADF: overlay destroyed".into() } else { reason }
+        })
+    }
+}

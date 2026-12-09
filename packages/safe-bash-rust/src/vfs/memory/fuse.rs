@@ -943,6 +943,32 @@ impl FuseFileSystem for MemoryFuse {
         self.remove_entry(parent, name, options, true)
     }
 
+    fn remove_tree(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseTreeRemoveOptions<'_>,
+    ) -> Result<(), String> {
+        let session = self.admit()?;
+        let mut storage = self
+            .storage
+            .state
+            .write()
+            .map_err(|_| "EIO: storage lock poisoned")?;
+        let (path, current) =
+            self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
+        let current = current
+            .filter(|stat| options.expected.matches(self.scope, stat))
+            .ok_or("EAGAIN: tree removal revision changed")?;
+        if current.kind != VfsEntryKind::Directory {
+            return Err("ENOTDIR: expected a directory".into());
+        }
+        MemoryVfs::remove_descendants_locked(&mut storage, &path)?;
+        MemoryVfs::unlink_locked(&mut storage, &path);
+        self.storage.bump_generation();
+        Ok(())
+    }
+
     fn symlink(
         &self,
         parent: FuseInode,

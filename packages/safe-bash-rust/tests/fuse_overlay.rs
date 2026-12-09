@@ -1471,3 +1471,20 @@ fn overlay_conditional_setattr_preserves_a_concurrent_upper_write_after_copy_up(
     assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), b"concurrent");
     fs.forget(file.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
 }
+
+#[test]
+fn overlay_mkdir_refuses_a_lower_entry_created_while_upper_is_pending() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
+    let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+    let options = FuseMkdirOptions::default();
+    let mut pending = fs.mkdir(fs.root(), b"directory", 0o755, &options);
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(pending.as_mut().poll(&mut cx).is_pending());
+    seed(lower.as_ref(), b"/directory", b"concurrent");
+    upper.gate.cancel();
+    assert!(block_on(pending).unwrap_err().starts_with("EAGAIN:"));
+    assert!(upper.lookup(upper.root(), b"directory", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    assert_eq!(block_on(read_fuse_file(&fs, b"/directory", &Default::default())).unwrap(), b"concurrent");
+    block_on(fs.destroy()).unwrap();
+}

@@ -474,3 +474,21 @@ test("overlay conditional setattr preserves a concurrent upper write after copy-
     await fs.forget(file.ino, 1);
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+test("overlay mkdir refuses a lower entry created while upper is pending", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  let enter!: () => void, release!: () => void;
+  const entered = new Promise<void>(resolve => enter = resolve), ready = new Promise<void>(resolve => release = resolve);
+  const mkdir = upper.mkdir!;
+  upper.mkdir = async (...args) => { enter(); await ready; return mkdir(...args); };
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const pending = fs.mkdir!(fs.root, bytes("directory"), 0o755);
+    await entered;
+    await writeFuseFile(lower, "/directory", bytes("concurrent"));
+    release();
+    await assert.rejects(pending, { code: "EAGAIN" });
+    await assert.rejects(upper.lookup(upper.root, bytes("directory")), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(fs, "/directory"), bytes("concurrent"));
+  } finally { release(); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});

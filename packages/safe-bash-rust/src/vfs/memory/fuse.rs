@@ -1743,7 +1743,7 @@ impl FuseFileSystem for MemoryFuse {
         options.check()
     }
 
-    fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String> {
+    fn release(&self, ino: FuseInode, fh: FuseFileHandle, _options: &FuseReleaseOptions) -> Result<(), String> {
         let mut session = self.admit()?;
         self.file(&session, ino, fh)?;
         session.files.remove(&fh.id);

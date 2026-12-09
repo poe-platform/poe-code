@@ -102,7 +102,7 @@ fn handle_quota_is_shared_across_sessions_and_refuses_truncation_before_effects(
     ));
     assert!(result.err().unwrap().starts_with("ENOSPC:"));
     assert_eq!(storage.read_file("/a").unwrap(), b"keep");
-    fs.release(a.ino, handle).unwrap();
+    fs.release(a.ino, handle, &Default::default()).unwrap();
     let dir = other.opendir(other.root(), &Default::default()).unwrap();
     assert!(storage.open_stream_reader("/a").is_err());
     other.releasedir(other.root(), dir).unwrap();
@@ -110,7 +110,7 @@ fn handle_quota_is_shared_across_sessions_and_refuses_truncation_before_effects(
     assert!(fuse_async::block_on(fs.open(a.ino, &READ, &Default::default())).is_err());
     drop(stream);
     let handle = fuse_async::block_on(fs.open(a.ino, &READ, &Default::default())).unwrap();
-    fs.release(a.ino, handle).unwrap();
+    fs.release(a.ino, handle, &Default::default()).unwrap();
     fs.forget(a.ino, 1).unwrap();
     other.forget(b.ino, 1).unwrap();
 }
@@ -130,7 +130,7 @@ fn failed_creation_refunds_its_handle_reservation() {
         fuse_async::block_on(fs.create_anonymous(fs.root(), 0o600, &Default::default())).unwrap();
     fs.forget(file.entry.ino, 1).unwrap();
     assert!(fs.opendir(fs.root(), &Default::default()).is_err());
-    fs.release(file.entry.ino, file.fh).unwrap();
+    fs.release(file.entry.ino, file.fh, &Default::default()).unwrap();
     let dir = fs.opendir(fs.root(), &Default::default()).unwrap();
     fs.releasedir(fs.root(), dir).unwrap();
     storage.write_file("/a", b"ok").unwrap();
@@ -216,7 +216,7 @@ fn publication_admits_metadata_before_replacement_and_refunds_abandoned_streams(
     assert!(fuse_async::block_on(fs.open(entry.ino, &READ, &Default::default())).is_err());
     drop(future);
     let handle = fuse_async::block_on(fs.open(entry.ino, &READ, &Default::default())).unwrap();
-    fs.release(entry.ino, handle).unwrap();
+    fs.release(entry.ino, handle, &Default::default()).unwrap();
     fs.forget(entry.ino, 2).unwrap();
 }
 

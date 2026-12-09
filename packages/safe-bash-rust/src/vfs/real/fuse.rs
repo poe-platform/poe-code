@@ -1213,7 +1213,7 @@ impl FuseFileSystem for RealFuse {
         };
         result.map_err(error)
     }
-    fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String> {
+    fn release(&self, ino: FuseInode, fh: FuseFileHandle, _options: &FuseReleaseOptions) -> Result<(), String> {
         let mut state = self.admit()?;
         self.handle(&state, ino, fh)?;
         let held = state.handles.remove(&fh.id).unwrap();

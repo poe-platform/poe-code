@@ -117,7 +117,7 @@ fn overlay_reads_retained_layer_handles_after_their_names_are_replaced() {
         fs.read(first.ino, fh, 0, 64, &Default::default()).unwrap(),
         b"lower-original"
     );
-    fs.release(first.ino, fh).unwrap();
+    fs.release(first.ino, fh, &Default::default()).unwrap();
     assert!(
         fs.getattr(first.ino, None, &Default::default())
             .unwrap_err()
@@ -277,8 +277,8 @@ fn overlay_copy_up_keeps_old_read_handles_and_preserves_source_metadata() {
         .unwrap(),
         original
     );
-    fs.release(file.ino, old).unwrap();
-    fs.release(file.ino, output).unwrap();
+    fs.release(file.ino, old, &Default::default()).unwrap();
+    fs.release(file.ino, output, &Default::default()).unwrap();
     fs.forget(file.ino, 1).unwrap();
     block_on(fs.destroy()).unwrap();
 }
@@ -467,7 +467,7 @@ impl FuseFileSystem for GatedFs {
         read(ino: FuseInode, fh: FuseFileHandle, offset: u64, size: usize, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
         write(ino: FuseInode, fh: FuseFileHandle, offset: u64, bytes: &[u8], options: &FuseOptions<'_>) -> Result<usize, String>;
         append(ino: FuseInode, fh: FuseFileHandle, bytes: &[u8], options: &FuseOptions<'_>) -> Result<FuseAppendResult, String>;
-        release(ino: FuseInode, fh: FuseFileHandle) -> Result<(), String>;
+        release(ino: FuseInode, fh: FuseFileHandle, options: &FuseReleaseOptions) -> Result<(), String>;
         readlink(ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
         opendir(ino: FuseInode, options: &FuseOptions<'_>) -> Result<FuseDirectoryHandle, String>;
         readdir(ino: FuseInode, dh: FuseDirectoryHandle, offset: u64, maximum: usize, options: &FuseOptions<'_>) -> Result<FuseDirectoryPage, String>;
@@ -507,7 +507,7 @@ fn queued_overlay_open_keeps_admitted_authority_after_forget() {
         fs.read(file.ino, handle, 0, 64, &options).unwrap(),
         b"original"
     );
-    fs.release(file.ino, handle).unwrap();
+    fs.release(file.ino, handle, &Default::default()).unwrap();
     block_on(fs.destroy()).unwrap();
 }
 
@@ -545,8 +545,8 @@ fn queued_overlay_read_selects_the_completed_copy_up() {
     fs.write(file.ino, output, 0, b"new", &options).unwrap();
     let input = block_on(second).unwrap();
     assert_eq!(fs.read(file.ino, input, 0, 3, &options).unwrap(), b"new");
-    fs.release(file.ino, input).unwrap();
-    fs.release(file.ino, output).unwrap();
+    fs.release(file.ino, input, &Default::default()).unwrap();
+    fs.release(file.ino, output, &Default::default()).unwrap();
     fs.forget(file.ino, 1).unwrap();
     block_on(fs.destroy()).unwrap();
 }
@@ -633,6 +633,7 @@ struct CallbackFs {
     inner: safe_bash_rust::vfs::memory::MemoryFuse,
     hooks: std::sync::Mutex<std::collections::HashMap<&'static str, Hook>>,
     releases: std::sync::atomic::AtomicUsize,
+    discarded_releases: std::sync::atomic::AtomicUsize,
     directory_releases: std::sync::atomic::AtomicUsize,
     cycle: bool,
     special: Option<(safe_bash_rust::vfs::VfsEntryKind, u32)>,
@@ -644,6 +645,7 @@ impl CallbackFs {
             inner,
             hooks: Default::default(),
             releases: Default::default(),
+            discarded_releases: Default::default(),
             directory_releases: Default::default(),
             cycle: false,
             special: None,
@@ -732,11 +734,12 @@ impl FuseFileSystem for CallbackFs {
         self.call("read");
         self.inner.read(ino, fh, offset, size, options)
     }
-    fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String> {
+    fn release(&self, ino: FuseInode, fh: FuseFileHandle, options: &FuseReleaseOptions) -> Result<(), String> {
         self.call("release");
+        if options.discard { self.discarded_releases.fetch_add(1, std::sync::atomic::Ordering::Relaxed); }
         self.releases
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        self.inner.release(ino, fh)
+        self.inner.release(ino, fh, options)
     }
     fn forget(&self, ino: FuseInode, count: u64) -> Result<(), String> {
         self.call("forget");
@@ -822,8 +825,8 @@ fn overlay_read_callbacks_can_retire_the_active_handle_and_forget_its_inode() {
     let backing = Arc::downgrade(&lower);
     lower.on("read", move || {
         let fs = weak.upgrade().unwrap();
-        fs.release(file.ino, fh).unwrap();
-        fs.release(file.ino, other).unwrap();
+        fs.release(file.ino, fh, &FuseReleaseOptions { discard: true }).unwrap();
+        fs.release(file.ino, other, &Default::default()).unwrap();
         assert_eq!(
             backing.upgrade().unwrap().releases.load(Ordering::Relaxed),
             1
@@ -847,6 +850,7 @@ fn overlay_read_callbacks_can_retire_the_active_handle_and_forget_its_inode() {
         b"original"
     );
     assert_eq!(lower.releases.load(Ordering::Relaxed), 2);
+    assert_eq!(lower.discarded_releases.load(Ordering::Relaxed), 1);
     assert!(
         fs.getattr(file.ino, None, &Default::default())
             .unwrap_err()
@@ -1018,7 +1022,7 @@ fn overlay_copy_up_reuses_its_retained_inode_on_subsequent_and_racing_lookup() {
             .unwrap();
             fs.write(first.ino, fh, 0, b"new", &Default::default())
                 .unwrap();
-            fs.release(first.ino, fh).unwrap();
+            fs.release(first.ino, fh, &Default::default()).unwrap();
         };
         if racing {
             lower.on("lookup", copy);
@@ -1042,7 +1046,7 @@ fn overlay_copy_up_reuses_its_retained_inode_on_subsequent_and_racing_lookup() {
             fs.read(same.ino, fh, 0, 3, &Default::default()).unwrap(),
             b"new"
         );
-        fs.release(same.ino, fh).unwrap();
+        fs.release(same.ino, fh, &Default::default()).unwrap();
         fs.forget(first.ino, 2).unwrap();
         block_on(fs.destroy()).unwrap();
     }
@@ -1120,7 +1124,7 @@ fn overlay_lookup_during_upper_commit_returns_retry_without_splitting_identity()
     assert!(reason.starts_with("EAGAIN:"), "{reason}");
     let same = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
     assert_eq!(same.ino, first.ino);
-    fs.release(first.ino, fh).unwrap();
+    fs.release(first.ino, fh, &Default::default()).unwrap();
     fs.forget(first.ino, 2).unwrap();
     block_on(fs.destroy()).unwrap();
 }
@@ -1461,7 +1465,7 @@ fn overlay_setattr_copies_lower_and_keeps_old_reader_and_identity() {
     assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), b"ori");
     assert_eq!(block_on(read_fuse_file(lower.as_ref(), b"/file", &Default::default())).unwrap(), b"original");
     let same = fs.lookup(fs.root(), b"file", &Default::default()).unwrap(); assert_eq!(file.ino, same.ino);
-    fs.release(file.ino, fh).unwrap(); fs.forget(file.ino, 2).unwrap(); block_on(fs.destroy()).unwrap();
+    fs.release(file.ino, fh, &Default::default()).unwrap(); fs.forget(file.ino, 2).unwrap(); block_on(fs.destroy()).unwrap();
 }
 
 #[test]
@@ -1476,7 +1480,7 @@ fn overlay_setattr_refuses_stale_revisions_and_readonly_lower_resize_before_copy
     seed(lower.as_ref(), b"/file", b"changed");
     assert!(block_on(fs.setattr(file.ino, &FuseAttributes { mode: Some(0o600), ..Default::default() }, None, &FuseSetattrOptions { expected: file.stat.revision, ..Default::default() })).unwrap_err().starts_with("EAGAIN:"));
     assert!(upper.lookup(upper.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
-    fs.release(file.ino, fh).unwrap(); fs.forget(file.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+    fs.release(file.ino, fh, &Default::default()).unwrap(); fs.forget(file.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
 }
 
 #[test]
@@ -1494,7 +1498,7 @@ fn overlay_setattr_updates_retained_upper_handle_after_unlink() {
     assert_eq!(stat.metadata.size, 3);
     assert_eq!(fs.read(file.ino, fh, 0, 20, &Default::default()).unwrap(), b"ori");
     assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), b"replacement");
-    fs.release(file.ino, fh).unwrap(); block_on(fs.destroy()).unwrap();
+    fs.release(file.ino, fh, &Default::default()).unwrap(); block_on(fs.destroy()).unwrap();
 }
 
 #[test]
@@ -1619,7 +1623,7 @@ fn overlay_create_copies_lower_without_changing_old_readers() {
     assert_eq!(fs.read(file.ino, old, 0, 64, &Default::default()).unwrap(), b"original");
     assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), b"original+new");
     assert_eq!(block_on(read_fuse_file(lower.as_ref(), b"/file", &Default::default())).unwrap(), b"original");
-    fs.release(file.ino, old).unwrap(); fs.release(created.entry.ino, created.fh).unwrap();
+    fs.release(file.ino, old, &Default::default()).unwrap(); fs.release(created.entry.ino, created.fh, &Default::default()).unwrap();
     fs.forget(file.ino, 2).unwrap(); block_on(fs.destroy()).unwrap();
 }
 
@@ -1648,7 +1652,7 @@ fn overlay_create_returns_a_retained_writable_handle_and_invalidates_directories
     fs.write(created.entry.ino, created.fh, 0, b"hello", &Default::default()).unwrap();
     assert_eq!(fs.read(created.entry.ino, created.fh, 0, 64, &Default::default()).unwrap(), b"hello");
     assert!(fs.readdir(fs.root(), dh, 0, 10, &Default::default()).unwrap_err().starts_with("EAGAIN:"));
-    fs.release(created.entry.ino, created.fh).unwrap(); fs.releasedir(fs.root(), dh).unwrap();
+    fs.release(created.entry.ino, created.fh, &Default::default()).unwrap(); fs.releasedir(fs.root(), dh).unwrap();
     assert_eq!(block_on(read_fuse_file(upper.as_ref(), b"/new", &Default::default())).unwrap(), b"hello");
     block_on(fs.destroy()).unwrap();
 }
@@ -1683,7 +1687,7 @@ fn overlay_create_keeps_a_queued_parent_after_forget() {
     assert!(pending.as_mut().poll(&mut cx).is_pending()); fs.forget(parent.ino, 1).unwrap(); upper.gate.cancel();
     let created = block_on(pending).unwrap();
     fs.write(created.entry.ino, created.fh, 0, b"retained", &Default::default()).unwrap();
-    fs.release(created.entry.ino, created.fh).unwrap(); fs.forget(created.entry.ino, 1).unwrap();
+    fs.release(created.entry.ino, created.fh, &Default::default()).unwrap(); fs.forget(created.entry.ino, 1).unwrap();
     assert!(fs.getattr(parent.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
     assert_eq!(block_on(read_fuse_file(&upper.inner, b"/parent/file", &Default::default())).unwrap(), b"retained");
     block_on(fs.destroy()).unwrap();
@@ -1740,7 +1744,7 @@ fn overlay_create_opens_existing_upper_files_in_a_readonly_parent() {
         let dir = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
         let created = block_on(fs.create(dir.ino, b"file", &FuseCreateOptions { flag, ..Default::default() })).unwrap();
         assert_eq!(created.creation, if flag == FuseCreateFlag::Write { FuseCreation::Truncated } else { FuseCreation::Opened });
-        fs.release(created.entry.ino, created.fh).unwrap(); fs.forget(created.entry.ino, 1).unwrap();
+        fs.release(created.entry.ino, created.fh, &Default::default()).unwrap(); fs.forget(created.entry.ino, 1).unwrap();
         assert!(block_on(fs.create(dir.ino, b"link", &Default::default())).unwrap_err().starts_with("ELOOP:"));
         assert!(block_on(fs.create(dir.ino, b"new", &Default::default())).unwrap_err().starts_with("EACCES:"));
         fs.forget(dir.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
@@ -1776,7 +1780,7 @@ fn overlay_publication_replaces_lower_atomically_and_keeps_old_readers() {
     assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), b"new bytes");
     assert_eq!(fs.read(file.ino, old, 0, 64, &Default::default()).unwrap(), b"original");
     assert_eq!(block_on(read_fuse_file(lower.as_ref(), b"/file", &Default::default())).unwrap(), b"original");
-    fs.release(file.ino, old).unwrap(); fs.forget(file.ino, 1).unwrap(); fs.forget(published.entry.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+    fs.release(file.ino, old, &Default::default()).unwrap(); fs.forget(file.ino, 1).unwrap(); fs.forget(published.entry.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
 }
 
 #[test]
@@ -1790,7 +1794,7 @@ fn overlay_publication_source_can_create_scratch_in_the_same_view() {
         let mut create = fs.create(fs.root(), b"scratch", &options);
         let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
         let std::task::Poll::Ready(result) = create.as_mut().poll(&mut cx) else { panic!("publication holds mutation slot during producer callback"); };
-        let created = result?; fs.release(created.entry.ino, created.fh)?; fs.forget(created.entry.ino, 1)?;
+        let created = result?; fs.release(created.entry.ino, created.fh, &Default::default())?; fs.forget(created.entry.ino, 1)?;
         Ok(Some(b"published".to_vec()))
     }) };
     let published = block_on(fs.publish(fs.root(), b"output", Box::new(source), &Default::default())).unwrap();
@@ -1834,7 +1838,7 @@ fn overlay_publication_preserves_upper_identity_and_failure_keeps_old_bytes() {
     assert_eq!(block_on(fs.publish(fs.root(), b"file", Box::new(source), &FusePublicationOptions { expected: published.entry.stat.revision, ..Default::default() })).unwrap_err(), "source failed");
     assert_eq!(closes.get(), 2);
     assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), b"new");
-    fs.release(file.ino, fh).unwrap(); fs.forget(file.ino, 2).unwrap(); block_on(fs.destroy()).unwrap();
+    fs.release(file.ino, fh, &Default::default()).unwrap(); fs.forget(file.ino, 2).unwrap(); block_on(fs.destroy()).unwrap();
 }
 
 #[test]
@@ -1904,7 +1908,7 @@ fn overlay_anonymous_file_is_retained_without_a_directory_entry() {
     assert_eq!(fs.read(file.entry.ino, file.fh, 0, 64, &Default::default()).unwrap(), b"private");
     block_on(fs.setattr(file.entry.ino, &FuseAttributes { size: Some(3), ..Default::default() }, Some(file.fh), &Default::default())).unwrap();
     assert_eq!(fs.read(file.entry.ino, file.fh, 0, 64, &Default::default()).unwrap(), b"pri");
-    fs.release(file.entry.ino, file.fh).unwrap();
+    fs.release(file.entry.ino, file.fh, &Default::default()).unwrap();
     assert!(fs.getattr(file.entry.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
     block_on(fs.destroy()).unwrap();
 }
@@ -1940,7 +1944,7 @@ fn overlay_anonymous_creation_keeps_parent_while_pending_and_cleans_on_cancel() 
         if cancel_operation { assert!(result.unwrap_err().starts_with("ECANCELED:")); }
         else {
             let file = result.unwrap(); fs.forget(file.entry.ino, 1).unwrap();
-            fs.write(file.entry.ino, file.fh, 0, b"owned", &Default::default()).unwrap(); fs.release(file.entry.ino, file.fh).unwrap();
+            fs.write(file.entry.ino, file.fh, 0, b"owned", &Default::default()).unwrap(); fs.release(file.entry.ino, file.fh, &Default::default()).unwrap();
         }
         assert!(fs.getattr(parent.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
         block_on(fs.destroy()).unwrap();
@@ -2028,7 +2032,7 @@ fn overlay_hardlinks_publish_anonymous_files_and_symlinks_without_following() {
     fs.write(private.entry.ino, private.fh, 0, b"private", &Default::default()).unwrap();
     let named = block_on(fs.link(private.entry.ino, fs.root(), b"named", &Default::default())).unwrap();
     assert_eq!(named.stat.metadata.nlink, Some(1));
-    fs.forget(private.entry.ino, 1).unwrap(); fs.release(private.entry.ino, private.fh).unwrap();
+    fs.forget(private.entry.ino, 1).unwrap(); fs.release(private.entry.ino, private.fh, &Default::default()).unwrap();
     assert_eq!(block_on(read_fuse_file(&fs, b"/named", &Default::default())).unwrap(), b"private");
     let symbolic = block_on(fs.symlink(fs.root(), b"symbolic", b"missing", &Default::default())).unwrap();
     let alias = block_on(fs.link(symbolic.ino, fs.root(), b"alias", &Default::default())).unwrap();
@@ -2105,7 +2109,7 @@ fn overlay_anonymous_hardlink_keeps_its_boundary_after_parent_forget() {
     assert!(block_on(fs.link(private.entry.ino, fs.root(), b"escaped", &Default::default())).unwrap_err().starts_with("EXDEV:"));
     let named = block_on(fs.link(private.entry.ino, parent.ino, b"named", &Default::default())).unwrap();
     assert_eq!(named.boundary, Some(parent.ino)); fs.forget(named.ino, 1).unwrap();
-    fs.forget(private.entry.ino, 1).unwrap(); fs.release(private.entry.ino, private.fh).unwrap();
+    fs.forget(private.entry.ino, 1).unwrap(); fs.release(private.entry.ino, private.fh, &Default::default()).unwrap();
     assert!(fs.getattr(parent.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:")); block_on(fs.destroy()).unwrap();
 }
 
@@ -2152,7 +2156,7 @@ fn overlay_publication_closes_producer_before_waiting_for_a_namespace_mutation()
         assert!(upper.lookup(upper.root(), b"published", &Default::default()).unwrap_err().starts_with("ENOENT:"));
         if cancel_publication { cancel.cancel(); }
         upper.gate.cancel();
-        let created = block_on(scratch.borrow_mut().take().unwrap()).unwrap(); fs.release(created.entry.ino, created.fh).unwrap(); fs.forget(created.entry.ino, 1).unwrap();
+        let created = block_on(scratch.borrow_mut().take().unwrap()).unwrap(); fs.release(created.entry.ino, created.fh, &Default::default()).unwrap(); fs.forget(created.entry.ino, 1).unwrap();
         let result = block_on(publishing);
         if cancel_publication { assert!(result.unwrap_err().starts_with("ECANCELED:")); }
         else { fs.forget(result.unwrap().entry.ino, 1).unwrap(); }
@@ -2172,7 +2176,7 @@ fn overlay_publication_drops_its_closed_producer_before_reserving_the_namespace(
             let options = FuseCreateOptions::default(); let mut creating = self.0.create(self.0.root(), b"scratch", &options);
             let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
             let std::task::Poll::Ready(result) = creating.as_mut().poll(&mut cx) else { panic!("producer drop holds the overlay mutation slot"); };
-            let created = result.unwrap(); self.0.release(created.entry.ino, created.fh).unwrap(); self.0.forget(created.entry.ino, 1).unwrap();
+            let created = result.unwrap(); self.0.release(created.entry.ino, created.fh, &Default::default()).unwrap(); self.0.forget(created.entry.ino, 1).unwrap();
         }
     }
     let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), Arc::new(MemoryVfs::new().fuse())).unwrap();
@@ -2190,7 +2194,7 @@ fn overlay_unlink_hides_lower_and_keeps_retained_readers() {
         let receipt = block_on(fs.unlink(fs.root(), b"file", &FuseRemoveOptions { expected: file.stat.revision, return_receipt: true, ..Default::default() })).unwrap().unwrap();
         assert_eq!(receipt.entry.metadata.nlink, Some(0));
         assert!(fs.lookup(fs.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
-        fs.forget(file.ino, 1).unwrap(); assert_eq!(fs.read(file.ino, fh, 0, 64, &Default::default()).unwrap(), if in_upper { b"upper" } else { b"lower" }); fs.release(file.ino, fh).unwrap();
+        fs.forget(file.ino, 1).unwrap(); assert_eq!(fs.read(file.ino, fh, 0, 64, &Default::default()).unwrap(), if in_upper { b"upper" } else { b"lower" }); fs.release(file.ino, fh, &Default::default()).unwrap();
         seed(&fs, b"/file", b"new");
         assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), b"new");
         block_on(fs.unlink(fs.root(), b"file", &Default::default())).unwrap();
@@ -2410,7 +2414,7 @@ fn overlay_rename_files_moves_retained_inode_and_hides_both_lower_names() {
         block_on(fs.unlink(fs.root(), b"target", &Default::default())).unwrap();
         assert!(fs.lookup(fs.root(), b"target", &Default::default()).unwrap_err().starts_with("ENOENT:"));
         assert_eq!(block_on(read_fuse_file(lower.as_ref(), b"/source", &Default::default())).unwrap(), b"source");
-        fs.release(source.ino, source_fh).unwrap(); fs.release(target.ino, target_fh).unwrap(); fs.forget(source.ino, 2).unwrap(); fs.forget(target.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+        fs.release(source.ino, source_fh, &Default::default()).unwrap(); fs.release(target.ino, target_fh, &Default::default()).unwrap(); fs.forget(source.ino, 2).unwrap(); fs.forget(target.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
     }
 }
 
@@ -2583,7 +2587,7 @@ impl FuseFileSystem for ImplicitFs {
         forget(ino: FuseInode, count: u64) -> Result<(), String>;
         access(ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String>;
         read(ino: FuseInode, fh: FuseFileHandle, offset: u64, size: usize, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
-        release(ino: FuseInode, fh: FuseFileHandle) -> Result<(), String>;
+        release(ino: FuseInode, fh: FuseFileHandle, options: &FuseReleaseOptions) -> Result<(), String>;
         readlink(ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
         opendir(ino: FuseInode, options: &FuseOptions<'_>) -> Result<FuseDirectoryHandle, String>;
         readdir(ino: FuseInode, dh: FuseDirectoryHandle, offset: u64, maximum: usize, options: &FuseOptions<'_>) -> Result<FuseDirectoryPage, String>;
@@ -2945,7 +2949,7 @@ fn overlay_owned_file_cleanup_hides_lower_and_survives_dropped_view() {
         fs.write(created.entry.ino, created.fh, 0, b"owned", &Default::default()).unwrap();
         let cleanup = created.cleanup.unwrap();
         fs.check_tree_cleanup(&cleanup, created.entry.ino, &Default::default()).unwrap();
-        fs.release(created.entry.ino, created.fh).unwrap(); fs.forget(created.entry.ino, 1).unwrap();
+        fs.release(created.entry.ino, created.fh, &Default::default()).unwrap(); fs.forget(created.entry.ino, 1).unwrap();
         if drop_view { drop(fs); block_on(cleanup.remove(&Default::default())).unwrap(); }
         else {
             block_on(cleanup.remove(&Default::default())).unwrap();
@@ -2965,7 +2969,7 @@ fn overlay_cleanup_settlement_and_borrowed_destruction() {
         let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), upper.clone()).unwrap();
         let file = block_on(fs.create(fs.root(), b"file", &FuseCreateOptions { own_cleanup: true, ..Default::default() })).unwrap();
         fs.write(file.entry.ino, file.fh, 0, b"owned", &Default::default()).unwrap();
-        let lease = file.cleanup.unwrap(); fs.release(file.entry.ino, file.fh).unwrap(); fs.forget(file.entry.ino, 1).unwrap();
+        let lease = file.cleanup.unwrap(); fs.release(file.entry.ino, file.fh, &Default::default()).unwrap(); fs.forget(file.entry.ino, 1).unwrap();
         if action == "close" { block_on(lease.close()).unwrap(); assert!(block_on(lease.remove(&Default::default())).unwrap_err().starts_with("EBADF:")); }
         if action == "cancel" {
             let cancel = safe_bash_rust::CancellationToken::new(); cancel.cancel();
@@ -3024,7 +3028,7 @@ fn overlay_cleanup_refuses_a_renamed_entry_after_its_old_parent_is_forgotten() {
     let parent = block_on(fs.mkdir(fs.root(), b"work", 0o755, &Default::default())).unwrap();
     let file = block_on(fs.create(parent.entry.ino, b"file", &FuseCreateOptions { own_cleanup: true, ..Default::default() })).unwrap();
     fs.write(file.entry.ino, file.fh, 0, b"owned", &Default::default()).unwrap();
-    fs.release(file.entry.ino, file.fh).unwrap(); fs.forget(file.entry.ino, 1).unwrap();
+    fs.release(file.entry.ino, file.fh, &Default::default()).unwrap(); fs.forget(file.entry.ino, 1).unwrap();
     block_on(fs.rename(parent.entry.ino, b"file", fs.root(), b"moved", &Default::default())).unwrap();
     fs.forget(parent.entry.ino, 1).unwrap();
     assert!(block_on(file.cleanup.unwrap().remove(&Default::default())).unwrap_err().starts_with("EAGAIN:"));
@@ -3122,7 +3126,7 @@ fn overlay_destroy_preserves_caller_cleanup_until_explicit_settlement() {
         let file = block_on(fs.create(fs.root(), b"file", &FuseCreateOptions { own_cleanup: true, ..Default::default() })).unwrap();
         fs.write(file.entry.ino, file.fh, 0, b"owned", &Default::default()).unwrap();
         let lease = file.cleanup.unwrap();
-        fs.release(file.entry.ino, file.fh).unwrap(); fs.forget(file.entry.ino, 1).unwrap();
+        fs.release(file.entry.ino, file.fh, &Default::default()).unwrap(); fs.forget(file.entry.ino, 1).unwrap();
         block_on(fs.destroy()).unwrap();
         assert_eq!(block_on(read_fuse_file(upper.as_ref(), b"/file", &Default::default())).unwrap(), b"owned");
         if remove {

@@ -67,7 +67,7 @@ enum Handle {
 }
 struct BorrowedHandle {
     count: u64,
-    retired: bool,
+    retired: Option<FuseReleaseOptions>,
 }
 #[derive(Default)]
 struct State {
@@ -709,7 +709,7 @@ impl FuseFileSystem for MountFuse {
                 let node = &nodes[&file.node];
                 if let Err(reason) = self.mounts[node.mount]
                     .core
-                    .release(node.backing.unwrap(), file.backing)
+                    .release(node.backing.unwrap(), file.backing, &Default::default())
                 {
                     failure.get_or_insert(reason);
                 }
@@ -920,7 +920,7 @@ impl FuseFileSystem for MountFuse {
                 .await_backing(core.open(backing, open, &mapped_options))
                 .await?;
             if let Err(reason) = options.check() {
-                if let Err(cleanup) = core.release(backing, handle) {
+                if let Err(cleanup) = core.release(backing, handle, &FuseReleaseOptions { discard: true }) {
                     self.record_cleanup(Err(cleanup));
                 }
                 return Err(reason);
@@ -1148,7 +1148,7 @@ impl FuseFileSystem for MountFuse {
                 }),
                 Err(reason) => {
                     let cleanup = created.cleanup.map(|lease| self.remove_failed_cleanup(lease));
-                    if let Err(cleanup) = core.release(backing, created.fh) {
+                    if let Err(cleanup) = core.release(backing, created.fh, &FuseReleaseOptions { discard: true }) {
                         self.record_cleanup(Err(cleanup));
                     }
                     self.record_cleanup(core.forget(backing, 1));
@@ -1491,7 +1491,7 @@ impl FuseFileSystem for MountFuse {
                 }),
                 Err(reason) => {
                     let cleanup = created.cleanup.map(|lease| self.remove_failed_cleanup(lease));
-                    if let Err(cleanup) = core.release(backing, created.fh) {
+                    if let Err(cleanup) = core.release(backing, created.fh, &FuseReleaseOptions { discard: true }) {
                         self.record_cleanup(Err(cleanup));
                     }
                     self.record_cleanup(core.forget(backing, 1));
@@ -1920,7 +1920,7 @@ impl FuseFileSystem for MountFuse {
             .core
             .fsync(node.backing.unwrap(), file.backing, data_only, options)
     }
-    fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String> {
+    fn release(&self, ino: FuseInode, fh: FuseFileHandle, options: &FuseReleaseOptions) -> Result<(), String> {
         let mut state = self.live()?;
         let (node, file) = self.file(&state, ino, fh)?;
         let _operation = self.operation(&mut state, vec![], None)?;
@@ -1929,12 +1929,12 @@ impl FuseFileSystem for MountFuse {
         node_state.opens -= 1;
         node_state.closing += 1;
         if let Some(borrowed) = state.borrowed_handles.get_mut(&(ino.id, Handle::File(file.backing))) {
-            borrowed.retired = true;
+            borrowed.retired = Some(*options);
             drop(state);
             return Ok(());
         }
         drop(state);
-        let result = self.mounts[node.mount].core.release(node.backing.unwrap(), file.backing);
+        let result = self.mounts[node.mount].core.release(node.backing.unwrap(), file.backing, options);
         let mut state = self.state.lock().unwrap();
         state.nodes.get_mut(&ino.id).unwrap().closing -= 1;
         let mut retired = Vec::new();
@@ -2126,7 +2126,7 @@ impl FuseFileSystem for MountFuse {
         node_state.closing += 1;
         if let Some(backing) = backing {
             if let Some(borrowed) = state.borrowed_handles.get_mut(&(ino.id, Handle::Directory(backing))) {
-                borrowed.retired = true;
+                borrowed.retired = Some(Default::default());
                 drop(state);
                 return Ok(());
             }
@@ -2164,7 +2164,7 @@ impl Drop for MountFuse {
             let node = &state.nodes[&file.node];
             let _ = self.mounts[node.mount]
                 .core
-                .release(node.backing.unwrap(), file.backing);
+                .release(node.backing.unwrap(), file.backing, &Default::default());
         }
         for directory in state.directories.values() {
             if let Some(backing) = directory.backing {

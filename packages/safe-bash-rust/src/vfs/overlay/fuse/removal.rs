@@ -192,7 +192,7 @@ mod tests {
         let create = FuseCreateOptions::default(); let remove = FuseRemoveOptions::default();
         for layer in [&lower, &upper] {
             let Poll::Ready(Ok(file)) = layer.create(layer.root(), b"file", &create).as_mut().poll(&mut cx) else { panic!("memory creation must complete"); };
-            layer.release(file.entry.ino, file.fh).unwrap(); layer.forget(file.entry.ino, 1).unwrap();
+            layer.release(file.entry.ino, file.fh, &Default::default()).unwrap(); layer.forget(file.entry.ino, 1).unwrap();
         }
         let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
         fs.shared.state.lock().unwrap().whiteout_bytes = MAX_WHITEOUT_BYTES;
@@ -205,7 +205,7 @@ mod tests {
         assert!(matches!(fs.unlink(fs.root(), b"file", &remove).as_mut().poll(&mut cx), Poll::Ready(Ok(None))));
         fs.shared.state.lock().unwrap().whiteout_bytes = MAX_WHITEOUT_BYTES;
         let Poll::Ready(Ok(file)) = fs.create(fs.root(), b"file", &create).as_mut().poll(&mut cx) else { panic!("whiteouted name should be reusable"); };
-        fs.release(file.entry.ino, file.fh).unwrap(); fs.forget(file.entry.ino, 1).unwrap();
+        fs.release(file.entry.ino, file.fh, &Default::default()).unwrap(); fs.forget(file.entry.ino, 1).unwrap();
         assert!(matches!(fs.unlink(fs.root(), b"file", &remove).as_mut().poll(&mut cx), Poll::Ready(Ok(None))));
         assert!(fs.lookup(fs.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
         assert!(matches!(fs.destroy().as_mut().poll(&mut cx), Poll::Ready(Ok(()))));
@@ -217,7 +217,7 @@ mod tests {
         let lower = Arc::new(MemoryVfs::new().fuse());
         let dir = done!(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default()));
         let file = done!(lower.create(dir.entry.ino, b"child", &Default::default()));
-        lower.release(file.entry.ino, file.fh).unwrap(); lower.forget(file.entry.ino, 1).unwrap();
+        lower.release(file.entry.ino, file.fh, &Default::default()).unwrap(); lower.forget(file.entry.ino, 1).unwrap();
         let fs = OverlayFuse::new(lower.clone(), Arc::new(MemoryVfs::new().fuse())).unwrap();
         let retained = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
         done!(fs.unlink(retained.ino, b"child", &Default::default()));
@@ -237,7 +237,7 @@ mod tests {
         let lower = Arc::new(MemoryVfs::new().fuse());
         let dir = done!(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default()));
         for name in [b"one".as_slice(), b"two".as_slice()] {
-            let file = done!(lower.create(dir.entry.ino, name, &Default::default())); lower.release(file.entry.ino, file.fh).unwrap(); lower.forget(file.entry.ino, 1).unwrap();
+            let file = done!(lower.create(dir.entry.ino, name, &Default::default())); lower.release(file.entry.ino, file.fh, &Default::default()).unwrap(); lower.forget(file.entry.ino, 1).unwrap();
         }
         lower.forget(dir.entry.ino, 1).unwrap();
         let fs = OverlayFuse::new(lower, Arc::new(MemoryVfs::new().fuse())).unwrap(); let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();

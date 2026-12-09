@@ -79,7 +79,7 @@ fn preserve_identity_publication_at_full_logical_file_byte_capacity() {
             .unwrap(),
         b"new"
     );
-    fs.release(original.ino, fh).unwrap();
+    fs.release(original.ino, fh, &Default::default()).unwrap();
     fs.forget(original.ino, 2).unwrap();
 }
 

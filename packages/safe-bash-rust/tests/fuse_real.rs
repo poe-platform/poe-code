@@ -79,7 +79,7 @@ fn real_root_and_files_retain_authority_across_namespace_replacement() {
     fs.fsync(entry.ino, handle, false, &Default::default())
         .unwrap();
     assert_eq!(std::fs::read(root.join("file")).unwrap(), b"replacement");
-    fs.release(entry.ino, handle).unwrap();
+    fs.release(entry.ino, handle, &Default::default()).unwrap();
     assert!(
         fs.getattr(entry.ino, None, &Default::default())
             .unwrap_err()
@@ -258,7 +258,7 @@ fn real_handles_reject_foreign_authority_access_and_cancellation() {
         .starts_with("ECANCELED:")
     );
     fs.flush(entry.ino, handle, &Default::default()).unwrap();
-    fs.release(entry.ino, handle).unwrap();
+    fs.release(entry.ino, handle, &Default::default()).unwrap();
     assert!(
         fs.flush(entry.ino, handle, &Default::default())
             .unwrap_err()
@@ -342,7 +342,7 @@ fn real_namespace_mutations_use_retained_parents_and_preserve_handles() {
     assert_eq!(stat.metadata.mtime_ms, 1000.0);
     assert_eq!(std::fs::read(tree.0.join("moved/hard")).unwrap(), b"ab");
     assert!(!tree.0.join("dir/file").exists());
-    fs.release(created.entry.ino, created.fh).unwrap();
+    fs.release(created.entry.ino, created.fh, &Default::default()).unwrap();
     fs.forget(created.entry.ino, 2).unwrap();
     let dir =
         fuse_async::block_on(fs.mkdir(parent.ino, b"empty", 0o700, &Default::default())).unwrap();
@@ -383,7 +383,7 @@ fn real_create_flags_and_anonymous_files_keep_their_inode_authority() {
     assert_eq!(appended.creation, FuseCreation::Opened);
     fs.append(appended.entry.ino, appended.fh, b"!", &Default::default())
         .unwrap();
-    fs.release(appended.entry.ino, appended.fh).unwrap();
+    fs.release(appended.entry.ino, appended.fh, &Default::default()).unwrap();
     fs.forget(appended.entry.ino, 1).unwrap();
     assert_eq!(
         fuse_async::block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(),
@@ -405,7 +405,7 @@ fn real_create_flags_and_anonymous_files_keep_their_inode_authority() {
             .unwrap()
             .is_empty()
     );
-    fs.release(truncated.entry.ino, truncated.fh).unwrap();
+    fs.release(truncated.entry.ino, truncated.fh, &Default::default()).unwrap();
     fs.forget(truncated.entry.ino, 1).unwrap();
     let anonymous =
         fuse_async::block_on(fs.create_anonymous(fs.root(), 0o600, &Default::default())).unwrap();
@@ -429,7 +429,7 @@ fn real_create_flags_and_anonymous_files_keep_their_inode_authority() {
         fuse_async::block_on(read_fuse_file(&fs, b"/published", &Default::default())).unwrap(),
         b"private"
     );
-    fs.release(anonymous.entry.ino, anonymous.fh).unwrap();
+    fs.release(anonymous.entry.ino, anonymous.fh, &Default::default()).unwrap();
     fs.forget(anonymous.entry.ino, 2).unwrap();
 }
 

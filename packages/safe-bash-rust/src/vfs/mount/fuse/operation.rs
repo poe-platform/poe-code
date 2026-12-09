@@ -58,7 +58,7 @@ impl Drop for Operation<'_> {
                 let borrowed = state.borrowed_handles.remove(&key).unwrap();
                 borrowed
                     .retired
-                    .then(|| (state.nodes[&key.0].clone(), key.1))
+                    .map(|options| (state.nodes[&key.0].clone(), key.1, options))
             });
             let mut retired = Vec::new();
             for id in &self.pins {
@@ -68,10 +68,10 @@ impl Drop for Operation<'_> {
         };
         // Retire only the handle this operation borrowed. Inode pins may span
         // arbitrary source work without retaining unrelated handles on the node.
-        if let Some((node, handle)) = release {
+        if let Some((node, handle, options)) = release {
             let core = &fs.mounts[node.mount].core;
             let result = match handle {
-                Handle::File(fh) => core.release(node.backing.unwrap(), fh),
+                Handle::File(fh) => core.release(node.backing.unwrap(), fh, &options),
                 Handle::Directory(dh) => core.releasedir(node.backing.unwrap(), dh),
             };
             fs.record_cleanup(result);
@@ -110,7 +110,7 @@ impl MountFuse {
                 .entry(key)
                 .or_insert(BorrowedHandle {
                     count: 0,
-                    retired: false,
+                    retired: None,
                 })
                 .count += 1;
         }

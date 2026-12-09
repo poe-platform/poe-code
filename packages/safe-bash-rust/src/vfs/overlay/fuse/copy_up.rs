@@ -30,7 +30,7 @@ impl Drop for Source<'_> {
     fn drop(&mut self) {
         if !self.closed {
             self.closed = true;
-            self.fs.record(self.fs.shared.layers[1].release(self.ino, self.fh));
+            self.fs.record(self.fs.shared.layers[1].release(self.ino, self.fh, &Default::default()));
         }
     }
 }
@@ -70,7 +70,7 @@ impl FuseByteSource for Source<'_> {
             return Poll::Ready(Ok(()));
         }
         self.closed = true;
-        Poll::Ready(self.fs.shared.layers[1].release(self.ino, self.fh))
+        Poll::Ready(self.fs.shared.layers[1].release(self.ino, self.fh, &Default::default()))
     }
 }
 

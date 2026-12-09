@@ -209,9 +209,9 @@ mod tests {
         let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
         for layer in [&lower, &upper] {
             let file = done!(layer.create(layer.root(), b"source", &Default::default()));
-            layer.release(file.entry.ino, file.fh).unwrap(); layer.forget(file.entry.ino, 1).unwrap();
+            layer.release(file.entry.ino, file.fh, &Default::default()).unwrap(); layer.forget(file.entry.ino, 1).unwrap();
         }
-        let target = done!(lower.create(lower.root(), b"target", &Default::default())); lower.release(target.entry.ino, target.fh).unwrap(); lower.forget(target.entry.ino, 1).unwrap();
+        let target = done!(lower.create(lower.root(), b"target", &Default::default())); lower.release(target.entry.ino, target.fh, &Default::default()).unwrap(); lower.forget(target.entry.ino, 1).unwrap();
         let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
         let (_, bytes) = fs.prepare_whiteout(fs.root(), b"source", false, &mut Vec::new(), &Default::default()).unwrap().unwrap();
         fs.shared.state.lock().unwrap().whiteout_bytes = removal::MAX_WHITEOUT_BYTES - bytes;
@@ -228,7 +228,7 @@ mod tests {
         use std::task::{Context, Poll, Waker};
         macro_rules! done { ($future:expr) => { match $future.as_mut().poll(&mut Context::from_waker(Waker::noop())) { Poll::Ready(result) => result.unwrap(), Poll::Pending => panic!("memory operation suspended") } }; }
         let upper = Arc::new(MemoryVfs::new().fuse());
-        let file = done!(upper.create(upper.root(), b"source", &Default::default())); upper.release(file.entry.ino, file.fh).unwrap(); upper.forget(file.entry.ino, 1).unwrap();
+        let file = done!(upper.create(upper.root(), b"source", &Default::default())); upper.release(file.entry.ino, file.fh, &Default::default()).unwrap(); upper.forget(file.entry.ino, 1).unwrap();
         let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), upper).unwrap();
         fs.shared.state.lock().unwrap().whiteout_bytes = removal::MAX_WHITEOUT_BYTES;
         done!(fs.rename(fs.root(), b"source", fs.root(), b"target", &Default::default()));

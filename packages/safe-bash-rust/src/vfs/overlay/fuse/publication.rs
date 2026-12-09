@@ -51,7 +51,7 @@ impl PublicationCopies<'_> {
 }
 impl Drop for PublicationCopies<'_> {
     fn drop(&mut self) {
-        self.fs.shared.state.lock().unwrap_or_else(|p| p.into_inner()).copies.append(&mut self.copies);
+        self.fs.shared.state.lock().unwrap_or_else(|p| p.into_inner()).abandoned_copies.append(&mut self.copies);
     }
 }
 
@@ -207,7 +207,11 @@ impl OverlayFuse {
         // Failed attempts return their copies to the journal. Drain it under
         // a fresh mutation slot; dropped futures leave it for the next mutation
         // or destruction, using the same guarded rollback path.
-        if result.is_err() && !self.shared.state.lock().unwrap().copies.is_empty() {
+        let needs_cleanup = {
+            let state = self.shared.state.lock().unwrap();
+            !state.copies.is_empty() || !state.abandoned_copies.is_empty()
+        };
+        if result.is_err() && needs_cleanup {
             self.record(self.mutation(&Default::default()).await.map(drop));
         }
         result.map_err(|reason: String| {

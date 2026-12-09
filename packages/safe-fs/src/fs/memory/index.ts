@@ -1431,6 +1431,7 @@ export class MemoryFileSystem implements FileSystem {
       open: async (ino, options = {}) => {
         if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") return fail("EINVAL", "open");
         const retained = inode(ino, "open");
+        checkMutation(options, "open");
         options.signal?.throwIfAborted();
         const access = options.access ?? "read";
         if (!["read", "write", "readwrite"].includes(access)) return fail("EINVAL", "open");
@@ -1460,6 +1461,7 @@ export class MemoryFileSystem implements FileSystem {
       },
       write: async (ino, fh, offset, bytes, options = {}) => {
         const node = handle(ino, fh, "write").node as FileNode;
+        checkMutation(options, "write");
         options.signal?.throwIfAborted();
         if (handles.get(fh)!.access === "read") return fail("EBADF", "write");
         if (typeof offset !== "bigint" || !(bytes instanceof Uint8Array)) return fail("EINVAL", "write");
@@ -1473,6 +1475,7 @@ export class MemoryFileSystem implements FileSystem {
       },
       append: async (ino, fh, bytes, options = {}) => {
         const node = handle(ino, fh, "append").node as FileNode;
+        checkMutation(options, "append");
         options.signal?.throwIfAborted();
         if (handles.get(fh)!.access === "read") return fail("EBADF", "append");
         if (!(bytes instanceof Uint8Array)) return fail("EINVAL", "append");

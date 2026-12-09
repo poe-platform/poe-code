@@ -1,3 +1,4 @@
+import { fuseCommitGuard } from "../fuse-atomic.js";
 import { registerFuseIdentity, resolveFuseIdentity, compareFuseInodes } from "../fuse-identity.js";
 import { inheritFuseRuntimeIdentity } from "../fuse-runtime-identity.js";
 import { FsError } from "../../contracts/errors.js";
@@ -676,13 +677,14 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       const node = inode(ino);
       const access = options.access ?? "read";
       if (!["read", "write", "readwrite"].includes(access)) fail("EINVAL");
+      if (node.backing === undefined && (options.ancestors?.length || options.entries?.length || Reflect.get(options, fuseCommitGuard))) fail("ENOTSUP");
       let acquired: FuseFileHandle | undefined;
       let descriptor: Awaited<ReturnType<FuseDescriptorSource["open"]>> | undefined;
       const opening = Promise.resolve().then(async () => {
         if (node.backing !== undefined) {
           if (options.synchronization !== undefined && !backing!.fsync) fail("ENOTSUP");
           if (options.writeOperation !== undefined && !backing![options.writeOperation]) fail("ENOTSUP");
-          acquired = await dispatch(backing!.open!, options, node.backing, options);
+          acquired = await dispatch(backing!.open!, options, node.backing, mutationOptions(options));
         }
         else if (node.source) descriptor = await node.source.open(options);
         else {
@@ -782,8 +784,9 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       fileOffset(offset);
       if (held.backing !== undefined) {
         if (!backing!.write) fail("ENOTSUP");
-        return dispatch(backing!.write!, options, held.node.backing!, held.backing, offset, bytes, options);
+        return dispatch(backing!.write!, options, held.node.backing!, held.backing, offset, bytes, mutationOptions(options));
       }
+      if (options.ancestors?.length || options.entries?.length || Reflect.get(options, fuseCommitGuard)) fail("ENOTSUP");
       if (held.descriptor) {
         if (!held.descriptor.write) fail("ENOTSUP");
         return held.descriptor.write(offset, bytes, options);
@@ -801,8 +804,9 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       if (!(bytes instanceof Uint8Array)) fail("EINVAL");
       if (held.backing !== undefined) {
         if (!backing!.append) fail("ENOTSUP");
-        return dispatch(backing!.append!, options, held.node.backing!, held.backing, bytes, options);
+        return dispatch(backing!.append!, options, held.node.backing!, held.backing, bytes, mutationOptions(options));
       }
+      if (options.ancestors?.length || options.entries?.length || Reflect.get(options, fuseCommitGuard)) fail("ENOTSUP");
       if (held.descriptor) {
         if (!held.descriptor.append) fail("ENOTSUP");
         return held.descriptor.append(bytes, options);

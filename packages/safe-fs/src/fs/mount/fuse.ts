@@ -798,7 +798,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
           if (node.backing === undefined) fail("EISDIR");
           if (options.synchronization !== undefined && !node.mount.core.fsync) fail("ENOTSUP");
           if (options.writeOperation !== undefined && !node.mount.core[options.writeOperation]) fail("ENOTSUP");
-          const acquired = await dispatch(node.mount.core, node.mount.core.open!, options, node.backing, options);
+          const acquired = await dispatch(node.mount.core, node.mount.core.open!, options, node.backing, mutationOptions(options, node.mount));
           try {
             options.signal?.throwIfAborted();
             const fh = Object.freeze({}) as FuseFileHandle;
@@ -875,7 +875,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
           options.signal?.throwIfAborted();
           if (node.mount.readOnly) fail("EROFS");
           if (!node.mount.core.write) fail("ENOTSUP");
-          return dispatch(node.mount.core, node.mount.core.write!, options, node.backing!, held.backing, offset, bytes, options);
+          return dispatch(node.mount.core, node.mount.core.write!, options, node.backing!, held.backing, offset, bytes, mutationOptions(options, node.mount));
         }, node, held);
       });
     },
@@ -887,7 +887,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
           options.signal?.throwIfAborted();
           if (node.mount.readOnly) fail("EROFS");
           if (!node.mount.core.append) fail("ENOTSUP");
-          return dispatch(node.mount.core, node.mount.core.append!, options, node.backing!, held.backing, bytes, options);
+          return dispatch(node.mount.core, node.mount.core.append!, options, node.backing!, held.backing, bytes, mutationOptions(options, node.mount));
         }, node, held);
       });
     },

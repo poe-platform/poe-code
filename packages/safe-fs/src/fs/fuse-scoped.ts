@@ -464,13 +464,13 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
       assertHandle(ino, fh);
       if (writeRoots !== undefined && !handles.get(fh)!.writable) throw new FsError("EACCES");
       if (!fuse.write) throw new FsError("ENOTSUP");
-      return onHandle(ino, fh, () => dispatch(fuse.write!, controls, ino, fh, offset, bytes, controls));
+      return onHandle(ino, fh, () => dispatch(fuse.write!, controls, ino, fh, offset, bytes, writeOptions(ino, controls)));
     }, undefined, true),
     append: (ino, fh, bytes, settings) => invoke(settings, controls => {
       assertHandle(ino, fh);
       if (writeRoots !== undefined && !handles.get(fh)!.writable) throw new FsError("EACCES");
       if (!fuse.append) throw new FsError("ENOTSUP");
-      return onHandle(ino, fh, () => dispatch(fuse.append!, controls, ino, fh, bytes, controls));
+      return onHandle(ino, fh, () => dispatch(fuse.append!, controls, ino, fh, bytes, writeOptions(ino, controls)));
     }, undefined, true),
     flush: (ino, fh, settings) => invoke(settings, controls => {
       assertHandle(ino, fh);

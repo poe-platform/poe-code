@@ -1,3 +1,4 @@
+import { fuseCommitGuard } from "../fuse-atomic.js";
 import { registerFuseIdentity } from "../fuse-identity.js";
 import { FsError, isErrnoCode, isFsError } from "../../contracts/errors.js";
 import { composeAbortSignals } from "../../contracts/abort.js";
@@ -355,6 +356,7 @@ export class WebDavFileSystem implements FileSystem {
     const mutation = (options: FuseMutationOptions): void => {
       if ("entries" in options && options.entries !== undefined) error("ENOTSUP");
       if (options.ancestors?.length) error("ENOTSUP");
+      if (Reflect.get(options, fuseCommitGuard)) error("ENOTSUP");
       options.signal?.throwIfAborted();
     };
     const checkExpected = (node: Node, expected: FuseRevision | undefined): void => {
@@ -446,7 +448,7 @@ export class WebDavFileSystem implements FileSystem {
         if (mask & 1 && node.stat!.type !== "directory") error("EACCES");
       },
       async getpath(ino) { const node = inode(ino); if (node !== root && node.stat?.type !== "directory") error("ENOTDIR"); if (!node.linked) error("ENOENT"); return new BytePath(encoder.encode(node.path)); },
-      open(ino, options = {}) {
+      open(ino, options = {}) { mutation(options);
         if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") return error("EINVAL");
         if (options.synchronization !== undefined) return error("ENOTSUP"); return acquire(inode(ino), options.access ?? "read", options); },
       async fileInfo(ino, fh) { return { seekable: handle(ino, fh).data !== undefined, appendPosition: true }; },
@@ -474,8 +476,8 @@ export class WebDavFileSystem implements FileSystem {
           } finally { options.signal?.removeEventListener("abort", abort); }
         });
       },
-      async write(ino, fh, offset, bytes, options = {}) { return (await write(handle(ino, fh), offset, new Uint8Array(bytes), options)).count; },
-      async append(ino, fh, bytes, options = {}) {
+      async write(ino, fh, offset, bytes, options = {}) { mutation(options); return (await write(handle(ino, fh), offset, new Uint8Array(bytes), options)).count; },
+      async append(ino, fh, bytes, options = {}) { mutation(options);
         const held = handle(ino, fh); if (held.access === "read") return error("EBADF");
         if (!held.etag) return error("ENOTSUP");
         return write(held, "append", new Uint8Array(bytes), options);

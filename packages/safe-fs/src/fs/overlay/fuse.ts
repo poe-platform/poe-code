@@ -488,6 +488,7 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
       } finally { await resolved.forget(); }
     },
     async open(ino, options = {}) {
+      options = guarded(options);
       if (options.writeOperation !== undefined && options.writeOperation !== "write" && options.writeOperation !== "append") fail("EINVAL");
       if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") fail("EINVAL");
       const entry = node(ino), requested = options.access ?? "read";
@@ -506,8 +507,8 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
     async seekEnd(ino, fh, options) { const held = file(ino, fh); if (!held.side.core.seekEnd) return fail("ENOTSUP"); return held.side.core.seekEnd(held.side.ino, held.fh, options); },
     async probeRead(ino, fh, options) { const held = file(ino, fh); if (!held.side.core.probeRead) return fail("ENOTSUP"); return held.side.core.probeRead(held.side.ino, held.fh, options); },
     read(ino, fh, offset, size, options) { const held = file(ino, fh); return held.side.core.read(held.side.ino, held.fh, offset, size, options); },
-    async write(ino, fh, offset, bytes, options) { const held = file(ino, fh); if (!held.side.core.write) return fail("ENOTSUP"); return held.side.core.write(held.side.ino, held.fh, offset, bytes, options); },
-    async append(ino, fh, bytes, options) { const held = file(ino, fh); if (!held.side.core.append) return fail("ENOTSUP"); return held.side.core.append(held.side.ino, held.fh, bytes, options); },
+    async write(ino, fh, offset, bytes, options = {}) { const held = file(ino, fh); if (!held.side.core.write) return fail("ENOTSUP"); return held.side.core.write(held.side.ino, held.fh, offset, bytes, guarded(options)); },
+    async append(ino, fh, bytes, options = {}) { const held = file(ino, fh); if (!held.side.core.append) return fail("ENOTSUP"); return held.side.core.append(held.side.ino, held.fh, bytes, guarded(options)); },
     async setattr(ino, changes, fh, options = {}) {
       options = guarded(options);
       const operation = async () => {

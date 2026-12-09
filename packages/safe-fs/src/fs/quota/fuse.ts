@@ -239,12 +239,15 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     },
     async open(ino, controls = {}) {
       check();
-      const { access, special, signal, writeOperation, synchronization } = controls;
+      const { access, special, signal, writeOperation, synchronization, ancestors, entries } = controls;
       const settings = {
         ...(access === undefined ? {} : { access }),
         ...(special === undefined ? {} : { special }),
         ...(signal === undefined ? {} : { signal }),
         ...(writeOperation === undefined ? {} : { writeOperation }),
+        ...(ancestors === undefined ? {} : { ancestors }),
+        ...(entries === undefined ? {} : { entries }),
+        ...(Reflect.get(controls, fuseCommitGuard) === undefined ? {} : { [fuseCommitGuard]: Reflect.get(controls, fuseCommitGuard) }),
         ...(synchronization === undefined ? {} : { synchronization }),
       };
       check(settings);

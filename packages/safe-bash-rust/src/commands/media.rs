@@ -8217,7 +8217,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
             {
                 let limit = fs.shell_limits().max_output_bytes;
                 if !edits.layers.is_empty() {
-                    let mut remaining = fs.shell_limits().max_input_bytes;
+                    let mut remaining = fs.shell_limits().max_input_bytes as u64;
                     let mut seen = std::collections::BTreeSet::new();
                     for name in primary_arg
                         .iter()
@@ -8231,9 +8231,9 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
                             continue;
                         }
                         let size = if Some(name) == primary_arg.as_deref() {
-                            bytes.len()
+                            bytes.len() as u64
                         } else if name == "-" {
-                            crate::vfs::stream_byte_len(stdin)
+                            crate::vfs::stream_byte_len(stdin) as u64
                         } else {
                             fs.stat(&resolve_posix_path(cwd, name))
                                 .map_or(0, |st| st.size)

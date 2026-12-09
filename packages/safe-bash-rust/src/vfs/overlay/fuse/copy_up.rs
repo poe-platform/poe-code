@@ -22,7 +22,7 @@ pub(super) struct Source<'a> {
     pub(super) fh: FuseFileHandle,
     pub(super) options: FuseOptions<'a>,
     pub(super) revision: FuseRevision,
-    pub(super) size: usize,
+    pub(super) size: u64,
     pub(super) offset: u64,
     pub(super) closed: bool,
 }
@@ -38,7 +38,7 @@ impl FuseByteSource for Source<'_> {
     fn poll_next(&mut self, _: &mut Context<'_>) -> Poll<Option<Result<Vec<u8>, String>>> {
         let next = (|| {
             self.options.check()?;
-            let remaining = (self.size as u64).saturating_sub(self.offset);
+            let remaining = self.size.saturating_sub(self.offset);
             let maximum = remaining.saturating_add(1).min(65_536) as usize;
             let bytes =
                 self.fs.shared.layers[1].read(self.ino, self.fh, self.offset, maximum, &self.options)?;
@@ -48,7 +48,7 @@ impl FuseByteSource for Source<'_> {
             if bytes.is_empty() {
                 let after = self.fs.shared.layers[1].getattr(self.ino, Some(self.fh), &self.options)?;
                 if after.revision.as_ref() != Some(&self.revision)
-                    || self.offset != self.size as u64
+                    || self.offset != self.size
                 {
                     return Err("EAGAIN: overlay copy-up source changed".into());
                 }
@@ -58,7 +58,7 @@ impl FuseByteSource for Source<'_> {
                 .offset
                 .checked_add(bytes.len() as u64)
                 .ok_or("EOVERFLOW: overlay source offset")?;
-            if self.offset > self.size as u64 {
+            if self.offset > self.size {
                 return Err("EAGAIN: overlay copy-up source grew".into());
             }
             Ok(Some(bytes))

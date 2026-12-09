@@ -1371,7 +1371,7 @@ impl FuseFileSystem for MemoryFuse {
             }
             let atime = options.atime_ns.map(timestamp_ms).transpose()?;
             let mtime = options.mtime_ns.map(timestamp_ms).transpose()?;
-            if options.max_bytes.is_some_and(|limit| target.len() > limit) {
+            if options.max_bytes.is_some_and(|limit| target.len() as u64 > limit) {
                 return Err("EFBIG: symlink target exceeds publication limit".into());
             }
             match options.expected.as_ref() {

@@ -183,7 +183,7 @@ struct StreamSnapshot {
 impl super::FileReadHandle for StreamSnapshot {
     fn stat(&self) -> Result<FileStat, String> {
         let mut st = self.file.stat();
-        st.size = self.data.len();
+        st.size = self.data.len() as u64;
         Ok(st)
     }
 
@@ -1119,7 +1119,7 @@ impl MemoryVfs {
             )),
             allocated_bytes: default_device.then_some(0),
             kind,
-            size,
+            size: size as u64,
             mode,
             atime_ms,
             mtime_ms,

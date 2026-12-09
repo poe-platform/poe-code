@@ -617,7 +617,7 @@ impl PathOutput {
             None => true,
             Some(pos) if data.as_ref().is_some_and(|old| old.len() == pos) => {
                 fs.command_descriptor_op()?;
-                fs.stat(path).is_ok_and(|st| st.size == pos)
+                fs.stat(path).is_ok_and(|st| st.size == pos as u64)
             }
             Some(_) => false,
         };

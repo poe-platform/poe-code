@@ -186,7 +186,7 @@ impl RetainedFile {
             identity: Some(EntryIdentity::Memory(self.fs.id, self.ino)),
             allocated_bytes: None,
             kind: VfsEntryKind::File,
-            size: file.data.len(),
+            size: file.data.len() as u64,
             mode: file.mode,
             atime_ms: file.atime_ms,
             mtime_ms: file.mtime_ms,

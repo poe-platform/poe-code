@@ -1046,3 +1046,62 @@ fn provider_pins_survive_caller_forget_without_opening_directory_contents() {
     assert!(fs.retain_inode(fs.root(), &Default::default()).unwrap_err().starts_with("EBADF:"));
     fuse_async::block_on(other.destroy()).unwrap();
 }
+
+#[test]
+fn large_sparse_file_keeps_its_size_and_reads_only_the_requested_range() {
+    use std::os::unix::fs::FileExt;
+
+    let tree = Tree::new();
+    let offset = u64::from(u32::MAX) + 8;
+    let file = std::fs::File::create(tree.0.join("large")).unwrap();
+    file.write_all_at(b"end", offset).unwrap();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let mut opened = fuse_async::block_on(open_fuse_file(
+        &fs,
+        b"/large",
+        &FuseOpenOptions {
+            access: FuseAccess::Read,
+            synchronization: None,
+            write_operation: None,
+            special: None,
+        },
+        &Default::default(),
+    ))
+    .unwrap();
+    let size = offset + 3;
+    assert_eq!(opened.path.entry.stat.metadata.size, size);
+    assert_eq!(
+        fs.getattr(opened.path.entry.ino, Some(opened.fh), &Default::default())
+            .unwrap()
+            .metadata
+            .size,
+        size
+    );
+    assert_eq!(
+        fs.seek_end(opened.path.entry.ino, opened.fh, &Default::default())
+            .unwrap(),
+        size
+    );
+    assert_eq!(
+        fs.read(
+            opened.path.entry.ino,
+            opened.fh,
+            offset,
+            3,
+            &Default::default()
+        )
+        .unwrap(),
+        b"end"
+    );
+    opened.release(&Default::default()).unwrap();
+    let error = fuse_async::block_on(read_fuse_file(
+        &fs,
+        b"/large",
+        &FuseReadOptions {
+            max_bytes: Some(3),
+            ..Default::default()
+        },
+    ))
+    .unwrap_err();
+    assert!(error.starts_with("EFBIG:"), "{error}");
+}

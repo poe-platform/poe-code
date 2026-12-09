@@ -52,11 +52,11 @@ fn read_input(
                     let file = fs.open_read_file(&entry, false)?;
                     let mut offset = 0;
                     while offset < stat.size {
-                        let bytes = file.read(offset as u64, (stat.size - offset).min(8192))?;
+                        let bytes = file.read(offset, (stat.size - offset).min(8192) as usize)?;
                         if bytes.is_empty() || !feed(&bytes)? {
                             break;
                         }
-                        offset += bytes.len();
+                        offset += bytes.len() as u64;
                     }
                     return Ok(());
                 }
@@ -493,7 +493,7 @@ pub(crate) fn cmd_xxd(
         }
         let path = crate::vfs::path::absolute_operand(cwd, infile);
         let size = match fs.inspect_command_entry(&path, true, "stat") {
-            Ok((_, st)) => st.size as u64,
+            Ok((_, st)) => st.size,
             Err(e) => return input_error(&stream_file_error(e, "stat", &path)),
         };
         let Some(start) = size.checked_sub(seek.unsigned_abs()) else {

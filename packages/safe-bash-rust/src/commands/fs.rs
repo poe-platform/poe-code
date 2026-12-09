@@ -5307,7 +5307,7 @@ fn cmd_du(
                     let bytes = if inodes {
                         Some(1)
                     } else if apparent {
-                        Some(if is_dir { 0 } else { stat.size as u64 })
+                        Some(if is_dir { 0 } else { stat.size })
                     } else {
                         stat.allocated_bytes
                     };
@@ -5532,7 +5532,7 @@ fn compute_df_vfs_usage(
                     used_bytes += 4096;
                     queue.push_back(child);
                 } else {
-                    used_bytes += st.size as u64;
+                    used_bytes += st.size;
                 }
             }
         }

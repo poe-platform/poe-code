@@ -13,16 +13,17 @@ impl MemoryVfs {
         st: &FileStat,
         mode: u32,
     ) -> Result<StagedFile, String> {
+        let size = usize::try_from(st.size).map_err(|_| "EFBIG: file exceeds memory storage")?;
         self.state
             .read()
             .map_err(|e| e.to_string())?
-            .admit_new_file(st.size)?;
+            .admit_new_file(size)?;
         let pinned = source.stat()?;
         if pinned.identity != st.identity || pinned.revision != st.revision {
             return Err("EAGAIN: source changed during copy-up".into());
         }
-        let data = source.read(0, st.size)?;
-        if data.len() != st.size || source.stat()?.revision != st.revision {
+        let data = source.read(0, size)?;
+        if data.len() as u64 != st.size || source.stat()?.revision != st.revision {
             return Err("EAGAIN: source changed during copy-up".into());
         }
         let mut state = self.state.write().map_err(|e| e.to_string())?;

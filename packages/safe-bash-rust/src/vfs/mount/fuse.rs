@@ -1,5 +1,8 @@
 mod publication;
+mod operation;
 mod restore;
+#[cfg(test)]
+mod reentrant_tests;
 use crate::vfs::fuse::*;
 use crate::vfs::{FileStat, VfsEntryKind};
 use std::collections::{HashMap, VecDeque};
@@ -62,7 +65,7 @@ struct State {
     files: HashMap<u64, File>,
     directories: HashMap<u64, Directory>,
     cleanup_failure: Option<String>,
-    publications: HashMap<u64, crate::CancellationToken>,
+    operations: HashMap<u64, crate::CancellationToken>,
 }
 
 /// An inode mount view borrowing its backing sessions. All references acquired
@@ -78,6 +81,19 @@ pub struct MountFuse {
     publication_abort: crate::CancellationToken,
     destruction_done: crate::CancellationToken,
     restores: Arc<Mutex<HashMap<u64, Arc<restore::MountModeRestore>>>>,
+}
+
+struct DestructionCompletion<'a> {
+    fs: &'a MountFuse,
+    result: Result<(), String>,
+}
+impl Drop for DestructionCompletion<'_> {
+    fn drop(&mut self) {
+        let mut state = self.fs.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        state.destroyed = Some(self.result.clone());
+        drop(state);
+        self.fs.destruction_done.cancel();
+    }
 }
 
 fn error(code: &str, message: &str) -> String {
@@ -288,47 +304,40 @@ impl MountFuse {
             boundary: Some(self.inode(node.boundary)),
         })
     }
-    fn collect(&self, state: &mut State, id: u64) -> Result<(), String> {
-        let Some(node) = state.nodes.get(&id) else {
-            return Ok(());
-        };
-        if self.roots[node.mount] == id
-            || node.references != 0
-            || node.opens != 0
-            || node.dependents != 0
-            || node.pending != 0
-        {
-            return Ok(());
+    fn collect(&self, state: &mut State, id: u64, retired: &mut Vec<Node>) {
+        let Some(node) = state.nodes.get(&id) else { return; };
+        if self.roots[node.mount] == id || node.references != 0 || node.opens != 0
+            || node.dependents != 0 || node.pending != 0 {
+            return;
         }
         let node = state.nodes.remove(&id).unwrap();
         state.identities.remove(&(
-            node.mount,
-            node.backing,
-            node.route,
-            if node.boundary == id {
-                0
-            } else {
-                node.boundary
-            },
+            node.mount, node.backing, node.route,
+            if node.boundary == id { 0 } else { node.boundary },
         ));
-        let result = if node.backing_references > 0 {
-            self.mounts[node.mount]
-                .core
-                .forget(node.backing.unwrap(), node.backing_references)
-        } else {
-            Ok(())
-        };
-        if node.boundary == id {
-            return result;
+        let boundary = node.boundary;
+        retired.push(node);
+        if boundary != id {
+            state.nodes.get_mut(&boundary).unwrap().dependents -= 1;
+            self.collect(state, boundary, retired);
         }
-        state.nodes.get_mut(&node.boundary).unwrap().dependents -= 1;
-        let boundary = self.collect(state, node.boundary);
-        match (result, boundary) {
-            (Err(primary), Err(suppressed)) => {
-                state.cleanup_failure.get_or_insert(suppressed);
-                Err(primary)
+    }
+    fn forget_nodes(&self, retired: Vec<Node>) -> Result<(), String> {
+        let mut failure = None;
+        for node in retired {
+            if node.backing_references != 0 {
+                if let Err(reason) = self.mounts[node.mount].core
+                    .forget(node.backing.unwrap(), node.backing_references) {
+                    if failure.is_none() { failure = Some(reason); }
+                    else { self.record_cleanup(Err(reason)); }
+                }
             }
-            (Ok(()), result) | (result, Ok(())) => result,
+        }
+        failure.map_or(Ok(()), Err)
+    }
+    fn record_cleanup(&self, result: Result<(), String>) {
+        if let Err(reason) = result {
+            self.state.lock().unwrap().cleanup_failure.get_or_insert(reason);
         }
     }
     fn file(
@@ -578,7 +587,7 @@ impl FuseFileSystem for MountFuse {
                 .state
                 .lock()
                 .map_err(|_| error("EIO", "mount state poisoned"))?
-                .publications
+                .operations
                 .values()
                 .cloned()
                 .collect();
@@ -613,6 +622,10 @@ impl FuseFileSystem for MountFuse {
                     .map_err(|_| error("EIO", "mount state poisoned"))?
                     .destroyed.as_ref().unwrap().clone();
             };
+            let mut completion = DestructionCompletion {
+                fs: self,
+                result: Err(error("EIO", "mount destruction interrupted")),
+            };
             // Backing callbacks can host-suspend or re-enter this view. Keep the
             // state unlocked; other destroy futures await the shared result.
             for lease in restores.values() {
@@ -645,9 +658,8 @@ impl FuseFileSystem for MountFuse {
                 }
             }
             let result = failure.map_or(Ok(()), Err);
-            self.state.lock().map_err(|_| error("EIO", "mount state poisoned"))?
-                .destroyed = Some(result.clone());
-            self.destruction_done.cancel();
+            completion.result = result.clone();
+            drop(completion);
             result
         })
     }
@@ -673,6 +685,8 @@ impl FuseFileSystem for MountFuse {
         if node.kind != VfsEntryKind::Directory {
             return Err(error("ENOTDIR", "mount lookup requires directory"));
         }
+        let _operation = self.operation(&mut state, vec![parent])?;
+        drop(state);
         let core = &self.mounts[node.mount].core;
         if let Some(backing) = node.backing {
             core.access(backing, 1, &FuseAccessOptions { operation: options.clone(), ..Default::default() })?;
@@ -687,13 +701,8 @@ impl FuseFileSystem for MountFuse {
                 return Err(error("ENOTDIR", "mounted root is not a directory"));
             }
             return self.retain_entry(
-                &mut state,
-                mount,
-                Some(core.root()),
-                route,
-                self.roots[mount],
-                stat,
-                false,
+                &mut self.state.lock().unwrap(), mount, Some(core.root()), route,
+                self.roots[mount], stat, false,
             );
         }
         let entry = if let Some(backing) = node.backing {
@@ -702,70 +711,39 @@ impl FuseFileSystem for MountFuse {
                 Err(reason) if route.is_some() && reason.starts_with("ENOENT:") => None,
                 Err(reason) => return Err(reason),
             }
-        } else {
-            None
-        };
+        } else { None };
         if let Err(reason) = options.check() {
-            if let Some(entry) = entry {
-                if let Err(cleanup) = core.forget(entry.ino, 1) {
-                    state.cleanup_failure.get_or_insert(cleanup);
-                }
-            }
+            if let Some(entry) = entry { self.record_cleanup(core.forget(entry.ino, 1)); }
             return Err(reason);
         }
-        if route.is_some()
-            && entry
-                .as_ref()
-                .is_none_or(|entry| entry.stat.metadata.kind != VfsEntryKind::Directory)
-        {
-            if let Some(entry) = entry {
-                core.forget(entry.ino, 1)?;
-            }
+        if route.is_some() && entry.as_ref()
+            .is_none_or(|entry| entry.stat.metadata.kind != VfsEntryKind::Directory) {
+            if let Some(entry) = entry { core.forget(entry.ino, 1)?; }
             return self.retain_entry(
-                &mut state,
-                node.mount,
-                None,
-                route,
-                node.boundary,
-                virtual_stat(),
-                false,
+                &mut self.state.lock().unwrap(), node.mount, None, route,
+                node.boundary, virtual_stat(), false,
             );
         }
         let entry = entry.ok_or_else(|| error("ENOENT", "mount entry missing"))?;
+        let mut state = self.state.lock().unwrap();
         let boundary = match entry.boundary {
             None => node.boundary,
-            Some(boundary)
-                if boundary == entry.ino && entry.stat.metadata.kind == VfsEntryKind::Directory =>
-            {
-                0
-            }
+            Some(boundary) if boundary == entry.ino && entry.stat.metadata.kind == VfsEntryKind::Directory => 0,
             Some(boundary) if boundary == core.root() => self.roots[node.mount],
-            Some(boundary) if Some(boundary) == state.nodes[&node.boundary].backing => {
-                node.boundary
-            }
+            Some(boundary) if Some(boundary) == state.nodes[&node.boundary].backing => node.boundary,
             Some(boundary) if Some(boundary) == node.backing => parent.id,
             _ => {
-                if let Err(cleanup) = core.forget(entry.ino, 1) {
-                    state.cleanup_failure.get_or_insert(cleanup);
-                }
+                drop(state);
+                self.record_cleanup(core.forget(entry.ino, 1));
                 return Err(error("ENOTSUP", "unqualifiable backing boundary"));
             }
         };
         let ino = entry.ino;
         let result = self.retain_entry(
-            &mut state,
-            node.mount,
-            Some(ino),
-            route,
-            boundary,
-            entry.stat,
-            true,
+            &mut state, node.mount, Some(ino), route, boundary, entry.stat, true,
         );
-        if result.is_err() {
-            if let Err(cleanup) = core.forget(ino, 1) {
-                state.cleanup_failure.get_or_insert(cleanup);
-            }
-        }
+        drop(state);
+        if result.is_err() { self.record_cleanup(core.forget(ino, 1)); }
         result
     }
     fn forget(&self, ino: FuseInode, count: u64) -> Result<(), String> {
@@ -774,19 +752,25 @@ impl FuseFileSystem for MountFuse {
         if count > node.references {
             return Err(error("EINVAL", "too many mount references forgotten"));
         }
+        let _operation = self.operation(&mut state, vec![])?;
         state.nodes.get_mut(&ino.id).unwrap().references -= count;
-        self.collect(&mut state, ino.id)
+        let mut retired = Vec::new();
+        self.collect(&mut state, ino.id, &mut retired);
+        drop(state);
+        self.forget_nodes(retired)
     }
     fn access(&self, ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String> {
-        let state = self.live()?;
+        let mut state = self.live()?;
         options.operation.check()?;
-        let node = self.node(&state, ino)?;
+        let node = self.node(&state, ino)?.clone();
         if mask > 7 {
             return Err(error("EINVAL", "invalid access mask"));
         }
         if mask & 2 != 0 && (self.mounts[node.mount].read_only || node.backing.is_none()) {
             return Err(error("EROFS", "read-only mount"));
         }
+        let _operation = self.operation(&mut state, vec![ino])?;
+        drop(state);
         if options.synchronization.is_some()
             && (node.backing.is_none() || !self.mounts[node.mount].core.supports_fsync()) {
             return Err(error("ENOTSUP", "synchronization unavailable"));
@@ -1541,27 +1525,33 @@ impl FuseFileSystem for MountFuse {
     fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String> {
         let mut state = self.live()?;
         let (node, file) = self.file(&state, ino, fh)?;
+        let _operation = self.operation(&mut state, vec![])?;
         state.files.remove(&fh.id);
+        drop(state);
+        let result = self.mounts[node.mount].core.release(node.backing.unwrap(), file.backing);
+        let mut state = self.state.lock().unwrap();
         state.nodes.get_mut(&ino.id).unwrap().opens -= 1;
-        let result = self.mounts[node.mount]
-            .core
-            .release(node.backing.unwrap(), file.backing);
-        let cleanup = self.collect(&mut state, ino.id);
+        let mut retired = Vec::new();
+        self.collect(&mut state, ino.id, &mut retired);
+        drop(state);
+        let cleanup = self.forget_nodes(retired);
         match (result, cleanup) {
             (Err(primary), Err(suppressed)) => {
-                state.cleanup_failure.get_or_insert(suppressed);
+                self.record_cleanup(Err(suppressed));
                 Err(primary)
             }
             (Ok(()), result) | (result, Ok(())) => result,
         }
     }
     fn readlink(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
-        let state = self.live()?;
+        let mut state = self.live()?;
         options.check()?;
-        let node = self.node(&state, ino)?;
+        let node = self.node(&state, ino)?.clone();
         let backing = node
             .backing
             .ok_or_else(|| error("EINVAL", "synthetic directory is not a symlink"))?;
+        let _operation = self.operation(&mut state, vec![ino])?;
+        drop(state);
         let result = self.mounts[node.mount].core.readlink(backing, options)?;
         options.check()?;
         Ok(result)
@@ -1713,17 +1703,23 @@ impl FuseFileSystem for MountFuse {
             .filter(|directory| dh.scope == self.scope && directory.node == ino.id)
             .ok_or_else(|| error("EBADF", "foreign mount directory handle"))?;
         let backing = directory.backing;
+        let _operation = self.operation(&mut state, vec![])?;
         state.directories.remove(&dh.id);
-        state.nodes.get_mut(&ino.id).unwrap().opens -= 1;
+        drop(state);
         let result = backing.map_or(Ok(()), |backing| {
             self.mounts[node.mount]
                 .core
                 .releasedir(node.backing.unwrap(), backing)
         });
-        let cleanup = self.collect(&mut state, ino.id);
+        let mut state = self.state.lock().unwrap();
+        state.nodes.get_mut(&ino.id).unwrap().opens -= 1;
+        let mut retired = Vec::new();
+        self.collect(&mut state, ino.id, &mut retired);
+        drop(state);
+        let cleanup = self.forget_nodes(retired);
         match (result, cleanup) {
             (Err(primary), Err(suppressed)) => {
-                state.cleanup_failure.get_or_insert(suppressed);
+                self.record_cleanup(Err(suppressed));
                 Err(primary)
             }
             (Ok(()), result) | (result, Ok(())) => result,

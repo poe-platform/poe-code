@@ -36,7 +36,7 @@ impl Drop for OpenedFuseFile<'_> {
     }
 }
 
-pub(super) fn combine_cleanup<T>(
+pub(crate) fn combine_cleanup<T>(
     result: Result<T, String>,
     cleanup: Result<(), String>,
 ) -> Result<T, String> {

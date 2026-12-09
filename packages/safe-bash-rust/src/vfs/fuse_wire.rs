@@ -1,0 +1,559 @@
+mod publication;
+pub(crate) mod wire;
+use crate::CancellationToken;
+use crate::vfs::fuse::*;
+use crate::vfs::fuse_runtime::{combine_cleanup, run_fuse_future};
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+use wire::kind_byte;
+use wire::{Input, Output};
+
+#[derive(Default)]
+pub(crate) struct Resources {
+    cleanups: BTreeMap<u64, Arc<dyn FuseTreeCleanup>>,
+    restores: BTreeMap<u64, Arc<dyn FuseModeRestore>>,
+}
+
+impl Resources {
+    fn id() -> Result<u64, String> {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        NEXT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+            .map_err(|_| "ENOSPC: FUSE lease IDs exhausted".into())
+    }
+    pub(crate) async fn destroy(self) -> Result<(), String> {
+        let mut status = Ok(());
+        for (_, lease) in self.restores.into_iter().rev() {
+            status = combine_cleanup(status, lease.restore().await);
+        }
+        for (_, lease) in self.cleanups.into_iter().rev() {
+            status = combine_cleanup(status, lease.remove(&Default::default()).await);
+        }
+        status
+    }
+    fn cleanup(&mut self, lease: Option<Arc<dyn FuseTreeCleanup>>) -> Result<Option<u64>, String> {
+        let Some(lease) = lease else { return Ok(None) };
+        let id = Self::id()?;
+        self.cleanups.insert(id, lease);
+        Ok(Some(id))
+    }
+    fn restore(&mut self, lease: Option<Arc<dyn FuseModeRestore>>) -> Result<Option<u64>, String> {
+        let Some(lease) = lease else { return Ok(None) };
+        let id = Self::id()?;
+        self.restores.insert(id, lease);
+        Ok(Some(id))
+    }
+}
+
+fn created(
+    out: &mut Output,
+    entry: FuseCreatedEntry,
+    resources: &Mutex<Resources>,
+) -> Result<(), String> {
+    out.entry(&entry.entry)?;
+    out.fh(entry.fh);
+    out.byte(match entry.creation {
+        FuseCreation::Created => 0,
+        FuseCreation::Opened => 1,
+        FuseCreation::Truncated => 2,
+    });
+    out.optional(
+        resources.lock().unwrap().cleanup(entry.cleanup)?,
+        Output::u64,
+    );
+    Ok(())
+}
+
+pub(crate) fn dispatch<'source>(
+    fs: &dyn FuseFileSystem,
+    resources: &Mutex<Resources>,
+    frame: &[u8],
+    cancel: &CancellationToken,
+    source: impl FnOnce(u32) -> Box<dyn FuseByteSource + 'source>,
+) -> Result<Vec<u8>, String> {
+    let mut r = Input(frame);
+    let op = r.text()?;
+    let controls = FuseOptions {
+        cancel: Some(cancel),
+        ..Default::default()
+    };
+    let mut out = Output::default();
+    macro_rules! mutation {
+        ($guards:expr) => {
+            FuseMutationOptions {
+                operation: controls.clone(),
+                ..$guards.options()
+            }
+        };
+    }
+    match op {
+        "pathLimits" => {
+            r.end()?;
+            let limits = fs.path_limits();
+            for n in [
+                limits.map(|l| l.max_path_bytes),
+                limits.map(|l| l.max_path_components),
+            ] {
+                out.u32(n.and_then(|v| u32::try_from(v).ok()).unwrap_or(u32::MAX));
+            }
+        }
+        "root" => {
+            r.end()?;
+            out.ino(fs.root());
+        }
+        "lookup" => {
+            let parent = r.ino()?;
+            let name = r.bytes()?;
+            r.end()?;
+            out.entry(&fs.lookup(parent, name, &controls)?)?;
+        }
+        "forget" => {
+            let ino = r.ino()?;
+            let count = r.u64()?;
+            r.end()?;
+            fs.forget(ino, count)?;
+        }
+        "getattr" => {
+            let ino = r.ino()?;
+            let fh = r.optional(Input::fh)?;
+            r.end()?;
+            out.stat(&fs.getattr(ino, fh, &controls)?)?;
+        }
+        "access" => {
+            let ino = r.ino()?;
+            let mask = r.u32()?;
+            let synchronization = r.sync()?;
+            let write_operation = r.write_op()?;
+            r.end()?;
+            fs.access(
+                ino,
+                mask,
+                &FuseAccessOptions {
+                    operation: controls,
+                    synchronization,
+                    write_operation,
+                },
+            )?;
+        }
+        "getpath" => {
+            let ino = r.ino()?;
+            r.end()?;
+            return fs.getpath(ino, &controls);
+        }
+        "sameInode" => {
+            let ino = r.ino()?;
+            let other = r.ino()?;
+            r.end()?;
+            out.byte(match fs.same_inode(ino, other, &controls)? {
+                None => 0,
+                Some(true) => 1,
+                Some(false) => 2,
+            });
+        }
+        "open" => {
+            let ino = r.ino()?;
+            let open = FuseOpenOptions {
+                access: r.access()?,
+                special: r.special()?,
+                synchronization: r.sync()?,
+                write_operation: r.write_op()?,
+            };
+            let guards = r.guards()?;
+            r.end()?;
+            out.fh(run_fuse_future(fs.open(ino, &open, &mutation!(guards)))?);
+        }
+        "fileInfo" => {
+            let ino = r.ino()?;
+            let fh = r.fh()?;
+            r.end()?;
+            let info = fs.file_info(ino, fh, &controls)?;
+            out.byte(match info.publication {
+                None => 0,
+                Some(FusePublicationMode::Conditional) => 1,
+                Some(FusePublicationMode::Staged) => 2,
+            });
+            out.flag(info.seekable);
+            out.flag(info.append_position);
+            out.flag(info.whole_file);
+        }
+        "seekEnd" => {
+            let ino = r.ino()?;
+            let fh = r.fh()?;
+            r.end()?;
+            out.u64(fs.seek_end(ino, fh, &controls)?);
+        }
+        "probeRead" => {
+            let ino = r.ino()?;
+            let fh = r.fh()?;
+            r.end()?;
+            out.byte(match fs.probe_read(ino, fh, &controls)? {
+                FuseReadiness::Ready => 0,
+                FuseReadiness::Blocked => 1,
+                FuseReadiness::Unknown => 2,
+            });
+        }
+        "read" => {
+            let ino = r.ino()?;
+            let fh = r.fh()?;
+            let offset = r.u64()?;
+            let size = r.u32()? as usize;
+            r.end()?;
+            return fs.read(ino, fh, offset, size, &controls);
+        }
+        "write" => {
+            let ino = r.ino()?;
+            let fh = r.fh()?;
+            let offset = r.u64()?;
+            let bytes = r.bytes()?;
+            let guards = r.guards()?;
+            r.end()?;
+            out.u32(
+                fs.write(ino, fh, offset, bytes, &mutation!(guards))?
+                    .try_into()
+                    .map_err(|_| "EOVERFLOW: write count")?,
+            );
+        }
+        "append" => {
+            let ino = r.ino()?;
+            let fh = r.fh()?;
+            let bytes = r.bytes()?;
+            let guards = r.guards()?;
+            r.end()?;
+            let result = fs.append(ino, fh, bytes, &mutation!(guards))?;
+            out.u32(
+                result
+                    .count
+                    .try_into()
+                    .map_err(|_| "EOVERFLOW: append count")?,
+            );
+            out.optional(result.position, Output::u64);
+        }
+        "checkEntries" => {
+            let guards = r.guards()?;
+            r.end()?;
+            fs.check_entries(&mutation!(guards))?;
+        }
+        "flush" => {
+            let ino = r.ino()?;
+            let fh = r.fh()?;
+            r.end()?;
+            fs.flush(ino, fh, &controls)?;
+        }
+        "fsync" => {
+            let ino = r.ino()?;
+            let fh = r.fh()?;
+            let data_only = r.flag()?;
+            r.end()?;
+            fs.fsync(ino, fh, data_only, &controls)?;
+        }
+        "release" => {
+            let ino = r.ino()?;
+            let fh = r.fh()?;
+            let discard = r.flag()?;
+            r.end()?;
+            fs.release(ino, fh, &FuseReleaseOptions { discard })?;
+        }
+        "readlink" => {
+            let ino = r.ino()?;
+            r.end()?;
+            return fs.readlink(ino, &controls);
+        }
+        "opendir" => {
+            let ino = r.ino()?;
+            r.end()?;
+            out.dh(fs.opendir(ino, &controls)?);
+        }
+        "readdir" => {
+            let ino = r.ino()?;
+            let dh = r.dh()?;
+            let offset = r.u64()?;
+            let size = r.u32()? as usize;
+            r.end()?;
+            let page = fs.readdir(ino, dh, offset, size, &controls)?;
+            if page.entries.len() > size {
+                return Err("EIO: oversized directory page".into());
+            }
+            out.u32(page.entries.len() as u32);
+            for e in page.entries {
+                out.bytes(&e.name)?;
+                out.byte(kind_byte(e.kind));
+                out.u64(e.cookie);
+            }
+            out.flag(page.eof);
+        }
+        "releasedir" => {
+            let ino = r.ino()?;
+            let dh = r.dh()?;
+            r.end()?;
+            fs.releasedir(ino, dh)?;
+        }
+        "create" => {
+            let parent = r.ino()?;
+            let name = r.bytes()?;
+            let flag = match r.byte()? {
+                0 => FuseCreateFlag::Write,
+                1 => FuseCreateFlag::WriteExclusive,
+                2 => FuseCreateFlag::Append,
+                3 => FuseCreateFlag::AppendExclusive,
+                _ => return Err("EINVAL: create flag".into()),
+            };
+            let access = r.access()?;
+            let synchronization = r.sync()?;
+            let write_operation = r.write_op()?;
+            let mode = r.u32()?;
+            let own_cleanup = r.flag()?;
+            let expected = r.expected()?;
+            let guards = r.guards()?;
+            r.end()?;
+            let options = FuseCreateOptions {
+                mutation: mutation!(guards),
+                flag,
+                access,
+                synchronization,
+                write_operation,
+                mode,
+                own_cleanup,
+                expected,
+            };
+            created(
+                &mut out,
+                run_fuse_future(fs.create(parent, name, &options))?,
+                resources,
+            )?;
+        }
+        "createAnonymous" => {
+            let parent = r.ino()?;
+            let mode = r.u32()?;
+            r.end()?;
+            created(
+                &mut out,
+                run_fuse_future(fs.create_anonymous(parent, mode, &controls))?,
+                resources,
+            )?;
+        }
+        "mkdir" => {
+            let parent = r.ino()?;
+            let name = r.bytes()?;
+            let mode = r.optional(Input::u32)?;
+            let materialize = r.flag()?;
+            let own_cleanup = r.flag()?;
+            let restore_mode = r.optional(Input::u32)?;
+            let expected = r.expected()?;
+            let guards = r.guards()?;
+            r.end()?;
+            let options = FuseMkdirOptions {
+                mutation: mutation!(guards),
+                materialize,
+                own_cleanup,
+                restore_mode,
+                expected,
+            };
+            let e = run_fuse_future(fs.mkdir(parent, name, mode, &options))?;
+            out.entry(&e.entry)?;
+            let mut leases = resources.lock().unwrap();
+            out.optional(leases.cleanup(e.cleanup)?, Output::u64);
+            out.optional(leases.restore(e.mode_restore)?, Output::u64);
+        }
+        "setattr" => {
+            let ino = r.ino()?;
+            let fh = r.optional(Input::fh)?;
+            let attrs = r.attributes()?;
+            let expected = r.optional(Input::revision)?;
+            let guards = r.guards()?;
+            r.end()?;
+            out.stat(&run_fuse_future(fs.setattr(
+                ino,
+                &attrs,
+                fh,
+                &FuseSetattrOptions {
+                    mutation: mutation!(guards),
+                    expected,
+                },
+            ))?)?;
+        }
+        "link" => {
+            let ino = r.ino()?;
+            let parent = r.ino()?;
+            let name = r.bytes()?;
+            let expected = r.expected()?;
+            let guards = r.guards()?;
+            r.end()?;
+            out.entry(&run_fuse_future(fs.link(
+                ino,
+                parent,
+                name,
+                &FuseLinkOptions {
+                    expected,
+                    mutation: mutation!(guards),
+                },
+            ))?)?;
+        }
+        "symlink" => {
+            let parent = r.ino()?;
+            let name = r.bytes()?;
+            let target = r.bytes()?;
+            let guards = r.guards()?;
+            r.end()?;
+            out.entry(&run_fuse_future(fs.symlink(
+                parent,
+                name,
+                target,
+                &mutation!(guards),
+            ))?)?;
+        }
+        "rename" => {
+            let parent = r.ino()?;
+            let name = r.bytes()?;
+            let dest = r.ino()?;
+            let new_name = r.bytes()?;
+            let no_replace = r.flag()?;
+            let guards = r.guards()?;
+            r.end()?;
+            run_fuse_future(fs.rename(
+                parent,
+                name,
+                dest,
+                new_name,
+                &FuseRenameOptions {
+                    no_replace,
+                    mutation: mutation!(guards),
+                },
+            ))?;
+        }
+        "unlink" | "rmdir" | "removeRecursive" => {
+            let parent = r.ino()?;
+            let name = r.bytes()?;
+            let expected = r.optional(Input::revision)?;
+            let return_receipt = r.flag()?;
+            let guards = r.guards()?;
+            r.end()?;
+            let opts = FuseRemoveOptions {
+                expected,
+                return_receipt,
+                mutation: mutation!(guards),
+            };
+            if op == "removeRecursive" {
+                run_fuse_future(fs.remove_recursive(parent, name, &opts))?;
+            } else {
+                let receipt = run_fuse_future(if op == "unlink" {
+                    fs.unlink(parent, name, &opts)
+                } else {
+                    fs.rmdir(parent, name, &opts)
+                })?;
+                out.flag(receipt.is_some());
+                if let Some(receipt) = receipt {
+                    out.stat(&receipt.entry)?;
+                    out.stat(&receipt.parent)?;
+                }
+            }
+        }
+        "removeTree" => {
+            let parent = r.ino()?;
+            let name = r.bytes()?;
+            let expected = r.revision()?;
+            let guards = r.guards()?;
+            r.end()?;
+            run_fuse_future(fs.remove_tree(
+                parent,
+                name,
+                &FuseTreeRemoveOptions {
+                    expected,
+                    mutation: mutation!(guards),
+                },
+            ))?;
+        }
+        "prepareTreeCleanup" => {
+            let parent = r.ino()?;
+            let name = r.bytes()?;
+            let ino = r.ino()?;
+            let guards = r.guards()?;
+            r.end()?;
+            let lease =
+                run_fuse_future(fs.prepare_tree_cleanup(parent, name, ino, &mutation!(guards)))?;
+            out.u64(resources.lock().unwrap().cleanup(Some(lease))?.unwrap());
+        }
+        "checkTreeCleanup" => {
+            let id = r.u64()?;
+            let ino = r.ino()?;
+            r.end()?;
+            let lease = resources
+                .lock()
+                .unwrap()
+                .cleanups
+                .get(&id)
+                .cloned()
+                .ok_or("EBADF: unknown cleanup")?;
+            fs.check_tree_cleanup(&lease, ino, &controls)?;
+        }
+        "cleanupRemove" | "cleanupClose" => {
+            let id = r.u64()?;
+            r.end()?;
+            let lease = resources
+                .lock()
+                .unwrap()
+                .cleanups
+                .get(&id)
+                .cloned()
+                .ok_or("EBADF: unknown cleanup")?;
+            let result = if op == "cleanupRemove" {
+                run_fuse_future(lease.remove(&FuseCleanupOptions {
+                    operation: controls,
+                    ..Default::default()
+                }))
+            } else {
+                run_fuse_future(lease.close())
+            };
+            resources.lock().unwrap().cleanups.remove(&id);
+            result?;
+        }
+        "restore" => {
+            let id = r.u64()?;
+            r.end()?;
+            let lease = resources
+                .lock()
+                .unwrap()
+                .restores
+                .get(&id)
+                .cloned()
+                .ok_or("EBADF: unknown mode restore")?;
+            let result = run_fuse_future(lease.restore());
+            resources.lock().unwrap().restores.remove(&id);
+            result?;
+        }
+        "trashPut" => {
+            let parent = r.ino()?;
+            let name = r.bytes()?;
+            r.end()?;
+            run_fuse_future(fs.trash_put(parent, name, &controls))?;
+        }
+        "trashList" => {
+            let ino = r.ino()?;
+            r.end()?;
+            let list = run_fuse_future(fs.trash_list(ino, &controls))?;
+            out.u32(
+                list.len()
+                    .try_into()
+                    .map_err(|_| "EOVERFLOW: trash item count")?,
+            );
+            for item in list {
+                out.bytes(item.item.as_bytes())?;
+                out.bytes(item.path.as_bytes())?;
+                out.bytes(item.deletion_date.as_bytes())?;
+            }
+        }
+        "trashRestore" => {
+            let ino = r.ino()?;
+            let item = r.text()?;
+            r.end()?;
+            run_fuse_future(fs.trash_restore(ino, item, &controls))?;
+        }
+        "publish" | "publishSymlink" => {
+            publication::dispatch(fs, resources, op, &mut r, controls, &mut out, source)?
+        }
+        _ => return Err(format!("ENOTSUP: unsupported FUSE operation {op}")),
+    }
+    Ok(out.0)
+}
+
+#[cfg(test)]
+mod tests;

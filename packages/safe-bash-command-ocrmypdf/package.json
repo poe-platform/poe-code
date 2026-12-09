@@ -29,12 +29,5 @@
     "safe-bash-contracts": "*",
     "@poe-code/safe-fs": "*",
     "@poe-platform/tesseract": "^0.1.0"
-  },
-  "poeCode": {
-    "safeLibraryExports": {
-      "safe-bash": {
-        "./commands/ocrmypdf": "."
-      }
-    }
   }
 }

@@ -37,7 +37,6 @@
   "poeCode": {
     "safeLibraryExports": {
       "safe-bash": {
-        "./mcpfs": ".",
         "./commands/mcpfs": "."
       }
     }

@@ -378,6 +378,23 @@ impl OverlayFuse {
                 ..guards
             };
             self.observations(&guards)?;
+            if options.restore_mode.is_some() {
+                let state = self.shared.state.lock().unwrap();
+                for binding in guards.ancestors {
+                    for ino in [binding.parent, binding.ino] {
+                        if state.nodes[&ino.id].upper.is_some() { continue; }
+                        // Only the parent chain gains upper authority below.
+                        let mut ancestor = Some(parent.id);
+                        while let Some(id) = ancestor {
+                            if id == ino.id { break; }
+                            ancestor = state.nodes[&id].parent;
+                        }
+                        if ancestor.is_none() {
+                            return Err("ENOTSUP: restoration requires upper ancestor authority".into());
+                        }
+                    }
+                }
+            }
             let (upper, _) = self.copy_up(parent.id, &controls, &guards).await?;
             let observations = self.observations(&guards)?;
             let restore_ancestors = if options.restore_mode.is_some() {

@@ -1172,6 +1172,9 @@ impl HybridBackend {
                 VfsEntryKind::File => "file",
                 VfsEntryKind::Directory => "directory",
                 VfsEntryKind::Symlink => "symlink",
+                VfsEntryKind::Character | VfsEntryKind::Fifo | VfsEntryKind::Socket => {
+                    return Err("ENOTSUP: special inode snapshot export unavailable".into());
+                }
             };
             let mut obj = vec![
                 (jstr("path"), Value::String(jstr(&entry.path))),

@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as host from "node:fs/promises";
 import path from "node:path";
+import { createServer } from "node:net";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { openRealFuseFileSystem } from "../../safe-fs/src/fs/real/fuse.js";
 import { readFuseFile, readFuseDirectory, writeFuseFile } from "../../safe-fs/src/fs/fuse-runtime.js";
 import { removeFusePath } from "../../safe-fs/src/fs/fuse-path-mutations.js";
@@ -203,4 +206,21 @@ test("real readlink requires a symlink inode", async () => {
   const fs = await openRealFuseFileSystem(root);
   try { const file = await fs.lookup(fs.root, bytes("file")); await assert.rejects(fs.readlink(file.ino), { code: "EINVAL" }); await fs.forget(file.ino, 1); }
   finally { await fs.destroy(); await host.rm(root, { recursive: true }); }
+});
+
+
+test("real special metadata and directory entries do not open devices", async () => {
+  const root = await tree(); await promisify(execFile)("mkfifo", [path.join(root, "fifo")]);
+  const socket = createServer(); await new Promise<void>((resolve, reject) => { socket.once("error", reject); socket.listen(path.relative(process.cwd(), path.join(root, "socket")), resolve); });
+  const fs = await openRealFuseFileSystem(root), devices = await openRealFuseFileSystem("/dev");
+  try {
+    for (const [name, type] of [["fifo", "fifo"], ["socket", "socket"]]) {
+      const entry = await fs.lookup(fs.root, bytes(name)); assert.equal(entry.attr.type, type);
+      await assert.rejects(fs.open(entry.ino), { code: "ENOTSUP" }); await fs.forget(entry.ino, 1);
+    }
+    assert.equal((await readFuseDirectory(fs, "/")).length, 2);
+    await removeFusePath(fs, "/fifo"); await removeFusePath(fs, "/socket");
+    const entry = await devices.lookup(devices.root, bytes("null")); assert.equal(entry.attr.type, "character");
+    await assert.rejects(devices.open(entry.ino), { code: "ENOTSUP" }); await devices.forget(entry.ino, 1);
+  } finally { await fs.destroy(); await devices.destroy(); await new Promise<void>(resolve => socket.close(() => resolve())); await host.rm(root, { recursive: true }); }
 });

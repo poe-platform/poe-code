@@ -115,7 +115,10 @@ impl HostFs {
                             .map_err(|_| "EIO: invalid link")?,
                     ),
                     VfsEntryKind::Directory => DeviceLookup::Directory(st.mode & 0o100 != 0),
-                    VfsEntryKind::File => DeviceLookup::Other,
+                    VfsEntryKind::File
+                    | VfsEntryKind::Character
+                    | VfsEntryKind::Fifo
+                    | VfsEntryKind::Socket => DeviceLookup::Other,
                 }),
                 Err(e) if e.starts_with("ENOENT:") => Ok(DeviceLookup::Missing),
                 Err(e) if e.starts_with("ENOTSUP:") && !self.namespaced => Ok(DeviceLookup::Other),

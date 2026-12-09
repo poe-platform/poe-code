@@ -1,8 +1,14 @@
-#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
 mod fuse;
-#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
-pub use fuse::RealFuse;
 use crate::vfs::{FileStat, SafeBashFs, VfsEntryKind, VfsFileEntry};
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+pub use fuse::RealFuse;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -172,6 +178,9 @@ impl RealVfs {
             false,
         )?;
         let meta = std::fs::symlink_metadata(host).map_err(|e| e.to_string())?;
+        if !meta.is_file() && !meta.is_dir() && !meta.is_symlink() {
+            return Err("ENOTSUP: unsupported file type".into());
+        }
         Self::file_stat(meta)
     }
 
@@ -183,6 +192,21 @@ impl RealVfs {
         } else if meta.is_symlink() {
             VfsEntryKind::Symlink
         } else {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::FileTypeExt;
+                let kind = meta.file_type();
+                if kind.is_char_device() {
+                    VfsEntryKind::Character
+                } else if kind.is_fifo() {
+                    VfsEntryKind::Fifo
+                } else if kind.is_socket() {
+                    VfsEntryKind::Socket
+                } else {
+                    return Err("ENOTSUP: unsupported file type".into());
+                }
+            }
+            #[cfg(not(unix))]
             return Err("ENOTSUP: unsupported file type".into());
         };
         #[cfg(unix)]
@@ -192,6 +216,9 @@ impl RealVfs {
             VfsEntryKind::File => 0o100666,
             VfsEntryKind::Directory => 0o040777,
             VfsEntryKind::Symlink => 0o120777,
+            VfsEntryKind::Character | VfsEntryKind::Fifo | VfsEntryKind::Socket => {
+                return Err("ENOTSUP: unsupported file type".into());
+            }
         } & if meta.permissions().readonly() {
             !0o222
         } else {

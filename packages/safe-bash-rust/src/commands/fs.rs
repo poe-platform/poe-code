@@ -4412,7 +4412,7 @@ fn cmd_stat(
         match fs.inspect_command_entry(&path, follow, syscall) {
             Ok((p, st)) => {
                 let perm = st.mode & 0o7777;
-                let is_char_dev = st.kind == VfsEntryKind::File && (st.mode & 0o170000) == 0o020000;
+                let is_char_dev = (st.mode & 0o170000) == 0o020000;
                 let ftype = match st.kind {
                     VfsEntryKind::File => {
                         if is_char_dev {
@@ -4425,10 +4425,16 @@ fn cmd_stat(
                     }
                     VfsEntryKind::Directory => "directory",
                     VfsEntryKind::Symlink => "symbolic link",
+                    VfsEntryKind::Character => "character special file",
+                    VfsEntryKind::Fifo => "fifo",
+                    VfsEntryKind::Socket => "socket",
                 };
                 let type_ch = match st.kind {
                     VfsEntryKind::Directory => 'd',
                     VfsEntryKind::Symlink => 'l',
+                    VfsEntryKind::Character => 'c',
+                    VfsEntryKind::Fifo => 'p',
+                    VfsEntryKind::Socket => 's',
                     VfsEntryKind::File => {
                         if is_char_dev {
                             'c'
@@ -4441,6 +4447,9 @@ fn cmd_stat(
                 let raw_mode = match st.kind {
                     VfsEntryKind::Directory => 0o040000 | perm,
                     VfsEntryKind::Symlink => 0o120000 | perm,
+                    VfsEntryKind::Character => 0o020000 | perm,
+                    VfsEntryKind::Fifo => 0o010000 | perm,
+                    VfsEntryKind::Socket => 0o140000 | perm,
                     VfsEntryKind::File => {
                         if is_char_dev {
                             0o020000 | perm
@@ -4669,6 +4678,9 @@ fn cmd_stat(
                             VfsEntryKind::Directory => "Directory".to_string(),
                             VfsEntryKind::Symlink => "Symbolic Link".to_string(),
                             VfsEntryKind::File => "Regular File".to_string(),
+                            VfsEntryKind::Character => "Character Device".to_string(),
+                            VfsEntryKind::Fifo => "Fifo".to_string(),
+                            VfsEntryKind::Socket => "Socket".to_string(),
                         },
                         "bsdTarget" => {
                             if st.kind == VfsEntryKind::Symlink {
@@ -7696,6 +7708,15 @@ fn cmd_file(
                 Err(_) => format!("cannot open `{name}' (No such file or directory)"),
                 Ok(st) => {
                     let (desc, mime, enc) = match st.kind {
+                        VfsEntryKind::Character => (
+                            "character special".to_string(),
+                            "inode/chardevice",
+                            "binary",
+                        ),
+                        VfsEntryKind::Fifo => {
+                            ("fifo (named pipe)".to_string(), "inode/fifo", "binary")
+                        }
+                        VfsEntryKind::Socket => ("socket".to_string(), "inode/socket", "binary"),
                         VfsEntryKind::Directory => {
                             ("directory".to_string(), "inode/directory", "binary")
                         }

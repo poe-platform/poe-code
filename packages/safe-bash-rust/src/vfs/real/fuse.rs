@@ -1318,6 +1318,9 @@ impl FuseFileSystem for RealFuse {
                     4 => VfsEntryKind::Directory,
                     8 => VfsEntryKind::File,
                     10 => VfsEntryKind::Symlink,
+                    2 => VfsEntryKind::Character,
+                    1 => VfsEntryKind::Fifo,
+                    12 => VfsEntryKind::Socket,
                     _ => return Err("ENOTSUP: unsupported directory entry kind".into()),
                 };
                 entries.push(FuseDirectoryEntry {

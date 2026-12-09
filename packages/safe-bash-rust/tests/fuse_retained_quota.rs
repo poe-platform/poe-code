@@ -1,0 +1,330 @@
+use safe_bash_rust::vfs::fuse::*;
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::vfs::{MemoryVfs, MemoryVfsLimits, SafeBashFs};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
+use std::task::{Context, Poll};
+#[path = "support/fuse_async.rs"]
+mod fuse_async;
+
+#[test]
+fn anonymous_growth_admits_the_replacement_peak_and_reclaims_on_final_release() {
+    let storage = MemoryVfs::with_limits(MemoryVfsLimits {
+        max_retained_bytes: 6,
+        max_total_bytes: 6,
+        ..Default::default()
+    });
+    let fs = storage.fuse();
+    let file = fs
+        .create_anonymous(fs.root(), 0o600, &Default::default())
+        .unwrap();
+    fs.setattr(
+        file.entry.ino,
+        &FuseAttributes {
+            size: Some(3),
+            ..Default::default()
+        },
+        Some(file.fh),
+        &Default::default(),
+    )
+    .unwrap();
+    fs.write(file.entry.ino, file.fh, 0, b"abc", &Default::default())
+        .unwrap();
+    let error = fs
+        .write(file.entry.ino, file.fh, 3, b"d", &Default::default())
+        .unwrap_err();
+    assert!(error.starts_with("ENOSPC:"), "{error}");
+    assert_eq!(
+        fs.read(file.entry.ino, file.fh, 0, 6, &Default::default())
+            .unwrap(),
+        b"abc"
+    );
+    fs.forget(file.entry.ino, 1).unwrap();
+    let other = fs
+        .create_anonymous(fs.root(), 0o600, &Default::default())
+        .unwrap();
+    assert!(
+        fs.setattr(
+            other.entry.ino,
+            &FuseAttributes {
+                size: Some(4),
+                ..Default::default()
+            },
+            Some(other.fh),
+            &Default::default()
+        )
+        .unwrap_err()
+        .starts_with("ENOSPC:")
+    );
+    fs.release(file.entry.ino, file.fh).unwrap();
+    fs.setattr(
+        other.entry.ino,
+        &FuseAttributes {
+            size: Some(6),
+            ..Default::default()
+        },
+        Some(other.fh),
+        &Default::default(),
+    )
+    .unwrap();
+    fs.release(other.entry.ino, other.fh).unwrap();
+    fs.forget(other.entry.ino, 1).unwrap();
+}
+
+#[test]
+fn snapshot_allocations_have_a_separate_limit_and_release_after_the_last_reader() {
+    let storage = MemoryVfs::with_limits(MemoryVfsLimits {
+        max_retained_bytes: 8,
+        max_total_bytes: 3,
+        ..Default::default()
+    });
+    storage.write_file("/f", b"abc").unwrap();
+    let mut first = storage.open_chunks("/f").unwrap();
+    let second = storage.open_chunks("/f").unwrap();
+    storage.write_file("/f", b"def").unwrap();
+    assert!(
+        storage
+            .write_file("/f", b"ghi")
+            .unwrap_err()
+            .starts_with("ENOSPC:")
+    );
+    assert_eq!(storage.read_file("/f").unwrap(), b"def");
+    let mut chunk = Vec::new();
+    first(&mut chunk).unwrap();
+    assert_eq!(chunk, b"abc");
+    drop(first);
+    assert!(storage.write_file("/f", b"ghi").is_err());
+    drop(second);
+    storage.write_file("/f", b"ghi").unwrap();
+}
+
+struct Chunks {
+    chunks: std::vec::IntoIter<Vec<u8>>,
+    pulls: Arc<AtomicUsize>,
+    closes: Arc<AtomicUsize>,
+}
+impl FuseByteSource for Chunks {
+    fn poll_next(&mut self, _: &mut Context<'_>) -> Poll<Option<Result<Vec<u8>, String>>> {
+        self.pulls.fetch_add(1, Ordering::Relaxed);
+        Poll::Ready(self.chunks.next().map(Ok))
+    }
+    fn poll_close(&mut self, _: &mut Context<'_>) -> Poll<Result<(), String>> {
+        self.closes.fetch_add(1, Ordering::Relaxed);
+        Poll::Ready(Ok(()))
+    }
+}
+fn source(chunks: &[&[u8]], pulls: &Arc<AtomicUsize>, closes: &Arc<AtomicUsize>) -> Box<Chunks> {
+    Box::new(Chunks {
+        chunks: chunks
+            .iter()
+            .map(|chunk| chunk.to_vec())
+            .collect::<Vec<_>>()
+            .into_iter(),
+        pulls: pulls.clone(),
+        closes: closes.clone(),
+    })
+}
+#[test]
+fn private_publication_charges_chunks_and_assembly_and_refunds_failures() {
+    let storage = MemoryVfs::with_limits(MemoryVfsLimits {
+        max_retained_bytes: 10,
+        max_total_bytes: 3,
+        max_file_bytes: 3,
+        ..Default::default()
+    });
+    storage.write_file("/f", b"old").unwrap();
+    let fs = storage.fuse();
+    let original = fs.lookup(fs.root(), b"f", &Default::default()).unwrap();
+    let options = FusePublicationOptions {
+        expected: original.stat.revision,
+        preserve_identity: true,
+        ..Default::default()
+    };
+    let pulls = Arc::new(AtomicUsize::new(0));
+    let closes = Arc::new(AtomicUsize::new(0));
+    let error = fuse_async::block_on(fs.publish(
+        fs.root(),
+        b"f",
+        source(&[b"n", b"ew"], &pulls, &closes),
+        &options,
+    ))
+    .unwrap_err();
+    assert!(error.starts_with("ENOSPC:"), "{error}");
+    assert_eq!(pulls.load(Ordering::Relaxed), 3);
+    assert_eq!(closes.load(Ordering::Relaxed), 1);
+    assert_eq!(
+        read_fuse_file(&fs, b"/f", &Default::default()).unwrap(),
+        b"old"
+    );
+    let published = fuse_async::block_on(fs.publish(
+        fs.root(),
+        b"f",
+        source(&[b"new"], &pulls, &closes),
+        &options,
+    ))
+    .unwrap();
+    assert_eq!(published.entry.ino, original.ino);
+    assert_eq!(
+        read_fuse_file(&fs, b"/f", &Default::default()).unwrap(),
+        b"new"
+    );
+    fs.forget(original.ino, 2).unwrap();
+}
+
+#[test]
+fn retained_names_and_symlink_targets_have_independent_ownership() {
+    let storage = MemoryVfs::with_limits(MemoryVfsLimits {
+        max_retained_bytes: 6,
+        max_total_bytes: 0,
+        ..Default::default()
+    });
+    let fs = storage.fuse();
+    let link = fs
+        .symlink(fs.root(), b"a", b"x", &Default::default())
+        .unwrap();
+    let alias = fs
+        .link(link.ino, fs.root(), b"b", &Default::default())
+        .unwrap();
+    assert!(
+        fs.mkdir(fs.root(), b"c", 0o755, &Default::default())
+            .unwrap_err()
+            .starts_with("ENOSPC:")
+    );
+    fs.unlink(fs.root(), b"a", &Default::default()).unwrap();
+    fs.unlink(fs.root(), b"b", &Default::default()).unwrap();
+    let dir = fs
+        .mkdir(fs.root(), b"aa", 0o755, &Default::default())
+        .unwrap();
+    assert!(
+        fs.mkdir(fs.root(), b"c", 0o755, &Default::default())
+            .is_err()
+    );
+    assert_eq!(fs.readlink(link.ino, &Default::default()).unwrap(), b"x");
+    fs.forget(link.ino, 1).unwrap();
+    fs.forget(alias.ino, 1).unwrap();
+    let other = fs
+        .mkdir(fs.root(), b"c", 0o755, &Default::default())
+        .unwrap();
+    fs.forget(dir.entry.ino, 1).unwrap();
+    fs.forget(other.entry.ino, 1).unwrap();
+}
+
+#[test]
+fn rename_admits_only_name_growth_and_refuses_without_namespace_effects() {
+    let storage = MemoryVfs::with_limits(MemoryVfsLimits {
+        max_retained_bytes: 2,
+        ..Default::default()
+    });
+    let fs = storage.fuse();
+    let dir = fs
+        .mkdir(fs.root(), b"a", 0o755, &Default::default())
+        .unwrap();
+    fs.rename(fs.root(), b"a", fs.root(), b"b", &Default::default())
+        .unwrap();
+    assert!(
+        fs.rename(fs.root(), b"b", fs.root(), b"cc", &Default::default())
+            .unwrap_err()
+            .starts_with("ENOSPC:")
+    );
+    let moved = fs.lookup(fs.root(), b"b", &Default::default()).unwrap();
+    assert_eq!(moved.ino, dir.entry.ino);
+    assert!(
+        fs.lookup(fs.root(), b"cc", &Default::default())
+            .unwrap_err()
+            .starts_with("ENOENT:")
+    );
+    fs.rmdir(fs.root(), b"b", &Default::default()).unwrap();
+    let replacement = fs
+        .mkdir(fs.root(), b"c", 0o755, &Default::default())
+        .unwrap();
+    fs.forget(dir.entry.ino, 2).unwrap();
+    fs.forget(replacement.entry.ino, 1).unwrap();
+}
+
+#[test]
+fn abandoned_publication_returns_its_private_capacity() {
+    use std::future::Future;
+    use std::task::Waker;
+    struct Pending(bool);
+    impl FuseByteSource for Pending {
+        fn poll_next(&mut self, _: &mut Context<'_>) -> Poll<Option<Result<Vec<u8>, String>>> {
+            if std::mem::replace(&mut self.0, false) {
+                Poll::Ready(Some(Ok(b"abc".to_vec())))
+            } else {
+                Poll::Pending
+            }
+        }
+        fn poll_close(&mut self, _: &mut Context<'_>) -> Poll<Result<(), String>> {
+            Poll::Ready(Ok(()))
+        }
+    }
+    let storage = MemoryVfs::with_limits(MemoryVfsLimits {
+        max_retained_bytes: 5,
+        ..Default::default()
+    });
+    let fs = storage.fuse();
+    let options = FusePublicationOptions::default();
+    let mut pending =
+        Box::pin(fs.publish(fs.root(), b"pending", Box::new(Pending(true)), &options));
+    assert!(
+        pending
+            .as_mut()
+            .poll(&mut Context::from_waker(Waker::noop()))
+            .is_pending()
+    );
+    let file = fs
+        .create_anonymous(fs.root(), 0o600, &Default::default())
+        .unwrap();
+    assert!(
+        fs.setattr(
+            file.entry.ino,
+            &FuseAttributes {
+                size: Some(3),
+                ..Default::default()
+            },
+            Some(file.fh),
+            &Default::default()
+        )
+        .unwrap_err()
+        .starts_with("ENOSPC:")
+    );
+    drop(pending);
+    fs.setattr(
+        file.entry.ino,
+        &FuseAttributes {
+            size: Some(5),
+            ..Default::default()
+        },
+        Some(file.fh),
+        &Default::default(),
+    )
+    .unwrap();
+    fs.release(file.entry.ino, file.fh).unwrap();
+    fs.forget(file.entry.ino, 1).unwrap();
+}
+
+#[test]
+fn first_write_preallocation_obeys_retained_and_logical_capacity() {
+    for max_total_bytes in [256 * 1024 * 1024, 20_000] {
+        let storage = MemoryVfs::with_limits(MemoryVfsLimits {
+            max_retained_bytes: 70_000,
+            max_total_bytes,
+            ..Default::default()
+        });
+        let fs = storage.fuse();
+        let data = vec![1; 10_000];
+        write_fuse_file(&fs, b"/a", &data, &Default::default()).unwrap();
+        let second = write_fuse_file(&fs, b"/b", &data, &Default::default());
+        if max_total_bytes == 20_000 {
+            second.unwrap();
+        } else {
+            assert!(second.unwrap_err().starts_with("ENOSPC:"));
+        }
+        assert_eq!(
+            read_fuse_file(&fs, b"/a", &Default::default()).unwrap(),
+            data
+        );
+    }
+}

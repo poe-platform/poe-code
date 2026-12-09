@@ -39,7 +39,11 @@ does not acquire authority to replace that host's storage policy.
 
 The root consumes one inode unit. Creating a distinct child consumes an inode
 unit and a directory-name unit. A hard link adds its name charge without charging
-the same inode or buffer twice. Retained names, symlink targets and owned
+the same inode or buffer twice. Each open file or directory handle and each active
+publication stream consumes one additional unit. Admission precedes creation,
+truncation and source acquisition; release, failure and cancellation refund the
+reservation. An anonymous file consumes both its inode and handle units. Retained
+names, symlink targets and owned
 descriptor/stream paths are charged at two bytes per UTF-16 code unit.
 
 File buffers are charged by backing capacity, including geometric slack, rather

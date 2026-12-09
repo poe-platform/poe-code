@@ -664,7 +664,7 @@ impl FuseFileSystem for MountFuse {
         }
         let core = &self.mounts[node.mount].core;
         if let Some(backing) = node.backing {
-            core.access(backing, 1, options)?;
+            core.access(backing, 1, &FuseAccessOptions { operation: options.clone(), ..Default::default() })?;
             options.check()?;
         }
         let route = self.route_child(&node, name);
@@ -766,9 +766,9 @@ impl FuseFileSystem for MountFuse {
         state.nodes.get_mut(&ino.id).unwrap().references -= count;
         self.collect(&mut state, ino.id)
     }
-    fn access(&self, ino: FuseInode, mask: u32, options: &FuseOptions<'_>) -> Result<(), String> {
+    fn access(&self, ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String> {
         let state = self.live()?;
-        options.check()?;
+        options.operation.check()?;
         let node = self.node(&state, ino)?;
         if mask > 7 {
             return Err(error("EINVAL", "invalid access mask"));
@@ -776,12 +776,16 @@ impl FuseFileSystem for MountFuse {
         if mask & 2 != 0 && (self.mounts[node.mount].read_only || node.backing.is_none()) {
             return Err(error("EROFS", "read-only mount"));
         }
+        if options.synchronization.is_some()
+            && (node.backing.is_none() || !self.mounts[node.mount].core.supports_fsync()) {
+            return Err(error("ENOTSUP", "synchronization unavailable"));
+        }
         if let Some(backing) = node.backing {
             self.mounts[node.mount]
                 .core
                 .access(backing, mask, options)?;
         }
-        options.check()
+        options.operation.check()
     }
     fn getattr(
         &self,

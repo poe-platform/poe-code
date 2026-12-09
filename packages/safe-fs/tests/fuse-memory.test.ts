@@ -247,8 +247,8 @@ test("trailing slash and symlink dotdot require search permission", async () => 
     await assert.rejects(resolveFusePath(fs, "/locked/"), code("EACCES"));
     await assert.rejects(readFuseFile(fs, "/link"), code("EACCES"));
 });
-test("files remain readable when persisted memory metadata quota is full", async () => {
-    const fs = createMemoryFuseFileSystem({ maxMetadataUnits: 5 });
+test("reading a file reserves the remaining metadata unit and refunds it", async () => {
+    const fs = createMemoryFuseFileSystem({ maxMetadataUnits: 6 });
     await mkdirFusePath(fs, "/d");
     await writeFuseFile(fs, "/d/f", bytes("full"));
     const before = usage(fs);
@@ -257,16 +257,16 @@ test("files remain readable when persisted memory metadata quota is full", async
     assert.deepEqual(usage(fs), before);
 });
 test("transient pins keep unlinked node storage counted until the final reference retires", async () => {
-    const fs = createMemoryFuseFileSystem({ maxMetadataUnits: 3 });
+    const fs = createMemoryFuseFileSystem({ maxMetadataUnits: 4 });
     await writeFuseFile(fs, "/f", bytes("pinned"));
     const core = fs;
     const entry = await core.lookup(core.root, bytes("f"));
     const fh = await core.open(entry.ino);
-    assert.equal(usage(fs)[1], 3);
+    assert.equal(usage(fs)[1], 4);
     await removeFusePath(fs, "/f");
-    assert.equal(usage(fs)[1], 2);
+    assert.equal(usage(fs)[1], 3);
     await core.forget(entry.ino, 1);
-    assert.equal(usage(fs)[1], 2);
+    assert.equal(usage(fs)[1], 3);
     assert.equal(text(await core.read(entry.ino, fh, 0n, 10)), "pinned");
     await core.release(entry.ino, fh);
     assert.equal(usage(fs)[1], 1);
@@ -292,6 +292,7 @@ test("destroy retires native lookup and open pins once without resurrecting the 
     await symlinkFusePath(fs, "dir/file", "/link");
     const core = fs;
     const dir = await core.lookup(core.root, bytes("dir"));
+    await core.opendir(dir.ino);
     const entry = await core.lookup(dir.ino, bytes("file"));
     const alias = await core.lookup(core.root, bytes("alias"));
     await core.lookup(core.root, bytes("link"));

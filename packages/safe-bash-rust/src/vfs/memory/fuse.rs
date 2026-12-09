@@ -670,10 +670,10 @@ impl FuseFileSystem for MemoryFuse {
         Ok(())
     }
 
-    fn access(&self, ino: FuseInode, mask: u32, options: &FuseOptions<'_>) -> Result<(), String> {
+    fn access(&self, ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String> {
         let session = self.admit()?;
         let inode = self.inode(&session, ino)?;
-        options.check()?;
+        options.operation.check()?;
         if mask > 7 {
             return Err("EINVAL: invalid access mask".into());
         }
@@ -1078,7 +1078,7 @@ impl FuseFileSystem for MemoryFuse {
         } else {
             None
         };
-        storage.create_directory(path.clone(), 0o40000 | mode);
+        storage.create_directory(path.clone(), 0o40000 | mode)?;
         self.storage.bump_generation();
         let entry = self.retain(&mut session, &mut storage, &path)?;
         let cleanup = if let Some(registry) = &mut registry {
@@ -1277,7 +1277,9 @@ impl FuseFileSystem for MemoryFuse {
         if storage.entry_count() >= storage.limits.max_entries {
             return Err("ENOSPC: inode limit exceeded".into());
         }
-        storage.insert_symlink(path.clone(), target);
+        let status = SymlinkStatus::new(0o120777, super::super::now_ms(), target, &storage.ledger)?;
+        let charge = storage.reserve_name(&path)?.unwrap();
+        storage.insert_symlink(path.clone(), target, status, charge);
         self.storage.bump_generation();
         self.retain(&mut session, &mut storage, &path)
     }
@@ -1352,8 +1354,9 @@ impl FuseFileSystem for MemoryFuse {
         if storage.entry_count() - usize::from(current.is_some()) >= storage.limits.max_entries {
             return Err("ENOSPC: inode limit exceeded".into());
         }
-        MemoryVfs::unlink_locked(&mut storage, &path);
-        storage.insert_symlink(path.clone(), target);
+        let status = SymlinkStatus::new(0o120777, super::super::now_ms(), target, &storage.ledger)?;
+        let charge = storage.reserve_name(&path)?.or(MemoryVfs::unlink_locked(&mut storage, &path)).unwrap();
+        storage.insert_symlink(path.clone(), target, status, charge);
         let MemoryNode::Symlink { status, .. } = &storage.nodes[&path] else {
             unreachable!()
         };
@@ -1454,9 +1457,7 @@ impl FuseFileSystem for MemoryFuse {
         {
             return Err("ENOSPC: inode limit exceeded".into());
         }
-        if current.is_some() {
-            MemoryVfs::unlink_locked(&mut storage, &path);
-        }
+        let charge = storage.reserve_name(&path)?.or(MemoryVfs::unlink_locked(&mut storage, &path)).unwrap();
         if anonymous {
             let file = storage.files.get_mut(&node.ino()).unwrap();
             file.anonymous = false;
@@ -1465,9 +1466,9 @@ impl FuseFileSystem for MemoryFuse {
             file.status_changed(now);
             storage.anonymous_entries -= 1;
             storage.parent_changed(&path, now);
-            storage.insert_node(path.clone(), node);
+            storage.insert_node(path.clone(), node, charge);
         } else {
-            MemoryVfs::link_node(&mut storage, node, path.clone())?;
+            MemoryVfs::link_node(&mut storage, node, path.clone(), charge)?;
         }
         self.storage.bump_generation();
         self.retain(&mut session, &mut storage, &path)
@@ -1611,7 +1612,7 @@ impl FuseFileSystem for MemoryFuse {
             let Pin::File(file) = &inode.pin else {
                 unreachable!()
             };
-            file.resize_locked(&mut storage, size)?;
+            file.resize_locked(&mut storage, size, true)?;
         }
         let now = super::super::now_ms();
         match &inode.pin {

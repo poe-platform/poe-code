@@ -267,7 +267,7 @@ fn walk_fuse_path<'a>(
             }
             let name = pending.pop_front().unwrap();
             if name == b"." || name == b".." {
-                fs.access(parent.ino, 1, controls)?;
+                fs.access(parent.ino, 1, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })?;
                 controls.check()?;
                 if name == b".." {
                     if options.root.is_some() && chain.len() == 1
@@ -359,7 +359,7 @@ fn walk_fuse_path<'a>(
             if entry.stat.metadata.kind != VfsEntryKind::Directory {
                 return Err("ENOTDIR: trailing slash requires a directory".into());
             }
-            fs.access(entry.ino, 1, controls)?;
+            fs.access(entry.ino, 1, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })?;
         }
         controls.check()?;
         Ok(())

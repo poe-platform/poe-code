@@ -67,6 +67,14 @@ pub enum FuseSynchronization {
     All,
 }
 
+#[derive(Clone, Default)]
+pub struct FuseAccessOptions<'a> {
+    pub operation: FuseOptions<'a>,
+    /// Admission for this inode or prospective children of a directory. This
+    /// checks support before copying/publishing; it does not synchronize data.
+    pub synchronization: Option<FuseSynchronization>,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct FuseOpenOptions {
     /// Require synchronization support before acquiring a handle.
@@ -476,7 +484,7 @@ pub trait FuseFileSystem: Send + Sync {
         options: &FuseOptions<'_>,
     ) -> Result<FuseEntry, String>;
     fn forget(&self, ino: FuseInode, count: u64) -> Result<(), String>;
-    fn access(&self, ino: FuseInode, mask: u32, options: &FuseOptions<'_>) -> Result<(), String>;
+    fn access(&self, ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String>;
     fn getattr(
         &self,
         ino: FuseInode,

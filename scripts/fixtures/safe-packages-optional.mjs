@@ -234,11 +234,10 @@ for (const commands of [registry, laterRegistry]) {
 
 {
   const owner = {};
-  const fs = createMemoryFuseFileSystem();
+  const native = createMemoryFuseFileSystem();
   const descriptors = [];
-  const native = fs;
   const handles = new Map();
-  Object.defineProperty(fs, "fuse", { value: {
+  const fs = {
     ...native,
     async open(...args) {
       const handle = await native.open(...args);
@@ -253,7 +252,7 @@ for (const commands of [registry, laterRegistry]) {
       return created;
     },
     async release(ino, handle) { handles.get(handle).closes++; await native.release(ino, handle); },
-  } });
+  };
   try {
     owner.shell = new core.Shell({ fs: fs, limits: { maxWallClockMs: 2000 } }).use(core.agentCommands());
     for (const [name, , , plugin] of factories) {
@@ -291,8 +290,9 @@ for (const commands of [registry, laterRegistry]) {
     const truncated = await owner.shell.exec("truncate -o -s 1 /blocks");
     assert.equal(truncated.exitCode, 0, truncated.stderr);
     const blocks = await statFusePath(fs, "/blocks");
-    assert.equal(blocks.preferredIoBlockSize, 65536n);
-    assert.equal(blocks.size, blocks.preferredIoBlockSize);
+    assert.equal(blocks.preferredIoBlockSize, 4096n);
+    assert.equal(blocks.ioBlockSize, 65536n);
+    assert.equal(blocks.size, blocks.ioBlockSize);
     await writeFuseFile(fs, "/�", Uint8Array.of(1, 2, 3));
     const diagnostic = await owner.shell.exec(String.raw`truncate -s $'\377' /out`);
     assert.equal(diagnostic.exitCode, 1);

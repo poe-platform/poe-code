@@ -59,7 +59,7 @@ test("readonly views reject anonymous storage", async () => {
     await fs.destroy();
 });
 test("anonymous files charge and release metadata independently from lookup and handle lifetimes", async () => {
-    const fs = createMemoryFuseFileSystem({ maxMetadataUnits: 2 });
+    const fs = createMemoryFuseFileSystem({ maxMetadataUnits: 3 });
     const core = fs;
     const file = await core.createAnonymous!(core.root, 0o600);
     await assert.rejects(core.createAnonymous!(core.root, 0o600), { code: "ENOSPC" });
@@ -91,7 +91,7 @@ test("anonymous storage on a mounted subtree stays inside its retained domain", 
 });
 for (const wrapper of ["scope", "mount", "devices"] as const) {
     test(`${wrapper} destruction drains late anonymous acquisition and retires both ownerships`, async () => {
-        const fs = createMemoryFuseFileSystem({ maxMetadataUnits: 2 });
+        const fs = createMemoryFuseFileSystem({ maxMetadataUnits: 3 });
         const backing = fs;
         const create = backing.createAnonymous!.bind(backing);
         let acquired!: () => void, resume!: () => void;

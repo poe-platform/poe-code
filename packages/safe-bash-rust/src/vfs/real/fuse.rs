@@ -579,9 +579,9 @@ impl FuseFileSystem for RealFuse {
         options.check()?;
         self.snapshot(&mut state, ino.id, metadata)
     }
-    fn access(&self, ino: FuseInode, mask: u32, options: &FuseOptions<'_>) -> Result<(), String> {
+    fn access(&self, ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String> {
         let state = self.admit()?;
-        options.check()?;
+        options.operation.check()?;
         if mask > 7 {
             return Err("EINVAL: invalid access mask".into());
         }
@@ -597,7 +597,7 @@ impl FuseFileSystem for RealFuse {
                 0x1000 | 0x200 | 0x100,
             )
         };
-        options.check()?;
+        options.operation.check()?;
         if result < 0 {
             Err(error(std::io::Error::last_os_error()))
         } else {

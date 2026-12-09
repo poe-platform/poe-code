@@ -8,7 +8,7 @@ struct Publication<'a> {
     id: u64,
     pins: Vec<u64>,
     // Drop private bytes before notifying destruction that this operation ended.
-    data: Vec<u8>,
+    data: Vec<Allocation>,
 }
 
 impl Drop for Publication<'_> {
@@ -33,8 +33,8 @@ struct Locations {
 }
 
 enum Backup {
-    File(Vec<u8>, u32, f64, f64),
-    Symlink(Arc<str>, u32, f64, f64),
+    File(Allocation, u32, f64, f64),
+    Symlink(Arc<str>, Arc<SymlinkStatus>, u32, f64, f64),
 }
 
 impl MemoryFuse {
@@ -276,11 +276,8 @@ impl MemoryFuse {
                 if chunk.len() > maximum.saturating_sub(length) {
                     return Err("EFBIG: file too large".into());
                 }
-                publication
-                    .data
-                    .try_reserve(chunk.len())
-                    .map_err(|_| "ENOSPC: insufficient memory")?;
-                publication.data.extend_from_slice(&chunk);
+                let ledger = self.storage.state.read().map_err(|_| "EIO: storage lock poisoned")?.ledger.clone();
+                publication.data.push(Allocation::copy(&ledger, &chunk, chunk.len())?);
                 length += chunk.len();
             }
             Ok(())
@@ -317,7 +314,7 @@ impl MemoryFuse {
         parent: FuseInode,
         name: &[u8],
         options: &FusePublicationOptions<'_>,
-        stage: &mut Vec<u8>,
+        chunks: &mut Vec<Allocation>,
     ) -> Result<FusePublishedEntry, String> {
         let mut session = self.admit()?;
         let mut storage = self
@@ -327,6 +324,7 @@ impl MemoryFuse {
             .map_err(|_| "EIO: storage lock poisoned")?;
         let locations =
             self.publication_locations(&session, &storage, parent, name, options, true)?;
+        let length = chunks.iter().map(|chunk| chunk.len()).sum::<usize>();
         let times = (
             options.atime_ns.map(timestamp_ms).transpose()?,
             options.mtime_ns.map(timestamp_ms).transpose()?,
@@ -348,10 +346,7 @@ impl MemoryFuse {
                 MemoryNode::File { ino } => {
                     let original = &storage.files[ino];
                     storage.admit_new_file(original.data.len())?;
-                    let mut copy = Vec::new();
-                    copy.try_reserve_exact(original.data.len())
-                        .map_err(|_| "ENOSPC: insufficient memory")?;
-                    copy.extend_from_slice(&original.data);
+                    let copy = Allocation::copy(&storage.ledger, &original.data, original.data.len())?;
                     Some(Backup::File(
                         copy,
                         original.mode,
@@ -361,6 +356,7 @@ impl MemoryFuse {
                 }
                 MemoryNode::Symlink { target, status, .. } => Some(Backup::Symlink(
                     target.clone(),
+                    SymlinkStatus::new(status.mode.load(Ordering::Relaxed), super::super::super::now_ms(), target, &storage.ledger)?,
                     status.mode.load(Ordering::Relaxed),
                     f64::from_bits(status.atime_bits.load(Ordering::Relaxed)),
                     f64::from_bits(status.mtime_bits.load(Ordering::Relaxed)),
@@ -377,7 +373,7 @@ impl MemoryFuse {
                         && storage.files[ino].opens == 0
                         && !storage.extra_links.contains_key(ino)) =>
             {
-                storage.files[ino].reclaimable_bytes()
+                storage.files[ino].data.len()
             }
             _ => 0,
         };
@@ -386,13 +382,13 @@ impl MemoryFuse {
             _ => 0,
         };
         let total = (storage.total_bytes - reclaimable)
-            .checked_add(stage.len())
+            .checked_add(length)
             .and_then(|bytes| bytes.checked_add(backup_bytes))
             .ok_or("ENOSPC: byte limit exceeded")?;
         if total > storage.limits.max_total_bytes {
             return Err("ENOSPC: byte limit exceeded".into());
         }
-        if stage.len() > storage.limits.max_file_bytes {
+        if length > storage.limits.max_file_bytes {
             return Err("EFBIG: file too large".into());
         }
         if !options.preserve_identity
@@ -401,13 +397,28 @@ impl MemoryFuse {
         {
             return Err("ENOSPC: inode limit exceeded".into());
         }
+        // A single owned chunk transfers directly. Multiple chunks need an
+        // admitted contiguous allocation while their source allocations live.
+        let mut stage = if chunks.len() == 1 {
+            chunks.pop().unwrap()
+        } else {
+            let mut data = Allocation::copy(&storage.ledger, &[], length)?;
+            let mut offset = 0;
+            for chunk in chunks.iter() {
+                data[offset..offset + chunk.len()].copy_from_slice(chunk);
+                offset += chunk.len();
+            }
+            data
+        };
+        let target_charge = storage.reserve_name(&locations.target)?;
+        let backup_charge = locations.backup.as_ref().map(|path| storage.reserve_name(path)).transpose()?.flatten();
         let now = crate::vfs::now_ms();
         if options.preserve_identity {
             let MemoryNode::File { ino } = storage.nodes[&locations.target] else {
                 return Err("EINVAL: identity preservation requires a regular file".into());
             };
-            let data = Arc::new(std::mem::take(stage));
-            let old_size = storage.files[&ino].reclaimable_bytes();
+            let data = Arc::new(stage.take());
+            let old_size = storage.files[&ino].data.len();
             storage.total_bytes = storage.total_bytes - old_size + data.len();
             let file = storage.files.get_mut(&ino).unwrap();
             file.data = data;
@@ -419,31 +430,31 @@ impl MemoryFuse {
             file.set_times(times);
             storage.parent_changed(&locations.target, now);
         } else {
-            MemoryVfs::unlink_locked(&mut storage, &locations.target);
+            let charge = target_charge.or(MemoryVfs::unlink_locked(&mut storage, &locations.target)).unwrap();
             storage.total_bytes += stage.len();
             let ino = storage.insert_new_file(
                 locations.target.clone(),
-                std::mem::take(stage),
+                stage.take(),
                 0o100000 | options.mode.unwrap_or(0o666),
-                None,
+                None, charge,
             );
             storage.files.get_mut(&ino).unwrap().set_times(times);
         }
         if let Some(backup) = backup {
             let path = locations.backup.unwrap();
-            MemoryVfs::unlink_locked(&mut storage, &path);
+            let charge = backup_charge.or(MemoryVfs::unlink_locked(&mut storage, &path)).unwrap();
             match backup {
                 Backup::File(data, mode, atime, mtime) => {
                     storage.total_bytes += data.len();
-                    let ino = storage.insert_new_file(path, data, mode, None);
+                    let ino = storage.insert_new_file(path, data, mode, None, charge);
                     storage
                         .files
                         .get_mut(&ino)
                         .unwrap()
                         .set_times((Some(atime), Some(mtime)));
                 }
-                Backup::Symlink(target, mode, atime, mtime) => {
-                    storage.insert_symlink(path.clone(), &target);
+                Backup::Symlink(target, status, mode, atime, mtime) => {
+                    storage.insert_symlink(path.clone(), &target, status, charge);
                     let MemoryNode::Symlink { status, .. } = &storage.nodes[&path] else {
                         unreachable!()
                     };

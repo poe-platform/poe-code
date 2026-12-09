@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { PackURI, executeDocumentBatch, createDocxInspectionCommandEngine } from "../../src/sdk.js";
 import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
@@ -53,16 +54,16 @@ it.each(cases)(`${route} exposes every immutable URI field for $input; ${kind} s
     expect(result.results.map(result => result.data)).toEqual(expected);
     expect(result.results.every(result => result.ok && result.affected === 0)).toBe(true);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/sentinel", enc("retained"));
-    await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/sentinel", enc("retained"));
+    await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const response = await shell.exec("docx batch /input --ops-file /ops --json");
       expect(response.exitCode, response.stdout + response.stderr).toBe(0);
       const result = JSON.parse(response.stdout);
       expect(result).toMatchObject({ version: 1, operation: "batch", ok: true, affected: 0, data: { publication: null }, errors: [] });
       expect(result.data.results.map((step: { data: unknown }) => step.data)).toEqual(expected);
-      expect(await fs.readFile("/input")).toEqual(input); expect(await fs.readFile("/sentinel")).toEqual(enc("retained"));
+      expect(await readFuseFile(fs, "/input")).toEqual(input); expect(await readFuseFile(fs, "/sentinel")).toEqual(enc("retained"));
     } finally { await shell.dispose(); }
   }
   expect(volume.readFileSync("/input")).toEqual(Buffer.from(input));
@@ -90,13 +91,13 @@ it.each(references)(`${route} resolves URI directory %s reference %s; ${kind} st
     const result = await executeDocumentBatch(input, { version: 1, operations }, {}, context);
     expect(result.results.map(step => step.data)).toEqual([expected, expected]); expect(result.publication).toBeNull();
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const response = await shell.exec("docx batch /input --ops-file /ops --json");
       expect(response.exitCode, response.stdout + response.stderr).toBe(0);
       const result = JSON.parse(response.stdout); expect(result.data.results.map((step: { data: unknown }) => step.data)).toEqual([expected, expected]);
-      expect(result).toMatchObject({ affected: 0, data: { publication: null } }); expect(await fs.readFile("/input")).toEqual(input);
+      expect(result).toMatchObject({ affected: 0, data: { publication: null } }); expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
 });
@@ -140,14 +141,14 @@ it.each(rejected)(`${route} rejects URI $name without publication; ${kind} stric
       stdout: { async write(bytes) { volume.writeFileSync("/sentinel", bytes); } }
     })).rejects.toMatchObject({ code: item.code });
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/sentinel", enc("retained"));
-    await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/sentinel", enc("retained"));
+    await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const response = await shell.exec("docx batch /input --ops-file /ops --json");
       expect(response.exitCode, response.stdout + response.stderr).toBe(item.code === "usage" ? 2 : 1);
       expect(JSON.parse(response.stdout)).toMatchObject({ version: 1, operation: "batch", ok: false, affected: 0, data: null, errors: [{ code: item.code }] });
-      expect(await fs.readFile("/input")).toEqual(input); expect(await fs.readFile("/sentinel")).toEqual(enc("retained"));
+      expect(await readFuseFile(fs, "/input")).toEqual(input); expect(await readFuseFile(fs, "/sentinel")).toEqual(enc("retained"));
     } finally { await shell.dispose(); }
   }
   expect(volume.readFileSync("/sentinel", "utf8")).toBe("retained");

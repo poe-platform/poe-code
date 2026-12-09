@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { beforeAll, describe, expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as source from "../../src/sdk.js";
 import { compiledPublicRuntime } from "../tests/compiled-public-runtime.js";
@@ -72,14 +73,14 @@ it(`reads picture control; route=${route}`, async () => {
     const result = await api.executeDocumentBatch(input, readBatch, {}, context());
     expect(result.publication).toBeNull(); value = result.results[0]!.data as source.ControlReadData;
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/read", new TextEncoder().encode(JSON.stringify(readBatch)));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits: { xmlDepth: 32768, retainedBytes: 1024 * 1024 * 1024 } }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/read", new TextEncoder().encode(JSON.stringify(readBatch)));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits: { xmlDepth: 32768, retainedBytes: 1024 * 1024 * 1024 } }) }));
     try {
       const result = await shell.exec((route === "cli" ? "docx controls list /input --control 1" : "docx batch /input --ops-file /read") + " --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       const envelope = JSON.parse(result.stdout); expect(envelope).toMatchObject({ ok: true, affected: 0, errors: [] });
       value = route === "cli" ? envelope.data : envelope.data.results[0].data;
-      expect(await fs.readFile("/input")).toEqual(input);
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   expect(value.items).toHaveLength(1); expect(value.items[0]).toMatchObject({ kind: "picture", id: "7", tag: "picture", lock: "unlocked", placeholder: true, support: "supported", reason: null, value: { relationshipId: "old", target: "/archive/media/old.png", external: false, contentType: "image/png" } });
@@ -95,12 +96,12 @@ it(`picture controls retain unrelated admitted native property depth; runtime=${
     else expect((await api.executeDocumentBatch(input, setBatch, { output: "-" }, publication)).publication).not.toBeNull();
     output = new Uint8Array(memory.readFileSync("/output") as Buffer);
   } else {
-    const fs = new MemoryFileSystem(), retained = new TextEncoder().encode("Retained destination"); await fs.writeFile("/input", input); await fs.writeFile("/output", retained); await fs.writeFile("/pixel.png", replacement); await fs.writeFile("/set", new TextEncoder().encode(JSON.stringify(setBatch)));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits: { xmlDepth: 32768, retainedBytes: 1024 * 1024 * 1024 } }) }));
+    const fs = createMemoryFuseFileSystem(), retained = new TextEncoder().encode("Retained destination"); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/output", retained); await writeFuseFile(fs, "/pixel.png", replacement); await writeFuseFile(fs, "/set", new TextEncoder().encode(JSON.stringify(setBatch)));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits: { xmlDepth: 32768, retainedBytes: 1024 * 1024 * 1024 } }) }));
     try {
-      expect(await fs.readFile("/output")).toEqual(retained);
+      expect(await readFuseFile(fs, "/output")).toEqual(retained);
       const result = await shell.exec((route === "cli" ? "docx controls set /input --control 1 --file /pixel.png" : "docx batch /input --ops-file /set") + " --output /output --force --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, errors: [] });
-      output = await fs.readFile("/output"); expect(await fs.readFile("/input")).toEqual(original); expect(await fs.readFile("/pixel.png")).toEqual(replacement);
+      output = await readFuseFile(fs, "/output"); expect(await readFuseFile(fs, "/input")).toEqual(original); expect(await readFuseFile(fs, "/pixel.png")).toEqual(replacement);
     } finally { await shell.dispose(); }
   }
   const after = readPackage(output!); for (const [name, bytes] of before) if (!["archive/master.xml", "archive/_rels/master.xml.rels", "[Content_Types].xml"].includes(name)) expect(after.get(name), name).toEqual(bytes);

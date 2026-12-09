@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textFixture, textContext, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -33,12 +34,12 @@ it(`${route} ${operation} refuses annotationRef in separate comment text-box sto
       else await expect(api.replaceDocumentText(input, { ...args, find: "🌊s", with: "日本", all: true, output: "-" }, context)).rejects.toMatchObject({ code: rejection });
     } else if (route === "sdk-model-batch") await expect(api.executeDocumentBatch(input, { version: 1, operations: [{ operation: op, arguments: args }] }, { output: "-" }, context)).rejects.toMatchObject({ code: rejection });
     else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
-      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/out", new TextEncoder().encode("Original destination"));
+      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const result = await shell.exec(route === "cli-model-batch" ? `docx batch /input --ops-json '${JSON.stringify({ version: 1, operations: [{ operation: op, arguments: args }] })}' --output /out --force --json` : operation === "assign" ? "docx paragraphs set /input --scope text-boxes --paragraph 1 --text NEW --output /out --force --json" : "docx text replace /input --scope text-boxes --paragraph 1 --find '🌊s' --with '日本' --all --output /out --force --json");
         expect(result.exitCode, result.stdout + result.stderr).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ affected: 0, errors: [{ code: rejection }] });
-        expect(await fs.readFile("/input")).toEqual(input); expect(new TextDecoder().decode(await fs.readFile("/out"))).toBe("Original destination");
+        expect(await readFuseFile(fs, "/input")).toEqual(input); expect(new TextDecoder().decode(await readFuseFile(fs, "/out"))).toBe("Original destination");
       } finally { await shell.dispose(); }
     }
     expect(volume.readFileSync("/out", "utf8")).toBe("Original destination"); expect(volume.readFileSync("/input")).toEqual(Buffer.from(input));
@@ -57,12 +58,12 @@ it(`${route} ${operation} refuses annotationRef in separate comment text-box sto
     else await expect(api.replaceDocumentText(input, { select, find: "🌊s", with: "日本", all: true, output: "-" }, context)).rejects.toMatchObject({ code });
   } else if (route === "sdk-model-batch") await expect(api.executeDocumentBatch(input, { version: 1, operations }, { output: "-" }, context)).rejects.toMatchObject({ code });
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/out", new TextEncoder().encode("Original destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(route === "cli-model-batch" ? `docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --output /out --force --json` : operation === "assign" ? `docx paragraphs set /input --select '${select}' --text NEW --output /out --force --json` : `docx text replace /input --select '${select}' --find '🌊s' --with '日本' --all --output /out --force --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ affected: 0, errors: [{ code }] });
-      expect(await fs.readFile("/input")).toEqual(input); expect(new TextDecoder().decode(await fs.readFile("/out"))).toBe("Original destination");
+      expect(await readFuseFile(fs, "/input")).toEqual(input); expect(new TextDecoder().decode(await readFuseFile(fs, "/out"))).toBe("Original destination");
     } finally { await shell.dispose(); }
   }
   expect(volume.readFileSync("/out", "utf8")).toBe("Original destination"); expect(volume.readFileSync("/input")).toEqual(Buffer.from(input));

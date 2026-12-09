@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, inspectDocumentObjects, createDocxInspectionCommandEngine } from "../../src/sdk.js";
 import { chartFixture, chartContext } from "../../../safe-bash-docx-engine/tests/fixtures/charts.js";
@@ -13,6 +14,6 @@ it(`${route} uses admitted generic XML role for object inventory; strict=${stric
   expect(readPackage(new Uint8Array(memory.readFileSync("/saved") as Buffer))).toEqual(readPackage(input));
   let result;
   if (route === "sdk") result = await inspectDocumentObjects(input, {}, chartContext);
-  else {const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const output = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})})).exec("docx objects list /input --json"); expect(output.exitCode, output.stderr).toBe(0); result = JSON.parse(output.stdout).data; expect(await fs.readFile("/input")).toEqual(input);}
+  else {const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const output = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})})).exec("docx objects list /input --json"); expect(output.exitCode, output.stderr).toBe(0); result = JSON.parse(output.stdout).data; expect(await readFuseFile(fs, "/input")).toEqual(input);}
   expect(result.items).toHaveLength(1); expect(result.items[0]!.location.value).toMatchObject({part: "/audit/generic.xml", path: [0,0]}); expect(result.items[0]!.details.status).toBe("missing-id");
 });

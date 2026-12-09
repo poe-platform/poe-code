@@ -1,7 +1,8 @@
 import { Volume } from "memfs";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import * as source from "../../src/sdk.js";
 import { compiledPublicRuntime } from "../tests/compiled-public-runtime.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -30,17 +31,18 @@ it(`ordered comment anchor refuses opaque ownership before allocation; runtime=$
     await expect(api.executeDocumentBatch(input, { version: 1, operations }, { output: "-", timestamp: "2026-03-04T05:06:07Z" }, { ...textContext, encoding: { order: "input", compression: "store" }, budget: new api.DocumentBudget({ insertedNodes: remaining }), stdout: { async write(bytes) { memory.appendFileSync("/output", bytes); } } })).rejects.toMatchObject({ code: "unsupported-edit" });
     expect(memory.statSync("/output").size).toBe(0);
   } else {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input", input);
-    await fs.writeFile("/destination", new TextEncoder().encode("Retained destination"));
-    await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input", input);
+    await writeFuseFile(fs, "/destination", new TextEncoder().encode("Retained destination"));
+    await writeFuseFile(fs, "/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx batch /input --ops-file /operations --timestamp 2026-03-04T05:06:07Z --output /destination --force --json --limit insertedNodes=${remaining}`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(1);
       expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "unsupported-edit", operationIndex: 2 }] });
-      expect(await fs.readFile("/input")).toEqual(input);
-      expect(new TextDecoder().decode(await fs.readFile("/destination"))).toBe("Retained destination");
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
+      expect(new TextDecoder().decode(await readFuseFile(fs, "/destination"))).toBe("Retained destination");
     } finally { await shell.dispose(); }
   }
   expect(new Uint8Array(memory.readFileSync("/input") as Buffer)).toEqual(input);

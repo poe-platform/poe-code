@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, replaceDocumentXmlPart, writeArchive } from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -49,14 +50,14 @@ it(`${route} preserves MIME parameter identity for ${variant.name}; ${kind} stri
     if (rejected) await expect(pending).rejects.toMatchObject({ code: "unsupported-edit" });
     else expect(await pending).toMatchObject({ changed: variant.name !== "unchanged-value" });
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", replacement); await fs.writeFile("/output", encode("Existing destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/replacement", replacement); await writeFuseFile(fs, "/output", encode("Existing destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx xml set /input --part '/[Content_Types].xml' --file /replacement --output /output --force --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(rejected ? 1 : 0);
-      if (rejected) { expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "unsupported-edit" }] }); expect(await fs.readFile("/output")).toEqual(encode("Existing destination")); }
-      else memory.writeFileSync("/output", await fs.readFile("/output"));
-      expect(await fs.readFile("/input")).toEqual(input);
+      if (rejected) { expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "unsupported-edit" }] }); expect(await readFuseFile(fs, "/output")).toEqual(encode("Existing destination")); }
+      else memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   if (rejected) expect(memory.readFileSync("/output")).toHaveLength(0);

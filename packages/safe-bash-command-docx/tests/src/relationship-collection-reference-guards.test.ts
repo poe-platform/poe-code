@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, executeDocumentBatch, createDocxInspectionCommandEngine, writeArchive } from "../../src/sdk.js";
 import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
@@ -42,13 +43,13 @@ it(`${route} ${method} respects owner references ${attribute} in ${carrier}; ${k
     if (carrier === "foreign-control") { const result = await action; expect(result.publication).not.toBeNull(); }
     else { await expect(action).rejects.toMatchObject({ code: "unsupported-edit" }); expect(memory.readFileSync("/output", "utf8")).toBe(""); }
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify(batch))); await fs.writeFile("/output", enc("retained"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", enc(JSON.stringify(batch))); await writeFuseFile(fs, "/output", enc("retained"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const response = await shell.exec("docx batch /input --ops-file /ops --output /output --force --json");
-      if (carrier === "foreign-control") { expect(response.exitCode, response.stdout + response.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); }
-      else { expect(response.exitCode, response.stdout + response.stderr).toBe(1); expect(JSON.parse(response.stdout)).toMatchObject({ ok: false, affected: 0, data: null, errors: [{ code: "unsupported-edit" }] }); expect(await fs.readFile("/output")).toEqual(enc("retained")); }
-      expect(await fs.readFile("/input")).toEqual(input);
+      if (carrier === "foreign-control") { expect(response.exitCode, response.stdout + response.stderr).toBe(0); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); }
+      else { expect(response.exitCode, response.stdout + response.stderr).toBe(1); expect(JSON.parse(response.stdout)).toMatchObject({ ok: false, affected: 0, data: null, errors: [{ code: "unsupported-edit" }] }); expect(await readFuseFile(fs, "/output")).toEqual(enc("retained")); }
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   if (route === "model" || carrier === "foreign-control") {

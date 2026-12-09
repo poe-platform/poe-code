@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
@@ -55,11 +56,11 @@ it.each(cases)(`${route} executes XML $name with retained package ownership; ${k
     const result = await api.executeDocumentBatch(input, { version: 1, operations }, mutates ? { output: "-" } : {}, { ...context, stdout: sink }); returned = result.results.at(-1)!.data;
     if (!mutates) memory.writeFileSync("/output", input);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const result = await shell.exec(`docx batch /input --ops-file /ops --json${mutates ? " --output /output" : ""}`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); returned = JSON.parse(result.stdout).data.results.at(-1).data;
-      memory.writeFileSync("/output", mutates ? await fs.readFile("/output") : input); expect(await fs.readFile("/input")).toEqual(input);
+      memory.writeFileSync("/output", mutates ? await readFuseFile(fs, "/output") : input); expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output), document = await api.Document(output, context), body = document.element.children[0]!;
@@ -107,9 +108,9 @@ it(`${route} retains ordered native ${owner} blocks; ${kind} strict=${strict}`, 
   } else if (route === "sdk") {
     const result = await api.executeDocumentBatch(input, { version: 1, operations }, {}, { ...textContext, encoding: { order: "input", compression: "store" } }); types = (result.results.at(-1)!.data as { type: string }[]).map(node => node.type);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const result = await shell.exec("docx batch /input --ops-file /ops --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); types = JSON.parse(result.stdout).data.results.at(-1).data.map((node: { type: string }) => node.type); expect(await fs.readFile("/input")).toEqual(input); }
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const result = await shell.exec("docx batch /input --ops-file /ops --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); types = JSON.parse(result.stdout).data.results.at(-1).data.map((node: { type: string }) => node.type); expect(await readFuseFile(fs, "/input")).toEqual(input); }
     finally { await shell.dispose(); }
   }
   expect(types).toEqual(["Table", "Table", "Paragraph"]); expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));

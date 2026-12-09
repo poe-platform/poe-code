@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -16,10 +17,10 @@ it(`${route} applies declared ${shape} language shape ${tag}; strict=${strict}`,
   ] };
   if (route === "sdk") await api.executeDocumentBatch(input, batch, { output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } } });
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = shape === "scalar" ? `docx runs set /input --paragraph 1 --run 1 --language ${tag} --output - > /out` : `docx batch /input --ops-json '${JSON.stringify(batch)}' --output - > /out`;
-      const result = await shell.exec(command); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await fs.readFile("/input")).toEqual(input); volume.writeFileSync("/out", await fs.readFile("/out"));
+      const result = await shell.exec(command); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await readFuseFile(fs, "/input")).toEqual(input); volume.writeFileSync("/out", await readFuseFile(fs, "/out"));
     } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(volume.readFileSync("/out") as Buffer), before = readPackage(input), after = readPackage(output); assertPackageLinks(after); expect(after.size).toBe(before.size);
@@ -36,8 +37,8 @@ it(`${route} rejects undeclared advanced language shape ${JSON.stringify(languag
   const batch = { version: 1, operations: [{ operation: "runs.get", arguments: { paragraph: 1, run: 1 }, resultHandle: "owner" }, { operation: "runs.fonts.set", receiver: { resultHandle: "owner" }, arguments: { language } }] };
   if (route === "sdk") await expect(api.executeDocumentBatch(input, batch, { output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } } })).rejects.toMatchObject({ code: "usage" });
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify(batch)}' --json --output - > /out`); expect(result.exitCode).toBe(2); expect(JSON.parse(new TextDecoder().decode(await fs.readFile('/out')))).toMatchObject({ ok: false, errors: [expect.objectContaining({ code: 'usage' })] }); expect(await fs.readFile("/input")).toEqual(input); expect(result.stderr).toContain("Invalid language"); } finally { await shell.dispose(); }
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify(batch)}' --json --output - > /out`); expect(result.exitCode).toBe(2); expect(JSON.parse(new TextDecoder().decode(await readFuseFile(fs, '/out')))).toMatchObject({ ok: false, errors: [expect.objectContaining({ code: 'usage' })] }); expect(await readFuseFile(fs, "/input")).toEqual(input); expect(result.stderr).toContain("Invalid language"); } finally { await shell.dispose(); }
   }
   expect(volume.readFileSync("/out")).toHaveLength(0);
 });

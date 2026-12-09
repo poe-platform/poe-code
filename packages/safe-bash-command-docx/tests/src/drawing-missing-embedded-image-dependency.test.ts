@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textFixture, textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -22,6 +23,6 @@ it(`${route} missing embedded drawing image is a semantic selection refusal; R${
   ];
   if (route === "model") { const doc = await api.Document(input, textContext), d = [...doc.paragraphs[0]!.runs[0]!.iter_inner_content()][0] as api.Drawing; expect(d.has_picture).toBe(false); expect(() => d.image).toThrowError(expect.objectContaining({ code: "missing-selection" })); }
   else if (route === "sdk") await expect(api.applyStyleModelBatch(input, { version: 1, operations }, textContext)).rejects.toMatchObject({ code: "missing-selection", operationIndex: 3 });
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", enc("retained destination")); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations }))); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try { const r = await shell.exec("docx batch /input --ops-file /ops --json"); expect(r.exitCode, r.stdout + r.stderr).toBe(1); const e = JSON.parse(r.stdout); expect(e).toMatchObject({ ok: false, affected: 0, data: null }); expect(e.errors[0]).toMatchObject({ code: "missing-selection", operationIndex: 3 }); expect(await fs.readFile("/out")).toEqual(enc("retained destination")); expect(await fs.readFile("/input")).toEqual(input); } finally { await shell.dispose(); } }
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/out", enc("retained destination")); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations }))); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try { const r = await shell.exec("docx batch /input --ops-file /ops --json"); expect(r.exitCode, r.stdout + r.stderr).toBe(1); const e = JSON.parse(r.stdout); expect(e).toMatchObject({ ok: false, affected: 0, data: null }); expect(e.errors[0]).toMatchObject({ code: "missing-selection", operationIndex: 3 }); expect(await readFuseFile(fs, "/out")).toEqual(enc("retained destination")); expect(await readFuseFile(fs, "/input")).toEqual(input); } finally { await shell.dispose(); } }
   expect(v.readFileSync("/out")).toEqual(Buffer.from("retained destination")); expect(v.readFileSync("/input")).toEqual(Buffer.from(input));
 });

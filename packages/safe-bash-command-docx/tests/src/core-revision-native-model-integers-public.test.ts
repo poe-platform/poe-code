@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -23,9 +24,9 @@ it(`native core revision model integer parity; strict=${strict}; kind=${kind}; r
   if (route === "model") { const document = await api.Document(input, context); expect(document.core_properties.revision).toBe(sample.value); expect(document.core_properties.part.blob).toEqual(native); await document.save({ async write(bytes) { memory.appendFileSync("/output", bytes); } }); expect(new Uint8Array(memory.readFileSync("/output") as Buffer)).toEqual(input); }
   else if (route === "model-sdk") { const result = await api.applyStyleModelBatch(input, { version: 1, operations }, context); expect(result.results[1]!.value).toBe(sample.value); expect(result.affected).toBe(0); await result.save({ async write(bytes) { memory.appendFileSync("/output", bytes); } }); expect(new Uint8Array(memory.readFileSync("/output") as Buffer)).toEqual(input); }
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Retained"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const response = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --dry-run --output /destination --force --json`); expect(response.exitCode, response.stdout + response.stderr).toBe(0); expect(JSON.parse(response.stdout).data.results[1].data).toBe(sample.value); expect(await fs.readFile("/input")).toEqual(input); expect(new TextDecoder().decode(await fs.readFile("/destination"))).toBe("Retained"); } finally { await shell.dispose(); }
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", new TextEncoder().encode("Retained"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const response = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --dry-run --output /destination --force --json`); expect(response.exitCode, response.stdout + response.stderr).toBe(0); expect(JSON.parse(response.stdout).data.results[1].data).toBe(sample.value); expect(await readFuseFile(fs, "/input")).toEqual(input); expect(new TextDecoder().decode(await readFuseFile(fs, "/destination"))).toBe("Retained"); } finally { await shell.dispose(); }
   }
   expect(new Uint8Array(memory.readFileSync("/input") as Buffer)).toEqual(input);
 });

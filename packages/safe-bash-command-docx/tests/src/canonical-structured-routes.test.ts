@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
 import { expect, it, onTestFinished } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, Inches, createDocxInspectionCommandEngine, editDocumentFields, editDocumentTables, inspectDocumentFields, replaceDocumentText, writeArchive } from "../../src/sdk.js";
 import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -68,10 +69,10 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
       expect(result.changes[0]!.after.value.part).toBe("/" + decodeURI(target));
     }
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
     const path = operation === "table-add" ? "tables add --paragraph 1 --rows 1 --cols 2" : operation === "table-set" ? "tables set --table 1 --cell A1 --text Revised"
       : operation === "field-list" ? "fields list" : operation === "field-add" ? "fields add --paragraph 1 --kind PAGE --result 9" : "fields set --field 1 --kind NUMPAGES --result '  Revised  ' --update true";
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     onTestFinished(() => shell.dispose());
     const result = await shell.exec(`docx ${path} /input --scope ${scope} ${operation === "field-list" ? "--json" : "--output - > /output"}`);
     expect(result.exitCode, result.stderr).toBe(0);
@@ -79,8 +80,8 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
       const envelope = JSON.parse(result.stdout);
       expect(envelope).toMatchObject({ operation: "fields.list", ok: true, affected: 0, errors: [] });
       read = envelope.data;
-    } else { expect(result.stdout).toBe(""); memory.writeFileSync("/output", await fs.readFile("/output")); }
-    expect(await fs.readFile("/input")).toEqual(input);
+    } else { expect(result.stdout).toBe(""); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); }
+    expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   if (operation === "field-list") {
     expect(read!.items).toHaveLength(1);
@@ -125,8 +126,8 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
   const refusal = variant === "inert";
   const target = scope === "body" ? main : header;
   const memory = Volume.fromJSON({ "/input": Buffer.from(input), "/output": "" });
-  const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-  const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+  const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   onTestFinished(() => shell.dispose());
   const read = route === "sdk" ? await inspectDocumentFields(input, { scope }, textContext) : JSON.parse((await shell.exec(`docx fields list /input --scope ${scope} --json`)).stdout).data;
   expect(read.items).toHaveLength(1);
@@ -140,7 +141,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     expect(result.exitCode, result.stderr).toBe(refusal ? 1 : 0);
     if (refusal) expect(result.stderr).toContain("unsupported-edit");
     expect(result.stdout).toBe("");
-    memory.writeFileSync("/output", await fs.readFile("/output"));
+    memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
   }
   if (refusal) {
     expect(memory.readFileSync("/output")).toHaveLength(0);
@@ -148,7 +149,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     else {
       const result = await shell.exec(`docx text replace /input --scope ${scope} --paragraph 1 --find Original --with Retained --first --output - > /preserved`);
       expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe("");
-      memory.writeFileSync("/output", await fs.readFile("/preserved"));
+      memory.writeFileSync("/output", await readFuseFile(fs, "/preserved"));
     }
     const output = new Uint8Array(memory.readFileSync("/output") as Buffer), parts = readPackage(output);
     expect([...parts.keys()]).toEqual([...members.keys()]);
@@ -175,12 +176,12 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
       expect(tree.filter(n => n.name === `{${w}}fldChar`).map(n => n.attributes[`{${w}}fldCharType`])).toEqual(["begin", "separate", "end"]);
     } else expect(tree.some(n => n.name === `{${w}}fldSimple` && n.attributes[`{${w}}instr`]!.trim() === "NUMPAGES")).toBe(true);
     expect(tree.some(n => n.name === `{${w}}t` && n.children.join("") === "Revised")).toBe(true);
-    await fs.writeFile("/saved", output);
+    await writeFuseFile(fs, "/saved", output);
     const reopened = route === "sdk" ? await inspectDocumentFields(output, { scope }, textContext) : JSON.parse((await shell.exec(`docx fields list /saved --scope ${scope} --json`)).stdout).data;
     expect(reopened.items).toHaveLength(1); expect(reopened.items[0]).toMatchObject({ kind: "NUMPAGES", result: "Revised", update: true });
     expect(String((await Document(output, textContext)).part.partname)).toBe("/records/résumé.xml");
   }
-  expect(await fs.readFile("/input")).toEqual(input);
+  expect(await readFuseFile(fs, "/input")).toEqual(input);
   expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));
 });
 
@@ -202,8 +203,8 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
       expect(edited.changes).toHaveLength(1);
     }
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     onTestFinished(() => shell.dispose());
     const add = category === "toc" ? "toc add --title Contents --result Cached --levels 1-3" : "captions add --label Plate --text Coast " + (category === "static" ? "--static true" : "--result Cached");
     const result = await shell.exec(`docx ${add} /input --scope ${scope} --paragraph 1 --output - > /added`);
@@ -213,8 +214,8 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
       const edited = await shell.exec(`docx ${path} /added --scope ${scope} --field 2 --text ' Revised ' --update false --output - > /output`);
       expect(edited.exitCode, edited.stderr).toBe(0); expect(edited.stdout).toBe("");
     }
-    memory.writeFileSync("/output", await fs.readFile(category === "static" ? "/added" : "/output"));
-    expect(await fs.readFile("/input")).toEqual(input);
+    memory.writeFileSync("/output", await readFuseFile(fs, category === "static" ? "/added" : "/output"));
+    expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), parts = readPackage(output);
   expect([...parts.keys()]).toEqual([...members.keys()]);

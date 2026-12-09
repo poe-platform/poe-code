@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as source from "../../src/sdk.js";
 import { compiledPublicRuntime } from "../tests/compiled-public-runtime.js";
@@ -32,8 +33,8 @@ it(`exact TextData bytes retain escaped Unicode and shared nested locations; str
   expect(expected.segments.map(segment => segment.text).join("")).toBe(expected.text);
   expect(new Set(expected.segments.map(segment => segment.location.token)).size).toBeLessThan(expected.segments.length);
   if (route === "native-cli") {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = `docx text get /input --view ${view} --json`, baseline = await shell.exec(command);
       expect(baseline.exitCode, baseline.stdout + baseline.stderr).toBe(0);
@@ -42,7 +43,7 @@ it(`exact TextData bytes retain escaped Unicode and shared nested locations; str
       expect(exact.exitCode, exact.stdout + exact.stderr).toBe(0); expect(exact.stdout).toBe(baseline.stdout);
       expect(below.exitCode, below.stdout + below.stderr).toBe(4);
       expect(JSON.parse(below.stdout)).toMatchObject({ data: null, affected: 0, errors: [{ code: "limit-exceeded" }] });
-      expect(await fs.readFile("/input")).toEqual(before);
+      expect(await readFuseFile(fs, "/input")).toEqual(before);
     } finally { await shell.dispose(); }
   } else {
     const size = Buffer.byteLength(JSON.stringify(expected));

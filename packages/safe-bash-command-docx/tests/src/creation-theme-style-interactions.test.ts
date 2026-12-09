@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -27,8 +28,9 @@ it(`${route} creates all theme slots, all style types, every heading and explici
   const volume = Volume.fromJSON({ "/out": "" });
   if (route === "sdk") await api.createDocument({ kind, dialect, content }, { output: "-" }, { ...textContext, encoding: { order: "name", compression: "store" }, stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } } });
   else {
-    const fs = new MemoryFileSystem(), shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const result = await shell.exec(`docx create --kind ${kind} --dialect ${dialect} --content-json '${JSON.stringify(content)}' --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(result.stdout).toBe(""); volume.writeFileSync("/out", await fs.readFile("/out")); } finally { await shell.dispose(); }
+    const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    onTestFinished(() => fs.destroy());
+    try { const result = await shell.exec(`docx create --kind ${kind} --dialect ${dialect} --content-json '${JSON.stringify(content)}' --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(result.stdout).toBe(""); volume.writeFileSync("/out", await readFuseFile(fs, "/out")); } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(volume.readFileSync("/out") as Buffer), parts = readPackage(output); assertPackageLinks(parts); assertWordReferences(parts);
   expect(parts.has("docProps/core.xml")).toBe(false);

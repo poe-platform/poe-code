@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, XmlPartView, createDocxInspectionCommandEngine, editDocumentParagraphs, getDocumentXml, inspectDocument, writeArchive } from "../../src/sdk.js";
 import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -23,8 +24,8 @@ async function fixture(strict: boolean, kind: "docx" | "dotx", compression: "sto
   }).map(([name, value]) => [name, encode(value)]));
   const memory = Volume.fromJSON({"/input": "", "/output": ""}), sink = {async write(bytes: Uint8Array) {memory.appendFileSync("/output", bytes);}};
   await writeArchive({comment: new Uint8Array(), members: [...parts].map(([name, bytes]) => ({name, bytes, directory: false, modified: new Date("2026-01-02T03:04:06Z")}))}, {async write(bytes) {memory.appendFileSync("/input", bytes);}}, {order: "input", compression}, textContext);
-  const input = new Uint8Array(memory.readFileSync("/input") as Buffer), fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-  const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+  const input = new Uint8Array(memory.readFileSync("/input") as Buffer), fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+  const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
   return {parts, input, memory, sink, fs, shell, context: {...textContext, encoding: {order: "input" as const, compression}, stdout: sink}};
 }
 
@@ -37,7 +38,7 @@ it(`${route} rejects parameterized macro declaration ${mediaType} in ${declarati
   if (route === "model") await expect(Document(f.input, textContext)).rejects.toMatchObject({code: "unsupported-profile"});
   else if (route === "sdk") await expect(inspectDocument(f.input, textContext)).rejects.toMatchObject({code: "unsupported-profile"});
   else {const result = await f.shell.exec("docx inspect /input --json"); expect(result.exitCode).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ok: false, data: null, errors: [expect.objectContaining({code: "unsupported-profile"})]});}
-  expect(await f.fs.readFile("/input")).toEqual(f.input); expect(f.memory.readFileSync("/input")).toEqual(Buffer.from(f.input));
+  expect(await readFuseFile(f.fs, "/input")).toEqual(f.input); expect(f.memory.readFileSync("/input")).toEqual(Buffer.from(f.input));
 });
 
 for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const)
@@ -53,7 +54,7 @@ it(`${route} ${parameter ? "rejects parameters on" : "admits inert"} OPC ${suffi
   if (route === "model") {if (parameter) await expect(Document(f.input, textContext)).rejects.toMatchObject({code: "invalid-package"}); else expect((await Document(f.input, textContext)).paragraphs[0]!.text).toBe("Original coast");}
   else if (route === "sdk") {if (parameter) await expect(inspectDocument(f.input, textContext)).rejects.toMatchObject({code: "invalid-package"}); else expect((await inspectDocument(f.input, textContext)).kind).toBe(kind);}
   else {const result = await f.shell.exec("docx inspect /input --json"); expect(result.exitCode).toBe(parameter ? 1 : 0); expect(JSON.parse(result.stdout)).toMatchObject(parameter ? {ok: false, data: null, errors: [expect.objectContaining({code: "invalid-package"})]} : {ok: true, data: {kind}});}
-  expect(await f.fs.readFile("/input")).toEqual(f.input); expect(f.memory.readFileSync("/input")).toEqual(Buffer.from(f.input));
+  expect(await readFuseFile(f.fs, "/input")).toEqual(f.input); expect(f.memory.readFileSync("/input")).toEqual(Buffer.from(f.input));
 });
 
 for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const)
@@ -70,7 +71,7 @@ it(`${route} rejects ${code} content in ${parameterized ? "parameterized" : "bar
   if (route === "model") await expect(Document(f.input, textContext)).rejects.toMatchObject({code});
   else if (route === "sdk") await expect(inspectDocument(f.input, textContext)).rejects.toMatchObject({code});
   else {const result = await f.shell.exec("docx inspect /input --json"); expect(result.exitCode).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ok: false, data: null, errors: [expect.objectContaining({code})]});}
-  expect(await f.fs.readFile("/input")).toEqual(f.input);
+  expect(await readFuseFile(f.fs, "/input")).toEqual(f.input);
 });
 
 for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const)
@@ -85,7 +86,7 @@ for (const route of ["model", "sdk", "shell"] as const) {
       const result = await f.shell.exec("docx inspect /input --json"); expect(result.exitCode).toBe(1);
       expect(JSON.parse(result.stdout)).toMatchObject({ok: false, data: null, affected: 0, locations: [], errors: [expect.objectContaining({code: "invalid-package"})]});
     }
-    expect(await f.fs.readFile("/input")).toEqual(f.input); expect(f.memory.readFileSync("/input")).toEqual(Buffer.from(f.input)); expect(f.memory.readFileSync("/output", "utf8")).toBe("");
+    expect(await readFuseFile(f.fs, "/input")).toEqual(f.input); expect(f.memory.readFileSync("/input")).toEqual(Buffer.from(f.input)); expect(f.memory.readFileSync("/output", "utf8")).toBe("");
   });
 
   for (const contentType of validTypes)
@@ -102,12 +103,12 @@ for (const route of ["model", "sdk", "shell"] as const) {
       await editDocumentParagraphs(f.input, {operation: "paragraphs.set", options: {paragraph: 1, text: "Changed coast", output: "-"}}, f.context);
     } else {
       const info = await f.shell.exec("docx inspect /input --json"); expect(info.exitCode, info.stderr).toBe(0); expect(JSON.parse(info.stdout).data.parts.find((p: {name: string}) => p.name === "/records/data.audit").contentType).toBe(stored);
-      if (xml) {const result = await f.shell.exec("docx xml get /input --part /records/data.audit --raw > /raw"); expect(result.exitCode, result.stderr).toBe(0); expect(await f.fs.readFile("/raw")).toEqual(f.parts.get("records/data.audit"));}
-      const result = await f.shell.exec("docx paragraphs set /input --paragraph 1 --text 'Changed coast' --output - > /output"); expect(result.exitCode, result.stderr).toBe(0); f.memory.writeFileSync("/output", await f.fs.readFile("/output"));
+      if (xml) {const result = await f.shell.exec("docx xml get /input --part /records/data.audit --raw > /raw"); expect(result.exitCode, result.stderr).toBe(0); expect(await readFuseFile(f.fs, "/raw")).toEqual(f.parts.get("records/data.audit"));}
+      const result = await f.shell.exec("docx paragraphs set /input --paragraph 1 --text 'Changed coast' --output - > /output"); expect(result.exitCode, result.stderr).toBe(0); f.memory.writeFileSync("/output", await readFuseFile(f.fs, "/output"));
     }
     const output = new Uint8Array(f.memory.readFileSync("/output") as Buffer), saved = readPackage(output);
     expect([...saved.keys()].sort()).toEqual([...f.parts.keys()].sort()); for (const [name, bytes] of f.parts) if (name !== "reports/main.xml") expect(saved.get(name), name).toEqual(bytes);
     expect((await Document(output, textContext)).paragraphs.map(p => p.text)).toEqual(["Changed coast"]);
-    expect(await f.fs.readFile("/input")).toEqual(f.input); expect(f.memory.readFileSync("/input")).toEqual(Buffer.from(f.input));
+    expect(await readFuseFile(f.fs, "/input")).toEqual(f.input); expect(f.memory.readFileSync("/input")).toEqual(Buffer.from(f.input));
   });
 }

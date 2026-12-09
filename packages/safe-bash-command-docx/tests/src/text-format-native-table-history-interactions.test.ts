@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -40,14 +41,14 @@ it(`${route} refuses affected text/format edits in native ${revision} table hist
     await expect(action()).rejects.toMatchObject({ code: "unsupported-edit" });
     expect(memory.readFileSync("/output", "utf8")).toBe("Original destination");
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/out", new TextEncoder().encode("Original destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const edit = kindOfEdit === "run-format" ? "runs set /input --bold true" : kindOfEdit === "run-text" ? "runs set /input --text Replacement" : kindOfEdit === "paragraph-format" ? "paragraphs set /input --keep-with-next false" : "paragraphs set /input --text Replacement";
       const result = await shell.exec(`docx ${edit} --all --output /out --force --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(1);
       const envelope = JSON.parse(result.stdout); expect(envelope.ok).toBe(false); expect(envelope.errors[0].code).toBe("unsupported-edit"); expect(envelope.data).toBeNull(); expect(envelope.affected).toBe(0); expect(envelope.locations).toEqual([]);
-      expect(await fs.readFile("/out")).toEqual(new TextEncoder().encode("Original destination")); expect(await fs.readFile("/input")).toEqual(input);
+      expect(await readFuseFile(fs, "/out")).toEqual(new TextEncoder().encode("Original destination")); expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   expect(new Uint8Array(memory.readFileSync("/input") as Buffer)).toEqual(input);

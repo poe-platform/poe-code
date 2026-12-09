@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, executeDocumentBatch, writeArchive } from "../../src/sdk.js";
 import { paragraph, textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -45,9 +46,9 @@ it(`${route} ${action} native XML attribute within ${carrier}; ${encoding} ${kin
     const result = await executeDocumentBatch(input, {version: 1, operations}, {output: "-"}, {...textContext, encoding: {order: "input", compression: "store"}, stdout: sink});
     expect(result.publication?.changed).toBe(true); expect(result.results[2]!.affected).toBe(1);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({version: 1, operations})));
-    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx batch /input --ops-file /ops --output - > /output");
-    expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", enc(JSON.stringify({version: 1, operations})));
+    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx batch /input --ops-file /ops --output - > /output");
+    expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), after = readPackage(output);
   for (const [name, bytes] of parts) if (name !== "word/document.xml") expect(after.get(name)).toEqual(bytes);

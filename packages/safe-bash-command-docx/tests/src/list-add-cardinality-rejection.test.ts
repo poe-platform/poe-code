@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textFixture, textContext, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -18,6 +19,6 @@ it(`rejects forbidden all cardinality for list insertion in ${carrier}; ${route}
   const input = new Uint8Array(memory.readFileSync('/input') as Buffer), args={all:true,kind:'upperRoman' as const,level:8,start:0,text:'Created'}, batch={version:1,operations:[{operation:'lists.add',arguments:args}]}, pub={...textContext,stdout:sink,encoding:{order:'input',compression:'store'} as const};
   if(route==='sdk')await expect(api.editDocumentLists(input,{operation:'lists.add',options:{...args,output:'-'}},pub)).rejects.toMatchObject({code:'usage'});
   else if(route==='sdk-batch')await expect(api.executeDocumentBatch(input,batch,{output:'-'},pub)).rejects.toMatchObject({code:'usage'});
-  else{const fs=new MemoryFileSystem();await fs.writeFile('/input',input);await fs.writeFile('/out',new TextEncoder().encode('Original destination'));const shell=new Shell({fs: fs.fuse!}).use(docxCommands({engine:api.createDocxInspectionCommandEngine({limits:textContext.limits})}));try{const r=await shell.exec(route==='cli'?'docx lists add /input --all --kind upperRoman --level 8 --start 0 --text Created --output /out --force --json':`docx batch /input --ops-json '${JSON.stringify(batch)}' --output /out --force --json`);expect(r.exitCode,r.stdout+r.stderr).toBe(2);expect(JSON.parse(r.stdout).errors[0].code).toBe('usage');expect(new TextDecoder().decode(await fs.readFile('/out'))).toBe('Original destination');expect(await fs.readFile('/input')).toEqual(input);}finally{await shell.dispose();}}
+  else{const fs=createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy());await writeFuseFile(fs, '/input',input);await writeFuseFile(fs, '/out',new TextEncoder().encode('Original destination'));const shell=new Shell({fs}).use(docxCommands({engine:api.createDocxInspectionCommandEngine({limits:textContext.limits})}));try{const r=await shell.exec(route==='cli'?'docx lists add /input --all --kind upperRoman --level 8 --start 0 --text Created --output /out --force --json':`docx batch /input --ops-json '${JSON.stringify(batch)}' --output /out --force --json`);expect(r.exitCode,r.stdout+r.stderr).toBe(2);expect(JSON.parse(r.stdout).errors[0].code).toBe('usage');expect(new TextDecoder().decode(await readFuseFile(fs, '/out'))).toBe('Original destination');expect(await readFuseFile(fs, '/input')).toEqual(input);}finally{await shell.dispose();}}
   expect(memory.readFileSync('/out').length).toBe(0);expect(new Uint8Array(memory.readFileSync('/input') as Buffer)).toEqual(input);
 });

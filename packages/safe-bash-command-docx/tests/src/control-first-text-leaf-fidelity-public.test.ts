@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { compiledPublicRuntime } from "../tests/compiled-public-runtime.js";
@@ -39,17 +40,18 @@ it(`retains first scalar text-leaf attributes and trivia placement; strict=${str
   const input = new Uint8Array(memory.readFileSync("/input") as Buffer), original = input.slice();
   if (route === "sdk") await product.editDocumentControls(input, { control: 1, ...scalar.options, output: "-" }, { ...context, stdout: { async write(bytes) { memory.appendFileSync("/output", bytes); } } });
   else {
-    const fs = new MemoryFileSystem(), retained = encode("Retained destination");
-    await fs.writeFile("/input", input); await fs.writeFile("/output", retained);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(), retained = encode("Retained destination");
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/output", retained);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const quote = (value: string) => "'" + value.split("'").join("'\\''") + "'";
       const flags = Object.entries(scalar.options).map(([name, value]) => `--${name} ${quote(String(value))}`).join(" ");
       const response = await shell.exec(`docx controls set /input --control 1 ${flags} --output /output --force --json`);
-      if (response.exitCode !== 0) expect(await fs.readFile("/output")).toEqual(retained);
+      if (response.exitCode !== 0) expect(await readFuseFile(fs, "/output")).toEqual(retained);
       expect(response.exitCode, response.stdout + response.stderr).toBe(0);
-      expect(await fs.readFile("/input")).toEqual(original);
-      memory.writeFileSync("/output", await fs.readFile("/output"));
+      expect(await readFuseFile(fs, "/input")).toEqual(original);
+      memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
     } finally { await shell.dispose(); }
   }
   const saved = readPackage(new Uint8Array(memory.readFileSync("/output") as Buffer));

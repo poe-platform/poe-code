@@ -1,6 +1,7 @@
 import {Volume} from "memfs";
-import {expect, it} from "vitest";
-import {MemoryFileSystem, Shell} from "@poe-platform/safe-bash";
+import {expect, it, onTestFinished} from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import {docxCommands} from "@poe-platform/safe-bash/commands/docx";
 import {Document, Twips, WD_ORIENT, createDocxInspectionCommandEngine, editDocumentSections, inspectDocumentSections, writeArchive} from "../../src/sdk.js";
 import {textContext, textFixture} from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -38,10 +39,10 @@ it(`${route} updates selected section ${action}; ${carrier} ${encoding} ${kind} 
     expect(doc.sections.length).toBe(2); await doc.save(sink);
   } else if (route === "sdk") expect((await editDocumentSections(input, {operation: "sections.set", options: {section: 1, output: "-", ...options}}, {...textContext, encoding: {order: "input", compression: "store"}, stdout: sink})).changed).toBe(true);
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
     const flag = action === "orientation" ? "--orientation LANDSCAPE" : action === "page_width" ? "--page-width 600pt" : "--top-margin 40pt";
-    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(`docx sections set /input --section 1 ${flag} --output - > /output`);
-    expect(result.exitCode, result.stdout + result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(`docx sections set /input --section 1 ${flag} --output - > /output`);
+    expect(result.exitCode, result.stdout + result.stderr).toBe(0); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);
   expect([...saved.keys()]).toEqual([...parts.keys()]);

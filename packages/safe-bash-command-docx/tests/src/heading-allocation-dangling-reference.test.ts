@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -28,15 +29,15 @@ it(`retains unselected dangling heading fallback during heading allocation; leve
   else if (route === "sdk-create") await api.createDocument({ template: input, content }, { output: "-" }, publication);
   else if (route === "sdk-batch") await api.executeDocumentBatch(input, { version: 1, operations: [{ operation: "paragraphs.add", arguments: { text: "New coast", level } }] }, { output: "-" }, publication);
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Retained destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", new TextEncoder().encode("Retained destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "cli-style" ? `docx paragraphs add /input --text 'New coast' --level ${level}` : `docx create --template /input --content-json '${JSON.stringify(content)}'`;
       const result = await shell.exec(command + " --output /destination --force --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, errors: [] });
-      expect(await fs.readFile("/input")).toEqual(input);
-      memory.writeFileSync("/out", await fs.readFile("/destination"));
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
+      memory.writeFileSync("/out", await readFuseFile(fs, "/destination"));
     } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), after = await api.Document(output, textContext);

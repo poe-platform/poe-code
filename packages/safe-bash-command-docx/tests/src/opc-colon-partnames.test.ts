@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { colonPartFixture } from "../../../safe-bash-docx-engine/tests/fixtures/colon-parts.js";
@@ -27,13 +28,13 @@ it(`${route} reads and edits OPC part ${main}; ${kind} strict=${strict} ${compre
     expect(await api.getDocumentXml(input, textContext, { part: "/" + main, raw: true })).toEqual(parts.get(main));
     const result = await api.replaceDocumentText(input, { find: "Original estuary", with: "Updated estuary", first: true, output: "-" }, { ...textContext, encoding: { compression, order: "input" }, stdout: sink }); expect(result.changed).toBe(true);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const inspection = await shell.exec("docx inspect /input --json"); expect(inspection.exitCode, inspection.stdout + inspection.stderr).toBe(0); expect(JSON.parse(inspection.stdout).data).toMatchObject({ kind, dialect: strict ? "strict" : "transitional" });
-      const raw = await shell.exec(`docx xml get /input --part '/${main}' --raw > /raw`); expect(raw.exitCode, raw.stderr).toBe(0); expect(raw.stdout).toBe(""); expect(await fs.readFile("/raw")).toEqual(parts.get(main));
+      const raw = await shell.exec(`docx xml get /input --part '/${main}' --raw > /raw`); expect(raw.exitCode, raw.stderr).toBe(0); expect(raw.stdout).toBe(""); expect(await readFuseFile(fs, "/raw")).toEqual(parts.get(main));
       const edit = await shell.exec("docx text replace /input --find 'Original estuary' --with 'Updated estuary' --first --output /output --json"); expect(edit.exitCode, edit.stdout + edit.stderr).toBe(0); expect(JSON.parse(edit.stdout)).toMatchObject({ ok: true, affected: 1 });
-      memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+      memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);
@@ -59,9 +60,9 @@ it(`${route} saves a native part renamed to ${main}; ${kind} strict=${strict}`, 
   if (route === "model") { const doc = await api.Document(input, textContext); doc.part.partname = "/" + main; await doc.save(sink); }
   else if (route === "sdk") await (await api.applyStyleModelBatch(input, { version: 1, operations }, textContext)).save(sink);
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const result = await shell.exec("docx batch /input --ops-file /ops --output /output --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input); }
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", encode(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const result = await shell.exec("docx batch /input --ops-file /ops --output /output --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input); }
     finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), after = readPackage(output), reopened = await api.Document(output, textContext);
@@ -91,9 +92,9 @@ it(`${route} retains unsafe path rejection for ${main}; ${kind} strict=${strict}
   if (route === "model") await expect(api.Document(input, textContext)).rejects.toMatchObject({ code: "invalid-container" });
   else if (route === "sdk") await expect(api.inspectDocument(input, textContext)).rejects.toMatchObject({ code: "invalid-container" });
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/sentinel", encode("Retained"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const result = await shell.exec("docx inspect /input --json"); expect(result.exitCode).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, errors: [{ code: "invalid-container" }] }); expect(await fs.readFile("/sentinel")).toEqual(encode("Retained")); expect(await fs.readFile("/input")).toEqual(input); }
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/sentinel", encode("Retained"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const result = await shell.exec("docx inspect /input --json"); expect(result.exitCode).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, errors: [{ code: "invalid-container" }] }); expect(await readFuseFile(fs, "/sentinel")).toEqual(encode("Retained")); expect(await readFuseFile(fs, "/input")).toEqual(input); }
     finally { await shell.dispose(); }
   }
 });
@@ -102,15 +103,15 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
 for (const main of ["reports/a:b.xml", "report:2026/body.xml"])
 for (const route of ["sdk", "shell"] as const)
 it(`${route} keeps colon extraction refusal separate from in-package access; ${main} ${kind} strict=${strict}`, async () => {
-  const { input } = colonPartFixture(strict, kind, "store", main), fs = new MemoryFileSystem();
-  await fs.writeFile("/input", input); await fs.writeFile("/sentinel", encode("Retained"));
+  const { input } = colonPartFixture(strict, kind, "store", main), fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/sentinel", encode("Retained"));
   expect((await api.inspectDocument(input, textContext)).kind).toBe(kind);
-  if (route === "sdk") await expect(api.extractDocumentArchive(input, { outputDir: "/new", allowPartialOutput: true }, { ...textContext, filesystem: fs.fuse! })).rejects.toMatchObject({ code: "invalid-container" });
+  if (route === "sdk") await expect(api.extractDocumentArchive(input, { outputDir: "/new", allowPartialOutput: true }, { ...textContext, filesystem: fs })).rejects.toMatchObject({ code: "invalid-container" });
   else {
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec("docx extract /input --output-dir /new --allow-partial-output --json"); expect(result.exitCode).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-container" }] }); }
     finally { await shell.dispose(); }
   }
-  await expect(fs.lstat("/new")).rejects.toMatchObject({ code: "ENOENT" });
-  expect(await fs.readFile("/sentinel")).toEqual(encode("Retained")); expect(await fs.readFile("/input")).toEqual(input);
+  await expect(statFusePath(fs, "/new", { followFinal: false })).rejects.toMatchObject({ code: "ENOENT" });
+  expect(await readFuseFile(fs, "/sentinel")).toEqual(encode("Retained")); expect(await readFuseFile(fs, "/input")).toEqual(input);
 });

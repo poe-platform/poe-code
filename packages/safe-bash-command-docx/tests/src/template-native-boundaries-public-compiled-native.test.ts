@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
 import { afterAll, describe, expect, it, onTestFinished } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import type * as compiledTypes from "safe-bash-command-docx/sdk";
 import { compiledPublicRuntime } from "../tests/compiled-public-runtime.js";
@@ -50,14 +51,14 @@ describe(`${route} executes native template boundary ${boundary}; ${kind}; stric
     if (fails) { await expect(result).rejects.toMatchObject({ code: rejection }); expect(memory.readFileSync("/output")).toHaveLength(0); expect(readPackage(input)).toEqual(before); return; }
     await result; output = new Uint8Array(memory.readFileSync("/output") as Buffer);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", encode("Retained destination")); await fs.writeFile("/data", encode(JSON.stringify(data))); await fs.writeFile("/ops", encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/output", encode("Retained destination")); await writeFuseFile(fs, "/data", encode(JSON.stringify(data))); await writeFuseFile(fs, "/ops", encode(JSON.stringify(batch)));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
     try {
       const command = route === "cli" ? "docx template apply /input --data-file /data --output /output --force --json" : "docx batch /input --ops-file /ops --output /output --force --json";
       const result = await shell.exec(command + (boundary.endsWith("budget") ? " --limit retainedBytes=1048576" : ""), { signal: controller.signal });
-      expect(await fs.readFile("/input")).toEqual(input);
-      if (fails) { expect(result.exitCode, result.stdout + result.stderr).toBe(4); expect(JSON.parse(result.stdout).errors[0].code).toBe(rejection); expect(await fs.readFile("/output")).toEqual(encode("Retained destination")); return; }
-      expect(result.exitCode, result.stdout + result.stderr).toBe(0); output = await fs.readFile("/output");
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
+      if (fails) { expect(result.exitCode, result.stdout + result.stderr).toBe(4); expect(JSON.parse(result.stdout).errors[0].code).toBe(rejection); expect(await readFuseFile(fs, "/output")).toEqual(encode("Retained destination")); return; }
+      expect(result.exitCode, result.stdout + result.stderr).toBe(0); output = await readFuseFile(fs, "/output");
     } finally { await shell.dispose(); }
   }
   expect(readPackage(input)).toEqual(before);

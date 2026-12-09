@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textFixture, textContext, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -22,7 +23,7 @@ it(`${route} resolves exact custom ${name} for ${action}; ${carrier}; ${kind}; s
   ] : [{ operation: "paragraphs.get", arguments: { paragraph: 1 }, resultHandle: "owner" }, { operation: "lists.levels.set", receiver: ref("owner"), arguments: { levels: [{ level: 0, format: "decimal", text: "%1.", start: 1, paragraphStyle: name }] } }], batch = { version: 1 as const, operations };
   if (route === "model-batch") { const result = await api.applyStyleModelBatch(input, batch, textContext); await result.save(sink); }
   else if (route === "sdk-batch") await api.executeDocumentBatch(input, batch, { output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: sink });
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify(batch))); await fs.writeFile("/out", enc("retained destination")); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try { const r = await shell.exec("docx batch /input --ops-file /ops --output /out --force --json"); expect(r.exitCode, r.stdout + r.stderr).toBe(0); v.writeFileSync("/out", await fs.readFile("/out")); expect(await fs.readFile("/input")).toEqual(input); } finally { await shell.dispose(); } }
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", enc(JSON.stringify(batch))); await writeFuseFile(fs, "/out", enc("retained destination")); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try { const r = await shell.exec("docx batch /input --ops-file /ops --output /out --force --json"); expect(r.exitCode, r.stdout + r.stderr).toBe(0); v.writeFileSync("/out", await readFuseFile(fs, "/out")); expect(await readFuseFile(fs, "/input")).toEqual(input); } finally { await shell.dispose(); } }
   const output = new Uint8Array(v.readFileSync("/out") as Buffer), saved = readPackage(output); assertPackageLinks(saved); const dirty = action === "linked-style" ? ["word/styles.xml"] : ["word/document.xml", "word/numbering.xml"];
   for (const [n, bytes] of parts) if (!dirty.includes(n)) expect(saved.get(n), n).toEqual(bytes);
   const doc = await api.Document(output, textContext), id = name === "caption" ? "lower" : "upper";

@@ -1,7 +1,8 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
 import * as api from "../../src/sdk.js";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
 import { readPackage, assertPackageLinks } from "../../../safe-bash-docx-engine/tests/assertions.js";
@@ -18,8 +19,8 @@ for (const strict of [false, true]) for (const carrier of ["choice", "fallback",
   if (route === "model") { const doc = await api.Document(input, textContext); if (text) doc.paragraphs[0]!.text = text; else doc.paragraphs[0]!.clear(); await doc.save(context.stdout); }
   else if (route === "sdk") await api.editDocumentParagraphs(input, { operation: "paragraphs.set", options: { ...options, output: "-" } }, context);
   else if (route === "sdk-batch") await api.executeDocumentBatch(input, batch, { output: "-" }, context);
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-   try { const path = route === "shell-batch" ? `batch /input --ops-json '${JSON.stringify(batch)}'` : `paragraphs set /input --paragraph 1 --text '${text}'`; const result = await shell.exec(`docx ${path} --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/out", await fs.readFile("/out")); } finally { await shell.dispose(); }
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+   try { const path = route === "shell-batch" ? `batch /input --ops-json '${JSON.stringify(batch)}'` : `paragraphs set /input --paragraph 1 --text '${text}'`; const result = await shell.exec(`docx ${path} --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await readFuseFile(fs, "/input")).toEqual(input); memory.writeFileSync("/out", await readFuseFile(fs, "/out")); } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), before = readPackage(input), after = readPackage(output); assertPackageLinks(after); for (const [name, bytes] of before) if (name !== "word/document.xml") expect(after.get(name), name).toEqual(bytes);
   const p = (await api.Document(output, textContext)).paragraphs[0]!; expect(p.text).toBe(text); expect(p.paragraph_format.keep_with_next).toBe(true); expect(p.paragraph_format.space_after?.pt).toBe(9); expect(p.runs.map(run => [run.bold, run.italic, run.font.rtl])).toEqual(text ? [[null, null, null]] : []);
@@ -39,8 +40,8 @@ for (const strict of [false, true]) for (const carrier of ["direct", "choice", "
   const input = new Uint8Array(memory.readFileSync("/input") as Buffer), context = { ...textContext, encoding: { order: "input" as const, compression: "store" as const }, stdout: { async write(bytes: Uint8Array) { memory.appendFileSync("/out", bytes); } } }, options = { paragraph: 1, text }, batch = { version: 1, operations: [{ id: "assign", operation: "paragraphs.set", arguments: options }] };
   if (route === "model") { const doc = await api.Document(input, textContext); const assign = () => { doc.paragraphs[0]!.text = text; }; if (active) expect(assign).toThrowError(expect.objectContaining({ code: "unsupported-edit" })); else assign(); await doc.save(context.stdout); }
   else if (route === "sdk" || route === "sdk-batch") { const result = route === "sdk" ? api.editDocumentParagraphs(input, { operation: "paragraphs.set", options: { ...options, output: "-" } }, context) : api.executeDocumentBatch(input, batch, { output: "-" }, context); if (active) await expect(result).rejects.toMatchObject({ code: "unsupported-edit" }); else await result; }
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-   try { const path = route === "shell-batch" ? `batch /input --ops-json '${JSON.stringify(batch)}'` : `paragraphs set /input --paragraph 1 --text '${text}'`; const result = await shell.exec(`docx ${path} --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(active ? 1 : 0); if (active) expect(result.stderr).toContain("unsupported-edit"); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/out", await fs.readFile("/out")); } finally { await shell.dispose(); }
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+   try { const path = route === "shell-batch" ? `batch /input --ops-json '${JSON.stringify(batch)}'` : `paragraphs set /input --paragraph 1 --text '${text}'`; const result = await shell.exec(`docx ${path} --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(active ? 1 : 0); if (active) expect(result.stderr).toContain("unsupported-edit"); expect(await readFuseFile(fs, "/input")).toEqual(input); memory.writeFileSync("/out", await readFuseFile(fs, "/out")); } finally { await shell.dispose(); }
   }
   if (active && route !== "model") expect(memory.readFileSync("/out")).toHaveLength(0);
   else { const output = new Uint8Array(memory.readFileSync("/out") as Buffer), before = readPackage(input), after = readPackage(output); assertPackageLinks(after); for (const [part, bytes] of before) if (active || part !== name) expect(after.get(part), part).toEqual(bytes); expect((await api.Document(output, textContext)).paragraphs[0]!.text).toBe(active ? "Original" : text); expect(new TextDecoder().decode(after.get(name))).toContain(wrap('<w:moveFromRangeStart w:id="7" w:name="Original range"/>')); }

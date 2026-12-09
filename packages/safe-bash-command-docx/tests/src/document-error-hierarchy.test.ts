@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -41,16 +42,17 @@ it(`${route} preserves neutral ${fault} error classification; ${kind} strict=${s
   const code = { container: "invalid-container", xml: "invalid-xml", package: "invalid-package", profile: "unsupported-profile" }[fault];
   const concrete = { container: api.InvalidContainerError, xml: api.InvalidXmlError, package: api.InvalidPackageError, profile: api.UnsupportedProfileError }[fault];
   if (route === "shell") {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input", input); await fs.writeFile("/sentinel", encode("Retained output"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/sentinel", encode("Retained output"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx inspect /input --json");
       expect(result.exitCode).toBe(1);
       expect(JSON.parse(result.stdout)).toMatchObject({ version: 1, operation: "inspect", ok: false, data: null, affected: 0, errors: [{ code }], locations: [] });
       expect(result.stderr).not.toContain("Original note");
-      expect(await fs.readFile("/input")).toEqual(input);
-      expect(await fs.readFile("/sentinel")).toEqual(encode("Retained output"));
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
+      expect(await readFuseFile(fs, "/sentinel")).toEqual(encode("Retained output"));
     } finally { await shell.dispose(); }
   } else {
     let failure: unknown;

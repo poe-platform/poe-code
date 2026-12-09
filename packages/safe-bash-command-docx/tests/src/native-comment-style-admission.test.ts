@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -45,16 +46,16 @@ it(`${route} admits native comment ${profile} atomically; ${kind}; strict=${stri
       expect(volume.readFileSync("/out")).toHaveLength(0); volume.writeFileSync("/out", input);
     } else await (await api.applyStyleModelBatch(input, { version: 1, operations }, context)).save(sink);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/out", new TextEncoder().encode("Original destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const r = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --timestamp 2026-01-02T03:04:06Z --output /out --force --json`);
       expect(r.exitCode, r.stdout + r.stderr).toBe(reject ? 2 : 0);
       if (reject) {
         const envelope = JSON.parse(r.stdout); expect(envelope.errors[0]).toMatchObject({ code: "usage", operationIndex: 1 });
-        expect(envelope.affected).toBe(0); expect(new TextDecoder().decode(await fs.readFile("/out"))).toBe("Original destination");
+        expect(envelope.affected).toBe(0); expect(new TextDecoder().decode(await readFuseFile(fs, "/out"))).toBe("Original destination");
       }
-      volume.writeFileSync("/out", reject ? input : await fs.readFile("/out")); expect(await fs.readFile("/input")).toEqual(input);
+      volume.writeFileSync("/out", reject ? input : await readFuseFile(fs, "/out")); expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(volume.readFileSync("/out") as Buffer), saved = readPackage(output); assertPackageLinks(saved);

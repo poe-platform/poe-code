@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { createDocxInspectionCommandEngine, getDocxOperationSchema, docxValueSchema } from "../../src/sdk.js";
 
@@ -27,7 +28,9 @@ it("keeps direct priority and load-count discovery independently bounded", () =>
 });
 for (const operation of operations)
 it(`actual opted-in CLI schema exposes exact native signed32 range for ${operation}`, async () => {
- const shell = new Shell({ fs: new MemoryFileSystem() }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+ const fs = createMemoryFuseFileSystem();
+ onTestFinished(() => fs.destroy());
+ const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
  try {
   const result = await shell.exec(`docx schema --operation ${operation} --json`);
   expect(result.exitCode, result.stdout + result.stderr).toBe(0);

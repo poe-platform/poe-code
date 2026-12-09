@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w, r } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -131,10 +132,10 @@ it(`complete expanded rich-comment workflow R${row}; strict=${strict}; kind=${ki
     await document.save(sink);
   } else if (route === "sdk") { const result = await api.applyStyleModelBatch(input, { version: 1, operations }, context); observe(result.results.map(item => item.value)); await result.save(sink); }
   else {
-    const fs = new MemoryFileSystem(), destination = encode("Retained destination"); await fs.writeFile("/input", input); await fs.writeFile("/output", destination); await fs.writeFile("/operations", encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(), destination = encode("Retained destination"); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/output", destination); await writeFuseFile(fs, "/operations", encode(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     const mutates = row <= 1624;
-    try { const result = await shell.exec(`docx batch /input --ops-file /operations --timestamp 2026-04-05T06:07:08Z${mutates ? " --output /output --force" : ""} --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); observe(JSON.parse(result.stdout).data.results.map((item: { data: unknown }) => item.data)); expect(await fs.readFile("/input")).toEqual(original); if (!mutates) expect(await fs.readFile("/output")).toEqual(destination); memory.writeFileSync("/output", mutates ? await fs.readFile("/output") : input); } finally { await shell.dispose(); }
+    try { const result = await shell.exec(`docx batch /input --ops-file /operations --timestamp 2026-04-05T06:07:08Z${mutates ? " --output /output --force" : ""} --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); observe(JSON.parse(result.stdout).data.results.map((item: { data: unknown }) => item.data)); expect(await readFuseFile(fs, "/input")).toEqual(original); if (!mutates) expect(await readFuseFile(fs, "/output")).toEqual(destination); memory.writeFileSync("/output", mutates ? await readFuseFile(fs, "/output") : input); } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output); assertPackageLinks(saved);
   const dirty = row <= 1624 ? ["word/comments.xml", ...(row === 1622 ? ["[Content_Types].xml"] : [])] : [];

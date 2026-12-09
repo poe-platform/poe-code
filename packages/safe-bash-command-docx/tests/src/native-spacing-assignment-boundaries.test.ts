@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { readPackage } from "../../../safe-bash-docx-engine/tests/assertions.js";
@@ -55,14 +56,14 @@ it(`${route} ${assignment.invalid ? "rejects" : "retains"} native ${owner} ${ass
     if (assignment.invalid) { await expect(apply()).rejects.toMatchObject({ code: "usage" }); expect(published).toBe(0); }
     else await apply();
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Retain destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", new TextEncoder().encode("Retain destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify(batch)}' --output /destination --force --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(assignment.invalid ? 2 : 0);
-      if (assignment.invalid) { expect(JSON.parse(result.stdout).errors[0].code).toBe("usage"); expect(new TextDecoder().decode(await fs.readFile("/destination"))).toBe("Retain destination"); }
-      else memory.writeFileSync("/output", await fs.readFile("/destination"));
-      expect(await fs.readFile("/input")).toEqual(input);
+      if (assignment.invalid) { expect(JSON.parse(result.stdout).errors[0].code).toBe("usage"); expect(new TextDecoder().decode(await readFuseFile(fs, "/destination"))).toBe("Retain destination"); }
+      else memory.writeFileSync("/output", await readFuseFile(fs, "/destination"));
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));

@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, executeDocumentBatch, writeArchive } from "../../src/sdk.js";
 import { textContext, textFixture, w, r } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -41,13 +42,13 @@ it(`${route} respects ${guard} before active ${carrier} attribute edits; ${kind}
     if (guard === "cancelled") await expect(pending).rejects.toBeInstanceOf(Error); else await expect(pending).rejects.toMatchObject({code: "unsupported-edit"});
     expect(memory.readFileSync("/output")).toEqual(Buffer.alloc(0));
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", enc("sentinel")); await fs.writeFile("/ops", enc(JSON.stringify({version: 1, operations})));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/output", enc("sentinel")); await writeFuseFile(fs, "/ops", enc(JSON.stringify({version: 1, operations})));
     const engine = createDocxInspectionCommandEngine({limits: textContext.limits});
-    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: {execute(request) {return engine.execute({...request, signal: controller.signal});}}}));
+    const shell = new Shell({fs}).use(docxCommands({engine: {execute(request) {return engine.execute({...request, signal: controller.signal});}}}));
     const result = await shell.exec("docx batch /input --ops-file /ops --output /output --force --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(guard === "cancelled" ? 130 : 1);
     if (result.stdout) expect(JSON.parse(result.stdout)).toMatchObject({ok: false, data: null, affected: 0, locations: [], errors: [{code: guard === "cancelled" ? "cancelled" : "unsupported-edit"}]});
-    expect(await fs.readFile("/input")).toEqual(input); expect(await fs.readFile("/output")).toEqual(enc("sentinel"));
+    expect(await readFuseFile(fs, "/input")).toEqual(input); expect(await readFuseFile(fs, "/output")).toEqual(enc("sentinel"));
   }
   expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));
 });

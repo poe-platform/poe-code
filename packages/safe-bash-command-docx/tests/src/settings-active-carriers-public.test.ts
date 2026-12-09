@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -20,15 +21,15 @@ for (const value of ["1", "0", "invalid"] as const) for (const route of ["sdk", 
       data = await api.inspectDocumentSettings(input, {}, textContext);
       await api.replaceDocumentText(input, { find: "Retained body", with: "Changed body", first: true, output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/output", bytes); } } });
     } else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const read = await shell.exec("docx settings list /input --json");
         expect(read.exitCode, read.stdout + read.stderr).toBe(0); resource = JSON.parse(read.stdout).data; data = await api.inspectDocumentSettings(input, {}, textContext);
         const result = await shell.exec("docx text replace /input --find 'Retained body' --with 'Changed body' --first --output /output --json");
         expect(result.exitCode, result.stdout + result.stderr).toBe(0);
-        memory.writeFileSync("/output", await fs.readFile("/output"));
-        expect(await fs.readFile("/input")).toEqual(input);
+        memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
+        expect(await readFuseFile(fs, "/input")).toEqual(input);
       } finally { await shell.dispose(); }
     }
     const hidden = carrier === "ignored" || carrier === "inactive";
@@ -67,12 +68,12 @@ for (const duplicate of [false, true]) for (const route of ["sdk", "cli"] as con
     let resource: api.SettingsResourceListData | undefined;
     if (route === "sdk") data = await api.inspectDocumentSettings(input, {}, textContext);
     else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const result = await shell.exec("docx settings list /input --json");
         expect(result.exitCode, result.stdout + result.stderr).toBe(0);
-        resource = JSON.parse(result.stdout).data; data = await api.inspectDocumentSettings(input, {}, textContext); expect(await fs.readFile("/input")).toEqual(input);
+        resource = JSON.parse(result.stdout).data; data = await api.inspectDocumentSettings(input, {}, textContext); expect(await readFuseFile(fs, "/input")).toEqual(input);
       } finally { await shell.dispose(); }
     }
     expect(data.items[0]!.details.updateFields).toBe(duplicate ? null : true);

@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, inspectDocument, writeArchive } from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -38,11 +39,11 @@ it(`${route} rejects duplicate ${duplicate}; ${kind} strict=${strict} ${compress
   if (route === "model") {expect((await Document(valid, textContext)).paragraphs[0]!.text).toBe("Original coast"); await expect(Document(input, textContext)).rejects.toMatchObject({code: "invalid-container"});}
   else if (route === "sdk") {expect((await inspectDocument(valid, textContext)).kind).toBe(kind); await expect(inspectDocument(input, textContext)).rejects.toMatchObject({code: "invalid-container"});}
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/valid", valid); await fs.writeFile("/input", input);
-    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/valid", valid); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const control = await shell.exec("docx inspect /valid --json"); expect(control.exitCode, control.stderr).toBe(0);
     const result = await shell.exec("docx inspect /input --json"); expect(result.exitCode).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ok: false, data: null, affected: 0, locations: [], errors: [expect.objectContaining({code: "invalid-container"})]});
-    expect(await fs.readFile("/input")).toEqual(retained); expect(await fs.readFile("/valid")).toEqual(valid);
+    expect(await readFuseFile(fs, "/input")).toEqual(retained); expect(await readFuseFile(fs, "/valid")).toEqual(valid);
   }
   expect(input).toEqual(retained); expect(memory.readFileSync("/input")).toEqual(Buffer.from(zipped));
 });

@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { beforeAll, expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { beforeAll, expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, replaceDocumentImage, writeArchive } from "../../src/sdk.js";
 import { replacementFixture, replacementPng, replacementBinary, replacementContext } from "../../../safe-bash-docx-engine/tests/fixtures/image-replacement.js";
@@ -30,10 +31,10 @@ it(`${route} replaces image in ${carrier} relationships with ${retainedBy} resou
   const input = new Uint8Array(memory.readFileSync("/input") as Buffer);
   if (route === "sdk") await replaceDocumentImage(input, {operation: "images.replace", options: {image: 1, shared, file: replacementBinary(), output: "-"}}, {...replacementContext, stdout: sink});
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement.png", replacementPng(89));
-    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: replacementContext.limits})}));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/replacement.png", replacementPng(89));
+    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: replacementContext.limits})}));
     const result = await shell.exec(`docx images replace /input --image 1 ${shared ? "--shared" : ""} --file /replacement.png --output - > /output`);
-    expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+    expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output), doc = await Document(output, replacementContext);
   const changed = [...doc.part.rels.values()].find(row => row.reltype === r + "/image")!;

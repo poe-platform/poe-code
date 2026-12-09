@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -42,15 +43,15 @@ it(`classic comment body active ${carrier}; strict=${strict}; kind=${kind}; rout
   } else if (route === "sdk-batch") {
     const result = await api.executeDocumentBatch(input, { version: 1, operations: [{ operation, arguments: options }] }, read ? {} : { output: "-" }, { ...context, stdout: sink }); data = result.results[0]!.data; expect(result.publication === null).toBe(read);
   } else {
-    const fs = new MemoryFileSystem(), destination = encode("Retained destination"); await fs.writeFile("/source", input); await fs.writeFile("/destination", destination);
-    const batch = { version: 1, operations: route === "model-cli" ? modelOperations : [{ operation, arguments: options }] }; await fs.writeFile("/operations", encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(), destination = encode("Retained destination"); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/source", input); await writeFuseFile(fs, "/destination", destination);
+    const batch = { version: 1, operations: route === "model-cli" ? modelOperations : [{ operation, arguments: options }] }; await writeFuseFile(fs, "/operations", encode(JSON.stringify(batch)));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const command = route === "cli" ? `docx comments ${action} /source${action === "list" ? "" : " --comment 2"}${action === "set" ? " --text Updated海🌊" : ""}` : "docx batch /source --ops-file /operations";
       const result = await shell.exec(command + (read ? "" : " --output /destination --force") + " --json");
-      expect(await fs.readFile("/source")).toEqual(original); if (result.exitCode !== 0 || read) expect(await fs.readFile("/destination")).toEqual(destination);
+      expect(await readFuseFile(fs, "/source")).toEqual(original); if (result.exitCode !== 0 || read) expect(await readFuseFile(fs, "/destination")).toEqual(destination);
       expect(result.exitCode, result.stdout + result.stderr).toBe(0); const envelope = JSON.parse(result.stdout); expect(envelope.ok).toBe(true); expect(envelope.affected).toBe(read ? 0 : 1); data = route === "cli" ? envelope.data : envelope.data.results.at(-1).data;
-      if (!read) memory.writeFileSync("/output", await fs.readFile("/destination"));
+      if (!read) memory.writeFileSync("/output", await readFuseFile(fs, "/destination"));
     } finally { await shell.dispose(); }
   }
   if (route.startsWith("model")) expect(data).toBe(action === "list" ? 2 : "Active海🌊");

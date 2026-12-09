@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -17,7 +18,7 @@ it(`${route} deletes anonymous ${carrier} style or refuses foreign-owner loss; s
   ];
   if (route === "model") {const doc = await api.Document(input, textContext), selected = [...doc.styles][0]!; if (canary) {expect(() => selected.delete()).toThrow(api.UnsupportedEditError); expect([...doc.styles]).toHaveLength(1);} else {selected.delete(); expect(() => selected.element).toThrow(api.StaleHandleError);} await doc.save(sink);}
   else if (route === "sdk") {if (canary) {await expect(api.applyStyleModelBatch(input, {version: 1, operations}, textContext)).rejects.toMatchObject({code: "unsupported-edit"}); expect(memory.readFileSync("/out")).toHaveLength(0);} else await (await api.applyStyleModelBatch(input, {version: 1, operations}, textContext)).save(sink);}
-  else {const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", new TextEncoder().encode("Original destination")); const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: api.createDocxInspectionCommandEngine({limits: textContext.limits})})); try {const r = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({version: 1, operations})}' --json --output /out --force`); expect(r.exitCode, r.stdout + r.stderr).toBe(canary ? 1 : 0); if (canary) {expect(JSON.parse(r.stdout).errors[0].code).toBe("unsupported-edit"); expect(new TextDecoder().decode(await fs.readFile("/out"))).toBe("Original destination");} else memory.writeFileSync("/out", await fs.readFile("/out")); expect(await fs.readFile("/input")).toEqual(input);} finally {await shell.dispose();}}
+  else {const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/out", new TextEncoder().encode("Original destination")); const shell = new Shell({fs}).use(docxCommands({engine: api.createDocxInspectionCommandEngine({limits: textContext.limits})})); try {const r = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({version: 1, operations})}' --json --output /out --force`); expect(r.exitCode, r.stdout + r.stderr).toBe(canary ? 1 : 0); if (canary) {expect(JSON.parse(r.stdout).errors[0].code).toBe("unsupported-edit"); expect(new TextDecoder().decode(await readFuseFile(fs, "/out"))).toBe("Original destination");} else memory.writeFileSync("/out", await readFuseFile(fs, "/out")); expect(await readFuseFile(fs, "/input")).toEqual(input);} finally {await shell.dispose();}}
   if (canary) {if (route === "model") expect(new Uint8Array(memory.readFileSync("/out") as Buffer)).toEqual(input); return;}
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), before = readPackage(input), after = readPackage(output); assertPackageLinks(after);
   for (const [name, bytes] of before) if (name !== "word/styles.xml") expect(after.get(name), name).toEqual(bytes);

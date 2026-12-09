@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -33,11 +34,11 @@ it(`returned comment story part ID read admits physical fanout; strict=${strict}
   } else if (route === "sdk") {
     const batch = await api.applyStyleModelBatch(input, { version: 1, operations }, context); expect(batch.results.at(-1)!.value).toBe(32); expect(batch.affected).toBe(0); await batch.save(sink);
   } else {
-    const fs = new MemoryFileSystem(), destination = new TextEncoder().encode("Retained destination"); await fs.writeFile("/input", input); await fs.writeFile("/destination", destination); await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
+    const fs = createMemoryFuseFileSystem(), destination = new TextEncoder().encode("Retained destination"); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", destination); await writeFuseFile(fs, "/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /operations --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, affected: 0, data: { publication: null, results: [{}, {}, {}, {}, {}, { data: 32 }] }, errors: [] });
-      expect(await fs.readFile("/input")).toEqual(input); expect(await fs.readFile("/destination")).toEqual(destination); memory.writeFileSync("/output", input);
+      expect(await readFuseFile(fs, "/input")).toEqual(input); expect(await readFuseFile(fs, "/destination")).toEqual(destination); memory.writeFileSync("/output", input);
     } finally { await shell.dispose(); }
   }
   expect(new Uint8Array(memory.readFileSync("/output") as Buffer)).toEqual(input); expect(new Uint8Array(memory.readFileSync("/input") as Buffer)).toEqual(input);

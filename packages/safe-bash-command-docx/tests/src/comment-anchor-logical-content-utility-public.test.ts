@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -37,17 +38,17 @@ it(`utility comment logical content preserves model parity; strict=${strict}; ki
     if (sample.accepted) await pending;
     else await expect(pending).rejects.toMatchObject({ code: "usage" });
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const retained = new TextEncoder().encode("Retained destination"); await fs.writeFile("/destination", retained); await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const retained = new TextEncoder().encode("Retained destination"); await writeFuseFile(fs, "/destination", retained); await writeFuseFile(fs, "/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const command = route === "cli" ? `docx comments add /input --select '${select}' --author '' --timestamp 2026-03-04T05:06:07Z --text 'Added note'` : "docx batch /input --ops-file /operations";
       const result = await shell.exec(command + " --output /destination --force --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(sample.accepted ? 0 : 2);
       const envelope = JSON.parse(result.stdout);
       expect(envelope).toMatchObject({ affected: sample.accepted ? 1 : 0, ok: sample.accepted });
-      if (sample.accepted) memory.writeFileSync("/output", await fs.readFile("/destination"));
-      else { expect(envelope.errors[0].code).toBe("usage"); expect(await fs.readFile("/destination")).toEqual(retained); }
-      expect(await fs.readFile("/input")).toEqual(input);
+      if (sample.accepted) memory.writeFileSync("/output", await readFuseFile(fs, "/destination"));
+      else { expect(envelope.errors[0].code).toBe("usage"); expect(await readFuseFile(fs, "/destination")).toEqual(retained); }
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   if (sample.accepted) {

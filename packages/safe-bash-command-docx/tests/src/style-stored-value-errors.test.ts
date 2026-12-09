@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -40,13 +41,13 @@ it(`reports stored ${scenario.name} with a neutral value error; ${route}; ${carr
     await expect(rejection).rejects.toMatchObject({ code: "invalid-package" });
   }
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", enc("Retain destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", enc("Retain destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx styles list /input --json"), envelope = JSON.parse(result.stdout);
       expect(result.exitCode, result.stdout + result.stderr).toBe(1);
       expect(envelope).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-package" }] });
-      expect(await fs.readFile("/input")).toEqual(input); expect(await fs.readFile("/destination")).toEqual(enc("Retain destination"));
+      expect(await readFuseFile(fs, "/input")).toEqual(input); expect(await readFuseFile(fs, "/destination")).toEqual(enc("Retain destination"));
     } finally { await shell.dispose(); }
   }
   expect(new Uint8Array(volume.readFileSync("/input") as Buffer)).toEqual(input);

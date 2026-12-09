@@ -1,7 +1,8 @@
 import { Volume } from "memfs";
 import { expect, it, onTestFinished } from "vitest";
 import { nativeRepeatTemplate } from "../../../safe-bash-docx-engine/tests/native-repeat-template.js";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import type * as compiledTypes from "safe-bash-command-docx/sdk";
@@ -141,12 +142,13 @@ for (const strict of [false, true])
                 changes: [{ revision: { id: "7", type: "insert" } }]
               });
             } else {
-              const fs = new MemoryFileSystem(),
+              const fs = createMemoryFuseFileSystem(),
                 destination = new TextEncoder().encode("Retained forced destination");
-              await fs.writeFile("/input", input);
-              await fs.writeFile("/output", destination);
-              await fs.writeFile("/ops", new TextEncoder().encode(JSON.stringify(batch)));
-              const shell = new Shell({ fs: fs.fuse! }).use(
+              onTestFinished(() => fs.destroy());
+              await writeFuseFile(fs, "/input", input);
+              await writeFuseFile(fs, "/output", destination);
+              await writeFuseFile(fs, "/ops", new TextEncoder().encode(JSON.stringify(batch)));
+              const shell = new Shell({ fs }).use(
                 docxCommands({
                   engine: product.createDocxInspectionCommandEngine({ limits, documentLimits })
                 })
@@ -159,18 +161,18 @@ for (const strict of [false, true])
                     " --output /output --force --json"
                 );
                 expect(
-                  Buffer.compare(Buffer.from(await fs.readFile("/input")), Buffer.from(original))
+                  Buffer.compare(Buffer.from(await readFuseFile(fs, "/input")), Buffer.from(original))
                 ).toBe(0);
                 if (response.exitCode !== 0)
                   expect(
                     Buffer.compare(
-                      Buffer.from(await fs.readFile("/output")),
+                      Buffer.from(await readFuseFile(fs, "/output")),
                       Buffer.from(destination)
                     )
                   ).toBe(0);
                 expect(response.exitCode, response.stdout + response.stderr).toBe(0);
                 expect(JSON.parse(response.stdout)).toMatchObject({ ok: true, errors: [] });
-                memory.writeFileSync("/output", await fs.readFile("/output"));
+                memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
               } finally {
                 await shell.dispose();
               }

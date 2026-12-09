@@ -1,7 +1,8 @@
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import type { DocxSchemaData } from "../../src/discovery.js";
@@ -29,13 +30,13 @@ it(`review native resource schema and relationship order; strict=${strict}; kind
   let result: unknown;
   if (route === "sdk-batch") result = (await api.executeDocumentBatch(input, batch, { dryRun: true }, { ...textContext, encoding: { order: "input", compression: "store" } })).results[0];
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const response = await shell.exec((route === "cli-batch" ? `docx batch /input --ops-json '${JSON.stringify(batch)}' --dry-run` : `docx ${operation.split(".").join(" ")} /input${operation === "comments.get" ? " --comment 1" : ""}`) + " --json");
       expect(response.exitCode, response.stdout + response.stderr).toBe(0);
       const envelope = JSON.parse(response.stdout); result = route === "cli-batch" ? envelope.data.results[0] : envelope;
-      expect(await fs.readFile("/input")).toEqual(input);
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   const schema = api.getDocxDiscovery({ operation: "schema", inputs: [], options: { operation } })!.data as DocxSchemaData;

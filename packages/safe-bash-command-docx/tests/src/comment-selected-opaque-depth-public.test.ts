@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -27,9 +28,9 @@ it(`selected comment opaque depth refuses atomically; strict=${strict}; kind=${k
     const pending = route === "sdk" ? api.editDocumentComments(input, { operation, options: { ...options, output: "-" } } as api.CommentEditRequest, io) : api.executeDocumentBatch(input, batch, { output: "-" }, io);
     await expect(pending).rejects.toMatchObject({ code: "unsupported-edit" }); expect(memory.statSync("/output").size).toBe(0);
   } else {
-    const fs = new MemoryFileSystem(), destination = enc("Retained destination"); await fs.writeFile("/source", input); await fs.writeFile("/destination", destination); await fs.writeFile("/operations", enc(JSON.stringify(batch)));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
-    try { const result = await shell.exec((route === "cli" ? `docx comments ${action} /source --comment 1${action === "set" ? " --text Changed" : ""}` : "docx batch /source --ops-file /operations") + " --output /destination --force --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "unsupported-edit" }] }); expect(await fs.readFile("/source")).toEqual(original); expect(await fs.readFile("/destination")).toEqual(destination); } finally { await shell.dispose(); }
+    const fs = createMemoryFuseFileSystem(), destination = enc("Retained destination"); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/source", input); await writeFuseFile(fs, "/destination", destination); await writeFuseFile(fs, "/operations", enc(JSON.stringify(batch)));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
+    try { const result = await shell.exec((route === "cli" ? `docx comments ${action} /source --comment 1${action === "set" ? " --text Changed" : ""}` : "docx batch /source --ops-file /operations") + " --output /destination --force --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "unsupported-edit" }] }); expect(await readFuseFile(fs, "/source")).toEqual(original); expect(await readFuseFile(fs, "/destination")).toEqual(destination); } finally { await shell.dispose(); }
   }
   expect(input).toEqual(original); expect(readPackage(input, limits)).toEqual(before); expect(before.get("word/comments.xml")).toEqual(enc(comments));
 });

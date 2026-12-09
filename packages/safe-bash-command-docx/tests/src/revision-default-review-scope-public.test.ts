@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -21,12 +22,12 @@ it(`dedicated revision inventory does not hide non-body review; strict=${strict}
   if (route === "sdk") ids = (await api.inspectDocumentRevisions(input, options, context)).items.map(item => item.id);
   else if (route === "sdk-batch") { const result = await api.executeDocumentBatch(input, batch, { dryRun: true }, context); ids = (result.results[0]!.data as { items: { properties: { name: string; value: unknown }[] }[] }).items.map(item => item.properties.find(property => property.name === "id")!.value); }
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const response = await shell.exec((route === "cli" ? `docx revisions list /input${scope === undefined ? "" : ` --scope ${scope}`}` : `docx batch /input --ops-json '${JSON.stringify(batch)}' --dry-run`) + " --json");
       expect(response.exitCode, response.stdout + response.stderr).toBe(0); const result = JSON.parse(response.stdout), data = route === "cli" ? result.data : result.data.results[0].data; ids = data.items.map((item: { properties: { name: string; value: unknown }[] }) => item.properties.find(property => property.name === "id")!.value);
-      expect(await fs.readFile("/input")).toEqual(input);
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   expect(ids).toEqual(scope === "body" ? [] : ["2", "3", "4", "5"]);

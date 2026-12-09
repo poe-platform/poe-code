@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -34,15 +35,16 @@ for (const route of ["sdk", "cli"] as const)
       if (allowed) await expect(operation).resolves.toMatchObject({ changed: true });
       else { await expect(operation).rejects.toMatchObject({ code: "unsupported-edit" }); expect(memory.readFileSync("/output")).toHaveLength(0); }
     } else {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input", input); await fs.writeFile("/replacement", encode(afterXml)); await fs.writeFile("/output", encode("Existing destination"));
-      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/replacement", encode(afterXml)); await writeFuseFile(fs, "/output", encode("Existing destination"));
+      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const result = await shell.exec("docx xml set /input --part /word/settings.xml --file /replacement --output /output --force --json");
         expect(result.exitCode, result.stdout + result.stderr).toBe(allowed ? 0 : 1);
-        if (allowed) memory.writeFileSync("/output", await fs.readFile("/output"));
-        else { expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "unsupported-edit" }] }); expect(await fs.readFile("/output")).toEqual(encode("Existing destination")); }
-        expect(await fs.readFile("/input")).toEqual(input);
+        if (allowed) memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
+        else { expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "unsupported-edit" }] }); expect(await readFuseFile(fs, "/output")).toEqual(encode("Existing destination")); }
+        expect(await readFuseFile(fs, "/input")).toEqual(input);
       } finally { await shell.dispose(); }
     }
     if (allowed) {
@@ -66,9 +68,9 @@ for (const route of ["sdk", "cli"] as const)
     const memory = Volume.fromJSON({ "/output": "" });
     if (route === "sdk") await api.replaceDocumentXmlPart(input, encode(afterXml), { part: "/word/settings.xml", output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/output", bytes); } } });
     else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", encode(afterXml));
-      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-      try { const result = await shell.exec("docx xml set /input --part /word/settings.xml --file /replacement --output /output --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input); }
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/replacement", encode(afterXml));
+      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      try { const result = await shell.exec("docx xml set /input --part /word/settings.xml --file /replacement --output /output --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input); }
       finally { await shell.dispose(); }
     }
     const output = new Uint8Array(memory.readFileSync("/output") as Buffer);

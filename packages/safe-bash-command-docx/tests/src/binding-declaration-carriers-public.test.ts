@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { chartFixture, chartContext } from "../../../safe-bash-docx-engine/tests/fixtures/charts.js";
@@ -55,16 +56,16 @@ for (const route of ["sdk", "cli"] as const)
       if (rejected) await expect(pending).rejects.toMatchObject({ code: "unsupported-edit" });
       else expect((await pending).changed).toBe(true);
     } else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", replacement); await fs.writeFile("/output", encode("Existing destination"));
-      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: chartContext.limits }) }));
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/replacement", replacement); await writeFuseFile(fs, "/output", encode("Existing destination"));
+      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: chartContext.limits }) }));
       try {
         const result = await shell.exec(`docx ${raw ? `xml set /input --part ${part} --file /replacement` : "controls bind /input --all --binding target --value-json '\"Updated\"'"} --output /output --force --json`);
         expect(result.exitCode, result.stdout + result.stderr).toBe(rejected ? 1 : 0);
         if (rejected) {
           expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, affected: 0, errors: [{ code: "unsupported-edit" }] });
-          expect(await fs.readFile("/output")).toEqual(encode("Existing destination"));
-        } else memory.writeFileSync("/output", await fs.readFile("/output"));
-        expect(await fs.readFile("/input")).toEqual(input);
+          expect(await readFuseFile(fs, "/output")).toEqual(encode("Existing destination"));
+        } else memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
+        expect(await readFuseFile(fs, "/input")).toEqual(input);
       } finally { await shell.dispose(); }
     }
     const output = new Uint8Array(memory.readFileSync("/output") as Buffer);

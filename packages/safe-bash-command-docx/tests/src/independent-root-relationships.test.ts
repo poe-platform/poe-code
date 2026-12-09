@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, applyStyleModelBatch, createDocxInspectionCommandEngine, editDocumentProperties, inspectDocument, inspectDocumentProperties, writeArchive } from "../../src/sdk.js";
 import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -31,11 +32,11 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     const document = await Document(input, context); expect(document.part.package.rels.xml).toBe(new TextDecoder().decode(parts.get(root))); document.core_properties.title = value; await document.save(sink);
   } else if (route === "sdk-batch") { const document = await applyStyleModelBatch(input, batch, context); await document.save(sink); } else if (route === "sdk") await editDocumentProperties(input, { operation: "properties.set", name, value, ...(group === "custom" ? { type: "string" as const } : {}), output: "-" }, context);
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops.json", encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops.json", encode(JSON.stringify(batch)));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     const inspection = await shell.exec("docx inspect /input --json"); expect(inspection.exitCode, inspection.stderr).toBe(0); expect(JSON.parse(inspection.stdout).data.relationships).toEqual(before.relationships);
     const command = route === "batch-shell" ? "batch --ops-file /ops.json --timestamp 2026-01-02T03:04:05Z" : "properties set --name " + name + " --value '" + value + "'" + (group === "custom" ? " --type string" : "");
-    const result = await shell.exec("docx " + command + " /input --output - > /output"); expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe(""); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+    const result = await shell.exec("docx " + command + " /input --output - > /output"); expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe(""); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);
   expect([...saved.keys()].filter(name => parts.has(name))).toEqual([...parts.keys()]); expect([...saved.keys()].filter(name => name.toLowerCase() === "_rels/.rels")).toEqual([root]);

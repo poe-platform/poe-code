@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
@@ -47,14 +48,14 @@ it(`${route} resolves native ${owner} empty style name present=${present} in ${c
       expect(readPackage(new Uint8Array(memory.readFileSync("/output") as Buffer))).toEqual(before);
     } else { await expect(pending).rejects.toBeInstanceOf(api.MissingKeyError); expect(memory.readFileSync("/output")).toEqual(Buffer.alloc(0)); }
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", enc("retained")); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/output", enc("retained")); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const response = await shell.exec("docx batch /input --ops-file /ops --output /output --force --json"), envelope = JSON.parse(response.stdout);
       expect(response.exitCode, response.stdout + response.stderr).toBe(present ? 0 : 1); expect(envelope.affected).toBe(0);
-      if (present) { expect(envelope.data.results.at(-1).data).toBe("ActiveEmpty"); expect(readPackage(await fs.readFile("/output"))).toEqual(before); }
-      else { expect(envelope).toMatchObject({ ok: false, data: null, errors: [{ code: "missing-selection" }] }); expect(await fs.readFile("/output")).toEqual(enc("retained")); }
-      expect(await fs.readFile("/input")).toEqual(input);
+      if (present) { expect(envelope.data.results.at(-1).data).toBe("ActiveEmpty"); expect(readPackage(await readFuseFile(fs, "/output"))).toEqual(before); }
+      else { expect(envelope).toMatchObject({ ok: false, data: null, errors: [{ code: "missing-selection" }] }); expect(await readFuseFile(fs, "/output")).toEqual(enc("retained")); }
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));

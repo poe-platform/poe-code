@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -30,9 +31,9 @@ it(`custom property ID allocation preserves admitted physical fanout; strict=${s
     const result = await api.editDocumentProperties(input, { operation: "properties.set", name: "custom:Fresh", type: "boolean", value: false, output: "-" }, { ...context, stdout: { async write(bytes) { memory.appendFileSync("/output", bytes); } } });
     expect(result).toMatchObject({ changed: true, changes: [{ kind: "add" }] });
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", enc("Retained destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
-    try { const result = await shell.exec("docx properties set /input --name custom:Fresh --type boolean --value false --output /destination --force --json"); expect(Buffer.compare(Buffer.from(await fs.readFile("/input")), Buffer.from(input))).toBe(0); if (result.exitCode !== 0) expect(await fs.readFile("/destination")).toEqual(enc("Retained destination")); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, affected: 1, errors: [] }); memory.writeFileSync("/output", await fs.readFile("/destination")); } finally { await shell.dispose(); }
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", enc("Retained destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
+    try { const result = await shell.exec("docx properties set /input --name custom:Fresh --type boolean --value false --output /destination --force --json"); expect(Buffer.compare(Buffer.from(await readFuseFile(fs, "/input")), Buffer.from(input))).toBe(0); if (result.exitCode !== 0) expect(await readFuseFile(fs, "/destination")).toEqual(enc("Retained destination")); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, affected: 1, errors: [] }); memory.writeFileSync("/output", await readFuseFile(fs, "/destination")); } finally { await shell.dispose(); }
   }
   const saved = readPackage(new Uint8Array(memory.readFileSync("/output") as Buffer), limits);
   expect([...saved.keys()]).toEqual([...before.keys()]);

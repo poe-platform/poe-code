@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
@@ -37,13 +38,13 @@ it(`${route} bounds native ${owner} detached drawing ID after ${previous} in ${c
     if (valid) { const result = await pending; fragment = new Uint8Array(Buffer.from((result.results.at(-1)!.data as { base64: string }).base64, "base64")); }
     else { await expect(pending).rejects.toBeInstanceOf(api.ResourceLimitError); await expect(pending).rejects.toMatchObject({ code: "limit-exceeded", operationIndex: operations.length - 2 }); expect(memory.readFileSync("/output").length).toBe(0); memory.writeFileSync("/output", input); }
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", enc("Retained destination")); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/output", enc("Retained destination")); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /ops --output /output --force --json"), envelope = JSON.parse(result.stdout); expect(result.exitCode, result.stdout + result.stderr).toBe(valid ? 0 : 4);
-      if (valid) { fragment = new Uint8Array(Buffer.from(envelope.data.results.at(-1).data.base64, "base64")); memory.writeFileSync("/output", await fs.readFile("/output")); }
-      else { expect(envelope).toMatchObject({ ok: false, affected: 0, data: null, errors: [{ code: "limit-exceeded", operationIndex: operations.length - 2 }] }); expect(await fs.readFile("/output")).toEqual(enc("Retained destination")); memory.writeFileSync("/output", input); }
-      expect(await fs.readFile("/input")).toEqual(input);
+      if (valid) { fragment = new Uint8Array(Buffer.from(envelope.data.results.at(-1).data.base64, "base64")); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); }
+      else { expect(envelope).toMatchObject({ ok: false, affected: 0, data: null, errors: [{ code: "limit-exceeded", operationIndex: operations.length - 2 }] }); expect(await readFuseFile(fs, "/output")).toEqual(enc("Retained destination")); memory.writeFileSync("/output", input); }
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), after = readPackage(output);

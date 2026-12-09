@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import type * as compiledTypes from "safe-bash-command-docx/sdk";
@@ -64,14 +65,14 @@ it(`complete repeat value ${scenario.name}; strict=${strict}; kind=${kind}; shap
     const pending = route.endsWith("batch") ? product.executeDocumentBatch(input, batch, { output: "-" }, io) : product.editDocumentControlRepeats(input, { ...arguments_, output: "-" }, io);
     if (scenario.error) await expect(pending).rejects.toMatchObject({ code: scenario.error }); else await pending;
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const retained = encode("Retained forced destination"); await fs.writeFile("/output", retained);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const retained = encode("Retained forced destination"); await writeFuseFile(fs, "/output", retained);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const command = route.endsWith("batch") ? `docx batch /input --ops-json ${quote(JSON.stringify(batch))}` : `docx controls repeat /input --control 1 --data-json ${quote(JSON.stringify(data))}`;
       const response = await shell.exec(command + " --output /output --force --json"); expect(response.exitCode, response.stdout + response.stderr).toBe(scenario.error ? scenario.error === "usage" ? 2 : 1 : 0);
-      if (scenario.error) { expect(JSON.parse(response.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: scenario.error }] }); expect(await fs.readFile("/output")).toEqual(retained); }
-      else { expect(JSON.parse(response.stdout).ok).toBe(true); memory.writeFileSync("/output", await fs.readFile("/output")); }
-      expect(await fs.readFile("/input")).toEqual(original);
+      if (scenario.error) { expect(JSON.parse(response.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: scenario.error }] }); expect(await readFuseFile(fs, "/output")).toEqual(retained); }
+      else { expect(JSON.parse(response.stdout).ok).toBe(true); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); }
+      expect(await readFuseFile(fs, "/input")).toEqual(original);
     } finally { await shell.dispose(); }
   }
   expect(input).toEqual(original); expect(readPackage(input)).toEqual(parts);

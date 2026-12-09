@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, DocumentArchiveEditor, createDocxInspectionCommandEngine, editDocumentLists, editDocumentParagraphs, editDocumentLinks, formatDocumentRuns, replaceDocumentText, writeArchive } from "../../src/sdk.js";
 import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -80,13 +81,13 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     expect(result.changes[0]!.before.value.part).toBe("/" + decodeURI(target));
     expect(result.changes[0]!.after.value.part).toBe("/" + decodeURI(target));
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
     const path = operation === "replace" ? "text replace /input --find Original --with Revised --first" : operation === "format" ? "runs set /input --run 1 --bold true" : operation === "list" ? "lists add /input --kind decimal --text Inserted"
       : operation === "link" ? "links add /input --target https://original.invalid/inert --text Inserted" : operation === "inline" ? "runs add /input --text Inserted" : "paragraphs add /input --text Inserted";
-    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec(`docx ${path} --scope ${scope} --paragraph 1 --output - > /output`);
+    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec(`docx ${path} --scope ${scope} --paragraph 1 --output - > /output`);
     expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe("");
-    memory.writeFileSync("/output", await fs.readFile("/output"));
-    expect(await fs.readFile("/input")).toEqual(input);
+    memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
+    expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const saved = new Uint8Array(memory.readFileSync("/output") as Buffer), after = readPackage(saved);
   assertLinks(after);
@@ -131,11 +132,11 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     const result = await replaceDocumentText(input, { scope, paragraph: 1, find: "Original", with: "Revised", first: true, output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/output", bytes); } } });
     expect(result.changes).toHaveLength(1);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec(`docx text replace /input --find Original --with Revised --first --scope ${scope} --paragraph 1 --output - > /output`);
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec(`docx text replace /input --find Original --with Revised --first --scope ${scope} --paragraph 1 --output - > /output`);
     expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe("");
-    memory.writeFileSync("/output", await fs.readFile("/output"));
-    expect(await fs.readFile("/input")).toEqual(input);
+    memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
+    expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const after = readPackage(new Uint8Array(memory.readFileSync("/output") as Buffer)), target = scope === "body" ? names.main : names.header;
   assertLinks(after);

@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it, vi } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, vi, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { compiledPublicRuntime } from "../tests/compiled-public-runtime.js";
@@ -45,8 +46,8 @@ it(`placeholder boolean state ${state.name}; strict=${strict}; kind=${kind}; cod
     if (rejected) await expect(pending).rejects.toMatchObject({ code: "unsupported-edit" });
     else { const value = await pending; if (operation === "read") result = route === "sdk-batch" ? (value as { results: readonly { data: unknown }[] }).results[0]!.data as api.ControlReadData : value as api.ControlReadData; }
   } else {
-    const fs = new MemoryFileSystem(), retained = encode("Retained destination"); await fs.writeFile("/input", input); await fs.writeFile("/output", retained); await fs.writeFile("/ops", encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(), retained = encode("Retained destination"); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/output", retained); await writeFuseFile(fs, "/ops", encode(JSON.stringify(batch)));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const flags = operation === "read" ? "" : operation === "fill" ? "--all --text 'Filled 海🌊'" : operation === "empty-repeat" ? "--control 1 --data-json '[]'" : "--data-json '[]'";
       const response = await shell.exec((route === "cli-batch" ? "docx batch /input --ops-file /ops" : `docx ${operationId.split(".").join(" ")} /input ${flags}`) + (operation === "read" ? (route === "cli-batch" ? " --dry-run" : "") : " --output /output --force") + " --json");
@@ -54,9 +55,9 @@ it(`placeholder boolean state ${state.name}; strict=${strict}; kind=${kind}; cod
       const envelope = JSON.parse(response.stdout);
       if (rejected) expect(envelope).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "unsupported-edit" }] });
       else if (operation === "read") result = route === "cli-batch" ? envelope.data.results[0].data : envelope.data;
-      else memory.writeFileSync("/output", await fs.readFile("/output"));
-      if (operation === "read" || rejected) expect(await fs.readFile("/output")).toEqual(retained);
-      expect(await fs.readFile("/input")).toEqual(original);
+      else memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
+      if (operation === "read" || rejected) expect(await readFuseFile(fs, "/output")).toEqual(retained);
+      expect(await readFuseFile(fs, "/input")).toEqual(original);
     } finally { await shell.dispose(); }
   }
   expect(input).toEqual(original); expect(new Uint8Array(memory.readFileSync("/input") as Buffer)).toEqual(original);

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textFixture, textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -32,7 +33,7 @@ it(`${route} independently executes exact package witness R${c.row}; ${kind}; st
     else { const descriptor = { path: "/media/" + c.filename, capability: "command" }, image = await (c.action === "package-add" ? owner : owner.image_parts).get_or_add_image_part(descriptor); expect(image.partname.toString()).toBe(c.expected); expect(owner.image_parts.has(image)).toBe(true); expect(image.blob).toEqual(images.input); if (c.action === "match") expect(await owner.image_parts.get_or_add_image_part(descriptor)).toBe(image); }
     expect(owner.image_parts.length).toBe(c.count); await doc.save(sink);
   } else if (route === "sdk") { const result = await api.applyStyleModelBatch(input, { version: 1, operations }, context); observe(result.results.map(r => r.value)); await result.save(sink); }
-  else { const fs = new MemoryFileSystem(); await fs.mkdir("/media"); if (c.action !== "gather") await fs.writeFile("/media/" + c.filename, images.input); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations }))); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) })); try { const r = await shell.exec("docx batch /input --ops-file /ops --json" + (c.action === "gather" ? "" : " --output /out")); expect(r.exitCode, r.stdout + r.stderr).toBe(0); observe(JSON.parse(r.stdout).data.results.map((i: { data: unknown }) => i.data)); v.writeFileSync("/out", c.action === "gather" ? input : await fs.readFile("/out")); expect(await fs.readFile("/input")).toEqual(input); } finally { await shell.dispose(); } }
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await mkdirFusePath(fs, "/media"); if (c.action !== "gather") await writeFuseFile(fs, "/media/" + c.filename, images.input); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations }))); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) })); try { const r = await shell.exec("docx batch /input --ops-file /ops --json" + (c.action === "gather" ? "" : " --output /out")); expect(r.exitCode, r.stdout + r.stderr).toBe(0); observe(JSON.parse(r.stdout).data.results.map((i: { data: unknown }) => i.data)); v.writeFileSync("/out", c.action === "gather" ? input : await readFuseFile(fs, "/out")); expect(await readFuseFile(fs, "/input")).toEqual(input); } finally { await shell.dispose(); } }
   const output = new Uint8Array(v.readFileSync("/out") as Buffer), saved = readPackage(output); assertPackageLinks(saved);
   for (const [name, bytes] of parts) if (name !== "[Content_Types].xml" || ["match", "gather"].includes(c.action)) expect(saved.get(name), name).toEqual(bytes);
   if (c.action !== "gather") expect(saved.get(c.expected.slice(1))).toEqual(images.input);

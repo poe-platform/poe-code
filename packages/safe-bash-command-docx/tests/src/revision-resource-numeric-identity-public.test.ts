@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -20,14 +21,14 @@ it(`projects only exact numeric native revision identities; strict=${strict}; ki
     if (!exact) await expect(run()).rejects.toThrow("exact numeric revision identity");
     else { const result = await run(); data = "results" in result ? result.results[0]!.data : result; }
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec((route === "cli" ? "docx revisions list /input" : `docx batch /input --ops-json '${JSON.stringify(batch)}' --dry-run`) + " --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(exact ? 0 : 2);
       const envelope = JSON.parse(result.stdout);
       if (exact) data = route === "cli" ? envelope.data : envelope.data.results[0].data;
       else expect(envelope).toMatchObject({ ok: false, data: null, affected: 0, locations: [], errors: [expect.objectContaining({ code: "usage" })] });
-      expect(await fs.readFile("/input")).toEqual(input);
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   if (exact) { const details = (data as { items: { details: { revisionId: number } }[] }).items[0]!.details; expect(details.revisionId).toBe(Number(raw)); expect(BigInt(details.revisionId)).toBe(BigInt(raw)); }

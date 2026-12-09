@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -53,8 +54,8 @@ it(`reserves unselected dangling ${variant.name} during unrelated style allocati
   else if (route === "sdk-create") await publish(api.createDocument({ template: input, content }, { output: "-" }, publication));
   else if (route === "sdk-batch") await publish(api.executeDocumentBatch(input, { version: 1, operations: [{ operation: "styles.add", arguments: { name: "New coast", type: variant.type, bold: true } }] }, { output: "-" }, publication));
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Retained destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", new TextEncoder().encode("Retained destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const model = { version: 1, operations: [{ operation: "model.document.Document.styles.get", receiver: { resultHandle: "document" }, arguments: {}, resultHandle: "styles" }, { operation: "model.styles.styles.Styles.add_style.call", receiver: { resultHandle: "styles" }, arguments: { name: "New coast", styleType: { enum: "WD_STYLE_TYPE", name: variant.type.toUpperCase() } }, resultHandle: "added" }] };
       const command = route === "cli-style" ? `docx styles add /input --name 'New coast' --type ${variant.type} --bold true` : route === "cli-create" ? `docx create --template /input --content-json '${JSON.stringify(content)}'` : `docx batch /input --ops-json '${JSON.stringify(model)}'`;
@@ -62,14 +63,14 @@ it(`reserves unselected dangling ${variant.name} during unrelated style allocati
       if (expectedInvalid) {
         expect(result.exitCode, result.stdout + result.stderr).toBe(1);
         expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-package" }] });
-        expect(await fs.readFile("/destination")).toEqual(new TextEncoder().encode("Retained destination"));
-        expect(await fs.readFile("/input")).toEqual(input);
+        expect(await readFuseFile(fs, "/destination")).toEqual(new TextEncoder().encode("Retained destination"));
+        expect(await readFuseFile(fs, "/input")).toEqual(input);
         return;
       }
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, errors: [] });
-      expect(await fs.readFile("/input")).toEqual(input);
-      memory.writeFileSync("/out", await fs.readFile("/destination"));
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
+      memory.writeFileSync("/out", await readFuseFile(fs, "/destination"));
     } finally { await shell.dispose(); }
   }
   if (expectedInvalid) {

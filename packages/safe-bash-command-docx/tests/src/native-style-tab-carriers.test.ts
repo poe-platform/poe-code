@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, ParagraphStyle, Twips, WD_TAB_ALIGNMENT, WD_TAB_LEADER, applyStyleModelBatch, createDocxInspectionCommandEngine, writeArchive } from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -29,7 +30,7 @@ it(`${route} changes selected style tab ${action} in ${carrier}; ${kind} strict=
   ]};
   if (route === "model") {const doc = await Document(input, textContext), stop = (doc.styles.at("Coast") as ParagraphStyle).paragraph_format.tab_stops.at(0); if (action === "position") stop.position = Twips(2200); else if (action === "alignment") stop.alignment = WD_TAB_ALIGNMENT.DECIMAL; else stop.leader = WD_TAB_LEADER.DASHES; await doc.save(sink);}
   else if (route === "sdk") await (await applyStyleModelBatch(input, batch, textContext)).save(sink);
-  else {const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})); const result = await shell.exec("docx batch /input --ops-json " + quote(JSON.stringify(batch)) + " --output - > /output"); expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);}
+  else {const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})); const result = await shell.exec("docx batch /input --ops-json " + quote(JSON.stringify(batch)) + " --output - > /output"); expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);}
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output), styles = new TextDecoder().decode(saved.get("word/styles.xml"));
   for (const [name, bytes] of parts) if (name !== "word/styles.xml") expect(saved.get(name), name).toEqual(bytes);
   for (const text of ['<!--before-->', '<?keep middle?>', '<!--after-->']) expect(styles).toContain(text);

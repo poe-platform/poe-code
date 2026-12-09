@@ -1,6 +1,7 @@
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished } from 'vitest';
 import { Volume } from 'memfs';
-import { MemoryFileSystem, Shell } from '@poe-platform/safe-bash';
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from '@poe-platform/safe-bash/commands/docx';
 import * as api from "../../src/sdk.js";
 import { textFixture, textContext, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -18,8 +19,8 @@ it(`rejects invalid numbering ID ${JSON.stringify(id)} without publication; ${ro
   if (route === 'model-preserve') { const d = await api.Document(input, textContext); expect(d.paragraphs[0]!.text).toBe('Retain 日本 עברית é 🌊'); expect(d.part.numbering_part.numbering_definitions.length).toBe(1); await expect(d.save(sink)).rejects.toMatchObject({ code: 'invalid-package' }); }
   else if (route === 'sdk') await expect(api.editDocumentLists(input, { operation: 'lists.set', options: { paragraph: 1, restart: true, start: 5, output: '-' } }, pub)).rejects.toMatchObject({ code: 'invalid-package' });
   else if (route === 'sdk-batch') await expect(api.executeDocumentBatch(input, batch, { output: '-' }, pub)).rejects.toMatchObject({ code: 'invalid-package' });
-  else { const fs = new MemoryFileSystem(); await fs.writeFile('/input', input); await fs.writeFile('/out', new TextEncoder().encode('Original destination')); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const r = await shell.exec(route === 'cli' ? 'docx lists set /input --paragraph 1 --restart true --start 5 --output /out --force --json' : `docx batch /input --ops-json '${JSON.stringify(batch)}' --output /out --force --json`); expect(r.exitCode, r.stdout + r.stderr).toBe(1); expect(JSON.parse(r.stdout).errors[0].code).toBe('invalid-package'); expect(new TextDecoder().decode(await fs.readFile('/out'))).toBe('Original destination'); expect(await fs.readFile('/input')).toEqual(input); } finally { await shell.dispose(); }
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, '/input', input); await writeFuseFile(fs, '/out', new TextEncoder().encode('Original destination')); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const r = await shell.exec(route === 'cli' ? 'docx lists set /input --paragraph 1 --restart true --start 5 --output /out --force --json' : `docx batch /input --ops-json '${JSON.stringify(batch)}' --output /out --force --json`); expect(r.exitCode, r.stdout + r.stderr).toBe(1); expect(JSON.parse(r.stdout).errors[0].code).toBe('invalid-package'); expect(new TextDecoder().decode(await readFuseFile(fs, '/out'))).toBe('Original destination'); expect(await readFuseFile(fs, '/input')).toEqual(input); } finally { await shell.dispose(); }
   }
   expect(volume.readFileSync('/out').length).toBe(0); expect(new Uint8Array(volume.readFileSync('/input') as Buffer)).toEqual(input);
 });

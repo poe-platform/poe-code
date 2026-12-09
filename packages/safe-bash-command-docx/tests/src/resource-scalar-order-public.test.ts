@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w, r } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -32,15 +33,15 @@ for (const route of ["sdk", "cli", "batch"] as const)
     let items: readonly { readonly name: string }[];
     if (route === "sdk") items = resource === "settings" ? (await api.inspectDocumentSettings(bytes, {}, textContext)).items : resource === "signatures" ? (await api.inspectDocumentSignatures(bytes, {}, textContext)).items : (await api.inspectDocumentPackageResources(bytes, `${resource}.list`, {}, textContext)).items;
     else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", bytes);
-      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", bytes);
+      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
-        await fs.writeFile("/ops", encode(JSON.stringify({ version: 1, operations: [{ operation: `${resource}.list`, arguments: {} }] })));
+        await writeFuseFile(fs, "/ops", encode(JSON.stringify({ version: 1, operations: [{ operation: `${resource}.list`, arguments: {} }] })));
         const result = await shell.exec(route === "cli" ? `docx ${resource} list /input --json` : "docx batch /input --ops-file /ops --json");
         expect(result.exitCode, result.stdout + result.stderr).toBe(0);
         const envelope = JSON.parse(result.stdout); items = route === "cli" ? envelope.data.items : envelope.data.results[0].data.items;
         if (route === "batch") expect(envelope.data.publication).toBeNull();
-        expect(await fs.readFile("/input")).toEqual(bytes);
+        expect(await readFuseFile(fs, "/input")).toEqual(bytes);
       } finally { await shell.dispose(); }
     }
     expect(items.map(item => item.name)).toEqual(["/resources/豈.xml", "/resources/🌊.xml"]);

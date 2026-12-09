@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -27,13 +28,13 @@ it(`${route} refuses preserving replacement of native ${revision} row content; $
     await expect(api.replaceDocumentText(input, { find: "é 日本 עברית 🌊", with: "Replacement", all: true, view, output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/output", bytes); } } })).rejects.toMatchObject({ code: hidden ? "missing-selection" : "unsupported-edit" });
     expect(memory.readFileSync("/output", "utf8")).toBe("Original destination");
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/out", new TextEncoder().encode("Original destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx text replace /input --find 'é 日本 עברית 🌊' --with Replacement --all --view ${view} --output /out --force --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(1);
       const envelope = JSON.parse(result.stdout); expect(envelope.ok).toBe(false); expect(envelope.errors[0].code).toBe(hidden ? "missing-selection" : "unsupported-edit"); expect(envelope.data).toBeNull(); expect(envelope.affected).toBe(0); expect(envelope.locations).toEqual([]);
-      expect(await fs.readFile("/out")).toEqual(new TextEncoder().encode("Original destination")); expect(await fs.readFile("/input")).toEqual(input);
+      expect(await readFuseFile(fs, "/out")).toEqual(new TextEncoder().encode("Original destination")); expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   expect(new Uint8Array(memory.readFileSync("/input") as Buffer)).toEqual(input);

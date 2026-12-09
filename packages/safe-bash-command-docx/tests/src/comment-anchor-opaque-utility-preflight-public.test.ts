@@ -1,7 +1,8 @@
 import { Volume } from "memfs";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import * as source from "../../src/sdk.js";
 import { compiledPublicRuntime } from "../tests/compiled-public-runtime.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -37,16 +38,16 @@ it(`utility comment anchor ownership preflight; runtime=${runtime}; strict=${str
     if (code) { await expect(pending).rejects.toMatchObject({ code, ...(route === "sdk-batch" ? { operationIndex: 0 } : {}) }); expect(memory.statSync("/output").size).toBe(0); }
     else await pending;
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", retained);
-    await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", retained);
+    await writeFuseFile(fs, "/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "cli" ? `docx comments add /input --select '${select}' --author '' --timestamp 2026-03-04T05:06:07Z --text 'Coastal observation'` : "docx batch /input --ops-file /operations";
       const result = await shell.exec(command + " --output /destination --force --json" + (remaining === "default" ? "" : ` --limit insertedNodes=${remaining}`));
       expect(result.exitCode, result.stdout + result.stderr).toBe(code === "limit-exceeded" ? 4 : code ? 1 : 0);
-      if (code) { expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code, ...(route === "cli-batch" ? { operationIndex: 0 } : {}) }] }); expect(await fs.readFile("/destination")).toEqual(retained); }
-      else { expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, affected: 1 }); memory.writeFileSync("/output", await fs.readFile("/destination")); }
-      expect(await fs.readFile("/input")).toEqual(original);
+      if (code) { expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code, ...(route === "cli-batch" ? { operationIndex: 0 } : {}) }] }); expect(await readFuseFile(fs, "/destination")).toEqual(retained); }
+      else { expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, affected: 1 }); memory.writeFileSync("/output", await readFuseFile(fs, "/destination")); }
+      expect(await readFuseFile(fs, "/input")).toEqual(original);
     } finally { await shell.dispose(); }
   }
   if (code) expect(memory.statSync("/output").size).toBe(0);

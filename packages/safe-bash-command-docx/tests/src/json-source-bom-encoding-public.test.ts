@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as source from "../../src/sdk.js";
 import { compiledPublicRuntime } from "../tests/compiled-public-runtime.js";
@@ -57,19 +58,20 @@ it(`F47 exact JSON source encoding and single leading BOM; strict=${strict}; kin
       expect(caught).toMatchObject({ code: "usage", exitCode: 2 });
     }
   } else {
-    const fs = new MemoryFileSystem(), destination = new TextEncoder().encode("Retained forced destination");
-    await fs.writeFile("/input 海.docx", input); await fs.writeFile("/output 海.docx", destination); await fs.writeFile("/payload JSON 海", payload);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits }) }));
+    const fs = createMemoryFuseFileSystem(), destination = new TextEncoder().encode("Retained forced destination");
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input 海.docx", input); await writeFuseFile(fs, "/output 海.docx", destination); await writeFuseFile(fs, "/payload JSON 海", payload);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits }) }));
     try {
       const quote = (value: string) => "'" + value.split("'").join("'\\''") + "'";
       const flag = operation === "batch" ? "--ops-" : "--data-";
       const command = `docx ${operation === "batch" ? "batch" : "template apply"} '/input 海.docx' ${flag}${route.endsWith("inline") ? "json " + quote(text) : "file '/payload JSON 海'"} --output '/output 海.docx' --force --json`;
       const response = await shell.exec(command), result = JSON.parse(response.stdout);
       expect(response.exitCode, response.stdout + response.stderr).toBe(allowed ? 0 : 2);
-      if (allowed) { expect(result).toMatchObject({ ok: true, errors: [] }); memory.writeFileSync("/output", await fs.readFile("/output 海.docx")); }
-      else { expect(result).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "usage" }] }); expect(Buffer.compare(Buffer.from(await fs.readFile("/output 海.docx")), Buffer.from(destination))).toBe(0); }
-      expect(Buffer.compare(Buffer.from(await fs.readFile("/input 海.docx")), Buffer.from(original))).toBe(0);
-      expect(Buffer.compare(Buffer.from(await fs.readFile("/payload JSON 海")), Buffer.from(payload))).toBe(0);
+      if (allowed) { expect(result).toMatchObject({ ok: true, errors: [] }); memory.writeFileSync("/output", await readFuseFile(fs, "/output 海.docx")); }
+      else { expect(result).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "usage" }] }); expect(Buffer.compare(Buffer.from(await readFuseFile(fs, "/output 海.docx")), Buffer.from(destination))).toBe(0); }
+      expect(Buffer.compare(Buffer.from(await readFuseFile(fs, "/input 海.docx")), Buffer.from(original))).toBe(0);
+      expect(Buffer.compare(Buffer.from(await readFuseFile(fs, "/payload JSON 海")), Buffer.from(payload))).toBe(0);
     } finally { await shell.dispose(); }
   }
   if (allowed) {

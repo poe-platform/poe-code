@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -45,20 +46,21 @@ for (const route of ["model", "sdk", "cli"] as const)
       await api.editDocumentProperties(input, { operation: "properties.set", name: "core:revision", value: 2, output: "-" },
         { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/output", bytes); } } });
     } else {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input", input);
-      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      await writeFuseFile(fs, "/input", input);
+      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const read = await shell.exec("docx properties get /input --name core:revision --json");
         expect(read.exitCode, read.stdout + read.stderr).toBe(0);
         expect(JSON.parse(read.stdout)).toMatchObject({ ok: true, warnings: [], data: { item: { properties: [{ value: 0, writable: true }] } } });
         const invalid = await shell.exec("docx properties set /input --name core:revision --value 0 --output /output --json");
         expect(invalid.exitCode, invalid.stdout + invalid.stderr).toBe(2);
-        await expect(fs.readFile("/output")).rejects.toThrow();
+        await expect(readFuseFile(fs, "/output")).rejects.toThrow();
         const edited = await shell.exec("docx properties set /input --name core:revision --value 2 --output /output --json");
         expect(edited.exitCode, edited.stdout + edited.stderr).toBe(0);
-        memory.writeFileSync("/output", await fs.readFile("/output"));
-        expect(await fs.readFile("/input")).toEqual(input);
+        memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
+        expect(await readFuseFile(fs, "/input")).toEqual(input);
       } finally { await shell.dispose(); }
     }
     const output = new Uint8Array(memory.readFileSync("/output") as Buffer);

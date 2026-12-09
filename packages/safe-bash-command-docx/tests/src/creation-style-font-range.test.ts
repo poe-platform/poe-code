@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
@@ -28,12 +29,12 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
   } else if (route === "sdk") {
    await api.createDocument({ kind, dialect: strict ? "strict" : "transitional", template: input, content }, { output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: sink });
   } else {
-   const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-   const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+   const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+   const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
    try {
     const result = await shell.exec(`docx create --kind ${kind} --dialect ${strict ? "strict" : "transitional"} --template /input --content-json '${JSON.stringify(content)}' --output /out --json`);
     expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout).ok).toBe(true);
-    memory.writeFileSync("/out", await fs.readFile("/out")); expect(await fs.readFile("/input")).toEqual(input);
+    memory.writeFileSync("/out", await readFuseFile(fs, "/out")); expect(await readFuseFile(fs, "/input")).toEqual(input);
    } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), parts = readPackage(output); assertPackageLinks(parts);
@@ -83,8 +84,9 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
  });
 
 it("accepts Normal and Title style declarations in create --content-json and string lengths in --column-widths-json", async () => {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   try {
     const createRes = await shell.exec(`docx create --output /report.docx --content-json '{"version":1,"styles":[{"name":"Normal","type":"paragraph","font":"Arial","size":{"value":11,"unit":"pt"}},{"name":"Title","type":"paragraph","font":"Arial","size":"26pt","bold":true},{"name":"Heading1","type":"paragraph","font":"Arial","size":{"value":14,"unit":"pt"},"bold":true}],"blocks":[{"kind":"paragraph","text":"Q1 Regional Sales","style":"Title"},{"kind":"paragraph","text":"Regional results","style":"Heading1"},{"kind":"table","headerRows":1,"repeatHeader":true,"width":{"value":2.6,"unit":"in"},"columnWidths":[{"value":1.6,"unit":"in"},{"value":1.0,"unit":"in"}],"cellMargin":{"top":{"value":5,"unit":"pt"},"bottom":{"value":5,"unit":"pt"},"left":{"value":5,"unit":"pt"},"right":{"value":5,"unit":"pt"}},"rows":[[{"blocks":[{"kind":"paragraph","text":"Region"}]},{"blocks":[{"kind":"paragraph","text":"Units"}]}]]}]}'`);
     expect(createRes.exitCode, createRes.stderr).toBe(0);

@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, Twips, applyStyleModelBatch, createDocxInspectionCommandEngine, editDocumentTables } from "../../src/sdk.js";
 import { readPackage } from "../../../safe-bash-docx-engine/tests/assertions.js";
@@ -35,12 +36,12 @@ it(`${route} merge sums defined preferred cell widths with distinct grid widths;
   } else if (route === "utility") {
     await editDocumentTables(input, { operation: "tables.merge", options: { table: 1, from: "A1", to: "B1", join: "paragraphs", output: "-" } }, { ...textContext, encoding: {order: "input", compression: "store"}, stdout: sink });
   } else {
-    const filesystem = new MemoryFileSystem(); await filesystem.writeFile("/input", input);
-    const shell = new Shell({ fs: filesystem.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const filesystem = createMemoryFuseFileSystem(); onTestFinished(() => filesystem.destroy()); await writeFuseFile(filesystem, "/input", input);
+    const shell = new Shell({ fs: filesystem }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx tables merge /input --table 1 --from A1 --to B1 --join paragraphs --output - > /out`);
       expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe("");
-      memory.writeFileSync("/out", await filesystem.readFile("/out")); expect(await filesystem.readFile("/input")).toEqual(input);
+      memory.writeFileSync("/out", await readFuseFile(filesystem, "/out")); expect(await readFuseFile(filesystem, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), after = readPackage(output);
@@ -88,13 +89,13 @@ it(`${route} refuses merge that would delete an absorbed property carrier; ${kin
     await expect(editDocumentTables(input, { operation: "tables.merge", options: { table: 1, from: "A1", to: "B1", join: "paragraphs", output: "-" } }, { ...textContext, encoding: {order: "input", compression: "store"}, stdout: { async write(bytes) { memory.appendFileSync("/out", bytes); } } })).rejects.toMatchObject({ code: "unsupported-edit" });
     expect(memory.readFileSync("/out")).toHaveLength(0);
   } else {
-    const filesystem = new MemoryFileSystem(); await filesystem.writeFile("/input", input); await filesystem.writeFile("/out", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs: filesystem.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const filesystem = createMemoryFuseFileSystem(); onTestFinished(() => filesystem.destroy()); await writeFuseFile(filesystem, "/input", input); await writeFuseFile(filesystem, "/out", new TextEncoder().encode("Original destination"));
+    const shell = new Shell({ fs: filesystem }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx tables merge /input --table 1 --from A1 --to B1 --join paragraphs --output /out --force --json");
       expect(result.exitCode).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, affected: 0, errors: [{code: "unsupported-edit"}] });
-      expect(new TextDecoder().decode(await filesystem.readFile("/out"))).toBe("Original destination");
-      expect(await filesystem.readFile("/input")).toEqual(input);
+      expect(new TextDecoder().decode(await readFuseFile(filesystem, "/out"))).toBe("Original destination");
+      expect(await readFuseFile(filesystem, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));

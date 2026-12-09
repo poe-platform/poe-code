@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, inspectDocument, inspectDocumentSignatures, writeArchive } from "../../src/sdk.js";
 import { textFixture, textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -65,8 +66,8 @@ it(`${route} inventories ${media} signature in ${owner}/${carrier}/${codec}; ${k
       expect(list.relationships).toEqual(activeSignature ? [{ owner: owner === "root" ? "/" : "/word/document.xml", id: "seal", type, target: "/assets/seal.xml", external: false }] : []);
     }
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/sentinel", enc("retain"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/sentinel", enc("retain"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     for (const command of ["inspect", "signatures list"]) {
       const result = await shell.exec(`docx ${command} /input --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(admitted ? 0 : 1);
@@ -78,7 +79,7 @@ it(`${route} inventories ${media} signature in ${owner}/${carrier}/${codec}; ${k
         else { expect(envelope.data.verified).toBeNull(); expect(envelope.data.items.map((item: { name: string }) => item.name)).toEqual(signed ? ["/assets/seal.xml"] : []); expect(envelope.data.relationships).toHaveLength(activeSignature ? 1 : 0); }
       }
     }
-    expect(await fs.readFile("/input")).toEqual(input); expect(await fs.readFile("/sentinel")).toEqual(enc("retain"));
+    expect(await readFuseFile(fs, "/input")).toEqual(input); expect(await readFuseFile(fs, "/sentinel")).toEqual(enc("retain"));
   }
   expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));
 });

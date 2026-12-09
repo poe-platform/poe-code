@@ -1,7 +1,8 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
 import * as api from "../../src/sdk.js";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
 import { readPackage, assertPackageLinks } from "../../../safe-bash-docx-engine/tests/assertions.js";
@@ -14,12 +15,12 @@ for (const strict of [false, true]) for (const carrier of ["choice", "fallback",
   if (carrier !== "process") {
     const memory = Volume.fromJSON({ "/rejected": "" });
     if (route === "sdk") await expect(api.editDocumentParagraphs(input, { operation, options: { paragraph: 1, text: "NEW", output: "-" } }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/rejected", bytes); } } })).rejects.toMatchObject({ code: "invalid-xml" });
-    else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try { const result = await shell.exec(`docx ${operation.split(".").join(" ")} /input --paragraph 1 --text NEW --output - > /out`); expect(result.exitCode).toBe(1); expect(result.stderr).toContain("invalid-xml"); expect(await fs.readFile("/input")).toEqual(input); expect((await fs.readFile("/out")).length).toBe(0); } finally { await shell.dispose(); } }
+    else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try { const result = await shell.exec(`docx ${operation.split(".").join(" ")} /input --paragraph 1 --text NEW --output - > /out`); expect(result.exitCode).toBe(1); expect(result.stderr).toContain("invalid-xml"); expect(await readFuseFile(fs, "/input")).toEqual(input); expect((await readFuseFile(fs, "/out")).length).toBe(0); } finally { await shell.dispose(); } }
     expect(memory.readFileSync("/rejected").length).toBe(0); return;
   }
   const locations = await api.openDocumentLocations(input, textContext), p = locations.at("paragraph", 1), select = locations.range(p.token, caret, caret).token, memory = Volume.fromJSON({ "/out": "" });
   if (route === "sdk") await api.editDocumentParagraphs(input, { operation, options: { select, text: "NEW", output: "-" } }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/out", bytes); } } });
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try { const result = await shell.exec(`docx ${operation.split(".").join(" ")} /input --select '${select}' --text NEW --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/out", await fs.readFile("/out")); } finally { await shell.dispose(); } }
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try { const result = await shell.exec(`docx ${operation.split(".").join(" ")} /input --select '${select}' --text NEW --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await readFuseFile(fs, "/input")).toEqual(input); memory.writeFileSync("/out", await readFuseFile(fs, "/out")); } finally { await shell.dispose(); } }
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), before = readPackage(input), after = readPackage(output); assertPackageLinks(after); for (const [name, bytes] of before) if (name !== "word/document.xml") expect(after.get(name), name).toEqual(bytes);
   const chars = [..."c🌊st"], left = chars.slice(0, caret).join(""), right = chars.slice(caret).join(""), doc = await api.Document(output, textContext);
   expect(doc.paragraphs.map(p => p.text)).toEqual(operation === "runs.add" ? [left + "NEW" + right] : [left, "NEW", right]); const originals = doc.paragraphs.flatMap(p => p.runs).filter(r => r.text !== "NEW" && r.text !== ""); expect(originals.map(r => r.text).join("")).toBe("c🌊st"); expect(originals.every(r => r.bold === true && r.font.rtl === true && r.font.color.rgb?.toString() === "224466")).toBe(true);

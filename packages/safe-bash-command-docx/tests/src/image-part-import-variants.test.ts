@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
@@ -57,13 +58,13 @@ it.each(samples)(`${route} imports admitted $ext image metadata from ${source}; 
     for (const index of [3, 5, 7, 10]) expect(data.results[index]!.data, operations[index]!.operation).toBe(filename);
     expect(data.results[8]!.data).toBe(expectedSuffix); expect(data.results[9]!.data).toEqual({ kind: "bytes", base64: Buffer.from(sample.blob).toString("base64") });
   } else {
-    const fs = new MemoryFileSystem(); await fs.mkdir("/images"); await fs.writeFile("/input", input); await fs.writeFile(path, sample.blob); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await mkdirFusePath(fs, "/images"); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, path, sample.blob); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /ops --output /output --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       const data = JSON.parse(result.stdout); for (const index of [3, 5, 7, 10]) expect(data.data.results[index].data, operations[index]!.operation).toBe(filename);
       expect(data.data.results[8].data).toBe(expectedSuffix); expect(data.data.results[9].data).toEqual({ kind: "bytes", base64: Buffer.from(sample.blob).toString("base64") });
-      volume.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input); expect(await fs.readFile(path)).toEqual(sample.blob);
+      volume.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input); expect(await readFuseFile(fs, path)).toEqual(sample.blob);
     } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(volume.readFileSync("/output") as Buffer), saved = readPackage(output);

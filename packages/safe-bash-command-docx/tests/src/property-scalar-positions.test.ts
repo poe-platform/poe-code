@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, DocumentXmlEditor, createDocxInspectionCommandEngine, editDocumentProperties, inspectDocumentProperties, writeArchive } from "../../src/sdk.js";
 import { chartFixture, chartContext } from "../../../safe-bash-docx-engine/tests/fixtures/charts.js";
@@ -28,7 +29,7 @@ it(`${route} retains ${position} comment/PI in core ${entry.key}; ${kind} strict
     if (entry.key === "created") core.created = new Date(entry.after); else if (entry.key === "revision") core.revision = entry.value; else core.title = entry.value;
     await model.save(sink);
   } else if (route === "sdk") await editDocumentProperties(input, {operation: "properties.set", name: entry.key, value: entry.value, output: "-"}, {...chartContext, encoding: {order: "input", compression: "store"}, stdout: sink});
-  else {const memory = new MemoryFileSystem(); await memory.writeFile("/input", input); const result = await new Shell({fs: memory.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})})).exec(`docx properties set /input --name ${entry.key} --value '${entry.after}' --output - > /output`); expect(result.exitCode, result.stderr).toBe(0); fs.writeFileSync("/output", await memory.readFile("/output")); expect(await memory.readFile("/input")).toEqual(input);}
+  else {const memory = createMemoryFuseFileSystem(); onTestFinished(() => memory.destroy()); await writeFuseFile(memory, "/input", input); const result = await new Shell({fs: memory}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})})).exec(`docx properties set /input --name ${entry.key} --value '${entry.after}' --output - > /output`); expect(result.exitCode, result.stderr).toBe(0); fs.writeFileSync("/output", await readFuseFile(memory, "/output")); expect(await readFuseFile(memory, "/input")).toEqual(input);}
   const output = new Uint8Array(fs.readFileSync("/output") as Buffer), saved = readPackage(output);
   expect(dec(saved.get("metadata/core.xml")!)).toBe(xml.replace(scalar, position === "before" ? marker + entry.after : entry.after + marker));
   expect((await inspectDocumentProperties(output, {name: entry.key}, chartContext)).items[0]!.properties[0]!.value).toBe(entry.value);

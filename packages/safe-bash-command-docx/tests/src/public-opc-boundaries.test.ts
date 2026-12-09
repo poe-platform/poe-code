@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocument, createDocxInspectionCommandEngine, inspectDocument, writeArchive } from "../../src/sdk.js";
 import { readPackage } from "../../../safe-bash-docx-engine/tests/assertions.js";
@@ -94,17 +95,17 @@ it.each(variants)(`${route} validates OPC %s with no partial publication; ${kind
     const pending = createDocument({ template: input }, { output: "-" }, { ...textContext, encoding: { order: "input", compression }, stdout: sink });
     if (valid) await pending; else await expect(pending).rejects.toMatchObject({ code: "invalid-package" });
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/misleading.bin", input); await fs.writeFile("/output", enc("sentinel"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/misleading.bin", input); await writeFuseFile(fs, "/output", enc("sentinel"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     const read = await shell.exec("docx inspect /misleading.bin --json");
     expect(read.exitCode, read.stdout + read.stderr).toBe(valid ? 0 : 1);
     if (valid) expect(JSON.parse(read.stdout)).toMatchObject({ ok: true, affected: 0, data: { kind, dialect: strict ? "strict" : "transitional", counts: { paragraphs: 1 } } });
     else expect(JSON.parse(read.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-package" }] });
     const copied = await shell.exec("docx create --template /misleading.bin --output /output --force --json");
     expect(copied.exitCode, copied.stdout + copied.stderr).toBe(valid ? 0 : 1);
-    if (valid) memory.writeFileSync("/output", await fs.readFile("/output"));
-    else { expect(JSON.parse(copied.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-package" }] }); expect(await fs.readFile("/output")).toEqual(enc("sentinel")); }
-    expect(await fs.readFile("/misleading.bin")).toEqual(before);
+    if (valid) memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
+    else { expect(JSON.parse(copied.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-package" }] }); expect(await readFuseFile(fs, "/output")).toEqual(enc("sentinel")); }
+    expect(await readFuseFile(fs, "/misleading.bin")).toEqual(before);
   }
   if (valid) {
     const output = new Uint8Array(memory.readFileSync("/output") as Buffer);

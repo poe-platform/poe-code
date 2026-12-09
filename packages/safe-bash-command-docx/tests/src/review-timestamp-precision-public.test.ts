@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -61,8 +62,8 @@ it(`review whole-second creation; strict=${strict}; kind=${kind}; time=${timesta
     const model = await api.applyStyleModelBatch(input, { version: 1, operations }, { ...context, timestamp: new Date(timestamp) });
     await model.save(sink);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", new TextEncoder().encode("Retained destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/out", new TextEncoder().encode("Retained destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const options = operation === "comments.add" ? `--select '${select}' --text 'New note' --initials null` : operation === "revisions.add" ? "--paragraph 1 --kind insert --text Pier" : "--paragraph 1 --find Coast --with Shore --first --track-changes";
       const command = route === "cli" ? `docx ${operation.split(".").join(" ")} /input ${options} --author '' --timestamp ${timestamp}` : `docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}'${route.endsWith("default") || route === "model-cli" ? ` --author '' --timestamp ${timestamp}` : ""}`;
@@ -70,15 +71,15 @@ it(`review whole-second creation; strict=${strict}; kind=${kind}; time=${timesta
       if (outerOnlyRefusal) {
         expect(result.exitCode).toBe(2);
         expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, affected: 0, errors: [{ code: "usage" }] });
-        expect(await fs.readFile("/input")).toEqual(saved);
-        expect(new TextDecoder().decode(await fs.readFile("/out"))).toBe("Retained destination");
+        expect(await readFuseFile(fs, "/input")).toEqual(saved);
+        expect(new TextDecoder().decode(await readFuseFile(fs, "/out"))).toBe("Retained destination");
         expect(memory.statSync("/out").size).toBe(0);
         return;
       }
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, errors: [] });
-      expect(await fs.readFile("/input")).toEqual(saved);
-      memory.writeFileSync("/out", await fs.readFile("/out"));
+      expect(await readFuseFile(fs, "/input")).toEqual(saved);
+      memory.writeFileSync("/out", await readFuseFile(fs, "/out"));
     } finally { await shell.dispose(); }
   }
   expect(input).toEqual(saved);

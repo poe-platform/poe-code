@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { tablePropertyBoundaries } from "../../../safe-bash-docx-engine/tests/fixtures/table-property-public-boundaries.js";
@@ -82,23 +83,24 @@ it(`${route} independently executes ${boundary.label}; ${kind}; strict=${strict}
     if (invalidOriginal) await expect(result.save(sink)).rejects.toMatchObject({ code: "invalid-package" });
     else await result.save(sink);
   } else {
-    const fs = new MemoryFileSystem(), destination = new TextEncoder().encode("Original destination");
-    await fs.writeFile("/input", bytes); await fs.writeFile("/out", destination);
-    await fs.writeFile("/ops", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(), destination = new TextEncoder().encode("Original destination");
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input", bytes); await writeFuseFile(fs, "/out", destination);
+    await writeFuseFile(fs, "/ops", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx batch /input --ops-file /ops --json${write ? " --output /out --force" : ""}`);
       if (write && invalidOriginal) {
         expect(result.exitCode, result.stdout + result.stderr).toBe(1);
         expect(JSON.parse(result.stdout).errors[0].code).toBe("invalid-package");
-        expect(await fs.readFile("/out")).toEqual(destination);
+        expect(await readFuseFile(fs, "/out")).toEqual(destination);
       } else {
         expect(result.exitCode, result.stdout + result.stderr).toBe(0);
         expect(JSON.parse(result.stdout).data.results.at(-1).data).toEqual(observedExpected);
       }
-      expect(await fs.readFile("/input")).toEqual(bytes);
-      if (write && !invalidOriginal) memory.writeFileSync("/out", await fs.readFile("/out"));
-      else expect(await fs.readFile("/out")).toEqual(destination);
+      expect(await readFuseFile(fs, "/input")).toEqual(bytes);
+      if (write && !invalidOriginal) memory.writeFileSync("/out", await readFuseFile(fs, "/out"));
+      else expect(await readFuseFile(fs, "/out")).toEqual(destination);
     } finally { await shell.dispose(); }
   }
   if (invalidOriginal) expect(memory.readFileSync("/out").length).toBe(0);

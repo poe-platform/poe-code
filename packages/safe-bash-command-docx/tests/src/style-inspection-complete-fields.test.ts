@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -43,12 +44,12 @@ for (const strict of [false, true]) for (const route of ["sdk", "sdk-batch", "cl
         const report = await api.executeDocumentBatch(input, batch, {}, {...textContext, encoding: {order: "input", compression: "store"}, stdout: {async write(bytes) {volume.appendFileSync("/sink", bytes);}}});
         expect(report.publication).toBeNull(); expect(report.results[0]!.affected).toBe(0); result = report.results[0]!.data;
       } else {
-        const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Retain destination"));
-        const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: api.createDocxInspectionCommandEngine({limits: textContext.limits})}));
+        const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", new TextEncoder().encode("Retain destination"));
+        const shell = new Shell({fs}).use(docxCommands({engine: api.createDocxInspectionCommandEngine({limits: textContext.limits})}));
         try {
           const read = await shell.exec(route === "cli" ? "docx styles list /input --json" : `docx batch /input --ops-json '${JSON.stringify(batch)}' --json`), envelope = JSON.parse(read.stdout);
           expect(read.exitCode, read.stdout + read.stderr).toBe(0); expect(envelope.ok).toBe(true); expect(envelope.affected).toBe(0); expect(envelope.locations).toEqual([]); result = route === "cli" ? envelope.data : envelope.data.results[0].data;
-          expect(await fs.readFile("/input")).toEqual(before); expect(new TextDecoder().decode(await fs.readFile("/destination"))).toBe("Retain destination");
+          expect(await readFuseFile(fs, "/input")).toEqual(before); expect(new TextDecoder().decode(await readFuseFile(fs, "/destination"))).toBe("Retain destination");
         } finally {await shell.dispose();}
       }
       expect(result).toEqual(expected); expect(input).toEqual(before); expect(new Uint8Array(volume.readFileSync("/input") as Buffer)).toEqual(before);

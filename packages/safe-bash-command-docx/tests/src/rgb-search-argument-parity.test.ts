@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, RGBColor, applyStyleModelBatch, createDocxInspectionCommandEngine } from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -30,8 +31,8 @@ for (const strict of [false, true]) for (const member of ["count", "index", "inc
   } else if (route === "sdk") {
     await expect(applyStyleModelBatch(bytes, { version: 1, operations }, textContext)).rejects.toMatchObject({ code: "usage" });
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", bytes); await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", bytes); await writeFuseFile(fs, "/out", new TextEncoder().encode("Original destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       // JSON has no nonfinite numbers: use their literal invalid JSON tokens so
       // CLI admission is exercised without relabeling null as the original value.
@@ -41,8 +42,8 @@ for (const strict of [false, true]) for (const member of ["count", "index", "inc
       const result = await shell.exec(`docx batch /input --ops-json '${encoded}' --output /out --force --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(2);
       expect(JSON.parse(result.stdout).errors[0].code).toBe("usage");
-      expect(await fs.readFile("/input")).toEqual(bytes);
-      expect(new TextDecoder().decode(await fs.readFile("/out"))).toBe("Original destination");
+      expect(await readFuseFile(fs, "/input")).toEqual(bytes);
+      expect(new TextDecoder().decode(await readFuseFile(fs, "/out"))).toBe("Original destination");
     } finally { await shell.dispose(); }
   }
   expect(new Uint8Array(memory.readFileSync("/input") as Buffer)).toEqual(input);

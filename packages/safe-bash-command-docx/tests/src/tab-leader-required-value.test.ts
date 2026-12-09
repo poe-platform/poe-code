@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
@@ -33,14 +34,14 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
    if (reset) await (await api.applyStyleModelBatch(input, { version: 1, operations }, textContext)).save(sink);
    else await expect(api.applyStyleModelBatch(input, { version: 1, operations }, textContext)).rejects.toMatchObject({ code: "usage" });
   } else {
-   const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
-   const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+   const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/out", new TextEncoder().encode("Original destination"));
+   const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
    try {
     const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --output /out --force --json`);
     expect(result.exitCode, result.stdout + result.stderr).toBe(reset ? 0 : 2);
-    if (reset) memory.writeFileSync("/out", await fs.readFile("/out"));
-    else { expect(JSON.parse(result.stdout).errors[0]).toMatchObject({ code: "usage", message: "Missing required argument: value." }); expect(new TextDecoder().decode(await fs.readFile("/out"))).toBe("Original destination"); }
-    expect(await fs.readFile("/input")).toEqual(input);
+    if (reset) memory.writeFileSync("/out", await readFuseFile(fs, "/out"));
+    else { expect(JSON.parse(result.stdout).errors[0]).toMatchObject({ code: "usage", message: "Missing required argument: value." }); expect(new TextDecoder().decode(await readFuseFile(fs, "/out"))).toBe("Original destination"); }
+    expect(await readFuseFile(fs, "/input")).toEqual(input);
    } finally { await shell.dispose(); }
   }
   if (memory.readFileSync("/out").length) {

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -16,12 +17,12 @@ it(`${route} enforces named removal cardinality with ${part} styles allowEmpty=$
     if (accepted) { const data = await result; if ("changed" in data) { expect(data.changed).toBe(false); expect(data.changes).toHaveLength(0); } else { expect(data.results[0]!.affected).toBe(0); expect(data.publication?.changed).toBe(false); } }
     else await expect(result).rejects.toMatchObject({ code });
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/dest", new TextEncoder().encode("Existing destination")); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/dest", new TextEncoder().encode("Existing destination")); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "shell" ? `docx styles remove /input --name 'Original Selected' ${allowEmpty ? "--allow-empty " : ""}--output /dest --force --json` : `docx batch /input --ops-json '${JSON.stringify(batch)}' --output /dest --force --json`;
-      const result = await shell.exec(command), envelope = JSON.parse(result.stdout); expect(result.exitCode, result.stdout + result.stderr).toBe(accepted ? 0 : code === "usage" ? 2 : 1); expect(await fs.readFile("/input")).toEqual(input);
-      if (accepted) { expect(envelope.affected).toBe(0); volume.writeFileSync("/out", await fs.readFile("/dest")); }
-      else { expect(envelope.errors[0].code).toBe(code); expect(new TextDecoder().decode(await fs.readFile("/dest"))).toBe("Existing destination"); }
+      const result = await shell.exec(command), envelope = JSON.parse(result.stdout); expect(result.exitCode, result.stdout + result.stderr).toBe(accepted ? 0 : code === "usage" ? 2 : 1); expect(await readFuseFile(fs, "/input")).toEqual(input);
+      if (accepted) { expect(envelope.affected).toBe(0); volume.writeFileSync("/out", await readFuseFile(fs, "/dest")); }
+      else { expect(envelope.errors[0].code).toBe(code); expect(new TextDecoder().decode(await readFuseFile(fs, "/dest"))).toBe("Existing destination"); }
     } finally { await shell.dispose(); }
   }
   if (accepted) { const before = readPackage(input), after = readPackage(new Uint8Array(volume.readFileSync("/out") as Buffer)); expect(after.size).toBe(before.size); for (const [name, bytes] of before) expect(after.get(name), name).toEqual(bytes); }

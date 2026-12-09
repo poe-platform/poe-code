@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, editDocumentRevisions, extractDocumentText, replaceDocumentText, writeArchive } from "../../src/sdk.js";
 import { parseDocumentXml, type XmlElement } from "../../../safe-bash-docx-engine/src/package-xml.js";
@@ -27,10 +28,10 @@ it(`${route} ${operation} reserves ${owner}/${carrier} revision identities with 
     if (operation === "insert") await editDocumentRevisions(input, {kind: "insert", text: "Bay", paragraph: 1, ...metadata, output: "-"}, context);
     else await replaceDocumentText(input, {find: "Coast", with: "Bay", first: true, trackChanges: true, ...metadata, output: "-"}, context);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const result = await shell.exec(`docx ${operation === "insert" ? "revisions add /input --kind insert --text Bay --paragraph 1" : "text replace /input --find Coast --with Bay --first --track-changes"} --author Current --timestamp 2026-01-02T03:04:06Z --output - > /output`);
-    expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+    expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output), identities: string[] = [];
   const visit = (node: XmlElement): void => {if (node.namespace === namespace && ["ins", "del"].includes(node.localName)) identities.push(node.attributes.find(a => a.namespace === namespace && a.localName === "id")!.value); for (const child of node.children) visit(child);};

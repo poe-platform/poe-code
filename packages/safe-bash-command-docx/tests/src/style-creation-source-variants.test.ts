@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -36,9 +37,9 @@ it(`${route} creates ${builtin ? "builtin paragraph" : "custom numbering"} style
     const result = await api.executeDocumentBatch(input, { version: 1, operations }, { output: "-" }, { ...context, stdout: sink });
     expect(result.results.slice(2, 5).map(r => r.data)).toEqual([name, type, builtin]); id = result.results[5]!.data as string; expect(result.results[7]!.data).toBe(id);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
-    try { const response = await shell.exec("docx batch /input --ops-file /ops --output /output --json"), envelope = JSON.parse(response.stdout); expect(response.exitCode, response.stdout + response.stderr).toBe(0); expect(envelope.data.results.slice(2, 5).map((r: { data: unknown }) => r.data)).toEqual([name, type, builtin]); id = envelope.data.results[5].data; expect(envelope.data.results[7].data).toBe(id); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input); }
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    try { const response = await shell.exec("docx batch /input --ops-file /ops --output /output --json"), envelope = JSON.parse(response.stdout); expect(response.exitCode, response.stdout + response.stderr).toBe(0); expect(envelope.data.results.slice(2, 5).map((r: { data: unknown }) => r.data)).toEqual([name, type, builtin]); id = envelope.data.results[5].data; expect(envelope.data.results[7].data).toBe(id); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input); }
     finally { await shell.dispose(); }
   }
   expect(id).toBe("Style2");

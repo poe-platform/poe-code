@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -42,15 +43,15 @@ it(`${route} ${operation} treats annotationRef as zero comment scalar through ${
     else await api.replaceDocumentText(input, { select, find: "🌊s", with: "日本", all: true, output: "-" }, context);
   } else if (route === "sdk-batch") await api.executeDocumentBatch(input, batch, { output: "-" }, context);
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const flags = operation === "format" ? "--bold true" : operation === "caret" ? "--text NEW" :
         operation === "bookmark" ? "--name OriginalRange" : "--find '🌊s' --with '日本' --all";
       const r = await shell.exec(route === "shell" ? `docx ${op.split(".").join(" ")} /input --select '${select}' ${flags} --output - > /out` :
         `docx batch /input --ops-json '${JSON.stringify(batch)}' --output - > /out`);
-      expect(r.exitCode, r.stdout + r.stderr).toBe(0); expect(await fs.readFile("/input")).toEqual(input);
-      volume.writeFileSync("/out", await fs.readFile("/out"));
+      expect(r.exitCode, r.stdout + r.stderr).toBe(0); expect(await readFuseFile(fs, "/input")).toEqual(input);
+      volume.writeFileSync("/out", await readFuseFile(fs, "/out"));
     } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(volume.readFileSync("/out") as Buffer), saved = readPackage(output); assertPackageLinks(saved);

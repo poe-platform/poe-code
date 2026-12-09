@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, Inches, applyStyleModelBatch, createDocxInspectionCommandEngine, editDocumentComments, editDocumentLists, editDocumentNotes, editDocumentLinks, editDocumentSections, editDocumentStories, inspectDocument, inspectDocumentComments, inspectDocumentNotes, inspectDocumentSections, insertDocumentImage, openDocumentLocations, writeArchive } from "../../src/sdk.js";
 import { replacementPng } from "../../../safe-bash-docx-engine/tests/fixtures/image-replacement.js";
@@ -79,12 +80,12 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     else if (operation === "copy") await editDocumentStories(input, { operation: "headers.set", options: { section: 2, linkToPrevious: false, output: "-" } }, context);
     else await editDocumentLinks(input, { operation: "links.add", options: { paragraph: 1, target: "https://example.invalid/added", text: "Added link", output: "-" } }, context);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/image.png", png); await fs.writeFile("/ops.json", encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/image.png", png); await writeFuseFile(fs, "/ops.json", encode(JSON.stringify(batch)));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     const inspection = await shell.exec("docx inspect /input --json"); expect(inspection.exitCode, inspection.stderr).toBe(0); assertInspection(JSON.parse(inspection.stdout).data);
     const command = operation === "relationship" ? "batch --ops-file /ops.json" : operation === "image" ? "images add --paragraph 1 --file /image.png --width 1in --height 0.5in" : operation === "settings" ? "sections set --all --even-and-odd-headers true" : operation === "copy" ? "headers set --section 2 --link-to-previous false" : "links add --paragraph 1 --target https://example.invalid/added --text 'Added link'";
     const result = await shell.exec("docx " + command + " /input --output - > /output"); expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe("");
-    memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+    memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);
   expect(new Set([...saved.keys()].map(key)).size).toBe(saved.size);
@@ -141,12 +142,12 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     else if (operation === "numbering") await editDocumentLists(input, { operation: "lists.add", options: { paragraph: 2, kind: "decimal", text: "Created list", output: "-" } }, context);
     else await editDocumentNotes(input, { operation: "notes.add", options: { paragraph: 2, kind: operation, text: "Created note", output: "-" } }, context);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops.json", encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops.json", encode(JSON.stringify(batch)));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     const before = await shell.exec("docx inspect /input --json"); expect(before.exitCode, before.stderr).toBe(0); expect(JSON.parse(before.stdout).data.relationships).toEqual(inspection.relationships);
     const command = operation === "styles" || operation === "fresh-header" ? "batch --ops-file /ops.json" : operation === "comment" ? "comments add --select '" + select + "' --author Original --timestamp 2026-01-02T03:04:05Z --text 'Created comment'" : operation === "numbering" ? "lists add --paragraph 2 --kind decimal --text 'Created list'" : "notes add --paragraph 2 --kind " + operation + " --text 'Created note'";
     const result = await shell.exec("docx " + command + " /input --output - > /output"); expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe("");
-    memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+    memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);
   expect(new Set([...saved.keys()].map(key)).size).toBe(saved.size); expect([...saved.keys()].filter(name => parts.has(name))).toEqual([...parts.keys()]);

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
@@ -40,14 +41,14 @@ it(`decides admitted old and current boolean lexical state exactly; ${label}; ${
     if (dryRun) { expect(result.output).toBeNull(); expect(memory.readFileSync("/out").length).toBe(0); }
     else output = new Uint8Array(memory.readFileSync("/out") as Buffer);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", enc("Retained destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", enc("Retained destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx revisions ${action} /input --all --output /destination --force --json${dryRun ? " --dry-run" : ""}`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       const envelope = JSON.parse(result.stdout); expect(envelope.ok).toBe(true); expect(envelope.affected).toBe(2); expect(envelope.data.dryRun).toBe(dryRun);
-      expect(await fs.readFile("/input")).toEqual(original);
-      if (dryRun) expect(await fs.readFile("/destination")).toEqual(enc("Retained destination")); else output = await fs.readFile("/destination");
+      expect(await readFuseFile(fs, "/input")).toEqual(original);
+      if (dryRun) expect(await readFuseFile(fs, "/destination")).toEqual(enc("Retained destination")); else output = await readFuseFile(fs, "/destination");
     } finally { await shell.dispose(); }
   }
   if (output) {
@@ -98,13 +99,13 @@ it(`refuses opaque snapshot or compound current rollback atomically; ${snapshot}
     ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/out", bytes); } }
   })).rejects.toMatchObject({ code: "unsupported-edit" });
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", enc("Retained destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", enc("Retained destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx revisions ${action} /input --all --output /destination --force --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(1);
       const envelope = JSON.parse(result.stdout); expect(envelope.ok).toBe(false); expect(envelope.data).toBeNull(); expect(envelope.affected).toBe(0); expect(envelope.errors[0].code).toBe("unsupported-edit");
-      expect(await fs.readFile("/input")).toEqual(original); expect(await fs.readFile("/destination")).toEqual(enc("Retained destination"));
+      expect(await readFuseFile(fs, "/input")).toEqual(original); expect(await readFuseFile(fs, "/destination")).toEqual(enc("Retained destination"));
     } finally { await shell.dispose(); }
   }
   expect(memory.readFileSync("/out", "utf8")).toBe("Retained destination"); expect(input).toEqual(original); expect(readPackage(input)).toEqual(before);

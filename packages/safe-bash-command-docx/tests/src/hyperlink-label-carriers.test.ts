@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w, r } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -57,14 +58,14 @@ it.each(cases)(`${route} reads $name hyperlink label controls and cached breaks 
   } else if (route === "sdk") {
     const result = await api.executeDocumentBatch(input, { version: 1, operations }, { output: "-" }, { ...context, stdout: sink }); values = result.results.map(item => item.data);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const result = await shell.exec(route === "shell" ? "docx batch /input --ops-file /ops --output /output --json" : `docx links list /input --scope ${owner === "body" ? "body" : owner === "header" ? "headers" : "footers"} --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(0); const envelope = JSON.parse(result.stdout); expect(envelope.errors).toEqual([]);
       if (route === "shell") values = envelope.data.results.map((item: { data: unknown }) => item.data);
       else { expect(envelope.affected).toBe(0); expect(envelope.data.items).toHaveLength(1); expect(envelope.data.items[0]).toMatchObject(expected); }
-      memory.writeFileSync("/output", route === "shell" ? await fs.readFile("/output") : input); expect(await fs.readFile("/input")).toEqual(input);
+      memory.writeFileSync("/output", route === "shell" ? await readFuseFile(fs, "/output") : input); expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   if (values) {
@@ -94,9 +95,9 @@ it(`${route} rejects invalid stored hyperlink flag ${JSON.stringify(flag)}; ${ki
   else if (route === "sdk") await expect(api.executeDocumentBatch(input, { version: 1, operations }, {}, { ...textContext, encoding: { order: "input", compression: "store" } })).rejects.toMatchObject({ code: "usage" });
   else if (route === "utility-sdk") await expect(api.inspectDocumentLinks(input, {}, textContext)).rejects.toMatchObject({ code: "usage" });
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const result = await shell.exec(route === "shell" ? "docx batch /input --ops-file /ops --json" : "docx links list /input --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(2); expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "usage" }] }); expect(await fs.readFile("/input")).toEqual(input); }
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const result = await shell.exec(route === "shell" ? "docx batch /input --ops-file /ops --json" : "docx links list /input --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(2); expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "usage" }] }); expect(await readFuseFile(fs, "/input")).toEqual(input); }
     finally { await shell.dispose(); }
   }
 });

@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import type * as compiledTypes from "safe-bash-command-docx/sdk";
@@ -60,23 +61,23 @@ it(`finite binding boundary ${scenario.name}; strict=${strict}; kind=${kind}; co
     const pending = route.endsWith("batch") ? product.executeDocumentBatch(input, operations, { output: "-" }, io) : product.editDocumentControlBindings(input, { ...arguments_, output: "-" }, io);
     if (scenario.error) await expect(pending).rejects.toMatchObject({ code: scenario.error }); else await pending;
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const retained = new TextEncoder().encode("Retained forced destination"); await fs.writeFile("/output", retained);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const retained = new TextEncoder().encode("Retained forced destination"); await writeFuseFile(fs, "/output", retained);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       if (value === Number.MAX_VALUE) {
         const rounded = route.endsWith("batch") ? `docx batch /input --ops-json ${quote(JSON.stringify(operations))}` : `docx controls bind /input --all --binding target --value-json ${quote(JSON.stringify(value))}`;
         const rejected = await shell.exec(rounded + " --output /output --force --json");
         expect(rejected.exitCode, rejected.stdout + rejected.stderr).toBe(2);
         expect(JSON.parse(rejected.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "usage" }] });
-        expect(await fs.readFile("/output")).toEqual(retained);
-        expect(await fs.readFile("/input")).toEqual(original);
+        expect(await readFuseFile(fs, "/output")).toEqual(retained);
+        expect(await readFuseFile(fs, "/input")).toEqual(original);
       }
       const encodedOperations = scenario.jsonValueLexeme ? JSON.stringify(operations).replace('"valueJson":' + JSON.stringify(value), '"valueJson":' + scenario.jsonValueLexeme) : JSON.stringify(operations);
       const command = route.endsWith("batch") ? `docx batch /input --ops-json ${quote(encodedOperations)}` : `docx controls bind /input --all --binding target --value-json ${quote(scenario.jsonValueLexeme ?? JSON.stringify(value))}`;
       const response = await shell.exec(command + " --output /output --force --json"); expect(response.exitCode, response.stdout + response.stderr).toBe(scenario.error ? scenario.error === "usage" ? 2 : 1 : 0);
-      if (scenario.error) { expect(JSON.parse(response.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: scenario.error }] }); expect(await fs.readFile("/output")).toEqual(retained); }
-      else { expect(JSON.parse(response.stdout).ok).toBe(true); memory.writeFileSync("/output", await fs.readFile("/output")); }
-      expect(await fs.readFile("/input")).toEqual(original);
+      if (scenario.error) { expect(JSON.parse(response.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: scenario.error }] }); expect(await readFuseFile(fs, "/output")).toEqual(retained); }
+      else { expect(JSON.parse(response.stdout).ok).toBe(true); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); }
+      expect(await readFuseFile(fs, "/input")).toEqual(original);
     } finally { await shell.dispose(); }
   }
   expect(input).toEqual(original); expect(readPackage(input)).toEqual(parts);

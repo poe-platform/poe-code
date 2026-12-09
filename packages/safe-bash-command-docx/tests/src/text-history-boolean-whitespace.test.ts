@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
@@ -23,13 +24,13 @@ it(`reads simple property history with legal XML boolean whitespace; ${token}; $
     const result = await api.executeDocumentBatch(input, batch, {}, { ...textContext, encoding: { order: "input" as const, compression: "store" as const }, stdout: { async write() { throw new Error("Read wrote output"); } } });
     expect(result.publication).toBeNull(); expect(result.results[0]!.affected).toBe(0); data = result.results[0]!.data as api.TextData;
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", enc("Retained destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", enc("Retained destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "cli" ? `docx text get /input --view ${view} --json` : `docx batch /input --ops-json '${JSON.stringify(batch)}' --json`;
       const result = await shell.exec(command); expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       const envelope = JSON.parse(result.stdout); expect(envelope.ok).toBe(true); expect(envelope.affected).toBe(0); data = route === "cli" ? envelope.data : envelope.data.results[0].data;
-      expect(await fs.readFile("/input")).toEqual(original); expect(await fs.readFile("/destination")).toEqual(enc("Retained destination"));
+      expect(await readFuseFile(fs, "/input")).toEqual(original); expect(await readFuseFile(fs, "/destination")).toEqual(enc("Retained destination"));
     } finally { await shell.dispose(); }
   }
   expect(data.text).toBe(text); expect(data.view).toBe(view); expect(data.warnings).toEqual([]);
@@ -65,14 +66,14 @@ it(`formats admitted simple whitespace boolean history preserving its raw snapsh
     }
     if (!dryRun) output = new Uint8Array(memory.readFileSync("/output") as Buffer);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", enc("Retained destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", enc("Retained destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "cli" ? "docx runs set /input --paragraph 1 --run 1 --italic false" : `docx batch /input --ops-json '${JSON.stringify(batch)}'`;
       const result = await shell.exec(command + " --output /destination --force --json" + (dryRun ? " --dry-run" : "")); expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       const envelope = JSON.parse(result.stdout); expect(envelope.ok).toBe(true); expect(envelope.affected).toBe(1);
-      expect(await fs.readFile("/input")).toEqual(original);
-      if (dryRun) expect(await fs.readFile("/destination")).toEqual(enc("Retained destination")); else output = await fs.readFile("/destination");
+      expect(await readFuseFile(fs, "/input")).toEqual(original);
+      if (dryRun) expect(await readFuseFile(fs, "/destination")).toEqual(enc("Retained destination")); else output = await readFuseFile(fs, "/destination");
     } finally { await shell.dispose(); }
   }
   if (dryRun) { expect(output).toBeUndefined(); expect(memory.readFileSync("/output").length).toBe(0); }

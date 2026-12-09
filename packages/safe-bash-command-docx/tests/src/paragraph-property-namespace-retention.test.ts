@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -34,11 +35,11 @@ if (route !== "model-batch" || property === "shading") it(`${route} retains igno
   } else if (route === "sdk-direct") await api.editDocumentParagraphs(input,{operation:"paragraphs.set",options:{paragraph:1,...args,output:"-"}},pub);
   else if (route === "sdk-batch") await api.executeDocumentBatch(input,batch,{output:"-"},pub);
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input",input);
-    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine:api.createDocxInspectionCommandEngine({limits:textContext.limits})}));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input",input);
+    const shell = new Shell({fs}).use(docxCommands({engine:api.createDocxInspectionCommandEngine({limits:textContext.limits})}));
     try {
       const command = route === "cli-direct" ? `docx paragraphs set /input --paragraph 1 ${property === "indent" ? "--left-indent 1in" : `--shading-json '${JSON.stringify(args.shading)}'`} --output /output --json` : `docx batch /input --ops-json '${JSON.stringify(batch)}' --output /output --json`;
-      const result = await shell.exec(command); expect(result.exitCode,result.stdout+result.stderr).toBe(0); expect(JSON.parse(result.stdout).affected).toBe(1); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/output",await fs.readFile("/output"));
+      const result = await shell.exec(command); expect(result.exitCode,result.stdout+result.stderr).toBe(0); expect(JSON.parse(result.stdout).affected).toBe(1); expect(await readFuseFile(fs, "/input")).toEqual(input); memory.writeFileSync("/output",await readFuseFile(fs, "/output"));
     } finally {await shell.dispose();}
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output); assertPackageLinks(saved); expect(saved.size).toBe(parts.size);

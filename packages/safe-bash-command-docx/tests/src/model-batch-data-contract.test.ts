@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, applyStyleModelBatch, createDocxInspectionCommandEngine, writeArchive } from "../../src/sdk.js";
 import { textFixture, textContext, paragraph } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -26,8 +27,8 @@ it(`uses the contract BatchData for ${scenario} reads without creating parts; ${
   expect(sdk.affected).toBe(0); if (scenario === "package") expect(sdk.results.at(-1)!.value).toHaveLength(1); if (scenario === "values") expect(sdk.results.at(-1)!.value).toBe(1828800);
   await sdk.save({async write(bytes) {memory.appendFileSync("/model", bytes);}});
   expect(readPackage(new Uint8Array(memory.readFileSync("/model") as Buffer))).toEqual(parts);
-  const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify(batch)));
-  const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+  const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", enc(JSON.stringify(batch)));
+  const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
   const result = await shell.exec("docx batch /input --ops-file /ops --json"); expect(result.exitCode, result.stderr).toBe(0);
   const envelope = JSON.parse(result.stdout);
   expect(Object.keys(envelope).sort()).toEqual(["affected", "data", "errors", "locations", "ok", "operation", "version", "warnings"]);
@@ -39,6 +40,6 @@ it(`uses the contract BatchData for ${scenario} reads without creating parts; ${
     expect(item).toMatchObject({version: 1, operation: operations[index]!.operation, ok: true, affected: 0, warnings: [], errors: [], locations: []});
     expect(item.data).toEqual(sdk.results[index]!.value);
   }
-  expect(await fs.readFile("/input")).toEqual(input); expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));
+  expect(await readFuseFile(fs, "/input")).toEqual(input); expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));
   expect((await Document(input, textContext)).paragraphs[0]!.text).toBe("Coast record");
 });

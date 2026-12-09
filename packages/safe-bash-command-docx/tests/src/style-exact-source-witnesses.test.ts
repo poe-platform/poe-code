@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -99,8 +100,8 @@ it(`${route} independently executes exact style source witness S${c.row}; strict
     else await doc.save(sink);
   } else if (route === "sdk") {const result = await api.applyStyleModelBatch(input, {version: 1, operations}, textContext); if (!edits) observe(result.results.map(r => r.value)); if (invalidNextFixture) {expect(result.changes).toEqual([]); await expect(result.save(sink)).rejects.toMatchObject({code: "invalid-package", diagnostics: expect.arrayContaining([expect.objectContaining({code: "style-next-type"})])}); expect(memory.readFileSync("/out")).toHaveLength(0);} else await result.save(sink);}
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: api.createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({fs}).use(docxCommands({engine: api.createDocxInspectionCommandEngine({limits: textContext.limits})}));
     try {
       const readOperations = invalidNextFixture ? [
         {operation: "model.document.Document.part.get", receiver: ref("document"), arguments: {}, resultHandle: "part"},
@@ -112,12 +113,12 @@ it(`${route} independently executes exact style source witness S${c.row}; strict
       const r = await shell.exec(command); expect(r.exitCode, r.stdout + r.stderr).toBe(0);
       if (!edits) observe(JSON.parse(r.stdout).data.results.map((r: {data: unknown}) => r.data));
       if (invalidNextFixture) {
-        await expect(fs.readFile("/out")).rejects.toBeDefined();
-        await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
+        await expect(readFuseFile(fs, "/out")).rejects.toBeDefined();
+        await writeFuseFile(fs, "/out", new TextEncoder().encode("Original destination"));
         const creating = `docx batch /input --ops-json '${JSON.stringify({version: 1, operations})}' --json --output /out --force`;
-        for (const suffix of ["", " --dry-run"]) {const reject = await shell.exec(creating + suffix); expect(reject.exitCode, reject.stdout + reject.stderr).toBe(1); expect(JSON.parse(reject.stdout).errors[0].code).toBe("invalid-package"); expect(new TextDecoder().decode(await fs.readFile("/out"))).toBe("Original destination");}
-      } else memory.writeFileSync("/out", await fs.readFile("/out"));
-      expect(await fs.readFile("/input")).toEqual(input);
+        for (const suffix of ["", " --dry-run"]) {const reject = await shell.exec(creating + suffix); expect(reject.exitCode, reject.stdout + reject.stderr).toBe(1); expect(JSON.parse(reject.stdout).errors[0].code).toBe("invalid-package"); expect(new TextDecoder().decode(await readFuseFile(fs, "/out"))).toBe("Original destination");}
+      } else memory.writeFileSync("/out", await readFuseFile(fs, "/out"));
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally {await shell.dispose();}
   }
   // The original next-style fixture is readable, but its unrelated H2→Char

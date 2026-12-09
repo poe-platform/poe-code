@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { createDocxInspectionCommandEngine, validateDocument, writeArchive } from "../../src/sdk.js";
 import { textFixture, textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -35,14 +36,14 @@ it.each([["external-invalid", false], ["external-empty", true], ["internal-fragm
     expect(result.diagnostics.length > 0).toBe(!valid);
     expect(result.checks).toContainEqual({ id: "container", status: "passed" });
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/sentinel", enc("retain"));
-    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx validate /input --json");
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/sentinel", enc("retain"));
+    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx validate /input --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(valid ? 0 : 1);
     const envelope = JSON.parse(result.stdout);
     expect(envelope).toMatchObject({ version: 1, operation: "validate", ok: valid, affected: 0 });
     if (valid) expect(envelope).toMatchObject({ data: { valid: true, profile: "core-v1" }, errors: [] });
     else { expect(envelope.data).toBeNull(); expect(envelope.errors).toContainEqual(expect.objectContaining({ code: "invalid-package" })); }
-    expect(await fs.readFile("/input")).toEqual(input); expect(await fs.readFile("/sentinel")).toEqual(enc("retain"));
+    expect(await readFuseFile(fs, "/input")).toEqual(input); expect(await readFuseFile(fs, "/sentinel")).toEqual(enc("retain"));
   }
   expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));
   expect(readPackage(input)).toEqual(parts);

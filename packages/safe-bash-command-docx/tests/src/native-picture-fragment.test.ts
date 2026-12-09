@@ -1,8 +1,9 @@
 import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
 import * as api from "../../src/sdk.js";
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
 import { rasterPng } from "../../../safe-bash-docx-engine/tests/fixtures/raster.js";
@@ -45,13 +46,13 @@ it(`${route} creates an owned detached picture fragment with ${profile.name} dim
     if (valid) { const result = await pending; fragment = new Uint8Array(Buffer.from((result.results.at(-1)!.value as { base64: string }).base64, "base64")); await result.save({ async write(bytes) { memory.appendFileSync("/output", bytes); } }); }
     else { await expect(pending).rejects.toBeInstanceOf(api.InvalidValueError); memory.writeFileSync("/output", input); }
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations }))); await fs.writeFile("/output", enc("sentinel"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations }))); await writeFuseFile(fs, "/output", enc("sentinel"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /ops --output /output --force --json");
-      if (valid) { expect(result.exitCode, result.stdout + result.stderr).toBe(0); fragment = new Uint8Array(Buffer.from(JSON.parse(result.stdout).data.results.at(-1).data.base64, "base64")); memory.writeFileSync("/output", await fs.readFile("/output")); }
-      else { expect(result.exitCode).toBe(2); expect(JSON.parse(result.stdout).errors[0].code).toBe("usage"); expect(await fs.readFile("/output")).toEqual(enc("sentinel")); memory.writeFileSync("/output", input); }
-      expect(await fs.readFile("/input")).toEqual(input);
+      if (valid) { expect(result.exitCode, result.stdout + result.stderr).toBe(0); fragment = new Uint8Array(Buffer.from(JSON.parse(result.stdout).data.results.at(-1).data.base64, "base64")); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); }
+      else { expect(result.exitCode).toBe(2); expect(JSON.parse(result.stdout).errors[0].code).toBe("usage"); expect(await readFuseFile(fs, "/output")).toEqual(enc("sentinel")); memory.writeFileSync("/output", input); }
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), after = readPackage(output);

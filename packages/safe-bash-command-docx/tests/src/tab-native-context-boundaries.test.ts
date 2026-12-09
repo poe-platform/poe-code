@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -40,14 +41,14 @@ it(`${route} handles tab ${context} on ${contextOwner} during ${action}; strict=
     if (contextOwner === "process-wrapper") {await expect(api.applyStyleModelBatch(input, {version: 1, operations}, textContext)).rejects.toMatchObject({code: "invalid-xml"}); expect(memory.readFileSync("/out")).toHaveLength(0); return;}
     else await (await api.applyStyleModelBatch(input, {version: 1, operations}, textContext)).save(sink);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: api.createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({fs}).use(docxCommands({engine: api.createDocxInspectionCommandEngine({limits: textContext.limits})}));
     try {
       const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({version: 1, operations})}' --output /out --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(contextOwner === "process-wrapper" ? 1 : 0);
-      expect(await fs.readFile("/input")).toEqual(input);
-      if (contextOwner === "process-wrapper") {expect(JSON.parse(result.stdout).errors[0].code).toBe("invalid-xml"); await expect(fs.readFile("/out")).rejects.toBeDefined(); return;}
-      else memory.writeFileSync("/out", await fs.readFile("/out"));
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
+      if (contextOwner === "process-wrapper") {expect(JSON.parse(result.stdout).errors[0].code).toBe("invalid-xml"); await expect(readFuseFile(fs, "/out")).rejects.toBeDefined(); return;}
+      else memory.writeFileSync("/out", await readFuseFile(fs, "/out"));
     } finally {await shell.dispose();}
   }
   const after = readPackage(new Uint8Array(memory.readFileSync("/out") as Buffer)); assertPackageLinks(after);

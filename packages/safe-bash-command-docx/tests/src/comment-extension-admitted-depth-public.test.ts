@@ -1,7 +1,8 @@
 import { Volume } from "memfs";
 import { fileURLToPath } from "node:url";
-import { afterEach, expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { afterEach, expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textFixture, textContext, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -40,9 +41,9 @@ it(`${route} inventories inert modern comment metadata at admitted depth ${depth
     data = await result;
   }
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 67108864 } }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits: { xmlDepth: 8192 } }) }));
-    try { const result = await shell.exec("docx comments list /input --json" + (capacity === "insufficient" ? ` --limit retainedBytes=${depth === 4096 ? 67108864 : 1}` : "")); if (capacity === "insufficient") { expect(result.exitCode, result.stdout + result.stderr).toBe(4); expect(JSON.parse(result.stdout).errors[0].code).toBe("limit-exceeded"); expect(await fs.readFile("/input")).toEqual(input); return; } expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout).data).toMatchObject({ items: [{ kind: "comments", text: "Stored comment", details: { commentId: 43, modern: true } }] });
-      expect(await fs.readFile("/input")).toEqual(input); expect(readPackage(input)).toEqual(files); return; }
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs, limits: { maxOutputBytes: 67108864 } }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits: { xmlDepth: 8192 } }) }));
+    try { const result = await shell.exec("docx comments list /input --json" + (capacity === "insufficient" ? ` --limit retainedBytes=${depth === 4096 ? 67108864 : 1}` : "")); if (capacity === "insufficient") { expect(result.exitCode, result.stdout + result.stderr).toBe(4); expect(JSON.parse(result.stdout).errors[0].code).toBe("limit-exceeded"); expect(await readFuseFile(fs, "/input")).toEqual(input); return; } expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout).data).toMatchObject({ items: [{ kind: "comments", text: "Stored comment", details: { commentId: 43, modern: true } }] });
+      expect(await readFuseFile(fs, "/input")).toEqual(input); expect(readPackage(input)).toEqual(files); return; }
     finally { await shell.dispose(); }
   }
   expect(data.items.map(item => [item.comment_id, item.text])).toEqual([[43, "Stored comment"]]); expect(data.modern).toBe("preserve");

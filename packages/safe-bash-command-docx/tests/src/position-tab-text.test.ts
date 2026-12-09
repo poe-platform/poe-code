@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, extractDocumentText, replaceDocumentText, openDocumentLocations, formatDocumentRuns, editDocumentParagraphs } from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -34,8 +35,8 @@ for (const strict of [false, true]) for (const route of ["sdk", "shell"] as cons
         else if (action === "paragraph") await editDocumentParagraphs(input, { operation: "paragraphs.set", options: { paragraph: 1, text: "Changed", output: "-" } }, context);
         else await editDocumentParagraphs(input, { operation: "runs.add", options: { select: select!, text: "X", output: "-" } }, context);
       } else {
-        const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-        const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+        const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+        const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
         const command = action === "read" ? "text /input --json" : action === "replace" || action === "range"
           ? `text replace /input --find 'A\tB' --with Shore --all${select ? ` --select '${select}'` : ""}`
           : action === "format" ? `runs set /input --select '${select}' --italic true`
@@ -43,9 +44,9 @@ for (const strict of [false, true]) for (const route of ["sdk", "shell"] as cons
         try {
           const result = await shell.exec("docx " + command + (action === "read" ? "" : " --output - > /out"));
           expect(result.exitCode, result.stdout + result.stderr).toBe(0);
-          expect(await fs.readFile("/input")).toEqual(input);
+          expect(await readFuseFile(fs, "/input")).toEqual(input);
           if (action === "read") { expect(JSON.parse(result.stdout).data.text).toBe("🌊A\tB\tC"); return; }
-          memory.writeFileSync("/out", await fs.readFile("/out"));
+          memory.writeFileSync("/out", await readFuseFile(fs, "/out"));
         } finally { await shell.dispose(); }
       }
       const output = new Uint8Array(memory.readFileSync("/out") as Buffer), before = readPackage(input), after = readPackage(output);

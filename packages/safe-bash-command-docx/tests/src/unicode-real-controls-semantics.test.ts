@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -33,9 +34,10 @@ for (const strict of [false, true]) for (const example of examples)
       const volume = Volume.fromJSON({ "/sink": "" });
       const sink = { async write(bytes: Uint8Array) { volume.appendFileSync("/sink", bytes); } };
       const context = { ...textContext, encoding: { order: "input" as const, compression: "store" as const }, stdout: sink };
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input", before); await fs.writeFile("/destination", new TextEncoder().encode("Retain destination"));
-      const shell = route.startsWith("cli") ? new Shell({fs: fs.fuse!}).use(docxCommands({engine: api.createDocxInspectionCommandEngine({limits: textContext.limits})})) : null;
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      await writeFuseFile(fs, "/input", before); await writeFuseFile(fs, "/destination", new TextEncoder().encode("Retain destination"));
+      const shell = route.startsWith("cli") ? new Shell({fs}).use(docxCommands({engine: api.createDocxInspectionCommandEngine({limits: textContext.limits})})) : null;
       let output: Uint8Array | undefined, actual: string | undefined;
       try {
         if (mode === "read") {
@@ -61,7 +63,7 @@ for (const strict of [false, true]) for (const example of examples)
           else {
             const r = await shell!.exec((route === "cli" ? `docx text replace /input --find '${text}' --with '${replacement}' --all` : `docx batch /input --ops-json '${JSON.stringify(batch)}'`) + " --output /destination --force --json");
             expect(r.exitCode, r.stdout + r.stderr).toBe(0); expect(JSON.parse(r.stdout).affected).toBe(1);
-            output = await fs.readFile("/destination");
+            output = await readFuseFile(fs, "/destination");
           }
           output ??= new Uint8Array(volume.readFileSync("/sink") as Buffer);
           const saved = readPackage(output), d = await api.Document(output, textContext), p = d.paragraphs[0]!;
@@ -81,17 +83,17 @@ for (const strict of [false, true]) for (const example of examples)
           } else if (route === "sdk") await api.createDocument({kind: "docx", dialect: strict ? "strict" : "transitional", content: {version: 1, blocks: [{kind: "paragraph", text}]}}, {output: "-"}, context);
           else {
             const r = await shell!.exec(`docx create --dialect ${strict ? "strict" : "transitional"} --content-json '${JSON.stringify({version: 1, blocks: [{kind: "paragraph", text}]})}' --output /destination --force --json`);
-            expect(r.exitCode, r.stdout + r.stderr).toBe(0); output = await fs.readFile("/destination");
+            expect(r.exitCode, r.stdout + r.stderr).toBe(0); output = await readFuseFile(fs, "/destination");
           }
           output ??= new Uint8Array(volume.readFileSync("/sink") as Buffer);
           const d = await api.Document(output, textContext);
           expect(d.paragraphs.at(-1)!.text).toBe(text);
           expect(Array.from(d.paragraphs.at(-1)!.text, c => c.codePointAt(0))).toEqual(example.points);
         }
-        expect(input).toEqual(before); expect(await fs.readFile("/input")).toEqual(before);
+        expect(input).toEqual(before); expect(await readFuseFile(fs, "/input")).toEqual(before);
         if (mode === "read") {
           expect(readPackage(input)).toEqual(parts); expect(volume.readFileSync("/sink").length).toBe(0);
-          expect(await fs.readFile("/destination")).toEqual(new TextEncoder().encode("Retain destination"));
+          expect(await readFuseFile(fs, "/destination")).toEqual(new TextEncoder().encode("Retain destination"));
         }
       } finally { if (shell) await shell.dispose(); }
     });

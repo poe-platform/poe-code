@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, inspectDocument, writeArchive } from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -29,13 +30,13 @@ it(`${route} ${admitted ? "admits" : "rejects"} quoted media U+${point.toString(
     if (admitted) expect((await inspectDocument(input, textContext)).parts.find(p => p.name === "/records/audit.xml")?.contentType).toBe(contentType);
     else await expect(inspectDocument(input, textContext)).rejects.toMatchObject({code: "invalid-package"});
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx inspect /input --json");
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx inspect /input --json");
     expect(result.exitCode).toBe(admitted ? 0 : 1);
     const json = JSON.parse(result.stdout);
     if (admitted) expect(json.data.parts.find((p: {name: string}) => p.name === "/records/audit.xml").contentType).toBe(contentType);
     else expect(json).toMatchObject({ok: false, data: null, affected: 0, errors: [expect.objectContaining({code: "invalid-package"})]});
-    expect(await fs.readFile("/input")).toEqual(input);
+    expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));
 });

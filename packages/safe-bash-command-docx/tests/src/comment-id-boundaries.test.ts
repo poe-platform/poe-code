@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
@@ -42,9 +43,9 @@ it.each(cases)(`${route} allocates $name comment IDs without changing prior bind
     const locations = await api.openDocumentLocations(input, textContext), select = locations.range(locations.at("paragraph", sample.ids.length + 1).token, 0, 11).token;
     if (route === "utility-sdk") await api.editDocumentComments(input, { operation: "comments.add", options: { select, text: "New note", author: "Estuary", timestamp: context.timestamp.toISOString(), output: "-" } }, { ...context, stdout: sink });
     else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
-      try { const result = await shell.exec(`docx comments add /input --select '${select}' --text 'New note' --author Estuary --timestamp 2026-02-03T04:05:06Z --output /output --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); volume.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input); }
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+      try { const result = await shell.exec(`docx comments add /input --select '${select}' --text 'New note' --author Estuary --timestamp 2026-02-03T04:05:06Z --output /output --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); volume.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input); }
       finally { await shell.dispose(); }
     }
   } else if (route === "collection-model" || route === "document-model") {
@@ -56,11 +57,11 @@ it.each(cases)(`${route} allocates $name comment IDs without changing prior bind
     const result = await api.executeDocumentBatch(input, { version: 1, operations }, { output: "-", timestamp: context.timestamp.toISOString() }, { ...context, stdout: sink });
     expect(result.results[3]!.data).toBe(sample.expected);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /ops --output /output --timestamp 2026-02-03T04:05:06Z --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0);
-      expect(JSON.parse(result.stdout).data.results[3].data).toBe(sample.expected); volume.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+      expect(JSON.parse(result.stdout).data.results[3].data).toBe(sample.expected); volume.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(volume.readFileSync("/output") as Buffer), saved = readPackage(output), xml = new TextDecoder().decode(saved.get("word/comments.xml"));

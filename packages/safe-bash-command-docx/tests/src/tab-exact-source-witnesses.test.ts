@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
@@ -103,8 +104,8 @@ it(`${route} independently executes exact tab source witness T${String(c.id).pad
     if (c.reject) {await expect(api.applyStyleModelBatch(input, {version: 1, operations: ops}, textContext)).rejects.toMatchObject({code: "missing-selection"}); expect(memory.readFileSync("/out")).toHaveLength(0); return;}
     const result = await api.applyStyleModelBatch(input, {version: 1, operations: ops}, textContext); observe(result.results.map(r => r.value)); await result.save(sink);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: api.createDocxInspectionCommandEngine({limits: textContext.limits})}));
-    try {const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({version: 1, operations: ops})}' --json --output /out`); expect(await fs.readFile("/input")).toEqual(input); if (c.reject) {expect(result.exitCode).toBe(1); expect(JSON.parse(result.stdout).errors[0].code).toBe("missing-selection"); await expect(fs.readFile("/out")).rejects.toBeDefined(); return;} expect(result.exitCode, result.stdout + result.stderr).toBe(0); observe(JSON.parse(result.stdout).data.results.map((r: {data: unknown}) => r.data)); memory.writeFileSync("/out", await fs.readFile("/out"));} finally {await shell.dispose();}
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({fs}).use(docxCommands({engine: api.createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    try {const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({version: 1, operations: ops})}' --json --output /out`); expect(await readFuseFile(fs, "/input")).toEqual(input); if (c.reject) {expect(result.exitCode).toBe(1); expect(JSON.parse(result.stdout).errors[0].code).toBe("missing-selection"); await expect(readFuseFile(fs, "/out")).rejects.toBeDefined(); return;} expect(result.exitCode, result.stdout + result.stderr).toBe(0); observe(JSON.parse(result.stdout).data.results.map((r: {data: unknown}) => r.data)); memory.writeFileSync("/out", await readFuseFile(fs, "/out"));} finally {await shell.dispose();}
   }
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), before = readPackage(input), after = readPackage(output); assertPackageLinks(after); for (const [part, bytes] of before) if (!edits || part !== "word/document.xml") expect(after.get(part), part).toEqual(bytes);
   const xml = new api.DocumentXmlEditor(after.get("word/document.xml")!), p = xml.root.children[0]!.children[0]!, pPr = p.children.find(n => n.localName === "pPr"), tabs = pPr?.children.find(n => n.localName === "tabs"); expect(pPr).toBeDefined();

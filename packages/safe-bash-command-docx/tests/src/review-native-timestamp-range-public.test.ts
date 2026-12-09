@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -20,7 +21,7 @@ it(`native review creation timestamp range refuses; strict=${strict}; kind=${kin
   const pending=operation==="comments.add"?api.editDocumentComments(input,{operation,options:{select,text:"Note",...metadata,output:"-"}},context):operation==="revisions.add"?api.editDocumentRevisions(input,{paragraph:1,kind:"insert",text:"New",...metadata,output:"-"},context):api.replaceDocumentText(input,{paragraph:1,find:"Coast",with:"Shore",first:true,trackChanges:true,...metadata,output:"-"},context);await expect(pending).rejects.toMatchObject({code:"usage"});
  }else if(route==="sdk-batch")await expect(api.executeDocumentBatch(input,ops,{output:"-"},context)).rejects.toMatchObject({code:"usage"});
  else{
-  const fs=new MemoryFileSystem();await fs.writeFile("/input",input);await fs.writeFile("/destination",enc("Retained destination"));const shell=new Shell({fs: fs.fuse!}).use(docxCommands({engine:api.createDocxInspectionCommandEngine({limits:context.limits})}));try{const flags=operation==="comments.add"?`--select '${select}' --text Note`:operation==="revisions.add"?"--paragraph 1 --kind insert --text New":"--paragraph 1 --find Coast --with Shore --first --track-changes",command=route==="cli"?`docx ${operation.split(".").join(" ")} /input ${flags} --author '' --timestamp ${lexical}`:`docx batch /input --ops-json '${JSON.stringify(ops)}' ${route==="model-cli"?`--author '' --timestamp ${lexical}`:""}`,result=await shell.exec(command+" --output /destination --force --json");expect(result.exitCode,result.stdout+result.stderr).toBe(2);expect(JSON.parse(result.stdout)).toMatchObject({affected:0,errors:[{code:"usage"}]});expect(await fs.readFile("/input")).toEqual(input);expect(await fs.readFile("/destination")).toEqual(enc("Retained destination"));}finally{await shell.dispose();}
+  const fs=createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy());await writeFuseFile(fs, "/input",input);await writeFuseFile(fs, "/destination",enc("Retained destination"));const shell=new Shell({fs}).use(docxCommands({engine:api.createDocxInspectionCommandEngine({limits:context.limits})}));try{const flags=operation==="comments.add"?`--select '${select}' --text Note`:operation==="revisions.add"?"--paragraph 1 --kind insert --text New":"--paragraph 1 --find Coast --with Shore --first --track-changes",command=route==="cli"?`docx ${operation.split(".").join(" ")} /input ${flags} --author '' --timestamp ${lexical}`:`docx batch /input --ops-json '${JSON.stringify(ops)}' ${route==="model-cli"?`--author '' --timestamp ${lexical}`:""}`,result=await shell.exec(command+" --output /destination --force --json");expect(result.exitCode,result.stdout+result.stderr).toBe(2);expect(JSON.parse(result.stdout)).toMatchObject({affected:0,errors:[{code:"usage"}]});expect(await readFuseFile(fs, "/input")).toEqual(input);expect(await readFuseFile(fs, "/destination")).toEqual(enc("Retained destination"));}finally{await shell.dispose();}
  }
  expect(memory.readFileSync("/output")).toHaveLength(0);expect(input).toEqual(saved);
 });

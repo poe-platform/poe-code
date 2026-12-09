@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, executeDocumentBatch, replaceDocumentXmlPart, writeArchive } from "../../src/sdk.js";
 import { textFixture, textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -54,13 +55,13 @@ it.each(cases)(`${route} validates external Target %s during ${method} in ${owne
     const result = executeDocumentBatch(input, { version: 1, operations }, { output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: sink });
     if (valid) await result; else await expect(result).rejects.toMatchObject({ code: "invalid-package" });
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", enc("sentinel")); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/output", enc("sentinel")); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     const result = await shell.exec("docx batch /input --ops-file /ops --output /output --force --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(valid ? 0 : 1);
-    if (valid) memory.writeFileSync("/output", await fs.readFile("/output"));
-    else { expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-package" }] }); expect(await fs.readFile("/output")).toEqual(enc("sentinel")); }
-    expect(await fs.readFile("/input")).toEqual(input);
+    if (valid) memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
+    else { expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-package" }] }); expect(await readFuseFile(fs, "/output")).toEqual(enc("sentinel")); }
+    expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   if (valid) {
     const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output), doc = await Document(output, textContext), rels = owner === "root" ? doc.part.package.rels : doc.part.rels;
@@ -84,13 +85,13 @@ it.each(cases)(`${route} validates raw XML Target %s in ${owner}/${codec}; ${kin
     const result = replaceDocumentXmlPart(input, replacement, { part: "/" + name, output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: sink });
     if (valid) await result; else await expect(result).rejects.toMatchObject({ code: "invalid-package" });
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", replacement); await fs.writeFile("/output", enc("sentinel"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/replacement", replacement); await writeFuseFile(fs, "/output", enc("sentinel"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     const result = await shell.exec(`docx xml set /input --part /${name} --file /replacement --output /output --force --json`);
     expect(result.exitCode, result.stdout + result.stderr).toBe(valid ? 0 : 1);
-    if (valid) memory.writeFileSync("/output", await fs.readFile("/output"));
-    else { expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-package" }] }); expect(await fs.readFile("/output")).toEqual(enc("sentinel")); }
-    expect(await fs.readFile("/input")).toEqual(input);
+    if (valid) memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
+    else { expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-package" }] }); expect(await readFuseFile(fs, "/output")).toEqual(enc("sentinel")); }
+    expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   if (valid) {
     const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output), doc = await Document(output, textContext), rels = owner === "root" ? doc.part.package.rels : doc.part.rels;

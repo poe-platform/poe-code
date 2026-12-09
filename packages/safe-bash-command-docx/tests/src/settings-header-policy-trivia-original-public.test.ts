@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { compiledPublicRuntime } from "../tests/compiled-public-runtime.js";
@@ -55,16 +56,17 @@ it(`preserves unselected native Settings flag XML; strict=${strict}; kind=${kind
     const result = await product.executeDocumentBatch(input, { version: 1, operations }, { output: "-" }, { ...context, stdout: sink });
     expect(result.results.at(-1)!.data).toBe(assigned);
   } else {
-    const fs = new MemoryFileSystem(), destination = encode("Retained destination");
-    await fs.writeFile("/input", input); await fs.writeFile("/output", destination); await fs.writeFile("/operations", encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(), destination = encode("Retained destination");
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/output", destination); await writeFuseFile(fs, "/operations", encode(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const response = await shell.exec("docx batch /input --ops-file /operations --output /output --force --json");
-      if (response.exitCode !== 0) expect(await fs.readFile("/output")).toEqual(destination);
+      if (response.exitCode !== 0) expect(await readFuseFile(fs, "/output")).toEqual(destination);
       expect(response.exitCode, response.stdout + response.stderr).toBe(0);
       expect(JSON.parse(response.stdout).data.results.at(-1).data).toBe(assigned);
-      expect(await fs.readFile("/input")).toEqual(original);
-      memory.writeFileSync("/output", await fs.readFile("/output"));
+      expect(await readFuseFile(fs, "/input")).toEqual(original);
+      memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
     } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);

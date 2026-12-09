@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, DocumentBudget, createDocxInspectionCommandEngine, inspectDocument, readArchive } from "../../src/sdk.js";
 import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -13,13 +14,13 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
   const context = { ...textContext, limits: { ...textContext.limits, maxExtraBytes: 128, [limit]: thresholds[limit] + (boundary === "below" ? -1 : boundary === "above" ? 1 : 0) } };
   const before = input.slice(), memory = Volume.fromJSON({ '/input': Buffer.from(input), '/sentinel': 'retain' });
   if (route === "shell") {
-    const fs = new MemoryFileSystem(); await fs.writeFile('/input', input); await fs.writeFile('/sentinel', new TextEncoder().encode('retain'));
-    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: context.limits }) })).exec('docx inspect /input --json');
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, '/input', input); await writeFuseFile(fs, '/sentinel', new TextEncoder().encode('retain'));
+    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: context.limits }) })).exec('docx inspect /input --json');
     expect(result.exitCode, result.stderr).toBe(boundary === 'below' ? 4 : 0);
     const envelope = JSON.parse(result.stdout);
     if (boundary === 'below') expect(envelope).toMatchObject({ ok: false, data: null, affected: 0, locations: [], errors: [expect.objectContaining({ code: 'limit-exceeded' })] });
     else expect(envelope).toMatchObject({ ok: true, affected: 0, errors: [], data: { kind, dialect: strict ? 'strict' : 'transitional', counts: { paragraphs: 1 } } });
-    expect(await fs.readFile('/input')).toEqual(input); expect(new TextDecoder().decode(await fs.readFile('/sentinel'))).toBe('retain');
+    expect(await readFuseFile(fs, '/input')).toEqual(input); expect(new TextDecoder().decode(await readFuseFile(fs, '/sentinel'))).toBe('retain');
   } else {
     const pending = route === 'model' ? Document(input, context) : route === 'sdk' ? inspectDocument(input, context) : readArchive(input, context);
     if (boundary === 'below') await expect(pending).rejects.toMatchObject({ code: 'limit-exceeded' });
@@ -43,12 +44,12 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     if (xmlDepth < 5) await expect(pending).rejects.toMatchObject({ code: 'limit-exceeded' });
     else { const result = await pending; if ('paragraphs' in result) expect(result.paragraphs[0]!.text).toBe('Wide member'); else expect(result.counts.paragraphs).toBe(1); }
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile('/input', input);
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, '/input', input);
     const engine = createDocxInspectionCommandEngine({ limits, ...(route === 'shell-host' ? { documentLimits: { xmlDepth } } : {}) });
-    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine })).exec('docx inspect /input --json' + (route === 'shell-option' ? ' --limit xmlDepth=' + xmlDepth : ''));
+    const result = await new Shell({ fs }).use(docxCommands({ engine })).exec('docx inspect /input --json' + (route === 'shell-option' ? ' --limit xmlDepth=' + xmlDepth : ''));
     expect(result.exitCode, result.stderr).toBe(xmlDepth < 5 ? 4 : 0);
     expect(JSON.parse(result.stdout)).toMatchObject(xmlDepth < 5 ? { ok: false, data: null, affected: 0, errors: [expect.objectContaining({ code: 'limit-exceeded' })] } : { ok: true, affected: 0, errors: [], data: { kind, counts: { paragraphs: 1 } } });
-    expect(await fs.readFile('/input')).toEqual(input);
+    expect(await readFuseFile(fs, '/input')).toEqual(input);
   }
   expect(input).toEqual(before);
 });

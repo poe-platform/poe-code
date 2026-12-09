@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -37,15 +38,15 @@ it(`reports contract publication kinds without changing style result kinds; case
   if (route === "sdk") {
     data = await api.executeDocumentBatch(input, batch, { output: "-", dryRun }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/out", bytes); } } });
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Keep destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", new TextEncoder().encode("Keep destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify(batch)}' --output /destination --force ${dryRun ? "--dry-run" : ""} --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(0); const envelope = JSON.parse(result.stdout);
       expect(envelope).toMatchObject({ version: 1, operation: "batch", ok: true, affected: scenario.kind === null ? 0 : 1 + ("modifiedIds" in scenario ? scenario.modifiedIds.length : 0), errors: [] }); data = envelope.data;
-      expect(await fs.readFile("/input")).toEqual(input);
-      if (dryRun) expect(await fs.readFile("/destination")).toEqual(new TextEncoder().encode("Keep destination"));
-      else memory.writeFileSync("/out", await fs.readFile("/destination"));
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
+      if (dryRun) expect(await readFuseFile(fs, "/destination")).toEqual(new TextEncoder().encode("Keep destination"));
+      else memory.writeFileSync("/out", await readFuseFile(fs, "/destination"));
     } finally { await shell.dispose(); }
   }
   const expectedIds = scenario.id === null ? [] : [scenario.id, ...("modifiedIds" in scenario ? scenario.modifiedIds : [])];

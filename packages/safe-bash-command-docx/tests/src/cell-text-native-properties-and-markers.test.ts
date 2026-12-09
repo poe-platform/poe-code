@@ -1,7 +1,7 @@
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Shell } from "@poe-platform/safe-bash/shell";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -33,9 +33,9 @@ it(`${route} replaces cell text while retaining native ${variant} properties and
   if (route === "model") { const document = await api.Document(input, textContext), cell = document.tables[0]!.cell(0, 0); cell.text = value; expect(cell.text).toBe(value); await document.save(sink); }
   else if (route === "sdk") { const result = await api.applyStyleModelBatch(input, { version: 1, operations }, textContext); expect(result.results.at(-1)!.value).toBe(value); await result.save(sink); }
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const result = await shell.exec("docx batch /input --ops-file /ops --output /out --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout).data.results.at(-1).data).toBe(value); memory.writeFileSync("/out", await fs.readFile("/out")); expect(await fs.readFile("/input")).toEqual(input); }
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const result = await shell.exec("docx batch /input --ops-file /ops --output /out --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout).data.results.at(-1).data).toBe(value); memory.writeFileSync("/out", await readFuseFile(fs, "/out")); expect(await readFuseFile(fs, "/input")).toEqual(input); }
     finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), saved = readPackage(output); assertPackageLinks(saved); expect((await api.validateDocument(output, textContext)).valid).toBe(true);
@@ -100,16 +100,16 @@ it(`${route} ${variant === "opaque-block" ? "retains inert opaque block during" 
     if (accepted) { await (await result).save({ async write(bytes) { volume.appendFileSync("/out", bytes); } }); assertSaved(new Uint8Array(volume.readFileSync("/out") as Buffer)); }
     else { await expect(result).rejects.toMatchObject({ code: expectedCode }); expect(volume.readFileSync("/out").length).toBe(0); }
   } else {
-    const fs = new MemoryFileSystem(), destination = new TextEncoder().encode("Retained destination");
-    await fs.writeFile("/input", input); await fs.writeFile("/out", destination); await fs.writeFile("/ops", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(), destination = new TextEncoder().encode("Retained destination"); onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/out", destination); await writeFuseFile(fs, "/ops", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /ops --output /out --force --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(accepted ? 0 : 1);
       const envelope = JSON.parse(result.stdout);
-      if (accepted) { expect(envelope.affected).toBe(1); assertSaved(await fs.readFile("/out")); }
-      else { expect(envelope.errors[0].code).toBe(expectedCode); expect(envelope.affected).toBe(0); expect(envelope.data).toBe(null); expect(await fs.readFile("/out")).toEqual(destination); }
-      expect(await fs.readFile("/input")).toEqual(input);
+      if (accepted) { expect(envelope.affected).toBe(1); assertSaved(await readFuseFile(fs, "/out")); }
+      else { expect(envelope.errors[0].code).toBe(expectedCode); expect(envelope.affected).toBe(0); expect(envelope.data).toBe(null); expect(await readFuseFile(fs, "/out")).toEqual(destination); }
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   expect(new Uint8Array(volume.readFileSync("/input") as Buffer)).toEqual(input);

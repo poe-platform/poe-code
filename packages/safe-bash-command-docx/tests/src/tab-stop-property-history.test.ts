@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
@@ -51,14 +52,14 @@ it(`tab stop respects owned property history; ${route}; ${member}; ${history}; $
     if (blocked) { await expect(result).rejects.toMatchObject({ code: "unsupported-edit" }); expect(memory.readFileSync("/out").length).toBe(0); return; }
     await (await result).save(sink);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", encode("Original destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/out", encode("Original destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --output /out --force --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(blocked ? 1 : 0);
-      expect(await fs.readFile("/input")).toEqual(input);
-      if (blocked) { expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, affected: 0, data: null, locations: [], errors: [{ code: "unsupported-edit" }] }); expect(await fs.readFile("/out")).toEqual(encode("Original destination")); return; }
-      memory.writeFileSync("/out", await fs.readFile("/out"));
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
+      if (blocked) { expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, affected: 0, data: null, locations: [], errors: [{ code: "unsupported-edit" }] }); expect(await readFuseFile(fs, "/out")).toEqual(encode("Original destination")); return; }
+      memory.writeFileSync("/out", await readFuseFile(fs, "/out"));
     } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), before = readPackage(input), after = readPackage(output);

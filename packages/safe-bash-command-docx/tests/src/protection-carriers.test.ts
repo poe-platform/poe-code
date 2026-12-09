@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, inspectDocument, inspectDocumentSettings, replaceDocumentText, replaceDocumentXmlPart, writeArchive } from "../../src/sdk.js";
 import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -33,14 +34,14 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
   const context = {...textContext, encoding: {order: "input", compression: "store"} as const, stdout: sink};
   let data: unknown;
   if (route.includes("shell")) {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", replacement); await fs.writeFile("/sentinel", encode("keep"));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/replacement", replacement); await writeFuseFile(fs, "/sentinel", encode("keep"));
     const command = route === "inspect-shell" ? "inspect /input --json" : route === "settings-shell" ? "settings list /input --json" : route === "shell-edit" ? "text replace /input --find Harbor --with Coastal --first --output - > /output" : "xml set /input --part /reports/body.xml --file /replacement --output - > /output";
-    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: context.limits})})).exec("docx " + command);
+    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: context.limits})})).exec("docx " + command);
     const reading = route === "inspect-shell" || route === "settings-shell";
     expect(result.exitCode, result.stderr).toBe(!reading && active ? 1 : 0);
     if (reading) data = JSON.parse(result.stdout).data;
-    else { expect(result.stdout).toBe(""); memory.writeFileSync("/output", await fs.readFile("/output")); if (active) expect(result.stderr).toContain("unsupported-edit"); }
-    expect(await fs.readFile("/input")).toEqual(original); expect(await fs.readFile("/sentinel")).toEqual(encode("keep"));
+    else { expect(result.stdout).toBe(""); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); if (active) expect(result.stderr).toContain("unsupported-edit"); }
+    expect(await readFuseFile(fs, "/input")).toEqual(original); expect(await readFuseFile(fs, "/sentinel")).toEqual(encode("keep"));
   } else if (route === "inspect-sdk") data = await inspectDocument(input, context);
   else if (route === "settings-sdk") data = await inspectDocumentSettings(input, {}, context);
   else {

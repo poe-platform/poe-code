@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { createDocxInspectionCommandEngine, encodeLocation, getDocumentXml, replaceDocumentXmlPart, writeArchive } from "../../src/sdk.js";
 import { chartFixture, chartContext } from "../../../safe-bash-docx-engine/tests/fixtures/charts.js";
@@ -23,10 +24,10 @@ it(`${route} ${change} preserves global math with ${JSON.stringify(parameter)}; 
     const edit = replaceDocumentXmlPart(input, replacement, {part: "/audit/settings.xml", output: "-"}, {...chartContext, encoding: {order: "input", compression: "store"}, stdout: {async write(bytes) {memory.appendFileSync("/output", bytes);}}});
     if (rejected) await expect(edit).rejects.toMatchObject({code: "unsupported-edit", ...(change === "zoom" ? {} : {location, locations: [location]})}); else expect((await edit).changed).toBe(change !== "noop");
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement.xml", replacement); const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})}));
-    const read = await shell.exec("docx xml get /input --part /audit/settings.xml --raw > /raw"); expect(read.exitCode, read.stderr).toBe(0); expect(await fs.readFile("/raw")).toEqual(encode(xml));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/replacement.xml", replacement); const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})}));
+    const read = await shell.exec("docx xml get /input --part /audit/settings.xml --raw > /raw"); expect(read.exitCode, read.stderr).toBe(0); expect(await readFuseFile(fs, "/raw")).toEqual(encode(xml));
     if (rejected && change !== "zoom") {const diagnosed = await shell.exec("docx xml set /input --part /audit/settings.xml --file /replacement.xml --dry-run --json"); expect(diagnosed.exitCode, diagnosed.stderr).toBe(1); expect(JSON.parse(diagnosed.stdout)).toMatchObject({ok: false, data: null, affected: 0, locations: [location], errors: [{code: "unsupported-edit", location: location.token}]});}
-    const edit = await shell.exec("docx xml set /input --part /audit/settings.xml --file /replacement.xml --output - > /output"); expect(edit.exitCode, edit.stderr).toBe(rejected ? 1 : 0); if (rejected) expect(edit.stderr).toContain("unsupported-edit"); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+    const edit = await shell.exec("docx xml set /input --part /audit/settings.xml --file /replacement.xml --output - > /output"); expect(edit.exitCode, edit.stderr).toBe(rejected ? 1 : 0); if (rejected) expect(edit.stderr).toContain("unsupported-edit"); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer);
   if (rejected) expect(output.length).toBe(0); else {const saved = readPackage(output); for (const [name, bytes] of parts) expect(saved.get(name), name).toEqual(name === "audit/settings.xml" ? replacement : bytes);}

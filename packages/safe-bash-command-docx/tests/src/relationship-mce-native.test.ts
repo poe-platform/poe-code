@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { Volume } from "memfs";
-import { afterEach, expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { afterEach, expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, applyStyleModelBatch, createDocxInspectionCommandEngine, editDocumentParagraphs, getDocumentXml, inspectDocument, writeArchive } from "../../src/sdk.js";
 import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -46,11 +47,11 @@ async function fixture(strict: boolean, kind: "docx" | "dotx", owner: "root" | "
   }).map(([name, value]) => [name, name.endsWith(".rels") && encoding !== "utf8" ? new Uint8Array(encoding === "utf8bom" ? Buffer.concat([Buffer.from([239, 187, 191]), Buffer.from(value)]) : Buffer.concat([Buffer.from(encoding === "utf16le" ? [255, 254] : [254, 255]), encoding === "utf16le" ? Buffer.from(value, "utf16le") : Buffer.from(value, "utf16le").swap16()])) : encode(value)]));
   const memory = Volume.fromJSON({"/input": "", "/output": ""}), sink = {async write(bytes: Uint8Array) {memory.appendFileSync("/output", bytes);}};
   await writeArchive({comment: new Uint8Array(), members: [...parts].map(([name, bytes]) => ({name, bytes, directory: false, modified: new Date("2026-01-02T03:04:06Z")}))}, {async write(bytes) {memory.appendFileSync("/input", bytes);}}, {order: "input", compression: "store"}, textContext);
-  const input = new Uint8Array(memory.readFileSync("/input") as Buffer), fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
+  const input = new Uint8Array(memory.readFileSync("/input") as Buffer), fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
   let shell: Shell | undefined;
   return {parts, input, memory, sink, fs, get shell() {
     if (!shell) {
-      shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+      shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
       shells.add(shell);
     }
     return shell;
@@ -71,11 +72,11 @@ it(`${route} reads and retains ${owner} relationships ${label}; ${kind} strict=$
     expect(data.kind).toBe(kind); expect(data.dialect).toBe(strict ? "strict" : "transitional");
     expect(data.relationships.filter(row => row.owner === (owner === "root" ? "/" : "/reports/main.xml") && row.id === "audit")).toEqual([{owner: owner === "root" ? "/" : "/reports/main.xml", id: "audit", type: "urn:original:audit", target: "/records/a.xml", external: false}]);
     if (route === "sdk") {expect(await getDocumentXml(f.input, textContext, {part: "/" + f.name, raw: true})).toEqual(f.parts.get(f.name)); await editDocumentParagraphs(f.input, {operation: "paragraphs.set", options: {paragraph: 1, text: "Changed coast", output: "-"}}, f.context);}
-    else {const raw = await f.shell.exec(`docx xml get /input --part /${f.name} --raw > /raw`); expect(raw.exitCode, raw.stderr).toBe(0); expect(await f.fs.readFile("/raw")).toEqual(f.parts.get(f.name)); const edit = await f.shell.exec("docx paragraphs set /input --paragraph 1 --text 'Changed coast' --output - > /output"); expect(edit.exitCode, edit.stderr).toBe(0); f.memory.writeFileSync("/output", await f.fs.readFile("/output"));}
+    else {const raw = await f.shell.exec(`docx xml get /input --part /${f.name} --raw > /raw`); expect(raw.exitCode, raw.stderr).toBe(0); expect(await readFuseFile(f.fs, "/raw")).toEqual(f.parts.get(f.name)); const edit = await f.shell.exec("docx paragraphs set /input --paragraph 1 --text 'Changed coast' --output - > /output"); expect(edit.exitCode, edit.stderr).toBe(0); f.memory.writeFileSync("/output", await readFuseFile(f.fs, "/output"));}
   }
   const output = new Uint8Array(f.memory.readFileSync("/output") as Buffer), saved = readPackage(output);
   for (const [name, bytes] of f.parts) if (name !== "reports/main.xml") expect(saved.get(name), name).toEqual(bytes);
-  expect((await Document(output, textContext)).paragraphs[0]!.text).toBe("Changed coast"); expect(await f.fs.readFile("/input")).toEqual(f.input);
+  expect((await Document(output, textContext)).paragraphs[0]!.text).toBe("Changed coast"); expect(await readFuseFile(f.fs, "/input")).toEqual(f.input);
 });
 
 for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const)
@@ -98,7 +99,7 @@ it(`${route} ${action} retains dirty ${owner} relationships ${label} ${encoding}
     else if (action === "delete") rels.delete("audit"); else rels.set("audit", other.at("audit"));
     await doc.save(f.sink);
   } else if (route === "sdk") await (await applyStyleModelBatch(f.input, batch, textContext)).save(f.sink);
-  else {const result = await f.shell.exec("docx batch /input --ops-json " + quote(JSON.stringify(batch)) + " --output - > /output"); expect(result.exitCode, result.stderr).toBe(0); f.memory.writeFileSync("/output", await f.fs.readFile("/output"));}
+  else {const result = await f.shell.exec("docx batch /input --ops-json " + quote(JSON.stringify(batch)) + " --output - > /output"); expect(result.exitCode, result.stderr).toBe(0); f.memory.writeFileSync("/output", await readFuseFile(f.fs, "/output"));}
   const output = new Uint8Array(f.memory.readFileSync("/output") as Buffer), saved = readPackage(output);
   for (const [name, bytes] of f.parts) if (name !== f.name) expect(saved.get(name), name).toEqual(bytes);
   const decoded = new TextDecoder(encoding.startsWith("utf8") ? "utf-8" : encoding === "utf16le" ? "utf-16le" : "utf-16be").decode(saved.get(f.name));
@@ -109,7 +110,7 @@ it(`${route} ${action} retains dirty ${owner} relationships ${label} ${encoding}
   if (encoding !== "utf8") expect([...saved.get(f.name)!.slice(0, encoding === "utf8bom" ? 3 : 2)]).toEqual(encoding === "utf8bom" ? [239, 187, 191] : encoding === "utf16le" ? [255, 254] : [254, 255]);
   const doc = await Document(output, textContext), rels = owner === "root" ? doc.part.package.rels : doc.part.rels;
   expect(rels.has("audit")).toBe(action !== "delete"); if (action === "replace") expect(rels.at("audit").target_part.blob).toEqual(f.parts.get("records/b.xml")); if (action === "add") expect(rels.at("extra").target_ref).toBe("https://example.invalid/coast");
-  expect(await f.fs.readFile("/input")).toEqual(f.input);
+  expect(await readFuseFile(f.fs, "/input")).toEqual(f.input);
 });
 
 for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const)
@@ -134,5 +135,5 @@ it(`${route} rejects ${label} in ${owner} relationships; ${kind} strict=${strict
   if (route === "model") await expect(Document(f.input, textContext)).rejects.toMatchObject({code});
   else if (route === "sdk") await expect(inspectDocument(f.input, textContext)).rejects.toMatchObject({code});
   else {const result = await f.shell.exec("docx inspect /input --json"); expect(result.exitCode).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ok: false, data: null, affected: 0, errors: [expect.objectContaining({code})]});}
-  expect(await f.fs.readFile("/input")).toEqual(f.input); expect(f.memory.readFileSync("/output", "utf8")).toBe("");
+  expect(await readFuseFile(f.fs, "/input")).toEqual(f.input); expect(f.memory.readFileSync("/output", "utf8")).toBe("");
 });

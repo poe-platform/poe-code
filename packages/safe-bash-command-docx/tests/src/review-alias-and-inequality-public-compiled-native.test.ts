@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import type * as compiledTypes from "safe-bash-command-docx/sdk";
 import { compiledPublicRuntime } from "../tests/compiled-public-runtime.js";
@@ -42,15 +43,15 @@ it(`review forbids aliases and maps inequality; strict=${strict}; kind=${kind}; 
     if (inequality) { const result = await pending; expect(result.results.at(-1)!.data).toBe(expected); expect(result.results.every(item => item.affected === 0)).toBe(true); expect(result.publication).toMatchObject({ changed: false, changes: [], dryRun: true, output: null }); }
     else await expect(pending).rejects.toMatchObject({ code: "usage" });
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const retained = new TextEncoder().encode("Retained destination"); await fs.writeFile("/destination", retained); await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const retained = new TextEncoder().encode("Retained destination"); await writeFuseFile(fs, "/destination", retained); await writeFuseFile(fs, "/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /operations --dry-run --output /destination --force --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(inequality ? 0 : 2);
       const envelope = JSON.parse(result.stdout); expect(envelope.affected).toBe(0);
       if (inequality) { expect(envelope.data.results.at(-1).data).toBe(expected); expect(envelope.data.publication).toMatchObject({ changed: false, changes: [], dryRun: true, output: null }); }
       else expect(envelope.errors[0].code).toBe("usage");
-      expect(await fs.readFile("/input")).toEqual(input); expect(await fs.readFile("/destination")).toEqual(retained);
+      expect(await readFuseFile(fs, "/input")).toEqual(input); expect(await readFuseFile(fs, "/destination")).toEqual(retained);
     } finally { await shell.dispose(); }
   }
   expect(memory.statSync("/output").size).toBe(0); expect(new Uint8Array(memory.readFileSync("/input") as Buffer)).toEqual(input);

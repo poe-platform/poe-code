@@ -1,8 +1,9 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { DocumentXmlEditor } from "../../../safe-bash-docx-engine/src/xml-write.js";
 import { Document, createDocxInspectionCommandEngine, executeDocumentBatch, writeArchive, type XmlElementView } from "../../src/sdk.js";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { svgPairFixture, svgContext } from "../../../safe-bash-docx-engine/tests/fixtures/svg-image.js";
 import { readPackage } from "../../../safe-bash-docx-engine/tests/assertions.js";
@@ -68,11 +69,11 @@ it(`${route} refuses paired SVG representation attribute changes without publica
     await expect(executeDocumentBatch(input, { version: 1, operations }, { output: "-" }, { ...svgContext, stdout: sink })).rejects.toMatchObject({ code: "unsupported-edit" });
     expect(memory.readFileSync("/output")).toHaveLength(0);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", enc("sentinel")); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: svgContext.limits }) })).exec("docx batch /input --ops-file /ops --output /output --force --json");
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/output", enc("sentinel")); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations })));
+    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: svgContext.limits }) })).exec("docx batch /input --ops-file /ops --output /output --force --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(1);
     expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "unsupported-edit" }] });
-    expect(await fs.readFile("/output")).toEqual(enc("sentinel")); expect(await fs.readFile("/input")).toEqual(input);
+    expect(await readFuseFile(fs, "/output")).toEqual(enc("sentinel")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));
 });

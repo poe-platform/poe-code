@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { readPackage } from "../../../safe-bash-docx-engine/tests/assertions.js";
@@ -36,15 +37,15 @@ it(`${route} negative result-handle selection refuses without publication; stric
   if (route === "sdk") {
     await expect(api.applyStyleModelBatch(input, { version: 1, operations }, textContext)).rejects.toMatchObject({ code: "usage" });
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const destination = new TextEncoder().encode("Keep destination"); await fs.writeFile("/out", destination);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const destination = new TextEncoder().encode("Keep destination"); await writeFuseFile(fs, "/out", destination);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(2);
       expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "usage" }] });
-      expect(await fs.readFile("/input")).toEqual(input);
-      expect(await fs.readFile("/out")).toEqual(destination);
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
+      expect(await readFuseFile(fs, "/out")).toEqual(destination);
     } finally { await shell.dispose(); }
   }
 });

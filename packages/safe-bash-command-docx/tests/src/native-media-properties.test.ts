@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, editDocumentProperties, inspectDocumentProperties, writeArchive } from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -30,13 +31,13 @@ it(`${route} handles ${group} properties with ${JSON.stringify(parameter)}; ${ki
       await editDocumentProperties(input, {operation: "properties.set", name: key, value: "Changed coast", output: "-"}, {...textContext, encoding: {order: "input", compression: "store"}, stdout: sink});
     }
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const result = await shell.exec(`docx properties set /input --name ${key} --value 'Changed coast' --output - > /output`);
     expect(result.exitCode, result.stderr).toBe(rejected ? 1 : 0);
-    if (rejected) {expect(result.stderr).toContain("invalid-package"); expect((await fs.readFile("/output")).length).toBe(0);}
-    else memory.writeFileSync("/output", await fs.readFile("/output"));
-    expect(await fs.readFile("/input")).toEqual(input);
+    if (rejected) {expect(result.stderr).toContain("invalid-package"); expect((await readFuseFile(fs, "/output")).length).toBe(0);}
+    else memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
+    expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   if (!rejected) {
     const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);

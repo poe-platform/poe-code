@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, getDocumentXml, readDocumentArchive, writeArchive } from "../../src/sdk.js";
 import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -21,11 +22,11 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
   const input = new Uint8Array(memory.readFileSync("/input") as Buffer), original = input.slice();
   const context = {...textContext, limits: {...textContext.limits, maxPathBytes: new TextEncoder().encode(name).length + (boundary === "below" ? -1 : boundary === "above" ? 1 : 0)}};
   if (route === "shell") {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: context.limits})})).exec(`docx xml get /input --part '/${name}' --raw > /raw`);
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: context.limits})})).exec(`docx xml get /input --part '/${name}' --raw > /raw`);
     expect(result.exitCode, result.stderr).toBe(boundary === "below" ? 4 : 0);
-    expect(result.stdout).toBe(""); if (boundary !== "below") expect(await fs.readFile("/raw")).toEqual(main);
-    expect(await fs.readFile("/input")).toEqual(original);
+    expect(result.stdout).toBe(""); if (boundary !== "below") expect(await readFuseFile(fs, "/raw")).toEqual(main);
+    expect(await readFuseFile(fs, "/input")).toEqual(original);
   } else {
     const pending = route === "package" ? readDocumentArchive(input, context) : route === "model" ? Document(input, context) : getDocumentXml(input, context, {part: "/" + name, raw: true});
     if (boundary === "below") await expect(pending).rejects.toMatchObject({code: "limit-exceeded"});

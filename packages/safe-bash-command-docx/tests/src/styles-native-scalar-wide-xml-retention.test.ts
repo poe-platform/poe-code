@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -27,9 +28,9 @@ it(`${route} reads and preserves preexisting wide signed-safe XML for ${target}=
  } else if (route === "sdk") {
   const result = await api.applyStyleModelBatch(input, batch, textContext); expect(result.results.at(-1)!.value).toBe(value); expect(result.affected).toBe(0); await result.save(sink); output = new Uint8Array(memory.readFileSync("/output") as Buffer);
  } else {
-  const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", new TextEncoder().encode(JSON.stringify(batch)));
-  const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-  try { const result = await shell.exec("docx batch /input --ops-file /ops --output /out --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); const envelope = JSON.parse(result.stdout); expect(envelope.ok).toBe(true); expect(envelope.affected).toBe(0); expect(envelope.data.results.at(-1).data).toBe(value); output = await fs.readFile("/out"); expect(await fs.readFile("/input")).toEqual(input); } finally { await shell.dispose(); }
+  const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", new TextEncoder().encode(JSON.stringify(batch)));
+  const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  try { const result = await shell.exec("docx batch /input --ops-file /ops --output /out --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); const envelope = JSON.parse(result.stdout); expect(envelope.ok).toBe(true); expect(envelope.affected).toBe(0); expect(envelope.data.results.at(-1).data).toBe(value); output = await readFuseFile(fs, "/out"); expect(await readFuseFile(fs, "/input")).toEqual(input); } finally { await shell.dispose(); }
  }
  expect(readPackage(output)).toEqual(original);
  const document = await api.Document(output, textContext); expect(document.styles.at("Selected").priority).toBe(value); expect(document.styles.latent_styles.default_priority).toBe(value); expect(document.styles.latent_styles.load_count).toBe(value); expect(document.styles.latent_styles.at("Selected latent").priority).toBe(value);

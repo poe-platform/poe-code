@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, XmlPartView, createDocxInspectionCommandEngine, inspectDocumentCharts, inspectDocumentDiagrams, inspectDocumentEquations, inspectDocumentImages, inspectDocumentObjects, replaceDocumentXmlPart, writeArchive } from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -29,11 +30,11 @@ it(`${route} applies ${operation} with inert Relationships-root XML; ${kind} str
       expect(data.items).toEqual([]);
     }
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", replacement);
-    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/replacement", replacement);
+    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const result = await shell.exec(operation === "xml" ? "docx xml set /input --part /audit/data.xml --file /replacement --output - > /output" : `docx ${operation} list /input --json`);
-    expect(result.exitCode, result.stderr).toBe(0); expect(await fs.readFile("/input")).toEqual(input);
-    if (operation === "xml") memory.writeFileSync("/output", await fs.readFile("/output"));
+    expect(result.exitCode, result.stderr).toBe(0); expect(await readFuseFile(fs, "/input")).toEqual(input);
+    if (operation === "xml") memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
     else expect(JSON.parse(result.stdout).data.items).toEqual([]);
   }
   if (operation === "xml") {

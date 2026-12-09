@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -29,17 +30,17 @@ it(`native signed arbitrary-width control identities; strict=${strict}; kind=${k
     else if (operation === "controls.repeat") await api.editDocumentControlRepeats(input, { control: 1, data: records, output: "-" }, context);
     else await api.applyDocumentTemplate(input, { data: records, output: "-" }, context);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Retained destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", new TextEncoder().encode("Retained destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const flags = operation === "controls.list" ? "" : operation === "controls.set" ? "--control 3 --text 'First海🌊'" : `${operation === "controls.repeat" ? "--control 1 " : ""}--data-json '${JSON.stringify(records)}'`;
       const result = await shell.exec((route === "cli" ? `docx ${operation.split(".").join(" ")} /input ${flags}` : `docx batch /input --ops-json '${JSON.stringify(batch)}'`) + (operation === "controls.list" ? " --json" : " --output /destination --force --json"));
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       if (operation === "controls.list") {
         const data = JSON.parse(result.stdout).data; observed = route === "cli" ? data : data.results[0].data;
-        expect(new TextDecoder().decode(await fs.readFile("/destination"))).toBe("Retained destination");
-      } else memory.writeFileSync("/output", await fs.readFile("/destination"));
-      expect(await fs.readFile("/input")).toEqual(input);
+        expect(new TextDecoder().decode(await readFuseFile(fs, "/destination"))).toBe("Retained destination");
+      } else memory.writeFileSync("/output", await readFuseFile(fs, "/destination"));
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   if (operation === "controls.list") {

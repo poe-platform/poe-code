@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textFixture, textContext, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -29,13 +30,13 @@ it(`${route} clears active native tabs and retains their ${carrier} carrier and 
   } else if (route === "sdk-direct") {
     await api.editDocumentParagraphs(input, { operation: "paragraphs.set", options: { paragraph: 1, tabStopsClear: true, output: "-" } }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: sink });
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(route === "cli" ? "docx batch /input --ops-file /ops --output /out --json" : "docx paragraphs set /input --paragraph 1 --tab-stops-clear true --output /out --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       if (route === "cli") expect(JSON.parse(result.stdout).data.results.at(-1).data).toBe(0);
-      expect(await fs.readFile("/input")).toEqual(input); volume.writeFileSync("/out", await fs.readFile("/out"));
+      expect(await readFuseFile(fs, "/input")).toEqual(input); volume.writeFileSync("/out", await readFuseFile(fs, "/out"));
     } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(volume.readFileSync("/out") as Buffer), before = readPackage(input), after = readPackage(output); assertPackageLinks(after);
@@ -63,12 +64,12 @@ it(`${route} rejects clearing an opaque selected tab and retains input and desti
     await expect(api.executeDocumentBatch(input, { version: 1, operations }, { output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/out", bytes); } } })).rejects.toMatchObject({ code: "unsupported-edit" });
     expect(memory.readFileSync("/out", "utf8")).toBe("existing destination");
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const destination = new TextEncoder().encode("existing destination"); await fs.writeFile("/out", destination);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const destination = new TextEncoder().encode("existing destination"); await writeFuseFile(fs, "/out", destination);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx paragraphs set /input --paragraph 1 --tab-stops-clear true --output /out --force --json");
       expect(result.exitCode).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "unsupported-edit" }] });
-      expect(await fs.readFile("/input")).toEqual(input); expect(await fs.readFile("/out")).toEqual(destination);
+      expect(await readFuseFile(fs, "/input")).toEqual(input); expect(await readFuseFile(fs, "/out")).toEqual(destination);
     } finally { await shell.dispose(); }
   }
 });

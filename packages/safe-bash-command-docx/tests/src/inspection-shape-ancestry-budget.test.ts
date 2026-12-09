@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { DocumentBudget, createDocumentArchive, createDocxInspectionCommandEngine, documentDialects, inspectDocument, parseDocumentXml, writeDocumentArchive } from "../../src/sdk.js";
 import { createDocumentFixture } from "../../../safe-bash-docx-engine/tests/fixtures/documents.js";
@@ -28,14 +29,14 @@ it(`inspects an original minimal ${kind} selected paragraph under unchanged 5000
   const input = new Uint8Array(memory.readFileSync("/input") as Buffer), before = memory.toJSON();
   const inventory = await inspectDocument(input, { limits, signal });
   expect(inventory.counts.paragraphs).toBe(1);
-  const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Original retained destination"));
-  const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits }) }));
+  const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", new TextEncoder().encode("Original retained destination"));
+  const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits }) }));
   try {
     const result = await shell.exec("docx inspect /input --paragraph 1 --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, affected: 0, errors: [], data: { counts: { paragraphs: 1 } }, locations: [{ kind: "paragraph", positions: { paragraph: 1 } }] });
-    expect(await fs.readFile("/input")).toEqual(input);
-    expect(new TextDecoder().decode(await fs.readFile("/destination"))).toBe("Original retained destination");
+    expect(await readFuseFile(fs, "/input")).toEqual(input);
+    expect(new TextDecoder().decode(await readFuseFile(fs, "/destination"))).toBe("Original retained destination");
   } finally { await shell.dispose(); }
   expect(memory.toJSON()).toEqual(before);
 });
@@ -46,13 +47,13 @@ it("reuses admitted XML for original invalid-grid SDK and selected CLI inventory
   const before = memory.toJSON();
   const inventory = await inspectDocument(new Uint8Array(memory.readFileSync("/input") as Buffer), { limits, signal });
   expect(inventory.counts.tables).toBe(2);
-  const fs = new MemoryFileSystem(); await fs.writeFile("/input", bytes);
-  const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits }) }));
+  const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", bytes);
+  const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits }) }));
   try {
     const result = await shell.exec("docx inspect /input --paragraph 1 --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, affected: 0, errors: [], data: { counts: { tables: 2 } }, locations: [{ kind: "paragraph", positions: { paragraph: 1 } }] });
-    expect(await fs.readFile("/input")).toEqual(bytes);
+    expect(await readFuseFile(fs, "/input")).toEqual(bytes);
   } finally { await shell.dispose(); }
   expect(memory.toJSON()).toEqual(before);
 });

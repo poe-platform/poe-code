@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textFixture, textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -21,15 +22,15 @@ it(`review range identity variants retain scoped rejection; strict=${strict}; ki
     await expect(api.executeDocumentBatch(input, { version: 1, operations: [{ operation: "text.replace", arguments: { find: "Inside", with: "Rejected", all: true } }] }, { dryRun: true }, context)).rejects.toMatchObject({ code: "unsupported-edit" });
     await api.executeDocumentBatch(input, { version: 1, operations: [{ operation: "text.replace", arguments: { find: "Coast", with: "Shore", all: true } }] }, { output: "-" }, context);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", new TextEncoder().encode("Retained"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/output", new TextEncoder().encode("Retained"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       for (const find of ["Inside", "Coast"]) {
         const response = await shell.exec((route === "cli-batch" ? `docx batch /input --ops-json '${JSON.stringify({ version: 1, operations: [{ operation: "text.replace", arguments: { find, with: "Shore", all: true } }] })}'` : `docx text replace /input --find ${find} --with Shore --all`) + " --output /output --force --json");
         expect(response.exitCode, response.stdout + response.stderr).toBe(find === "Inside" ? 1 : 0);
-        if (find === "Inside") { expect(JSON.parse(response.stdout).errors[0].code).toBe("unsupported-edit"); expect(new TextDecoder().decode(await fs.readFile("/output"))).toBe("Retained"); }
+        if (find === "Inside") { expect(JSON.parse(response.stdout).errors[0].code).toBe("unsupported-edit"); expect(new TextDecoder().decode(await readFuseFile(fs, "/output"))).toBe("Retained"); }
       }
-      memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+      memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), after = readPackage(output);

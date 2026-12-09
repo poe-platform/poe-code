@@ -1425,3 +1425,36 @@ fn failed_cleanup_errors_and_panics_settle_destruction() {
             .is_ok());
     }
 }
+
+
+#[test]
+fn failed_creation_registers_cleanup_before_releasing_acquired_handles() {
+    let (fs, core) = fixture();
+    let gate = crate::CancellationToken::new();
+    *core.invalid_create.lock().unwrap() = Some(gate.clone());
+    let weak_core = Arc::downgrade(&core);
+    *core.callback.lock().unwrap() = Some(Arc::new(move |operation| {
+        if operation == "release" {
+            *weak_core.upgrade().unwrap().callback.lock().unwrap() = None;
+            panic!("backing release interrupted");
+        }
+        Ok(())
+    }));
+    let options = FuseCreateOptions {
+        own_cleanup: true,
+        flag: FuseCreateFlag::WriteExclusive,
+        ..Default::default()
+    };
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        fuse_async::block_on(fs.create(fs.root(), b"failed", &options))
+    }));
+    assert!(result.is_err());
+    let mut destruction = fs.destroy();
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(destruction.as_mut().poll(&mut cx).is_pending());
+    gate.cancel();
+    assert!(matches!(destruction.as_mut().poll(&mut cx),
+        std::task::Poll::Ready(Err(reason)) if reason.starts_with("EIO:")));
+    assert!(core.inner.lookup(core.inner.root(), b"failed", &Default::default())
+        .unwrap_err().starts_with("ENOENT:"));
+}

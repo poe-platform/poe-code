@@ -1085,7 +1085,7 @@ impl FuseFileSystem for MountFuse {
             let backing = created.entry.ino;
             let acquired = {
                 let mut state = self.state.lock().unwrap();
-                self.acquired(&mut state, &node, created.entry).map(|entry| {
+                self.acquired(&mut state, &node, created.entry).inspect(|entry| {
                     state.nodes.get_mut(&entry.ino.id).unwrap().opens += 1;
                     state.files.insert(
                         id,
@@ -1094,7 +1094,6 @@ impl FuseFileSystem for MountFuse {
                             backing: created.fh,
                         },
                     );
-                    entry
                 })
             };
             match acquired {
@@ -1108,12 +1107,13 @@ impl FuseFileSystem for MountFuse {
                     cleanup: created.cleanup,
                 }),
                 Err(reason) => {
+                    let cleanup = created.cleanup.map(|lease| self.remove_failed_cleanup(lease));
                     if let Err(cleanup) = core.release(backing, created.fh) {
                         self.record_cleanup(Err(cleanup));
                     }
                     self.record_cleanup(core.forget(backing, 1));
-                    if let Some(lease) = created.cleanup {
-                        self.remove_failed_cleanup(lease).await;
+                    if let Some(cleanup) = cleanup {
+                        cleanup.await;
                     }
                     Err(reason)
                 }
@@ -1421,7 +1421,7 @@ impl FuseFileSystem for MountFuse {
             let backing = created.entry.ino;
             let acquired = {
                 let mut state = self.state.lock().unwrap();
-                self.acquired(&mut state, &node, created.entry).map(|entry| {
+                self.acquired(&mut state, &node, created.entry).inspect(|entry| {
                     state.nodes.get_mut(&entry.ino.id).unwrap().opens += 1;
                     state.files.insert(
                         id,
@@ -1430,7 +1430,6 @@ impl FuseFileSystem for MountFuse {
                             backing: created.fh,
                         },
                     );
-                    entry
                 })
             };
             match acquired {
@@ -1444,12 +1443,13 @@ impl FuseFileSystem for MountFuse {
                     cleanup: created.cleanup,
                 }),
                 Err(reason) => {
+                    let cleanup = created.cleanup.map(|lease| self.remove_failed_cleanup(lease));
                     if let Err(cleanup) = core.release(backing, created.fh) {
                         self.record_cleanup(Err(cleanup));
                     }
                     self.record_cleanup(core.forget(backing, 1));
-                    if let Some(lease) = created.cleanup {
-                        self.remove_failed_cleanup(lease).await;
+                    if let Some(cleanup) = cleanup {
+                        cleanup.await;
                     }
                     Err(reason)
                 }
@@ -1520,9 +1520,10 @@ impl FuseFileSystem for MountFuse {
                         self.record_cleanup(lease.restore().await);
                         return Err(reason);
                     }
+                    let cleanup = created.cleanup.map(|lease| self.remove_failed_cleanup(lease));
                     self.record_cleanup(core.forget(backing, 1));
-                    if let Some(lease) = created.cleanup {
-                        self.remove_failed_cleanup(lease).await;
+                    if let Some(cleanup) = cleanup {
+                        cleanup.await;
                     }
                     Err(reason)
                 }

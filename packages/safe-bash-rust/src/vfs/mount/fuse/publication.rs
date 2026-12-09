@@ -95,9 +95,10 @@ impl MountFuse {
                 cleanup: published.cleanup,
             }),
             Err(reason) => {
+                let cleanup = published.cleanup.map(|lease| self.remove_failed_cleanup(lease));
                 self.record_cleanup(core.forget(backing, 1));
-                if let Some(lease) = published.cleanup {
-                    self.remove_failed_cleanup(lease).await;
+                if let Some(cleanup) = cleanup {
+                    cleanup.await;
                 }
                 Err(reason)
             }

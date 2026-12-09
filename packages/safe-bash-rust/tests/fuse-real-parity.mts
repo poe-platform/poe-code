@@ -3,7 +3,8 @@ import { test } from "node:test";
 import * as host from "node:fs/promises";
 import path from "node:path";
 import { openRealFuseFileSystem } from "../../safe-fs/src/fs/real/fuse.js";
-import { readFuseFile, readFuseDirectory } from "../../safe-fs/src/fs/fuse-runtime.js";
+import { readFuseFile, readFuseDirectory, writeFuseFile } from "../../safe-fs/src/fs/fuse-runtime.js";
+import { removeFusePath } from "../../safe-fs/src/fs/fuse-path-mutations.js";
 const bytes = (text: string) => new TextEncoder().encode(text);
 async function tree() {
   const parent = path.resolve("out/fuse-real-tests"); await host.mkdir(parent, { recursive: true });
@@ -86,4 +87,69 @@ test("real handles reject foreign authority, access and cancellation", async () 
     await fs.release(entry.ino, fh); await assert.rejects(fs.flush!(entry.ino, fh), { code: "EBADF" });
     await fs.forget(entry.ino, 1);
   } finally { await fs.destroy(); await other.destroy(); await host.rm(root, { recursive: true }); }
+});
+
+test("real revision receipts do not recur after lookup retirement", async () => {
+  const root = await tree(); await host.writeFile(path.join(root, "file"), "old");
+  const fs = await openRealFuseFileSystem(root);
+  try {
+    const first = await fs.lookup(fs.root, bytes("file")); await fs.forget(first.ino, 1);
+    await host.writeFile(path.join(root, "file"), "new");
+    const second = await fs.lookup(fs.root, bytes("file")); assert.notEqual(first.attr.revision, second.attr.revision); await fs.forget(second.ino, 1);
+  } finally { await fs.destroy(); await host.rm(root, { recursive: true }); }
+});
+
+
+test("real namespace mutations use retained parents and preserve handles", async () => {
+  const root = await tree(); await host.mkdir(path.join(root, "dir"));
+  const fs = await openRealFuseFileSystem(root);
+  try {
+    const parent = await fs.lookup(fs.root, bytes("dir"));
+    await host.rename(path.join(root, "dir"), path.join(root, "moved")); await host.mkdir(path.join(root, "dir"));
+    const created = await fs.create!(parent.ino, bytes("file"), { access: "readwrite", flag: "wx", mode: 0o640 });
+    await fs.write!(created.ino, created.fh, 0n, bytes("abc")); assert.equal(created.creation, "created");
+    await assert.rejects(fs.create!(parent.ino, bytes("file"), { flag: "wx" }), { code: "EEXIST" });
+    await fs.rename!(parent.ino, bytes("file"), parent.ino, bytes("renamed"));
+    const linked = await fs.link!(created.ino, parent.ino, bytes("hard")); assert.equal(linked.ino, created.ino);
+    await fs.unlink!(parent.ino, bytes("renamed")); assert.deepEqual(await fs.read(created.ino, created.fh, 0n, 3), bytes("abc"));
+    const stat = await fs.setattr!(created.ino, { size: 2n, mode: 0o600, mtimeNs: 1_000_000_000n }, created.fh);
+    assert.equal(stat.size, 2n); assert.equal(stat.mode & 0o7777, 0o600); assert.equal(stat.mtimeNs, 1_000_000_000n);
+    assert.equal(await host.readFile(path.join(root, "moved/hard"), "utf8"), "ab");
+    await assert.rejects(host.stat(path.join(root, "dir/file")), { code: "ENOENT" });
+    await fs.release(created.ino, created.fh); await fs.forget(created.ino, 2);
+    const dir = await fs.mkdir!(parent.ino, bytes("empty"), 0o700); await fs.forget(dir.ino, 1); await fs.rmdir!(parent.ino, bytes("empty"));
+    const link = await fs.symlink!(parent.ino, bytes("link"), bytes("hard")); assert.deepEqual(await fs.readlink(link.ino), bytes("hard"));
+    await fs.forget(link.ino, 1); await fs.forget(parent.ino, 1);
+    await removeFusePath(fs, "/moved", { recursive: true }); await assert.rejects(host.stat(path.join(root, "moved")), { code: "ENOENT" });
+  } finally { await fs.destroy(); await host.rm(root, { recursive: true }); }
+});
+
+test("real create flags and anonymous files keep their inode authority", async () => {
+  const root = await tree(), fs = await openRealFuseFileSystem(root);
+  try {
+    await writeFuseFile(fs, "/file", bytes("old"));
+    const appended = await fs.create!(fs.root, bytes("file"), { flag: "a", access: "readwrite" }); assert.equal(appended.creation, "opened");
+    await fs.append!(appended.ino, appended.fh, bytes("!")); await fs.release(appended.ino, appended.fh); await fs.forget(appended.ino, 1);
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes("old!"));
+    const truncated = await fs.create!(fs.root, bytes("file"), { flag: "w", access: "read" }); assert.equal(truncated.creation, "truncated");
+    assert.equal((await fs.read(truncated.ino, truncated.fh, 0n, 3)).length, 0); await fs.release(truncated.ino, truncated.fh); await fs.forget(truncated.ino, 1);
+    const anonymous = await fs.createAnonymous!(fs.root, 0o600); await fs.write!(anonymous.ino, anonymous.fh, 0n, bytes("private"));
+    const linked = await fs.link!(anonymous.ino, fs.root, bytes("published")); assert.equal(linked.ino, anonymous.ino);
+    assert.deepEqual(await readFuseFile(fs, "/published"), bytes("private")); await fs.release(anonymous.ino, anonymous.fh); await fs.forget(anonymous.ino, 2);
+  } finally { await fs.destroy(); await host.rm(root, { recursive: true }); }
+});
+
+test("real namespace refusals happen before effects", async () => {
+  const root = await tree(); await host.writeFile(path.join(root, "file"), "keep"); await host.writeFile(path.join(root, "other"), "other");
+  const fs = await openRealFuseFileSystem(root);
+  try {
+    const entry = await fs.lookup(fs.root, bytes("file"));
+    await assert.rejects(fs.unlink!(fs.root, bytes("file"), { expected: entry.attr.revision }), { code: "ENOTSUP" });
+    await assert.rejects(fs.rename!(fs.root, bytes("file"), fs.root, bytes("other"), { noReplace: true }), { code: "EEXIST" });
+    await assert.rejects(fs.create!(fs.root, bytes("file"), { flag: "w", ownCleanup: true }), { code: "ENOTSUP" });
+    await assert.rejects(fs.setattr!(entry.ino, { size: 0n, mode: 0o10000 }), { code: "EINVAL" });
+    await assert.rejects(fs.symlink!(fs.root, bytes("new"), bytes("file"), { ancestors: [{ parent: fs.root, name: bytes("file"), ino: entry.ino }] }), { code: "ENOTSUP" });
+    assert.equal(await host.readFile(path.join(root, "file"), "utf8"), "keep"); assert.equal(await host.readFile(path.join(root, "other"), "utf8"), "other");
+    await assert.rejects(host.stat(path.join(root, "new")), { code: "ENOENT" }); await fs.forget(entry.ino, 1);
+  } finally { await fs.destroy(); await host.rm(root, { recursive: true }); }
 });

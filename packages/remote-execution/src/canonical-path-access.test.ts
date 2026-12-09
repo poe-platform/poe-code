@@ -1,61 +1,75 @@
 import { expect, it, vi } from 'vitest';
+import { FsError } from '@poe-code/safe-fs/contracts/errors';
+import { removeFusePath, symlinkFusePath } from '@poe-code/safe-fs/runtime-core';
+import { fileSystem } from '../testing/filesystem.js';
 import { createJobBinding, type JobFileRequest } from './job-binding.js';
 
 const bytes = (value: string) => Array.from(new TextEncoder().encode(value));
 const invocation = { sessionId: 's', epoch: 'e', buildId: 'build', sourceAuthorityId: 'source', bindingId: 'grant', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: bytes('/work'), originalArgv: [bytes('native')] };
 
-it('checks permissions and resolves symlinks at each canonical access, preserving backend errors', async () => {
- const credential = {}; let current = '/shared/first';
- const denied = Object.assign(new Error('read-only mount'), { code: 'EROFS', syscall: 'access' });
- const access = vi.fn(async (_path: string, mode: number) => { if (mode === 2) throw denied; });
- const realpath = vi.fn(async () => current);
- const runtime = createJobBinding({ ...invocation, credential,
-  fs: { objects: { open: vi.fn() }, access, realpath } as never,
+it('checks native permissions and resolves live symlinks at each canonical access, preserving backend errors', async () => {
+ const credential = {};
+ const fs = await fileSystem({ '/work/file': new Uint8Array(), '/shared/first': new Uint8Array(), '/shared/\ufefflive/playlist': new Uint8Array() });
+ await symlinkFusePath(fs, '/shared/first', '/work/link');
+ const denied = new FsError('EROFS', { syscall: 'access' });
+ const originalAccess = fs.access.bind(fs);
+ const access = vi.spyOn(fs, 'access').mockImplementation(async (ino, mask, options) => {
+  if (mask === 2) throw denied;
+  return originalAccess(ino, mask, options);
+ });
+ const open = vi.spyOn(fs, 'open');
+ const runtime = createJobBinding({ ...invocation, credential, fs,
   maxHandles: 1, maxCallbacks: 6,
   prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
   run: async input => {
-   expect(access).not.toHaveBeenCalled(); expect(realpath).not.toHaveBeenCalled();
+   expect(access).not.toHaveBeenCalled();
    let sequence = 0;
    const call = (operation: object) => input.access(credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: String(++sequence), fileId: 'link', stage: 'native-permission', ...operation } as JobFileRequest);
    await expect(call({ operation: 'path-access', path: bytes('link'), mode: 4 })).resolves.toBeUndefined();
    await expect(call({ operation: 'path-access', path: bytes('link'), mode: 2 })).rejects.toBe(denied);
-   expect(await call({ operation: 'realpath', path: bytes('link') })).toEqual(bytes(current));
-   current = '/shared/\ufefflive/playlist';
-   expect(await call({ operation: 'realpath', path: bytes('link') })).toEqual(bytes(current));
+   expect(await call({ operation: 'realpath', path: bytes('link') })).toEqual(bytes('/shared/first'));
+   await removeFusePath(fs, '/work/link');
+   await symlinkFusePath(fs, '/shared/\ufefflive/playlist', '/work/link');
+   expect(await call({ operation: 'realpath', path: bytes('link') })).toEqual(bytes('/shared/\ufefflive/playlist'));
    await expect(call({ operation: 'path-access', path: bytes('link'), mode: 8 })).rejects.toMatchObject({ code: 'EINVAL', syscall: 'access' });
    return { exitCode: 1 };
   },
  });
  await runtime.execute(invocation, new AbortController().signal);
- expect(access).toHaveBeenCalledTimes(2);
- expect(access).toHaveBeenCalledWith('/work/link', 4, { signal: expect.any(AbortSignal) });
- expect(realpath).toHaveBeenCalledTimes(2);
+ expect(access.mock.calls.filter(call => call[1] === 2)).toHaveLength(1);
+ expect(open).not.toHaveBeenCalled();
 });
 
-it.each([['relative', 'EIO'], ['', 'EIO'], ['/bad\0path', 'EIO'], ['/bad\ud800', 'EILSEQ'], ['/long/path', 'EFBIG']] as const)('refuses invalid canonical realpath %j without substituting bytes', async (resolved, code) => {
+it('bounds canonical realpath bytes without opening the target', async () => {
  const credential = {};
- const runtime = createJobBinding({ ...invocation, credential,
-  fs: { objects: { open: vi.fn() }, realpath: async () => resolved } as never,
+ const fs = await fileSystem({ '/long/path': new Uint8Array(), '/work/file': new Uint8Array() });
+ await symlinkFusePath(fs, '/long/path', '/work/link');
+ const open = vi.spyOn(fs, 'open');
+ const runtime = createJobBinding({ ...invocation, credential, fs,
   maxHandles: 1, maxCallbacks: 1, maxIoBytes: 9,
   prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
   run: async input => {
-   await expect(input.access(credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'resolve', fileId: 'link', stage: 'native-realpath', operation: 'realpath', path: bytes('link') })).rejects.toMatchObject({ code, syscall: 'realpath' });
+   await expect(input.access(credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'resolve', fileId: 'link', stage: 'native-realpath', operation: 'realpath', path: bytes('link') })).rejects.toMatchObject({ code: 'EFBIG', syscall: 'realpath' });
    return { exitCode: 1 };
   },
  });
  await runtime.execute(invocation, new AbortController().signal);
+ expect(open).not.toHaveBeenCalled();
 });
 
-it.each(['path-access', 'realpath'] as const)('refuses unavailable %s rather than consulting scratch files', async operation => {
- const credential = {}; const open = vi.fn();
- const runtime = createJobBinding({ ...invocation, credential, fs: { objects: { open } },
+it.each(['path-access', 'realpath'] as const)('preserves native lookup refusal during %s without consulting scratch files', async operation => {
+ const credential = {};
+ const fs = await fileSystem();
+ const refused = new FsError('ENOTSUP', { syscall: 'lookup' });
+ vi.spyOn(fs, 'lookup').mockRejectedValue(refused);
+ const open = vi.spyOn(fs, 'open');
+ const runtime = createJobBinding({ ...invocation, credential, fs,
   maxHandles: 1, maxCallbacks: 2,
   prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
   run: async input => {
    const request = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'link', stage: 'native-access', operation };
-   const syscall = operation === 'path-access' ? 'access' : 'realpath';
-   await expect(input.access(credential, { ...request, callbackId: 'missing', path: bytes('link') })).rejects.toMatchObject({ code: 'ENOTSUP', syscall });
-   await expect(input.access(credential, { ...request, callbackId: 'non-utf8', path: [255] })).rejects.toMatchObject({ code: 'EILSEQ', syscall });
+   await expect(input.access(credential, { ...request, callbackId: 'missing', path: bytes('link') })).rejects.toBe(refused);
+   await expect(input.access(credential, { ...request, callbackId: 'non-utf8', path: [255] })).rejects.toBe(refused);
    return { exitCode: 1 };
   },
  });

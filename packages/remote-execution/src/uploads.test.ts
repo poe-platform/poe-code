@@ -1,3 +1,5 @@
+import { createMemoryFuseFileSystem, writeFuseFile, openFuseFile } from "@poe-code/safe-fs/core";
+import { onTestFinished } from "vitest";
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { createUploadClient } from './uploads.js';
@@ -141,18 +143,22 @@ it.each(['bytes', 'commit'])('recovers canonical binary transfer after a lost %s
       return response;
     },
   });
-  const descriptor = { stat: vi.fn(), read: vi.fn(async (position: number, count: number) => data.slice(position, position + count)), close: vi.fn(async () => {}) };
-  const freshness = { descriptor, identity: {}, version: 'v1', profile: 'immutable' as const, assertCurrent: vi.fn(async () => {}), invalidate: vi.fn() };
-  await expect(uploadDescriptor(interrupted, descriptor, declaration, { maxChunkBytes: 2, freshness, resume: { source: freshness, uploadId: pending.uploadId, offset: '0' } })).rejects.toBe(lost);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/source', data);
+  const file = await openFuseFile(fs, '/source', { flag: 'r' });
+  const read = vi.spyOn(fs, 'read'), release = vi.spyOn(fs, 'release');
+  onTestFinished(async () => { await file.release(); await fs.destroy(); });
+  const freshness = { fs, ino: file.ino, fh: file.fh, identity: {}, version: 'v1', profile: 'immutable' as const, assertCurrent: vi.fn(async () => {}), invalidate: vi.fn() };
+  await expect(uploadDescriptor(interrupted, fs, file.ino, file.fh, declaration, { maxChunkBytes: 2, freshness, resume: { source: freshness, uploadId: pending.uploadId, offset: '0' } })).rejects.toBe(lost);
   const receipt = await client.inspectUpload(pending.uploadId);
   expect(receipt).toMatchObject(stage === 'bytes' ? { state: 'open', committedOffset: '2' } : { state: 'committed', committedOffset: '4' });
   await expect(f.client('another-tenant').inspectUpload(pending.uploadId)).rejects.toMatchObject({ status: 404 });
-  descriptor.read.mockClear();
-  const blob = await uploadDescriptor(client, descriptor, declaration, { maxChunkBytes: 2, freshness, resume: { source: freshness, uploadId: pending.uploadId, offset: receipt.committedOffset } });
-  if (stage === 'bytes') expect(descriptor.read).toHaveBeenNthCalledWith(1, 2, 2, { signal: undefined });
-  else expect(descriptor.read).not.toHaveBeenCalled();
+  read.mockClear();
+  const blob = await uploadDescriptor(client, fs, file.ino, file.fh, declaration, { maxChunkBytes: 2, freshness, resume: { source: freshness, uploadId: pending.uploadId, offset: receipt.committedOffset } });
+  if (stage === 'bytes') expect(read).toHaveBeenNthCalledWith(1, file.ino, file.fh, 2n, 2, { signal: undefined });
+  else expect(read).not.toHaveBeenCalled();
   expect(new Uint8Array(await (await client.readBlob(blob.blobId)).arrayBuffer())).toEqual(data);
-  expect(descriptor.close).not.toHaveBeenCalled();
+  expect(release).not.toHaveBeenCalled();
 });
 
 it('retains the authenticated scope while consuming an asynchronous declaration', async () => {

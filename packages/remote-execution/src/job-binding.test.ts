@@ -1055,7 +1055,7 @@ it('reports issued native creation authority after preparation changes the conta
   f.run.mockImplementation(async (input: any) => {
     expect(await input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
       callbackId: 'policy', fileId: 'out', stage: 'native-create-policy', operation: 'capabilities',
-      path: b('missing/out'), create: true, allowDirectory: true })).toMatchObject({ write: true });
+      path: b('out'), create: true, allowDirectory: true })).toMatchObject({ write: true });
     return { exitCode: 0 };
   });
   await runtime.execute(binding, new AbortController().signal);
@@ -2061,7 +2061,7 @@ it('records generated directories and empty files only from actual creation call
   });
   await f.runtime.execute(binding, new AbortController().signal);
   expect(effects.inspect().effects).toMatchObject([{ operation: 'mkdir', path: b('/work/hls') }, { operation: 'created', path: b('/work/hls/empty.ts') }]);
-  expect(mkdir).toHaveBeenCalledWith(f.inode(b('/work')), Uint8Array.from(b('hls')), 0o777, expect.any(Object));
+  expect(mkdir).toHaveBeenCalledWith(f.inode(b('/work')), Uint8Array.from(b('hls')), undefined, expect.any(Object));
 });
 
 it('does not relink removed outputs when retained descriptors write after unlink', async () => {

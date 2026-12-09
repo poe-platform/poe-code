@@ -1,81 +1,34 @@
 import { expect, it, vi } from 'vitest';
+import { createReadOnlyFuseFileSystem } from '@poe-code/safe-fs/fs/readonly';
+import { mkdirFusePath, statFusePath, symlinkFusePath } from '@poe-code/safe-fs/runtime-core';
+import { fileSystem } from '../testing/filesystem.js';
 import { createJobBinding } from './job-binding.js';
 
 const bytes = (text: string) => Array.from(new TextEncoder().encode(text));
 const invocation = { sessionId: 's', epoch: 'e', buildId: 'build', sourceAuthorityId: 'source', bindingId: 'grant', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: bytes('/work'), originalArgv: [] };
 
-it('preserves structural mount policy accessors before empty-directory removal', async () => {
+it.each(['empty', 'nonempty', 'symlink', 'readonly'] as const)('delegates directory removal policy to the native backend (%s)', async profile => {
  const credential = {};
- const snapshotRmdir = vi.fn(() => true);
- const policy = Object.create({ get snapshotRmdir() { return snapshotRmdir(); } });
- const rmdir = vi.fn(async () => {});
- const job = createJobBinding({ ...invocation, credential,
-  fs: { objects: { open: vi.fn() }, rmdir, capabilitiesFor: async () => policy },
-  maxHandles: 1, maxCallbacks: 1,
+ const backing = await fileSystem({ '/work/nonempty/file': new Uint8Array() });
+ await mkdirFusePath(backing, '/work/empty');
+ await symlinkFusePath(backing, 'empty', '/work/symlink');
+ const fs = profile === 'readonly' ? createReadOnlyFuseFileSystem(backing) : backing;
+ const rmdir = vi.spyOn(fs, 'rmdir');
+ const operand = profile === 'readonly' ? 'empty' : profile;
+ const runtime = createJobBinding({ ...invocation, credential, fs, maxHandles: 1, maxCallbacks: 1,
   prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
   run: async input => {
-   await expect(input.access(credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'remove', fileId: 'directory', stage: 'native-rmdir', operation: 'rmdir', path: bytes('directory') }))
-    .rejects.toMatchObject({ code: 'ENOTSUP', syscall: 'rmdir', path: '/work/directory' });
-   return { exitCode: 1 };
+   const request = { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'remove', fileId: 'directory', stage: 'native-rmdir', operation: 'rmdir' as const, path: bytes(operand) };
+   const result = input.access(credential, request);
+   if (profile === 'empty') await expect(result).resolves.toBeUndefined();
+   else await expect(result).rejects.toMatchObject({ code: profile === 'readonly' ? 'EROFS' : profile === 'symlink' ? 'ENOTDIR' : 'ENOTEMPTY' });
+   if (profile === 'empty') await expect(input.access(credential, request)).resolves.toBeUndefined();
+   return { exitCode: 0 };
   },
  });
- await job.execute(invocation, new AbortController().signal);
- expect(snapshotRmdir).toHaveBeenCalledOnce();
- expect(rmdir).not.toHaveBeenCalled();
-});
-
-it.each(['replace', 'mutate'] as const)('retains the issued directory policy authority while observing live policy (%s)', async change => {
- const credential = {};
- const capabilities = { snapshotRmdir: change === 'replace' };
- const rmdir = vi.fn(async () => {});
- const fs = { objects: { open: vi.fn() }, capabilities, rmdir };
- const job = createJobBinding({ ...invocation, credential, fs, maxHandles: 1, maxCallbacks: 1,
-  prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
-  run: async input => {
-   await expect(input.access(credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'remove', fileId: 'directory', stage: 'native-rmdir', operation: 'rmdir', path: bytes('directory') }))
-    .rejects.toMatchObject({ code: 'ENOTSUP', syscall: 'rmdir', path: '/work/directory' });
-   return { exitCode: 1 };
-  },
- });
- if (change === 'replace') fs.capabilities = { snapshotRmdir: false };
- else capabilities.snapshotRmdir = true;
- await job.execute(invocation, new AbortController().signal);
- expect(rmdir).not.toHaveBeenCalled();
-});
-
-it.each([null, [], { snapshotRmdir: 'false' }, { removeDirectory: 1 }])('refuses malformed selected-mount directory policy before mutation (%j)', async policy => {
- const credential = {};
- const rmdir = vi.fn(async () => {});
- const job = createJobBinding({ ...invocation, credential,
-  fs: { objects: { open: vi.fn() }, capabilities: { snapshotRmdir: false }, rmdir, capabilitiesFor: async () => policy } as never,
-  maxHandles: 1, maxCallbacks: 1,
-  prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
-  run: async input => {
-   await expect(input.access(credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'remove', fileId: 'directory', stage: 'native-rmdir', operation: 'rmdir', path: bytes('directory') }))
-    .rejects.toMatchObject({ code: 'EIO', syscall: 'rmdir', path: '/work/directory' });
-   return { exitCode: 1 };
-  },
- });
- await job.execute(invocation, new AbortController().signal);
- expect(rmdir).not.toHaveBeenCalled();
-});
-
-it('uses one admitted observation of selected-mount directory policy', async () => {
- const credential = {};
- let observations = 0;
- const policy = { get snapshotRmdir() { return ++observations === 1; } };
- const rmdir = vi.fn(async () => {});
- const job = createJobBinding({ ...invocation, credential,
-  fs: { objects: { open: vi.fn() }, rmdir, capabilitiesFor: async () => policy },
-  maxHandles: 1, maxCallbacks: 1,
-  prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
-  run: async input => {
-   await expect(input.access(credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'remove', fileId: 'directory', stage: 'native-rmdir', operation: 'rmdir', path: bytes('directory') }))
-    .rejects.toMatchObject({ code: 'ENOTSUP', syscall: 'rmdir', path: '/work/directory' });
-   return { exitCode: 1 };
-  },
- });
- await job.execute(invocation, new AbortController().signal);
- expect(observations).toBe(1);
- expect(rmdir).not.toHaveBeenCalled();
+ try {
+  await runtime.execute(invocation, new AbortController().signal);
+  expect(rmdir).toHaveBeenCalledOnce();
+  if (profile !== 'empty') expect((await statFusePath(backing, `/work/${operand}`, { followFinal: false })).type).toBe(profile === 'symlink' ? 'symlink' : 'directory');
+ } finally { if (fs !== backing) await fs.destroy(); }
 });

@@ -41,7 +41,8 @@ tool definitions are injected; the generic server does not parse media argv.
 `createUploadClient` additionally requires `sessionId`, `epoch`, `maxChunkBytes`
 and a string-or-async `token` supplier. `createExecutionClient` uses the same
 session scope without `maxChunkBytes`, plus optional `maxResponseBytes`.
-`uploadDescriptor` requires a caller-owned descriptor, declared size/digest,
+`uploadDescriptor(client, fs, ino, fh, declaration, options)` reads a caller-owned
+native FUSE inode and open handle. It requires declared size/digest,
 `maxChunkBytes` and qualified `freshness`; optional `signal` and `resume` preserve
 the same source identity/version. File mtime or a pathname alone is not freshness.
 

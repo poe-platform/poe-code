@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { createJobBinding, type JobFileRequest } from './job-binding.js';
+import { fileSystem } from '../testing/filesystem.js';
 
 const bytes = (text: string) => Array.from(new TextEncoder().encode(text));
 const invocation = { sessionId: 's', epoch: 'e', buildId: 'build', sourceAuthorityId: 'source', bindingId: 'grant', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: bytes('/work'), originalArgv: [] };
@@ -19,9 +20,13 @@ it.each(['file', 'descriptor'] as const)('native %s close retires an idle read b
   });
  });
  const close = vi.fn(async () => {});
+ const fs = await fileSystem({ '/work/input': new Uint8Array() });
+ vi.spyOn(fs, 'read').mockImplementation(async (_ino, _fh, _position, count, options) => {
+  await read(count, options!.signal!); return new Uint8Array();
+ });
+ const releaseFile = vi.spyOn(fs, 'release');
  const runtime = createJobBinding({ ...invocation, credential, maxHandles: 1, maxCallbacks: 4,
-  fs: { objects: { open: async () => ({ identity: {}, type: 'file', stat: async () => ({ type: 'file', size: 0n }),
-   read: async (_position, count, options) => { await read(count, options!.signal!); return new Uint8Array(); }, close }) } },
+  fs,
   handles: { acquire: async () => ({ identity: {}, read, close }) },
   prepare: async input => ({ ...input, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
   run: async input => {
@@ -50,7 +55,7 @@ it.each(['file', 'descriptor'] as const)('native %s close retires an idle read b
   },
  });
  await runtime.execute(invocation, new AbortController().signal);
- expect(close).toHaveBeenCalledOnce();
+ expect(kind === 'file' ? releaseFile : close).toHaveBeenCalledOnce();
 });
 
 it.each(['exited', 'failed'] as const)('job %s retires idle descriptor reads while preserving delayed accepted writes', async outcome => {
@@ -63,7 +68,7 @@ it.each(['exited', 'failed'] as const)('job %s retires idle descriptor reads whi
  const failure = new Error('native failed');
  const identity = {};
  const runtime = createJobBinding({ ...invocation, credential, maxHandles: 2, maxCallbacks: 4,
-  fs: { objects: { open: vi.fn() } },
+  fs: await fileSystem(),
   handles: { acquire: async fd => ({ identity, close,
    ...(fd === 3 ? { read: async (_count: number, signal: AbortSignal) => {
     readEntered();

@@ -352,7 +352,7 @@ pub struct FusePublicationOptions<'a> {
     pub mutation: FuseMutationOptions<'a>,
     /// None requires absence; a receipt requires the same current revision.
     pub expected: Option<FuseRevision>,
-    pub max_bytes: Option<usize>,
+    pub max_bytes: Option<u64>,
     pub mode: Option<u32>,
     pub atime_ns: Option<i128>,
     pub mtime_ns: Option<i128>,

@@ -362,7 +362,7 @@ pub unsafe extern "C" fn safe_bash_descriptor(
                     Target::ReadOnly(handle) => handle.stat()?,
                     Target::Regular(f) => f.stat(),
                     Target::Device { stat, .. } => (**stat).clone(),
-                });
+                })?;
                 Ok(sess.last_output_buf.len() as u64)
             }
             4 => Ok(d.position),

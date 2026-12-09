@@ -202,6 +202,8 @@ pub struct FuseEntryBinding {
 
 /// Internal cross-storage comparison retained by a provider until commit.
 /// Observations are opaque and never confer inode or pathname authority.
+/// Drop them promptly after the guarded operation. Source destruction revokes
+/// their checks, but retained pins and storage stay charged until all clones drop.
 #[derive(Clone)]
 pub struct FuseAtomicObservation {
     pub(crate) memory: crate::vfs::memory::MemoryObservation,

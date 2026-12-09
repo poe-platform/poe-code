@@ -33,7 +33,7 @@ fn anonymous_files_never_get_names_and_own_independent_lookup_and_handle_lifetim
             .unwrap_err()
             .starts_with("ENOSPC:")
     );
-    fs.release(file.entry.ino, file.fh).unwrap();
+    fs.release(file.entry.ino, file.fh, &Default::default()).unwrap();
     assert!(
         fuse_async::block_on(fs.create_anonymous(fs.root(), 0o600, &Default::default()))
             .unwrap_err()
@@ -45,7 +45,7 @@ fn anonymous_files_never_get_names_and_own_independent_lookup_and_handle_lifetim
     fs.forget(file.entry.ino, 1).unwrap();
     fs.write(file.entry.ino, file.fh, 0, b"abc", &Default::default())
         .unwrap();
-    fs.release(file.entry.ino, file.fh).unwrap();
+    fs.release(file.entry.ino, file.fh, &Default::default()).unwrap();
     assert!(
         fs.getattr(file.entry.ino, None, &Default::default())
             .unwrap_err()
@@ -85,7 +85,7 @@ fn anonymous_linking_publishes_once_and_cannot_resurrect_after_unlink() {
         b"private"
     );
     fs.forget(file.entry.ino, 2).unwrap();
-    fs.release(file.entry.ino, file.fh).unwrap();
+    fs.release(file.entry.ino, file.fh, &Default::default()).unwrap();
 }
 
 #[test]
@@ -366,7 +366,7 @@ fn metadata_guards_and_flush_observe_retained_handles_without_reacquisition() {
         .unwrap_err()
         .starts_with("ECANCELED:")
     );
-    fs.release(file.ino, fh).unwrap();
+    fs.release(file.ino, fh, &Default::default()).unwrap();
     assert!(
         fs.fsync(file.ino, fh, false, &Default::default())
             .unwrap_err()

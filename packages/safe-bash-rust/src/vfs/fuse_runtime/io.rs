@@ -11,14 +11,15 @@ pub struct OpenedFuseFile<'a> {
     pub cleanup: Option<std::sync::Arc<dyn FuseTreeCleanup>>,
     pub(super) fs: &'a dyn FuseFileSystem,
     pub(super) completion: Option<Result<(), String>>,
+    pub(super) discard_on_drop: bool,
 }
 
 impl OpenedFuseFile<'_> {
-    pub fn release(&mut self) -> Result<(), String> {
+    pub fn release(&mut self, options: &FuseReleaseOptions) -> Result<(), String> {
         if let Some(result) = &self.completion {
             return result.clone();
         }
-        let result = self.fs.release(self.path.entry.ino, self.fh);
+        let result = self.fs.release(self.path.entry.ino, self.fh, options);
         let lookups = self.path.forget();
         let result = combine_cleanup(result, lookups);
         self.completion = Some(result.clone());
@@ -29,7 +30,8 @@ impl OpenedFuseFile<'_> {
 impl Drop for OpenedFuseFile<'_> {
     fn drop(&mut self) {
         if self.completion.is_none() {
-            let _ = self.release();
+            let options = FuseReleaseOptions { discard: self.discard_on_drop };
+            let _ = self.release(&options);
         }
     }
 }
@@ -98,6 +100,7 @@ pub(super) async fn open_resolved<'a>(
         cleanup: None,
         fs,
         completion: None,
+        discard_on_drop: true,
     };
     let observing = (|| {
         controls.check()?;
@@ -107,8 +110,9 @@ pub(super) async fn open_resolved<'a>(
         Ok(())
     })();
     if let Err(error) = observing {
-        return combine_cleanup(Err(error), file.release());
+        return combine_cleanup(Err(error), file.release(&FuseReleaseOptions { discard: true }));
     }
+    file.discard_on_drop = false;
     Ok(file)
 }
 
@@ -152,7 +156,7 @@ pub struct FuseReadStream<'a> {
 impl FuseReadStream<'_> {
     pub fn close(&mut self) -> Result<(), String> {
         self.done = true;
-        self.file.release()
+        self.file.release(&Default::default())
     }
 }
 
@@ -267,7 +271,7 @@ async fn read_chunks<'a>(
     let needs_bound = match admission {
         Ok(needs_bound) => needs_bound,
         Err(error) => {
-            return combine_cleanup(Err(controls.check().err().unwrap_or(error)), file.release());
+            return combine_cleanup(Err(controls.check().err().unwrap_or(error)), file.release(&FuseReleaseOptions { discard: true }));
         }
     };
     Ok(FuseReadStream {

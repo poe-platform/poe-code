@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { Shell } from '../../../safe-bash/src/shell/shell.ts';
 import { pythonCommands } from '../../../safe-bash/src/commands/python/index.ts';
 import { createNodePythonWorker } from '../../../safe-bash/src/commands/python/node.ts';
-import { withObjectFileDescriptors } from '../../src/core.ts';
+import { createObjectPublicationFuseFileSystem } from '../../src/fs/object-publication/fuse.ts';
+import { writeFuseFile, resolveFusePath } from '../../src/fs/fuse-runtime.ts';
 import { createDiskStagingFixture } from './object-staging-native.fixture.mjs';
 
 const [runtimeModuleURL, outputRoot, sizeText, profile] = process.argv.slice(2);
@@ -27,10 +28,11 @@ with open('/output', 'rb') as source:
   digest.update(block)
 print(digest.hexdigest())
 `;
-await backend.fs.writeFile('/main.py', new TextEncoder().encode(python));
-const fs = withObjectFileDescriptors(backend.fs, backend.store, {
+const fs = createObjectPublicationFuseFileSystem(backend.store, {
   chunkBytes, maxStagedBytes: chunkBytes, maxStagedPages: 1, maxFileBytes: size,
 });
+await writeFuseFile(fs, '/main.py', new TextEncoder().encode(python));
+for (const name of Object.keys(backend.events)) backend.events[name] = 0;
 let retired = 0;
 const shell = new Shell({ fs, limits: { maxOutputBytes: size + chunkBytes, maxWallClockMs: 75000, maxCpuMs: 75000 } }).use(pythonCommands({ createWorker() {
   const endpoint = createNodePythonWorker({ trustedPython: true, runtimeModuleURL });
@@ -44,15 +46,17 @@ try {
   for (let offset = 0; offset < size; offset += chunkBytes) expected.update(block);
   const digest = expected.digest('hex');
   assert.equal(result.stdout.trim(), digest);
-  const published = backend.files.get('/output');
-  assert.equal(published.stat.size, size);
+  const entry = await resolveFusePath(fs, '/output');
+  const published = backend.files.get(entry.ino);
+  await entry.forget();
+  assert.equal(published.size, BigInt(size));
   const actual = createHash('sha256');
   for await (const chunk of createReadStream(published.diskPath, { highWaterMark: chunkBytes })) actual.update(chunk);
   assert.equal(actual.digest('hex'), digest);
   assert.equal(retired, 1);
   assert.equal(backend.events.created, 1);
   assert.equal(backend.events.closed, 1);
-  assert.equal(backend.events.publications, 2);
+  assert.equal(backend.events.publications, 1);
   assert.equal(backend.events.stageWriteBytes, size);
   assert.equal(backend.events.stageReadBytes, size);
   assert.equal(backend.events.publishedBytes, size);
@@ -67,6 +71,8 @@ try {
     size, maxStagedBytes: chunkBytes, profile, sha256: digest, retired, ...backend.events }));
 } finally {
   await shell.dispose();
+  await fs.destroy();
+  await backend.dispose();
   await rm(root, { recursive: true, force: true });
   assert.equal(backend.events.released, backend.events.acquired);
   assert.equal(backend.events.closed, backend.events.created);

@@ -55,8 +55,8 @@ fn explicit_open_owns_handle_and_lookup_until_released() {
     fs.write(ino, opened.fh, 0, b"new", &Default::default())
         .unwrap();
     assert_eq!(storage.read_file("/moved").unwrap(), b"new");
-    opened.release().unwrap();
-    opened.release().unwrap();
+    opened.release(&Default::default()).unwrap();
+    opened.release(&Default::default()).unwrap();
     assert!(
         fs.getattr(ino, None, &Default::default())
             .unwrap_err()
@@ -191,6 +191,7 @@ impl IoFs {
         Self {
             inner: storage.fuse(),
             info: FuseFileInfo {
+                publication: None,
                 seekable: false,
                 append_position: false,
                 whole_file,
@@ -300,10 +301,10 @@ impl FuseFileSystem for IoFs {
         }
         self.inner.read(ino, fh, offset, size, options)
     }
-    fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String> {
+    fn release(&self, ino: FuseInode, fh: FuseFileHandle, options: &FuseReleaseOptions) -> Result<(), String> {
         self.releases
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        self.inner.release(ino, fh)?;
+        self.inner.release(ino, fh, options)?;
         if self.fail_release {
             return Err("EIO: release failed".into());
         }
@@ -491,7 +492,7 @@ fn runtime_open_admits_character_devices_from_retained_metadata() {
             .unwrap(),
         vec![0; 3]
     );
-    opened.release().unwrap();
+    opened.release(&Default::default()).unwrap();
 }
 
 #[test]

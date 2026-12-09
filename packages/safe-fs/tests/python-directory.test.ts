@@ -1,10 +1,11 @@
+import { writeFuseFile } from "../src/fs/fuse-runtime.js";
 import {expect,it,vi} from 'vitest';
-import {MemoryFileSystem} from '../src/fs/memory/index.js';
+import {createMemoryFuseFileSystem} from '../src/fs/memory/index.js';
 import {PythonFileSystem} from '../src/python/index.js';
 
 it('Python directory cursors consume lazily and close the caller iterator on early exit',async()=>{
- const fs=new MemoryFileSystem();let consumed=0,closed=0;
- const core=fs.fuse!;
+ const fs=createMemoryFuseFileSystem();let consumed=0,closed=0;
+ const core=fs;
  vi.spyOn(core,'readdir').mockImplementation(async (_ino,_dh,offset,maxEntries)=>{
   if(maxEntries===0)return {entries:[],eof:false};
   const index=Number(offset);consumed++;
@@ -12,7 +13,7 @@ it('Python directory cursors consume lazily and close the caller iterator on ear
  });
  const release=core.releasedir.bind(core);
  vi.spyOn(core,'releasedir').mockImplementation(async(...args)=>{closed++;await release(...args);});
- const service=new PythonFileSystem( fs.fuse!,{cwd:'/'});
+ const service=new PythonFileSystem( fs,{cwd:'/'});
  try{
   const id=await service.dispatch({op:'directoryOpen',args:['/']});
   expect(consumed).toBe(1);
@@ -25,8 +26,8 @@ it('Python directory cursors consume lazily and close the caller iterator on ear
 });
 
 it('Python directory cursors share descriptor admission and enforce the configured entry limit',async()=>{
- const fs=new MemoryFileSystem();await fs.writeFile('/a',new Uint8Array());await fs.writeFile('/b',new Uint8Array());
- const service=new PythonFileSystem( fs.fuse!,{cwd:'/',maxOpenFiles:1,maxDirectoryEntries:1});
+ const fs=createMemoryFuseFileSystem();await writeFuseFile(fs, '/a',new Uint8Array());await writeFuseFile(fs, '/b',new Uint8Array());
+ const service=new PythonFileSystem( fs,{cwd:'/',maxOpenFiles:1,maxDirectoryEntries:1});
  try{
   const id=await service.dispatch({op:'directoryOpen',args:['/']});
   await expect(service.dispatch({op:'open',args:['/a', 0]})).rejects.toMatchObject({code:'EMFILE'});
@@ -40,20 +41,20 @@ it('Python directory cursors share descriptor admission and enforce the configur
 });
 
 it('Python directory acquisition errors are eager and disposal retires abandoned cursors',async()=>{
- const fs=new MemoryFileSystem();let closed=0;
- const service=new PythonFileSystem( fs.fuse!,{cwd:'/'});
+ const fs=createMemoryFuseFileSystem();let closed=0;
+ const service=new PythonFileSystem( fs,{cwd:'/'});
  await expect(service.dispatch({op:'directoryOpen',args:['/missing']})).rejects.toMatchObject({code:'ENOENT'});
- await fs.writeFile('/a',new Uint8Array());
- const release=fs.fuse!.releasedir.bind(fs.fuse!);
- vi.spyOn(fs.fuse!,'releasedir').mockImplementation(async(...args)=>{closed++;await release(...args);});
+ await writeFuseFile(fs, '/a',new Uint8Array());
+ const release=fs.releasedir.bind(fs);
+ vi.spyOn(fs,'releasedir').mockImplementation(async(...args)=>{closed++;await release(...args);});
  await service.dispatch({op:'directoryOpen',args:['/']});await service.close();expect(closed).toBe(1);
 });
 
 it('Python directory close drains a pending read after cancellation and retires its iterator',async()=>{
- const fs=new MemoryFileSystem(),controller=new AbortController();let pulls=0,closed=0;
+ const fs=createMemoryFuseFileSystem(),controller=new AbortController();let pulls=0,closed=0;
  let release!:()=>void;
  const blocked=new Promise<void>(resolve=>{release=resolve;});
- const core=fs.fuse!;
+ const core=fs;
  vi.spyOn(core,'readdir').mockImplementation(async (_ino,_dh,offset,maxEntries)=>{
   if(maxEntries===0)return {entries:[],eof:false};
   if(++pulls>1)await blocked;
@@ -61,7 +62,7 @@ it('Python directory close drains a pending read after cancellation and retires 
  });
  const releaseDirectory=core.releasedir.bind(core);
  vi.spyOn(core,'releasedir').mockImplementation(async(...args)=>{closed++;await releaseDirectory(...args);});
- const service=new PythonFileSystem( fs.fuse!,{cwd:'/',signal:controller.signal});
+ const service=new PythonFileSystem( fs,{cwd:'/',signal:controller.signal});
  const id=await service.dispatch({op:'directoryOpen',args:['/']});
  await service.dispatch({op:'directoryNext',args:[id]});
  const pending=service.dispatch({op:'directoryNext',args:[id]});

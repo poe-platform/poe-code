@@ -118,9 +118,16 @@ pub async fn open_fuse_output<'a>(
         if options.flag == FuseCreateFlag::Write
             && file.path.entry.stat.metadata.mode & 0o170000 == 0o100000
         {
+            file.discard_on_drop = true;
             let truncating = (async {
                 controls.check()?;
-                fs.setattr(
+                let conditional = match fs.file_info(file.path.entry.ino, file.fh, controls) {
+                    Ok(info) => info.publication == Some(FusePublicationMode::Conditional),
+                    Err(reason) if reason.starts_with("ENOTSUP:") => false,
+                    Err(reason) => return Err(reason),
+                };
+                controls.check()?;
+                let stat = fs.setattr(
                     file.path.entry.ino,
                     &FuseAttributes {
                         size: Some(0),
@@ -135,16 +142,27 @@ pub async fn open_fuse_output<'a>(
                         ..Default::default()
                     },
                 )
-                .await
+                .await?;
+                let stat = if conditional {
+                    controls.check()?;
+                    fs.flush(file.path.entry.ino, file.fh, controls)?;
+                    controls.check()?;
+                    fs.getattr(file.path.entry.ino, Some(file.fh), controls)?
+                } else {
+                    stat
+                };
+                controls.check()?;
+                Ok(stat)
             })
             .await;
             match truncating {
                 Ok(stat) => {
                     file.path.entry.stat = stat;
                     file.creation = FuseCreation::Truncated;
+                    file.discard_on_drop = false;
                 }
                 Err(error) => {
-                    return combine_cleanup(Err(error), file.release())
+                    return combine_cleanup(Err(error), file.release(&FuseReleaseOptions { discard: true }))
                         .map_err(|error| controls.check().err().unwrap_or(error));
                 }
             }
@@ -195,6 +213,7 @@ pub async fn open_fuse_output<'a>(
         cleanup: created.cleanup,
         fs,
         completion: None,
+        discard_on_drop: false,
     })
 }
 
@@ -217,6 +236,7 @@ pub async fn write_fuse_file(
         ..options.clone()
     };
     let mut file = open_fuse_output(fs, path, &acquisition).await?;
+    file.discard_on_drop = true;
     let mut offset = 0;
     let result = write_output_chunk(&file, bytes, &mut offset, options);
     finish_output(&mut file, offset, result, options).await
@@ -304,12 +324,14 @@ async fn finish_output(
     } else {
         result
     };
-    combine_cleanup(result, file.release())
+    let release = file.release(&FuseReleaseOptions { discard: result.is_err() });
+    combine_cleanup(result, release)
 }
 
 /// Ordinary streaming output applies backpressure per chunk and retains the
 /// original file through every write. Cancellation stops a pending producer;
-/// prefixes already written remain unless this operation owns exclusive cleanup.
+/// committed prefixes remain unless this operation owns exclusive cleanup.
+/// Failed or dropped writes discard any payload still private to the handle.
 pub fn write_fuse_file_stream<'a>(
     fs: &'a dyn FuseFileSystem,
     path: &'a [u8],
@@ -330,6 +352,7 @@ pub fn write_fuse_file_stream<'a>(
             ..options.clone()
         };
         let mut file = open_fuse_output(fs, path, &acquisition).await?;
+        file.discard_on_drop = true;
         // Retire source resources before the handle if this future is dropped.
         let mut source = source;
         let mut cancel = options

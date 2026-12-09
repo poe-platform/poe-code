@@ -108,7 +108,7 @@ export async function createPrivateSqliteStorage(options: {
           creation = settings.flag === 'w' ? 'truncated' : 'opened';
           backing = await fs.open(node(token).ino, { access: settings.access ?? 'readwrite', ...(settings.signal ? { signal: settings.signal } : {}) });
           if (creation === 'truncated') try { await fs.setattr!(node(token).ino, { size: 0n }, backing, { ...(settings.signal ? { signal: settings.signal } : {}) }); }
-          catch (error) { await fs.release(node(token).ino, backing); throw error; }
+          catch (error) { await fs.release(node(token).ino, backing, { discard: true }); throw error; }
         } else {
           if (names.size >= maxFiles) throw new FsError('EMFILE');
           const created = await fs.createAnonymous!(parent.ino, settings.mode ?? 0o600, { ...(settings.signal ? { signal: settings.signal } : {}) });
@@ -117,7 +117,7 @@ export async function createPrivateSqliteStorage(options: {
         }
         const value = node(token), fh = {} as FuseFileHandle;
         let attr: FuseStat;
-        try { attr = await fs.getattr(value.ino, backing); } catch (error) { await fs.release(value.ino, backing); throw error; }
+        try { attr = await fs.getattr(value.ino, backing); } catch (error) { await fs.release(value.ino, backing, { discard: true }); throw error; }
         handles.set(fh, { ino: token, backing, access: settings.access ?? 'readwrite' }); value.handles++; value.refs++;
         return { ino: token, fh, creation, attr };
       });
@@ -133,9 +133,9 @@ export async function createPrivateSqliteStorage(options: {
         names.delete(key); value.linked = false; await retire(token);
       });
     },
-    async release(ino, fh) {
+    async release(ino, fh, options) {
       const value = handle(ino, fh); handles.delete(fh); node(ino).handles--;
-      try { await fs.release(node(ino).ino, value.backing); } finally { await retire(ino); }
+      try { await fs.release(node(ino).ino, value.backing, options); } finally { await retire(ino); }
     },
     async readlink() { throw new FsError('EINVAL'); },
     async opendir(ino) {

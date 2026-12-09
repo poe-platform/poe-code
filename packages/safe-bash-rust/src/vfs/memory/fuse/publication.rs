@@ -182,7 +182,7 @@ impl MemoryFuse {
         options: &FusePublicationOptions<'_>,
     ) -> Result<Publication<'a>, String> {
         let mut session = self.admit()?;
-        let storage = self.mutation_storage(
+        let storage = self.storage.mutation_storage(
             &options.mutation.operation,
             options.mutation.observations.iter().chain(options.backup.iter().flat_map(|backup| backup.mutation.observations))
         )?;
@@ -321,7 +321,7 @@ impl MemoryFuse {
         chunks: &mut Vec<Allocation>,
     ) -> Result<FusePublishedEntry, String> {
         let mut session = self.admit()?;
-        let mut storage = self.mutation_storage(
+        let mut storage = self.storage.mutation_storage(
             &options.mutation.operation,
             options.mutation.observations.iter().chain(options.backup.iter().flat_map(|backup| backup.mutation.observations))
         )?;

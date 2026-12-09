@@ -57,6 +57,13 @@ export interface FuseModeRestore {
   restore(): Promise<void>;
 }
 
+/** Retire a handle without publishing its private conditional image. Already
+ * acknowledged publications and ordinary in-place writes are never rolled back.
+ * Wrappers must forward this disposition even during cancelled acquisition. */
+export interface FuseReleaseOptions {
+  readonly discard?: boolean;
+}
+
 export interface FuseDirectoryCreation extends FuseEntry {
   readonly cleanup?: FuseTreeCleanup;
   readonly modeRestore?: FuseModeRestore;
@@ -139,7 +146,9 @@ export interface FuseAppendResult {
 
 export interface FuseFileInfo {
   /** Pinned immutable reads and private writes published conditionally on flush
-   * or release. Append selects this handle's private EOF. Omitted is unknown. */
+   * or release. Reads never switch generations, but may fail if the pinned
+   * generation becomes unavailable. Append selects this handle's private EOF.
+   * Omitted is unknown. */
   readonly publication?: "conditional";
   /** Arbitrary positioned I/O is supported by this acquired handle. This does
    * not grant read/write access, nor imply a provider-owned shared cursor. */
@@ -357,7 +366,7 @@ export interface FuseFileSystem {
    * that operation. Completion transfers cleanup ownership; it does not prove
    * backing storage has been reclaimed. destroy drains deferred cleanup and
    * reports its failures. Idle cleanup failures are returned here. */
-  release(ino: FuseInode, fh: FuseFileHandle): Promise<void>;
+  release(ino: FuseInode, fh: FuseFileHandle, options?: FuseReleaseOptions): Promise<void>;
   readlink(ino: FuseInode, options?: FsOptions): Promise<Uint8Array>;
   /** Acquire directory read authority and an independent inode pin. */
   opendir(ino: FuseInode, options?: FsOptions): Promise<FuseDirectoryHandle>;

@@ -46,7 +46,7 @@ fn owned_output_tracks_each_write_append_and_metadata_revision() {
             .unwrap(),
         b"zbc"
     );
-    fs.release(file.entry.ino, file.fh).unwrap();
+    fs.release(file.entry.ino, file.fh, &Default::default()).unwrap();
     fs.forget(file.entry.ino, 1).unwrap();
 }
 
@@ -135,7 +135,7 @@ fn cleanup_pin_keeps_unlinked_output_bytes_charged_until_retirement() {
     fs.write(file.entry.ino, file.fh, 0, b"abc", &Default::default())
         .unwrap();
     fuse_async::block_on(fs.unlink(fs.root(), b"owned", &Default::default())).unwrap();
-    fs.release(file.entry.ino, file.fh).unwrap();
+    fs.release(file.entry.ino, file.fh, &Default::default()).unwrap();
     fs.forget(file.entry.ino, 1).unwrap();
     assert!(storage
         .write_file("/new", b"abc")

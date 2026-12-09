@@ -92,7 +92,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
   const handles = new Map<FuseFileHandle, Handle>();
   const directories = new Map<FuseDirectoryHandle, { node: Node; entries: FuseDirectoryEntry[]; pending: Set<Promise<unknown>> }>();
   const revisions = new WeakMap<FuseRevision, { key: string; etag: string }>();
-  const metadataRevisions = new WeakMap<Node, FuseRevision>();
+  const metadataRevisions = new WeakMap<Node, Map<string, FuseRevision>>();
   const pending = new Set<Promise<unknown>>();
   const maximum = Math.min(options.maxStreamBytes ?? Infinity, 5_000_000_000);
   let closed = false;
@@ -208,7 +208,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
     if (children.contents.length || children.prefixes.length) return { key: directory, type: 'directory', metadata: {}, implicit: true };
     throw new FsError('ENOENT');
   };
-  const stat = (node: Node, metadata = node.metadata): FuseStat => {
+  const stat = (node: Node, metadata = node.metadata, privateChanges = false): FuseStat => {
     const size = node.type === 'directory' ? 0 : metadata.ContentLength;
     if (!Number.isSafeInteger(size) || size! < 0) throw new FsError('EIO');
     const permissions = Number(metadata.Metadata?.['virtual-bash-mode'] ?? (node.type === 'directory' ? 0o755 : 0o644));
@@ -218,10 +218,15 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
       return BigInt(Math.trunc(value)) * 1000000n + BigInt(Math.round(value % 1 * 1000000));
     };
     let revision: FuseRevision | undefined;
-    if (metadata.ETag) {
-      revision = metadataRevisions.get(node);
-      if (!revision || revisions.get(revision)?.key !== node.key || revisions.get(revision)?.etag !== metadata.ETag) {
-        revision = Object.freeze({}) as FuseRevision; revisions.set(revision, { key: node.key, etag: metadata.ETag }); metadataRevisions.set(node, revision);
+    if (metadata.ETag && !privateChanges) {
+      let retained = metadataRevisions.get(node);
+      if (!retained) { retained = new Map(); metadataRevisions.set(node, retained); }
+      const live = new Set([node.metadata.ETag, metadata.ETag]);
+      for (const held of handles.values()) if (held.node === node) live.add(held.metadata.ETag);
+      for (const etag of retained.keys()) if (!live.has(etag)) retained.delete(etag);
+      revision = retained.get(metadata.ETag);
+      if (!revision || revisions.get(revision)?.key !== node.key) {
+        revision = Object.freeze({}) as FuseRevision; revisions.set(revision, { key: node.key, etag: metadata.ETag }); retained.set(metadata.ETag, revision);
       }
     }
     const modified = metadata.LastModified?.getTime() ?? 0;
@@ -348,7 +353,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
     },
     async lookup(parent, input, controls = {}) { const node = inode(parent), key = childKey(node, name(input)); return run(node, controls, async () => retain(await lookup(key, controls)), undefined, false, entry => { const acquired = nodes.get(entry.ino)!; acquired.references--; retire(acquired); }); },
     async forget(ino, count) { const node = inode(ino); if (!Number.isSafeInteger(count) || count < 0 || count > node.references) throw new FsError('EINVAL'); node.references -= count; retire(node); },
-    async getattr(ino, fh, controls = {}) { const node = inode(ino), held = fh === undefined ? undefined : file(ino, fh); return run(node, controls, async () => stat(node, held?.metadata), held); },
+    async getattr(ino, fh, controls = {}) { const node = inode(ino), held = fh === undefined ? undefined : file(ino, fh); return run(node, controls, async () => stat(node, held?.metadata, held?.dirty), held); },
     async getpath(ino, controls = {}) { const node = inode(ino); return run(node, controls, async () => {
       if (node.type !== 'directory') throw new FsError('ENOTDIR'); if (!node.linked) throw new FsError('ENOENT');
       const relative = node.key.slice(prefix.length);
@@ -465,6 +470,10 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
       if (!held && !client.capabilities?.conditionalPut) throw new FsError('ENOTSUP');
       return run(node, controls, async () => {
         const update = async () => {
+          if (controls.expected !== undefined) {
+            const receipt = revisions.get(controls.expected);
+            if (held?.dirty || !receipt || receipt.key !== node.key || receipt.etag !== (held?.metadata ?? node.metadata).ETag) throw new FsError('EAGAIN');
+          }
           const metadata = { ...(held?.metadata ?? node.metadata).Metadata, ...times };
           if (attributes.size !== undefined && attributes.mtimeNs === undefined) delete metadata['virtual-bash-mtime'];
           let data = held?.data;
@@ -478,7 +487,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
             }
           }
           if (attributes.size !== undefined) { const resized = new Uint8Array(Number(attributes.size)); resized.set(data.subarray(0, resized.length)); data = resized; }
-          if (held) { held.data = data; held.metadata = { ...held.metadata, Metadata: metadata, ContentLength: data.length }; held.dirty = true; return stat(node, held.metadata); }
+          if (held) { held.data = data; held.metadata = { ...held.metadata, Metadata: metadata, ContentLength: data.length }; held.dirty = true; return stat(node, held.metadata, true); }
           if (!node.key) throw new FsError('ENOTSUP');
           if (node.type === 'file' && !node.metadata.ETag) throw new FsError('ENOTSUP');
           node.metadata = await put(node.key, data, controls, node.metadata.ETag ?? null, metadata);
@@ -489,9 +498,9 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
       }, held, true);
     },
     async fsync(ino, fh, _dataOnly, controls = {}) { const held = file(ino, fh); await run(held.node, controls, () => queued(held, () => flush(held, controls)), held, true); },
-    async release(ino, fh) { const held = file(ino, fh); handles.delete(fh); await run(held.node, {}, async () => {
+    async release(ino, fh, options) { const held = file(ino, fh); handles.delete(fh); await run(held.node, {}, async () => {
       await Promise.allSettled([...held.pending]);
-      try { if (!held.failure) await flush(held, {}); } finally { try { held.closeRead?.(); await held.iterator?.return?.(); } finally { held.node.opens--; } }
+      try { if (!held.failure && !options?.discard) await flush(held, {}); } finally { try { held.closeRead?.(); await held.iterator?.return?.(); } finally { held.node.opens--; } }
     }); retire(held.node); },
     async readlink(ino, controls = {}) { inode(ino); controls.signal?.throwIfAborted(); throw new FsError('EINVAL'); },
     async mkdir(parent, input, mode, controls = {}) { writable(); const node = inode(parent), key = childKey(node, name(input));

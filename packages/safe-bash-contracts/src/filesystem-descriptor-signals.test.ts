@@ -1,12 +1,13 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/core';
 import {openCommandFile} from './filesystem-descriptor.js';
 
 test('descriptor operations reuse cancellation composition for repeated and alternating callers',async()=>{
- const memory=new MemoryFileSystem();await memory.writeFile('/file',new Uint8Array());
+ const memory=createMemoryFuseFileSystem();await writeFuseFile(memory, '/file',new Uint8Array());
  const observed:AbortSignal[]=[];
- const fs=new Proxy(memory.fuse!,{get(target,key){
+ const fs=new Proxy(memory,{get(target,key){
   if(key==='getattr')return async(...args:Parameters<typeof target.getattr>)=>{
    if(args[1]!==undefined)observed.push(args[2]!.signal!);
    return target.getattr(...args);

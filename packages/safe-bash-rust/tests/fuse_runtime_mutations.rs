@@ -15,7 +15,7 @@ fn mutation_parent_retains_authority_and_enforces_raw_path_limits() {
     let created =
         fuse_async::block_on(fs.create(target.path.entry.ino, &target.name, &Default::default()))
             .unwrap();
-    fs.release(created.entry.ino, created.fh).unwrap();
+    fs.release(created.entry.ino, created.fh, &Default::default()).unwrap();
     fs.forget(created.entry.ino, 1).unwrap();
     target.path.forget().unwrap();
     assert!(storage.exists("/moved/file"));
@@ -403,7 +403,7 @@ impl FuseFileSystem for RacingRemoval {
         read(ino: FuseInode, fh: FuseFileHandle, offset: u64, size: usize, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
         write(ino: FuseInode, fh: FuseFileHandle, offset: u64, bytes: &[u8], options: &FuseOptions<'_>) -> Result<usize, String>;
         append(ino: FuseInode, fh: FuseFileHandle, bytes: &[u8], options: &FuseOptions<'_>) -> Result<FuseAppendResult, String>;
-        release(ino: FuseInode, fh: FuseFileHandle) -> Result<(), String>;
+        release(ino: FuseInode, fh: FuseFileHandle, options: &FuseReleaseOptions) -> Result<(), String>;
         readlink(ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
     }
 }

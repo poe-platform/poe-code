@@ -18,6 +18,27 @@ test('raw S3 FUSE reads configured remote objects without the legacy facade', as
     assert.equal((await readFuseDirectory(core, '/')).length, 1);
     await core.destroy();
 });
+test('S3 failed truncating acquisition discards its private image', async () => {
+    const { fs } = fixture();
+    await writeFuseFile(fs, '/file', bytes('original'));
+    const controller = new AbortController(), reason = new Error('cancelled truncation');
+    const aborting = { ...fs, async setattr(...args: Parameters<NonNullable<typeof fs.setattr>>) {
+        const result = await fs.setattr!(...args); controller.abort(reason); return result;
+    } };
+    await assert.rejects(openFuseFile(aborting, '/file', { flag: 'w', signal: controller.signal }), error => error === reason);
+    assert.deepEqual(await readFuseFile(fs, '/file'), bytes('original'));
+    await fs.destroy();
+});
+test('S3 discard keeps an already acknowledged publication', async () => {
+    const { fs } = fixture();
+    await writeFuseFile(fs, '/file', bytes('original'));
+    const entry = await fs.lookup(fs.root, bytes('file')), fh = await fs.open(entry.ino, { access: 'readwrite' });
+    await fs.write!(entry.ino, fh, 0n, bytes('saved!!!')); await fs.flush!(entry.ino, fh);
+    await fs.write!(entry.ino, fh, 0n, bytes('private!')); await fs.release(entry.ino, fh, { discard: true });
+    await fs.forget(entry.ino, 1);
+    assert.deepEqual(await readFuseFile(fs, '/file'), bytes('saved!!!'));
+    await fs.destroy();
+});
 test('raw S3 FUSE owns streaming reads through unlink and namespace replacement', async () => {
     const { fs, core } = fixture();
     await writeFuseFile(fs, '/file', bytes('retained'));
@@ -61,6 +82,52 @@ test('raw S3 exposes conditional publication so truncating open publishes before
         await fs.flush!(writer.ino, writer.fh);
         assert.deepEqual(await readFuseFile(fs, '/file'), bytes('new'));
     } finally { await writer.release(); await fs.destroy(); }
+});
+test('raw S3 private changes do not claim the published revision or accept its guard', async () => {
+    const { fs } = fixture();
+    await writeFuseFile(fs, '/file', bytes('old'));
+    const writer = await openFuseFile(fs, '/file', { flag: 'r', access: 'readwrite' });
+    try {
+        const published = await fs.getattr(writer.ino, writer.fh);
+        await fs.write!(writer.ino, writer.fh, 0n, bytes('new'));
+        assert.equal((await fs.getattr(writer.ino, writer.fh)).revision, undefined);
+        await assert.rejects(fs.setattr!(writer.ino, { size: 1n }, writer.fh, { expected: published.revision! }), { code: 'EAGAIN' });
+        assert.deepEqual(await fs.read(writer.ino, writer.fh, 0n, 3), bytes('new'));
+        await fs.flush!(writer.ino, writer.fh);
+        const current = await fs.getattr(writer.ino, writer.fh);
+        assert.ok(current.revision);
+        assert.notEqual(current.revision, published.revision);
+    } finally { await writer.release(); await fs.destroy(); }
+});
+test('raw S3 rechecks a private resize guard after an earlier queued write', async () => {
+    const { fs } = fixture();
+    await writeFuseFile(fs, '/file', bytes('old'));
+    const writer = await openFuseFile(fs, '/file', { flag: 'r', access: 'readwrite' });
+    try {
+        const expected = (await fs.getattr(writer.ino, writer.fh)).revision!;
+        const write = fs.write!(writer.ino, writer.fh, 0n, bytes('new'));
+        const resize = fs.setattr!(writer.ino, { size: 1n }, writer.fh, { expected });
+        await assert.rejects(resize, { code: 'EAGAIN' });
+        assert.equal(await write, 3);
+        assert.deepEqual(await fs.read(writer.ino, writer.fh, 0n, 3), bytes('new'));
+    } finally { await writer.release(); await fs.destroy(); }
+});
+test('raw S3 keeps revision receipts stable while old and current generations are retained', async () => {
+    const { fs } = fixture();
+    await writeFuseFile(fs, '/file', bytes('old'));
+    const reader = await openFuseFile(fs, '/file', { flag: 'r' });
+    const writer = await openFuseFile(fs, '/file', { flag: 'r', access: 'readwrite' });
+    try {
+        const original = (await fs.getattr(reader.ino, reader.fh)).revision;
+        await fs.write!(writer.ino, writer.fh, 0n, bytes('new'));
+        await fs.flush!(writer.ino, writer.fh);
+        const current = (await fs.getattr(writer.ino, writer.fh)).revision;
+        assert.notEqual(original, current);
+        for (let index = 0; index < 2; index++) {
+            assert.equal((await fs.getattr(reader.ino, reader.fh)).revision, original);
+            assert.equal((await fs.getattr(writer.ino, writer.fh)).revision, current);
+        }
+    } finally { await reader.release(); await writer.release(); await fs.destroy(); }
 });
 test('raw S3 FUSE lists explicit and implicit directories and renames configured keys', async () => {
     const { fs, core } = fixture({ prefix: 'prefix', pageSize: 1 });

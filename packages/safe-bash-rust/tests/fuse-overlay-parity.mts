@@ -1052,3 +1052,200 @@ test("overlay rename does not read upper-only subtrees", async () => {
     } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
   }
 });
+
+test("overlay owned cleanup removes upper entries and hides borrowed lower trees", async () => {
+  for (const kind of ["create", "publish", "mkdir", "prepare"]) {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    if (kind === "prepare") {
+      const dir = await lower.mkdir!(lower.root, bytes("owned"), 0o755); await lower.forget(dir.ino, 1);
+      await writeFuseFile(lower, "/owned/file", bytes("lower"));
+    } else if (kind === "create" || kind === "publish") await writeFuseFile(lower, "/owned", bytes("lower"));
+    const fs = createOverlayFuseFileSystem({ lower, upper });
+    try {
+      let entry, cleanup;
+      if (kind === "prepare") { entry = await fs.lookup(fs.root, bytes("owned")); cleanup = await fs.prepareTreeCleanup!(fs.root, bytes("owned"), entry.ino); }
+      else if (kind === "mkdir") { entry = await fs.mkdir!(fs.root, bytes("owned"), 0o755, { ownCleanup: true }); cleanup = entry.cleanup; }
+      else if (kind === "create") {
+        entry = await fs.create!(fs.root, bytes("owned"), { flag: "w", access: "write", ownCleanup: true }); cleanup = entry.cleanup;
+        await fs.write!(entry.ino, entry.fh, 0n, bytes("owned")); await fs.release(entry.ino, entry.fh);
+      } else {
+        const existing = await fs.lookup(fs.root, bytes("owned"));
+        entry = await fs.publish!(fs.root, bytes("owned"), (async function* () { yield bytes("owned"); })(), { expected: existing.attr.revision!, ownCleanup: true });
+        await fs.forget(existing.ino, 1); cleanup = entry.cleanup;
+      }
+      assert.ok(cleanup); await fs.checkTreeCleanup!(cleanup, entry.ino);
+      await fs.forget(entry.ino, 1); await cleanup.remove(); await cleanup.remove();
+      await assert.rejects(fs.lookup(fs.root, bytes("owned")), { code: "ENOENT" });
+      await assert.rejects(upper.lookup(upper.root, bytes("owned")), { code: "ENOENT" });
+      if (kind !== "mkdir") assert.deepEqual(await readFuseFile(lower, kind === "prepare" ? "/owned/file" : "/owned"), bytes("lower"));
+    } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+  }
+});
+
+test("overlay cleanup refuses a renamed entry after its old parent is forgotten", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem(), fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const parent = await fs.mkdir!(fs.root, bytes("work"), 0o755);
+    const file = await fs.create!(parent.ino, bytes("file"), { flag: "w", access: "write", ownCleanup: true });
+    await fs.write!(file.ino, file.fh, 0n, bytes("owned")); await fs.release(file.ino, file.fh); await fs.forget(file.ino, 1);
+    await fs.rename!(parent.ino, bytes("file"), fs.root, bytes("moved")); await fs.forget(parent.ino, 1);
+    await assert.rejects(file.cleanup!.remove(), { code: "EAGAIN" });
+    assert.deepEqual(await readFuseFile(fs, "/moved"), bytes("owned"));
+    const link = await fs.symlink!(fs.root, bytes("after"), bytes("missing")); await fs.forget(link.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay directory restoration preserves foreign modes and runs on destroy", async () => {
+  for (const action of ["restore", "destroy", "foreign"]) {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem(), fs = createOverlayFuseFileSystem({ lower, upper });
+    try {
+      const dir = await fs.mkdir!(fs.root, bytes("dir"), 0o700, { restoreMode: 0o555 });
+      await fs.forget(dir.ino, 1);
+      const backing = await upper.lookup(upper.root, bytes("dir"));
+      if (action === "foreign") { await upper.setattr!(backing.ino, { mode: 0o600 }); await assert.rejects(dir.modeRestore!.restore(), { code: "EAGAIN" }); }
+      else if (action === "restore") { await dir.modeRestore!.restore(); await dir.modeRestore!.restore(); }
+      await fs.destroy();
+      assert.equal((await upper.getattr(backing.ino)).mode! & 0o7777, action === "foreign" ? 0o600 : 0o555);
+      await upper.forget(backing.ino, 1);
+    } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+  }
+});
+
+
+for (const replace of [false, true]) test(`overlay restoration retains ancestor guards and caller cleanup (replace=${replace})`, async () => {
+
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem(), fs = createOverlayFuseFileSystem({ lower, upper });
+    try {
+      const parent = await fs.mkdir!(fs.root, bytes("work"), 0o755);
+      const dir = await fs.mkdir!(parent.ino, bytes("dir"), 0o700, {
+        ancestors: [{ parent: fs.root, name: bytes("work"), ino: parent.ino }],
+        restoreMode: 0o555, ownCleanup: !replace,
+      });
+      await fs.forget(dir.ino, 1); await fs.forget(parent.ino, 1);
+      if (replace) {
+        await upper.rename!(upper.root, bytes("work"), upper.root, bytes("moved"));
+        const replacement = await upper.mkdir!(upper.root, bytes("work"), 0o755); await upper.forget(replacement.ino, 1);
+        await assert.rejects(dir.modeRestore!.restore(), { code: "EAGAIN" });
+      } else {
+        await fs.destroy();
+        await dir.modeRestore!.restore();
+        const work = await upper.lookup(upper.root, bytes("work"));
+        const retained = await upper.lookup(work.ino, bytes("dir"));
+        assert.equal(retained.attr.mode! & 0o7777, 0o555); await upper.forget(retained.ino, 1);
+        await dir.cleanup!.remove();
+        await assert.rejects(upper.lookup(work.ino, bytes("dir")), { code: "ENOENT" }); await upper.forget(work.ino, 1);
+      }
+    } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+
+for (const remove of [false, true]) test(`overlay destroy preserves caller cleanup until explicit settlement (remove=${remove})`, async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem(), fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.create!(fs.root, bytes("file"), { flag: "wx", ownCleanup: true });
+    await fs.write!(file.ino, file.fh, 0n, bytes("owned"));
+    await fs.release(file.ino, file.fh); await fs.forget(file.ino, 1);
+    await fs.destroy();
+    assert.deepEqual(await readFuseFile(upper, "/file"), bytes("owned"));
+    if (remove) { await file.cleanup!.remove(); await assert.rejects(upper.lookup(upper.root, bytes("file")), { code: "ENOENT" }); }
+    else await file.cleanup!.close();
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+
+test("overlay renames upper special entries without reading payload", async () => {
+  for (const [type, mode] of [["character", 0o020000], ["fifo", 0o010000], ["socket", 0o140000]] as const) {
+    for (const inUpper of [false, true]) {
+      const provider = createMemoryFuseFileSystem(), other = createMemoryFuseFileSystem();
+      await writeFuseFile(provider, "/source", bytes("payload"));
+      const describe = (stat: Awaited<ReturnType<typeof provider.getattr>>) => stat.type === "file" ? { ...stat, type, mode: (stat.mode! & 0o7777) | mode } : stat;
+      const lookup = provider.lookup, getattr = provider.getattr;
+      provider.lookup = async (...args) => { const entry = await lookup(...args); return { ...entry, attr: describe(entry.attr) }; };
+      provider.getattr = async (...args) => describe(await getattr(...args));
+      provider.open = async () => { throw new Error("rename opened a special-file payload"); };
+      provider.read = async () => { throw new Error("rename read a special-file payload"); };
+      const fs = createOverlayFuseFileSystem(inUpper ? { upper: provider, lower: other } : { upper: other, lower: provider });
+      try {
+        const before = await fs.lookup(fs.root, bytes("source"));
+        const rename = fs.rename!(fs.root, bytes("source"), fs.root, bytes("target"));
+        if (inUpper) {
+          await rename;
+          const after = await fs.lookup(fs.root, bytes("target"));
+          assert.equal(after.ino, before.ino); assert.equal(after.attr.type, type); assert.equal(after.attr.mode! & 0o170000, mode);
+          await assert.rejects(fs.lookup(fs.root, bytes("source")), { code: "ENOENT" }); await fs.forget(after.ino, 1);
+        } else {
+          await assert.rejects(rename, { code: "ENOTSUP" });
+          await assert.rejects(other.lookup(other.root, bytes("target")), { code: "ENOENT" });
+        }
+        await fs.forget(before.ino, 1);
+      } finally { await fs.destroy(); await provider.destroy(); await other.destroy(); }
+    }
+  }
+});
+
+for (const directory of [false, true]) test(`overlay owned cleanup leaves later lower names visible (directory=${directory})`, async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const entry = directory ? await fs.mkdir!(fs.root, bytes("owned"), 0o755, { ownCleanup: true })
+      : await fs.create!(fs.root, bytes("owned"), { flag: "w", access: "write", ownCleanup: true });
+    if ("fh" in entry) await fs.release(entry.ino, entry.fh);
+    await fs.forget(entry.ino, 1); await entry.cleanup!.remove();
+    await writeFuseFile(lower, "/owned", bytes("later"));
+    assert.deepEqual(await readFuseFile(fs, "/owned"), bytes("later"));
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay owned cleanup checks lower absence at backing removal", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem(), create = upper.create!;
+  upper.create = async (...args) => {
+    const result = await create(...args), cleanup = result.cleanup!;
+    return { ...result, cleanup: { close: () => cleanup.close(), remove: async (options) => {
+      await writeFuseFile(lower, "/owned", bytes("concurrent")); await cleanup.remove(options);
+    } } };
+  };
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const entry = await fs.create!(fs.root, bytes("owned"), { flag: "w", access: "write", ownCleanup: true });
+    await fs.release(entry.ino, entry.fh); await fs.forget(entry.ino, 1);
+    await assert.rejects(entry.cleanup!.remove(), { code: "EAGAIN" });
+    assert.deepEqual(await readFuseFile(fs, "/owned"), new Uint8Array());
+    assert.deepEqual(await readFuseFile(lower, "/owned"), bytes("concurrent"));
+  } finally { upper.create = create; await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+for (const action of ["cleanup", "unlink"]) test(`overlay ${action} retains a marker for a lower without atomic inspection`, async () => {
+  const raw = createMemoryFuseFileSystem(), lower = { ...raw }, upper = createMemoryFuseFileSystem();
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    if (action === "cleanup") {
+      const dir = await upper.mkdir!(upper.root, bytes("file"), 0o755); await upper.forget(dir.ino, 1);
+      const entry = await fs.lookup(fs.root, bytes("file"));
+      const cleanup = await fs.prepareTreeCleanup!(fs.root, bytes("file"), entry.ino); await fs.forget(entry.ino, 1);
+      await cleanup.remove();
+    } else { await writeFuseFile(upper, "/file", bytes("upper")); await fs.unlink!(fs.root, bytes("file")); }
+    await writeFuseFile(raw, "/file", bytes("later"));
+    await assert.rejects(fs.lookup(fs.root, bytes("file")), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(raw, "/file"), bytes("later"));
+  } finally { await fs.destroy(); await raw.destroy(); await upper.destroy(); }
+});
+
+
+test("overlay cleanup keeps its marker when a present lower entry changes", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem(), create = upper.create!;
+  upper.create = async (...args) => {
+    const result = await create(...args), cleanup = result.cleanup!;
+    return { ...result, cleanup: { close: () => cleanup.close(), remove: async (options) => {
+      await writeFuseFile(lower, "/owned", bytes("changed")); await cleanup.remove(options);
+    } } };
+  };
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const entry = await fs.create!(fs.root, bytes("owned"), { flag: "w", access: "write", ownCleanup: true });
+    await fs.release(entry.ino, entry.fh); await fs.forget(entry.ino, 1);
+    await writeFuseFile(lower, "/owned", bytes("old"));
+    await entry.cleanup!.remove();
+    await assert.rejects(fs.lookup(fs.root, bytes("owned")), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(lower, "/owned"), bytes("changed"));
+  } finally { upper.create = create; await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});

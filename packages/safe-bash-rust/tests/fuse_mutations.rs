@@ -48,7 +48,7 @@ fn namespace_mutations_use_retained_parents_and_keep_unlinked_handles() {
             .unwrap(),
         b"old"
     );
-    fs.release(created.entry.ino, created.fh).unwrap();
+    fs.release(created.entry.ino, created.fh, &Default::default()).unwrap();
     fs.forget(created.entry.ino, 1).unwrap();
     fuse_async::block_on(fs.rmdir(fs.root(), b"moved", &Default::default())).unwrap();
     assert!(
@@ -232,7 +232,7 @@ fn shared_creation_flags_preserve_payload_and_acquisition_semantics() {
                         _ => panic!("{fixture}"),
                     }
                 );
-                fs.release(created.entry.ino, created.fh).unwrap();
+                fs.release(created.entry.ino, created.fh, &Default::default()).unwrap();
                 fs.forget(created.entry.ino, 1).unwrap();
             }
             Err(error) => assert_eq!(error.split(':').next().unwrap(), fields[2], "{fixture}"),
@@ -257,7 +257,7 @@ fn mutation_admission_checks_permissions_cancellation_and_limits_without_effects
     let fs = storage.fuse();
     let created = fuse_async::block_on(fs.create(fs.root(), b"file", &Default::default())).unwrap();
     assert_eq!(created.creation, FuseCreation::Truncated);
-    fs.release(created.entry.ino, created.fh).unwrap();
+    fs.release(created.entry.ino, created.fh, &Default::default()).unwrap();
     assert!(
         fuse_async::block_on(fs.create(fs.root(), b"new", &Default::default()))
             .unwrap_err()

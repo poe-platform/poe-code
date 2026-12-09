@@ -384,23 +384,31 @@ pub struct FuseRemoveOptions<'a> {
     pub return_receipt: bool,
 }
 
+#[derive(Default)]
+pub struct FuseCleanupOptions<'a> {
+    pub operation: FuseOptions<'a>,
+    /// Conditions checked atomically with removal of the owned binding.
+    pub observations: &'a [FuseAtomicObservation],
+}
+
 /// One-shot ownership of a previously acquired tree. Close keeps its data;
 /// remove checks the retained binding. Repeated calls return settled results.
-/// Explicit filesystem destruction removes every active owned tree; close its
-/// lease first to preserve data. Leases may outlive a dropped borrowed view.
-/// Dropping the caller's Arc does not settle a registered lease: its retained
-/// bytes remain charged until close, remove or explicit filesystem destruction.
-/// Concurrent calls share the first settlement. Dropping a pending future keeps
+/// The lease is independent of borrowed views, including their destruction.
+/// Destruction of the owning provider removes its active owned trees; close the
+/// lease first to preserve data. Dropping the caller's Arc does not settle a
+/// registered lease: bytes stay charged until close, remove or owner destruction.
+/// Observation conflicts settle the lease without removing the owned tree.
+/// Concurrent calls share that settlement. Dropping a pending future keeps
 /// the lease active for another call or destruction to resume. Providers keep
 /// required authority across suspension and subscribe to cancellation wakeups.
 pub trait FuseTreeCleanup: std::fmt::Debug + Send + Sync {
-    fn remove<'a>(&'a self, options: &'a FuseOptions<'a>) -> FuseFuture<'a, ()>;
+    fn remove<'a>(&'a self, options: &'a FuseCleanupOptions<'a>) -> FuseFuture<'a, ()>;
     fn close(&self) -> FuseFuture<'_, ()>;
 }
 
 /// One-shot restoration of the acquired directory's mode. Restoration ignores
 /// the creation signal, revalidates retained ancestors and refuses foreign mode
-/// changes. Destruction restores outstanding leases before removing owned trees.
+/// changes. Destruction restores outstanding leases before retiring inode authority.
 /// A restoration lease can outlive a dropped borrowed filesystem view. Concurrent
 /// calls await one restoration. Dropping a pending future retains the lease for
 /// a later call or destruction to resume; no filesystem lock spans suspension.
@@ -429,12 +437,28 @@ pub struct FuseEntry {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FusePublicationMode {
+    /// Reads pin an immutable version. Writes remain private until conditional
+    /// publication on flush or release; append selects the private EOF.
+    Conditional,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FuseFileInfo {
+    /// None means the publication behavior is unspecified.
+    pub publication: Option<FusePublicationMode>,
     pub seekable: bool,
     pub append_position: bool,
     /// Collection to EOF is allowed for a whole-object handle even if it is
     /// sequential. This never overrides an explicit caller byte bound.
     pub whole_file: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FuseReleaseOptions {
+    /// Retire the handle without publishing private, uncommitted changes.
+    /// This never rolls back writes that were already committed.
+    pub discard: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -516,6 +540,7 @@ pub trait FuseFileSystem: Send + Sync {
     /// The returned future drains admitted operations and retires references.
     /// Dropping it never reopens admission; a later call resumes destruction.
     /// Drive or drop outstanding publication futures while awaiting destruction.
+    /// Retire outstanding handles without publishing their private changes.
     fn destroy(&self) -> FuseFuture<'_, ()>;
     fn lookup(
         &self,
@@ -726,7 +751,8 @@ pub trait FuseFileSystem: Send + Sync {
     ) -> FuseFuture<'a, FuseStat> {
         Box::pin(async move { Err("ENOTSUP: metadata mutation unavailable".into()) })
     }
-    /// Optional close-time flush. Providers without buffered state need no work.
+    /// Settle buffered publication. Conditional handles must implement this;
+    /// providers without buffered state need no work.
     fn flush(
         &self,
         _ino: FuseInode,
@@ -751,7 +777,7 @@ pub trait FuseFileSystem: Send + Sync {
     ) -> Result<(), String> {
         Err("ENOTSUP: synchronization unavailable".into())
     }
-    fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String>;
+    fn release(&self, ino: FuseInode, fh: FuseFileHandle, options: &FuseReleaseOptions) -> Result<(), String>;
     fn readlink(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
     fn opendir(
         &self,

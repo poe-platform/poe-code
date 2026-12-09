@@ -45,6 +45,7 @@ export class PythonFileSystem {
   readonly #limit: number;
   readonly #directoryLimit: number;
   readonly #write: PythonFileSystemOptions["write"];
+  readonly #signal: AbortSignal | undefined;
   readonly #abort = new AbortController();
   readonly #scope: ReturnType<typeof composeAbortSignals>;
   readonly #handles = new Map<number, PythonOpenFile | PythonDirectory>();
@@ -63,6 +64,7 @@ export class PythonFileSystem {
     this.#directoryLimit = options.maxDirectoryEntries ?? Infinity;
     for (const limit of [this.#transfer, options.maxOpenFiles, options.maxDirectoryEntries]) if (limit !== undefined && limit !== Infinity && (!Number.isSafeInteger(limit) || limit < 1)) throw new FsError("EINVAL", { syscall: "python filesystem" });
     this.#write = options.write;
+    this.#signal = options.signal;
     this.#scope = composeAbortSignals([...(options.signal === undefined ? [] : [options.signal]), this.#abort.signal]);
   }
 
@@ -103,7 +105,7 @@ export class PythonFileSystem {
       this.#handles.set(id, handle);
       return id;
     } catch (error) {
-      if (handle) try { await (handle instanceof PythonDirectory ? handle.close() : handle.release()); } catch { /* Preserve acquisition failure. */ }
+      if (handle) try { await (handle instanceof PythonDirectory ? handle.close() : handle.release({ discard: true })); } catch { /* Preserve acquisition failure. */ }
       this.#scope.signal.throwIfAborted();
       throw error;
     } finally { this.#acquiring--; }
@@ -127,7 +129,7 @@ export class PythonFileSystem {
         try {
           if (!this.#scope.signal.aborted) await this.#fs.flush?.(handle.ino, handle.fh, { signal: this.#scope.signal });
         } catch (error) { failed = true; throw error; }
-        finally { await finishCleanup(handle.release, failed); }
+        finally { await finishCleanup(() => handle.release({ discard: failed || this.#scope.signal.aborted }), failed); }
       }
       return;
     }
@@ -147,7 +149,7 @@ export class PythonFileSystem {
               await fs.setattr(handle.ino, { size: 0n }, handle.fh, options);
             }
             return { ...handle, position: 0n, append: Boolean(flags & 1024), tail: Promise.resolve() };
-          } catch (error) { await handle.release().catch(() => {}); throw error; }
+          } catch (error) { await handle.release({ discard: true }).catch(() => {}); throw error; }
         });
       }
 
@@ -294,7 +296,7 @@ export class PythonFileSystem {
         await Promise.allSettled([...this.#pending]);
         const handles = [...this.#handles.values()];
         this.#handles.clear();
-        const results = await Promise.allSettled(handles.map(handle => handle instanceof PythonDirectory ? handle.close() : handle.tail.then(() => handle.release())));
+        const results = await Promise.allSettled(handles.map(handle => handle instanceof PythonDirectory ? handle.close() : handle.tail.then(() => handle.release({ discard: this.#signal?.aborted === true }))));
         this.#scope.dispose();
         const failed = results.find(result => result.status === "rejected");
         if (failed?.status === "rejected") throw failed.reason;

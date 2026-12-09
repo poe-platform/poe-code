@@ -1,14 +1,15 @@
+import { writeFuseFile } from "../src/fs/fuse-runtime.js";
 import { expect, it } from "vitest";
 import { PythonStatTranslator } from "../src/python/index.js";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { resolveFusePath } from "../src/fs/fuse-runtime.js";
 
 it("qualifies guest identities across retained backing namespaces without serializing authority", async () => {
-  const first = new MemoryFileSystem(), second = new MemoryFileSystem();
-  await first.writeFile("/file", new Uint8Array());
-  await second.writeFile("/file", new Uint8Array());
-  const a = await resolveFusePath(first.fuse!, "/file");
-  const b = await resolveFusePath(second.fuse!, "/file");
+  const first = createMemoryFuseFileSystem(), second = createMemoryFuseFileSystem();
+  await writeFuseFile(first, "/file", new Uint8Array());
+  await writeFuseFile(second, "/file", new Uint8Array());
+  const a = await resolveFusePath(first, "/file");
+  const b = await resolveFusePath(second, "/file");
   try {
     const translator = new PythonStatTranslator(2);
     const translated = translator.translate(a);
@@ -22,8 +23,8 @@ it("qualifies guest identities across retained backing namespaces without serial
 });
 
 it("checks bigint fields at the guest numeric ABI boundary", async () => {
-  const fs = new MemoryFileSystem();
-  const entry = await resolveFusePath(fs.fuse!, "/");
+  const fs = createMemoryFuseFileSystem();
+  const entry = await resolveFusePath(fs, "/");
   try {
     const translator = new PythonStatTranslator();
     expect(translator.translate({ ...entry, attr: { ...entry.attr, size: 42n, mtimeNs: 1500000n } })).toMatchObject({ size: 42, mtimeMs: 1.5 });

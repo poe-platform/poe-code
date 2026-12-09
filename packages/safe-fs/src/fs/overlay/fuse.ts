@@ -641,7 +641,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     },
     async flush(ino, fh, options) { const held = file(ino, fh); if (!held.side.core.flush) return fail("ENOTSUP"); await held.side.core.flush(held.side.ino, held.fh, options); },
     async fsync(ino, fh, dataOnly, options) { const held = file(ino, fh); if (!held.side.core.fsync) return fail("ENOTSUP"); await held.side.core.fsync(held.side.ino, held.fh, dataOnly, options); },
-    async release(ino, fh) { const held = file(ino, fh); files.delete(fh); try { await held.side.core.release(held.side.ino, held.fh); } finally { held.node.handles--; await retire(held.node); } },
+    async release(ino, fh, options) { const held = file(ino, fh); files.delete(fh); try { await held.side.core.release(held.side.ino, held.fh, options); } finally { held.node.handles--; await retire(held.node); } },
     async readlink(ino, options = {}) { const side = selected(node(ino)); return side.core.readlink(side.ino, options); },
     async opendir(ino, options = {}) {
       const entry = node(ino), held: Directory = { node: entry, cursor: { ordinal: 0n, phase: 0, offset: 0n, anchor: 0n, distance: 0n, window: 1n }, highWater: 0n, invalidated: false };
@@ -796,7 +796,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
         const created = await upper.createAnonymous!(side.ino, mode, options);
         try { options.signal?.throwIfAborted(); }
         catch (error) {
-          await cleanupAfterFailure(() => upper.release(created.ino, created.fh));
+          await cleanupAfterFailure(() => upper.release(created.ino, created.fh, { discard: true }));
           await cleanupAfterFailure(() => upper.forget(created.ino, 1));
           throw error;
         }
@@ -851,11 +851,17 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
         try {
           const path = childPath(entry, name); if (whiteouts.has(path)) opaque.add(path);
           result = adoptUpper(entry, bytes, name, created); invalidate();
+          const described = describe(result, qualify(result, result.upper!, created.attr));
+          const restoration = created.modeRestore ? new Set([result, ...retained]) : undefined;
+          for (const held of restoration ?? []) held.references++;
           let restoring: Promise<void> | undefined;
-          return { ...describe(result, qualify(result, result.upper!, created.attr)),
+          return { ...described,
             ...(created.cleanup ? { cleanup: keepCleanup(result, created.cleanup) } : {}),
             ...(created.modeRestore ? { modeRestore: { restore() {
-              return restoring ??= mutate({}, async () => { await created.modeRestore!.restore(); invalidate(); });
+              return restoring ??= mutate({}, async () => {
+                try { await created.modeRestore!.restore(); invalidate(); }
+                finally { for (const held of restoration!) await cleanupAfterFailure(() => forget(held, 1)); }
+              });
             } } } : {}),
           };
         } catch (error) {

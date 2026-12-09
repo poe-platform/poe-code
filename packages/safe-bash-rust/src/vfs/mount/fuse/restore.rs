@@ -202,7 +202,7 @@ mod tests {
     #[derive(Debug)]
     struct OwnedCleanup(std::sync::atomic::AtomicUsize);
     impl FuseTreeCleanup for OwnedCleanup {
-        fn remove<'a>(&'a self, _: &'a FuseOptions<'a>) -> FuseFuture<'a, ()> {
+        fn remove<'a>(&'a self, _: &'a FuseCleanupOptions<'a>) -> FuseFuture<'a, ()> {
             Box::pin(async move {
                 self.0.fetch_add(1, Ordering::Relaxed);
                 Ok(())
@@ -222,7 +222,7 @@ mod tests {
         }
     }
     impl FuseTreeCleanup for PendingCleanup {
-        fn remove<'a>(&'a self, _: &'a FuseOptions<'a>) -> FuseFuture<'a, ()> {
+        fn remove<'a>(&'a self, _: &'a FuseCleanupOptions<'a>) -> FuseFuture<'a, ()> {
             Box::pin(async move {
                 self.attempts.fetch_add(1, Ordering::Relaxed);
                 self.ready.cancelled().await;

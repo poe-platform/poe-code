@@ -23,6 +23,7 @@ test('native Python closes large binary output without manual flush or fsync', {
         worker: join(root, 'packages/safe-bash/src/commands/python/worker.ts'),
       },
       outdir: directory, bundle: true, platform: 'node', format: 'esm', target: 'node22',
+      banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
       alias: { '@poe-code/safe-fs/core': join(root, 'packages/safe-fs/src/core.ts') },
     });
     for (const size of [9 * 1024 * 1024, 100 * 1024 * 1024]) {

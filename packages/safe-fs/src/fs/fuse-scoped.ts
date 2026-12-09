@@ -1,7 +1,7 @@
 import { registerFuseIdentity, resolveFuseIdentity } from "./fuse-identity.js";
 import { inheritFuseRuntimeIdentity } from "./fuse-runtime-identity.js";
 import type { FsOptions } from "../contracts/filesystem.js";
-import type { FuseEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseAncestorBinding, FuseOpenOptions, FuseStat, FuseModeRestore } from "../contracts/fuse.js";
+import type { FuseEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseAncestorBinding, FuseOpenOptions, FuseStat, FuseModeRestore, FuseReleaseOptions } from "../contracts/fuse.js";
 import { FsError } from "../contracts/errors.js";
 import { composeAbortSignals } from "../contracts/abort.js";
 import { fuseAtomicInspections } from "./fuse-atomic.js";
@@ -122,14 +122,14 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     else lookups.set(ino, owned - count);
     await onInode(ino, () => fuse.forget(ino, count));
   };
-  const release = async (ino: FuseInode, fh: FuseFileHandle): Promise<void> => {
+  const release = async (ino: FuseInode, fh: FuseFileHandle, options?: FuseReleaseOptions): Promise<void> => {
     assertHandle(ino, fh);
     const admitted = [...handles.get(fh)!.pending];
     handles.delete(fh);
     const remaining = opens.get(ino)! - 1;
     if (remaining) opens.set(ino, remaining);
     else opens.delete(ino);
-    await onInode(ino, async () => { await Promise.allSettled(admitted); await fuse.release(ino, fh); });
+    await onInode(ino, async () => { await Promise.allSettled(admitted); await fuse.release(ino, fh, options); });
   };
   const releaseDirectory = async (ino: FuseInode, dh: FuseDirectoryHandle): Promise<void> => {
     const held = directories.get(dh);
@@ -204,7 +204,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
       for (const controller of publications) controller.abort(new FsError("EBADF"));
       return destroying = Promise.resolve().then(async () => {
         await Promise.allSettled([...pending]);
-        await Promise.all([...handles].map(([fh, held]) => release(held.ino, fh).catch(recordCleanupFailure)));
+        await Promise.all([...handles].map(([fh, held]) => release(held.ino, fh, { discard: true }).catch(recordCleanupFailure)));
         await Promise.all([...directories].map(([dh, held]) => releaseDirectory(held.ino, dh).catch(recordCleanupFailure)));
         await Promise.all([...modeRestores].map(lease => lease.restore().catch(recordCleanupFailure)));
         await Promise.all([...lookups].map(([ino, count]) => forget(ino, count).catch(recordCleanupFailure)));
@@ -241,7 +241,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
       opens.set(entry.ino, (opens.get(entry.ino) ?? 0) + 1);
       return entry;
     }), async entry => {
-      const results = await Promise.allSettled([entry.cleanup?.remove(), release(entry.ino, entry.fh), forget(entry.ino, 1)]);
+      const results = await Promise.allSettled([entry.cleanup?.remove(), release(entry.ino, entry.fh, { discard: true }), forget(entry.ino, 1)]);
       const failure = results.find(result => result.status === "rejected");
       if (failure?.status === "rejected") throw failure.reason;
     }, true),
@@ -256,7 +256,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
         opens.set(entry.ino, (opens.get(entry.ino) ?? 0) + 1);
         return entry;
       }), async entry => {
-        const results = await Promise.allSettled([release(entry.ino, entry.fh), forget(entry.ino, 1)]);
+        const results = await Promise.allSettled([release(entry.ino, entry.fh, { discard: true }), forget(entry.ino, 1)]);
         const failure = results.find(result => result.status === "rejected");
         if (failure?.status === "rejected") throw failure.reason;
       }, true);
@@ -417,7 +417,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
       handles.set(fh, { ino, pending: new Set(), writable: writableHandle });
       opens.set(ino, (opens.get(ino) ?? 0) + 1);
       return fh;
-    }), fh => release(ino, fh)),
+    }), fh => release(ino, fh, { discard: true })),
     fileInfo: (ino, fh, settings) => invoke(settings, controls => {
       assertHandle(ino, fh);
       if (!fuse.fileInfo) throw new FsError("ENOTSUP");
@@ -537,7 +537,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     },
     releasedir: (ino, dh) => track(() => releaseDirectory(ino, dh)),
     // Cleanup transfers ownership once; an ambiguous failure cannot be replayed.
-    release: (ino, fh) => track(() => release(ino, fh)),
+    release: (ino, fh, options) => track(() => release(ino, fh, options)),
     forget: (ino, count) => track(() => forget(ino, count)),
   };
   for (const method of ["getpath", "fileInfo", "seekEnd", "probeRead", "write", "append", "setattr", "flush", "fsync", "create", "createAnonymous", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishSymlink"] as const) {

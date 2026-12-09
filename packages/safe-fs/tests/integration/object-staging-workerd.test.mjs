@@ -45,6 +45,7 @@ function verifyPublicInputs(inputs) {
     const filename = resolve(consumerRoot, input);
     if (filename === fileURLToPath(new URL('./object-staging-workerd.worker.mjs', import.meta.url))
       || filename === fileURLToPath(new URL('./object-staging-workerd.fixture.mjs', import.meta.url))
+      || filename === fileURLToPath(new URL('./object-staging-store.mjs', import.meta.url))
       || filename.startsWith(resolve(runtimeRoot) + '/')) continue;
     assert.ok(filename.startsWith(resolve(consumerRoot, 'node_modules') + '/'), `Public mode rejected non-installed input: ${filename}`);
     const digest = createHash('sha256').update(readFileSync(filename)).digest('hex');
@@ -117,8 +118,8 @@ export { WebAssembly, fetch, location };
   const stagingRevision = !consumerRoot && process.env.SAFE_FS_STAGING_REVISION && execFileSync('git',
     ['-C', root, 'rev-parse', '--verify', `${process.env.SAFE_FS_STAGING_REVISION}^{commit}`], { encoding: 'utf8' }).trim();
   const candidate = consumerRoot ? undefined : stagingRevision
-    ? execFileSync('git', ['-C', root, 'show', `${stagingRevision}:packages/safe-fs/src/fs/object-publication/index.ts`], { encoding: 'utf8' })
-    : readFileSync(resolve(root, 'packages/safe-fs/src/fs/object-publication/index.ts'), 'utf8');
+    ? execFileSync('git', ['-C', root, 'show', `${stagingRevision}:packages/safe-fs/src/fs/object-publication/fuse.ts`], { encoding: 'utf8' })
+    : readFileSync(resolve(root, 'packages/safe-fs/src/fs/object-publication/fuse.ts'), 'utf8');
   const bundle = await build({
     ...(consumerRoot ? { absWorkingDir: consumerRoot, metafile: true } : {}),
     entryPoints: [fileURLToPath(new URL('./object-staging-workerd.worker.mjs', import.meta.url))],
@@ -146,7 +147,7 @@ export { WebAssembly, fetch, location };
       if (!consumerRoot) plugin.onLoad({ filter: /\.[cm]?[jt]s$/ }, args => {
         const path = relative(executorRoot, args.path);
         if (!path.startsWith('packages/safe-fs/src/') && !path.startsWith('packages/safe-bash/src/')) return;
-        return { contents: path === 'packages/safe-fs/src/fs/object-publication/index.ts' ? candidate : source(path),
+        return { contents: path === 'packages/safe-fs/src/fs/object-publication/fuse.ts' ? candidate : source(path),
           loader: path.endsWith('.ts') ? 'ts' : 'js', resolveDir: dirname(args.path) };
       });
     } }],
@@ -196,7 +197,7 @@ export { WebAssembly, fetch, location };
           assert.equal(result.stdout.trim(), expected.digest('hex'));
           assert.equal(result.size, size);
           for (const field of ['stageWriteBytes', 'stageReadBytes', 'publishedBytes']) assert.equal(result[field], size, field);
-          assert.equal(result.publications, 2);
+          assert.equal(result.publications, 1);
           assert.equal(result.created, 1);
           assert.equal(result.closed, 1);
           assert.equal(result.retired, 1);

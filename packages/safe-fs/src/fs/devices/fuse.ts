@@ -3,7 +3,7 @@ import { inheritFuseRuntimeIdentity } from "../fuse-runtime-identity.js";
 import { FsError } from "../../contracts/errors.js";
 import { composeAbortSignals } from "../../contracts/abort.js";
 import { budgetKey } from "../../platform/transport-budget.js";
-import type { FuseAppendResult, FuseAttributes, FuseDirectoryEntry, FuseDirectoryHandle, FuseDirectoryPage, ResolvedFusePath, FuseEntry, FuseFileHandle, FuseFileInfo, FuseFileSystem, FuseInode, FuseReadiness, FuseStat, FuseModeRestore, FuseMutationOptions } from "../../contracts/fuse.js";
+import type { FuseAppendResult, FuseAttributes, FuseDirectoryEntry, FuseDirectoryHandle, FuseDirectoryPage, ResolvedFusePath, FuseEntry, FuseFileHandle, FuseFileInfo, FuseFileSystem, FuseInode, FuseReadiness, FuseStat, FuseModeRestore, FuseMutationOptions, FuseReleaseOptions } from "../../contracts/fuse.js";
 import type { ExactFileStat, OpenFileObjectOptions } from "../../contracts/object.js";
 import { BytePath, fileOffset } from "../../contracts/object.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
@@ -27,7 +27,7 @@ export interface FuseDescriptorSource {
     setattr?(changes: FuseAttributes, options?: FsOptions): Promise<FuseStat>;
     flush?(options?: FsOptions): Promise<void>;
     fsync?(dataOnly: boolean, options?: FsOptions): Promise<void>;
-    release(): Promise<void>;
+    release(options?: FuseReleaseOptions): Promise<void>;
   }>;
 }
 
@@ -492,7 +492,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
         return { ...entry, fh, creation: acquired.creation, ...(acquired.cleanup ? {cleanup: acquired.cleanup} : {}) };
       } catch (error) {
         if (acquired.cleanup) await retireAcquired(() => acquired.cleanup!.remove(), error);
-        await retireAcquired(() => backing!.release(acquired.ino, acquired.fh), error);
+        await retireAcquired(() => backing!.release(acquired.ino, acquired.fh, { discard: true }), error);
         await retireAcquired(() => backing!.forget(acquired.ino, 1), error);
         throw error;
       }
@@ -517,7 +517,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
         return { ...entry, fh, creation: acquired.creation, ...(acquired.cleanup ? {cleanup: acquired.cleanup} : {}) };
       } catch (error) {
         if (acquired.cleanup) await retireAcquired(() => acquired.cleanup!.remove(), error);
-        await retireAcquired(() => backing!.release(acquired.ino, acquired.fh), error);
+        await retireAcquired(() => backing!.release(acquired.ino, acquired.fh, { discard: true }), error);
         await retireAcquired(() => backing!.forget(acquired.ino, 1), error);
         throw error;
       }
@@ -692,8 +692,8 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
         node.opens++;
         return fh;
       } catch (error) {
-        if (acquired !== undefined) await retireAcquired(() => backing!.release(node.backing!, acquired!), error);
-        if (descriptor) await retireAcquired(descriptor.release, error);
+        if (acquired !== undefined) await retireAcquired(() => backing!.release(node.backing!, acquired!, { discard: true }), error);
+        if (descriptor) await retireAcquired(() => descriptor!.release({ discard: true }), error);
         throw error;
       } finally { node.pending.delete(opening); retire(node); }
     },
@@ -841,15 +841,15 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
         await held.descriptor.fsync(dataOnly, options);
       } else fail("ENOTSUP");
     },
-    async release(ino, fh) {
+    async release(ino, fh, options) {
       const held = typeof fh === "object" && fh !== null ? handles.get(fh) : undefined;
       if (!held || held.node.token !== ino) fail("EBADF");
       handles.delete(fh);
       return held.closing = (async () => {
         try {
           await Promise.allSettled([...held.pending]);
-          if (held.backing !== undefined) await backing!.release(held.node.backing!, held.backing);
-          if (held.descriptor) await held.descriptor.release();
+          if (held.backing !== undefined) await backing!.release(held.node.backing!, held.backing, options);
+          if (held.descriptor) await held.descriptor.release(options);
         }
         finally { held.node.opens--; retire(held.node); }
       })();
@@ -963,7 +963,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     trashRestore: (directory, item, options) => invoke(() => operations.trashRestore!(directory, item, options), directory),
     rename: (parent, name, destination, newName, options) => invoke(() => operations.rename!(parent, name, destination, newName, options), parent),
     link: (ino, parent, name, options) => invoke(() => operations.link!(ino, parent, name, options), ino),
-    release: (ino, fh) => invoke(() => operations.release(ino, fh)),
+    release: (ino, fh, options) => invoke(() => operations.release(ino, fh, options)),
     readlink: (ino, options) => invoke(() => operations.readlink(ino, options), ino),
     opendir: (ino, options) => invoke(() => operations.opendir(ino, options), ino),
     readdir: (ino, dh, offset, maximum, options) => invoke(() => operations.readdir(ino, dh, offset, maximum, options), ino),
@@ -975,7 +975,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       destruction = Promise.resolve().then(async () => {
         await Promise.allSettled([...active]);
         const restored = await Promise.allSettled([...modeRestores].map(lease => lease.restore()));
-        const released = await Promise.allSettled([...handles].map(([fh, held]) => operations.release(held.node.token, fh)));
+        const released = await Promise.allSettled([...handles].map(([fh, held]) => operations.release(held.node.token, fh, { discard: true })));
         const directoryReleases = await Promise.allSettled([...directories].map(([dh, held]) => operations.releasedir(held.node.token, dh)));
         const forgotten = await Promise.allSettled([...nodes.values()].filter(node => node.references > 0)
           .map(node => operations.forget(node.token, node.references)));

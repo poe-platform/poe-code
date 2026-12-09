@@ -7,7 +7,7 @@ impl Drop for Mutation<'_> {
     fn drop(&mut self) {
         let done = self
             .0
-            .state
+            .shared.state
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .mutating
@@ -30,7 +30,7 @@ impl Drop for Source<'_> {
     fn drop(&mut self) {
         if !self.closed {
             self.closed = true;
-            self.fs.record(self.fs.layers[1].release(self.ino, self.fh));
+            self.fs.record(self.fs.shared.layers[1].release(self.ino, self.fh, &Default::default()));
         }
     }
 }
@@ -41,12 +41,12 @@ impl FuseByteSource for Source<'_> {
             let remaining = (self.size as u64).saturating_sub(self.offset);
             let maximum = remaining.saturating_add(1).min(65_536) as usize;
             let bytes =
-                self.fs.layers[1].read(self.ino, self.fh, self.offset, maximum, &self.options)?;
+                self.fs.shared.layers[1].read(self.ino, self.fh, self.offset, maximum, &self.options)?;
             if bytes.len() > maximum {
                 return Err("EIO: oversized overlay source read".into());
             }
             if bytes.is_empty() {
-                let after = self.fs.layers[1].getattr(self.ino, Some(self.fh), &self.options)?;
+                let after = self.fs.shared.layers[1].getattr(self.ino, Some(self.fh), &self.options)?;
                 if after.revision.as_ref() != Some(&self.revision)
                     || self.offset != self.size as u64
                 {
@@ -70,7 +70,7 @@ impl FuseByteSource for Source<'_> {
             return Poll::Ready(Ok(()));
         }
         self.closed = true;
-        Poll::Ready(self.fs.layers[1].release(self.ino, self.fh))
+        Poll::Ready(self.fs.shared.layers[1].release(self.ino, self.fh, &Default::default()))
     }
 }
 
@@ -79,7 +79,7 @@ impl OverlayFuse {
         loop {
             options.check()?;
             let previous = {
-                let mut state = self.state.lock().unwrap();
+                let mut state = self.shared.state.lock().unwrap();
                 if let Some(previous) = &state.mutating {
                     Some(previous.clone())
                 } else {
@@ -115,16 +115,16 @@ impl OverlayFuse {
         Box::pin(async move {
             options.check()?;
             self.observations(guards)?;
-            let node = self.state.lock().unwrap().nodes[&id].clone();
+            let node = self.shared.state.lock().unwrap().nodes[&id].clone();
             if let Some(upper) = node.upper {
                 return Ok((upper, None));
             }
             let parent = node.parent.ok_or("EBADF: overlay copy-up has no parent")?;
-            if self.state.lock().unwrap().nodes[&parent].children.get(&node.name) != Some(&id) {
+            if self.shared.state.lock().unwrap().nodes[&parent].children.get(&node.name) != Some(&id) {
                 return Err("ENOENT: overlay copy-up name detached".into());
             }
             let lower = node.lower.ok_or("EBADF: overlay copy-up has no source")?;
-            let before = self.layers[1].getattr(lower, None, options)?;
+            let before = self.shared.layers[1].getattr(lower, None, options)?;
             if before.metadata.kind == VfsEntryKind::File
                 && before.metadata.nlink.is_some_and(|count| count > 1)
             {
@@ -141,7 +141,7 @@ impl OverlayFuse {
                     .revision
                     .clone()
                     .ok_or("ENOTSUP: overlay source revisions unavailable")?;
-                let fh = self.layers[1]
+                let fh = self.shared.layers[1]
                     .open(
                         lower,
                         &FuseOpenOptions {
@@ -166,7 +166,7 @@ impl OverlayFuse {
             } else {
                 None
             };
-            let parent_node = self.state.lock().unwrap().nodes[&parent].clone();
+            let parent_node = self.shared.state.lock().unwrap().nodes[&parent].clone();
             self.check_access(
                 parent,
                 &parent_node,
@@ -180,7 +180,7 @@ impl OverlayFuse {
             let observations = self.observations(guards)?;
             let copied = match before.metadata.kind {
                 VfsEntryKind::File => {
-                    self.layers[0]
+                    self.shared.layers[0]
                         .publish(
                             upper_parent,
                             &node.name,
@@ -202,7 +202,7 @@ impl OverlayFuse {
                         .entry
                 }
                 VfsEntryKind::Directory => {
-                    self.layers[0]
+                    self.shared.layers[0]
                         .mkdir(
                             upper_parent,
                             &node.name,
@@ -220,8 +220,8 @@ impl OverlayFuse {
                         .entry
                 }
                 VfsEntryKind::Symlink => {
-                    let target = self.layers[1].readlink(lower, options)?;
-                    self.layers[0]
+                    let target = self.shared.layers[1].readlink(lower, options)?;
+                    self.shared.layers[0]
                         .symlink(
                             upper_parent,
                             &node.name,
@@ -237,7 +237,7 @@ impl OverlayFuse {
                 _ => unreachable!(),
             };
             {
-                let mut state = self.state.lock().unwrap();
+                let mut state = self.shared.state.lock().unwrap();
                 state.nodes.get_mut(&id).unwrap().upper = Some(copied.ino);
                 if state.copying {
                     state.nodes.get_mut(&id).unwrap().pending += 1;
@@ -251,7 +251,7 @@ impl OverlayFuse {
             let mut revision = copied.stat.revision;
             if before.metadata.kind != VfsEntryKind::File {
                 let observations = self.observations(guards)?;
-                revision = self.layers[0]
+                revision = self.shared.layers[0]
                     .setattr(
                         copied.ino,
                         &FuseAttributes {
@@ -272,7 +272,7 @@ impl OverlayFuse {
                     .await?
                     .revision;
             }
-            if let Some(copy) = self.state.lock().unwrap().copies.iter_mut().find(|copy| copy.ino == copied.ino) {
+            if let Some(copy) = self.shared.state.lock().unwrap().copies.iter_mut().find(|copy| copy.ino == copied.ino) {
                 copy.revision = revision.clone();
             }
             Ok((copied.ino, revision))

@@ -21,7 +21,7 @@ impl OverlayFuse {
                 for binding in options.mutation.ancestors { pins.extend([binding.parent, binding.ino]); }
                 self.operation(&mut state, pins, None)?
             };
-            let cancel = CancellationToken::linked([Some(&self.abort), options.mutation.operation.cancel].into_iter().flatten());
+            let cancel = CancellationToken::linked([Some(&self.shared.abort), options.mutation.operation.cancel].into_iter().flatten());
             let controls = FuseOptions { cancel: Some(&cancel), removal: options.mutation.operation.removal.clone() };
             let _mutation = self.mutation(&controls).await?;
             let guards = FuseMutationOptions { operation: controls.clone(), ..options.mutation };
@@ -33,13 +33,15 @@ impl OverlayFuse {
             }
             let directory = entry.stat.metadata.kind == VfsEntryKind::Directory;
             if directory {
-                let state = self.state.lock().unwrap();
+                let state = self.shared.state.lock().unwrap();
                 let before = Self::child_path(&state, parent.id, name);
                 if Self::child_path(&state, destination.id, new_name).starts_with(&before) {
                     return Err("EINVAL: directory rename would create a cycle".into());
                 }
-            } else if !matches!(entry.stat.metadata.kind, VfsEntryKind::File | VfsEntryKind::Symlink) {
-                return Err("ENOTSUP: overlay special-file rename unavailable".into());
+            } else if !matches!(entry.stat.metadata.kind, VfsEntryKind::File | VfsEntryKind::Symlink)
+                && self.shared.state.lock().unwrap().nodes[&entry.ino.id].upper.is_none()
+            {
+                return Err("ENOTSUP: overlay special-file copy-up unavailable".into());
             }
             let replaced = match self.lookup_pinned(destination, new_name, &controls) {
                 Ok(entry) => Some((Lookup { fs: self, ino: entry.ino }, entry)),
@@ -53,10 +55,10 @@ impl OverlayFuse {
                 if directory && !target_directory { return Err("ENOTDIR: directory rename destination is not a directory".into()); }
                 if !directory && target_directory { return Err("EISDIR: file rename destination is a directory".into()); }
                 if directory {
-                    let lower = self.state.lock().unwrap().nodes[&replaced.ino.id].lower;
+                    let lower = self.shared.state.lock().unwrap().nodes[&replaced.ino.id].lower;
                     if let Some(lower) = lower {
-                        let before = self.layers[1].getattr(lower, None, &controls)?;
-                        directory_observed.push(self.layers[1].observe(FuseAtomicCondition::Revision {
+                        let before = self.shared.layers[1].getattr(lower, None, &controls)?;
+                        directory_observed.push(self.shared.layers[1].observe(FuseAtomicCondition::Revision {
                             ino: lower, expected: before.revision.as_ref().ok_or("ENOTSUP: directory rename requires lower revisions")?,
                         })?);
                     }
@@ -68,7 +70,7 @@ impl OverlayFuse {
                 }
             }
             let (origin, target, source_node, replaced_node) = {
-                let state = self.state.lock().unwrap();
+                let state = self.shared.state.lock().unwrap();
                 (state.nodes[&parent.id].clone(), state.nodes[&destination.id].clone(), state.nodes[&entry.ino.id].clone(), replaced.as_ref().map(|(_, entry)| state.nodes[&entry.ino.id].clone()))
             };
             if source_node.boundary != target.boundary { return Err("EXDEV: rename crosses overlay boundary".into()); }
@@ -84,7 +86,7 @@ impl OverlayFuse {
             if source_node.upper.is_none() && !directory {
                 if entry.stat.metadata.nlink.is_some_and(|count| count > 1) { return Err("ENOTSUP: rename cannot split a lower hardlink group".into()); }
                 let expected = entry.stat.revision.clone().ok_or("ENOTSUP: rename source revisions unavailable")?;
-                observed.push(self.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding {
+                observed.push(self.shared.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding {
                     parent: origin.lower.ok_or("ENOENT: lower source parent missing")?, name: name.to_vec(), expected: Some(expected),
                 }))?);
             }
@@ -95,21 +97,21 @@ impl OverlayFuse {
             }).transpose()?;
             if replaced_upper.is_none() && self.lower_visible(destination.id, new_name) {
                 if let Some(lower) = target.lower {
-                    observed.push(self.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding { parent: lower, name: new_name.to_vec(), expected: expected.clone() }))?);
+                    observed.push(self.shared.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding { parent: lower, name: new_name.to_vec(), expected: expected.clone() }))?);
                 }
             }
             let origin_whiteout = self.prepare_whiteout(parent, name, directory, &mut observed, &controls)?;
             let target_whiteout = self.prepare_whiteout(destination, new_name, directory, &mut observed, &controls)?;
-            self.state.lock().unwrap().copying = true;
+            self.shared.state.lock().unwrap().copying = true;
             let copying = materialize::Copying(self);
             let result = async {
                 if directory && source_node.lower.is_some() { self.materialize_tree(entry.ino, &controls, &guards, &mut observed).await?; }
-                let source_node = self.state.lock().unwrap().nodes[&entry.ino.id].clone();
+                let source_node = self.shared.state.lock().unwrap().nodes[&entry.ino.id].clone();
                 let guards = FuseMutationOptions { observations: &observed, ..guards };
                 self.observations(&guards)?;
                 let added: usize = [origin_whiteout.as_ref(), target_whiteout.as_ref()].into_iter().flatten().map(|(_, bytes)| *bytes).sum();
                 {
-                    let mut state = self.state.lock().unwrap();
+                    let mut state = self.shared.state.lock().unwrap();
                     let before = Self::child_path(&state, parent.id, name); let after = Self::child_path(&state, destination.id, new_name);
                     let reclaimed: usize = if directory { state.whiteouts.iter().filter(|(path, _)| path.len() > before.len() && path.starts_with(&before) || path.len() > after.len() && path.starts_with(&after)).map(|(_, bytes)| *bytes).sum() } else { 0 };
                     if added > removal::MAX_WHITEOUT_BYTES.saturating_sub(state.whiteout_bytes - reclaimed) { return Err("ENOSPC: overlay whiteout metadata limit".into()); }
@@ -121,7 +123,7 @@ impl OverlayFuse {
                 // cancelled rename must not leave an upper copy hiding its writer.
                 let source = if source_node.upper.is_none() && entry.stat.metadata.kind == VfsEntryKind::File {
                     let lower = source_node.lower.unwrap();
-                    let fh = self.layers[1].open(lower, &FuseOpenOptions {
+                    let fh = self.shared.layers[1].open(lower, &FuseOpenOptions {
                         access: FuseAccess::Read, synchronization: None, write_operation: None, special: None,
                     }, &controls).await?;
                     Some(copy_up::Source {
@@ -130,7 +132,7 @@ impl OverlayFuse {
                     })
                 } else { None };
                 let link_target = if source_node.upper.is_none() && entry.stat.metadata.kind == VfsEntryKind::Symlink {
-                    Some(self.layers[1].readlink(source_node.lower.unwrap(), &controls)?)
+                    Some(self.shared.layers[1].readlink(source_node.lower.unwrap(), &controls)?)
                 } else { None };
                 let (upper_target, _) = self.copy_up(destination.id, &controls, &guards).await?;
                 let observations = self.observations(&guards)?;
@@ -139,7 +141,7 @@ impl OverlayFuse {
                     let observations = self.observations(&guards)?;
                     let ancestors = [FuseAncestorBinding { parent: upper_origin, name: name.to_vec(), ino: upper_source }];
                     let entries = [FuseEntryBinding { parent: upper_target, name: new_name.to_vec(), expected: replaced_upper.and(expected) }];
-                    self.layers[0].rename(upper_origin, name, upper_target, new_name, &FuseRenameOptions {
+                    self.shared.layers[0].rename(upper_origin, name, upper_target, new_name, &FuseRenameOptions {
                         mutation: FuseMutationOptions { operation: controls, observations: &observations, ancestors: &ancestors, entries: if options.no_replace { &[] } else { &entries } },
                         no_replace: options.no_replace,
                     }).await?;
@@ -154,15 +156,15 @@ impl OverlayFuse {
                         ..Default::default()
                     };
                     if let Some(source) = source {
-                        self.layers[0].publish(upper_target, new_name, Box::new(source), &mapped).await?.entry.ino
+                        self.shared.layers[0].publish(upper_target, new_name, Box::new(source), &mapped).await?.entry.ino
                     } else {
-                        self.layers[0].publish_symlink(upper_target, new_name, link_target.as_ref().unwrap(), &mapped).await?.ino
+                        self.shared.layers[0].publish_symlink(upper_target, new_name, link_target.as_ref().unwrap(), &mapped).await?.ino
                     }
                 };
                 self.hide_entry(parent, name, entry.ino, origin_whiteout, directory);
                 self.hide_entry(destination, new_name, replaced.as_ref().map_or(entry.ino, |(_, entry)| entry.ino), target_whiteout, directory);
                 let lower = {
-                    let mut state = self.state.lock().unwrap();
+                    let mut state = self.shared.state.lock().unwrap();
                     state.nodes.get_mut(&parent.id).unwrap().dependents -= 1;
                     let node = state.nodes.get_mut(&entry.ino.id).unwrap();
                     node.parent = Some(destination.id); node.name = new_name.to_vec(); node.upper = Some(upper_source);
@@ -182,7 +184,7 @@ impl OverlayFuse {
                 };
                 self.keep_copies();
                 drop(changing);
-                for lower in lower { self.record(self.layers[1].forget(lower, 1)); }
+                for lower in lower { self.record(self.shared.layers[1].forget(lower, 1)); }
                 Ok(())
             }.await;
             drop(copying);
@@ -190,7 +192,7 @@ impl OverlayFuse {
             match result { Ok(()) => cleanup, Err(reason) => { self.record(cleanup); Err(reason) } }
         }.await;
         result.map_err(|reason: String| {
-            if self.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") { "EBADF: overlay destroyed".into() } else { reason }
+            if self.shared.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") { "EBADF: overlay destroyed".into() } else { reason }
         })
     }
 }
@@ -207,18 +209,18 @@ mod tests {
         let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
         for layer in [&lower, &upper] {
             let file = done!(layer.create(layer.root(), b"source", &Default::default()));
-            layer.release(file.entry.ino, file.fh).unwrap(); layer.forget(file.entry.ino, 1).unwrap();
+            layer.release(file.entry.ino, file.fh, &Default::default()).unwrap(); layer.forget(file.entry.ino, 1).unwrap();
         }
-        let target = done!(lower.create(lower.root(), b"target", &Default::default())); lower.release(target.entry.ino, target.fh).unwrap(); lower.forget(target.entry.ino, 1).unwrap();
+        let target = done!(lower.create(lower.root(), b"target", &Default::default())); lower.release(target.entry.ino, target.fh, &Default::default()).unwrap(); lower.forget(target.entry.ino, 1).unwrap();
         let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
         let (_, bytes) = fs.prepare_whiteout(fs.root(), b"source", false, &mut Vec::new(), &Default::default()).unwrap().unwrap();
-        fs.state.lock().unwrap().whiteout_bytes = removal::MAX_WHITEOUT_BYTES - bytes;
+        fs.shared.state.lock().unwrap().whiteout_bytes = removal::MAX_WHITEOUT_BYTES - bytes;
         let options = FuseRenameOptions::default();
         let Poll::Ready(Err(reason)) = fs.rename(fs.root(), b"source", fs.root(), b"target", &options).as_mut().poll(&mut Context::from_waker(Waker::noop())) else { panic!("combined whiteouts must exceed capacity"); };
         assert!(reason.starts_with("ENOSPC:"));
         let source = upper.lookup(upper.root(), b"source", &Default::default()).unwrap(); upper.forget(source.ino, 1).unwrap();
         assert!(upper.lookup(upper.root(), b"target", &Default::default()).unwrap_err().starts_with("ENOENT:"));
-        { let state = fs.state.lock().unwrap(); assert!(state.whiteouts.is_empty()); assert!(state.removing.is_empty()); }
+        { let state = fs.shared.state.lock().unwrap(); assert!(state.whiteouts.is_empty()); assert!(state.removing.is_empty()); }
         done!(fs.destroy());
     }
     #[test]
@@ -226,12 +228,12 @@ mod tests {
         use std::task::{Context, Poll, Waker};
         macro_rules! done { ($future:expr) => { match $future.as_mut().poll(&mut Context::from_waker(Waker::noop())) { Poll::Ready(result) => result.unwrap(), Poll::Pending => panic!("memory operation suspended") } }; }
         let upper = Arc::new(MemoryVfs::new().fuse());
-        let file = done!(upper.create(upper.root(), b"source", &Default::default())); upper.release(file.entry.ino, file.fh).unwrap(); upper.forget(file.entry.ino, 1).unwrap();
+        let file = done!(upper.create(upper.root(), b"source", &Default::default())); upper.release(file.entry.ino, file.fh, &Default::default()).unwrap(); upper.forget(file.entry.ino, 1).unwrap();
         let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), upper).unwrap();
-        fs.state.lock().unwrap().whiteout_bytes = removal::MAX_WHITEOUT_BYTES;
+        fs.shared.state.lock().unwrap().whiteout_bytes = removal::MAX_WHITEOUT_BYTES;
         done!(fs.rename(fs.root(), b"source", fs.root(), b"target", &Default::default()));
         done!(fs.unlink(fs.root(), b"target", &Default::default()));
-        assert!(fs.state.lock().unwrap().whiteouts.is_empty()); done!(fs.destroy());
+        assert!(fs.shared.state.lock().unwrap().whiteouts.is_empty()); done!(fs.destroy());
     }
 
 }

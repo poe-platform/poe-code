@@ -122,7 +122,7 @@ impl FuseFileSystem for DirectoryFs {
         read(ino: FuseInode, fh: FuseFileHandle, offset: u64, size: usize, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
         write(ino: FuseInode, fh: FuseFileHandle, offset: u64, bytes: &[u8], options: &FuseOptions<'_>) -> Result<usize, String>;
         append(ino: FuseInode, fh: FuseFileHandle, bytes: &[u8], options: &FuseOptions<'_>) -> Result<FuseAppendResult, String>;
-        release(ino: FuseInode, fh: FuseFileHandle) -> Result<(), String>;
+        release(ino: FuseInode, fh: FuseFileHandle, options: &FuseReleaseOptions) -> Result<(), String>;
     }
 }
 fn page(names: &[(&[u8], u64)], eof: bool) -> FuseDirectoryPage {

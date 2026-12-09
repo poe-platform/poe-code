@@ -3,7 +3,7 @@ import { fuseAtomicInspections, fuseCommitGuard } from "../fuse-atomic.js";
 import { FsError, isFsError } from "../../contracts/errors.js";
 import { composeAbortSignals } from "../../contracts/abort.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
-import type { FuseDirectoryEntry, FuseDirectoryHandle, FuseDirectoryPage, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FuseModeRestore, FuseMutationOptions, FuseStat } from "../../contracts/fuse.js";
+import type { FuseDirectoryEntry, FuseDirectoryHandle, FuseDirectoryPage, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FuseModeRestore, FuseMutationOptions, FuseStat, FuseReleaseOptions } from "../../contracts/fuse.js";
 import { BytePath, fileOffset, type ExactFileStat } from "../../contracts/object.js";
 
 interface Mount {
@@ -28,7 +28,7 @@ interface Node {
   references: number;
   backingReferences: number;
   boundaryDirectory?: FuseDirectoryHandle;
-  retainedFile?: FuseFileHandle;
+  retainedFile?: { fh: FuseFileHandle; options?: FuseReleaseOptions };
   opens: number;
   closing: number;
   readonly pending: Set<Promise<void>>;
@@ -201,7 +201,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
       const retiring = Promise.resolve().then(async () => {
         const results = await Promise.allSettled([
           ...(deferred ? [Promise.resolve().then(() => node.mount.core.forget(node.backing!, deferred))] : []),
-          ...(retainedFile === undefined ? [] : [Promise.resolve().then(() => node.mount.core.release(node.backing!, retainedFile))]),
+          ...(retainedFile === undefined ? [] : [Promise.resolve().then(() => node.mount.core.release(node.backing!, retainedFile.fh, retainedFile.options))]),
           ...(boundaryDirectory === undefined ? [] : [Promise.resolve().then(() => node.mount.core.releasedir(node.backing!, boundaryDirectory))]),
         ]);
         const failure = results.find(result => result.status === "rejected");
@@ -288,13 +288,13 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
       .finally(() => { retirements.delete(retiring); });
     retirements.add(retiring);
   };
-  const release = async (fh: FuseFileHandle, held: Handle): Promise<void> => {
+  const release = async (fh: FuseFileHandle, held: Handle, options?: FuseReleaseOptions): Promise<void> => {
     handles.delete(fh);
     const node = held.node;
     return closeHandle(held, async () => {
       if (mountRoots.get(node.mount) !== node && node.pending.size && !node.backingReferences && !node.opens && node.retainedFile === undefined) {
-        node.retainedFile = held.backing;
-      } else await node.mount.core.release(node.backing!, held.backing);
+        node.retainedFile = { fh: held.backing, ...(options === undefined ? {} : { options: { ...options } }) };
+      } else await node.mount.core.release(node.backing!, held.backing, options);
     });
   };
   const releasedir = async (dh: FuseDirectoryHandle, held: Directory): Promise<void> => {
@@ -577,7 +577,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
             return { ...entry, fh, creation: acquired.creation, ...(acquired.cleanup ? {cleanup: acquired.cleanup} : {}) };
           } catch (error) {
             if (acquired.cleanup) await cleanAcquired(() => acquired.cleanup!.remove(), error);
-            await cleanAcquired(() => node.mount.core.release(acquired.ino, acquired.fh), error);
+            await cleanAcquired(() => node.mount.core.release(acquired.ino, acquired.fh, { discard: true }), error);
             await cleanAcquired(() => node.mount.core.forget(acquired.ino, 1), error);
             throw error;
           }
@@ -603,7 +603,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
             return { ...entry, fh, creation: acquired.creation, ...(acquired.cleanup ? {cleanup: acquired.cleanup} : {}) };
           } catch (error) {
             if (acquired.cleanup) await cleanAcquired(() => acquired.cleanup!.remove(), error);
-            await cleanAcquired(() => node.mount.core.release(acquired.ino, acquired.fh), error);
+            await cleanAcquired(() => node.mount.core.release(acquired.ino, acquired.fh, { discard: true }), error);
             await cleanAcquired(() => node.mount.core.forget(acquired.ino, 1), error);
             throw error;
           }
@@ -820,7 +820,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
             const fh = Object.freeze({}) as FuseFileHandle;
             handles.set(fh, { node, backing: acquired, pending: new Set() }); node.opens++;
             return fh;
-          } catch (error) { await cleanAcquired(() => node.mount.core.release(node.backing!, acquired), error); throw error; }
+          } catch (error) { await cleanAcquired(() => node.mount.core.release(node.backing!, acquired, { discard: true }), error); throw error; }
         }, node);
       });
     },
@@ -947,7 +947,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         }, node, held);
       });
     },
-    release(ino, fh) { return invoke(() => release(fh, file(ino, fh))); },
+    release(ino, fh, options) { return invoke(() => release(fh, file(ino, fh), options)); },
     readlink(ino, options = {}) {
       options = { ...options };
       return invoke(async () => {
@@ -1006,7 +1006,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         await Promise.allSettled([...active]);
         const restored = await Promise.allSettled([...modeRestores].map(lease => lease.restore()));
         const released = await Promise.allSettled([
-          ...[...handles].map(([fh, held]) => release(fh, held)),
+          ...[...handles].map(([fh, held]) => release(fh, held, { discard: true })),
           ...[...directories].map(([dh, held]) => releasedir(dh, held)),
         ]);
         const forgotten = await Promise.allSettled([...nodes.values()].filter(node => node.references > 0).map(node => forget(node, node.references)));

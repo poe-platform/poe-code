@@ -2,10 +2,27 @@ import { mkdirFusePath, renameFusePath, symlinkFusePath } from '../src/fs/fuse-p
 import { writeFuseFile } from '../src/fs/fuse-runtime.js';
 import { expect, it, onTestFinished, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
-import { resolveFusePath, readFuseDirectory, readFuseFile } from "../src/fs/fuse-runtime.js";
+import { resolveFusePath, readFuseDirectory, readFuseFile, openFuseFile } from "../src/fs/fuse-runtime.js";
 import { createMountFuseFileSystem } from "../src/fs/mount/fuse.js";
 import type { FuseDirectoryPage } from "../src/contracts/fuse.js";
 import { createDeviceFuseFileSystem, type FuseDescriptorSource } from "../src/fs/devices/fuse.js";
+
+it("cancelled descriptor-source acquisition discards its unpublished image", async () => {
+    const controller = new AbortController(), reason = new Error("cancelled acquisition");
+    let discard: boolean | undefined;
+    const descriptor: FuseDescriptorSource = {
+        identity: {}, async getattr() { return { type: "file", size: 0n }; }, async access() {},
+        async open() {
+            controller.abort(reason);
+            return { async read() { return new Uint8Array(); }, async release(options) { discard = options?.discard; } };
+        },
+    };
+    const backing = createMemoryFuseFileSystem();
+    const fs = createDeviceFuseFileSystem(backing, new Map([[3, descriptor]]));
+    onTestFinished(async () => { await fs.destroy(); await backing.destroy(); });
+    await expect(openFuseFile(fs, "/dev/fd/3", { flag: "r", signal: controller.signal })).rejects.toBe(reason);
+    expect(discard).toBe(true);
+});
 const bytes = (value: string) => new TextEncoder().encode(value);
 const text = (value: Uint8Array) => new TextDecoder().decode(value);
 async function fixture(descriptors?: {

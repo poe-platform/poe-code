@@ -1,7 +1,7 @@
 import { FsError, isFsError, toFsError } from "../contracts/errors.js";
 import { finishCleanup } from "../contracts/cleanup.js";
 import type { ReadDirectoryOptions, ReadFileOptions, ReadStreamOptions, WriteFileOptions } from "../contracts/filesystem.js";
-import type { FuseAncestorBinding, FuseCreatedEntry, FuseDirectoryEntry, FuseDirectoryHandle, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FusePath, FuseStat, ResolvedFusePath, ResolveFusePathOptions } from "../contracts/fuse.js";
+import type { FuseAncestorBinding, FuseCreatedEntry, FuseDirectoryEntry, FuseDirectoryHandle, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FusePath, FuseStat, FuseReleaseOptions, ResolvedFusePath, ResolveFusePathOptions } from "../contracts/fuse.js";
 import { readBytes, toByteSource, type ByteSource } from "../contracts/io.js";
 import { BytePath } from "../contracts/object.js";
 import { budgetKey, traversalScopeKey, type TraversalOptions } from "../platform/transport-budget.js";
@@ -279,7 +279,7 @@ export interface OpenFuseFileOptions extends Omit<WriteFileOptions, "flag"> {
 }
 
 export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
-  options: OpenFuseFileOptions): Promise<FuseCreatedEntry & Pick<ResolvedFusePath, "canonicalPath" | "ancestors"> & { release(): Promise<void> }> {
+  options: OpenFuseFileOptions): Promise<FuseCreatedEntry & Pick<ResolvedFusePath, "canonicalPath" | "ancestors"> & { release(options?: FuseReleaseOptions): Promise<void> }> {
   const { signal, pathLimits, mode, flag, writeOperation, synchronization, access = flag === "r" ? "read" : "write", noFollow, ownCleanup, cleanupFailures } = options;
   const root = Object.prototype.hasOwnProperty.call(options, "root") ? options.root : undefined;
   signal?.throwIfAborted();
@@ -305,16 +305,21 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
   let unclaimedIno: FuseInode | undefined;
   let fh: FuseFileHandle | undefined;
   let releasing: Promise<void> | undefined;
-  const release = () => releasing ??= (async () => {
+  let discard = false;
+  const release = (options?: FuseReleaseOptions) => {
+    if (releasing) return releasing;
+    discard ||= options?.discard === true;
+    return releasing = (async () => {
     const results = await Promise.allSettled([
-      ...(fh === undefined ? [] : [Promise.resolve().then(() => fs.release(openedIno!, fh!))]),
+      ...(fh === undefined ? [] : [Promise.resolve().then(() => fs.release(openedIno!, fh!, discard ? { discard: true } : undefined))]),
       ...(unclaimedIno === undefined ? [] : [Promise.resolve().then(() => fs.forget(unclaimedIno!, 1))]),
       ...(resolved === undefined ? [] : [Promise.resolve().then(() => resolved!.forget())]),
     ]);
     const failures = results.filter(result => result.status === "rejected").map(result => result.reason);
     if (failures.length === 1) throw failures[0];
     if (failures.length > 1) throw new AggregateError(failures, "file cleanup failed");
-  })();
+    })();
+  };
   try {
     resolved = await walkFusePath(fs, bytes, { ...(signal === undefined ? {} : { signal }),
       ...(root === undefined ? {} : { root }), ...(pathLimits === undefined ? {} : { pathLimits }), followFinal: !exclusive && !noFollow }, flag === "r" ? undefined : async (parent, name) => {
@@ -362,6 +367,7 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
     signal?.throwIfAborted();
     return { ...resolved, attr, fh, creation: flag === "w" && attr.type === "file" ? "truncated" : "opened", release };
   } catch (error) {
+    discard = true;
     try { await created?.cleanup?.remove(); } catch (reason) { cleanupFailures?.push(reason); }
     try { await release(); } catch (reason) { cleanupFailures?.push(reason); }
     signal?.throwIfAborted();
@@ -423,7 +429,7 @@ export async function writeFuseFile(fs: FuseFileSystem, path: FusePath, input: U
     }
     throw error;
   }
-  finally { await finishCleanup(file.release, failed); }
+  finally { await finishCleanup(() => file.release(failed ? { discard: true } : undefined), failed); }
 }
 
 function nonnegative(value: number): boolean { return Number.isSafeInteger(value) && value >= 0; }

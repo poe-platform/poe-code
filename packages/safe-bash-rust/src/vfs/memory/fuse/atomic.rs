@@ -153,6 +153,9 @@ impl MemoryFuse {
         })
     }
 
+}
+
+impl MemoryVfs {
     pub(super) fn mutation_storage<'a>(
         &'a self,
         operation: &FuseOptions<'_>,
@@ -162,7 +165,6 @@ impl MemoryFuse {
         let observations: Vec<_> = observations.into_iter().collect();
         if observations.is_empty() {
             let destination = self
-                .storage
                 .state
                 .write()
                 .map_err(|_| "EIO: storage lock poisoned")?;
@@ -176,7 +178,7 @@ impl MemoryFuse {
             .iter()
             .map(|observation| &observation.memory.storage)
             .collect();
-        stores.push(&self.storage);
+        stores.push(self);
         // Use the storage-wide order also used by overlay_layers and transfer_to.
         stores.sort_unstable_by_key(|store| store.id);
         stores.dedup_by_key(|store| store.id);
@@ -202,7 +204,7 @@ impl MemoryFuse {
         }
         let destination = stores
             .iter()
-            .position(|store| store.id == self.storage.id)
+            .position(|store| store.id == self.id)
             .unwrap();
         Ok(MutationStorage {
             destination: locks.swap_remove(destination),

@@ -65,7 +65,7 @@ if (consumerRoot) {
   verifyPublicInputs(generated.metafile.inputs);
   generatorCode = generated.outputFiles[0].text;
 } else {
-  generatorCode = (await transform(source('packages/safe-bash/src/commands/python/jspi-trampoline.ts'), { loader: 'ts', format: 'esm' })).code;
+  generatorCode = (await transform(source('packages/safe-bash-command-python/src/jspi-trampoline.ts'), { loader: 'ts', format: 'esm' })).code;
 }
 const generators = await import(`data:text/javascript;base64,${Buffer.from(generatorCode).toString('base64')}`);
 const manifest = {
@@ -123,7 +123,8 @@ export { WebAssembly, fetch, location };
   const bundle = await build({
     ...(consumerRoot ? { absWorkingDir: consumerRoot, metafile: true } : {}),
     entryPoints: [fileURLToPath(new URL('./object-staging-workerd.worker.mjs', import.meta.url))],
-    bundle: true, write: false, platform: 'node', format: 'esm', target: 'es2022', conditions: ['workerd', 'browser'],
+    outfile: resolve(outputRoot, 'main.mjs'), loader: { '.wasm': 'copy' },
+    bundle: true, write: false, platform: 'browser', mainFields: ['browser', 'module', 'main'], format: 'esm', target: 'es2022', conditions: ['workerd', 'browser'],
     external: ['main.wasm', 'helper.wasm', 'ccall.wasm', 'empty.wasm', 'trampoline.wasm', 'native-call.wasm', 'stat-result.wasm', 'stdlib.bin', 'node:*', 'ws'],
     define: { 'globalThis.process': 'undefined', process: 'undefined' },
     alias: {
@@ -159,7 +160,8 @@ export { WebAssembly, fetch, location };
   } : { mode: 'frozen-source', frozenExecutor: frozen, stagingRevision,
     candidateStagingSha256: createHash('sha256').update(candidate).digest('hex') };
   const modules = [
-    { type: 'ESModule', path: resolve(outputRoot, 'main.mjs'), contents: bundle.outputFiles[0].text },
+    { type: 'ESModule', path: resolve(outputRoot, 'main.mjs'), contents: bundle.outputFiles.find(file => file.path.endsWith('/main.mjs')).text },
+    ...bundle.outputFiles.filter(file => file.path.endsWith('.wasm')).map(file => ({ type: 'CompiledWasm', path: file.path, contents: file.contents })),
     ...[['main.wasm', files['pyodide.asm.wasm']], ['helper.wasm', helper], ['ccall.wasm', ccall], ['empty.wasm', empty],
       ['trampoline.wasm', generators.createPythonJspiTrampoline()], ['native-call.wasm', generators.createPythonJspiNativeCall()],
       ['stat-result.wasm', generators.createPythonJspiStatResult()]]

@@ -283,6 +283,26 @@ test("overlay cleanup follows retained parents but refuses replacement directori
     assert.equal((await statFusePath(upper, "/moved/scratch")).type, "directory");
     await fs.destroy();
 });
+test.each([false, true])("overlay mode restoration retains forgotten guarded ancestors, replaced=%s", async replaced => {
+    const upper = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+    const fs = createOverlayFuseFileSystem({ upper, lower });
+    const parent = await fs.mkdir!(fs.root, bytes("work"), 0o755);
+    const dir = await fs.mkdir!(parent.ino, bytes("dir"), 0o700, {
+        restoreMode: 0o555, ancestors: [{ parent: fs.root, name: bytes("work"), ino: parent.ino }],
+    });
+    await fs.forget(dir.ino, 1);
+    await fs.forget(parent.ino, 1);
+    if (replaced) {
+        await renameFusePath(upper, "/work", "/moved");
+        await mkdirFusePath(upper, "/work");
+        await assert.rejects(dir.modeRestore!.restore(), { code: "EAGAIN" });
+        assert.equal((await statFusePath(upper, "/moved/dir")).mode! & 0o777, 0o700);
+    } else {
+        await dir.modeRestore!.restore();
+        assert.equal((await statFusePath(upper, "/work/dir")).mode! & 0o777, 0o555);
+    }
+    await fs.destroy(); await upper.destroy(); await lower.destroy();
+});
 test("overlay revisions stay stable and upper in-place publication updates retained readers", async () => {
     const upper = createMemoryFuseFileSystem();
     await writeFuseFile(upper, "/file", bytes("old"));
@@ -576,6 +596,25 @@ test("overlay lower identity-preserving publication retains its token and upper 
     assert.equal(text(await fs.read(original.ino, reader!, 0n, 3)), "new");
     assert.equal(text(await readFuseFile(lower, "/file")), "old");
     await fs.destroy();
+});
+test.each(["reader", "writer"] as const)("failed overlay publication preserves a concurrently opened %s", async access => {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    await writeFuseFile(lower, "/file", bytes("original"));
+    const fs = createOverlayFuseFileSystem({ lower, upper });
+    const original = await fs.lookup(fs.root, bytes("file"));
+    let handle: Awaited<ReturnType<typeof fs.open>> | undefined;
+    const failure = new Error("producer failed");
+    try {
+        await assert.rejects(fs.publish!(fs.root, bytes("file"), (async function* () {
+            handle = await fs.open(original.ino, { access: access === "reader" ? "read" : "readwrite" });
+            yield bytes("uncommitted");
+            throw failure;
+        })(), { expected: original.attr.revision!, preserveIdentity: true }), error => error === failure);
+        if (access === "writer") await fs.write!(original.ino, handle!, 0n, bytes("written!"));
+        assert.equal(text(await fs.read(original.ino, handle!, 0n, 8)), access === "writer" ? "written!" : "original");
+        assert.equal(text(await readFuseFile(fs, "/file")), access === "writer" ? "written!" : "original");
+        assert.equal(text(await readFuseFile(lower, "/file")), "original");
+    } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
 for (const blocker of ["reader", "hardlink"] as const)
     test(`overlay refuses lower identity preservation with a retained ${blocker}`, async () => {

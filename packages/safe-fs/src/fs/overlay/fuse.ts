@@ -546,13 +546,15 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     } finally {
       if (copied?.copy?.cleanup) {
         const owned = copied;
-        if (committed) await cleanupAfterFailure(() => owned.copy!.cleanup!.close());
-        else await cleanupAfterFailure(async () => {
+        await cleanupAfterFailure(() => mutate({}, async () => {
+          // A producer may have opened the copy while publication was consuming
+          // its stream. That handle now owns the upper inode independently.
+          if (committed || existing!.handles) return owned.copy!.cleanup!.close();
           try { await owned.copy!.cleanup!.remove(); }
           catch (error) { if (isFsError(error, "EAGAIN")) return; throw error; }
           if (existing!.upper === owned) delete existing!.upper;
           await upper.forget(owned.ino, 1);
-        });
+        }));
       }
       if (priorBackup) await cleanupAfterFailure(() => forget(priorBackup!, 1));
       if (existing) await cleanupAfterFailure(() => forget(existing!, 1));

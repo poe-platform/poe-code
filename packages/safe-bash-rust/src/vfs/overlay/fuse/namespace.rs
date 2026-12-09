@@ -308,30 +308,47 @@ impl OverlayFuse {
             let _mutation = self.mutation(&controls).await?;
             self.observations(&guards)?;
             match self.lookup_pinned(parent, name, &controls) {
-                Ok(entry) => {
-                    if options.materialize
-                        && entry.stat.metadata.kind == VfsEntryKind::Directory
-                        && !entry.stat.implicit_directory
-                    {
-                        return Ok(FuseDirectoryCreation {
-                            entry,
-                            cleanup: None,
-                            mode_restore: None,
-                        });
+                Ok(mut entry) => {
+                    let retained = Lookup { fs: self, ino: entry.ino };
+                    if !options.materialize || entry.stat.metadata.kind != VfsEntryKind::Directory {
+                        return Err("EEXIST: overlay entry exists".into());
                     }
-                    let retired = {
-                        let mut state = self.state.lock().unwrap();
-                        state.nodes.get_mut(&entry.ino.id).unwrap().references -= 1;
-                        let mut retired = Vec::new();
-                        self.collect(&mut state, entry.ino.id, &mut retired);
-                        retired
-                    };
-                    self.record(self.forget_backing(retired));
-                    return Err(if options.materialize && entry.stat.implicit_directory {
-                        "ENOTSUP: implicit overlay directory materialization unavailable".into()
-                    } else {
-                        "EEXIST: overlay entry exists".into()
-                    });
+                    if entry.stat.implicit_directory {
+                        let (owner, node) = {
+                            let state = self.state.lock().unwrap();
+                            (state.nodes[&parent.id].clone(), state.nodes[&entry.ino.id].clone())
+                        };
+                        let mut observed = guards.observations.to_vec();
+                        if node.upper.is_none() {
+                            let expected = entry.stat.revision.as_ref().and_then(|revision| revision.backing.as_deref()).cloned().ok_or("ENOTSUP: directory materialization requires revisions")?;
+                            observed.push(self.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding {
+                                parent: owner.lower.ok_or("ENOENT: lower parent missing")?, name: name.to_vec(), expected: Some(expected),
+                            }))?);
+                        }
+                        let guards = FuseMutationOptions { observations: &observed, ..guards };
+                        let (upper, _) = self.copy_up(entry.ino.id, &controls, &guards).await?;
+                        let upper_stat = self.layers[0].getattr(upper, None, &controls)?;
+                        if upper_stat.implicit_directory {
+                            let (upper_parent, _) = self.copy_up(parent.id, &controls, &guards).await?;
+                            let observations = self.observations(&guards)?;
+                            let ancestors = [FuseAncestorBinding { parent: upper_parent, name: name.to_vec(), ino: upper }];
+                            let entries = [FuseEntryBinding { parent: upper_parent, name: name.to_vec(), expected: Some(upper_stat.revision.ok_or("ENOTSUP: implicit directory revisions unavailable")?) }];
+                            let materialized = self.layers[0].mkdir(upper_parent, name, entry.stat.metadata.mode & 0o7777, &FuseMkdirOptions {
+                                mutation: FuseMutationOptions { operation: controls.clone(), observations: &observations, ancestors: &ancestors, entries: &entries },
+                                materialize: true, ..Default::default()
+                            }).await?;
+                            self.record(self.layers[0].forget(materialized.entry.ino, 1));
+                            if materialized.entry.ino != upper { return Err("EAGAIN: materialized directory identity changed".into()); }
+                        }
+                        {
+                            let mut state = self.state.lock().unwrap();
+                            state.generation = state.generation.wrapping_add(1);
+                        }
+                        entry.stat = self.qualify(entry.ino.id, self.layers[0].getattr(upper, None, &controls)?);
+                    }
+                    // Transfer the retained lookup to the caller only on success.
+                    std::mem::forget(retained);
+                    return Ok(FuseDirectoryCreation { entry, cleanup: None, mode_restore: None });
                 }
                 Err(reason) if reason.starts_with("ENOENT:") => (),
                 Err(reason) => return Err(reason),

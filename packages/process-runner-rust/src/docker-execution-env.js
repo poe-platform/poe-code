@@ -126,7 +126,8 @@ function createDockerEnv(input) {
                             "set -e;",
                             `mkdir -p ${shellQuote(path.dirname(target))};`,
                             `mkdir ${shellQuote(staged)};`,
-                            `if ! tar -xf ${shellQuote(remoteArchive)} -C ${shellQuote(staged)}; then rm -rf ${shellQuote(staged)}; exit 1; fi;`,
+              `trap ${shellQuote(`rm -rf ${shellQuote(staged)}`)} EXIT;`,
+                            `tar -xf ${shellQuote(remoteArchive)} -C ${shellQuote(staged)};`,
                             `if [ -e ${shellQuote(target)} ] || [ -L ${shellQuote(target)} ]; then mv ${shellQuote(target)} ${shellQuote(backup)}; fi;`,
                             `if mv ${shellQuote(staged)} ${shellQuote(target)}; then rm -rf ${shellQuote(backup)};`,
                             `else if [ -e ${shellQuote(backup)} ] || [ -L ${shellQuote(backup)} ]; then mv ${shellQuote(backup)} ${shellQuote(target)}; fi; exit 1; fi`

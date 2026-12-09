@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { createMountFuseFileSystem } from "../src/fs/mount/fuse.js";
-import { createMountFuseFileSystem } from "../src/fs/mount/index.js";
 import { createOverlayFuseFileSystem } from "../src/fs/overlay/index.js";
 import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { createReadOnlyFuseFileSystem } from "../src/fs/readonly/index.js";
@@ -13,7 +12,7 @@ import { createS3FuseFileSystem } from "../src/fs/s3/fuse.js";
 import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
 import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 import { resolveFusePath } from "../src/fs/fuse-runtime.js";
-import { compareFuseInodes } from "../src/runtime-core.js";
+import { compareFuseInodes, registerFuseIdentity } from "../src/runtime-core.js";
 for (const wrap of ["mount", "device", "scope", "readonly", "quota", "overlay"] as const)
     test(`native ${wrap} compares retained aliases without confusing route authority`, async () => {
         const shared = createMemoryFuseFileSystem(), distinct = createMemoryFuseFileSystem();
@@ -167,4 +166,28 @@ test("cross-view comparison validates each inode in its owning scope", async () 
         await second.destroy();
         await backing.destroy();
     }
+});
+
+test("trusted host adapters prove cross-view identity through native mounts", async () => {
+    const memory = createMemoryFuseFileSystem(), independent = createMemoryFuseFileSystem();
+    await writeFuseFile(memory, "/file", Uint8Array.of(1));
+    await writeFuseFile(independent, "/file", Uint8Array.of(1));
+    const domain = {}, first = { ...memory }, second = { ...memory };
+    for (const view of [first, second]) registerFuseIdentity(view, async (ino, options) => {
+        await memory.getattr(ino, undefined, options);
+        return { domain, node: ino };
+    });
+    const fs = createMountFuseFileSystem([
+        { path: "/", core: first, readOnly: false },
+        { path: "/alias", core: second, readOnly: false },
+        { path: "/independent", core: independent, readOnly: false },
+    ]);
+    try {
+        const left = await resolveFusePath(fs, "/file"), right = await resolveFusePath(fs, "/alias/file"), other = await resolveFusePath(fs, "/independent/file");
+        assert.equal(await compareFuseInodes(fs, left.ino, fs, right.ino, {}), true);
+        assert.equal(await compareFuseInodes(fs, left.ino, fs, other.ino, {}), false);
+        await left.forget();
+        await assert.rejects(compareFuseInodes(fs, left.ino, fs, right.ino, {}), { code: "EBADF" });
+        await right.forget(); await other.forget();
+    } finally { await fs.destroy(); await memory.destroy(); await independent.destroy(); }
 });

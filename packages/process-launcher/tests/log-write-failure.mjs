@@ -1,16 +1,17 @@
 import { PassThrough } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
-import { createFsFromVolume, Volume } from "memfs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 const entry = process.argv[4] ?? new URL("../src/supervisor/supervisor.ts", import.meta.url).href;
 const { createSupervisor } = await import(entry);
 const output = process.argv[2] ?? "stdout";
 const withErrorHandler = process.argv[3] !== "no-handler";
-const fs = createFsFromVolume(new Volume()).promises;
-const appendFile = fs.appendFile.bind(fs);
+const fs = createMemoryFuseFileSystem();
+const appendFile = fs.append.bind(fs);
 const failure = Object.assign(new Error("Fixture: temporary full disk"), { code: "ENOSPC" });
 let attempts = 0;
-fs.appendFile = async (...args) => {
+fs.append = async (...args) => {
   attempts += 1;
   if (attempts === 1) throw failure;
   return await appendFile(...args);
@@ -55,11 +56,12 @@ try {
   while (supervisor.getState().lastExitCode === null && Date.now() < deadline) await delay(5);
   let persisted = null;
   try {
-    persisted = await fs.readFile(`/state/log-failure/logs/${output}.log`, "utf8");
+    persisted = new TextDecoder().decode(await readFuseFile(fs, `/state/log-failure/logs/${output}.log`));
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }
   console.log(JSON.stringify({ duringFailure, state: supervisor.getState(), errors, lines, attempts, kills, persisted }));
 } finally {
   await supervisor.stop();
+  await fs.destroy();
 }

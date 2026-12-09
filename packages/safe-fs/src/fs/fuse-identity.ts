@@ -42,6 +42,12 @@ export async function compareFuseInodes(left: FuseFileSystem, ino: FuseInode, ri
   return first.domain === second.domain ? first.node === second.node : first.isolated || second.isolated ? false : undefined;
 }
 
+/**
+ * Register a trusted host adapter's live storage identity and sameInode method.
+ * The resolver must validate the retained inode and return stable private domain
+ * and node tokens. Never derive proof from paths or caller-supplied metadata.
+ * Use isolated only for storage that cannot alias any other domain.
+ */
 export function registerFuseIdentity(fs: FuseFileSystem, resolve: Resolver): void {
   identities.set(fs, resolve);
   fs.sameInode = async (ino, other, options = {}) => {

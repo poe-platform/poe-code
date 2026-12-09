@@ -148,6 +148,116 @@ impl OverlayFuse {
         })
     }
 
+    pub(super) async fn make_symlink(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        target: &[u8],
+        options: &FuseMutationOptions<'_>,
+    ) -> Result<FuseEntry, String> {
+        let result = async {
+            validate_name(name)?;
+            std::str::from_utf8(name).map_err(|_| "ENOTSUP: overlay names require UTF-8")?;
+            if target.is_empty() || target.contains(&0) {
+                return Err("EINVAL: invalid symlink target".into());
+            }
+            options.operation.check()?;
+            let _operation = {
+                let mut state = self.live()?;
+                let mut pins = vec![parent];
+                for binding in options.ancestors {
+                    pins.extend([binding.parent, binding.ino]);
+                }
+                self.operation(&mut state, pins, None)?
+            };
+            let cancel = CancellationToken::linked(
+                [Some(&self.abort), options.operation.cancel]
+                    .into_iter()
+                    .flatten(),
+            );
+            let controls = FuseOptions {
+                cancel: Some(&cancel),
+                removal: options.operation.removal.clone(),
+            };
+            let guards = FuseMutationOptions {
+                operation: controls.clone(),
+                ..*options
+            };
+            let _mutation = self.mutation(&controls).await?;
+            self.observations(&guards)?;
+            match self.lookup_pinned(parent, name, &controls) {
+                Ok(entry) => {
+                    let retired = {
+                        let mut state = self.state.lock().unwrap();
+                        state.nodes.get_mut(&entry.ino.id).unwrap().references -= 1;
+                        let mut retired = Vec::new();
+                        self.collect(&mut state, entry.ino.id, &mut retired);
+                        retired
+                    };
+                    self.record(self.forget_backing(retired));
+                    return Err("EEXIST: overlay entry exists".into());
+                }
+                Err(reason) if reason.starts_with("ENOENT:") => (),
+                Err(reason) => return Err(reason),
+            }
+            let node = self.state.lock().unwrap().nodes[&parent.id].clone();
+            self.check_access(
+                parent.id,
+                &node,
+                3,
+                &FuseAccessOptions {
+                    operation: controls.clone(),
+                    ..Default::default()
+                },
+            )?;
+            let mut observations = guards.observations.to_vec();
+            if let Some(lower) = node.lower {
+                observations.push(self.layers[1].observe(FuseAtomicCondition::Entry(
+                    &FuseEntryBinding {
+                        parent: lower,
+                        name: name.to_vec(),
+                        expected: None,
+                    },
+                ))?);
+            }
+            let guards = FuseMutationOptions {
+                observations: &observations,
+                ..guards
+            };
+            self.observations(&guards)?;
+            let (upper, _) = self.copy_up(parent.id, &controls, &guards).await?;
+            let observations = self.observations(&guards)?;
+            let created = self.layers[0]
+                .symlink(
+                    upper,
+                    name,
+                    target,
+                    &FuseMutationOptions {
+                        operation: controls,
+                        observations: &observations,
+                        ..Default::default()
+                    },
+                )
+                .await?;
+            let backing = created.ino;
+            match self.adopt_upper(parent, name, created) {
+                Ok(entry) => Ok(entry),
+                Err(reason) => {
+                    self.record(self.layers[0].forget(backing, 1));
+                    Err(reason)
+                }
+            }
+        }
+        .await;
+        result.map_err(|reason: String| {
+            if self.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") {
+                "EBADF: overlay destroyed".into()
+            } else {
+                reason
+            }
+        })
+    }
+
     pub(super) async fn make_directory(
         &self,
         parent: FuseInode,
@@ -252,7 +362,7 @@ impl OverlayFuse {
                 ..guards
             };
             self.observations(&guards)?;
-            let upper = self.copy_up(parent.id, &controls, &guards).await?;
+            let (upper, _) = self.copy_up(parent.id, &controls, &guards).await?;
             let observations = self.observations(&guards)?;
             let created = self.layers[0]
                 .mkdir(

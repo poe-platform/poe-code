@@ -89,9 +89,12 @@ Existing `@poe-platform/safe-js/fs`, `/fs/core`, and `/fs/node` imports remain
 re-exports, so `FsError` identity is shared; do not copy its implementation or the
 `FileSystem` declaration. `FileSystem` is an interface, not a runtime class.
 
-Custom filesystem views can use `registerEntryView(view, async path => ({ filesystem: backing, path }))`
-from `/core` so `compareEntries` recognizes their backing entries in either direction.
-The resolver can also return `readOnly: true`; each view can be registered once.
+Trusted host adapters can use `registerFuseIdentity(core, async (ino, options) => ({ domain, node }))`
+from `/core` so `compareFuseInodes` recognizes shared storage across mounted views.
+Validate the retained inode in the resolver and use stable private tokens for the
+storage domain and node; paths and diagnostic metadata cannot establish identity.
+Return `undefined` when no proof is available. Mark a domain `isolated: true` only
+when its storage cannot alias another domain.
 
 Legacy `poe-code/safe-fs` imports still use the CLI's bundled runtime. Keep an
 application's factories, shell, and errors in one import family. At a host-owned

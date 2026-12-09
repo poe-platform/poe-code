@@ -56,6 +56,23 @@ describe.skipIf(!dockerAvailable)("dockerExecutionEnvFactory integration", () =>
       rmSync(cwd, { recursive: true, force: true });
     }
   }, 120_000);
+  it("cleans upload staging when a mounted workspace refuses replacement", async () => {
+    const cwd = mkdtempSync(path.join(tmpdir(), "poe-docker-mounted-env-"));
+    writeFileSync(path.join(cwd, "input.txt"), "original", "utf8");
+    const env = await dockerExecutionEnvFactory.open({
+      cwd,
+      runtime: { type: "docker", image: "alpine:latest", mounts: [{ source: cwd, target: cwd }] },
+      env: {}, uploadIgnoreFiles: [], jobLabel: { tool: "sh", argv: [] }
+    });
+    try {
+      await expect(env.uploadWorkspace()).rejects.toThrow();
+      expect(readFileSync(path.join(cwd, "input.txt"), "utf8")).toBe("original");
+      const inspect = spawnSync("docker", ["exec", env.id, "sh", "-c",
+        'for entry in "$1".upload-*; do [ -e "$entry" ] || continue; printf "%s\\n" "$entry"; done', "sh", cwd], { encoding: "utf8" });
+      expect(inspect.status).toBe(0);
+      expect(inspect.stdout).toBe("");
+    } finally { await env.close(); rmSync(cwd, { recursive: true, force: true }); }
+  }, 120_000);
 });
 
 function createMemoryState() {

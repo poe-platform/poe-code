@@ -854,3 +854,98 @@ test.each(["/a", "/a/b"])("refuses copy-up before creating ancestors when %s den
     await fs.access(file.ino, 4); await file.forget();
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+test("overlay symlink refuses a lower entry created while upper is pending", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  let enter!: () => void, release!: () => void;
+  const entered = new Promise<void>(resolve => enter = resolve), ready = new Promise<void>(resolve => release = resolve);
+  const symlink = upper.symlink!;
+  upper.symlink = async (...args) => { enter(); await ready; return symlink(...args); };
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const pending = fs.symlink!(fs.root, bytes("link"), bytes("target"));
+    await entered;
+    await writeFuseFile(lower, "/link", bytes("concurrent"));
+    release();
+    await assert.rejects(pending, { code: "EAGAIN" });
+    await assert.rejects(upper.lookup(upper.root, bytes("link")), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(fs, "/link"), bytes("concurrent"));
+  } finally { release(); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay setattr checks lower revision at the upper commit after forget", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  let enter!: () => void, release!: () => void;
+  const entered = new Promise<void>(resolve => enter = resolve), ready = new Promise<void>(resolve => release = resolve);
+  const setattr = upper.setattr!;
+  upper.setattr = async (...args) => { enter(); await ready; return setattr(...args); };
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file"));
+    const pending = fs.setattr!(file.ino, { size: 3n, mode: 0o600 }, undefined, { expected: file.attr.revision! });
+    await entered; await fs.forget(file.ino, 1); await writeFuseFile(lower, "/file", bytes("changed")); release();
+    await assert.rejects(pending, { code: "EAGAIN" });
+    assert.deepEqual(await readFuseFile(upper, "/file"), bytes("original"));
+    await assert.rejects(fs.getattr(file.ino), { code: "EBADF" });
+  } finally { release(); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay conditional setattr preserves a concurrent upper write after copy-up", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  const publish = upper.publish!;
+  upper.publish = async (...args) => { const result = await publish(...args); await writeFuseFile(upper, "/file", bytes("concurrent")); return result; };
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file"));
+    await assert.rejects(fs.setattr!(file.ino, { size: 3n }, undefined, { expected: file.attr.revision! }), { code: "EAGAIN" });
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes("concurrent"));
+    await fs.forget(file.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay symlink retains its parent while the backing commit is pending", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await mkdirFusePath(lower, "/dir");
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  const parent = await fs.lookup(fs.root, bytes("dir"));
+  const symlink = upper.symlink!;
+  upper.symlink = async (...args) => { await fs.forget(parent.ino, 1); return symlink(...args); };
+  try {
+    const link = await fs.symlink!(parent.ino, bytes("link"), bytes("target"));
+    assert.deepEqual(await fs.readlink(link.ino), bytes("target"));
+    await fs.forget(link.ino, 1);
+    await assert.rejects(fs.getattr(parent.ino), { code: "EBADF" });
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay symlink refuses unobservable lower absence before copying its parent", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await mkdirFusePath(lower, "/dir");
+  const fs = createOverlayFuseFileSystem({ lower: { ...lower }, upper });
+  try {
+    const parent = await fs.lookup(fs.root, bytes("dir"));
+    await assert.rejects(fs.symlink!(parent.ino, bytes("link"), bytes("target")), { code: "ENOTSUP" });
+    await assert.rejects(upper.lookup(upper.root, bytes("dir")), { code: "ENOENT" });
+    await fs.forget(parent.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay mkdir refuses a lower entry created while upper is pending", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  let enter!: () => void, release!: () => void;
+  const entered = new Promise<void>(resolve => enter = resolve), ready = new Promise<void>(resolve => release = resolve);
+  const mkdir = upper.mkdir!;
+  upper.mkdir = async (...args) => { enter(); await ready; return mkdir(...args); };
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const pending = fs.mkdir!(fs.root, bytes("directory"), 0o755);
+    await entered;
+    await writeFuseFile(lower, "/directory", bytes("concurrent"));
+    release();
+    await assert.rejects(pending, { code: "EAGAIN" });
+    await assert.rejects(upper.lookup(upper.root, bytes("directory")), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(fs, "/directory"), bytes("concurrent"));
+  } finally { release(); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});

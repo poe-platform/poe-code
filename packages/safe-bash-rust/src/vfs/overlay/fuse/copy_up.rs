@@ -106,13 +106,13 @@ impl OverlayFuse {
         id: u64,
         options: &'a FuseOptions<'a>,
         guards: &'a FuseMutationOptions<'a>,
-    ) -> FuseFuture<'a, FuseInode> {
+    ) -> FuseFuture<'a, (FuseInode, Option<FuseRevision>)> {
         Box::pin(async move {
             options.check()?;
             self.observations(guards)?;
             let node = self.state.lock().unwrap().nodes[&id].clone();
             if let Some(upper) = node.upper {
-                return Ok(upper);
+                return Ok((upper, None));
             }
             let parent = node.parent.ok_or("EBADF: overlay copy-up has no parent")?;
             let lower = node.lower.ok_or("EBADF: overlay copy-up has no source")?;
@@ -168,7 +168,7 @@ impl OverlayFuse {
                     ..Default::default()
                 },
             )?;
-            let upper_parent = self.copy_up(parent, options, guards).await?;
+            let (upper_parent, _) = self.copy_up(parent, options, guards).await?;
             let observations = self.observations(guards)?;
             let copied = match before.metadata.kind {
                 VfsEntryKind::File => {
@@ -233,9 +233,10 @@ impl OverlayFuse {
                 state.nodes.get_mut(&id).unwrap().upper = Some(copied.ino);
                 state.generation = state.generation.wrapping_add(1);
             }
+            let mut revision = copied.stat.revision;
             if before.metadata.kind != VfsEntryKind::File {
                 let observations = self.observations(guards)?;
-                self.layers[0]
+                revision = self.layers[0]
                     .setattr(
                         copied.ino,
                         &FuseAttributes {
@@ -253,9 +254,10 @@ impl OverlayFuse {
                             ..Default::default()
                         },
                     )
-                    .await?;
+                    .await?
+                    .revision;
             }
-            Ok(copied.ino)
+            Ok((copied.ino, revision))
         })
     }
 }

@@ -158,7 +158,6 @@ export type {
   StopLaunchOptions
 } from "./sdk/launch.js";
 export type {
-  LauncherFileSystem,
   LogWriter,
   ManagedProcessRecord,
   ProcessSpec,

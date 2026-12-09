@@ -110,3 +110,21 @@ test("shared publication targets retain bindings without creating files", async 
     assert.deepEqual(await storage.readFile("/dir/file"), encode("original"));
   } finally { await fs.destroy(); }
 });
+
+test("path cancellation overrides failure but publication target preserves it", async () => {
+  const { resolveFusePath, resolveFusePublicationTarget } = await import("../../safe-fs/src/fs/fuse-runtime.js");
+  for (const targetMode of [false, true]) {
+    const storage = new MemoryFileSystem();
+    await storage.mkdir("/locked");
+    await storage.chmod("/locked", 0o600);
+    const raw = storage.fuse!, abort = new AbortController(), cancelled = new Error("cancelled");
+    const fs = { ...raw, async lookup(...args: Parameters<typeof raw.lookup>) {
+      try { return await raw.lookup(...args); }
+      catch (error) { abort.abort(cancelled); throw error; }
+    } };
+    try {
+      if (targetMode) await assert.rejects(resolveFusePublicationTarget(fs, "/locked/new", { signal: abort.signal }), { code: "EACCES" });
+      else await assert.rejects(resolveFusePath(fs, "/locked/new", { signal: abort.signal }), error => error === cancelled);
+    } finally { await raw.destroy(); }
+  }
+});

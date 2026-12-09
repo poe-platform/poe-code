@@ -310,6 +310,14 @@ impl MemoryFuse {
 }
 
 impl FuseFileSystem for MemoryFuse {
+    fn path_limits(&self) -> Option<FusePathLimits> {
+        self.storage.state.read().ok().map(|state| FusePathLimits {
+            max_path_bytes: usize::MAX,
+            max_path_components: usize::MAX,
+            max_symlinks: state.limits.max_symlink_hops,
+        })
+    }
+
     fn root(&self) -> FuseInode {
         FuseInode {
             scope: self.scope,

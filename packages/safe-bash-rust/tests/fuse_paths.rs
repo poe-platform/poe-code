@@ -79,6 +79,7 @@ struct ObservedFs {
     acquired: Mutex<Vec<FuseInode>>,
     forgotten: Mutex<Vec<FuseInode>>,
     cancel_on_lookup: Option<CancellationToken>,
+    cancel_on_error: Option<CancellationToken>,
     fail_cleanup: bool,
     limits: Option<FusePathLimits>,
 }
@@ -92,6 +93,7 @@ impl ObservedFs {
             acquired: Mutex::new(Vec::new()),
             forgotten: Mutex::new(Vec::new()),
             cancel_on_lookup: None,
+            cancel_on_error: None,
             fail_cleanup: false,
             limits: None,
         }
@@ -140,7 +142,15 @@ impl FuseFileSystem for ObservedFs {
         name: &[u8],
         options: &FuseOptions<'_>,
     ) -> Result<FuseEntry, String> {
-        let mut entry = self.inner.lookup(parent, name, options)?;
+        let mut entry = match self.inner.lookup(parent, name, options) {
+            Ok(entry) => entry,
+            Err(error) => {
+                if let Some(cancel) = &self.cancel_on_error {
+                    cancel.cancel();
+                }
+                return Err(error);
+            }
+        };
         self.acquired.lock().unwrap().push(entry.ino);
         let mut domain = self.domain.lock().unwrap();
         if Some(entry.ino) == self.boundary || domain.contains(&parent) {
@@ -171,7 +181,11 @@ impl FuseFileSystem for ObservedFs {
         fh: Option<FuseFileHandle>,
         options: &FuseOptions<'_>,
     ) -> Result<FileStat, String> {
-        self.inner.getattr(ino, fh, options)
+        self.inner.getattr(ino, fh, options).inspect_err(|_| {
+            if let Some(cancel) = &self.cancel_on_error {
+                cancel.cancel();
+            }
+        })
     }
     fn readlink(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
         self.inner.readlink(ino, options)
@@ -294,10 +308,12 @@ fn path_limits_include_symlink_expansions_and_search_checks_include_dotdot() {
     storage.symlink("a/b", "/link").unwrap();
     for limits in [
         FusePathLimits {
+            max_symlinks: 40,
             max_path_bytes: 7,
             max_path_components: 100,
         },
         FusePathLimits {
+            max_symlinks: 40,
             max_path_bytes: 100,
             max_path_components: 2,
         },
@@ -362,4 +378,197 @@ fn shared_publication_targets_retain_bindings_without_creating_files() {
             .starts_with("ENOENT:")
     );
     assert_eq!(storage.read_file("/dir/file").unwrap(), b"original");
+}
+
+#[test]
+fn dropping_a_walk_after_destroy_does_not_write_process_stderr() {
+    if std::env::var_os("FUSE_DROP_PROBE").is_some() {
+        let storage = MemoryVfs::new();
+        storage.mkdir_all("/a/b").unwrap();
+        let fs = storage.fuse();
+        let path = resolve_fuse_path(&fs, b"/a/b", &Default::default()).unwrap();
+        fs.destroy().unwrap();
+        drop(path);
+        return;
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "dropping_a_walk_after_destroy_does_not_write_process_stderr",
+            "--nocapture",
+        ])
+        .env("FUSE_DROP_PROBE", "1")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(
+        output.stderr.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn memory_fuse_preserves_its_configured_symlink_hop_limit() {
+    let storage = MemoryVfs::with_limits(safe_bash_rust::vfs::MemoryVfsLimits {
+        max_symlink_hops: 2,
+        ..Default::default()
+    });
+    storage.write_file("/file", b"data").unwrap();
+    storage.symlink("file", "/one").unwrap();
+    storage.symlink("one", "/two").unwrap();
+    storage.symlink("two", "/three").unwrap();
+    let fs = storage.fuse();
+    assert!(storage.stat("/three").unwrap_err().starts_with("ELOOP:"));
+    assert!(
+        resolve_fuse_path(&fs, b"/three", &Default::default())
+            .err()
+            .unwrap()
+            .starts_with("ELOOP:")
+    );
+    assert!(resolve_fuse_path(&fs, b"/two", &Default::default()).is_ok());
+}
+
+#[test]
+fn caller_path_limits_intersect_provider_limits_during_expansion() {
+    let storage = MemoryVfs::new();
+    storage.mkdir_all("/a/b").unwrap();
+    storage.symlink("a/b", "/link").unwrap();
+    let fs = storage.fuse();
+    let options = ResolveFusePathOptions {
+        path_limits: Some(FusePathLimits {
+            max_path_bytes: 100,
+            max_path_components: 2,
+            max_symlinks: 40,
+        }),
+        ..Default::default()
+    };
+    assert!(
+        resolve_fuse_path(&fs, b"/link", &options)
+            .err()
+            .unwrap()
+            .starts_with("ENAMETOOLONG:")
+    );
+}
+
+#[test]
+fn publication_target_failures_preserve_primary_error_and_retire_all_lookups() {
+    use safe_bash_rust::vfs::fuse_runtime::resolve_fuse_publication_target;
+    let storage = MemoryVfs::new();
+    storage.mkdir_all("/locked").unwrap();
+    storage.chmod("/locked", 0o600).unwrap();
+    for target_mode in [false, true] {
+        let cancel = CancellationToken::new();
+        let mut fs = ObservedFs::new(&storage);
+        fs.cancel_on_error = Some(cancel.clone());
+        fs.fail_cleanup = true;
+        let options = ResolveFusePathOptions {
+            operation: FuseOptions {
+                cancel: Some(&cancel),
+            },
+            ..Default::default()
+        };
+        let error = if target_mode {
+            resolve_fuse_publication_target(&fs, b"/locked/new", &options)
+                .err()
+                .unwrap()
+        } else {
+            resolve_fuse_path(&fs, b"/locked/new", &options)
+                .err()
+                .unwrap()
+        };
+        assert!(
+            error.starts_with(if target_mode { "EACCES:" } else { "ECANCELED:" }),
+            "{error}"
+        );
+        assert!(error.contains("cleanup also failed"));
+        fs.assert_retired();
+    }
+    let cancel = CancellationToken::new();
+    let mut fs = ObservedFs::new(&storage);
+    fs.cancel_on_lookup = Some(cancel.clone());
+    let options = ResolveFusePathOptions {
+        operation: FuseOptions {
+            cancel: Some(&cancel),
+        },
+        ..Default::default()
+    };
+    assert!(
+        resolve_fuse_publication_target(&fs, b"/locked/new", &options)
+            .err()
+            .unwrap()
+            .starts_with("ECANCELED:")
+    );
+    fs.assert_retired();
+}
+
+#[test]
+fn publication_targets_obey_roots_and_provider_domains_without_acquiring_handles() {
+    use safe_bash_rust::vfs::fuse_runtime::resolve_fuse_publication_target;
+    let storage = MemoryVfs::new();
+    storage.mkdir_all("/sandbox/sub").unwrap();
+    storage.symlink("/new", "/sandbox/absolute").unwrap();
+    storage.symlink("../new", "/sandbox/escape").unwrap();
+    let mut fs = ObservedFs::new(&storage);
+    let sandbox = fs
+        .inner
+        .lookup(fs.root(), b"sandbox", &FuseOptions::default())
+        .unwrap();
+    fs.boundary = Some(sandbox.ino);
+    fs.domain.lock().unwrap().insert(sandbox.ino);
+    let target =
+        resolve_fuse_publication_target(&fs, b"/sandbox/absolute", &Default::default()).unwrap();
+    assert_eq!(target.parent, sandbox.ino);
+    assert_eq!(target.name, b"new");
+    assert!(target.entry.is_none());
+    drop(target);
+    assert!(
+        resolve_fuse_publication_target(&fs, b"/sandbox/escape", &Default::default())
+            .err()
+            .unwrap()
+            .starts_with("EACCES:")
+    );
+    let options = ResolveFusePathOptions {
+        root: Some(sandbox.ino),
+        ..Default::default()
+    };
+    let target = resolve_fuse_publication_target(&fs, b"/absolute", &options).unwrap();
+    assert_eq!(target.parent, sandbox.ino);
+    drop(target);
+    assert!(
+        resolve_fuse_publication_target(&fs, b"../new", &options)
+            .err()
+            .unwrap()
+            .starts_with("EACCES:")
+    );
+    fs.inner.forget(sandbox.ino, 1).unwrap();
+}
+
+#[test]
+fn root_observation_cancellation_has_the_same_precedence_as_lookup_failure() {
+    use safe_bash_rust::vfs::fuse_runtime::resolve_fuse_publication_target;
+    let storage = MemoryVfs::new();
+    for target in [false, true] {
+        let cancel = CancellationToken::new();
+        let mut fs = ObservedFs::new(&storage);
+        fs.cancel_on_error = Some(cancel.clone());
+        fs.destroy().unwrap();
+        let options = ResolveFusePathOptions {
+            operation: FuseOptions {
+                cancel: Some(&cancel),
+            },
+            ..Default::default()
+        };
+        let error = if target {
+            resolve_fuse_publication_target(&fs, b"/file", &options)
+                .err()
+                .unwrap()
+        } else {
+            resolve_fuse_path(&fs, b"/file", &options).err().unwrap()
+        };
+        assert!(
+            error.starts_with(if target { "EBADF:" } else { "ECANCELED:" }),
+            "{error}"
+        );
+    }
 }

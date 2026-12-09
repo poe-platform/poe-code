@@ -1,3 +1,4 @@
+import { writeFuseFile, readFuseFile, removeFusePath, renameFusePath, resolveFuseParent } from "@poe-code/safe-fs/runtime-core";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import type { Command } from "commander";
@@ -59,7 +60,7 @@ import {
   pickRuntimeOptions,
   type RuntimeCliOptions
 } from "./runtime-options.js";
-import type { FileSystem } from "../../utils/file-system.js";
+import { BytePath, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { addWorktreeOptions, pickWorktreeOptions } from "./worktree-options.js";
 
 const DEFAULT_RALPH_AGENT = "claude-code";
@@ -99,7 +100,7 @@ async function runRalphWithDashboard(options: RalphDashboardRunOptions): Promise
     async validatePlan(input) {
       const plan = mapSourcePathIntoWorktree(options.cwd, input, activeCwd);
       const absolute = resolveWorkflowPath(plan, activeCwd, options.container.env.homeDir);
-      const content = await options.container.fs.readFile(absolute, "utf8");
+      const content = await readFuseFile(options.container.fs, absolute).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
       parseFrontmatter(content);
       return plan;
     }
@@ -237,7 +238,7 @@ function formatDocHint(frontmatter: RalphFrontmatter): string | undefined {
 async function readDocHint(container: CliContainer, docPath: string): Promise<string | undefined> {
   const absolutePath = resolveAbsoluteDocPath(container, docPath);
   try {
-    const content = await container.fs.readFile(absolutePath, "utf8");
+    const content = await readFuseFile(container.fs, absolutePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const { data } = parseFrontmatter(content);
     return formatDocHint(data);
   } catch {
@@ -246,28 +247,34 @@ async function readDocHint(container: CliContainer, docPath: string): Promise<st
 }
 
 async function writeTextFileAtomically(
-  fs: Pick<FileSystem, "writeFile" | "rename" | "unlink">,
+  fs: FuseFileSystem,
   filePath: string,
   content: string,
   options: { atomic: boolean }
 ): Promise<void> {
-  if (!options.atomic) {
-    await fs.writeFile(filePath, content, { encoding: "utf8" });
-    return;
-  }
-
-  const temporaryPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
-  let temporaryCreated = false;
+  const parent = await resolveFuseParent(fs, filePath);
+  const target = new BytePath(parent.name);
+  let failed = false;
   try {
-    await fs.writeFile(temporaryPath, content, { encoding: "utf8", flag: "wx" });
-    temporaryCreated = true;
-    await fs.rename(temporaryPath, filePath);
-  } catch (error) {
-    if (temporaryCreated || !isAlreadyExists(error)) {
-      await fs.unlink(temporaryPath).catch(() => undefined);
+    if (!options.atomic) {
+      await writeFuseFile(fs, target, new TextEncoder().encode(content), { root: parent.ino, noFollow: true });
+      return;
     }
-    throw error;
-  }
+  
+    const temporaryPath = new BytePath(new TextEncoder().encode(`${path.basename(filePath)}.${process.pid}.${randomUUID()}.tmp`));
+    let temporaryCreated = false;
+    try {
+      await writeFuseFile(fs, temporaryPath, new TextEncoder().encode(content), { flag: "wx", root: parent.ino });
+      temporaryCreated = true;
+      await renameFusePath(fs, temporaryPath, target, { root: parent.ino });
+    } catch (error) {
+      if (temporaryCreated || !isAlreadyExists(error)) {
+        await removeFusePath(fs, temporaryPath, { root: parent.ino }).catch(() => undefined);
+      }
+      throw error;
+    }
+  } catch (error) { failed = true; throw error; }
+  finally { await parent.forget().catch(error => { if (!failed) throw error; }); }
 }
 
 function isAlreadyExists(error: unknown): boolean {
@@ -334,7 +341,7 @@ async function readRalphDoc(
 
   let content: string;
   try {
-    content = await container.fs.readFile(absolutePath, "utf8");
+    content = await readFuseFile(container.fs, absolutePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
   } catch {
     throw new ValidationError(`Ralph doc not found: ${docPath}`);
   }

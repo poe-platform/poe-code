@@ -1,3 +1,4 @@
+import { mkdirFusePath, writeFuseFile, readFuseFile, statFusePath, removeFusePath } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import { readFile, stat } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -173,7 +174,7 @@ async function loadExperimentTemplates(): Promise<{ skillPlan: string; runYaml: 
 
 async function pathExists(fs: CliContainer["fs"], targetPath: string): Promise<boolean> {
   try {
-    await fs.stat(targetPath);
+    await statFusePath(fs, targetPath);
     return true;
   } catch (error) {
     if (hasOwnErrorCode(error, "ENOENT")) {
@@ -233,7 +234,7 @@ async function runExperimentWithDashboard(options: ExperimentDashboardRunOptions
     async validatePlan(input) {
       const plan = mapSourcePathIntoWorktree(options.runOptions.cwd, input, activeCwd);
       const absolute = resolveWorkflowPath(plan, activeCwd, options.container.env.homeDir);
-      parseExperimentFrontmatter(await options.container.fs.readFile(absolute, "utf8"));
+      parseExperimentFrontmatter(await readFuseFile(options.container.fs, absolute).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
       return plan;
     }
   });
@@ -429,7 +430,7 @@ async function readExperimentDoc(
 
   let content: string;
   try {
-    content = await container.fs.readFile(absolutePath, "utf8");
+    content = await readFuseFile(container.fs, absolutePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
   } catch {
     throw new ValidationError(`Experiment doc not found: ${docPath}`);
   }
@@ -1000,7 +1001,7 @@ export function registerExperimentCommand(program: Command, container: CliContai
             if (flags.dryRun) {
               resources.logger.dryRun(`Would create: ${experimentPaths.displayExperimentsPath}`);
             } else {
-              await container.fs.mkdir(experimentPaths.experimentsPath, {
+              await mkdirFusePath(container.fs, experimentPaths.experimentsPath, {
                 recursive: true
               });
               createdExperimentsPath = true;
@@ -1013,13 +1014,12 @@ export function registerExperimentCommand(program: Command, container: CliContai
               resources.logger.dryRun(`Would create: ${runYamlDisplayPath}`);
             } else {
               try {
-                await container.fs.writeFile(runYamlPath, templates.runYaml, {
-                  encoding: "utf8",
+                await writeFuseFile(container.fs, runYamlPath, new TextEncoder().encode(templates.runYaml), {
                   flag: "wx"
                 });
               } catch (error) {
                 if (!isAlreadyExists(error)) {
-                  await container.fs.unlink(runYamlPath).catch(() => undefined);
+                  await removeFusePath(container.fs, runYamlPath).catch(() => undefined);
                 }
                 throw error;
               }
@@ -1043,11 +1043,10 @@ export function registerExperimentCommand(program: Command, container: CliContai
         } catch (error) {
           if (!flags.dryRun) {
             if (createdRunYaml) {
-              await container.fs.unlink(runYamlPath).catch(() => undefined);
+              await removeFusePath(container.fs, runYamlPath).catch(() => undefined);
             }
             if (createdExperimentsPath) {
-              await container.fs
-                .rm?.(experimentPaths.experimentsPath, { recursive: true, force: true })
+              await removeFusePath(container.fs, experimentPaths.experimentsPath, { recursive: true, force: true })
                 .catch(() => undefined);
             }
           }

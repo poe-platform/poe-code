@@ -1,0 +1,295 @@
+use super::*;
+
+impl OverlayFuse {
+    // Retain each backing condition until the upper mutation checks it under
+    // the shared storage locks. Refresh after copy-up changes upper bindings.
+    pub(super) fn observations(
+        &self,
+        options: &FuseMutationOptions<'_>,
+    ) -> Result<Vec<FuseAtomicObservation>, String> {
+        options.operation.check()?;
+        if !options.entries.is_empty() {
+            return Err("ENOTSUP: overlay entry guards unavailable".into());
+        }
+        // The admitted operation pins these validated tokens even after forget.
+        let bindings = {
+            let state = self.state.lock().unwrap();
+            options
+                .ancestors
+                .iter()
+                .map(|binding| {
+                    validate_name(&binding.name)?;
+                    Ok((
+                        binding,
+                        state.nodes[&binding.parent.id].clone(),
+                        state.nodes[&binding.ino.id].clone(),
+                    ))
+                })
+                .collect::<Result<Vec<_>, String>>()?
+        };
+        let mut observations = options.observations.to_vec();
+        for (binding, parent, target) in bindings {
+            if let (Some(parent), Some(ino)) = (parent.lower, target.lower) {
+                observations.push(self.layers[1].observe(FuseAtomicCondition::Ancestor(
+                    &FuseAncestorBinding {
+                        parent,
+                        name: binding.name.clone(),
+                        ino,
+                    },
+                ))?);
+            }
+            if let Some(parent) = parent.upper {
+                let condition = if let Some(ino) = target.upper {
+                    self.layers[0].observe(FuseAtomicCondition::Ancestor(&FuseAncestorBinding {
+                        parent,
+                        name: binding.name.clone(),
+                        ino,
+                    }))?
+                } else {
+                    if target.lower.is_none() {
+                        return Err("EAGAIN: overlay ancestor changed".into());
+                    }
+                    self.layers[0].observe(FuseAtomicCondition::Entry(&FuseEntryBinding {
+                        parent,
+                        name: binding.name.clone(),
+                        expected: None,
+                    }))?
+                };
+                observations.push(condition);
+            } else if parent.lower.is_none() || target.lower.is_none() {
+                return Err("EAGAIN: overlay ancestor changed".into());
+            }
+        }
+        if !observations.is_empty() {
+            self.layers[0].check_entries(&FuseMutationOptions {
+                operation: options.operation.clone(),
+                observations: &observations,
+                ..Default::default()
+            })?;
+        }
+        Ok(observations)
+    }
+
+    fn adopt_upper(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        entry: FuseEntry,
+    ) -> Result<FuseEntry, String> {
+        let mut state = self.state.lock().unwrap();
+        let prior = state.nodes[&parent.id].children.get(name).copied();
+        let (id, boundary, reused) =
+            if let Some(id) = prior.filter(|id| state.nodes[id].upper == Some(entry.ino)) {
+                let node = state.nodes.get_mut(&id).unwrap();
+                node.references = node
+                    .references
+                    .checked_add(1)
+                    .ok_or("ENOSPC: overlay references exceeded")?;
+                (id, node.boundary, true)
+            } else {
+                let id = state.allocate()?;
+                let inherited = state.nodes[&parent.id].boundary;
+                let boundary = if let Some(backing) = entry.boundary {
+                    if backing == entry.ino {
+                        Some(id)
+                    } else {
+                        let mut current = Some(parent.id);
+                        let mut found = None;
+                        while let Some(current_id) = current {
+                            let node = &state.nodes[&current_id];
+                            if node.upper == Some(backing) {
+                                found = Some(current_id);
+                                break;
+                            }
+                            current = node.parent;
+                        }
+                        let found = found.ok_or("ENOTSUP: unqualifiable overlay boundary")?;
+                        let mut current = parent.id;
+                        loop {
+                            if Some(current) == inherited || current == found {
+                                break Some(current);
+                            }
+                            current = state.nodes[&current].parent.unwrap();
+                        }
+                    }
+                } else {
+                    inherited
+                };
+                let owner = state.nodes.get_mut(&parent.id).unwrap();
+                owner.children.insert(name.to_vec(), id);
+                owner.dependents += 1;
+                state.nodes.insert(
+                    id,
+                    Node {
+                        parent: Some(parent.id),
+                        name: name.to_vec(),
+                        upper: Some(entry.ino),
+                        lower: None,
+                        boundary,
+                        references: 1,
+                        opens: 0,
+                        closing: 0,
+                        dependents: 0,
+                        pending: 0,
+                        children: HashMap::new(),
+                    },
+                );
+                (id, boundary, false)
+            };
+        state.generation = state.generation.wrapping_add(1);
+        drop(state);
+        if reused {
+            self.record(self.layers[0].forget(entry.ino, 1));
+        }
+        Ok(FuseEntry {
+            ino: self.inode(id),
+            stat: self.qualify(id, entry.stat),
+            boundary: boundary.map(|id| self.inode(id)),
+        })
+    }
+
+    pub(super) async fn make_directory(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        mode: u32,
+        options: &FuseMkdirOptions<'_>,
+    ) -> Result<FuseDirectoryCreation, String> {
+        let result = async {
+            validate_name(name)?;
+            std::str::from_utf8(name).map_err(|_| "ENOTSUP: overlay names require UTF-8")?;
+            if mode > 0o7777 {
+                return Err("EINVAL: invalid directory mode".into());
+            }
+            if matches!(options.expected, FuseExpected::Revision(_)) {
+                return Err("EAGAIN: directory already observed".into());
+            }
+            if options.own_cleanup
+                || options.restore_mode.is_some()
+                || options.materialize && !matches!(options.expected, FuseExpected::Any)
+            {
+                return Err("ENOTSUP: overlay directory leases unavailable".into());
+            }
+            options.mutation.operation.check()?;
+            let _operation = {
+                let mut state = self.live()?;
+                let mut pins = vec![parent];
+                for binding in options.mutation.ancestors {
+                    pins.extend([binding.parent, binding.ino]);
+                }
+                self.operation(&mut state, pins, None)?
+            };
+            let cancel = CancellationToken::linked(
+                [Some(&self.abort), options.mutation.operation.cancel]
+                    .into_iter()
+                    .flatten(),
+            );
+            let controls = FuseOptions {
+                cancel: Some(&cancel),
+                removal: options.mutation.operation.removal.clone(),
+            };
+            let guards = FuseMutationOptions {
+                operation: controls.clone(),
+                ..options.mutation
+            };
+            let _mutation = self.mutation(&controls).await?;
+            self.observations(&guards)?;
+            match self.lookup_pinned(parent, name, &controls) {
+                Ok(entry) => {
+                    if options.materialize
+                        && entry.stat.metadata.kind == VfsEntryKind::Directory
+                        && !entry.stat.implicit_directory
+                    {
+                        return Ok(FuseDirectoryCreation {
+                            entry,
+                            cleanup: None,
+                            mode_restore: None,
+                        });
+                    }
+                    let retired = {
+                        let mut state = self.state.lock().unwrap();
+                        state.nodes.get_mut(&entry.ino.id).unwrap().references -= 1;
+                        let mut retired = Vec::new();
+                        self.collect(&mut state, entry.ino.id, &mut retired);
+                        retired
+                    };
+                    self.record(self.forget_backing(retired));
+                    return Err(if options.materialize && entry.stat.implicit_directory {
+                        "ENOTSUP: implicit overlay directory materialization unavailable".into()
+                    } else {
+                        "EEXIST: overlay entry exists".into()
+                    });
+                }
+                Err(reason) if reason.starts_with("ENOENT:") => (),
+                Err(reason) => return Err(reason),
+            }
+            let node = self.state.lock().unwrap().nodes[&parent.id].clone();
+            self.check_access(
+                parent.id,
+                &node,
+                3,
+                &FuseAccessOptions {
+                    operation: controls.clone(),
+                    ..Default::default()
+                },
+            )?;
+            let mut observations = guards.observations.to_vec();
+            // A lower entry appearing while upper mkdir is pending must not be
+            // hidden by a successful conditional create.
+            if !matches!(options.expected, FuseExpected::Any)
+                && let Some(lower) = node.lower
+            {
+                observations.push(self.layers[1].observe(FuseAtomicCondition::Entry(
+                    &FuseEntryBinding {
+                        parent: lower,
+                        name: name.to_vec(),
+                        expected: None,
+                    },
+                ))?);
+            }
+            let guards = FuseMutationOptions {
+                observations: &observations,
+                ..guards
+            };
+            self.observations(&guards)?;
+            let upper = self.copy_up(parent.id, &controls, &guards).await?;
+            let observations = self.observations(&guards)?;
+            let created = self.layers[0]
+                .mkdir(
+                    upper,
+                    name,
+                    mode,
+                    &FuseMkdirOptions {
+                        mutation: FuseMutationOptions {
+                            operation: controls,
+                            observations: &observations,
+                            ..Default::default()
+                        },
+                        expected: FuseExpected::Absent,
+                        ..Default::default()
+                    },
+                )
+                .await?;
+            let backing = created.entry.ino;
+            match self.adopt_upper(parent, name, created.entry) {
+                Ok(entry) => Ok(FuseDirectoryCreation {
+                    entry,
+                    cleanup: None,
+                    mode_restore: None,
+                }),
+                Err(reason) => {
+                    self.record(self.layers[0].forget(backing, 1));
+                    Err(reason)
+                }
+            }
+        }
+        .await;
+        result.map_err(|reason: String| {
+            if self.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") {
+                "EBADF: overlay destroyed".into()
+            } else {
+                reason
+            }
+        })
+    }
+}

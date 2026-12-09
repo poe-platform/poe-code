@@ -1,10 +1,15 @@
-import { Volume, createFsFromVolume } from "memfs";
+import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+import { entryPath } from "../../../packages/task-list/src/backends/test-helpers.js";
+import { mkdirFusePath, writeFuseFile, readFuseFile, readFuseDirectory, statFusePath, symlinkFusePath, removeFusePath, renameFusePath } from "@poe-code/safe-fs/runtime-core";
+import { createNativeFs } from "../../../packages/plan-browser/testing/filesystem.js";
+import { readTree } from "../../../packages/config-mutations/testing/native.js";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { nodeFs, resetFs, seedFs } from "./testing/filesystem.js";
+import { core, resetFs, seedFs } from "./testing/filesystem.js";
 import { Command, Help } from "commander";
 import { createCliContainer, type CliContainer } from "../container.js";
 import { hasOwnErrorCode } from "../../utils/error-codes.js";
-import type { FileSystem } from "../../utils/file-system.js";
+import type { FuseFileSystem, FuseInode } from "@poe-code/safe-fs/contracts";
 import { registerExperimentCommand } from "./experiment.js";
 import { registerRalphCommand } from "./ralph.js";
 import { allAgents } from "@poe-code/agent-defs";
@@ -80,7 +85,7 @@ import { createDashboard, withOutputFormat } from "toolcraft-design";
 const cwd = "/repo";
 const homeDir = "/home/test";
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.mocked(sdkRunExperiment).mockResolvedValue({
     stopReason: "max_experiments",
     docPath: ".poe-code/experiments/plan-a.md",
@@ -98,10 +103,10 @@ beforeEach(() => {
   });
 });
 
-async function createMemFs(files: Record<string, string> = {}): Promise<FileSystem> {
+async function createMemFs(files: Record<string, string> = {}): Promise<FuseFileSystem> {
   await resetFs(cwd, homeDir);
   await seedFs(files);
-  return nodeFs as unknown as FileSystem;
+  return core;
 }
 
 async function withObjectPrototypeCode<T>(code: string, callback: () => Promise<T>): Promise<T> {
@@ -124,18 +129,18 @@ async function withObjectPrototypeCode<T>(code: string, callback: () => Promise<
 }
 
 async function replaceWithSymlink(
-  fs: Pick<FileSystem, "symlink" | "unlink">,
+  fs: FuseFileSystem,
   path: string,
   target: string
 ): Promise<void> {
   try {
-    await fs.unlink(path);
+    await removeFusePath(fs, path);
   } catch (error) {
     if (!hasOwnErrorCode(error, "ENOENT")) {
       throw error;
     }
   }
-  await fs.symlink(target, path);
+  await symlinkFusePath(fs, target, path);
 }
 
 function createBaseProgram(): Command {
@@ -247,9 +252,8 @@ describe.each([
   { command: "ralph", register: registerRalphCommand, planDoc: ralphPlanDoc },
   { command: "experiment", register: registerExperimentCommand, planDoc: experimentPlanDoc }
 ])("$command batch dry-run previews", ({ command, register, planDoc }) => {
-  let volume: Volume;
-  let fs: FileSystem;
-  let initialFiles: ReturnType<Volume["toJSON"]>;
+  let fs: FuseFileSystem;
+  let initialFiles: Record<string, string>;
   let program: Command;
   let logs: string[];
   let prompts: ReturnType<typeof vi.fn<() => Promise<Record<string, unknown>> >>;
@@ -265,13 +269,13 @@ describe.each([
     createDashboard
   ];
 
-  beforeEach(() => {
+  beforeEach(async () => {
     for (const callback of forbiddenCalls) {
       vi.mocked(callback).mockImplementation(() => {
         throw new Error("Unexpected dry-run side effect");
       });
     }
-    volume = Volume.fromJSON({
+    fs = await createNativeFs({
       "/repo/docs/a.md": planDoc("A").replace(
         "---",
         `---\nagent: claude${command === "ralph" ? "\niterations: 2" : ""}`
@@ -281,9 +285,8 @@ describe.each([
         `---\nagent: codex${command === "ralph" ? "\niterations: 5" : ""}`
       )
     });
-    volume.mkdirSync(homeDir, { recursive: true });
-    initialFiles = volume.toJSON();
-    fs = createFsFromVolume(volume).promises as unknown as FileSystem;
+    await mkdirFusePath(fs, homeDir, { recursive: true });
+    initialFiles = await readTree(fs);
     logs = [];
     prompts = vi.fn(() => {
       throw new Error("Unexpected dry-run prompt");
@@ -298,9 +301,9 @@ describe.each([
     register(program, container);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     try {
-      expect(volume.toJSON()).toEqual(initialFiles);
+      expect(await readTree(fs)).toEqual(initialFiles);
       expect(prompts).not.toHaveBeenCalled();
       for (const callback of forbiddenCalls) {
         expect(callback).not.toHaveBeenCalled();
@@ -318,7 +321,8 @@ describe.each([
     { label: "per-document configuration", override: false },
     { label: "CLI overrides", override: true }
   ])("previews both docs in order with $label", async ({ override }) => {
-    const readFile = vi.spyOn(fs, "readFile");
+    const docs = await Promise.all(["/repo/docs/a.md", "/repo/docs/b.md"].map(file => resolveFusePath(fs, file)));
+    const open = vi.spyOn(fs, "open");
     const cliOptions = override
       ? ["--agent", "codex", command === "ralph" ? "--iterations" : "--max-experiments", "7"]
       : [];
@@ -357,21 +361,20 @@ describe.each([
           ]
     );
     expect(
-      readFile.mock.calls
-        .map(([filePath]) => filePath)
-        .filter((filePath) => filePath === "/repo/docs/a.md" || filePath === "/repo/docs/b.md")
-    ).toEqual(["/repo/docs/a.md", "/repo/docs/b.md"]);
+      open.mock.calls.map(([ino]) => ino).filter(ino => docs.some(doc => doc.ino === ino))
+    ).toEqual(docs.map(doc => doc.ino));
+    await Promise.all(docs.map(doc => doc.forget()));
   });
 
   it.each(["missing", "malformed"])(
     "rejects a %s second doc after previewing the first",
     async (failure) => {
       if (failure === "missing") {
-        volume.unlinkSync("/repo/docs/b.md");
+        await removeFusePath(fs, "/repo/docs/b.md");
       } else {
-        volume.writeFileSync("/repo/docs/b.md", "---\nagent: [\n---\n# B");
+        await writeFuseFile(fs, "/repo/docs/b.md", new TextEncoder().encode("---\nagent: [\n---\n# B"));
       }
-      initialFiles = volume.toJSON();
+      initialFiles = await readTree(fs);
 
       await expect(
         program.parseAsync([
@@ -409,15 +412,15 @@ describe.each([
   }
 ])("$command CLI array override", ({ command, register, run, planDoc }) => {
   describe.each([false, true])("dryRun: %s", (dryRun) => {
-    let volume: Volume;
-    let initialFiles: ReturnType<Volume["toJSON"]>;
+    let fs: FuseFileSystem;
+    let initialFiles: Record<string, string>;
     let program: Command;
     let logs: string[];
     let prompts: ReturnType<typeof vi.fn<() => Promise<Record<string, unknown>> >>;
     const configuredAgents = ["claude-code:front-claude", "codex:front-codex"];
 
-    beforeEach(() => {
-      volume = Volume.fromJSON({
+    beforeEach(async () => {
+      fs = await createNativeFs({
         "/repo/docs/loop.md": planDoc("Loop").replace(
           "---",
           `---\nagent: [claude:front-claude, codex:front-codex]${command === "ralph" ? "\niterations: 4" : ""}`
@@ -426,14 +429,14 @@ describe.each([
           core: { defaultAgent: "goose:core-model" }
         })
       });
-      volume.mkdirSync(homeDir, { recursive: true });
-      initialFiles = volume.toJSON();
+      await mkdirFusePath(fs, homeDir, { recursive: true });
+      initialFiles = await readTree(fs);
       logs = [];
       prompts = vi.fn(() => {
         throw new Error("Unexpected agent prompt");
       });
       const container = createCliContainer({
-        fs: createFsFromVolume(volume).promises as unknown as FileSystem,
+        fs,
         prompts,
         env: { cwd, homeDir },
         logger: (message) => logs.push(message)
@@ -449,9 +452,9 @@ describe.each([
       }
     });
 
-    afterEach(() => {
+    afterEach(async () => {
       try {
-        expect(volume.toJSON()).toEqual(initialFiles);
+        expect(await readTree(fs)).toEqual(initialFiles);
         expect(prompts).not.toHaveBeenCalled();
         expect(selectMock).not.toHaveBeenCalled();
         expect(promptTextMock).not.toHaveBeenCalled();
@@ -538,7 +541,7 @@ describe.each([
 });
 
 describe.each(["ralph", "experiment"] as const)("%s queued-work summary", (command) => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.clearAllMocks();
     vi.mocked(sdkSpawn.autonomous).mockReset();
     process.exitCode = undefined;
@@ -615,7 +618,7 @@ describe("experiment run command", () => {
     expect(sdkSpawn.autonomous).toHaveBeenCalledTimes(3);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.clearAllMocks();
     isCancelMock.mockReturnValue(false);
   });
@@ -879,17 +882,13 @@ describe("experiment run command", () => {
       env: { cwd, homeDir },
       logger: () => {}
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      container.env.configPath,
-      `${JSON.stringify(
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, container.env.configPath, new TextEncoder().encode(`${JSON.stringify(
         { core: { defaultAgent: "claude-code:anthropic/claude-sonnet-4.6" } },
         null,
         2
       )}
-`,
-      { encoding: "utf8" }
-    );
+`), {  });
     const program = createBaseProgram();
     registerExperimentCommand(program, container);
 
@@ -915,17 +914,13 @@ describe("experiment run command", () => {
       env: { cwd, homeDir },
       logger: () => {}
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      container.env.configPath,
-      `${JSON.stringify(
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, container.env.configPath, new TextEncoder().encode(`${JSON.stringify(
         { core: { defaultAgent: "claude-code:anthropic/claude-sonnet-4.6" } },
         null,
         2
       )}
-`,
-      { encoding: "utf8" }
-    );
+`), {  });
     const program = createBaseProgram();
     registerExperimentCommand(program, container);
 
@@ -961,12 +956,8 @@ describe("experiment run command", () => {
       env: { cwd, homeDir },
       logger: () => {}
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      container.env.configPath,
-      `${JSON.stringify({ core: { defaultAgent: "codex" } }, null, 2)}\n`,
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, container.env.configPath, new TextEncoder().encode(`${JSON.stringify({ core: { defaultAgent: "codex" } }, null, 2)}\n`), {  });
     const program = createBaseProgram();
     registerExperimentCommand(program, container);
 
@@ -1755,7 +1746,7 @@ describe("experiment run command", () => {
 });
 
 describe("experiment journal command", () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.clearAllMocks();
     isCancelMock.mockReturnValue(false);
   });
@@ -1827,10 +1818,10 @@ describe("experiment journal command", () => {
       program.parseAsync(["node", "cli", "experiment", "journal", "docs/loop.md"])
     ).rejects.toThrow();
 
-    await expect(fs.readFile(container.env.projectConfigPath, "utf8")).resolves.toBe(
+    await expect(readFuseFile(fs, container.env.projectConfigPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       "{ invalid json\n"
     );
-    await expect(fs.readdir("/repo/.poe-code")).resolves.toEqual(["config.json"]);
+    await expect(readFuseDirectory(fs, "/repo/.poe-code").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
   });
 
   it("does not repair invalid project config while previewing a journal entry", async () => {
@@ -1863,10 +1854,10 @@ describe("experiment journal command", () => {
       ])
     ).rejects.toThrow();
 
-    await expect(fs.readFile(container.env.projectConfigPath, "utf8")).resolves.toBe(
+    await expect(readFuseFile(fs, container.env.projectConfigPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       "{ invalid json\n"
     );
-    await expect(fs.readdir("/repo/.poe-code")).resolves.toEqual(["config.json"]);
+    await expect(readFuseDirectory(fs, "/repo/.poe-code").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
   });
 
   it("rejects journal scores with non-numeric metric values", async () => {
@@ -1958,7 +1949,7 @@ describe("experiment journal command", () => {
 });
 
 describe("experiment validate command", () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.clearAllMocks();
     isCancelMock.mockReturnValue(false);
   });
@@ -2026,10 +2017,10 @@ describe("experiment validate command", () => {
       program.parseAsync(["node", "cli", "--dry-run", "experiment", "validate", "docs/loop.md"])
     ).rejects.toThrow();
 
-    await expect(fs.readFile(container.env.projectConfigPath, "utf8")).resolves.toBe(
+    await expect(readFuseFile(fs, container.env.projectConfigPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       "{ invalid json\n"
     );
-    await expect(fs.readdir("/repo/.poe-code")).resolves.toEqual(["config.json"]);
+    await expect(readFuseDirectory(fs, "/repo/.poe-code").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
   });
 
   it("reports errors for missing required fields", async () => {
@@ -2222,7 +2213,7 @@ describe("experiment plan directory help surface", () => {
 });
 
 describe("experiment plan-path command", () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.restoreAllMocks();
   });
 
@@ -2277,15 +2268,15 @@ describe("experiment plan-path command", () => {
     await expect(program.parseAsync(["node", "cli", "experiment", "plan-path"])).rejects.toThrow();
 
     expect(writeSpy).not.toHaveBeenCalled();
-    await expect(fs.readFile(container.env.projectConfigPath, "utf8")).resolves.toBe(
+    await expect(readFuseFile(fs, container.env.projectConfigPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       "{ invalid json\n"
     );
-    await expect(fs.readdir("/repo/.poe-code")).resolves.toEqual(["config.json"]);
+    await expect(readFuseDirectory(fs, "/repo/.poe-code").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
   });
 });
 
 describe("experiment install command", () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.clearAllMocks();
     isCancelMock.mockReturnValue(false);
   });
@@ -2320,10 +2311,10 @@ describe("experiment install command", () => {
     ]);
 
     await expect(
-      fs.readFile("/repo/.claude/skills/poe-code-experiment-plan/SKILL.md", "utf8")
+      readFuseFile(fs, "/repo/.claude/skills/poe-code-experiment-plan/SKILL.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
     ).resolves.toBe(experimentSkillPlan + "\n\n" + skillPlanConfigSection("experiment"));
-    await expect(fs.stat("/repo/.poe-code/experiments")).resolves.toBeDefined();
-    await expect(fs.readFile("/repo/.poe-code/experiments/run.yaml", "utf8")).resolves.toBe(
+    await expect(statFusePath(fs, "/repo/.poe-code/experiments")).resolves.toBeDefined();
+    await expect(readFuseFile(fs, "/repo/.poe-code/experiments/run.yaml").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       experimentRunYaml
     );
   });
@@ -2353,7 +2344,7 @@ describe("experiment install command", () => {
     ]);
 
     await expect(
-      fs.readFile("/repo/.claude/skills/poe-code-experiment-plan/SKILL.md", "utf8")
+      readFuseFile(fs, "/repo/.claude/skills/poe-code-experiment-plan/SKILL.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
     ).resolves.toBe("# Customized\n");
     expect(
       logs.some((message) =>
@@ -2388,7 +2379,7 @@ describe("experiment install command", () => {
     ]);
 
     await expect(
-      fs.readFile("/repo/.claude/skills/poe-code-experiment-plan/SKILL.md", "utf8")
+      readFuseFile(fs, "/repo/.claude/skills/poe-code-experiment-plan/SKILL.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
     ).resolves.toBe(experimentSkillPlan + "\n\n" + skillPlanConfigSection("experiment"));
     expect(
       logs.some((message) =>
@@ -2425,7 +2416,7 @@ describe("experiment install command", () => {
     ]);
 
     await expect(
-      fs.readFile("/repo/.claude/skills/poe-code-experiment-plan/SKILL.md", "utf8")
+      readFuseFile(fs, "/repo/.claude/skills/poe-code-experiment-plan/SKILL.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
     ).resolves.toBe("# Customized\n");
     expect(
       logs.some((message) =>
@@ -2437,12 +2428,14 @@ describe("experiment install command", () => {
   it("does not treat inherited stat codes as missing experiment install paths", async () => {
     const fs = await createMemFs();
     const statError = new Error("experiment stat denied");
-    const originalStat = fs.stat.bind(fs);
-    vi.spyOn(fs, "stat").mockImplementation(async (filePath) => {
+    await mkdirFusePath(fs, "/repo/.poe-code", { recursive: true });
+    const lookup = fs.lookup.bind(fs);
+    vi.spyOn(fs, "lookup").mockImplementation(async (parent, name, options) => {
+      const filePath = await entryPath(fs, parent, name);
       if (String(filePath) === "/repo/.poe-code/experiments") {
         throw statError;
       }
-      return originalStat(filePath);
+      return lookup(parent, name, options);
     });
     const container = createCliContainer({
       fs,
@@ -2470,12 +2463,21 @@ describe("experiment install command", () => {
 
   it("does not install the skill when run.yaml scaffolding fails", async () => {
     const fs = await createMemFs();
-    const writeFile = fs.writeFile.bind(fs);
-    vi.spyOn(fs, "writeFile").mockImplementation(async (filePath, data, options) => {
+    const paths = new Map<FuseInode, string>();
+    const create = fs.create!.bind(fs);
+    vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
+      const path = await entryPath(fs, parent, name);
+      const entry = await create(parent, name, options);
+      paths.set(entry.ino, path);
+      return entry;
+    });
+    const write = fs.write!.bind(fs);
+    vi.spyOn(fs, "write").mockImplementation(async (ino, handle, offset, data, options) => {
+      const filePath = paths.get(ino) ?? "";
       if (filePath === "/repo/.poe-code/experiments/run.yaml") {
         throw new Error("run.yaml write failed");
       }
-      await writeFile(filePath, data, options);
+      return write(ino, handle, offset, data, options);
     });
     const container = createCliContainer({
       fs,
@@ -2501,22 +2503,31 @@ describe("experiment install command", () => {
     });
 
     await expect(
-      fs.readFile("/repo/.claude/skills/poe-code-experiment-plan/SKILL.md", "utf8")
+      readFuseFile(fs, "/repo/.claude/skills/poe-code-experiment-plan/SKILL.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
     ).rejects.toThrow();
-    await expect(fs.stat("/repo/.poe-code/experiments")).rejects.toThrow();
+    await expect(statFusePath(fs, "/repo/.poe-code/experiments")).rejects.toThrow();
   });
 
   it("cleans a partial run.yaml when scaffolding fails in an existing experiments directory", async () => {
     const fs = await createMemFs({
       "/repo/.poe-code/experiments/existing.md": "# Existing\n"
     });
-    const writeFile = fs.writeFile.bind(fs);
-    vi.spyOn(fs, "writeFile").mockImplementation(async (filePath, data, options) => {
+    const paths = new Map<FuseInode, string>();
+    const create = fs.create!.bind(fs);
+    vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
+      const path = await entryPath(fs, parent, name);
+      const entry = await create(parent, name, options);
+      paths.set(entry.ino, path);
+      return entry;
+    });
+    const write = fs.write!.bind(fs);
+    vi.spyOn(fs, "write").mockImplementation(async (ino, handle, offset, data, options) => {
+      const filePath = paths.get(ino) ?? "";
       if (filePath === "/repo/.poe-code/experiments/run.yaml") {
-        await writeFile(filePath, "partial run yaml\n", options);
+        await write(ino, handle, offset, new TextEncoder().encode("partial run yaml\n"), options);
         throw new Error("run.yaml write failed");
       }
-      await writeFile(filePath, data, options);
+      return write(ino, handle, offset, data, options);
     });
     const container = createCliContainer({
       fs,
@@ -2541,10 +2552,10 @@ describe("experiment install command", () => {
       ).rejects.toThrow("run.yaml write failed");
     });
 
-    await expect(fs.readFile("/repo/.poe-code/experiments/existing.md", "utf8")).resolves.toBe(
+    await expect(readFuseFile(fs, "/repo/.poe-code/experiments/existing.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       "# Existing\n"
     );
-    await expect(fs.readFile("/repo/.poe-code/experiments/run.yaml", "utf8")).rejects.toMatchObject(
+    await expect(readFuseFile(fs, "/repo/.poe-code/experiments/run.yaml").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).rejects.toMatchObject(
       { code: "ENOENT" }
     );
   });
@@ -2555,12 +2566,10 @@ describe("experiment install command", () => {
     const fs = await createMemFs({
       [outsidePath]: "outside-state\n"
     });
-    const writeFile = fs.writeFile.bind(fs);
-    vi.spyOn(fs, "writeFile").mockImplementation(async (filePath, data, options) => {
-      if (filePath === runYamlPath) {
-        await replaceWithSymlink(fs, runYamlPath, outsidePath);
-      }
-      await writeFile(filePath, data, options);
+    const create = fs.create!.bind(fs);
+    vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
+      if (await entryPath(fs, parent, name) === runYamlPath) await replaceWithSymlink(fs, runYamlPath, outsidePath);
+      return create(parent, name, options);
     });
     const container = createCliContainer({
       fs,
@@ -2583,11 +2592,11 @@ describe("experiment install command", () => {
       ])
     ).rejects.toMatchObject({ code: "EEXIST" });
 
-    await expect(fs.readFile(outsidePath, "utf8")).resolves.toBe("outside-state\n");
+    await expect(readFuseFile(fs, outsidePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe("outside-state\n");
     await expect(
-      fs.readFile("/repo/.claude/skills/poe-code-experiment-plan/SKILL.md", "utf8")
+      readFuseFile(fs, "/repo/.claude/skills/poe-code-experiment-plan/SKILL.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
     ).rejects.toThrow();
-    await expect(fs.stat("/repo/.poe-code/experiments")).rejects.toThrow();
+    await expect(statFusePath(fs, "/repo/.poe-code/experiments")).rejects.toThrow();
   });
 
   it("defaults to claude-code and local scope with --yes", async () => {
@@ -2604,10 +2613,10 @@ describe("experiment install command", () => {
     await program.parseAsync(["node", "cli", "--yes", "experiment", "install"]);
 
     await expect(
-      fs.readFile("/repo/.claude/skills/poe-code-experiment-plan/SKILL.md", "utf8")
+      readFuseFile(fs, "/repo/.claude/skills/poe-code-experiment-plan/SKILL.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
     ).resolves.toBe(experimentSkillPlan + "\n\n" + skillPlanConfigSection("experiment"));
-    await expect(fs.stat("/repo/.poe-code/experiments")).resolves.toBeDefined();
-    await expect(fs.readFile("/repo/.poe-code/experiments/run.yaml", "utf8")).resolves.toBe(
+    await expect(statFusePath(fs, "/repo/.poe-code/experiments")).resolves.toBeDefined();
+    await expect(readFuseFile(fs, "/repo/.poe-code/experiments/run.yaml").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       experimentRunYaml
     );
   });
@@ -2629,8 +2638,8 @@ describe("experiment install command", () => {
       program.parseAsync(["node", "cli", "--dry-run", "--yes", "experiment", "install", "--local"])
     ).rejects.toThrow();
 
-    await expect(fs.readFile(container.env.configPath, "utf8")).resolves.toBe("{ invalid json\n");
-    await expect(fs.readdir("/home/test/.poe-code")).resolves.toEqual(["config.json"]);
+    await expect(readFuseFile(fs, container.env.configPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe("{ invalid json\n");
+    await expect(readFuseDirectory(fs, "/home/test/.poe-code").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
   });
 
   it("uses core.defaultAgent for install with --yes and drops the model portion", async () => {
@@ -2641,13 +2650,9 @@ describe("experiment install command", () => {
       env: { cwd, homeDir },
       logger: () => {}
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      container.env.configPath,
-      `${JSON.stringify({ core: { defaultAgent: "codex:openai/gpt-5.4" } }, null, 2)}
-`,
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, container.env.configPath, new TextEncoder().encode(`${JSON.stringify({ core: { defaultAgent: "codex:openai/gpt-5.4" } }, null, 2)}
+`), {  });
     const program = createBaseProgram();
     registerExperimentCommand(program, container);
 
@@ -2655,7 +2660,7 @@ describe("experiment install command", () => {
 
     expect(selectMock).not.toHaveBeenCalled();
     await expect(
-      fs.readFile("/repo/.codex/skills/poe-code-experiment-plan/SKILL.md", "utf8")
+      readFuseFile(fs, "/repo/.codex/skills/poe-code-experiment-plan/SKILL.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
     ).resolves.toBe(experimentSkillPlan + "\n\n" + skillPlanConfigSection("experiment"));
   });
 
@@ -2741,19 +2746,19 @@ describe("experiment install command", () => {
     ]);
 
     await expect(
-      fs.readFile("/home/test/.claude/skills/poe-code-experiment-plan/SKILL.md", "utf8")
+      readFuseFile(fs, "/home/test/.claude/skills/poe-code-experiment-plan/SKILL.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
     ).resolves.toBe(experimentSkillPlan + "\n\n" + skillPlanConfigSection("experiment"));
-    await expect(fs.stat("/home/test/.poe-code/experiments")).resolves.toBeDefined();
-    await expect(fs.readFile("/home/test/.poe-code/experiments/run.yaml", "utf8")).resolves.toBe(
+    await expect(statFusePath(fs, "/home/test/.poe-code/experiments")).resolves.toBeDefined();
+    await expect(readFuseFile(fs, "/home/test/.poe-code/experiments/run.yaml").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       experimentRunYaml
     );
   });
 
   it("does not recreate experiments directory if it already exists", async () => {
     const fs = await createMemFs();
-    await fs.mkdir("/repo/.poe-code/experiments", { recursive: true });
-    await fs.writeFile("/repo/.poe-code/experiments/existing.md", "# Existing", {
-      encoding: "utf8"
+    await mkdirFusePath(fs, "/repo/.poe-code/experiments", { recursive: true });
+    await writeFuseFile(fs, "/repo/.poe-code/experiments/existing.md", new TextEncoder().encode("# Existing"), {
+      
     });
 
     let loggerOutput = "";
@@ -2778,17 +2783,17 @@ describe("experiment install command", () => {
       "--local"
     ]);
 
-    await expect(fs.readFile("/repo/.poe-code/experiments/existing.md", "utf8")).resolves.toBe(
+    await expect(readFuseFile(fs, "/repo/.poe-code/experiments/existing.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       "# Existing"
     );
     await expect(
-      fs.readFile("/repo/.claude/skills/poe-code-experiment-plan/SKILL.md", "utf8")
+      readFuseFile(fs, "/repo/.claude/skills/poe-code-experiment-plan/SKILL.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
     ).resolves.toBe(experimentSkillPlan + "\n\n" + skillPlanConfigSection("experiment"));
     const lines = loggerOutput.split("\n");
     expect(
       lines.some((l) => l.includes("Create: .poe-code/experiments") && !l.includes("run.yaml"))
     ).toBe(false);
-    await expect(fs.readFile("/repo/.poe-code/experiments/run.yaml", "utf8")).resolves.toBe(
+    await expect(readFuseFile(fs, "/repo/.poe-code/experiments/run.yaml").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       experimentRunYaml
     );
   });
@@ -2839,7 +2844,7 @@ describe("ralph run command", () => {
     expect(vi.mocked(sdkSpawn.autonomous).mock.calls[2]?.[1]).toMatchObject({ prompt: expect.stringContaining("Verify") });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.clearAllMocks();
     isCancelMock.mockReturnValue(false);
     process.exitCode = undefined;
@@ -3058,10 +3063,10 @@ describe("ralph run command", () => {
     await expect(
       program.parseAsync(["node", "cli", "--dry-run", "--yes", "ralph", "run", "docs/loop.md"])
     ).rejects.toThrow(SyntaxError);
-    await expect(fs.readFile("/home/test/.poe-code/config.json", "utf8")).resolves.toBe(
+    await expect(readFuseFile(fs, "/home/test/.poe-code/config.json").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       "{invalid json"
     );
-    await expect(fs.readdir("/home/test/.poe-code")).resolves.toEqual(["config.json"]);
+    await expect(readFuseDirectory(fs, "/home/test/.poe-code").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
     expect(vi.mocked(sdkRunRalph)).not.toHaveBeenCalled();
   });
 
@@ -3160,12 +3165,8 @@ describe("ralph run command", () => {
       env: { cwd, homeDir },
       logger: () => {}
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      container.env.configPath,
-      `${JSON.stringify({ core: { defaultAgent: "claude-code" } }, null, 2)}\n`,
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, container.env.configPath, new TextEncoder().encode(`${JSON.stringify({ core: { defaultAgent: "claude-code" } }, null, 2)}\n`), {  });
     const program = createBaseProgram();
     registerRalphCommand(program, container);
 
@@ -3201,12 +3202,8 @@ describe("ralph run command", () => {
       env: { cwd, homeDir },
       logger: () => {}
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      container.env.configPath,
-      `${JSON.stringify({ core: { defaultAgent: "claude-code" } }, null, 2)}\n`,
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, container.env.configPath, new TextEncoder().encode(`${JSON.stringify({ core: { defaultAgent: "claude-code" } }, null, 2)}\n`), {  });
     const program = createBaseProgram();
     registerRalphCommand(program, container);
 
@@ -3248,12 +3245,8 @@ describe("ralph run command", () => {
       env: { cwd, homeDir },
       logger: () => {}
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      container.env.configPath,
-      `${JSON.stringify({ core: { defaultAgent: "claude-code" } }, null, 2)}\n`,
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, container.env.configPath, new TextEncoder().encode(`${JSON.stringify({ core: { defaultAgent: "claude-code" } }, null, 2)}\n`), {  });
     const program = createBaseProgram();
     registerRalphCommand(program, container);
 
@@ -3288,16 +3281,12 @@ describe("ralph run command", () => {
       env: { cwd, homeDir },
       logger: () => {}
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      container.env.configPath,
-      `${JSON.stringify(
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, container.env.configPath, new TextEncoder().encode(`${JSON.stringify(
         { core: { defaultAgent: "claude-code:anthropic/claude-sonnet-4.6" } },
         null,
         2
-      )}\n`,
-      { encoding: "utf8" }
-    );
+      )}\n`), {  });
     const program = createBaseProgram();
     registerRalphCommand(program, container);
 
@@ -3332,12 +3321,8 @@ describe("ralph run command", () => {
       env: { cwd, homeDir },
       logger: () => {}
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      container.env.configPath,
-      `${JSON.stringify({ core: { defaultAgent: "codex" } }, null, 2)}\n`,
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, container.env.configPath, new TextEncoder().encode(`${JSON.stringify({ core: { defaultAgent: "codex" } }, null, 2)}\n`), {  });
     const program = createBaseProgram();
     registerRalphCommand(program, container);
 
@@ -4217,7 +4202,7 @@ describe("ralph run command", () => {
 });
 
 describe("ralph init command", () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.clearAllMocks();
     isCancelMock.mockReturnValue(false);
   });
@@ -4256,7 +4241,7 @@ describe("ralph init command", () => {
       "5"
     ]);
 
-    const updated = await fs.readFile("/repo/docs/loop.md", "utf8");
+    const updated = await readFuseFile(fs, "/repo/docs/loop.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const parsed = parseFrontmatter(updated);
     expect(parsed.data).toEqual({
       agent: "codex",
@@ -4276,23 +4261,13 @@ describe("ralph init command", () => {
       [docPath]: "# My Plan\n\nBody",
       [outsidePath]: "outside-state\n"
     });
-    const fs: FileSystem = {
+    const fs: FuseFileSystem = {
       ...baseFs,
-      async writeFile(
-        filePath: string,
-        data: string | NodeJS.ArrayBufferView,
-        options?: { encoding?: BufferEncoding; flag?: string }
-      ): Promise<void> {
-        if (filePath === docPath) {
+      async rename(parent, name, destination, target, options) {
+        if (await entryPath(baseFs, destination, target) === docPath) {
           await replaceWithSymlink(baseFs, docPath, outsidePath);
         }
-        await baseFs.writeFile(filePath, data, options);
-      },
-      async rename(oldPath: string, newPath: string): Promise<void> {
-        if (newPath === docPath) {
-          await replaceWithSymlink(baseFs, docPath, outsidePath);
-        }
-        await baseFs.rename(oldPath, newPath);
+        return baseFs.rename!(parent, name, destination, target, options);
       }
     };
     const container = createCliContainer({
@@ -4316,14 +4291,38 @@ describe("ralph init command", () => {
       "5"
     ]);
 
-    expect(await fs.readFile(outsidePath, "utf8")).toBe("outside-state\n");
-    expect((await fs.lstat(docPath)).isSymbolicLink()).toBe(false);
-    const parsed = parseFrontmatter(await fs.readFile(docPath, "utf8"));
+    expect(await readFuseFile(fs, outsidePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe("outside-state\n");
+    expect((await statFusePath(fs, docPath, { followFinal: false })).type === "symlink").toBe(false);
+    const parsed = parseFrontmatter(await readFuseFile(fs, docPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(parsed.data).toMatchObject({
       agent: "codex",
       iterations: 5
     });
     expect(parsed.body).toBe("# My Plan\n\nBody");
+  });
+
+  it("publishes Ralph config into its retained parent when the directory moves", async () => {
+    const fs = await createMemFs({ "/repo/docs/loop.md": "# My Plan\n\nBody" });
+    const create = fs.create!.bind(fs);
+    let moved = false;
+    vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
+      const target = await entryPath(fs, parent, name);
+      const entry = await create(parent, name, options);
+      if (!moved && target.startsWith("/repo/docs/loop.md.")) {
+        moved = true;
+        await renameFusePath(fs, "/repo/docs", "/repo/old-docs");
+        await mkdirFusePath(fs, "/repo/docs");
+        await writeFuseFile(fs, "/repo/docs/loop.md", new TextEncoder().encode("foreign"));
+      }
+      return entry;
+    });
+    const container = createCliContainer({ fs, prompts: vi.fn(), env: { cwd, homeDir }, logger: () => {} });
+    const program = createBaseProgram();
+    registerRalphCommand(program, container);
+    await program.parseAsync(["node", "cli", "ralph", "init", "docs/loop.md", "--agent", "codex", "--iterations", "5"]);
+    expect(moved).toBe(true);
+    expect(new TextDecoder().decode(await readFuseFile(fs, "/repo/docs/loop.md"))).toBe("foreign");
+    expect(parseFrontmatter(new TextDecoder().decode(await readFuseFile(fs, "/repo/old-docs/loop.md"))).data).toMatchObject({ agent: "codex", iterations: 5 });
   });
 
   it("cleans a partial doc temp file when config publish fails", async () => {
@@ -4333,23 +4332,24 @@ describe("ralph init command", () => {
       [docPath]: initial
     });
     let temporaryPath: string | undefined;
-    const fs: FileSystem = {
+    let temporary: FuseInode | undefined;
+    const fs: FuseFileSystem = {
       ...baseFs,
-      async writeFile(
-        filePath: string,
-        data: string | NodeJS.ArrayBufferView,
-        options?: { encoding?: BufferEncoding; flag?: string }
-      ): Promise<void> {
-        if (
-          temporaryPath === undefined &&
-          filePath.startsWith(`${docPath}.${process.pid}.`) &&
-          filePath.endsWith(".tmp")
-        ) {
-          temporaryPath = filePath;
-          await baseFs.writeFile(filePath, "partial doc config\n", options);
+      async create(parent, name, options) {
+        const target = await entryPath(baseFs, parent, name);
+        const entry = await baseFs.create!(parent, name, options);
+        if (temporaryPath === undefined && target.startsWith(`${docPath}.${process.pid}.`) && target.endsWith(".tmp")) {
+          temporaryPath = target;
+          temporary = entry.ino;
+        }
+        return entry;
+      },
+      async write(ino, handle, offset, bytes, options) {
+        if (ino === temporary) {
+          await baseFs.write!(ino, handle, offset, new TextEncoder().encode("partial doc config\n"), options);
           throw new Error("doc config write failed");
         }
-        await baseFs.writeFile(filePath, data, options);
+        return baseFs.write!(ino, handle, offset, bytes, options);
       }
     };
     const container = createCliContainer({
@@ -4378,8 +4378,8 @@ describe("ralph init command", () => {
     });
 
     expect(temporaryPath).toBeDefined();
-    await expect(fs.readFile(docPath, "utf8")).resolves.toBe(initial);
-    await expect(fs.readFile(temporaryPath as string, "utf8")).rejects.toMatchObject({
+    await expect(readFuseFile(fs, docPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(initial);
+    await expect(readFuseFile(fs, temporaryPath as string).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).rejects.toMatchObject({
       code: "ENOENT"
     });
   });
@@ -4419,7 +4419,7 @@ describe("ralph init command", () => {
       stdin: true
     });
 
-    const updated = await fs.readFile("/repo/docs/plans/plan-a.md", "utf8");
+    const updated = await readFuseFile(fs, "/repo/docs/plans/plan-a.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const parsed = parseFrontmatter(updated);
     expect(parsed.data).toEqual({
       agent: "codex",
@@ -4446,7 +4446,7 @@ describe("ralph init command", () => {
 
     await program.parseAsync(["node", "cli", "--yes", "ralph", "init", "docs/loop.md"]);
 
-    const updated = await fs.readFile("/repo/docs/loop.md", "utf8");
+    const updated = await readFuseFile(fs, "/repo/docs/loop.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const parsed = parseFrontmatter(updated);
     expect(parsed.data).toEqual({
       agent: "claude-code",
@@ -4534,13 +4534,13 @@ describe("ralph init command", () => {
       "docs/loop.md"
     ]);
 
-    await expect(fs.readFile("/repo/docs/loop.md", "utf8")).resolves.toBe(original);
+    await expect(readFuseFile(fs, "/repo/docs/loop.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(original);
     expect(logs.join("\n")).toContain("Dry run: would save Ralph config.");
   });
 });
 
 describe("wrong frontmatter kind reporting", () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.clearAllMocks();
     isCancelMock.mockReturnValue(false);
   });
@@ -4679,7 +4679,7 @@ describe("wrong frontmatter kind reporting", () => {
       "3"
     ]);
 
-    const updated = await fs.readFile("/repo/docs/plans/32-agent-goal.md", "utf8");
+    const updated = await readFuseFile(fs, "/repo/docs/plans/32-agent-goal.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const parsed = parseFrontmatter(updated);
     expect(parsed.data).toEqual({
       agent: "codex",
@@ -4691,7 +4691,7 @@ describe("wrong frontmatter kind reporting", () => {
 });
 
 describe("ralph validate command", () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.clearAllMocks();
     isCancelMock.mockReturnValue(false);
   });
@@ -4894,10 +4894,10 @@ describe("ralph validate command", () => {
       program.parseAsync(["node", "cli", "--dry-run", "ralph", "validate", "docs/loop.md"])
     ).rejects.toThrow(SyntaxError);
 
-    await expect(fs.readFile(container.env.projectConfigPath, "utf8")).resolves.toBe(
+    await expect(readFuseFile(fs, container.env.projectConfigPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       "{ invalid json\n"
     );
-    await expect(fs.readdir("/repo/.poe-code")).resolves.toEqual(["config.json"]);
+    await expect(readFuseDirectory(fs, "/repo/.poe-code").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
   });
 });
 

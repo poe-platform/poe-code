@@ -1,4 +1,5 @@
 mod copy_up;
+mod namespace;
 use crate::CancellationToken;
 use crate::vfs::fuse::*;
 use crate::vfs::{EntryIdentity, VfsEntryKind};
@@ -71,6 +72,7 @@ impl Cursor {
 #[derive(Clone)]
 struct Directory {
     node: u64,
+    generation: u64,
     layers: [Option<(FuseInode, FuseDirectoryHandle)>; 2],
     cursor: Cursor,
     high_water: u64,
@@ -549,83 +551,14 @@ impl OverlayFuse {
         Ok(())
     }
 }
-impl FuseFileSystem for OverlayFuse {
-    fn root(&self) -> FuseInode {
-        self.inode(1)
-    }
-    fn destroy(&self) -> FuseFuture<'_, ()> {
-        self.closing.store(true, Ordering::Release);
-        self.abort.cancel();
-        Box::pin(async move {
-            let pending: Vec<_> = self
-                .state
-                .lock()
-                .unwrap()
-                .operations
-                .values()
-                .cloned()
-                .collect();
-            for done in pending {
-                done.cancelled().await;
-            }
-            let work = {
-                let mut state = self.state.lock().unwrap();
-                if let Some(result) = &state.destroyed {
-                    return result.clone();
-                }
-                if state.destroying {
-                    None
-                } else {
-                    state.destroying = true;
-                    Some((
-                        std::mem::take(&mut state.files),
-                        std::mem::take(&mut state.directories),
-                        std::mem::take(&mut state.nodes),
-                        state.failure.take(),
-                    ))
-                }
-            };
-            let Some((files, directories, mut nodes, failure)) = work else {
-                self.destroyed.cancelled().await;
-                return self
-                    .state
-                    .lock()
-                    .unwrap()
-                    .destroyed
-                    .as_ref()
-                    .unwrap()
-                    .clone();
-            };
-            let mut completion = Destruction {
-                fs: self,
-                result: Err("EIO: overlay destruction interrupted".into()),
-            };
-            let mut result = failure.map_or(Ok(()), Err);
-            for file in files.into_values() {
-                let next = self.close_backing(&Held::File(file));
-                result = result.and(next);
-            }
-            for dir in directories.into_values() {
-                let next = self.close_backing(&Held::Directory(dir));
-                result = result.and(next);
-            }
-            nodes.remove(&1);
-            let cleanup = self.forget_backing(nodes.into_values().collect());
-            result = result.and(cleanup);
-            completion.result = result.clone();
-            result
-        })
-    }
-    fn lookup(
+impl OverlayFuse {
+    // The caller has already admitted and pinned the parent for this lookup.
+    fn lookup_pinned(
         &self,
         parent: FuseInode,
         name: &[u8],
         options: &FuseOptions<'_>,
     ) -> Result<FuseEntry, String> {
-        validate_name(name)?;
-        std::str::from_utf8(name).map_err(|_| "ENOTSUP: overlay names require UTF-8")?;
-        options.check()?;
-        let (_, _operation) = self.admit(parent)?;
         loop {
             options.check()?;
             let (node, generation) = {
@@ -796,6 +729,86 @@ impl FuseFileSystem for OverlayFuse {
             });
         }
     }
+}
+impl FuseFileSystem for OverlayFuse {
+    fn root(&self) -> FuseInode {
+        self.inode(1)
+    }
+    fn destroy(&self) -> FuseFuture<'_, ()> {
+        self.closing.store(true, Ordering::Release);
+        self.abort.cancel();
+        Box::pin(async move {
+            let pending: Vec<_> = self
+                .state
+                .lock()
+                .unwrap()
+                .operations
+                .values()
+                .cloned()
+                .collect();
+            for done in pending {
+                done.cancelled().await;
+            }
+            let work = {
+                let mut state = self.state.lock().unwrap();
+                if let Some(result) = &state.destroyed {
+                    return result.clone();
+                }
+                if state.destroying {
+                    None
+                } else {
+                    state.destroying = true;
+                    Some((
+                        std::mem::take(&mut state.files),
+                        std::mem::take(&mut state.directories),
+                        std::mem::take(&mut state.nodes),
+                        state.failure.take(),
+                    ))
+                }
+            };
+            let Some((files, directories, mut nodes, failure)) = work else {
+                self.destroyed.cancelled().await;
+                return self
+                    .state
+                    .lock()
+                    .unwrap()
+                    .destroyed
+                    .as_ref()
+                    .unwrap()
+                    .clone();
+            };
+            let mut completion = Destruction {
+                fs: self,
+                result: Err("EIO: overlay destruction interrupted".into()),
+            };
+            let mut result = failure.map_or(Ok(()), Err);
+            for file in files.into_values() {
+                let next = self.close_backing(&Held::File(file));
+                result = result.and(next);
+            }
+            for dir in directories.into_values() {
+                let next = self.close_backing(&Held::Directory(dir));
+                result = result.and(next);
+            }
+            nodes.remove(&1);
+            let cleanup = self.forget_backing(nodes.into_values().collect());
+            result = result.and(cleanup);
+            completion.result = result.clone();
+            result
+        })
+    }
+    fn lookup(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseEntry, String> {
+        validate_name(name)?;
+        std::str::from_utf8(name).map_err(|_| "ENOTSUP: overlay names require UTF-8")?;
+        options.check()?;
+        let (_, _operation) = self.admit(parent)?;
+        self.lookup_pinned(parent, name, options)
+    }
     fn forget(&self, ino: FuseInode, count: u64) -> Result<(), String> {
         let (retired, _operation) = {
             let mut state = self.live()?;
@@ -890,7 +903,7 @@ impl FuseFileSystem for OverlayFuse {
                     }
                 }
                 let (layer, backing) = if open.access.writable() {
-                    (0, self.copy_up(ino.id, &controls).await?)
+                    (0, self.copy_up(ino.id, &controls, &Default::default()).await?)
                 } else {
                     node.selected()
                 };
@@ -936,6 +949,15 @@ impl FuseFileSystem for OverlayFuse {
                 }
             })
         })
+    }
+    fn mkdir<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &'a [u8],
+        mode: u32,
+        options: &'a FuseMkdirOptions<'a>,
+    ) -> FuseFuture<'a, FuseDirectoryCreation> {
+        Box::pin(self.make_directory(parent, name, mode, options))
     }
     fn file_info(
         &self,
@@ -1056,6 +1078,7 @@ impl FuseFileSystem for OverlayFuse {
         let (node, _operation) = self.admit(ino)?;
         let mut directory = Directory {
             node: ino.id,
+            generation: self.state.lock().unwrap().generation,
             layers: [None, None],
             cursor: Cursor::default(),
             high_water: 0,
@@ -1111,6 +1134,9 @@ impl FuseFileSystem for OverlayFuse {
             let operation = self.operation(&mut state, vec![ino], Some(dh.id))?;
             (held, operation)
         };
+        if held.generation != self.state.lock().unwrap().generation {
+            return Err("EAGAIN: overlay directory changed".into());
+        }
         for (layer, backing) in held.layers.iter().enumerate() {
             if let Some((ino, dh)) = backing {
                 self.layers[layer].readdir(*ino, *dh, 0, 0, options)?;
@@ -1138,9 +1164,15 @@ impl FuseFileSystem for OverlayFuse {
             return Err("EAGAIN: overlay directory changed".into());
         }
         let entries = self.page(&held, &mut cursor, maximum, options)?;
-        if let Some(held) = self.state.lock().unwrap().directories.get_mut(&dh.id) {
-            held.cursor = cursor;
-            held.high_water = held.high_water.max(cursor.ordinal);
+        {
+            let mut state = self.state.lock().unwrap();
+            if held.generation != state.generation {
+                return Err("EAGAIN: overlay directory changed".into());
+            }
+            if let Some(held) = state.directories.get_mut(&dh.id) {
+                held.cursor = cursor;
+                held.high_water = held.high_water.max(cursor.ordinal);
+            }
         }
         Ok(FuseDirectoryPage {
             entries,

@@ -146,7 +146,7 @@ impl OverlayFuse {
         }
         Ok(FuseEntry {
             ino: self.inode(id),
-            stat: self.qualify(id, entry.stat),
+            stat: self.qualify(id, 0, entry.stat)?,
             boundary: boundary.map(|id| self.inode(id)),
         })
     }
@@ -342,7 +342,7 @@ impl OverlayFuse {
                             let mut state = self.shared.state.lock().unwrap();
                             state.generation = state.generation.wrapping_add(1);
                         }
-                        entry.stat = self.qualify(entry.ino.id, self.shared.layers[0].getattr(upper, None, &controls)?);
+                        entry.stat = self.qualify(entry.ino.id, 0, self.shared.layers[0].getattr(upper, None, &controls)?)?;
                     }
                     // Transfer the retained lookup to the caller only on success.
                     std::mem::forget(retained);

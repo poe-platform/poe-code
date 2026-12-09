@@ -49,7 +49,7 @@ impl OverlayFuse {
             let mut observations = options.mutation.observations.to_vec();
             let expected_backing = if let Some(expected) = &options.expected {
                 let before = self.shared.layers[layer].getattr(backing, None, &controls)?;
-                if self.qualify(ino.id, before.clone()).revision.as_ref() != Some(expected) {
+                if self.qualify(ino.id, layer, before.clone())?.revision.as_ref() != Some(expected) {
                     return Err("EAGAIN: overlay metadata changed".into());
                 }
                 if layer == 1 {
@@ -88,7 +88,7 @@ impl OverlayFuse {
                     },
                 )
                 .await?;
-            Ok(self.qualify(ino.id, stat))
+            self.qualify(ino.id, 0, stat)
         }
         .await;
         result.map_err(|reason: String| {

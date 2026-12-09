@@ -927,3 +927,19 @@ fn real_destroy_closes_admission_before_polling_and_stays_closed_after_drop() {
             .starts_with("EBADF:")
     );
 }
+
+#[test]
+fn real_admission_never_promises_atomic_guards_or_publication() {
+    let tree = Tree::new();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    assert!(!fs.supports_atomic_observations());
+    let root = fs.getattr(fs.root(), None, &Default::default()).unwrap();
+    assert!(root.permissions && root.anonymous_files);
+    assert!(!root.conditional_removal && !root.tree_removal && !root.tree_cleanup
+        && !root.atomic_publication && !root.preserve_identity_publication);
+    fuse_async::block_on(write_fuse_file(&fs, b"/file", b"data", &Default::default())).unwrap();
+    let entry = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    assert!(!entry.stat.anonymous_files && entry.stat.permissions);
+    fs.forget(entry.ino, 1).unwrap();
+    fuse_async::block_on(fs.destroy()).unwrap();
+}

@@ -7179,7 +7179,7 @@ impl<'a> ZipInput<'a> {
             return fs.read_file(path).map(Self::Bytes);
         }
         let limit = fs.max_input_bytes();
-        if expected.size > limit {
+        if expected.size > limit as u64 {
             return Err(fs.limit_error("maxInputBytes", limit));
         }
         match fs.open_read_file(path, false) {
@@ -7197,7 +7197,7 @@ impl<'a> ZipInput<'a> {
                 let data = fs.read_file(path)?;
                 let mut stat = fs.stat(path)?;
                 stat.atime_ms = expected.atime_ms;
-                if data.len() != expected.size || stat != *expected {
+                if data.len() as u64 != expected.size || stat != *expected {
                     return Err(format!("source changed while reading: {path}"));
                 }
                 Ok(Self::Bytes(data))
@@ -7209,7 +7209,8 @@ impl<'a> ZipInput<'a> {
     fn len(&self) -> usize {
         match self {
             Self::Bytes(b) => b.len(),
-            Self::Retained { expected, .. } => expected.size,
+            // open bounds retained ZIP input to the addressable input budget.
+            Self::Retained { expected, .. } => expected.size as usize,
         }
     }
 

@@ -1,6 +1,6 @@
 use super::{CommandInput, CommandWriter};
 use crate::shell::builtins::BuiltinOutcome;
-use crate::vfs::SafeBashFs;
+use crate::{ExecutionBudget, ShellLimits};
 use std::collections::BTreeMap;
 
 fn advance_lines(
@@ -112,7 +112,7 @@ impl LineBuffer {
 pub(super) fn run(
     args: &[String],
     mut stdin: CommandInput,
-    fs: &dyn SafeBashFs,
+    budget: &ExecutionBudget,
     write: &mut CommandWriter,
 ) -> BuiltinOutcome {
     let fail = |message: &str| BuiltinOutcome {
@@ -216,7 +216,7 @@ pub(super) fn run(
     if unexpected_operand {
         return fail("unexpected operand");
     }
-    let limits = fs.shell_limits();
+    let limits = &budget.limits;
     let record_limit = 1024 * 1024;
     let input_limit = limits.max_input_bytes.min(16 * 1024 * 1024);
     // Input work and emitted work share a cumulative budget, never reset on flush.
@@ -383,7 +383,7 @@ pub(super) fn run(
     let read = stdin.read_stdin(|chunk| {
         input_bytes = input_bytes.saturating_add(chunk.len());
         if input_bytes > input_limit {
-            result = Err(fs.limit_error("maxInputBytes", input_limit));
+            result = Err(budget.record_exceeded(ShellLimits::limit_error("maxInputBytes", input_limit)));
             return false;
         }
         pending.extend_from_slice(chunk);

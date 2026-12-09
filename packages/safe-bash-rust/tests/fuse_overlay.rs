@@ -3058,3 +3058,34 @@ fn overlay_restoration_retains_ancestor_guards_and_precedes_owned_cleanup() {
         }
     }
 }
+
+
+#[test]
+fn unsupported_restoration_does_not_copy_lower_parent_chain() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let upper = Arc::new(MemoryVfs::new().fuse());
+    for name in [b"parent".as_slice(), b"unrelated"] {
+        let entry = block_on(lower.mkdir(lower.root(), name, 0o755, &Default::default())).unwrap();
+        lower.forget(entry.entry.ino, 1).unwrap();
+    }
+    let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
+    let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
+    let unrelated = fs.lookup(fs.root(), b"unrelated", &Default::default()).unwrap();
+    let ancestors = [FuseAncestorBinding { parent: fs.root(), name: b"unrelated".to_vec(), ino: unrelated.ino }];
+    let error = block_on(fs.mkdir(parent.ino, b"child", 0o700, &FuseMkdirOptions {
+        mutation: FuseMutationOptions { ancestors: &ancestors, ..Default::default() },
+        restore_mode: Some(0o555), ..Default::default()
+    })).unwrap_err();
+    assert!(error.starts_with("ENOTSUP:"), "{error}");
+    assert!(upper.lookup(upper.root(), b"parent", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    let ancestors = [FuseAncestorBinding { parent: fs.root(), name: b"parent".to_vec(), ino: parent.ino }];
+    let child = block_on(fs.mkdir(parent.ino, b"child", 0o700, &FuseMkdirOptions {
+        mutation: FuseMutationOptions { ancestors: &ancestors, ..Default::default() },
+        restore_mode: Some(0o555), ..Default::default()
+    })).unwrap();
+    block_on(child.mode_restore.unwrap().restore()).unwrap();
+    assert_eq!(fs.getattr(child.entry.ino, None, &Default::default()).unwrap().metadata.mode & 0o7777, 0o555);
+    fs.forget(child.entry.ino, 1).unwrap();
+    fs.forget(parent.ino, 1).unwrap(); fs.forget(unrelated.ino, 1).unwrap();
+    block_on(fs.destroy()).unwrap();
+}

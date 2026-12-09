@@ -35,6 +35,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     const completion = new Promise<void>(resolve => { completed = resolve; });
     context.registerCleanup?.(async () => { closeRequested = true; controller.abort(); await completion; });
     let vm: QuickJSAsyncContext | undefined;
+    let callbackError: QuickJSHandle | undefined;
     const timers = new Map<number, { callback: QuickJSHandle; at: number }>();
     const textDecoders = new Map<number, TextDecoder>();
     let timerId = 0;
@@ -100,6 +101,10 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         timers.delete(key);
       });
       vm.setProp(vm.global, '__cancelTimer', cancelTimer); cancelTimer.dispose();
+      const reportCallbackError = vm.newFunction('__reportCallbackError', error => {
+        callbackError ??= error.dup();
+      });
+      vm.setProp(vm.global, '__reportCallbackError', reportCallbackError); reportCallbackError.dispose();
       const host = contextVm.newAsyncifiedFunction('__host', async (operation, payload) => {
         try {
           check(); bound(++operations, limits.operations, 'operations');
@@ -221,6 +226,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             try { await callGuestFunction(vm, timer.callback); }
             finally { timer.callback.dispose(); }
           }
+          if (callbackError) throw vm.dump(callbackError);
         }
         check();
         const state = vm.getPromiseState(entry);
@@ -244,6 +250,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         for (const timer of timers.values()) timer.callback.dispose();
         timers.clear();
         textDecoders.clear();
+        callbackError?.dispose();
         if (vm?.alive) vm.dispose();
       } finally { completed(); }
     }

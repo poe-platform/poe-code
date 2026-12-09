@@ -130,3 +130,37 @@ test('fs promises share bytes and identity with the synchronous filesystem', asy
   assert.equal(stdout, 'true\nAP9B\nENOENT\n');
   assert.deepEqual(await fs.readFile('/async'), new Uint8Array([0, 255, 65]));
 });
+
+for (const source of [
+  `queueMicrotask(() => { throw new Error('callback failed'); });`,
+  `setTimeout(async () => { await Promise.resolve(); throw new Error('callback failed'); }, 0);`,
+]) {
+  test(`asynchronous callback failures fail the command: ${source}`, async () => {
+    let stderr = '';
+    const result = await createNodeCommand().execute({
+      command: 'node', args: ['-e', source],
+      fs: createMemoryFileSystem().fuse!, cwd: '/', env: {}, signal: new AbortController().signal,
+      stdin: toByteSource(''), stdout: { async write() {} },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    });
+    assert.equal(result.exitCode, 1, stderr);
+    assert.match(stderr, /callback failed/);
+  });
+}
+
+test('an uncaught microtask error retires timers before they can write files', async () => {
+  const fs = createMemoryFileSystem();
+  let stderr = '';
+  const result = await createNodeCommand().execute({
+    command: 'node', args: ['-e', `
+      queueMicrotask(() => { throw 'microtask failed'; });
+      setTimeout(() => require('fs').writeFileSync('/unexpected', 'late write'), 0);
+    `],
+    fs: fs.fuse!, cwd: '/', env: {}, signal: new AbortController().signal,
+    stdin: toByteSource(''), stdout: { async write() {} },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  assert.equal(result.exitCode, 1);
+  assert.match(stderr, /microtask failed/);
+  await assert.rejects(fs.stat('/unexpected'));
+});

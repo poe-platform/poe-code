@@ -7,18 +7,26 @@ const bridge = globalThis.__host;
 delete globalThis.__host;
 const schedule = globalThis.__schedule;
 const cancelTimer = globalThis.__cancelTimer;
+const reportCallbackError = globalThis.__reportCallbackError;
 delete globalThis.__schedule;
 delete globalThis.__cancelTimer;
+delete globalThis.__reportCallbackError;
+const runCallback = (callback, args) => {
+  try {
+    const result = callback(...args);
+    if (result instanceof Promise) result.then(undefined, reportCallbackError);
+  } catch (error) { reportCallbackError(error); }
+};
 globalThis.setTimeout = (callback, delay = 0, ...args) => {
   if (typeof callback !== 'function') throw new TypeError('Timer callback must be a function');
-  return schedule(() => callback(...args), Number(delay));
+  return schedule(() => runCallback(callback, args), Number(delay));
 };
 globalThis.clearTimeout = id => cancelTimer(Number(id));
 globalThis.setImmediate = (callback, ...args) => setTimeout(callback, 0, ...args);
 globalThis.clearImmediate = clearTimeout;
 globalThis.queueMicrotask = callback => {
   if (typeof callback !== 'function') throw new TypeError('Microtask callback must be a function');
-  Promise.resolve().then(callback);
+  Promise.resolve().then(() => runCallback(callback, []));
 };
 const call = (op, ...args) => {
   const result = JSON.parse(bridge(op, JSON.stringify(args)));

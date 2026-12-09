@@ -1,0 +1,277 @@
+use super::*;
+use crate::CancellationToken;
+
+/// Owns an independently acquired handle and the entire retained lookup walk.
+/// Explicit release reports cleanup failures; Drop retires acquisitions on every
+/// early return. The displayed path is never used to recover authority.
+pub struct OpenedFuseFile<'a> {
+    pub path: ResolvedFusePath<'a>,
+    pub fh: FuseFileHandle,
+    fs: &'a dyn FuseFileSystem,
+    completion: Option<Result<(), String>>,
+}
+
+impl OpenedFuseFile<'_> {
+    pub fn release(&mut self) -> Result<(), String> {
+        if let Some(result) = &self.completion {
+            return result.clone();
+        }
+        let result = self.fs.release(self.path.entry.ino, self.fh);
+        let lookups = self.path.forget();
+        let result = combine_cleanup(result, lookups);
+        self.completion = Some(result.clone());
+        result
+    }
+}
+
+impl Drop for OpenedFuseFile<'_> {
+    fn drop(&mut self) {
+        if self.completion.is_none() {
+            let _ = self.release();
+        }
+    }
+}
+
+fn combine_cleanup<T>(result: Result<T, String>, cleanup: Result<(), String>) -> Result<T, String> {
+    match (result, cleanup) {
+        (Ok(value), Ok(())) => Ok(value),
+        (Ok(_), Err(error)) | (Err(error), Ok(())) => Err(error),
+        (Err(error), Err(cleanup)) => Err(format!("{error}; file cleanup failed: {cleanup}")),
+    }
+}
+
+/// Open existing inode authority. Namespace creation is a separate create or
+/// publication operation; this function never re-resolves a displayed path.
+pub fn open_fuse_file<'a>(
+    fs: &'a dyn FuseFileSystem,
+    path: &[u8],
+    open: &FuseOpenOptions,
+    options: &ResolveFusePathOptions<'_>,
+) -> Result<OpenedFuseFile<'a>, String> {
+    let mut path = resolve_fuse_path(fs, path, options)?;
+    let controls = &options.operation;
+    let open = FuseOpenOptions {
+        access: open.access,
+        special: open.special.or_else(|| {
+            (path.entry.stat.metadata.mode & 0o170000 == 0o020000)
+                .then_some(FuseSpecialType::Character)
+        }),
+    };
+    let opening = (|| {
+        controls.check()?;
+        if path.entry.stat.metadata.kind == VfsEntryKind::Symlink {
+            return Err("ELOOP: cannot open an unfollowed symlink".into());
+        }
+        fs.open(path.entry.ino, &open, controls)
+    })();
+    let fh = match opening {
+        Ok(fh) => fh,
+        Err(error) => {
+            return combine_cleanup(Err(controls.check().err().unwrap_or(error)), path.forget());
+        }
+    };
+    let mut file = OpenedFuseFile {
+        path,
+        fh,
+        fs,
+        completion: None,
+    };
+    let observing = (|| {
+        controls.check()?;
+        let stat = fs.getattr(file.path.entry.ino, Some(fh), controls)?;
+        controls.check()?;
+        file.path.entry.stat = stat;
+        Ok(())
+    })();
+    if let Err(error) = observing {
+        return combine_cleanup(Err(controls.check().err().unwrap_or(error)), file.release());
+    }
+    Ok(file)
+}
+
+pub struct FuseReadOptions<'a> {
+    pub resolution: ResolveFusePathOptions<'a>,
+    pub start: u64,
+    pub end_exclusive: Option<u64>,
+    pub chunk_size: usize,
+    pub max_bytes: Option<usize>,
+}
+
+impl Default for FuseReadOptions<'_> {
+    fn default() -> Self {
+        Self {
+            resolution: ResolveFusePathOptions::default(),
+            start: 0,
+            end_exclusive: None,
+            chunk_size: 65536,
+            max_bytes: None,
+        }
+    }
+}
+
+/// Incremental reads own their handle until EOF, close, error or Drop. Each next
+/// performs at most one provider read; no next chunk is requested in advance.
+pub struct FuseReadStream<'a> {
+    file: OpenedFuseFile<'a>,
+    cancel: Option<CancellationToken>,
+    position: u64,
+    end: u64,
+    chunk_size: usize,
+    max_bytes: Option<usize>,
+    total: usize,
+    needs_bound: bool,
+    done: bool,
+}
+
+impl FuseReadStream<'_> {
+    pub fn close(&mut self) -> Result<(), String> {
+        self.done = true;
+        self.file.release()
+    }
+}
+
+impl Iterator for FuseReadStream<'_> {
+    type Item = Result<Vec<u8>, String>;
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.done {
+            return None;
+        }
+        let reading = (|| {
+            let controls = FuseOptions {
+                cancel: self.cancel.as_ref(),
+            };
+            controls.check()?;
+            if self.position >= self.end {
+                return Ok(Vec::new());
+            }
+            let mut maximum = (self.chunk_size as u64).min(self.end - self.position) as usize;
+            if self.needs_bound {
+                maximum = maximum.min(1);
+            }
+            if let Some(limit) = self.max_bytes {
+                maximum = maximum.min(limit.saturating_sub(self.total).saturating_add(1));
+            }
+            let chunk = self.file.fs.read(
+                self.file.path.entry.ino,
+                self.file.fh,
+                self.position,
+                maximum,
+                &controls,
+            )?;
+            controls.check()?;
+            if chunk.len() > maximum {
+                return Err("EIO: provider exceeded requested read size".into());
+            }
+            if !chunk.is_empty() && self.needs_bound {
+                return Err("EFBIG: whole-stream input requires a finite byte bound".into());
+            }
+            if self
+                .max_bytes
+                .is_some_and(|limit| chunk.len() > limit.saturating_sub(self.total))
+            {
+                return Err("EFBIG: read byte limit exceeded".into());
+            }
+            self.total = self
+                .total
+                .checked_add(chunk.len())
+                .ok_or("EFBIG: read length overflow")?;
+            self.position += chunk.len() as u64;
+            Ok(chunk)
+        })();
+        match reading {
+            Ok(chunk) if !chunk.is_empty() => Some(Ok(chunk)),
+            Ok(_) => self.close().err().map(Err),
+            Err(error) => Some(combine_cleanup(Err(error), self.close())),
+        }
+    }
+}
+
+fn read_chunks<'a>(
+    fs: &'a dyn FuseFileSystem,
+    path: &[u8],
+    options: &FuseReadOptions<'_>,
+    whole_file: bool,
+) -> Result<FuseReadStream<'a>, String> {
+    let controls = &options.resolution.operation;
+    controls.check()?;
+    let end = options.end_exclusive.unwrap_or(i64::MAX as u64);
+    validate_offset(options.start)?;
+    validate_offset(end)?;
+    if end < options.start || options.chunk_size == 0 {
+        return Err("EINVAL: invalid read range or chunk size".into());
+    }
+    let mut file = open_fuse_file(
+        fs,
+        path,
+        &FuseOpenOptions {
+            access: FuseAccess::Read,
+            special: None,
+        },
+        &options.resolution,
+    )?;
+    let admission = (|| {
+        controls.check()?;
+        let info = match fs.file_info(file.path.entry.ino, file.fh, controls) {
+            Ok(info) => Some(info),
+            Err(error) if error.starts_with("ENOTSUP:") => None,
+            Err(error) => return Err(error),
+        };
+        controls.check()?;
+        if options.start != 0 && !info.is_some_and(|info| info.seekable) {
+            return Err("ESPIPE: stream does not support positioned reads".into());
+        }
+        if info.is_some_and(|info| info.seekable)
+            && options
+                .max_bytes
+                .is_some_and(|limit| file.path.entry.stat.metadata.size > limit)
+        {
+            return Err("EFBIG: file exceeds read byte limit".into());
+        }
+        let regular = file.path.entry.stat.metadata.kind == VfsEntryKind::File
+            && file.path.entry.stat.metadata.mode & 0o170000 == 0o100000;
+        Ok(whole_file
+            && options.max_bytes.is_none()
+            && (!regular || !info.is_some_and(|info| info.seekable || info.whole_file)))
+    })();
+    let needs_bound = match admission {
+        Ok(needs_bound) => needs_bound,
+        Err(error) => {
+            return combine_cleanup(Err(controls.check().err().unwrap_or(error)), file.release());
+        }
+    };
+    Ok(FuseReadStream {
+        file,
+        cancel: controls.cancel.cloned(),
+        position: options.start,
+        end,
+        chunk_size: options.chunk_size,
+        max_bytes: options.max_bytes,
+        total: 0,
+        needs_bound,
+        done: false,
+    })
+}
+
+pub fn read_fuse_file_stream<'a>(
+    fs: &'a dyn FuseFileSystem,
+    path: &[u8],
+    options: &FuseReadOptions<'_>,
+) -> Result<FuseReadStream<'a>, String> {
+    read_chunks(fs, path, options, false)
+}
+
+pub fn read_fuse_file(
+    fs: &dyn FuseFileSystem,
+    path: &[u8],
+    options: &FuseReadOptions<'_>,
+) -> Result<Vec<u8>, String> {
+    let stream = read_chunks(fs, path, options, true)?;
+    let mut data = Vec::new();
+    for chunk in stream {
+        let chunk = chunk?;
+        data.try_reserve(chunk.len())
+            .map_err(|_| "ENOSPC: insufficient memory for file collection")?;
+        data.extend_from_slice(&chunk);
+    }
+    Ok(data)
+}

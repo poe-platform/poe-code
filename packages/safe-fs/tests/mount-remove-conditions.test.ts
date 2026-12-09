@@ -1,131 +1,90 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { FsError } from "../src/contracts/errors.js";
-import type { RemoveOptions } from "../src/contracts/filesystem.js";
-import type { ConditionalMutationBinding } from "../src/fs/memory/index.js";
-import { createMemoryFileSystem } from "../src/fs/memory/index.js";
-import { createMountFileSystem } from "../src/fs/mount/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../src/fs/mount/fuse.js";
+import { readFuseFile, writeFuseFile, statFusePath, resolveFusePath } from "../src/fs/fuse-runtime.js";
+import { mkdirFusePath, renameFusePath, removeFusePath, resolveFuseParent } from "../src/fs/fuse-path-mutations.js";
+import { fuseCommitGuard } from "../src/fs/fuse-atomic.js";
 
 for (const race of ["none", "local ancestor", "outer ancestor", "entry"] as const) {
   test(`mounted conditional rm preserves identities: ${race}`, async () => {
-    const root = createMemoryFileSystem();
-    await root.mkdir("/outer");
-    const writable = createMemoryFileSystem();
-    await writable.mkdir("/parent");
-    await writable.writeFile("/parent/file", new Uint8Array([1]));
+    const root = createMemoryFuseFileSystem(), writable = createMemoryFuseFileSystem();
+    await mkdirFusePath(root, "/outer"); await mkdirFusePath(writable, "/parent");
+    await writeFuseFile(writable, "/parent/file", Uint8Array.of(1));
     let calls = 0;
-    const backend = new Proxy(writable, { get(target, key) {
-      if (key === "rm") return async (...args: Parameters<typeof writable.rm>) => {
-        calls++;
-        if (race === "local ancestor") {
-          await writable.rename("/parent", "/old");
-          await writable.mkdir("/parent");
-          await writable.writeFile("/parent/file", new Uint8Array([2]));
-        }
-        if (race === "outer ancestor") {
-          await root.rename("/outer", "/old-outer");
-          await root.mkdir("/outer");
-        }
-        if (race === "entry") {
-          await writable.rm("/parent/file");
-          await writable.writeFile("/parent/file", new Uint8Array([2]));
-        }
-        return writable.rm(...args);
-      };
-      const value: unknown = Reflect.get(target, key);
-      return typeof value === "function" ? value.bind(target) : value;
-    } });
-    const mounted = createMountFileSystem({ root, mounts: { "/outer/org": backend } });
-    const path = "/outer/org/parent/file";
-    const expected = await mounted.lstat(path);
-    const ancestors = await Promise.all(["/", "/outer", "/outer/org", "/outer/org/parent"].map(async path => ({
-      path, stat: await mounted.lstat(path),
-    })));
-    const parent = ancestors.at(-1)!.stat;
-    const removed = mounted.rm(path, { expected, parent, ancestors });
-    if (race === "none") {
-      await removed;
-      await assert.rejects(writable.lstat("/parent/file"), { code: "ENOENT" });
-    } else {
-      await assert.rejects(removed, { code: "EAGAIN" });
-      assert.deepEqual(await writable.readFile(race === "local ancestor" ? "/old/file" : "/parent/file"),
-        new Uint8Array([race === "entry" ? 2 : 1]));
-      if (race === "local ancestor") assert.deepEqual(await writable.readFile("/parent/file"), new Uint8Array([2]));
-    }
-    assert.equal(calls, 1);
+    const unlink = writable.unlink!.bind(writable);
+    writable.unlink = async (...args) => {
+      calls++;
+      if (race === "local ancestor") {
+        await renameFusePath(writable, "/parent", "/old"); await mkdirFusePath(writable, "/parent"); await writeFuseFile(writable, "/parent/file", Uint8Array.of(2));
+      }
+      if (race === "outer ancestor") { await renameFusePath(root, "/outer", "/old-outer"); await mkdirFusePath(root, "/outer"); }
+      if (race === "entry") { await unlink(args[0], args[1]); await writeFuseFile(writable, "/parent/file", Uint8Array.of(2)); }
+      return unlink(...args);
+    };
+    const mounted = createMountFuseFileSystem([{ path: "/", core: root, readOnly: false }, { path: "/outer/org", core: writable, readOnly: false }]);
+    const path = "/outer/org/parent/file", target = await resolveFuseParent(mounted, path);
+    const expected = (await statFusePath(mounted, path)).revision!;
+    try {
+      const removed = mounted.unlink!(target.ino, target.name, { expected, ancestors: target.ancestors });
+      if (race === "none") { await removed; await assert.rejects(statFusePath(writable, "/parent/file"), { code: "ENOENT" }); }
+      else {
+        await assert.rejects(removed, { code: "EAGAIN" });
+        assert.deepEqual(await readFuseFile(writable, race === "local ancestor" ? "/old/file" : "/parent/file"), Uint8Array.of(race === "entry" ? 2 : 1));
+        if (race === "local ancestor") assert.deepEqual(await readFuseFile(writable, "/parent/file"), Uint8Array.of(2));
+      }
+      assert.equal(calls, 1);
+    } finally { await target.forget(); await mounted.destroy(); await root.destroy(); await writable.destroy(); }
   });
 }
 
-for (const mounted of [false, true]) {
-  for (const condition of ["commitGuard", "expected", "parent", "ancestors"] as const) {
-    for (const stale of [false, true]) {
-      test(`Memory rm enforces ${condition} alone, mounted=${mounted}, stale=${stale}`, async () => {
-        const backend = createMemoryFileSystem();
-        await backend.mkdir("/parent");
-        await backend.mkdir("/other");
-        await backend.writeFile("/parent/file", new Uint8Array([1]));
-        const fs = mounted ? createMountFileSystem({ root: backend }) : backend;
-        const expected = await fs.lstat("/parent/file");
-        const parent = await fs.lstat(stale ? "/other" : "/parent");
-        const ancestors = await Promise.all(["/", "/parent"].map(async path => ({ path, stat: await fs.lstat(path) })));
-        let calls = 0;
-        const options: RemoveOptions & Partial<ConditionalMutationBinding> = {
-          ...(condition === "commitGuard" ? { commitGuard: (): true => { calls++; if (stale) throw new FsError("EAGAIN"); return true; } } : {}),
-          ...(condition === "expected" ? { expected } : {}),
-          ...(condition === "parent" ? { parent } : {}),
-          ...(condition === "ancestors" ? { ancestors } : {}),
-        };
-        if (stale && condition === "expected") {
-          await backend.rm("/parent/file");
-          await backend.writeFile("/parent/file", new Uint8Array([1]));
-        }
-        if (stale && condition === "ancestors") {
-          await backend.rename("/parent", "/old");
-          await backend.mkdir("/parent");
-          await backend.writeFile("/parent/file", new Uint8Array([1]));
-        }
-        const removed = fs.rm("/parent/file", options);
-        if (stale) {
-          await assert.rejects(removed, { code: "EAGAIN" });
-          assert.deepEqual(await backend.readFile("/parent/file"), new Uint8Array([1]));
-        } else {
-          await removed;
-          await assert.rejects(backend.lstat("/parent/file"), { code: "ENOENT" });
-        }
-        assert.equal(calls, condition === "commitGuard" ? 1 : 0);
-      });
-    }
-  }
+for (const mounted of [false, true]) for (const condition of ["guard", "expected", "ancestors"] as const) for (const stale of [false, true]) {
+  test(`native rm enforces ${condition} alone, mounted=${mounted}, stale=${stale}`, async () => {
+    const backend = createMemoryFuseFileSystem(); await mkdirFusePath(backend, "/parent");
+    await writeFuseFile(backend, "/parent/file", Uint8Array.of(1));
+    const fs = mounted ? createMountFuseFileSystem([{ path: "/", core: backend, readOnly: false }]) : backend;
+    const target = await resolveFuseParent(fs, "/parent/file");
+    const expected = (await statFusePath(fs, "/parent/file")).revision!;
+    let calls = 0;
+    const options = {
+      ...(condition === "guard" ? { [fuseCommitGuard]: () => { calls++; if (stale) throw new FsError("EAGAIN"); } } : {}),
+      ...(condition === "expected" ? { expected } : {}),
+      ...(condition === "ancestors" ? { ancestors: target.ancestors } : {}),
+    };
+    try {
+      if (stale && condition === "expected") { await removeFusePath(backend, "/parent/file"); await writeFuseFile(backend, "/parent/file", Uint8Array.of(1)); }
+      if (stale && condition === "ancestors") {
+        await renameFusePath(backend, "/parent", "/old"); await mkdirFusePath(backend, "/parent"); await writeFuseFile(backend, "/parent/file", Uint8Array.of(1));
+      }
+      const removed = fs.unlink!(target.ino, target.name, options);
+      if (stale) { await assert.rejects(removed, { code: "EAGAIN" }); assert.deepEqual(await readFuseFile(backend, "/parent/file"), Uint8Array.of(1)); }
+      else { await removed; await assert.rejects(statFusePath(backend, "/parent/file"), { code: "ENOENT" }); }
+      assert.equal(calls, condition === "guard" ? 1 : 0);
+    } finally { await target.forget(); await fs.destroy(); if (mounted) await backend.destroy(); }
+  });
 }
 
-for (const recursive of [false, true]) {
-  for (const unavailable of ["atomicEntryRemoval", "atomicTreeRemoval"] as const) {
-    for (const advertised of [false, true]) {
-      test(`mounted conditional rm checks exact capability and method: recursive=${recursive}, unavailable=${unavailable}, advertised=${advertised}`, async () => {
-        const memory = createMemoryFileSystem();
-        await memory.mkdir("/folder");
-        await memory.writeFile("/folder/file", new Uint8Array([1]));
-        let calls = 0;
-        const backend = new Proxy(memory, { get(target, key) {
-          if (key === "capabilitiesFor") return async () => ({ ...target.capabilities, [unavailable]: advertised });
-          if (advertised && key === (unavailable === "atomicEntryRemoval" ? "removeEntryConditional" : "removeTreeConditional")) return undefined;
-          if (key === "rm") return (...args: Parameters<typeof memory.rm>) => { calls++; return target.rm(...args); };
-          const value: unknown = Reflect.get(target, key, target);
-          return typeof value === "function" ? value.bind(target) : value;
-        } });
-        const fs = createMountFileSystem({ root: backend });
-        const path = recursive ? "/folder" : "/folder/file";
-        const removed = fs.rm(path, { recursive, expected: await fs.lstat(path) });
-        if (unavailable === (recursive ? "atomicTreeRemoval" : "atomicEntryRemoval")) {
-          await assert.rejects(removed, { code: "ENOTSUP" });
-          assert.equal(calls, 0);
-          assert.deepEqual(await memory.readFile("/folder/file"), new Uint8Array([1]));
-        } else {
-          await removed;
-          assert.equal(calls, 1);
-          await assert.rejects(memory.lstat(path), { code: "ENOENT" });
-        }
-      });
-    }
-  }
-}
+for (const recursive of [false, true]) test(`missing native removal rejects before mutation, recursive=${recursive}`, async () => {
+  const backend = createMemoryFuseFileSystem(); await mkdirFusePath(backend, "/folder"); await writeFuseFile(backend, "/folder/file", Uint8Array.of(1));
+  const root = { ...backend };
+  if (recursive) delete root.removeTree; else delete root.unlink;
+  const fs = createMountFuseFileSystem([{ path: "/", core: root, readOnly: false }]);
+  const path = recursive ? "/folder" : "/folder/file";
+  try {
+    await assert.rejects(removeFusePath(fs, path, { recursive, expected: (await statFusePath(fs, path)).revision! }), { code: "ENOTSUP" });
+    assert.deepEqual(await readFuseFile(backend, "/folder/file"), Uint8Array.of(1));
+  } finally { await fs.destroy(); await backend.destroy(); }
+});
+
+test("retained parent removal cannot be redirected by parent replacement", async () => {
+  const backend = createMemoryFuseFileSystem(); await mkdirFusePath(backend, "/parent"); await writeFuseFile(backend, "/parent/file", Uint8Array.of(1));
+  const fs = createMountFuseFileSystem([{ path: "/", core: backend, readOnly: false }]);
+  const parent = await resolveFusePath(fs, "/parent");
+  try {
+    await renameFusePath(backend, "/parent", "/old"); await mkdirFusePath(backend, "/parent"); await writeFuseFile(backend, "/parent/file", Uint8Array.of(2));
+    await fs.unlink!(parent.ino, new TextEncoder().encode("file"));
+    assert.deepEqual(await readFuseFile(backend, "/parent/file"), Uint8Array.of(2));
+    await assert.rejects(statFusePath(backend, "/old/file"), { code: "ENOENT" });
+  } finally { await parent.forget(); await fs.destroy(); await backend.destroy(); }
+});

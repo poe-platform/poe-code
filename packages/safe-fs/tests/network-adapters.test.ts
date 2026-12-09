@@ -40,7 +40,7 @@ describe("explicit network adapters", () => {
     await filesystem.destroy();
   });
 
-  it("compares retained WebDAV references through readonly views without treating protocol text as inode authority", async () => {
+  it("compares retained WebDAV references through readonly views and validated resource identifiers", async () => {
     const identity =
       '<d:multistatus xmlns:d="DAV:"><d:response><d:href>/dav/file</d:href><d:propstat><d:prop><d:resource-id><d:href>urn:uuid:00000000-0000-0000-0000-000000000001</d:href></d:resource-id></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>';
     const fetch: WebDavFetch = async (url, init) =>
@@ -55,7 +55,7 @@ describe("explicit network adapters", () => {
       const alias = await resolveFusePath(readonly, "/file");
       const independent = await resolveFusePath(right, "/file");
       expect(await compareFuseInodes(left, original.ino, readonly, alias.ino, {})).toBe(true);
-      expect(await compareFuseInodes(left, original.ino, right, independent.ino, {})).toBeUndefined();
+      expect(await compareFuseInodes(left, original.ino, right, independent.ino, {})).toBe(true);
       await Promise.all([original.forget(), alias.forget(), independent.forget()]);
     } finally { await readonly.destroy(); await left.destroy(); await right.destroy(); }
   });

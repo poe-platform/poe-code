@@ -42,7 +42,7 @@ for (const view of views) for (const method of ["stat", "lstat"] as const) {
     } });
     const fs = view.wrap(provider);
     onTestFinished(() => fs.destroy());
-    const snapshot = await statFusePath(fs, "/file", { followFinalSymlink: method === "stat" });
+    const snapshot = await statFusePath(fs, "/file", { followFinal: method === "stat" });
     expect(snapshot.filesystemType).toBe("fixture");
     expect(reads).toBe(sizeReads);
     const firstReads = reads;
@@ -51,7 +51,7 @@ for (const view of views) for (const method of ["stat", "lstat"] as const) {
     expect(descriptor?.get).toBeUndefined();
     filesystemType = "changed-fixture";
     expect(snapshot.filesystemType).toBe("fixture");
-    expect((await statFusePath(fs, "/file", { followFinalSymlink: method === "stat" })).filesystemType).toBe("changed-fixture");
+    expect((await statFusePath(fs, "/file", { followFinal: method === "stat" })).filesystemType).toBe("changed-fixture");
     expect(reads).toBe(firstReads * 2);
     expect(reads).toBe(sizeReads);
     expect(await readFuseFile(backing, "/file")).toEqual(Uint8Array.of(7));

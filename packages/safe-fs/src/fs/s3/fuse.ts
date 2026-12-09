@@ -268,7 +268,25 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
       const raw = output.Body;
       let source: ByteSource;
       if (raw instanceof Uint8Array) source = toByteSource(raw);
-      else if (raw && Symbol.asyncIterator in raw) source = raw;
+      else if (raw && Symbol.asyncIterator in raw) {
+        const iterator = raw[Symbol.asyncIterator]();
+        let returned = false;
+        source = { [Symbol.asyncIterator]: () => ({
+          next: () => iterator.next(),
+          async return() {
+            if (!returned) {
+              returned = true;
+              try { await iterator.return?.(); }
+              finally {
+                if ('destroy' in raw && typeof raw.destroy === 'function'
+                  && !('destroyed' in raw && raw.destroyed)) raw.destroy();
+                else if (!iterator.return && 'cancel' in raw && typeof raw.cancel === 'function') await raw.cancel();
+              }
+            }
+            return { done: true, value: undefined };
+          },
+        }) };
+      }
       else if (raw && 'transformToByteArray' in raw) source = toByteSource(await raw.transformToByteArray());
       else throw new FsError('EIO');
       if (node.metadata.ETag && output.ETag !== node.metadata.ETag || controls.signal?.aborted) {
@@ -277,7 +295,9 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
         controls.signal?.throwIfAborted();
         throw new FsError('EAGAIN');
       }
-      return { source, metadata: output, signal: scoped.signal, close };
+      const metadata = output.ContentLength === undefined && node.metadata.ETag && output.ETag === node.metadata.ETag
+        ? { ...output, ContentLength: node.metadata.ContentLength } : output;
+      return { source, metadata, signal: scoped.signal, close };
     } catch (error) { close(); throw error; }
   };
   const put = async (key: string, bytes: Uint8Array, controls: FsOptions, etag: string | null | undefined, metadata: Record<string, string> = {}) => {

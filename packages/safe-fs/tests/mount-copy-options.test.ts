@@ -1,113 +1,66 @@
-import { describe, expect, it, vi } from "vitest";
-import { FsError, MemoryFileSystem, createMountFileSystem } from "../src/index.js";
-import type { ByteSource, WriteFileOptions } from "../src/index.js";
+import { expect, it, vi } from "vitest";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../src/fs/mount/fuse.js";
+import { readFuseFile, readFuseFileStream, writeFuseFile, statFusePath } from "../src/fs/fuse-runtime.js";
 
-class StrictDestination extends MemoryFileSystem {
-  writes: WriteFileOptions[] = [];
-
-  validate(options: WriteFileOptions) {
-    for (const key of Object.keys(options)) {
-      if (!["signal", "flag", "mode"].includes(key)) throw new FsError("EINVAL");
-    }
-    this.writes.push(options);
-  }
-
-  override async writeFile(path: string, data: Uint8Array, options: WriteFileOptions = {}) {
-    this.validate(options);
-    await super.writeFile(path, data, options);
-  }
-
-  override async writeStream(path: string, source: ByteSource, options: WriteFileOptions = {}) {
-    this.validate(options);
-    await super.writeStream(path, source, options);
-  }
+async function setup() {
+  const reader = createMemoryFuseFileSystem(), writer = createMemoryFuseFileSystem(), root = createMemoryFuseFileSystem();
+  const bytes = new TextEncoder().encode("payload");
+  await writeFuseFile(reader, "/source", bytes, { mode: 0o640 });
+  const create = vi.fn(writer.create!.bind(writer));
+  const fs = createMountFuseFileSystem([{ path: "/", core: root, readOnly: false },
+    { path: "/source", core: reader, readOnly: false }, { path: "/target", core: { ...writer, create }, readOnly: false }]);
+  return { reader, writer, bytes, fs, create, async close() { await fs.destroy(); await reader.destroy(); await writer.destroy(); await root.destroy(); } };
 }
 
-for (const streaming of [false, true]) {
-  describe(`mount copy options, streaming=${streaming}`, () => {
-    async function setup() {
-      const reader = new MemoryFileSystem();
-      Object.defineProperty(reader, "capabilities", { value: { ...reader.capabilities, streamingRead: streaming } });
-      const writer = new StrictDestination();
-      const bytes = new TextEncoder().encode("payload");
-      await reader.writeFile("/source", bytes, { mode: 0o640 });
-      const fs = createMountFileSystem({ root: new MemoryFileSystem(), mounts: { "/source": reader, "/target": writer } });
-      return { reader, writer, bytes, fs };
-    }
+for (const flag of ["w", "wx"] as const) it(`streams across mounts with ${flag} and source mode`, async () => {
+  const { fs, writer, bytes, create, close } = await setup();
+  try {
+    const signal = new AbortController().signal;
+    const source = await statFusePath(fs, "/source/source");
+    await writeFuseFile(fs, "/target/copy", readFuseFileStream(fs, "/source/source", { signal }), { flag, mode: source.mode! & 0o777, signal });
+    expect(await readFuseFile(writer, "/copy")).toEqual(bytes);
+    expect((await statFusePath(writer, "/copy")).mode! & 0o777).toBe(0o640);
+    expect(create.mock.calls[0]?.[2]).toMatchObject({ flag, mode: 0o640, signal });
+  } finally { await close(); }
+});
 
-    it.each(["omitted", "signal", "exclusive-false", "exclusive-true"])("translates %s options", async label => {
-      const { writer, bytes, fs } = await setup();
-      const signal = new AbortController().signal;
-      const options = label === "omitted" ? undefined : label === "signal" ? { signal } : { signal, exclusive: label === "exclusive-true" };
-      await fs.copyFile("/source/source", "/target/copy", options);
-      expect(await writer.readFile("/copy")).toEqual(bytes);
-      expect((await writer.stat("/copy")).mode & 0o777).toBe(0o640);
-      expect(writer.writes[0]).toEqual({ signal: options?.signal, flag: "wx", mode: 0o640 });
-    });
+it("exclusive streaming refuses an existing destination without reading the source", async () => {
+  const { fs, writer, create, close } = await setup();
+  try {
+    await writeFuseFile(writer, "/copy", Uint8Array.of(9));
+    let acquired = false;
+    const source = (async function* () { acquired = true; yield Uint8Array.of(1); })();
+    await expect(writeFuseFile(fs, "/target/copy", source, { flag: "wx" })).rejects.toMatchObject({ code: "EEXIST" });
+    expect(acquired).toBe(false);
+    expect(create).not.toHaveBeenCalled();
+    expect(await readFuseFile(writer, "/copy")).toEqual(Uint8Array.of(9));
+  } finally { await close(); }
+});
 
-    it("overwrites with w, but rejects an exclusive existing target", async () => {
-      const { writer, bytes, fs } = await setup();
-      await writer.writeFile("/copy", new Uint8Array([9]));
-      writer.writes.length = 0;
-      await expect(fs.copyFile("/source/source", "/target/copy", { exclusive: true })).rejects.toMatchObject({ code: "EEXIST" });
-      expect(writer.writes).toHaveLength(0);
-      await fs.copyFile("/source/source", "/target/copy", { exclusive: false });
-      expect(writer.writes[0]?.flag).toBe("w");
-      expect(await writer.readFile("/copy")).toEqual(bytes);
+it("exclusive creation preserves a target appearing during native create", async () => {
+  const { fs, writer, create, close } = await setup();
+  try {
+    create.mockImplementationOnce(async (parent, name, options) => {
+      await writeFuseFile(writer, "/copy", Uint8Array.of(9));
+      return writer.create!(parent, name, options);
     });
+    await expect(writeFuseFile(fs, "/target/copy", readFuseFileStream(fs, "/source/source"), { flag: "wx" })).rejects.toMatchObject({ code: "EEXIST" });
+    expect(await readFuseFile(writer, "/copy")).toEqual(Uint8Array.of(9));
+  } finally { await close(); }
+});
 
-    it("retains atomic creation when a missing target appears during transfer", async () => {
-      const { writer, fs } = await setup();
-      const original = new Uint8Array([9]);
-      if (streaming) {
-        const write = writer.writeStream.bind(writer);
-        writer.writeStream = async (path, source, options) => {
-          await MemoryFileSystem.prototype.writeFile.call(writer, path, original);
-          await write(path, source, options);
-        };
-      } else {
-        const write = writer.writeFile.bind(writer);
-        writer.writeFile = async (path, bytes, options) => {
-          await MemoryFileSystem.prototype.writeFile.call(writer, path, original);
-          await write(path, bytes, options);
-        };
-      }
-      await expect(fs.copyFile("/source/source", "/target/copy", { exclusive: false })).rejects.toMatchObject({ code: "EEXIST" });
-      expect(writer.writes[0]?.flag).toBe("wx");
-      expect(await writer.readFile("/copy")).toEqual(original);
-    });
-
-    it("omits mode when destination permissions are unsupported", async () => {
-      const { writer, fs } = await setup();
-      Object.defineProperty(writer, "capabilities", { value: { ...writer.capabilities, permissions: false } });
-      await fs.copyFile("/source/source", "/target/copy", { exclusive: false });
-      expect(writer.writes[0]).not.toHaveProperty("mode");
-    });
-
-    it("forwards cancellation without publishing data", async () => {
-      const { reader, writer, fs } = await setup();
-      const controller = new AbortController();
-      const reason = new Error("cancel copy");
-      const closed = vi.fn();
-      if (streaming) {
-        reader.readStream = (_path, options) => (async function* () {
-          try {
-            expect(options?.signal).toBe(controller.signal);
-            controller.abort(reason);
-            yield new Uint8Array([1]);
-          } finally { closed(); }
-        })();
-      } else {
-        reader.readFile = async (_path, options) => {
-          expect(options?.signal).toBe(controller.signal);
-          controller.abort(reason);
-          return new Uint8Array([1]);
-        };
-      }
-      await expect(fs.copyFile("/source/source", "/target/copy", { signal: controller.signal, exclusive: false })).rejects.toBe(reason);
-      if (streaming) expect(closed).toHaveBeenCalledOnce();
-      expect(writer.writes).toHaveLength(0);
-      await expect(writer.stat("/copy")).rejects.toMatchObject({ code: "ENOENT" });
-    });
-  });
-}
+it("stream cancellation closes source and destination handles", async () => {
+  const reader = createMemoryFuseFileSystem(), writer = createMemoryFuseFileSystem();
+  await writeFuseFile(reader, "/source", Uint8Array.of(1));
+  const controller = new AbortController(), reason = new Error("cancel transfer");
+  const sourceRelease = vi.fn(reader.release.bind(reader)), destinationRelease = vi.fn(writer.release.bind(writer));
+  const fs = createMountFuseFileSystem([{ path: "/", readOnly: false, core: { ...reader, release: sourceRelease,
+    read: async (...args) => { const bytes = await reader.read(...args); controller.abort(reason); return bytes; },
+  } }, { path: "/target", core: { ...writer, release: destinationRelease }, readOnly: false }]);
+  try {
+    await expect(writeFuseFile(fs, "/target/copy", readFuseFileStream(fs, "/source", { signal: controller.signal }), { signal: controller.signal })).rejects.toBe(reason);
+    expect(sourceRelease).toHaveBeenCalledOnce(); expect(destinationRelease).toHaveBeenCalledOnce();
+    expect(await readFuseFile(writer, "/copy")).toEqual(new Uint8Array());
+  } finally { await fs.destroy(); await reader.destroy(); await writer.destroy(); }
+});

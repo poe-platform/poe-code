@@ -5,10 +5,31 @@ import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
 import { createMountFuseFileSystem } from "../src/fs/mount/fuse.js";
 import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 import { toByteSource } from "../src/contracts/io.js";
+import { readFuseFileStream, writeFuseFile } from "../src/fs/fuse-runtime.js";
 
 const original = Object.getOwnPropertyDescriptor(AbortSignal, "any");
 beforeEach(() => { Reflect.deleteProperty(AbortSignal, "any"); });
 afterEach(() => { if (original) Object.defineProperty(AbortSignal, "any", original); });
+
+it.each(["unstarted", "complete", "return", "failure"] as const)("stream %s retires caller listeners without AbortSignal.any", async ending => {
+  const fs = createMemoryFuseFileSystem(), caller = new AbortController();
+  try {
+    await writeFuseFile(fs, "/file", Uint8Array.of(1, 2));
+    const stream = readFuseFileStream(fs, ending === "failure" ? "/absent" : "/file", { signal: caller.signal, chunkSize: 1 });
+    expect(getEventListeners(caller.signal, "abort")).toEqual([]);
+    if (ending === "complete") {
+      const bytes = [];
+      for await (const chunk of stream) bytes.push(...chunk);
+      expect(bytes).toEqual([1, 2]);
+    } else if (ending === "failure") {
+      await expect(stream.next()).rejects.toMatchObject({ code: "ENOENT" });
+    } else {
+      if (ending === "return") expect((await stream.next()).value).toEqual(Uint8Array.of(1));
+      await stream.return(undefined);
+    }
+    expect(getEventListeners(caller.signal, "abort")).toEqual([]);
+  } finally { await fs.destroy(); }
+});
 
 it("releases combined scope listeners after success and admission failure", async () => {
   const memory = createMemoryFuseFileSystem();

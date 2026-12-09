@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { FsError } from "../src/contracts/errors.js";
 import type { FuseFileSystem, FuseRemovalContext, FuseStat } from "../src/contracts/fuse.js";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { resolveFusePath, writeFuseFile } from "../src/fs/fuse-runtime.js";
 import { mkdirFusePath, removeFusePath, setattrFusePath, symlinkFusePath } from "../src/fs/fuse-path-mutations.js";
 
@@ -25,7 +25,7 @@ function observe(raw: FuseFileSystem, contexts: FuseRemovalContext[]): FuseFileS
 }
 
 test("recursive mkdir materializes implicit ancestors using observed modes", async () => {
-  const raw = new MemoryFileSystem().fuse!;
+  const raw = createMemoryFuseFileSystem();
   await mkdirFusePath(raw, "/parent/child", { recursive: true });
   await setattrFusePath(raw, "/parent", { mode: 0o750 });
   await setattrFusePath(raw, "/parent/child", { mode: 0o700 });
@@ -49,7 +49,7 @@ test("recursive mkdir materializes implicit ancestors using observed modes", asy
 });
 
 for (const outcome of ["success", "refusal", "cancel", "cleanup"]) test(`native recursive removal and invocation retirement: ${outcome}`, async () => {
-  const raw = new MemoryFileSystem().fuse!;
+  const raw = createMemoryFuseFileSystem();
   await mkdirFusePath(raw, "/parent/child", { recursive: true });
   const contexts: FuseRemovalContext[] = [], signal = new AbortController();
   const observed = observe(raw, contexts);
@@ -79,7 +79,7 @@ for (const outcome of ["success", "refusal", "cancel", "cleanup"]) test(`native 
 });
 
 test("fallback removal shares context; separate calls get fresh contexts", async () => {
-  const raw = new MemoryFileSystem().fuse!;
+  const raw = createMemoryFuseFileSystem();
   await mkdirFusePath(raw, "/parent/tree/sub", { recursive: true });
   await writeFuseFile(raw, "/parent/tree/sub/file", new TextEncoder().encode("data"));
   const contexts: FuseRemovalContext[] = [], fs = observe(raw, contexts);
@@ -94,7 +94,7 @@ test("fallback removal shares context; separate calls get fresh contexts", async
 });
 
 test("revision guarded removal remains atomic with native capability", async () => {
-  const raw = new MemoryFileSystem().fuse!; await mkdirFusePath(raw, "/tree");
+  const raw = createMemoryFuseFileSystem(); await mkdirFusePath(raw, "/tree");
   const entry = await resolveFusePath(raw, "/tree"), expected = entry.attr.revision; await entry.forget();
   const contexts: FuseRemovalContext[] = [], observed = observe(raw, contexts);
   let atomic = 0;

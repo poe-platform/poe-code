@@ -270,6 +270,25 @@ impl MountFuse {
                 .map(|(_, child)| *child)
         })
     }
+    fn qualify(&self, node: &Node, mut stat: FuseStat) -> FuseStat {
+        let mount = &self.mounts[node.mount];
+        let mut conditional = !mount.read_only;
+        let mut route = 0;
+        for part in mount.path.as_bytes().split(|byte| *byte == b'/').filter(|part| !part.is_empty()) {
+            route = self.routes[route].children.iter().find(|(name, _)| name == part).unwrap().1;
+            conditional &= self.routes[route].mount.is_some();
+        }
+        stat.conditional_removal &= conditional;
+        stat.tree_removal &= !mount.read_only && node.route.is_none();
+        stat.recursive_removal &= !mount.read_only && node.route.is_none();
+        if mount.read_only {
+            stat.tree_cleanup = false;
+            stat.anonymous_files = false;
+            stat.atomic_publication = false;
+            stat.preserve_identity_publication = false;
+        }
+        stat
+    }
     fn retain_entry(
         &self,
         state: &mut State,
@@ -318,7 +337,7 @@ impl MountFuse {
         }
         Ok(FuseEntry {
             ino: self.inode(id),
-            stat,
+            stat: self.qualify(node, stat),
             boundary: Some(self.inode(node.boundary)),
         })
     }
@@ -881,7 +900,7 @@ impl FuseFileSystem for MountFuse {
             virtual_stat()
         };
         options.check()?;
-        Ok(stat)
+        Ok(self.qualify(&node, stat))
     }
     fn open<'a>(
         &'a self,
@@ -1883,7 +1902,7 @@ impl FuseFileSystem for MountFuse {
                         expected: options.expected.clone(),
                     },
                 ))
-                .await
+                .await.map(|stat| self.qualify(&node, stat))
         })
     }
     fn flush(

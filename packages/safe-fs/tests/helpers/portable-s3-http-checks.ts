@@ -1,5 +1,6 @@
+import { readFuseFile, iterateFuseDirectory } from "../../src/fs/fuse-runtime.js";
 import { createS3HttpTransport } from "../../src/fs/s3/http/index.js";
-import { S3FileSystem } from "../../src/fs/s3/index.js";
+import { createS3FuseFileSystem } from "../../src/fs/s3/index.js";
 
 export async function run(): Promise<boolean> {
   if ("Buffer" in globalThis || "process" in globalThis) throw new Error("Node globals present");
@@ -16,8 +17,8 @@ export async function run(): Promise<boolean> {
   const transport = createS3HttpTransport({ endpoint: "https://s3.example", region: "us-east-1",
     credentials: { accessKeyId: "test", secretAccessKey: "secret" },
     maxPutBytes: Infinity, maxGetBytes: Infinity, maxXmlBytes: Infinity });
-  const fs = new S3FileSystem({ bucket: "bucket", transport });
-  const actual = await fs.readFile("/file");
+  const fs = createS3FuseFileSystem({ bucket: "bucket", transport });
+  const actual = await readFuseFile(fs, "/file");
   if (actual.length !== 3 || actual[2] !== 255 || requests < 1) throw new Error("binary read failed");
   await transport.putObject({ Bucket: "bucket", Key: "file", Body: bytes });
   const listing = await transport.listObjectsV2({ Bucket: "bucket" });
@@ -42,10 +43,11 @@ export async function run(): Promise<boolean> {
     const next = Math.min(values.length,offset+count), truncated = next < values.length;
     return new Response(`<ListBucketResult><IsTruncated>${truncated}</IsTruncated>${values.slice(offset,next).join("")}${truncated ? `<NextContinuationToken>${next}</NextContinuationToken>` : ""}</ListBucketResult>`);
   };
-  const paged = new S3FileSystem({bucket:"bucket",transport,pageSize:1});
-  paged.readdir = async () => {throw new Error("S3 iterator used eager listing");};
+  const paged = createS3FuseFileSystem({bucket:"bucket",transport,pageSize:1});
   const names = [];
-  for await (const entry of paged.iterateDirectory("/")) names.push([entry.name,entry.type]);
+  for await (const entry of iterateFuseDirectory(paged, "/")) names.push([new TextDecoder().decode(entry.name),entry.type]);
   if (JSON.stringify(names) !== JSON.stringify([["a","file"],["b","file"],["nested","directory"]])) throw new Error("Signed paginated directory iteration failed");
+  await paged.destroy();
+  await fs.destroy();
   return true;
 }

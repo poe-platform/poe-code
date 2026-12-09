@@ -150,6 +150,18 @@ impl Session {
 }
 
 impl MemoryFuse {
+    fn fuse_stat(&self, metadata: FileStat, device: bool) -> FuseStat {
+        let directory = !device && metadata.kind == VfsEntryKind::Directory;
+        let mut stat = FuseStat::new(self.scope, metadata);
+        stat.conditional_removal = directory;
+        stat.tree_removal = directory;
+        stat.tree_cleanup = directory;
+        stat.anonymous_files = directory;
+        stat.atomic_publication = directory;
+        stat.preserve_identity_publication = !device;
+        stat.permissions = !device;
+        stat
+    }
     fn admit(&self) -> Result<MutexGuard<'_, Session>, String> {
         let session = self
             .session
@@ -236,7 +248,7 @@ impl MemoryFuse {
                     scope: self.scope,
                     id,
                 },
-                stat: FuseStat::new(self.scope, stat),
+                stat: self.fuse_stat(stat, storage.devices.entry(path).is_some()),
                 boundary: None,
             });
         }
@@ -306,7 +318,7 @@ impl MemoryFuse {
                 scope: self.scope,
                 id,
             },
-            stat: FuseStat::new(self.scope, stat),
+            stat: self.fuse_stat(stat, storage.devices.entry(path).is_some()),
             boundary: None,
         })
     }
@@ -485,13 +497,11 @@ impl MemoryFuse {
         let result = if let Some(entry) = &held {
             (|| {
                 Ok(Some(FuseRemovalReceipt {
-                    entry: FuseStat::new(
-                        self.scope,
-                        self.inode(&session, entry.ino)?.pin.stat(&self.storage, &storage)?,
+                    entry: self.fuse_stat(
+                        self.inode(&session, entry.ino)?.pin.stat(&self.storage, &storage)?, false,
                     ),
-                    parent: FuseStat::new(
-                        self.scope,
-                        self.inode(&session, parent)?.pin.stat(&self.storage, &storage)?,
+                    parent: self.fuse_stat(
+                        self.inode(&session, parent)?.pin.stat(&self.storage, &storage)?, false,
                     ),
                 }))
             })()
@@ -560,6 +570,9 @@ impl MemoryFuse {
 }
 
 impl FuseFileSystem for MemoryFuse {
+    fn supports_atomic_observations(&self) -> bool {
+        self.storage.state.read().is_ok_and(|state| state.devices != Devices::Mounted)
+    }
     fn observe(&self, condition: FuseAtomicCondition<'_>) -> Result<FuseAtomicObservation, String> {
         self.observe_memory(condition)
     }
@@ -707,7 +720,7 @@ impl FuseFileSystem for MemoryFuse {
             self.inode(&session, ino)?
         };
         options.check()?;
-        self.stat(inode).map(|stat| FuseStat::new(self.scope, stat))
+        self.stat(inode).map(|stat| self.fuse_stat(stat, matches!(inode.pin, Pin::Device { .. })))
     }
 
     fn open<'a>(
@@ -1547,7 +1560,7 @@ impl FuseFileSystem for MemoryFuse {
                         scope: self.scope,
                         id,
                     },
-                    stat: FuseStat::new(self.scope, stat),
+                    stat: self.fuse_stat(stat, false),
                     boundary: None,
                 },
                 fh: FuseFileHandle {
@@ -1590,7 +1603,7 @@ impl FuseFileSystem for MemoryFuse {
                 return Err("EAGAIN: inode revision changed".into());
             }
             if changes == &FuseAttributes::default() {
-                return Ok(FuseStat::new(self.scope, before));
+                return Ok(self.fuse_stat(before, matches!(inode.pin, Pin::Device { .. })));
             }
             if changes.uid.is_some() || changes.gid.is_some() {
                 return Err("ENOTSUP: ownership changes unavailable".into());
@@ -1710,9 +1723,8 @@ impl FuseFileSystem for MemoryFuse {
                 );
             }
             self.storage.bump_generation();
-            Ok(FuseStat::new(
-                self.scope,
-                inode.pin.stat(&self.storage, &storage)?,
+            Ok(self.fuse_stat(
+                inode.pin.stat(&self.storage, &storage)?, false,
             ))
         })
     }

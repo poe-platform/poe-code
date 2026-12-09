@@ -1,5 +1,6 @@
 import { FsError, isFsError, toFsError } from "../contracts/errors.js";
 import { finishCleanup } from "../contracts/cleanup.js";
+import { composeAbortSignals, type AbortSignalScope } from "../contracts/abort.js";
 import type { ReadDirectoryOptions, ReadFileOptions, ReadStreamOptions, WriteFileOptions } from "../contracts/filesystem.js";
 import type { FuseAncestorBinding, FuseCreatedEntry, FuseDirectoryEntry, FuseDirectoryHandle, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FusePath, FuseStat, FuseReleaseOptions, ResolvedFusePath, ResolveFusePathOptions } from "../contracts/fuse.js";
 import { readBytes, toByteSource, type ByteSource } from "../contracts/io.js";
@@ -437,8 +438,8 @@ function nonnegative(value: number): boolean { return Number.isSafeInteger(value
 
 function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptions & Pick<OpenFuseFileOptions, "access" | "root" | "noFollow">, maxBytes: number, wholeFile: boolean): AsyncGenerator<Uint8Array> {
   const stopping = wholeFile ? undefined : new AbortController();
-  const signal = stopping === undefined ? options.signal : options.signal === undefined
-    ? stopping.signal : AbortSignal.any([options.signal, stopping.signal]);
+  let signal = options.signal;
+  let signals: AbortSignalScope | undefined;
   let cleanup: Promise<void> | undefined;
   let finished = false;
   const generator = (async function* (): AsyncGenerator<Uint8Array> {
@@ -446,6 +447,10 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
     let fh: FuseFileHandle | undefined;
     let failed = false;
     try {
+      if (stopping) {
+        signals = signal === undefined ? undefined : composeAbortSignals([signal, stopping.signal]);
+        signal = signals?.signal ?? stopping.signal;
+      }
       const controls = signal === undefined ? {} : { signal };
       signal?.throwIfAborted();
       const start = options.start ?? 0;
@@ -476,7 +481,7 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
       }
       signal?.throwIfAborted();
       if (start && info?.seekable !== true) throw new FsError("ESPIPE", { syscall: "readStream" });
-      if (info?.seekable === true && maxBytes !== Infinity && attr.size > BigInt(maxBytes)) fail("EFBIG", "readFile", path);
+      if ((info?.seekable === true || wholeFile && info?.wholeFile === true) && maxBytes !== Infinity && attr.size > BigInt(maxBytes)) fail("EFBIG", "readFile", path);
       const needsStreamBound = wholeFile && maxBytes === Infinity && (info?.seekable !== true && info?.wholeFile !== true || attr.type !== "file");
       let position = BigInt(start), total = 0;
       while (position < BigInt(end)) {
@@ -513,7 +518,7 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
           })();
           await finishCleanup(() => cleanup!, failed);
         }
-      } finally { finished = true; }
+      } finally { finished = true; signals?.dispose(); }
     }
   })();
   if (stopping) {

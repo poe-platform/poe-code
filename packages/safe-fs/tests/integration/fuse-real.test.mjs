@@ -13,6 +13,30 @@ import { removeFusePath } from "../../src/fs/fuse-path-mutations.ts";
 const bytes = value => new TextEncoder().encode(value);
 const fdDirectory = process.platform === "darwin" ? "/dev/fd" : "/proc/self/fd";
 
+test("native scoped host storage snapshots writable roots and refuses unsupported ancestor guards", async context => {
+  const f = await fixture(context);
+  await mkdir(join(f.root, "allowed"));
+  await mkdir(join(f.root, "outside"));
+  const core = await f.open();
+  const { resolveFusePath } = await import("../../src/fs/fuse-runtime.ts");
+  const { scopeFuseFileSystem } = await import("../../src/fs/fuse-scoped.ts");
+  const { mkdirFusePath } = await import("../../src/fs/fuse-path-mutations.ts");
+  const allowed = await resolveFusePath(core, "/allowed");
+  const ancestors = allowed.ancestors.map(binding => ({ ...binding, name: binding.name.slice() }));
+  const roots = [{ ino: allowed.ino, ancestors }];
+  const view = scopeFuseFileSystem(core, () => {}, new AbortController().signal, { writableRoots: roots });
+  try {
+    roots[0] = { ino: core.root, ancestors: [] };
+    ancestors[0].name.fill(0);
+    ancestors.length = 0;
+    await assert.rejects(mkdirFusePath(view, "/outside/escaped"), { code: "EACCES" });
+    roots.length = 0;
+    await assert.rejects(mkdirFusePath(view, "/allowed/guarded"), { code: "ENOTSUP" });
+    assert.deepEqual(await readdir(join(f.root, "outside")), []);
+    assert.deepEqual(await readdir(join(f.root, "allowed")), []);
+  } finally { await view.destroy(); await allowed.forget(); }
+});
+
 test("native guarded removal refuses unsupported atomic comparison before mutation", async context => {
   const f = await fixture(context);
   await writeFile(join(f.root, "file"), "unchanged");

@@ -138,6 +138,15 @@ pub struct FuseStat {
     pub implicit_directory: bool,
     /// The provider supports bounded ordinary recursive removal at this inode.
     pub recursive_removal: bool,
+    /// Directory children support atomic revision and namespace guards.
+    pub conditional_removal: bool,
+    pub tree_removal: bool,
+    pub tree_cleanup: bool,
+    pub anonymous_files: bool,
+    pub atomic_publication: bool,
+    pub preserve_identity_publication: bool,
+    /// The backing resource enforces the reported permission bits.
+    pub permissions: bool,
 }
 
 impl FuseStat {
@@ -174,6 +183,13 @@ impl FuseStat {
             revision,
             implicit_directory: false,
             recursive_removal: false,
+            conditional_removal: false,
+            tree_removal: false,
+            tree_cleanup: false,
+            anonymous_files: false,
+            atomic_publication: false,
+            preserve_identity_publication: false,
+            permissions: false,
         }
     }
 }
@@ -530,6 +546,9 @@ pub struct FuseAncestorBinding {
 /// Unsupported operations return ENOTSUP; consumers must not retry by pathname.
 pub trait FuseFileSystem: Send + Sync {
     fn root(&self) -> FuseInode;
+    /// Whether observe can retain cross-storage atomic guards. Routing views
+    /// must not infer this from their backing metadata or method defaults.
+    fn supports_atomic_observations(&self) -> bool { false }
     fn observe(&self, _condition: FuseAtomicCondition<'_>) -> Result<FuseAtomicObservation, String> {
         Err("ENOTSUP: atomic storage observations unavailable".into())
     }

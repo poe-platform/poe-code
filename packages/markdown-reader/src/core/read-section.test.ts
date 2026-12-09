@@ -1,24 +1,25 @@
 import { UserError } from "toolcraft";
-import { Volume, createFsFromVolume } from "memfs";
-import { describe, expect, it } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { mkdirFusePath, writeFuseFile, dirname } from "@poe-code/safe-fs/runtime-core";
+import { describe, expect, it, onTestFinished } from "vitest";
 import nestedFixture from "../testing/fixtures/nested.md";
 import fencedCodeFixture from "../testing/fixtures/with-fenced-code.md";
 import { createReadSection } from "./read-section.js";
 
-type ReadOnlyFs = {
-  readFile(path: string, encoding?: BufferEncoding): Promise<string>;
-};
-
-function createMemFs(files: Record<string, string>): ReadOnlyFs {
-  const volume = Volume.fromJSON(files, "/");
-
-  return createFsFromVolume(volume).promises as unknown as ReadOnlyFs;
+async function createMemFs(files: Record<string, string>) {
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  for (const [path, text] of Object.entries(files)) {
+    await mkdirFusePath(fs, dirname(path), { recursive: true });
+    await writeFuseFile(fs, path, new TextEncoder().encode(text));
+  }
+  return fs;
 }
 
 describe("readSection", () => {
   it("returns identical markdown when resolving by section number or title", async () => {
     const readSection = createReadSection({
-      fs: createMemFs({ "/repo/docs/nested.md": nestedFixture }),
+      fs: await createMemFs({ "/repo/docs/nested.md": nestedFixture }),
       cwd: "/repo"
     });
 
@@ -41,7 +42,7 @@ describe("readSection", () => {
 
   it("stops at the next heading of any depth when includeChildren is false", async () => {
     const readSection = createReadSection({
-      fs: createMemFs({ "/repo/docs/nested.md": nestedFixture }),
+      fs: await createMemFs({ "/repo/docs/nested.md": nestedFixture }),
       cwd: "/repo"
     });
 
@@ -56,7 +57,7 @@ describe("readSection", () => {
 
   it("selects an unnumbered title over a duplicate child title", async () => {
     const readSection = createReadSection({
-      fs: createMemFs({ "/repo/docs/overview.md": "# Overview\n\nIntro.\n\n## Overview\n\nDetails.\n" }),
+      fs: await createMemFs({ "/repo/docs/overview.md": "# Overview\n\nIntro.\n\n## Overview\n\nDetails.\n" }),
       cwd: "/repo"
     });
 
@@ -68,7 +69,7 @@ describe("readSection", () => {
 
   it("selects a numbered child path before an unnumbered numeric title", async () => {
     const readSection = createReadSection({
-      fs: createMemFs({ "/repo/docs/numeric.md": "# 1\n\nIntro.\n\n## Child\n\nDetails.\n" }),
+      fs: await createMemFs({ "/repo/docs/numeric.md": "# 1\n\nIntro.\n\n## Child\n\nDetails.\n" }),
       cwd: "/repo"
     });
 
@@ -81,7 +82,8 @@ describe("readSection", () => {
   it("rejects empty file paths and section ids before resolving sections", async () => {
     const readSection = createReadSection({
       fs: {
-        async readFile(filePath) {
+        ...await createMemFs({}),
+        async getattr(filePath) {
           throw new Error(`should not read ${filePath}`);
         }
       },
@@ -98,7 +100,7 @@ describe("readSection", () => {
 
   it("preserves fenced code blocks and trailing blank lines exactly", async () => {
     const readSection = createReadSection({
-      fs: createMemFs({ "/repo/docs/with-fenced-code.md": fencedCodeFixture }),
+      fs: await createMemFs({ "/repo/docs/with-fenced-code.md": fencedCodeFixture }),
       cwd: "/repo"
     });
 
@@ -125,7 +127,7 @@ describe("readSection", () => {
 
   it("defaults includeChildren to true", async () => {
     const readSection = createReadSection({
-      fs: createMemFs({ "/repo/docs/nested.md": nestedFixture }),
+      fs: await createMemFs({ "/repo/docs/nested.md": nestedFixture }),
       cwd: "/repo"
     });
 
@@ -141,7 +143,7 @@ describe("readSection", () => {
 
   it("treats includeChildren=false on a leaf section the same as the default", async () => {
     const readSection = createReadSection({
-      fs: createMemFs({ "/repo/docs/nested.md": nestedFixture }),
+      fs: await createMemFs({ "/repo/docs/nested.md": nestedFixture }),
       cwd: "/repo"
     });
 
@@ -156,7 +158,7 @@ describe("readSection", () => {
 
   it("accepts both relative and absolute file paths", async () => {
     const readSection = createReadSection({
-      fs: createMemFs({ "/repo/docs/nested.md": nestedFixture }),
+      fs: await createMemFs({ "/repo/docs/nested.md": nestedFixture }),
       cwd: "/repo"
     });
 
@@ -172,7 +174,7 @@ describe("readSection", () => {
   });
 
   it("throws a UserError when the file is missing", async () => {
-    const readSection = createReadSection({ fs: createMemFs({}), cwd: "/repo" });
+    const readSection = createReadSection({ fs: await createMemFs({}), cwd: "/repo" });
 
     await expect(readSection({ file: "docs/missing.md", section: "1" })).rejects.toThrowError(
       new UserError("file not found: docs/missing.md")
@@ -181,7 +183,7 @@ describe("readSection", () => {
 
   it("throws the resolver error for empty and frontmatter-only files", async () => {
     const readSection = createReadSection({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/empty.md": "",
         "/repo/docs/frontmatter-only.md": ["---", "title: Only Metadata", "---", ""].join("\n")
       }),
@@ -206,7 +208,8 @@ describe("readSection", () => {
   it("wraps unreadable file errors and malformed frontmatter in UserError", async () => {
     const unreadable = createReadSection({
       fs: {
-        async readFile() {
+        ...await createMemFs({}),
+        async getattr() {
           const error = Object.assign(new Error("EACCES: permission denied, open '/repo/docs/secret.md'"), {
             code: "EACCES"
           });
@@ -222,7 +225,7 @@ describe("readSection", () => {
     );
 
     const malformed = createReadSection({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/bad-frontmatter.md": ["---", "title: demo: broken", "---", "", "# Broken"].join(
           "\n"
         )

@@ -2943,7 +2943,7 @@ fn overlay_owned_file_cleanup_hides_lower_and_survives_dropped_view() {
 }
 
 #[test]
-fn overlay_cleanup_close_cancel_replace_and_destroy_settle_ownership() {
+fn overlay_cleanup_settlement_and_borrowed_destruction() {
     for action in ["close", "cancel", "replace", "destroy"] {
         let upper = Arc::new(MemoryVfs::new().fuse());
         let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), upper.clone()).unwrap();
@@ -2962,8 +2962,8 @@ fn overlay_cleanup_close_cancel_replace_and_destroy_settle_ownership() {
         }
         drop(lease);
         block_on(fs.destroy()).unwrap();
-        if action == "destroy" { assert!(upper.lookup(upper.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:")); }
-        else { assert_eq!(block_on(read_fuse_file(upper.as_ref(), b"/file", &Default::default())).unwrap(), if action == "replace" { b"foreign".as_slice() } else { b"owned" }); }
+        assert_eq!(block_on(read_fuse_file(upper.as_ref(), b"/file", &Default::default())).unwrap(), if action == "replace" { b"foreign".as_slice() } else { b"owned" });
+        block_on(upper.destroy()).unwrap();
     }
 }
 
@@ -2981,6 +2981,8 @@ fn overlay_owns_directory_and_publication_cleanup() {
     fs.check_tree_cleanup(published.cleanup.as_ref().unwrap(), published.entry.ino, &Default::default()).unwrap();
     fs.forget(published.entry.ino, 1).unwrap();
     block_on(fs.destroy()).unwrap();
+    assert_eq!(block_on(read_fuse_file(upper.as_ref(), b"/published", &Default::default())).unwrap(), b"owned");
+    block_on(published.cleanup.unwrap().remove(&Default::default())).unwrap();
     assert!(upper.lookup(upper.root(), b"published", &Default::default()).unwrap_err().starts_with("ENOENT:"));
 }
 
@@ -3037,7 +3039,7 @@ fn overlay_directory_restoration_survives_view_drop_and_preserves_foreign_mode()
 }
 
 #[test]
-fn overlay_restoration_retains_ancestor_guards_and_precedes_owned_cleanup() {
+fn overlay_restoration_retains_ancestor_guards_and_caller_cleanup() {
     for replace in [false, true] {
         let upper = Arc::new(MemoryVfs::new().fuse());
         let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), upper.clone()).unwrap();
@@ -3054,6 +3056,10 @@ fn overlay_restoration_retains_ancestor_guards_and_precedes_owned_cleanup() {
             block_on(fs.destroy()).unwrap();
             block_on(dir.mode_restore.unwrap().restore()).unwrap();
             let work = upper.lookup(upper.root(), b"work", &Default::default()).unwrap();
+            let retained = upper.lookup(work.ino, b"dir", &Default::default()).unwrap();
+            assert_eq!(retained.stat.metadata.mode & 0o7777, 0o555);
+            upper.forget(retained.ino, 1).unwrap();
+            block_on(dir.cleanup.unwrap().remove(&Default::default())).unwrap();
             assert!(upper.lookup(work.ino, b"dir", &Default::default()).unwrap_err().starts_with("ENOENT:")); upper.forget(work.ino, 1).unwrap();
         }
     }
@@ -3088,4 +3094,28 @@ fn unsupported_restoration_does_not_copy_lower_parent_chain() {
     fs.forget(child.entry.ino, 1).unwrap();
     fs.forget(parent.ino, 1).unwrap(); fs.forget(unrelated.ino, 1).unwrap();
     block_on(fs.destroy()).unwrap();
+}
+
+
+#[test]
+fn overlay_destroy_preserves_caller_cleanup_until_explicit_settlement() {
+    for remove in [false, true] {
+        let storage = MemoryVfs::new();
+        let upper = Arc::new(storage.fuse());
+        let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), upper.clone()).unwrap();
+        let file = block_on(fs.create(fs.root(), b"file", &FuseCreateOptions { own_cleanup: true, ..Default::default() })).unwrap();
+        fs.write(file.entry.ino, file.fh, 0, b"owned", &Default::default()).unwrap();
+        let lease = file.cleanup.unwrap();
+        fs.release(file.entry.ino, file.fh).unwrap(); fs.forget(file.entry.ino, 1).unwrap();
+        block_on(fs.destroy()).unwrap();
+        assert_eq!(block_on(read_fuse_file(upper.as_ref(), b"/file", &Default::default())).unwrap(), b"owned");
+        if remove {
+            block_on(lease.remove(&Default::default())).unwrap();
+            assert!(upper.lookup(upper.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+        } else {
+            block_on(lease.close()).unwrap();
+        }
+        block_on(upper.destroy()).unwrap();
+        if !remove { assert_eq!(block_on(read_fuse_file(&storage.fuse(), b"/file", &Default::default())).unwrap(), b"owned"); }
+    }
 }

@@ -1,5 +1,6 @@
 mod copy_up;
 mod cleanup;
+mod restore;
 mod materialize;
 mod create;
 mod link;
@@ -119,6 +120,7 @@ struct State {
     copies: Vec<materialize::Copy>,
     cleanups: HashMap<u64, Arc<cleanup::Cleanup>>,
     failed_cleanups: Vec<Arc<dyn FuseTreeCleanup>>,
+    restores: HashMap<u64, Arc<restore::Restore>>,
     destroying: bool,
     destroyed: Option<Result<(), String>>,
 }
@@ -796,6 +798,8 @@ impl FuseFileSystem for OverlayFuse {
             }
             let mutation = self.mutation(&Default::default()).await?;
             drop(mutation);
+            let restores: Vec<_> = self.shared.state.lock().unwrap().restores.values().cloned().collect();
+            for restore in restores { self.record(restore.restore().await); }
             let failed = self.shared.state.lock().unwrap().failed_cleanups.clone();
             for cleanup in failed { self.discard_cleanup(cleanup).await; }
             let cleanups: Vec<_> = self.shared.state.lock().unwrap().cleanups.values().cloned().collect();

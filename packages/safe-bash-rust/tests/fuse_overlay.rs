@@ -3014,3 +3014,47 @@ fn overlay_cleanup_refuses_a_renamed_entry_after_its_old_parent_is_forgotten() {
     block_on(fs.symlink(fs.root(), b"after", b"missing", &Default::default())).unwrap();
     block_on(fs.destroy()).unwrap();
 }
+
+#[test]
+fn overlay_directory_restoration_survives_view_drop_and_preserves_foreign_mode() {
+    for action in ["restore", "drop", "destroy", "foreign"] {
+        let upper = Arc::new(MemoryVfs::new().fuse());
+        let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), upper.clone()).unwrap();
+        let dir = block_on(fs.mkdir(fs.root(), b"dir", 0o700, &FuseMkdirOptions { restore_mode: Some(0o555), ..Default::default() })).unwrap();
+        let restore = dir.mode_restore.unwrap();
+        fs.forget(dir.entry.ino, 1).unwrap();
+        let backing = upper.lookup(upper.root(), b"dir", &Default::default()).unwrap();
+        if action == "foreign" {
+            block_on(upper.setattr(backing.ino, &FuseAttributes { mode: Some(0o600), ..Default::default() }, None, &Default::default())).unwrap();
+            assert!(block_on(restore.restore()).unwrap_err().starts_with("EAGAIN:"));
+            block_on(fs.destroy()).unwrap();
+        } else if action == "drop" { drop(fs); block_on(restore.restore()).unwrap(); }
+        else if action == "destroy" { drop(restore); block_on(fs.destroy()).unwrap(); }
+        else { block_on(restore.restore()).unwrap(); block_on(restore.restore()).unwrap(); block_on(fs.destroy()).unwrap(); }
+        assert_eq!(upper.getattr(backing.ino, None, &Default::default()).unwrap().metadata.mode & 0o7777, if action == "foreign" { 0o600 } else { 0o555 });
+        upper.forget(backing.ino, 1).unwrap();
+    }
+}
+
+#[test]
+fn overlay_restoration_retains_ancestor_guards_and_precedes_owned_cleanup() {
+    for replace in [false, true] {
+        let upper = Arc::new(MemoryVfs::new().fuse());
+        let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), upper.clone()).unwrap();
+        let parent = block_on(fs.mkdir(fs.root(), b"work", 0o755, &Default::default())).unwrap();
+        let ancestors = [FuseAncestorBinding { parent: fs.root(), name: b"work".to_vec(), ino: parent.entry.ino }];
+        let dir = block_on(fs.mkdir(parent.entry.ino, b"dir", 0o700, &FuseMkdirOptions { mutation: FuseMutationOptions { ancestors: &ancestors, ..Default::default() }, restore_mode: Some(0o555), own_cleanup: !replace, ..Default::default() })).unwrap();
+        fs.forget(dir.entry.ino, 1).unwrap(); fs.forget(parent.entry.ino, 1).unwrap();
+        if replace {
+            block_on(upper.rename(upper.root(), b"work", upper.root(), b"moved", &Default::default())).unwrap();
+            let replacement = block_on(upper.mkdir(upper.root(), b"work", 0o755, &Default::default())).unwrap(); upper.forget(replacement.entry.ino, 1).unwrap();
+            assert!(block_on(dir.mode_restore.unwrap().restore()).unwrap_err().starts_with("EAGAIN:"));
+            block_on(fs.destroy()).unwrap();
+        } else {
+            block_on(fs.destroy()).unwrap();
+            block_on(dir.mode_restore.unwrap().restore()).unwrap();
+            let work = upper.lookup(upper.root(), b"work", &Default::default()).unwrap();
+            assert!(upper.lookup(work.ino, b"dir", &Default::default()).unwrap_err().starts_with("ENOENT:")); upper.forget(work.ino, 1).unwrap();
+        }
+    }
+}

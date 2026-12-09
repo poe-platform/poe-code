@@ -1680,6 +1680,112 @@ impl FuseFileSystem for MountFuse {
             }
         })
     }
+    fn trash_put<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &'a [u8],
+        options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, ()> {
+        Box::pin(async move {
+            let (node, operation) = {
+                let mut state = self.live()?;
+                options.check()?;
+                let node = self.mutation_parent(&state, parent, name)?;
+                let operation = self.operation(&mut state, vec![parent], None)?;
+                (node, operation)
+            };
+            let combined = crate::CancellationToken::linked(
+                [Some(&self.abort), options.cancel].into_iter().flatten(),
+            );
+            operation
+                .await_backing(self.mounts[node.mount].core.trash_put(
+                    node.backing.unwrap(),
+                    name,
+                    &FuseOptions {
+                        cancel: Some(&combined),
+                        removal: options.removal.clone(),
+                    },
+                ))
+                .await
+        })
+    }
+    fn trash_list<'a>(
+        &'a self,
+        directory: FuseInode,
+        options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, Vec<FuseTrashItem>> {
+        Box::pin(async move {
+            let (node, operation) = {
+                let mut state = self.live()?;
+                options.check()?;
+                let node = self.node(&state, directory)?.clone();
+                if node.kind != VfsEntryKind::Directory {
+                    return Err(error(
+                        "ENOTDIR",
+                        "trash provider selector is not a directory",
+                    ));
+                }
+                if node.backing.is_none() {
+                    return Err(error(
+                        "ENOTSUP",
+                        "synthetic directory has no trash provider",
+                    ));
+                }
+                let operation = self.operation(&mut state, vec![directory], None)?;
+                (node, operation)
+            };
+            let combined = crate::CancellationToken::linked(
+                [Some(&self.abort), options.cancel].into_iter().flatten(),
+            );
+            operation
+                .await_backing(self.mounts[node.mount].core.trash_list(
+                    node.backing.unwrap(),
+                    &FuseOptions {
+                        cancel: Some(&combined),
+                        removal: options.removal.clone(),
+                    },
+                ))
+                .await
+        })
+    }
+    fn trash_restore<'a>(
+        &'a self,
+        directory: FuseInode,
+        item: &'a str,
+        options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, ()> {
+        Box::pin(async move {
+            let (node, operation) = {
+                let mut state = self.live()?;
+                options.check()?;
+                let node = self.node(&state, directory)?.clone();
+                if node.kind != VfsEntryKind::Directory {
+                    return Err(error(
+                        "ENOTDIR",
+                        "trash provider selector is not a directory",
+                    ));
+                }
+                if self.mounts[node.mount].read_only || node.backing.is_none() {
+                    return Err(error("EROFS", "read-only mount"));
+                }
+                let operation = self.operation(&mut state, vec![directory], None)?;
+                (node, operation)
+            };
+            let combined = crate::CancellationToken::linked(
+                [Some(&self.abort), options.cancel].into_iter().flatten(),
+            );
+            operation
+                .await_backing(self.mounts[node.mount].core.trash_restore(
+                    node.backing.unwrap(),
+                    item,
+                    &FuseOptions {
+                        cancel: Some(&combined),
+                        removal: options.removal.clone(),
+                    },
+                ))
+                .await
+        })
+    }
     fn unlink<'a>(
         &'a self,
         parent: FuseInode,

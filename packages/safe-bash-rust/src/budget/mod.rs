@@ -340,6 +340,26 @@ impl ExecutionBudget {
         Ok(())
     }
 
+    /// Admit one logical pathname operation and limit expanded symlinks to the
+    /// same component budget as the caller's initial spelling.
+    pub fn fuse_path_options(&self, path: &str) -> Result<crate::vfs::fuse_runtime::ResolveFusePathOptions<'_>, String> {
+        use crate::vfs::fuse::{FuseOptions, FusePathLimits};
+        use crate::vfs::fuse_runtime::ResolveFusePathOptions;
+
+        self.check_cancelled()?;
+        self.limits.check_path(path)?;
+        self.tick_fs_op()?;
+        Ok(ResolveFusePathOptions {
+            operation: FuseOptions { cancel: Some(&self.cancel_token), ..Default::default() },
+            path_limits: Some(FusePathLimits {
+                max_path_components: self.limits.max_pathname_components,
+                max_path_bytes: usize::MAX,
+                max_symlinks: usize::MAX,
+            }),
+            ..Default::default()
+        })
+    }
+
     pub fn tick_fs_op(&self) -> Result<(), String> {
         self.charge_fs_ops(1)
     }
@@ -364,6 +384,22 @@ impl ExecutionBudget {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fuse_path_admission_charges_once_and_keeps_cancellation_live() {
+        let budget = ExecutionBudget::new(ShellLimits {
+            max_filesystem_operations: 1,
+            max_pathname_components: 2,
+            ..Default::default()
+        }, None);
+        assert!(budget.fuse_path_options("/a/b/c").is_err());
+        let admitted = budget.fuse_path_options("/a/b").unwrap();
+        assert_eq!(admitted.path_limits.unwrap().max_path_components, 2);
+        assert!(admitted.operation.check().is_ok());
+        assert!(budget.fuse_path_options("/next").is_err());
+        budget.cancel_token.cancel();
+        assert!(admitted.operation.check().is_err());
+    }
+
     #[test]
     fn linked_cancellation_reads_live_sources_and_wakes_nested_waiters() {
         use std::future::Future;

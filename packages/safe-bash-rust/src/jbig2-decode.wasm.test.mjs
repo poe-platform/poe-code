@@ -1,9 +1,11 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { decodeJbig2ToRgba } from "../../pdf-ast/dist/extract/images.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, decodePng } from "@poe-code/pdf-ast";
 import { pdftoppmCommands } from "safe-bash-command-pdftoppm";
 import { RustWasmBash } from "./index.js";
@@ -27,11 +29,11 @@ for (const kind of ["generic-stream.bin", "mmr-stream.bin", "symbols.0000"]) for
     }
     const raw = new Uint8Array(256);
     for (let p = 0; p < 2048; p++) if (source.data[p * 4]) raw[p >> 3] |= 128 >> (p % 8);
-    const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({ fs: memory.fuse }).use(pdftoppmCommands()).use(pdfimagesCommands()) : new RustWasmBash({ cwd: "/", forceNative: true });
+    const memory = runtime === "TypeScript" ? createMemoryFuseFileSystem() : undefined;
+    const shell = memory ? new Shell({ fs: memory }).use(pdftoppmCommands()).use(pdfimagesCommands()) : new RustWasmBash({ cwd: "/", forceNative: true });
     const fs = memory ?? shell.fs;
     try {
-      await fs.mkdir("/scratch", { recursive: true });
+      await mkdirFusePath(fs, "/scratch", { recursive: true });
       for (const encoded of [false, true]) {
         const doc = PdfDocument.create(), page = doc.addPage([64, 32]);
         let payload = encoded ? payloadBytes : raw;
@@ -45,7 +47,7 @@ for (const kind of ["generic-stream.bin", "mmr-stream.bin", "symbols.0000"]) for
         }) }));
         const name = page.ensureXObjectResource(image);
         page.setRawContentStream(`q 64 0 0 32 0 0 cm /${name} Do Q`);
-        await fs.writeFile(`/input-${encoded}.pdf`, doc.save());
+        await writeFuseFile(fs, `/input-${encoded}.pdf`, doc.save());
         for (const command of [
           `pdftoppm -png -r 72 -singlefile /input-${encoded}.pdf /page-${encoded}`,
           `pdfimages -png /input-${encoded}.pdf /png-${encoded}`,
@@ -56,17 +58,17 @@ for (const kind of ["generic-stream.bin", "mmr-stream.bin", "symbols.0000"]) for
           assert.equal(result.stderr, "");
         }
       }
-      assert.deepEqual(await fs.readFile("/page-true.png"), await fs.readFile("/page-false.png"));
-      assert.deepEqual(decodePng(await fs.readFile("/png-true-000.png")).data, expected);
-      const pbm = await fs.readFile("/pbm-true-000.pbm");
+      assert.deepEqual(await readFuseFile(fs, "/page-true.png"), await readFuseFile(fs, "/page-false.png"));
+      assert.deepEqual(decodePng(await readFuseFile(fs, "/png-true-000.png")).data, expected);
+      const pbm = await readFuseFile(fs, "/pbm-true-000.pbm");
       assert.equal(new TextDecoder().decode(pbm.subarray(0, 9)), "P4\n64 32\n");
       assert.deepEqual(pbm.subarray(9), packed);
       const result = await shell.exec("TMPDIR=/scratch pdfimages -jbig2 /input-true.pdf /native");
       assert.equal(result.exitCode, 0, result.stderr);
-      assert.deepEqual(await fs.readFile("/native-000.jb2e"), payloadBytes);
-      if (globals) assert.deepEqual(await fs.readFile("/native-000.jb2g"), globals);
+      assert.deepEqual(await readFuseFile(fs, "/native-000.jb2e"), payloadBytes);
+      if (globals) assert.deepEqual(await readFuseFile(fs, "/native-000.jb2g"), globals);
       if (runtime === "Rust") assert.equal(shell._companion, null);
-    } finally { await shell.dispose(); }
+    } finally { await shell.dispose(); await memory?.destroy(); }
   });
 }
 
@@ -87,14 +89,14 @@ for (const mask of ["Mask", "SMask"]) for (const decode of [[0, 1], [1, 0], [0.2
         }) }));
         const name = page.ensureXObjectResource(image);
         page.setRawContentStream(`q 64 0 0 32 0 0 cm /${name} Do Q`);
-        await shell.fs.writeFile(`/input-${encoded}.pdf`, doc.save());
+        await writeFuseFile(shell.fs, `/input-${encoded}.pdf`, doc.save());
         const result = await shell.exec(`pdftoppm -png -r 72 -singlefile /input-${encoded}.pdf /page-${encoded}`);
         assert.equal(result.exitCode, 0, result.stderr);
       }
-      assert.deepEqual(await shell.fs.readFile("/page-true.png"), await shell.fs.readFile("/page-false.png"));
-      await shell.fs.writeFile("/limited-000.png", new TextEncoder().encode("keep output"));
+      assert.deepEqual(await readFuseFile(shell.fs, "/page-true.png"), await readFuseFile(shell.fs, "/page-false.png"));
+      await writeFuseFile(shell.fs, "/limited-000.png", new TextEncoder().encode("keep output"));
       await assert.rejects(shell.exec("pdfimages -png /input-true.pdf /limited", { limits: { maxOutputBytes: 1 } }), { name: "ShellLimitError", limit: "maxOutputBytes" });
-      assert.equal(new TextDecoder().decode(await shell.fs.readFile("/limited-000.png")), "keep output");
+      assert.equal(new TextDecoder().decode(await readFuseFile(shell.fs, "/limited-000.png")), "keep output");
     } finally { await shell.dispose(); }
   });
 }

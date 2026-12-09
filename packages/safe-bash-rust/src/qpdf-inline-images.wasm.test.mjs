@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
@@ -27,9 +28,9 @@ test("qpdf JSON page reports include externalized images in direct and inherited
         }
       }
       const saved=await bash.exec("qpdf in --externalize-inline-images --ii-min-bytes=2 out.pdf");assert.equal(saved.exitCode,0,saved.stderr);
-      const output=PdfDocument.load(await bash.fs.readFile("/out.pdf"));
+      const output=PdfDocument.load(await readFuseFile(bash.fs, "/out.pdf"));
       for(let index=0;index<2;index++)assert.equal(output.cos.resolveDict(dictGet(output.getPage(index).getResourcesDict(),"XObject")).entries.length,2,layout);
-      assert.deepEqual(await bash.fs.readFile("/in"),input);
+      assert.deepEqual(await readFuseFile(bash.fs, "/in"),input);
     }finally{bash.dispose();}
   }
 });
@@ -65,7 +66,7 @@ test("qpdf externalization preserves each page's pixels and existing shared XObj
     try {
       const result = await bash.exec("qpdf in.pdf --externalize-inline-images --ii-min-bytes=2 out.pdf");
       assert.equal(result.exitCode, 0, result.stderr);
-      const output = PdfDocument.load(await bash.fs.readFile("/out.pdf"));
+      const output = PdfDocument.load(await readFuseFile(bash.fs, "/out.pdf"));
       for (let index = 0; index < pages.length; index++) {
         const page = output.getPage(index);
         const xobjects = output.cos.resolveDict(dictGet(page.getResourcesDict(), "XObject"));
@@ -78,7 +79,7 @@ test("qpdf externalization preserves each page's pixels and existing shared XObj
           assert.deepEqual(output.cos.decodeStream(stream), image === 0 ? existingPixels : pagePixels[index]);
         }
       }
-      assert.deepEqual(await bash.fs.readFile("/in.pdf"), input);
+      assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"), input);
     } finally {
       bash.dispose();
     }

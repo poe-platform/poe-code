@@ -1,3 +1,4 @@
+import { statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test, {before, after} from "node:test";
 import {createRustWasmBash} from "./index.js";
@@ -21,10 +22,10 @@ test("truncate retains relative modes and rounding after repeated sizes in Wasm"
     ["-s '<4'", 4], ["-s '>8'", 8], ["-s '/4'", 4], ["-s '%4'", 8],
     ["-s '+1' -s 3", 9], ["-s '-1' -s 3", 9], ["-s '/1' -s 4", 4], ["-s '-8E'", 0],
   ]) {
-    await shell.fs.writeFile("/file", new TextEncoder().encode("abcdef"));
+    await writeFuseFile(shell.fs, "/file", new TextEncoder().encode("abcdef"));
     const result = await shell.exec(`truncate ${args} /file`);
     assert.deepEqual([result.exitCode, result.stderr], [0, ""], args);
-    assert.equal((await shell.fs.stat("/file")).size, expected, args);
+    assert.equal((await statFusePath(shell.fs, "/file")).size, BigInt(expected), args);
   }
 });
 

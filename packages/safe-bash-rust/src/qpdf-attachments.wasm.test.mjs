@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
@@ -24,7 +25,7 @@ for (const fixture of fixtures) test(`qpdf attachments match JavaScript: ${fixtu
       await assert.rejects(bash.exec(script, {limits: {maxOutputBytes: limit - 1}}),
         {name: "ShellLimitError", limit: "maxOutputBytes"});
     }
-    assert.deepEqual(await bash.fs.readFile("/in.pdf"), new Uint8Array(bytes));
+    assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"), new Uint8Array(bytes));
   } finally {await bash.dispose();}
 });
 
@@ -43,7 +44,7 @@ for (const reference of ["3", "9", "0"]) test(`qpdf ignores invalid duplicate at
       const result = await bash.exec(`qpdf in.pdf ${flags}`);
       assert.deepEqual([result.exitCode, result.stdout, result.stderr], [status, stdout, stderr]);
     }
-    assert.deepEqual(await bash.fs.readFile("/in.pdf"), new Uint8Array(bytes));
+    assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"), new Uint8Array(bytes));
   } finally {await bash.dispose();}
 });
 
@@ -58,6 +59,6 @@ test("qpdf attachment object-read errors remain errors", async () => {
       const result = await bash.exec(`qpdf in.pdf ${flags}`);
       assert.deepEqual([result.exitCode, result.stdout, result.stderr], [2, "", "qpdf: in.pdf: invalid PDF object or stream\n"]);
     }
-    assert.deepEqual(await bash.fs.readFile("/in.pdf"), new Uint8Array(bytes));
+    assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"), new Uint8Array(bytes));
   } finally {await bash.dispose();}
 });

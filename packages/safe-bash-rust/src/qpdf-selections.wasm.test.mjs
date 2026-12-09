@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
@@ -11,11 +12,11 @@ for (const fixture of fixtures) test(`qpdf primary trailer selection match JavaS
     const result = await shell.exec("qpdf " + fixture.args.join(" "));
     assert.deepEqual([result.exitCode, result.stderr, Buffer.from(result.stdoutBytes)],
       [fixture.status, fixture.stderr, Buffer.from(fixture.stdout, "base64")]);
-    assert.deepEqual(await shell.fs.readFile("/in.pdf"), new Uint8Array(bytes));
+    assert.deepEqual(await readFuseFile(shell.fs, "/in.pdf"), new Uint8Array(bytes));
     if (fixture.outputPages !== undefined) {
       const output = await shell.exec("qpdf out.pdf --show-npages");
       assert.deepEqual([output.exitCode, output.stdout, output.stderr], [0, `${fixture.outputPages}\n`, ""]);
     }
-    if (fixture.status === 2) assert.deepEqual(await shell.fs.readFile("/out.pdf"), new TextEncoder().encode("KEEP"));
+    if (fixture.status === 2) assert.deepEqual(await readFuseFile(shell.fs, "/out.pdf"), new TextEncoder().encode("KEEP"));
   } finally {await shell.dispose();}
 });

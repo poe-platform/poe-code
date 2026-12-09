@@ -58,11 +58,12 @@ test("portable Pandoc exports DOCX and PDF in workerd without runtime compilatio
 test("portable shell executes in workerd without Node compatibility", { timeout: 30000 }, async () => {
   const result = await build({
     stdin: { resolveDir: new URL("../", import.meta.url).pathname, contents: `
-      import { Shell, MemoryFileSystem, agentCommands, networkCommands } from "@poe-platform/safe-bash";
+      import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+      import { Shell, agentCommands, networkCommands } from "@poe-platform/safe-bash";
       export default { async fetch() {
         if (typeof Buffer !== "undefined" || typeof process !== "undefined") throw new Error("Node globals present");
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input", new TextEncoder().encode("alpha\\nbeta\\n"));
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input", new TextEncoder().encode("alpha\\nbeta\\n"));
         const shell = new Shell({ fs }).use(agentCommands());
         shell.use(networkCommands({
           authorize: ({ url }) => url === "https://example.test/data",
@@ -130,14 +131,14 @@ test("portable shell executes in workerd without Node compatibility", { timeout:
             throw new Error("Noncapturing portable execution failed");
           const download = await shell.exec('curl -sS --data-binary @/input https://example.test/data -o /download');
           if (download.exitCode !== 0 || download.stderr !== "" ||
-              JSON.stringify([...await fs.readFile("/download")]) !== "[0,128,255]")
+              JSON.stringify([...await readFuseFile(fs, "/download")]) !== "[0,128,255]")
             throw new Error("Portable download bytes changed: " + download.stderr);
           const patch = await shell.exec('apply_patch', {
             stdin: "*** Begin Patch\\n*** Update File: /input\\n@@\\n-alpha\\n+gamma\\n*** End Patch\\n"
           });
-          if (patch.exitCode !== 0 || new TextDecoder().decode(await fs.readFile("/input")) !== "gamma\\nbeta\\n")
+          if (patch.exitCode !== 0 || new TextDecoder().decode(await readFuseFile(fs, "/input")) !== "gamma\\nbeta\\n")
             throw new Error("Portable patch failed: " + patch.stderr);
-          await fs.writeFile("/original", new TextEncoder().encode("alpha\\nbeta\\n"));
+          await writeFuseFile(fs, "/original", new TextEncoder().encode("alpha\\nbeta\\n"));
           const difference = await shell.exec('diff -u /original /input');
           if (difference.exitCode !== 1 || !difference.stdout.includes("-alpha\\n+gamma\\n"))
             throw new Error("Portable difference failed");

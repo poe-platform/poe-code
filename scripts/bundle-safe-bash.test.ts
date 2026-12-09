@@ -99,7 +99,7 @@ it("exposes portable command plugins and media factories to browser consumers", 
     "createS3HttpTransport",
   ] as const) expect(typeof browser[name], name).toBe("function");
 
-  const shell = new browser.Shell({ fs: browser.createMemoryFileSystem().fuse! })
+  const shell = new browser.Shell({ fs: filesystem.createMemoryFuseFileSystem() })
     .use(browser.ffmpegCommands())
     .use(browser.htmlqCommands())
     .use(browser.csvcutCommands())
@@ -122,7 +122,7 @@ it("shares the browser runtime through the public core subpath", () => {
 });
 
 it("preserves predicate and mapfile arithmetic behavior in the portable root", async () => {
-  const shell = new browser.Shell({ fs: browser.createMemoryFileSystem().fuse! }).use(browser.agentCommands());
+  const shell = new browser.Shell({ fs: filesystem.createMemoryFuseFileSystem() }).use(browser.agentCommands());
   try {
     expect(await shell.exec('[ ! -z = ]; echo $?; test "é" "<" "ê"; echo $?')).toMatchObject({
       exitCode: 0, stdout: "0\n0\n", stderr: "",
@@ -229,7 +229,8 @@ it.each(commandFactories.map(([command, factory], index) => [command, factory, i
 
 it("shares disown state across default, public, and optional-host browser jobs", async () => {
   const compiled = await bundlePublicConsumer(`
-    import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+    import { Shell } from "@poe-platform/safe-bash";
+    import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
     import { jobsExtension } from "@poe-platform/safe-bash/jobs";
     import { jobsExtension as hostJobsExtension } from "@poe-platform/safe-bash/optional-host";
     export const sameJobsExtension = jobsExtension === hostJobsExtension;
@@ -239,7 +240,7 @@ it("shares disown state across default, public, and optional-host browser jobs",
         let release;
         const held = new Promise(resolve => { release = resolve; });
         const shell = new Shell({
-          fs: createMemoryFileSystem().fuse, backgroundJobs: true,
+          fs: createMemoryFuseFileSystem(), backgroundJobs: true,
           ...(createJobs ? { extensions: [createJobs()] } : {}),
         });
         shell.register({ name: "hold", async execute() { await held; return { exitCode: 0 }; } });
@@ -487,6 +488,7 @@ it("bundles the complete portable preset with one owned-argument identity", asyn
     "commands/python/worker.browser": path.join(root, "packages/safe-bash/src/commands/python/worker.ts"),
     "commands/op/index.browser": path.join(root, "packages/safe-bash/src/commands/op/index.ts"),
     "commands/llm/index.browser": path.join(root, "packages/safe-bash/src/commands/llm/index.ts"),
+    "commands/mcpfs/index.browser": path.join(root, "packages/safe-bash/src/commands/mcpfs/index.ts"),
     "commands/llm/providers/index.browser": path.join(root, "packages/safe-bash/src/commands/llm/providers/index.ts"),
     "commands/llm/collections.browser": path.join(root, "packages/safe-bash/src/commands/llm/collections.ts"),
     "commands/caller/index.browser": path.join(root, "packages/safe-bash/src/commands/caller/index.ts"),
@@ -527,8 +529,8 @@ it("bundles the complete portable preset with one owned-argument identity", asyn
     await plugin.setup({ commands, use() {}, registerFileSystem() {} });
     expect(commands.list().map(command => command.name).sort()).toEqual(names);
   } finally { await plugin.dispose?.(); }
-  const fs = new filesystem.MemoryFileSystem();
-  const shell = new browser.Shell({ fs: fs.fuse! }).use(
+  const fs = filesystem.createMemoryFuseFileSystem();
+  const shell = new browser.Shell({ fs }).use(
     browser.agentCommands(),
   );
   try {
@@ -551,7 +553,7 @@ it("bundles the complete portable preset with one owned-argument identity", asyn
     const temporary = await shell.exec("mktemp /temporary.XXXXXX");
     expect(temporary).toMatchObject({ exitCode: 0, stderr: "" });
     expect(temporary.stdout).toMatch(/^\/temporary\.[A-Za-z0-9]{6}\n$/u);
-    expect((await fs.stat(temporary.stdout.trim())).mode & 0o777).toBe(0o600);
+    expect(((await filesystem.statFusePath(fs, temporary.stdout.trim())).mode ?? 0) & 0o777).toBe(0o600);
   } finally { await shell.dispose(); }
 });
 
@@ -784,14 +786,15 @@ it("executes the maintained browser fixture with all top-level workflows in a No
 
 it("runs filesystem pipelines with canonical identity and injected mounts", async () => {
   expect(browser.FsError).toBe(filesystem.FsError);
-  expect(browser.MemoryFileSystem).toBe(filesystem.MemoryFileSystem);
-  const source = new filesystem.MemoryFileSystem();
-  const memory = new filesystem.MemoryFileSystem();
-  await source.writeFile("/note", new TextEncoder().encode("hello\n"));
-  const fs = filesystem.createMountFileSystem({ root: new filesystem.MemoryFileSystem(), mounts: {
-    "/input": filesystem.createReadOnlyFileSystem(source), "/memory": memory,
-  } });
-  const shell = new browser.Shell({ fs: fs.fuse! }).use(browser.agentCommands());
+  const source = filesystem.createMemoryFuseFileSystem();
+  const memory = filesystem.createMemoryFuseFileSystem();
+  await filesystem.writeFuseFile(source, "/note", new TextEncoder().encode("hello\n"));
+  const fs = filesystem.createMountFuseFileSystem([
+    { path: "/", core: filesystem.createMemoryFuseFileSystem(), readOnly: false },
+    { path: "/input", core: source, readOnly: true },
+    { path: "/memory", core: memory, readOnly: false }
+  ]);
+  const shell = new browser.Shell({ fs }).use(browser.agentCommands());
   try {
     expect(browser.createAgentCommands().map(command => command.name).sort()).toEqual(expect.arrayContaining([
       "[", "basename", "cat", "cp", "cut", "dirname", "echo", "false", "head", "ln", "ls", "mkdir", "mv", "printf",
@@ -800,7 +803,7 @@ it("runs filesystem pipelines with canonical identity and injected mounts", asyn
     expect((await shell.exec("cat /input/note | tr a-z A-Z")).stdout).toBe("HELLO\n");
     expect((await shell.exec("printf saved > /memory/state; cat /memory/state")).stdout).toBe("saved");
     expect(Array.from((await shell.exec("printf '\\377\\000'")).stdoutBytes)).toEqual([255, 0]);
-    await fs.writeFile("/run.sh", new TextEncoder().encode("cat /memory/state"));
+    await filesystem.writeFuseFile(fs, "/run.sh", new TextEncoder().encode("cat /memory/state"));
     expect((await shell.exec("sh /run.sh")).stdout).toBe("saved");
     expect((await shell.exec("printf forbidden > /input/note")).exitCode).not.toBe(0);
     const matched = await shell.exec("[[ abc123 =~ ^([a-z]+)([0-9]+)$ ]] && printf '%s:%s' \"${BASH_REMATCH[1]}\" \"${BASH_REMATCH[2]}\"");
@@ -815,7 +818,7 @@ it("runs filesystem pipelines with canonical identity and injected mounts", asyn
 
 it("rejects duplicate portable registration unless replacement is explicit", async () => {
   for (const replace of [false, true]) {
-    const shell = new browser.Shell({ fs: new filesystem.MemoryFileSystem().fuse! })
+    const shell = new browser.Shell({ fs: filesystem.createMemoryFuseFileSystem() })
       .use(browser.agentCommands()).use(browser.agentCommands({ replace }));
     try {
       if (replace) expect((await shell.exec("echo replaced")).stdout).toBe("replaced\n");
@@ -825,13 +828,13 @@ it("rejects duplicate portable registration unless replacement is explicit", asy
 });
 
 it.each([{ maxCommands: 1 }, { maxOutputBytes: 2 }])("enforces portable command/output budget %j", async limits => {
-  const shell = new browser.Shell({ fs: new filesystem.MemoryFileSystem().fuse!, limits }).use(browser.agentCommands());
+  const shell = new browser.Shell({ fs: filesystem.createMemoryFuseFileSystem(), limits }).use(browser.agentCommands());
   try { await expect(shell.exec("echo first; echo second")).rejects.toBeInstanceOf(browser.ShellLimitError); }
   finally { await shell.dispose(); }
 });
 
 it("enforces the loop budget in the portable runtime", async () => {
-  const looping = new browser.Shell({ fs: new filesystem.MemoryFileSystem().fuse!, limits: { maxLoopIterations: 3 } });
+  const looping = new browser.Shell({ fs: filesystem.createMemoryFuseFileSystem(), limits: { maxLoopIterations: 3 } });
   try { await expect(looping.exec("while :; do :; done")).rejects.toBeInstanceOf(browser.ShellLimitError); }
   finally { await looping.dispose(); }
 });
@@ -840,7 +843,7 @@ it("enforces structural parse admission in the portable runtime", async () => {
   expect(browser.cloudflareWorkerLimits.maxParseUnits).toBe(65_536);
   expect(() => browser.parseShell(":", 0, { maxParseUnits: 0 })).toThrow(browser.ShellLimitError);
   expect(browser.parseShell(":", 0)).toEqual(browser.parseShell(":"));
-  const shell = new browser.Shell({ fs: new filesystem.MemoryFileSystem().fuse!, limits: { maxParseUnits: 32 } });
+  const shell = new browser.Shell({ fs: filesystem.createMemoryFuseFileSystem(), limits: { maxParseUnits: 32 } });
   try {
     await expect(shell.exec(`: ${"w ".repeat(32)}`)).rejects.toMatchObject({ name: "ShellLimitError", limit: "maxParseUnits" });
     expect((await shell.exec(":")).exitCode).toBe(0);
@@ -851,7 +854,7 @@ it("cancels active custom commands and disposes the shell", async () => {
   const controller = new AbortController();
   let start!: () => void;
   const started = new Promise<void>(resolve => { start = resolve; });
-  const shell = new browser.Shell({ fs: new filesystem.MemoryFileSystem().fuse! }).use({
+  const shell = new browser.Shell({ fs: filesystem.createMemoryFuseFileSystem() }).use({
     name: "wait-for-cancellation",
     setup(host) {
       host.commands.register({ name: "wait-for-cancellation", execute(context) {
@@ -879,7 +882,7 @@ it("portable network factories require an available Fetch or injected transport 
 
 it("uses the public portable trap subpath without the Node signal catalog", async () => {
   const trap = Reflect.get(browser, "PortableTrapExtension") as () => NonNullable<import("../packages/safe-bash/src/shell/types.js").ShellOptions["extensions"]>[number];
-  const shell = new browser.Shell({fs: filesystem.createMemoryFileSystem().fuse!, extensions: [trap()]}).use(browser.agentCommands());
+  const shell = new browser.Shell({fs: filesystem.createMemoryFuseFileSystem(), extensions: [trap()]}).use(browser.agentCommands());
   try {
     expect(await shell.exec("trap 'printf done' EXIT; printf body")).toMatchObject({exitCode: 0, stdout: "bodydone", stderr: ""});
   } finally { await shell.dispose(); }
@@ -895,7 +898,7 @@ const portableSamplingAndMatchingCases = [
 ] as const;
 
 it("samples large ranges and matches Unicode in the browser without Node globals", async () => {
-  const shell = new browser.Shell({ fs: filesystem.createMemoryFileSystem().fuse! }).use(browser.agentCommands());
+  const shell = new browser.Shell({ fs: filesystem.createMemoryFuseFileSystem() }).use(browser.agentCommands());
   try {
     for (const [source, stdout] of portableSamplingAndMatchingCases) {
       expect(await shell.exec(source), source).toMatchObject({ exitCode: 0, stdout, stderr: "" });
@@ -949,11 +952,11 @@ it("runs shell byte operations and command exports in workerd without nodejs_com
       export default { async fetch() {
         const results = [];
         for (const entry of ["registry", "subpaths"]) {
-          const fs = canonical.createMemoryFileSystem();
-          await fs.writeFile("/in.txt", new TextEncoder().encode("hello world\\n"));
-          await fs.writeFile("/other.txt", new TextEncoder().encode("goodbye world\\n"));
-          await fs.writeFile("/data.json", new TextEncoder().encode('{"a":42}'));
-          const shell = new browser.Shell({ fs: fs.fuse, extensions: [browser.PortableTrapExtension()] })
+          const fs = canonical.createMemoryFuseFileSystem();
+          await canonical.writeFuseFile(fs, "/in.txt", new TextEncoder().encode("hello world\\n"));
+          await canonical.writeFuseFile(fs, "/other.txt", new TextEncoder().encode("goodbye world\\n"));
+          await canonical.writeFuseFile(fs, "/data.json", new TextEncoder().encode('{"a":42}'));
+          const shell = new browser.Shell({ fs, extensions: [browser.PortableTrapExtension()] })
             .use(browser.baseAgentCommands());
           try {
             if (entry === "subpaths") {
@@ -994,7 +997,7 @@ it("runs default network factories, Fetch deadlines and every WinZip AES mode in
         globalThis.fetch = async () => new Response("default fetch");
         const defaultResults = [];
         for (const limits of [undefined, { maxUrls: Infinity, maxBufferBytes: Infinity }]) {
-          const defaults = new browser.Shell({ fs: canonical.createMemoryFileSystem().fuse }).use(browser.networkCommands({ authorize: () => true, limits }));
+          const defaults = new browser.Shell({ fs: canonical.createMemoryFuseFileSystem() }).use(browser.networkCommands({ authorize: () => true, limits }));
           try {
             for (const command of ["curl https://allowed.test/", "wget -q -O - https://allowed.test/"]) {
               const { exitCode, stdout, stderr } = await defaults.exec(command);
@@ -1004,9 +1007,9 @@ it("runs default network factories, Fetch deadlines and every WinZip AES mode in
         }
         globalThis.fetch = originalFetch;
         let timedOutRequestAborted = false;
-        const fs = canonical.createMemoryFileSystem();
-        await fs.writeFile("/input", new TextEncoder().encode("worker secret"));
-        const shell = new browser.Shell({ fs: fs.fuse }).use(browser.archiveCommands({
+        const fs = canonical.createMemoryFuseFileSystem();
+        await canonical.writeFuseFile(fs, "/input", new TextEncoder().encode("worker secret"));
+        const shell = new browser.Shell({ fs }).use(browser.archiveCommands({
           zipHost: { entropy: length => crypto.getRandomValues(new Uint8Array(length)) }
         })).use(browser.networkCommands({
           authorize: () => true,
@@ -1055,9 +1058,9 @@ it("runs default network factories, Fetch deadlines and every WinZip AES mode in
 });
 
 it("round-trips authenticated ZIP AES in the portable shell without Node crypto or Buffer", async () => {
-  const fs = filesystem.createMemoryFileSystem();
-  await fs.writeFile("/file", new TextEncoder().encode("secret payload"));
-  const shell = new browser.Shell({ fs: fs.fuse! }).use(browser.archiveCommands({ zip: { compression: "store", encryption: "aes-256-ae2" }, zipHost: { entropy: length => new Uint8Array(length).fill(42) } }));
+  const fs = filesystem.createMemoryFuseFileSystem();
+  await filesystem.writeFuseFile(fs, "/file", new TextEncoder().encode("secret payload"));
+  const shell = new browser.Shell({ fs }).use(browser.archiveCommands({ zip: { compression: "store", encryption: "aes-256-ae2" }, zipHost: { entropy: length => new Uint8Array(length).fill(42) } }));
   try {
     expect(await shell.exec("zip -P test /archive.zip /file")).toMatchObject({exitCode: 0, stderr: ""});
     expect(await shell.exec("unzip -p -P test /archive.zip")).toMatchObject({exitCode: 0, stdout: "secret payload", stderr: ""});

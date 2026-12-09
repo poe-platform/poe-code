@@ -88,7 +88,7 @@ it('retires unread upload producers at container transfer completion inside work
 it('bounds canonical blob transport inside workerd and retains swallowed violations', async () => {
   const bundle = await build({
     stdin: { resolveDir: new URL('.', import.meta.url).pathname, contents: `
-      import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+      import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
       import { createMediaWorker } from './entrypoint.ts';
       export default { async fetch(request) {
         let record;
@@ -109,7 +109,7 @@ it('bounds canonical blob transport inside workerd and retains swallowed violati
             async put(owner, key, value) { record = structuredClone(value); },
           },
           async runtime({ client }) {
-            return { fs: new MemoryFileSystem().fuse, async close() {}, engine: {
+            return { fs: createMemoryFuseFileSystem(), async close() {}, engine: {
               async execute() {
                 try {
                   const response = await client.readBlobRange({ sessionId: 'session', epoch: 'epoch' }, 'blob', 0n);
@@ -180,7 +180,7 @@ it('retires denied authorization service bodies before returning from the media 
 it('retires a canceled command stream and inspects recovery without replay inside workerd', async () => {
   const bundle = await build({
     stdin: { resolveDir: new URL('.', import.meta.url).pathname, contents: `
-      import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+      import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
       import { createMediaWorker } from './entrypoint.ts';
       let record;
       let executions = 0;
@@ -206,7 +206,7 @@ it('retires a canceled command stream and inspects recovery without replay insid
         },
         async runtime({ signal, persistNative }) {
           await persistNative([{ sessionId: 'session', epoch: 'epoch', jobId: 'job' }], []);
-          return { fs: new MemoryFileSystem().fuse, async close() {
+          return { fs: createMemoryFuseFileSystem(), async close() {
             closed++; canceled = signal.aborted;
             await persistNative([], [{ jobId: 'job', receiptId: 'cleanup', digest: 'digest' }]);
           }, engine: { async execute(request) {
@@ -255,14 +255,14 @@ it('retires a canceled command stream and inspects recovery without replay insid
 it('acquires operator bindings and retains journal metadata across a local Worker restart', async () => {
   const bundle = await build({
     stdin: { resolveDir: new URL('.', import.meta.url).pathname, contents: `
-      import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+      import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
       import { createDeploymentWorker } from './worker.ts';
       export { CommandJournal, Sandbox } from './worker.ts';
       const deployment = createDeploymentWorker(async ({ persistNative, env }) => {
         if (env.CANONICAL_AUTHORITY !== 'operator-binding') throw new Error('Missing operator backend binding');
         await persistNative([{ sessionId: 'session', epoch: 'epoch', jobId: 'job' }],
           [{ jobId: 'job', receiptId: 'receipt', digest: 'digest' }]);
-        return { fs: new MemoryFileSystem().fuse, async close() {}, engine: {
+        return { fs: createMemoryFuseFileSystem(), async close() {}, engine: {
           async execute(request) {
             await request.stdout.write(new Uint8Array([0, 128, 255]));
             return { exitCode: 0 };
@@ -401,19 +401,19 @@ it('initializes the real Sandbox SDK and denies unavailable authorization in wor
 it('executes binary shell pipes and explicit filesystem effects inside workerd', async () => {
   const bundle = await build({
     stdin: { resolveDir: new URL('.', import.meta.url).pathname, contents: `
-      import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+      import { createMemoryFuseFileSystem, readFuseFile } from '@poe-code/safe-fs/core';
       import { createWorkerShell } from './composition.ts';
       export default { async fetch() {
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const bytes = Uint8Array.from({ length: 256 }, (_, i) => i);
-        const shell = createWorkerShell({ fs: fs.fuse, engine: { async execute(request) {
+        const shell = createWorkerShell({ fs, engine: { async execute(request) {
           if (request.command === 'ffmpeg') await request.stdout.write(bytes);
           else for await (const chunk of request.stdin) await request.stdout.write(chunk);
           return { exitCode: 0 };
         } } });
         try {
           const result = await shell.exec('ffmpeg -version | ffprobe -version > /result');
-          return new Response(await fs.readFile('/result'), { headers: { 'Exit-Code': String(result.exitCode) } });
+          return new Response(await readFuseFile(fs, '/result'), { headers: { 'Exit-Code': String(result.exitCode) } });
         } finally { await shell.dispose(); }
       } };
     ` },
@@ -431,7 +431,7 @@ it('executes binary shell pipes and explicit filesystem effects inside workerd',
 it('streams authenticated commands and isolates caller admission identities in workerd', async () => {
   const bundle = await build({
     stdin: { resolveDir: new URL('.', import.meta.url).pathname, contents: `
-      import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+      import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
       import { createMediaWorker } from './entrypoint.ts';
       const records = new Map();
       const filesystems = new Map();
@@ -456,8 +456,8 @@ it('streams authenticated commands and isolates caller admission identities in w
         },
         async runtime({ principal }) {
           let fs = filesystems.get(principal.namespaceId);
-          if (!fs) { fs = new MemoryFileSystem(); filesystems.set(principal.namespaceId, fs); }
-          return { fs: fs.fuse, async close() {}, engine: { async execute(request) {
+          if (!fs) { fs = createMemoryFuseFileSystem(); filesystems.set(principal.namespaceId, fs); }
+          return { fs, async close() {}, engine: { async execute(request) {
             for await (const bytes of request.stdin) await request.stdout.write(bytes);
             return { exitCode: 0 };
           } } };
@@ -494,7 +494,7 @@ it('streams authenticated commands and isolates caller admission identities in w
 it('shares live command credits across request factories inside workerd', async () => {
   const bundle = await build({
     stdin: { resolveDir: new URL('.', import.meta.url).pathname, contents: `
-      import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+      import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
       import { createMediaWorker } from './entrypoint.ts';
       export default { async fetch() {
         const records = new Map();
@@ -510,7 +510,7 @@ it('shares live command credits across request factories inside workerd', async 
             async inspect(owner, key) { return records.get(key); },
             async put(owner, key, record) { records.set(key, record); },
           },
-          async runtime() { return { fs: new MemoryFileSystem().fuse, async close() {}, engine: {
+          async runtime() { return { fs: createMemoryFuseFileSystem(), async close() {}, engine: {
             async execute(request) { await request.stdout.write(new Uint8Array([255])); return { exitCode: 0 }; }
           } }; },
         };

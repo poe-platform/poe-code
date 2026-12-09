@@ -88,13 +88,9 @@ it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc
       const pandoc = api;
       export default { async fetch(request) {
         const scenario = new URL(request.url).pathname.slice(1);
-        const vfs = fs.createMemoryFileSystem();
-        const nativeFs = vfs.fuse;
+        const nativeFs = fs.createMemoryFuseFileSystem();
         const encoder = new TextEncoder();
-        if (scenario !== "composed" && scenario !== "tables" && scenario !== "json-tables" && scenario !== "ranges") vfs.readFile = () => {
-          throw new Error("Document and filter files must stream");
-        };
-        await vfs.writeFile("/input.md", encoder.encode("**portable**"));
+        await fs.writeFuseFile(nativeFs, "/input.md", encoder.encode("**portable**"));
         const scripts = {
           lua: 'assert(io == nil and os == nil and package == nil and require == nil and dofile == nil and loadfile == nil); local xs = {3, 1, 2}; table.sort(xs); assert(table.concat(xs) == "123"); function Str(el) el.text = string.upper(el.text); return el end',
           missing: undefined,
@@ -102,13 +98,13 @@ it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc
           syntax: 'function Str(',
           budget: 'while true do end',
         };
-        if (scenario === "ranges") await vfs.writeFile("/filter.lua", encoder.encode(scripts.lua));
-        if (scripts[scenario]) await vfs.writeFile("/filter.lua", encoder.encode(scripts[scenario]));
+        if (scenario === "ranges") await fs.writeFuseFile(nativeFs, "/filter.lua", encoder.encode(scripts.lua));
+        if (scripts[scenario]) await fs.writeFuseFile(nativeFs, "/filter.lua", encoder.encode(scripts[scenario]));
         if (scenario === "sdk") {
-          await vfs.writeFile("/filter.lua", encoder.encode("--" + " ".repeat(70000) + "\\n" + scripts.lua));
-          const result = await pandoc.convert([{chunks: vfs.readStream("/input.md", {chunkSize: 3})}], {
+          await fs.writeFuseFile(nativeFs, "/filter.lua", encoder.encode("--" + " ".repeat(70000) + "\\n" + scripts.lua));
+          const result = await pandoc.convert([{chunks: fs.readFuseFileStream(nativeFs, "/input.md", {chunkSize: 3})}], {
             from: "markdown", to: "html", filters: [{kind: "lua", path: "/filter.lua"}],
-          }, {filters: pandoc.createLuaFilterCapability({readStream: (path, signal) => vfs.readStream(path, {signal, chunkSize: 131072})})});
+          }, {filters: pandoc.createLuaFilterCapability({readStream: (path, signal) => fs.readFuseFileStream(nativeFs, path, {signal, chunkSize: 131072})})});
           return Response.json({exitCode: 0, stdout: result.text, stderr: ""});
         }
         if (scenario === "cancel-lua") {
@@ -117,9 +113,9 @@ it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc
             const controller = new AbortController();
             let timer;
             let sourceClosed = false;
-            await vfs.writeFile("/filter.lua", encoder.encode("function Str(el) while true do end end"));
+            await fs.writeFuseFile(nativeFs, "/filter.lua", encoder.encode("function Str(el) while true do end end"));
             const readStream = async function* (path, options) {
-              try {yield* vfs.readStream(path, options);}
+              try {yield* fs.readFuseFileStream(nativeFs, path, options);}
               finally {if (path === "/filter.lua") {sourceClosed = true; timer = setTimeout(() => controller.abort(), 0);}}
             };
             try {
@@ -183,24 +179,27 @@ it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc
             outputs.push({exitCode: result.exitCode, stdout, stderr});
             if (result.exitCode) throw new Error(stderr);
           };
-          await vfs.writeFile("/image.png", Uint8Array.from(${JSON.stringify([...png])}));
+          await fs.writeFuseFile(nativeFs, "/image.png", Uint8Array.from(${JSON.stringify([...png])}));
           await execute(pandoc.createSipsCommand(), ["-s", "description", "shared-vfs", "/image.png", "-o", "/copy.png"]);
           await execute(pandoc.createSipsCommand(), ["-g", "description", "/copy.png"]);
-          await vfs.writeFile("/words", encoder.encode("hello\\nworld\\n"));
+          await fs.writeFuseFile(nativeFs, "/words", encoder.encode("hello\\nworld\\n"));
           await execute(pandoc.createShufCommand(), ["/words", "-o", "/words.md"]);
-          await vfs.writeFile("/filter.lua", encoder.encode(scripts.lua));
+          await fs.writeFuseFile(nativeFs, "/filter.lua", encoder.encode(scripts.lua));
           await execute(pandoc.createPandocCommand(), ["-f", "commonmark", "-t", "html", "-L", "/filter.lua", "/words.md"]);
           return Response.json(outputs);
         }
         if (scenario === "tables" || scenario === "json-tables") {
           const target = scenario === "json-tables" ? "json" : "html";
-          await vfs.mkdir("/spill");
-          await vfs.writeFile("/table.csv", encoder.encode("header\\n" + "x".repeat(1100000)));
+          await fs.mkdirFusePath(nativeFs, "/spill");
+          await fs.writeFuseFile(nativeFs, "/table.csv", encoder.encode("header\\n" + "x".repeat(1100000)));
           const results = [];
           for (const mode of ["sdk", "command", "sdk-file", "command-file", "standalone-file"]) {
             let opened = 0, bytesWritten = 0, largestWrite = 0, hash = 2166136261, stderr = "";
             const supplied = new Proxy(nativeFs, {get(target, key) {
-              if (key === "readFile") return () => {throw new Error("Whole-file table reads are forbidden");};
+              if (key === "read") return (ino, fh, offset, size, controls) => {
+                if (size > 65536) throw new Error("Unbounded table read");
+                return target.read(ino, fh, offset, size, controls);
+              };
               if (key === "publish") return async (parent, name, source, options) => {
                 if (parent !== target.root || new TextDecoder().decode(name) !== "result.html" || options.expected !== null) throw new Error("Unexpected file publication");
                 for await (const bytes of source) await output.write(bytes);
@@ -225,7 +224,7 @@ it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc
             const sink = mode === "sdk-file" ? pandoc.createFileOutput(supplied, "/result.html", {
               expected: null, parent: supplied.root, maxBytes: Infinity
             }) : output;
-            if (mode === "sdk" || mode === "sdk-file") await pandoc.convertToOutput([{chunks: vfs.readStream("/table.csv", {chunkSize: 16384})}],
+            if (mode === "sdk" || mode === "sdk-file") await pandoc.convertToOutput([{chunks: fs.readFuseFileStream(nativeFs, "/table.csv", {chunkSize: 16384})}],
               {from: "csv", to: target}, {limits: {outputBytes: 1200000, tableRows: 2, tableColumns: 1, tableCells: 2, tableFieldText: 1100000}, workingFiles: {fs: supplied, directory: "/spill", cacheBytes: 16384}, output: sink});
             else if (mode === "standalone-file") {
               const parent = supplied.root;
@@ -249,7 +248,7 @@ it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc
               });
               exitCode = result.exitCode;
             }
-            results.push({mode, opened, bytesWritten, largestWrite, hash, exitCode, stderr, remaining: await vfs.readdir("/spill")});
+            results.push({mode, opened, bytesWritten, largestWrite, hash, exitCode, stderr, remaining: await fs.readFuseDirectory(nativeFs, "/spill")});
           }
           return Response.json(results);
         }
@@ -258,7 +257,10 @@ it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc
         const outcome = await command.execute({
           command: "pandoc", args: ["-f", "markdown", "-t", "html", ...(scenario ? ["--lua-filter", "/filter.lua", "/input.md"] : [])], cwd: "/", env: {},
           fs: scenario === "ranges" ? new Proxy(nativeFs, {get(target, key) {
-            if (key === "readFile") return () => {throw new Error("Whole-file access is forbidden");};
+            if (key === "read") return (ino, fh, offset, size, controls) => {
+              if (size > 65536) throw new Error("Unbounded file read");
+              return target.read(ino, fh, offset, size, controls);
+            };
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;
           }}) : nativeFs, signal: new AbortController().signal,
@@ -341,8 +343,8 @@ it.each([["csv", "html"], ["csv", "json"], ["json", "json"]])("uses caller-suppl
       const pandoc = api;
       export default {async fetch(request, env) {
         const mode = new URL(request.url).pathname.slice(1);
-        const namespace = new fixture.MemoryFileSystem();
-        await namespace.mkdir("/spill");
+        const namespace = fixture.createMemoryFuseFileSystem();
+        await fixture.mkdirFusePath(namespace, "/spill");
         const {fs, events} = fixture.createR2PagedFixture(namespace, env.PAGES);
         const controller = new AbortController();
         let length = 0, hash = 2166136261, largest = 0, closed = 0, aborted = 0, error;
@@ -365,7 +367,7 @@ it.each([["csv", "html"], ["csv", "json"], ["json", "json"]])("uses caller-suppl
           });
         } catch (caught) {error = {message: caught.message, code: caught.code};}
         return Response.json({length, hash, largest, closed, aborted, error, events,
-          remaining: (await env.PAGES.list({limit: 1})).objects.length, namespace: await namespace.readdir("/spill")});
+          remaining: (await env.PAGES.list({limit: 1})).objects.length, namespace: await fixture.readFuseDirectory(namespace, "/spill")});
       }};
     `),
   });

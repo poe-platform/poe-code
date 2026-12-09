@@ -1,6 +1,6 @@
 import { Shell, agentCommands } from "@poe-platform/safe-bash";
 import { nodeCommands } from "@poe-platform/safe-bash/commands/node";
-import { createMemoryFileSystem } from "@poe-platform/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile, statFusePath } from "@poe-platform/safe-fs/core";
 import { run, Budget, makeFsModule, declareHostOperation } from "@poe-platform/safe-js/workerd";
 
 const runtime = { run, makeFsModule, declareHostOperation, createBudget: options => new Budget(options) };
@@ -9,7 +9,7 @@ const text = value => new TextDecoder().decode(value);
 const quote = source => "'" + source.replaceAll("'", "'\\''") + "'";
 const command = source => "node -e " + quote(source);
 function check(condition, message) { if (!condition) throw new Error(message); }
-function environment(limits = {}, fs = createMemoryFileSystem()) {
+function environment(limits = {}, fs = createMemoryFuseFileSystem()) {
   const errors = [];
   const shell = new Shell({ fs, onInternalError: error => errors.push(error) }).use(nodeCommands({ runtime, limits }));
   return { shell, fs, errors };
@@ -24,12 +24,11 @@ export default {
     const results = [];
     const ordinary = environment();
     try {
-      await ordinary.fs.writeFile("/input", bytes("virtual"));
+      await writeFuseFile(ordinary.fs, "/input", bytes("virtual"));
       await success(ordinary.shell, 'const fs = require("node:fs/promises"); const value = await fs.readFile("/input", "utf8"); await fs.writeFile("/output", value + ":written"); console.log(await fs.readFile("/output", "utf8"));', "virtual:written\n");
-      check(text(await ordinary.fs.readFile("/output")) === "virtual:written", "VFS write missing");
-      for (const source of ['require("node:child_process")', 'require("fs")']) {
-        check((await ordinary.shell.exec(command(source))).exitCode === 1, "native module unexpectedly admitted");
-      }
+      check(text(await readFuseFile(ordinary.fs, "/output")) === "virtual:written", "VFS write missing");
+      await success(ordinary.shell, 'console.log(await require("fs").promises.readFile("/input", "utf8"))', "virtual\n");
+      check((await ordinary.shell.exec(command('require("node:inspector")'))).exitCode === 1, "unsupported native module unexpectedly admitted");
       await success(ordinary.shell, "1");
       results.push("public VFS read/write and native-module refusal");
     } finally { await ordinary.shell.dispose(); }
@@ -55,8 +54,8 @@ export default {
     }
 
     for (const reason of [Object.freeze({ cancelled: "owned reason" }), false]) {
-      const backing = createMemoryFileSystem();
-      await backing.writeFile("/held", bytes("held"));
+      const backing = createMemoryFuseFileSystem();
+      await writeFuseFile(backing, "/held", bytes("held"));
       let entered;
       const entry = new Promise(resolve => { entered = resolve; });
       let release;
@@ -65,18 +64,20 @@ export default {
       const completion = new Promise(resolve => { completed = resolve; });
       let lateWrites = 0;
       const output = [];
-      const fs = new Proxy(backing, { get(target, property) {
-        if (property === "readFile") return async (path, options) => {
-          if (path === "/held") { entered(); await pending; completed(); return bytes("late host success"); }
-          return target.readFile(path, options);
-        };
-        if (property === "writeFile") return async (path, value, options) => {
-          if (path === "/late") lateWrites++;
-          return target.writeFile(path, value, options);
-        };
-        const value = Reflect.get(target, property);
-        return typeof value === "function" ? value.bind(target) : value;
-      } });
+      const fs = {
+        ...backing,
+        async read(_ino, _fh, offset) {
+          if (offset !== 0n) return new Uint8Array();
+          entered();
+          await pending;
+          completed();
+          return bytes("late host success");
+        },
+        async create(parent, name, ...args) {
+          if (text(name) === "late") lateWrites++;
+          return backing.create(parent, name, ...args);
+        }
+      };
       const active = environment({}, fs);
       const sibling = environment();
       const controller = new AbortController();
@@ -94,13 +95,13 @@ export default {
         await success(active.shell, 'console.log("after")', "after\n");
         check(lateWrites === 0 && output.length === 0, "cancelled guest attempted a later effect");
         let absent = false;
-        try { await backing.stat("/late"); } catch (error) { absent = error.code === "ENOENT"; }
+        try { await statFusePath(backing, "/late"); } catch (error) { absent = error.code === "ENOENT"; }
         check(absent, "cancelled guest published a later effect");
         results.push({ cancellation: typeof reason, sibling: true, subsequent: true });
       } finally { release(); await Promise.all([active.shell.dispose(), sibling.shell.dispose()]); }
     }
 
-    const defaults = new Shell({ fs: createMemoryFileSystem() }).use(agentCommands());
+    const defaults = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
     try {
       for (const name of ["node", "safejs", "op"]) check(!defaults.commands.has(name), `${name} entered the default preset`);
       results.push("optional commands remain absent from defaults");

@@ -78,10 +78,10 @@ class Default(WorkerEntrypoint):
 
 test('managed Python 314.0.6 runs native I/O and explicit canonical RPC but has no qualified canonical native mount', {timeout:90000}, async context => {
   const backend = await build({stdin:{contents:`
-import { MemoryFileSystem } from './packages/safe-fs/src/fs/memory/index.ts';
-const filesystem = new MemoryFileSystem();
-const ready = filesystem.mkdir('/work').then(() => filesystem.writeFile('/work/local_module.py', new TextEncoder().encode('answer = 42\\n')));
-export default { async fetch() { await ready; return new Response(await filesystem.readFile('/work/local_module.py')); } };
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from './packages/safe-fs/src/core.ts';
+const filesystem = createMemoryFuseFileSystem();
+const ready = mkdirFusePath(filesystem, '/work').then(() => writeFuseFile(filesystem, '/work/local_module.py', new TextEncoder().encode('answer = 42\\n')));
+export default { async fetch() { await ready; return new Response(await readFuseFile(filesystem, '/work/local_module.py')); } };
 `, resolveDir:root}, bundle:true, write:false, format:'esm', platform:'browser', target:'es2022'});
   const script = `export default { async fetch(request, env) {
 const child = env.LOADER.load({compatibilityDate:'2026-09-17', mainModule:'main.py',
@@ -210,13 +210,13 @@ class Default(WorkerEntrypoint):
    module._free(definition)
 `;
   const backend = await build({stdin:{contents:`
-import { MemoryFileSystem } from './packages/safe-fs/src/fs/memory/index.ts';
-const filesystem = new MemoryFileSystem();
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from './packages/safe-fs/src/core.ts';
+const filesystem = createMemoryFuseFileSystem();
 const calls = [];
-const ready = filesystem.mkdir('/work').then(() => filesystem.writeFile('/work/local_module.py', new TextEncoder().encode('answer = 42\\n')));
+const ready = mkdirFusePath(filesystem, '/work').then(() => writeFuseFile(filesystem, '/work/local_module.py', new TextEncoder().encode('answer = 42\\n')));
 export default { async fetch(request) { await ready; const path = new URL(request.url).pathname;
  if (path === '/audit') return Response.json(calls);
- calls.push(path); await new Promise(resolve => setTimeout(resolve, 5)); return new Response(await filesystem.readFile(path)); } };
+ calls.push(path); await new Promise(resolve => setTimeout(resolve, 5)); return new Response(await readFuseFile(filesystem, path)); } };
 `,resolveDir:root},bundle:true,write:false,format:'esm',platform:'browser',target:'es2022'});
   const script = `export default { async fetch(request, env) {
 const code = {compatibilityDate:'2026-09-17',mainModule:'main.py',modules:{

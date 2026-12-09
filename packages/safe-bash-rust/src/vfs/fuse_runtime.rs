@@ -157,6 +157,16 @@ fn admit_path(limits: &[Option<FusePathLimits>], bytes: usize, count: usize) -> 
 
 /// Symlinks expand before dotdot. Absolute links restart at the retained root
 /// or the narrower annotated provider boundary. No normalized spelling is used
+/// Observe path metadata and retire every lookup before returning to the caller.
+pub fn stat_fuse_path(
+    fs: &dyn FuseFileSystem,
+    path: &[u8],
+    options: &ResolveFusePathOptions<'_>,
+) -> Result<FuseStat, String> {
+    let ResolvedFusePath { entry, mut references, .. } = resolve_fuse_path(fs, path, options)?;
+    io::combine_cleanup(Ok(entry.stat), references.forget())
+}
+
 /// to reacquire authority, and all lookups survive until the result is retired.
 pub fn resolve_fuse_path<'a>(
     fs: &'a dyn FuseFileSystem,

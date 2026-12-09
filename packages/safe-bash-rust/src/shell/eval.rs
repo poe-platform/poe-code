@@ -32,7 +32,7 @@ use crate::shell::parser::{
     validate_basic_syntax_with_extglob,
 };
 use crate::vfs::{
-    SafeBashFs, bytes_to_stream_string, resolve_posix_path, stream_byte_len, stream_string_to_bytes,
+    bytes_to_stream_string, resolve_posix_path, stream_byte_len, stream_string_to_bytes,
 };
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};

@@ -1,4 +1,5 @@
-use crate::fs::{SafeBashFs, normalize_posix_path, resolve_posix_path};
+use crate::fs::{normalize_posix_path, resolve_posix_path};
+use crate::vfs::fuse::FuseFileSystem;
 use crate::shell::{ExecOptions, Shell, ShellOptions};
 use poe_agent_rust::shell_tools::{RetainedOutput, timeout_ms, validate_policy};
 use std::collections::BTreeMap;
@@ -54,7 +55,7 @@ pub struct PoeAgentShellHost {
 }
 
 impl PoeAgentShellHost {
-    pub fn new(fs: Arc<dyn SafeBashFs>, options: PoeAgentShellOptions) -> Self {
+    pub fn new(fs: Arc<dyn FuseFileSystem>, options: PoeAgentShellOptions) -> Self {
         let default_cwd = options
             .cwd
             .as_deref()

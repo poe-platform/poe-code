@@ -1,9 +1,10 @@
 import { posixPath as path } from "@poe-code/safe-fs/contracts";
 import { hasOwnErrorCode } from "./error-codes.js";
-import type { ResolverFileSystem } from "./types.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 
 export async function assertPathHasNoSymbolicLinks(
-  fs: Pick<ResolverFileSystem, "lstat">,
+  fs: FuseFileSystem,
   target: string
 ): Promise<void> {
   const absolutePath = path.resolve(target);
@@ -13,7 +14,7 @@ export async function assertPathHasNoSymbolicLinks(
   for (const segment of absolutePath.slice(root.length).split(path.sep).filter(Boolean)) {
     currentPath = path.join(currentPath, segment);
     try {
-      if ((await fs.lstat(currentPath)).isSymbolicLink()) {
+      if ((await statFusePath(fs, currentPath, { followFinal: false })).type === "symlink") {
         throw new Error(`Workspace path "${target}" must not be a symbolic link.`);
       }
     } catch (error) {

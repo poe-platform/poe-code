@@ -1,3 +1,4 @@
+import { mkdirFusePath, removeFusePath } from "@poe-code/safe-fs/runtime-core";
 import { posixPath as path } from "@poe-code/safe-fs/contracts";
 import { assertPathHasNoSymbolicLinks } from "../path-safety.js";
 import type { ParsedLocator, WorkspaceResolverOptions } from "../types.js";
@@ -18,7 +19,7 @@ export async function createWritableCheckout(
   const revision = locator.ref ?? "HEAD";
 
   await assertPathHasNoSymbolicLinks(options.fs, cwd);
-  await options.fs.mkdir(path.dirname(cwd), { recursive: true });
+  await mkdirFusePath(options.fs, path.dirname(cwd), { recursive: true });
   await assertPathHasNoSymbolicLinks(options.fs, cwd);
   try {
     await assertExecSuccess(
@@ -32,7 +33,7 @@ export async function createWritableCheckout(
     throw error;
   }
   try {
-    await options.fs.mkdir(cwd, { recursive: true });
+    await mkdirFusePath(options.fs, cwd, { recursive: true });
   } catch (error) {
     await removeCheckout(cwd, sourceCwd, options).catch(() => undefined);
     throw error;
@@ -58,9 +59,9 @@ async function removeCheckout(
   if (result.exitCode === 0) {
     return;
   }
-  if (options.fs.rm) {
+  if (options.fs.unlink && options.fs.rmdir) {
     await assertPathHasNoSymbolicLinks(options.fs, cwd);
-    await options.fs.rm(cwd, { recursive: true, force: true });
+    await removeFusePath(options.fs, cwd, { recursive: true, force: true });
     return;
   }
   assertExecSuccess(result, "git worktree remove failed");

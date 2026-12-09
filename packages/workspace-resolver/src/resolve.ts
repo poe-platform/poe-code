@@ -1,3 +1,4 @@
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { posixPath as path } from "@poe-code/safe-fs/contracts";
 import { hasOwnErrorCode } from "./error-codes.js";
 import { cloneOrUpdate, fetchRef } from "./github/clone.js";
@@ -11,7 +12,9 @@ export async function resolveWorkspace(
 ): Promise<ResolvedWorkspace> {
   const locator = parseLocator(input);
   if (locator.scheme === "local") {
-    const cwd = path.isAbsolute(locator.path) ? locator.path : path.resolve(options.baseDir, locator.path);
+    const cwd = path.isAbsolute(locator.path)
+      ? locator.path
+      : path.resolve(options.baseDir, locator.path);
     await assertPathExists(options.fs, cwd, cwd, locator);
     return {
       cwd,
@@ -32,18 +35,15 @@ export async function resolveWorkspace(
     needsIsolatedCheckout && locator.ref !== undefined
       ? { ...locator, ref: "FETCH_HEAD" }
       : locator;
-  let writable:
-    | Awaited<ReturnType<typeof createWritableCheckout>>
-    | undefined;
+  let writable: Awaited<ReturnType<typeof createWritableCheckout>> | undefined;
 
   try {
     if (needsIsolatedCheckout && locator.ref !== undefined) {
       await fetchRef(cacheDir, locator.ref, options);
     }
-    writable =
-      needsIsolatedCheckout
-        ? await createWritableCheckout(checkoutLocator, cacheDir, options)
-        : undefined;
+    writable = needsIsolatedCheckout
+      ? await createWritableCheckout(checkoutLocator, cacheDir, options)
+      : undefined;
     const workspaceRoot = writable?.cwd ?? cacheDir;
     const cwd = locator.subdir ? path.join(workspaceRoot, locator.subdir) : workspaceRoot;
 
@@ -70,9 +70,9 @@ async function assertPathExists(
     await assertGithubSubdirHasNoSymbolicLinks(fs, workspaceRoot, locator.subdir);
   }
 
-  let stats: Awaited<ReturnType<WorkspaceResolverOptions["fs"]["stat"]>>;
+  let stats: Awaited<ReturnType<typeof statFusePath>>;
   try {
-    stats = await fs.stat(target);
+    stats = await statFusePath(fs, target);
   } catch {
     if (locator.scheme === "github" && locator.subdir) {
       throw new Error(
@@ -82,7 +82,7 @@ async function assertPathExists(
     throw new Error(`Workspace path "${target}" does not exist.`);
   }
 
-  if (!stats.isDirectory()) {
+  if (stats.type !== "directory") {
     if (locator.scheme === "github" && locator.subdir) {
       throw new Error(`Workspace subdirectory "${locator.subdir}" is not a directory.`);
     }
@@ -99,7 +99,7 @@ async function assertGithubSubdirHasNoSymbolicLinks(
   for (const segment of subdir.split("/").filter(Boolean)) {
     currentPath = path.join(currentPath, segment);
     try {
-      if ((await fs.lstat(currentPath)).isSymbolicLink()) {
+      if ((await statFusePath(fs, currentPath, { followFinal: false })).type === "symlink") {
         throw new Error(`Workspace subdirectory "${subdir}" must not be a symbolic link.`);
       }
     } catch (error) {

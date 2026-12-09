@@ -94,6 +94,7 @@ Every backend respects the `mode` option:
 
 - `baseDir`: base path for relative local paths
 - `homeDir`: home directory used for resolver caches
+- `fs`: borrowed native `FuseFileSystem` from `@poe-code/safe-fs/contracts`; keep it open through checkout cleanup
 - `mode`: workspace access mode — `read`, `edit`, `auto`, or `yolo`
 
 No environment variables or config files are read by this package directly.

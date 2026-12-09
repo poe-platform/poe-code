@@ -1,149 +1,98 @@
-import { describe, expect, it } from "vitest";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
-import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
-import { MountFileSystem } from "../src/fs/mount/index.js";
-import { OverlayFileSystem } from "../src/fs/overlay/index.js";
+import { expect, it, onTestFinished } from "vitest";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { createReadOnlyFuseFileSystem } from "../src/fs/readonly/index.js";
+import { createMountFuseFileSystem } from "../src/fs/mount/index.js";
+import { createOverlayFuseFileSystem } from "../src/fs/overlay/index.js";
 import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
-import { S3FileSystem } from "../src/fs/s3/filesystem.js";
+import { createS3FuseFileSystem } from "../src/fs/s3/fuse.js";
 import { MockS3Client } from "../src/fs/s3/mock.js";
-import { WebDavFileSystem } from "../src/fs/webdav/webdav.js";
-import type { FileSystem, FileSystemCapabilities } from "../src/contracts/filesystem.js";
+import { createWebDavFuseFileSystem } from "../src/fs/webdav/webdav.js";
+import { readFuseFile, resolveFusePath, statFusePath, writeFuseFile } from "../src/fs/fuse-runtime.js";
+import { mkdirFusePath, symlinkFusePath } from "../src/fs/fuse-path-mutations.js";
+import { toByteSource } from "../src/contracts/io.js";
+import type { FuseFileSystem } from "../src/contracts/fuse.js";
+const bytes = (value: string) => new TextEncoder().encode(value);
+function own(fs = createMemoryFuseFileSystem()) { onTestFinished(() => fs.destroy()); return fs; }
 
-function declared(capabilities: FileSystemCapabilities): FileSystem {
-  const backing = new MemoryFileSystem();
-  return new Proxy(backing, {
-    get(target, property) {
-      if (property === "capabilities") return capabilities;
-      const member = Reflect.get(target, property);
-      return typeof member === "function" ? member.bind(target) : member;
-    },
-  });
-}
+it("memory supports native write modes and reports directory publication authority", async () => {
+  const fs = own();
+  expect(await fs.getattr(fs.root)).toMatchObject({ type: "directory", atomicPublication: true, anonymousFiles: true });
+  await mkdirFusePath(fs, "/dir");
+  await writeFuseFile(fs, "/dir/file", bytes("a"), { flag: "wx" });
+  await expect(writeFuseFile(fs, "/dir/file", bytes("x"), { flag: "wx" })).rejects.toMatchObject({ code: "EEXIST" });
+  await writeFuseFile(fs, "/dir/file", bytes("b"), { flag: "a" });
+  expect(await readFuseFile(fs, "/dir/file")).toEqual(bytes("ab"));
+});
 
-describe("semantic command capabilities", () => {
-  it("declares memory write modes and explicit directories without inferring from methods", () => {
-    expect(new MemoryFileSystem().capabilities).toMatchObject({
-      write: true, append: true, exclusiveCreate: true, explicitDirectories: true, implicitDirectories: false,
-      mkdir: true, recursiveMkdir: true, remove: true, removeDirectory: true, recursiveRemove: true,
-      rename: true, copy: true, exclusiveCopy: true, readlink: true, streamingAppend: true,
-    });
-  });
+it("readonly preserves link inspection and rejects native mutation routes", async () => {
+  const backing = own();
+  await symlinkFusePath(backing, "/target", "/link");
+  const fs = own(createReadOnlyFuseFileSystem(backing));
+  const link = await resolveFusePath(fs, "/link", { followFinal: false });
+  try { expect(await fs.readlink(link.ino)).toEqual(bytes("/target")); }
+  finally { await link.forget(); }
+  for (const flag of ["w", "wx", "a", "ax"] as const) await expect(writeFuseFile(fs, "/new", bytes("x"), { flag })).rejects.toMatchObject({ code: "EROFS" });
+  await expect(mkdirFusePath(fs, "/dir")).rejects.toMatchObject({ code: "EROFS" });
+  await expect(fs.publish!(fs.root, bytes("new"), toByteSource("x"), { expected: null })).rejects.toMatchObject({ code: "EROFS" });
+});
 
-  it("preserves readonly link inspection while rejecting every mutation mode", () => {
-    const fs = new ReadOnlyFileSystem(new MemoryFileSystem());
-    expect(fs.capabilities).toMatchObject({ readlink: true, explicitDirectories: true,
-      write: false, exclusiveCreate: false, streamingAppend: false, mkdir: false, rename: false, removeDirectory: false });
-  });
+it("overlay preserves a readonly upper policy through direct and conditional writes", async () => {
+  const lower = own(), upper = own(createReadOnlyFuseFileSystem(own()));
+  await writeFuseFile(lower, "/file", bytes("old"));
+  const fs = own(createOverlayFuseFileSystem({ lower, upper }));
+  await expect(writeFuseFile(fs, "/file", bytes("new"))).rejects.toMatchObject({ code: "EROFS" });
+  await expect(fs.publish!(fs.root, bytes("new"), toByteSource("x"), { expected: null })).rejects.toMatchObject({ code: "EROFS" });
+  expect(await readFuseFile(lower, "/file")).toEqual(bytes("old"));
+});
 
-  it("distinguishes unsupported overlay mutations from a readonly upper policy", () => {
-    const unavailable = new OverlayFileSystem({ lower: new MemoryFileSystem(), upper: declared({ atomicRename: false, readOnly: false }) });
-    expect(unavailable.capabilities.readOnly).toBe(false);
-    expect(unavailable.capabilities.write).toBe(false);
-    const readonly = new OverlayFileSystem({ lower: new MemoryFileSystem(), upper: new ReadOnlyFileSystem(new MemoryFileSystem()) });
-    expect(readonly.capabilities.readOnly).toBe(true);
-  });
+it("heterogeneous mounts enforce the selected route through quota and readonly views", async () => {
+  const root = own(), restricted = own(createReadOnlyFuseFileSystem(own()));
+  const mount = own(createMountFuseFileSystem([{ path: "/", core: root, readOnly: false }, { path: "/restricted", core: restricted, readOnly: false }]));
+  const quota = own(createQuotaFuseFileSystem(mount, { maxBytes: 64 }));
+  await writeFuseFile(quota, "/new", bytes("x"));
+  await expect(writeFuseFile(quota, "/restricted/new", bytes("x"))).rejects.toMatchObject({ code: "EROFS" });
+  await expect(writeFuseFile(own(createReadOnlyFuseFileSystem(mount)), "/other", bytes("x"))).rejects.toMatchObject({ code: "EROFS" });
+  await expect(statFusePath(root, "/other")).rejects.toMatchObject({ code: "ENOENT" });
+});
 
-  it("does not treat a heterogeneous mount as uniformly supported or unsupported", () => {
-    const fs = new MountFileSystem({ root: new MemoryFileSystem(), mounts: {
-      "/restricted": declared({ write: false, timestamps: false, symlinks: false, rename: false }),
-    } });
-    for (const capability of ["write", "timestamps", "symlinks", "rename"]) {
-      expect(fs.capabilities[capability], capability).toBeUndefined();
-    }
-    const unknown = new MountFileSystem({ root: declared({}) });
-    expect(unknown.capabilities.write).toBeUndefined();
-    expect(unknown.capabilities.timestamps).toBeUndefined();
-    const twoWritable = new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/other": new MemoryFileSystem() } });
-    expect(twoWritable.capabilities.rename).toBeUndefined();
-  });
+it("native publication remains usable without an incremental write primitive", async () => {
+  const backing = own();
+  delete backing.write;
+  const fs = own(createMountFuseFileSystem([{ path: "/", core: backing, readOnly: false }]));
+  const published = await fs.publish!(fs.root, bytes("file"), toByteSource("content"), { expected: null });
+  await fs.forget(published.ino, 1);
+  await expect(fs.publish!(fs.root, bytes("file"), toByteSource("replacement"), { expected: null })).rejects.toMatchObject({ code: "EEXIST" });
+  expect(await readFuseFile(backing, "/file")).toEqual(bytes("content"));
+});
 
-  it("resolves selected mount capabilities without mutating missing targets", async () => {
-    const memory = new MemoryFileSystem();
-    const readonly = new ReadOnlyFileSystem(new MemoryFileSystem());
-    const mounted = new MountFileSystem({ root: memory, mounts: { "/readonly": readonly } });
-    expect(await mounted.capabilitiesFor("/new")).toMatchObject({ write: true, randomAccessWrite: true });
-    expect(await mounted.capabilitiesFor("/readonly/new")).toMatchObject({ write: false, randomAccessWrite: false });
-    expect(await createQuotaFuseFileSystem((mounted).fuse!, { maxBytes: 64 }).capabilitiesFor!("/readonly/new")).toMatchObject({ streamingWrite: false });
-    expect(await new ReadOnlyFileSystem(mounted).capabilitiesFor("/new")).toMatchObject({ write: false });
-    await expect(memory.stat("/new")).rejects.toMatchObject({ code: "ENOENT" });
-  });
+it("quota preserves incremental streaming and append while enforcing its storage ceiling", async () => {
+  const backing = own(), fs = own(createQuotaFuseFileSystem(backing, { maxBytes: 4 }));
+  await writeFuseFile(fs, "/file", (async function* () { yield bytes("a"); yield bytes("b"); })());
+  await writeFuseFile(fs, "/file", bytes("cd"), { flag: "a" });
+  await expect(writeFuseFile(fs, "/file", bytes("e"), { flag: "a" })).rejects.toMatchObject({ code: "ENOSPC" });
+  expect(await readFuseFile(backing, "/file")).toEqual(bytes("abcd"));
+});
 
-  it("omits destination-dependent native copy and rename claims on composed paths", async () => {
-    const backend = declared({ ...new MemoryFileSystem().capabilities, rename: false, copy: false, exclusiveCopy: false });
-    const mounted = new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/other": backend } });
-    const selected = await mounted.capabilitiesFor("/other/new");
-    expect(Object.isFrozen(selected)).toBe(true);
-    for (const capability of ["rename", "copy", "exclusiveCopy"]) {
-      expect(Object.hasOwn(selected, capability), capability).toBe(false);
-      expect(mounted.capabilities[capability], capability).toBeUndefined();
-    }
-    const unavailable = new MountFileSystem({ root: new MemoryFileSystem(), mounts: {
-      "/other": declared({ ...backend.capabilities, write: false, streamingWrite: false, exclusiveCreate: false }),
-    } });
-    expect(await unavailable.capabilitiesFor("/other/new")).toMatchObject({ copy: false, exclusiveCopy: false });
-  });
+it("missing append support is refused instead of emulated with a racy read/write", async () => {
+  const backing = own();
+  await writeFuseFile(backing, "/file", bytes("old"));
+  delete backing.append;
+  const views: FuseFileSystem[] = [backing, own(createMountFuseFileSystem([{ path: "/", core: backing, readOnly: false }])),
+    own(createOverlayFuseFileSystem({ upper: backing, lower: own() })), own(createQuotaFuseFileSystem(backing, { maxBytes: 64 }))];
+  for (const fs of views) await expect(writeFuseFile(fs, "/file", bytes("new"), { flag: "a" })).rejects.toMatchObject({ code: "ENOTSUP" });
+  expect(await readFuseFile(backing, "/file")).toEqual(bytes("old"));
+});
 
-  it("does not reject the existing exclusive-publication route on a create-only destination", async () => {
-    const root = new MemoryFileSystem();
-    await root.writeFile("/source", Uint8Array.of(1, 2, 3));
-    const backend = declared({ ...root.capabilities, copy: false, exclusiveCopy: false,
-      write: false, streamingWrite: false, exclusiveCreate: true });
-    const mounted = new MountFileSystem({ root, mounts: { "/create-only": backend } });
-    await mounted.copyFile("/source", "/create-only/new", { exclusive: true });
-    expect(await backend.readFile("/new")).toEqual(Uint8Array.of(1, 2, 3));
-    const selected = await mounted.capabilitiesFor("/create-only/next");
-    expect(Object.hasOwn(selected, "copy")).toBe(false);
-    expect(Object.hasOwn(selected, "exclusiveCopy")).toBe(false);
-    expect(selected.exclusiveCreate).toBe(true);
-  });
+it("S3 refuses conditional publication and configured rename without claiming unavailable authority", async () => {
+  const transport = new MockS3Client({ buckets: ["bucket"] });
+  Object.defineProperty(transport, "capabilities", { value: {} });
+  const fs = own(createS3FuseFileSystem({ bucket: "bucket", transport, allowNonAtomicRename: false }));
+  await expect(fs.publish!(fs.root, bytes("file"), toByteSource("x"), { expected: null })).rejects.toMatchObject({ code: "ENOTSUP" });
+  await expect(fs.rename!(fs.root, bytes("source"), fs.root, bytes("target"))).rejects.toMatchObject({ code: "ENOTSUP" });
+  expect(transport.requests).toHaveLength(0);
+});
 
-  it("quota streams report their incremental route, not the underlying atomic stream", () => {
-    const fs = createQuotaFuseFileSystem((declared({ write: true, append: false, streamingWrite: true, streamingAppend: true })).fuse!, { maxBytes: 64 });
-    expect(fs.capabilities.streamingWrite).toBe(false);
-    expect(fs.capabilities.streamingAppend).toBe(false);
-  });
-
-  it("retains unknown append support despite mandatory methods being present", () => {
-    const unknown = declared({ atomicRename: true });
-    expect(unknown.appendFile).toBeTypeOf("function");
-    expect(unknown.capabilities.append).toBeUndefined();
-    expect(new MountFileSystem({ root: unknown }).capabilities.append).toBeUndefined();
-    expect(new OverlayFileSystem({ upper: unknown, lower: new MemoryFileSystem() }).capabilities.append).toBeUndefined();
-    expect(createQuotaFuseFileSystem((unknown).fuse!, { maxBytes: 64 }).capabilities.streamingAppend).toBeUndefined();
-    expect(new ReadOnlyFileSystem(unknown).capabilities.append).toBe(false);
-  });
-
-  it("overlay does not turn missing upper primitives into advertised mutations", () => {
-    const fs = new OverlayFileSystem({ lower: new MemoryFileSystem(), upper: declared({
-      atomicRename: true, write: false, exclusiveCreate: false, mkdir: false, recursiveMkdir: false,
-      streamingWrite: true, streamingRead: true, append: true,
-    }) });
-    expect(fs.capabilities.write).toBe(false);
-    expect(fs.capabilities.exclusiveCreate).toBe(false);
-    expect(fs.capabilities.mkdir).toBe(false);
-    expect(fs.capabilities.streamingWrite).toBe(false);
-    expect(fs.capabilities.append).toBe(false);
-  });
-
-  it("S3 separates ordinary writes from conditional and configured rename primitives", () => {
-    const transport = new MockS3Client({ buckets: ["bucket"] });
-    const fs = new S3FileSystem({ bucket: "bucket", transport, allowNonAtomicRename: false });
-    expect(fs.capabilities).toMatchObject({ write: true, exclusiveCreate: true, append: true, rename: false,
-      explicitDirectories: true, implicitDirectories: true, readlink: false });
-    const withoutConditions = new Proxy(transport, {
-      get(target, property) {
-        if (property === "capabilities") return {};
-        const member = Reflect.get(target, property);
-        return typeof member === "function" ? member.bind(target) : member;
-      },
-    });
-    expect(new S3FileSystem({ bucket: "bucket", transport: withoutConditions }).capabilities).toMatchObject({
-      write: true, append: false, exclusiveCreate: false, rename: false, streamingAppend: false,
-    });
-  });
-
-  it("WebDAV does not advertise safe empty-directory removal without a binding", () => {
-    const fs = new WebDavFileSystem({ baseUrl: "https://example.invalid/dav/", fetch: async () => { throw new Error("unexpected network"); } });
-    expect(fs.capabilities).toMatchObject({ write: true, exclusiveCreate: true, removeDirectory: false, readlink: false, truncate: false });
-  });
+it("WebDAV refuses safe empty-directory removal without its atomic host binding", async () => {
+  const fs = own(createWebDavFuseFileSystem({ baseUrl: "https://example.invalid/dav/", fetch: async () => { throw new Error("unexpected network"); } }));
+  await expect(fs.rmdir!(fs.root, bytes("directory"))).rejects.toMatchObject({ code: "ENOTSUP" });
 });

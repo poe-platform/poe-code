@@ -45,6 +45,7 @@ interface DirectoryHandle {
   node: Node; entries: FuseDirectoryEntry[]; base: bigint; issued: bigint;
   token?: string; started: boolean; eof: boolean; pages: number; count: number;
   tokens: Set<string>; pending: Set<Promise<unknown>>; queue: Promise<void>;
+  seen: Map<string, Node['type']>;
 }
 
 /** S3 keys and validators are native transport authority. No operation calls
@@ -603,8 +604,11 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
         && client.capabilities?.streamingWrite === true && client.putObjectStream !== undefined;
       if (!client.capabilities?.conditionalDelete || !conditionalCopy && !client.capabilities?.conditionalPut || options.allowNonAtomicRename === false) throw new FsError('ENOTSUP');
       return run(node, controls, () => run(other, controls, async () => {
-        if (from === to) return;
         const source = await lookup(from, controls);
+        if (from === to) {
+          if (controls.noReplace) throw new FsError('EEXIST');
+          return;
+        }
         if (source.type === 'directory' && to.startsWith(source.key)) throw new FsError('EINVAL');
         const objects = source.type === 'file' ? [{ Key: source.key, ETag: source.metadata.ETag, Size: source.metadata.ContentLength }] : (await listing(source.key, controls)).contents;
         let existing: Awaited<ReturnType<typeof lookup>> | undefined;
@@ -734,7 +738,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
       return run(node, controls, async () => {
         const dh = Object.freeze({}) as FuseDirectoryHandle;
         directories.set(dh, { node, entries: [], base: 0n, issued: 0n, started: false, eof: false,
-          pages: 0, count: 0, tokens: new Set(), pending: new Set(), queue: Promise.resolve() });
+          pages: 0, count: 0, tokens: new Set(), seen: new Map(), pending: new Set(), queue: Promise.resolve() });
         node.opens++; return dh;
       }, undefined, false, dh => { directories.delete(dh); node.opens--; retire(node); });
     },
@@ -748,16 +752,17 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
         if (!maximum) return { entries: [], eof: false };
         if (offset < held.base) {
           held.entries = []; held.base = 0n; held.started = held.eof = false;
-          delete held.token; held.pages = held.count = 0; held.tokens.clear();
+          delete held.token; held.pages = held.count = 0; held.tokens.clear(); held.seen.clear();
         }
         while (offset >= held.base + BigInt(held.entries.length)) {
           if (held.eof) {
             if (offset > held.base + BigInt(held.entries.length)) throw new FsError('EAGAIN');
             return { entries: [], eof: true };
           }
-          const pageSize = options.pageSize ?? 1000;
+          const pageSize = Math.min(maximum, options.pageSize ?? 1000);
           const page = await request(controls, () => client.listObjectsV2({ Bucket: bucket, Prefix: node.key, Delimiter: '/',
             MaxKeys: pageSize, ...(held.started && held.token ? { ContinuationToken: held.token } : {}) }, transportOptions(controls)));
+          controls.signal?.throwIfAborted();
           const count = (page.Contents?.length ?? 0) + (page.CommonPrefixes?.length ?? 0);
           if (count > pageSize || typeof page.IsTruncated !== 'boolean') throw new FsError('EIO');
           if (++held.pages > (options.maxListEntries ?? Infinity) || (held.count += count) > (options.maxListEntries ?? Infinity)) throw new FsError('EFBIG');
@@ -774,17 +779,25 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
             candidates.push({ key: item.Prefix.slice(0, -1), type: 'directory' });
           }
           const entries: FuseDirectoryEntry[] = [];
+          const seen = new Map<string, Node['type']>();
           const base = held.base + BigInt(held.entries.length);
           for (const candidate of candidates) {
             const bytes = new TextEncoder().encode(candidate.key.slice(node.key.length));
             name(bytes);
+            const previous = seen.get(candidate.key) ?? held.seen.get(candidate.key);
+            if (previous !== undefined) {
+              if (previous !== candidate.type) throw new FsError('ENOTSUP', { message: 'S3 file/prefix collision' });
+              continue;
+            }
             if (candidate.type === 'file') {
               const children = await listing(candidate.key + '/', controls, '/', 'first');
               if (children.contents.length || children.prefixes.length) throw new FsError('ENOTSUP', { message: 'S3 file/prefix collision' });
             } else if (await head(candidate.key, controls)) throw new FsError('ENOTSUP', { message: 'S3 file/prefix collision' });
+            seen.set(candidate.key, candidate.type);
             entries.push({ name: bytes, type: candidate.type, nextOffset: base + BigInt(entries.length + 1) });
           }
           controls.signal?.throwIfAborted();
+          for (const [key, type] of seen) held.seen.set(key, type);
           held.entries = entries; held.base = base; held.started = true; held.eof = eof;
           if (token !== undefined) { held.token = token; held.tokens.add(token); }
         }

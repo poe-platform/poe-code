@@ -22,6 +22,9 @@ for (const phase of ["root", "lookup", "getattr"] as const) test(`native ${phase
     if (phase === "lookup") {
       await expect(fs.lookup(fs.root, name)).rejects.toMatchObject({ code: "ENOTSUP" });
       expect(binding.realClose).toHaveBeenCalledExactlyOnceWith(11);
+      binding.realLookup.mockResolvedValueOnce({ errno: 0, fd: 12, stat: { ...invalid, dev: 9n, mtimeSec: 1n } });
+      await expect(fs.lookup(fs.root, name)).rejects.toMatchObject({ code: "ENOTSUP" });
+      expect(binding.realClose.mock.calls).toEqual([[11], [12]]);
     } else {
       const entry = await fs.lookup(fs.root, name);
       try {
@@ -47,4 +50,29 @@ for (const timestamp of [0n, 1n]) test(`native timestamps ${timestamp} do not gr
     expect(binding.realSetattr).not.toHaveBeenCalled();
     expect((await fs.getattr(entry.ino)).mode! & 0o777).toBe(0o640);
   } finally { await fs.forget(entry.ino, 1); await fs.destroy(); }
+});
+
+test("retains native aliases and distinguishes adjacent bigint identifiers even with zero timestamps", async () => {
+  const binding = nativeRealBinding();
+  const stat = nativeRealStat({ dev: 9007199254740993n, ino: 9007199254740992n, mode: 0o100640 });
+  binding.realLookup.mockResolvedValueOnce({ errno: 0, fd: 11, stat })
+    .mockResolvedValueOnce({ errno: 0, fd: 12, stat })
+    .mockResolvedValueOnce({ errno: 0, fd: 13, stat: { ...stat, ino: stat.ino + 1n } });
+  vi.mocked(loadNativeSeekBinding).mockResolvedValue(binding);
+  const fs = await openRealFuseFileSystem("/machine");
+  try {
+    const first = await fs.lookup(fs.root, name);
+    const alias = await fs.lookup(fs.root, new TextEncoder().encode("alias"));
+    const other = await fs.lookup(fs.root, new TextEncoder().encode("other"));
+    expect(first.attr).toMatchObject({ dev: stat.dev, ino: stat.ino, ctimeNs: 0n, mtimeNs: 0n });
+    expect(first.attr.changeVersion).toBeUndefined();
+    expect(await fs.sameInode!(first.ino, alias.ino)).toBe(true);
+    expect(await fs.sameInode!(first.ino, other.ino)).toBe(false);
+    await fs.forget(first.ino, 1);
+    expect(binding.realClose.mock.calls).toEqual([[12]]);
+    await fs.forget(alias.ino, 1);
+    expect(binding.realClose.mock.calls).toEqual([[12], [11]]);
+    await fs.forget(other.ino, 1);
+    expect(binding.realClose.mock.calls).toEqual([[12], [11], [13]]);
+  } finally { await fs.destroy(); }
 });

@@ -164,6 +164,8 @@ impl MemoryFuse {
                     stat.mode = status.mode.load(Ordering::Relaxed);
                     stat.revision = Some(status.revision.load(Ordering::Relaxed));
                     stat.ctime_ms = Some(f64::from_bits(status.ctime_bits.load(Ordering::Relaxed)));
+                    stat.atime_ms = f64::from_bits(status.atime_bits.load(Ordering::Relaxed));
+                    stat.mtime_ms = f64::from_bits(status.mtime_bits.load(Ordering::Relaxed));
                 }
                 Ok(stat)
             }
@@ -1022,9 +1024,14 @@ impl FuseFileSystem for MemoryFuse {
             .map_err(|_| "EIO: storage lock poisoned")?;
         let (path, current) =
             self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
-        let node = match &source.pin {
-            Pin::File(file) if storage.files[&file.ino].linked => {
-                MemoryNode::File { ino: file.ino }
+        let (node, anonymous) = match &source.pin {
+            Pin::File(file)
+                if storage.files[&file.ino].linked || storage.files[&file.ino].anonymous =>
+            {
+                (
+                    MemoryNode::File { ino: file.ino },
+                    storage.files[&file.ino].anonymous,
+                )
             }
             Pin::File(_) => return Err("ENOENT: cannot resurrect an unlinked file".into()),
             Pin::Symlink { node, .. } => {
@@ -1034,7 +1041,7 @@ impl FuseFileSystem for MemoryFuse {
                 if status.nlink.load(Ordering::Relaxed) == 0 {
                     return Err("ENOENT: cannot resurrect an unlinked symlink".into());
                 }
-                node.clone()
+                (node.clone(), false)
             }
             Pin::Directory(_) => return Err("EPERM: directory hardlinks are forbidden".into()),
             Pin::Device { .. } => return Err("ENOTSUP: device hardlinks unavailable".into()),
@@ -1052,15 +1059,267 @@ impl FuseFileSystem for MemoryFuse {
             }
         }
         // Admission credits only the name replaced in this same atomic commit.
-        if storage.entry_count() - usize::from(current.is_some()) >= storage.limits.max_entries {
+        if storage.entry_count() - usize::from(current.is_some()) - usize::from(anonymous)
+            >= storage.limits.max_entries
+        {
             return Err("ENOSPC: inode limit exceeded".into());
         }
         if current.is_some() {
             MemoryVfs::unlink_locked(&mut storage, &path);
         }
-        MemoryVfs::link_node(&mut storage, node, path.clone())?;
+        if anonymous {
+            let file = storage.files.get_mut(&node.ino()).unwrap();
+            file.anonymous = false;
+            file.linked = true;
+            let now = super::super::now_ms();
+            file.status_changed(now);
+            storage.anonymous_entries -= 1;
+            storage.parent_changed(&path, now);
+            storage.insert_node(path.clone(), node);
+        } else {
+            MemoryVfs::link_node(&mut storage, node, path.clone())?;
+        }
         self.storage.bump_generation();
         self.retain(&mut session, &mut storage, &path)
+    }
+
+    fn create_anonymous(
+        &self,
+        parent: FuseInode,
+        mode: u32,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseCreatedEntry, String> {
+        let mut session = self.admit()?;
+        let parent_inode = self.inode(&session, parent)?;
+        options.check()?;
+        let mut storage = self
+            .storage
+            .state
+            .write()
+            .map_err(|_| "EIO: storage lock poisoned")?;
+        self.directory(parent_inode)?;
+        if mode > 0o7777 {
+            return Err("EINVAL: invalid anonymous file mode".into());
+        }
+        if self.stat_locked(parent_inode, &storage)?.mode & 0o300 != 0o300 {
+            return Err("EACCES: anonymous creation denied".into());
+        }
+        if matches!(parent_inode.pin, Pin::Device { .. }) {
+            return Err("ENOTSUP: anonymous device files unavailable".into());
+        }
+        let file = RetainedFile {
+            fs: self.storage.clone(),
+            ino: storage.create_anonymous_file(0o100000 | mode)?,
+            access: crate::vfs::RedirectAccess::ReadWrite,
+        };
+        let stat = file.stat_locked(&storage);
+        let identity = stat.identity.clone().unwrap();
+        let id = session.allocate();
+        session.identities.insert(identity.clone(), id);
+        session.inodes.insert(
+            id,
+            Inode {
+                identity,
+                pin: Pin::File(file),
+                lookups: 1,
+                handles: 1,
+            },
+        );
+        let fh = session.allocate();
+        session.files.insert(
+            fh,
+            FileHandle {
+                ino: id,
+                access: FuseAccess::ReadWrite,
+            },
+        );
+        Ok(FuseCreatedEntry {
+            entry: FuseEntry {
+                ino: FuseInode {
+                    scope: self.scope,
+                    id,
+                },
+                stat: FuseStat::new(self.scope, stat),
+                boundary: None,
+            },
+            fh: FuseFileHandle {
+                scope: self.scope,
+                id: fh,
+            },
+            creation: FuseCreation::Created,
+        })
+    }
+
+    fn setattr(
+        &self,
+        ino: FuseInode,
+        changes: &FuseAttributes,
+        fh: Option<FuseFileHandle>,
+        options: &FuseSetattrOptions<'_>,
+    ) -> Result<FuseStat, String> {
+        let session = self.admit()?;
+        let (inode, access) = if let Some(fh) = fh {
+            let (inode, access) = self.file(&session, ino, fh)?;
+            (inode, Some(access))
+        } else {
+            (self.inode(&session, ino)?, None)
+        };
+        let mut storage = self
+            .storage
+            .state
+            .write()
+            .map_err(|_| "EIO: storage lock poisoned")?;
+        self.check_guards(&session, &storage, &options.mutation)?;
+        let before = self.stat_locked(inode, &storage)?;
+        if options
+            .expected
+            .as_ref()
+            .is_some_and(|receipt| !receipt.matches(self.scope, &before))
+        {
+            return Err("EAGAIN: inode revision changed".into());
+        }
+        if changes == &FuseAttributes::default() {
+            return Ok(FuseStat::new(self.scope, before));
+        }
+        if changes.uid.is_some() || changes.gid.is_some() {
+            return Err("ENOTSUP: ownership changes unavailable".into());
+        }
+        if changes.mode.is_some_and(|mode| mode > 0o7777) {
+            return Err("EINVAL: invalid inode mode".into());
+        }
+        let atime = changes.atime_ns.map(timestamp_ms).transpose()?;
+        let mtime = changes.mtime_ns.map(timestamp_ms).transpose()?;
+        if matches!(inode.pin, Pin::Device { .. }) {
+            return Err("ENOTSUP: device metadata mutation unavailable".into());
+        }
+        if let Some(size) = changes.size {
+            validate_offset(size)?;
+            if size > (1_u64 << 53) - 1 {
+                return Err("EFBIG: size exceeds shared memory representation".into());
+            }
+            if before.kind != VfsEntryKind::File {
+                return Err(if before.kind == VfsEntryKind::Directory {
+                    "EISDIR: cannot resize a directory"
+                } else {
+                    "EINVAL: cannot resize a symlink"
+                }
+                .into());
+            }
+            if access == Some(FuseAccess::Read) {
+                return Err("EBADF: resize needs captured write access".into());
+            }
+            if access.is_none() && before.mode & 0o200 == 0 {
+                return Err("EACCES: inode resize denied".into());
+            }
+            let size = usize::try_from(size).map_err(|_| "EFBIG: file too large")?;
+            let Pin::File(file) = &inode.pin else {
+                unreachable!()
+            };
+            file.resize_locked(&mut storage, size)?;
+        }
+        let now = super::super::now_ms();
+        match &inode.pin {
+            Pin::File(file) => {
+                let file = storage.files.get_mut(&file.ino).unwrap();
+                if let Some(mode) = changes.mode {
+                    file.mode = (file.mode & !0o7777) | mode;
+                }
+                file.set_times((atime, mtime));
+                file.publication = None;
+                file.status_changed(now);
+            }
+            Pin::Directory(dir) => {
+                let mut held = dir
+                    .location
+                    .lock()
+                    .map_err(|_| "EIO: directory lock poisoned")?;
+                if let Some(path) = &held.path {
+                    let Some(MemoryNode::Directory {
+                        mode,
+                        atime_ms,
+                        mtime_ms,
+                        ctime_ms,
+                        revision,
+                        ..
+                    }) = storage.nodes.get_mut(path)
+                    else {
+                        return Err("ENOENT: detached directory".into());
+                    };
+                    if let Some(value) = changes.mode {
+                        *mode = (*mode & !0o7777) | value;
+                    }
+                    if let Some(value) = atime {
+                        *atime_ms = value;
+                    }
+                    if let Some(value) = mtime {
+                        *mtime_ms = value;
+                    }
+                    *ctime_ms = now;
+                    *revision += 1;
+                } else {
+                    let stat = &mut held.stat;
+                    if let Some(mode) = changes.mode {
+                        stat.mode = (stat.mode & !0o7777) | mode;
+                    }
+                    if let Some(value) = atime {
+                        stat.atime_ms = value;
+                    }
+                    if let Some(value) = mtime {
+                        stat.mtime_ms = value;
+                    }
+                    stat.ctime_ms = Some(now);
+                    stat.revision = Some(stat.revision.unwrap_or(0) + 1);
+                }
+            }
+            Pin::Symlink { node, .. } => {
+                let MemoryNode::Symlink { status, .. } = node else {
+                    unreachable!()
+                };
+                if let Some(mode) = changes.mode {
+                    status.mode.store(
+                        (status.mode.load(Ordering::Relaxed) & !0o7777) | mode,
+                        Ordering::Relaxed,
+                    );
+                }
+                if let Some(value) = atime {
+                    status.atime_bits.store(value.to_bits(), Ordering::Relaxed);
+                }
+                if let Some(value) = mtime {
+                    status.mtime_bits.store(value.to_bits(), Ordering::Relaxed);
+                }
+                status.ctime_bits.store(now.to_bits(), Ordering::Relaxed);
+                status.revision.fetch_add(1, Ordering::Relaxed);
+            }
+            Pin::Device { .. } => unreachable!(),
+        }
+        self.storage.bump_generation();
+        Ok(FuseStat::new(
+            self.scope,
+            self.stat_locked(inode, &storage)?,
+        ))
+    }
+
+    fn flush(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        let session = self.admit()?;
+        self.file(&session, ino, fh)?;
+        options.check()
+    }
+
+    fn fsync(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        _data_only: bool,
+        options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        let session = self.admit()?;
+        self.file(&session, ino, fh)?;
+        options.check()
     }
 
     fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String> {
@@ -1283,6 +1542,21 @@ impl FuseFileSystem for MemoryFuse {
         session.collect(ino.id);
         Ok(())
     }
+}
+
+// The storage clock uses numeric milliseconds. Refuse precision that cannot
+// round-trip, matching the shared TypeScript provider instead of rounding it.
+fn timestamp_ms(value: i128) -> Result<f64, String> {
+    let milliseconds = (value / 1_000_000) as f64 + (value % 1_000_000) as f64 / 1_000_000.0;
+    let roundtrip = (milliseconds.trunc() as i128)
+        .checked_mul(1_000_000)
+        .and_then(|whole| {
+            whole.checked_add((milliseconds.fract() * 1_000_000.0 + 0.5).floor() as i128)
+        });
+    if !milliseconds.is_finite() || roundtrip != Some(value) {
+        return Err("ENOTSUP: timestamp precision unavailable".into());
+    }
+    Ok(milliseconds)
 }
 
 // Seek directly after the last issued component. Skip an entire descendant

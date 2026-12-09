@@ -218,7 +218,7 @@ impl RetainedFile {
         )
     }
 
-    fn resize_locked(&self, state: &mut MemoryState, size: usize) -> Result<(), String> {
+    pub(super) fn resize_locked(&self, state: &mut MemoryState, size: usize) -> Result<(), String> {
         if size > state.limits.max_file_bytes || size > isize::MAX as usize {
             return Err("EFBIG: file too large".into());
         }
@@ -249,6 +249,9 @@ impl Drop for RetainedFile {
         let file = state.files.get_mut(&self.ino).unwrap();
         file.opens -= 1;
         if !file.linked && file.opens == 0 {
+            if file.anonymous {
+                state.anonymous_entries -= 1;
+            }
             state.total_bytes -= state.files.remove(&self.ino).unwrap().data.len();
         }
     }

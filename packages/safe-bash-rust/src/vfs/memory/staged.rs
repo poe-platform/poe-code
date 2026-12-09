@@ -45,6 +45,7 @@ impl MemoryVfs {
                 birthtime_ms: now,
                 opens: 1,
                 linked: false,
+                anonymous: false,
             },
         );
         Ok(StagedFile {
@@ -174,14 +175,19 @@ impl MemoryVfs {
                 state.create_directory(dir.clone(), 0o40700);
                 let now = crate::vfs::now_ms();
                 let ino = state.allocate_ino();
+                let status = SymlinkStatus::new(0o120000 | mode, now);
+                status
+                    .atime_bits
+                    .store(atime.unwrap_or(now).to_bits(), Ordering::Relaxed);
+                status
+                    .mtime_bits
+                    .store(mtime.unwrap_or(now).to_bits(), Ordering::Relaxed);
                 state.insert_node(
                     file.clone(),
                     MemoryNode::Symlink {
                         ino,
                         target: target.into(),
-                        status: SymlinkStatus::new(0o120000 | mode, now),
-                        atime_ms: atime.unwrap_or(now),
-                        mtime_ms: mtime.unwrap_or(now),
+                        status,
                         birthtime_ms: now,
                     },
                 );

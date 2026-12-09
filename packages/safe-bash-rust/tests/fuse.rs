@@ -41,7 +41,7 @@ fn fuse_retained_file_survives_rename_unlink_and_forget() {
         Some(9)
     );
     assert_eq!(storage.read_file("/file").unwrap(), b"replacement");
-    fs.release(entry.ino, fh).unwrap();
+    fs.release(entry.ino, fh, &Default::default()).unwrap();
     assert!(
         fs.getattr(entry.ino, None, &FuseOptions::default())
             .unwrap_err()
@@ -91,8 +91,8 @@ fn fuse_qualifies_references_handles_and_lookup_counts() {
             .unwrap(),
         b"b"
     );
-    fs.release(entry.ino, fh).unwrap();
-    assert!(fs.release(entry.ino, fh).unwrap_err().starts_with("EBADF:"));
+    fs.release(entry.ino, fh, &Default::default()).unwrap();
+    assert!(fs.release(entry.ino, fh, &Default::default()).unwrap_err().starts_with("EBADF:"));
 }
 
 #[test]
@@ -220,7 +220,7 @@ fn fuse_cancelled_admission_and_destroy_do_not_leak_pins() {
     storage.remove_path("/file").unwrap();
     block_on(fs.destroy()).unwrap();
     block_on(fs.destroy()).unwrap();
-    assert!(fs.release(entry.ino, fh).unwrap_err().starts_with("EBADF:"));
+    assert!(fs.release(entry.ino, fh, &Default::default()).unwrap_err().starts_with("EBADF:"));
     assert!(
         fs.lookup(fs.root(), b"file", &FuseOptions::default())
             .unwrap_err()
@@ -300,7 +300,7 @@ fn fuse_append_positions_belong_to_each_concurrent_writer() {
                         .unwrap()
                 })
                 .collect();
-            fs.release(entry.ino, fh).unwrap();
+            fs.release(entry.ino, fh, &Default::default()).unwrap();
             positions
         }));
     }
@@ -476,7 +476,7 @@ fn fuse_shared_retained_inode_fixtures() {
             retained.as_bytes()
         );
         assert_eq!(storage.read_file("/file").unwrap(), replacement.as_bytes());
-        fs.release(entry.ino, fh).unwrap();
+        fs.release(entry.ino, fh, &Default::default()).unwrap();
         assert!(
             fs.getattr(entry.ino, None, &FuseOptions::default())
                 .unwrap_err()
@@ -647,7 +647,7 @@ fn fuse_failure_precedence_matches_handle_and_directory_lifetime() {
             .unwrap_err()
             .starts_with("EBADF:")
     );
-    fs.release(file.ino, fh).unwrap();
+    fs.release(file.ino, fh, &Default::default()).unwrap();
     fs.forget(file.ino, 1).unwrap();
     let cancel = CancellationToken::new();
     cancel.cancel();
@@ -762,7 +762,7 @@ fn fuse_shared_payload_sizes_preserve_atomic_append_and_requested_reads() {
                 .position,
             Some(size as u64 + 1)
         );
-        fs.release(file.ino, fh).unwrap();
+        fs.release(file.ino, fh, &Default::default()).unwrap();
         fs.forget(file.ino, 1).unwrap();
     }
 }

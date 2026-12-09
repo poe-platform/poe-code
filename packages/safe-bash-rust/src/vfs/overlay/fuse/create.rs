@@ -100,7 +100,7 @@ impl OverlayFuse {
             let entry = match self.adopt_upper(parent, name, created.entry) {
                 Ok(entry) => entry,
                 Err(reason) => {
-                    self.record(self.shared.layers[0].release(backing, created.fh));
+                    self.record(self.shared.layers[0].release(backing, created.fh, &FuseReleaseOptions { discard: true }));
                     self.record(self.shared.layers[0].forget(backing, 1));
                     if let Some(cleanup) = created.cleanup { self.discard_cleanup(cleanup).await; }
                     return Err(reason);
@@ -117,7 +117,7 @@ impl OverlayFuse {
             let id = match handle {
                 Ok(id) => id,
                 Err(reason) => {
-                    self.record(self.shared.layers[0].release(backing, created.fh));
+                    self.record(self.shared.layers[0].release(backing, created.fh, &FuseReleaseOptions { discard: true }));
                     if let Some(cleanup) = created.cleanup { self.discard_cleanup(cleanup).await; }
                     return Err(reason);
                 }
@@ -163,7 +163,7 @@ impl OverlayFuse {
             let (upper, _) = self.copy_up(parent.id, &controls, &Default::default()).await?;
             let created = self.shared.layers[0].create_anonymous(upper, mode, &controls).await?;
             if let Err(reason) = controls.check() {
-                self.record(self.shared.layers[0].release(created.entry.ino, created.fh));
+                self.record(self.shared.layers[0].release(created.entry.ino, created.fh, &FuseReleaseOptions { discard: true }));
                 self.record(self.shared.layers[0].forget(created.entry.ino, 1));
                 return Err(reason);
             }

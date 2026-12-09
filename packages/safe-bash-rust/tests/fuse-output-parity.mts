@@ -245,3 +245,39 @@ for (const view of ["direct", "mount", "overlay"]) test(`conditional truncation 
     } finally { await fs.destroy(); await raw.destroy(); await lower.destroy(); }
   }
 });
+
+
+for (const view of ["direct", "mount", "overlay"]) test(`failed conditional open discards only private changes through ${view}`, async () => {
+  for (const committed of [false, true]) {
+    const raw = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+    await writeFuseFile(raw, "/file", bytes("original"));
+    const controller = new AbortController();
+    let pending: Parameters<NonNullable<typeof raw.setattr>> | undefined;
+    let releases = 0;
+    const provider = { ...raw,
+      async fileInfo(...args: Parameters<NonNullable<typeof raw.fileInfo>>) { return { ...await raw.fileInfo!(...args), publication: "conditional" as const }; },
+      async setattr(...args: Parameters<NonNullable<typeof raw.setattr>>) {
+        pending = args;
+        if (!committed) controller.abort(new Error("cancelled"));
+        return { ...await raw.getattr(args[0], args[2]), size: 0n };
+      },
+      async flush() {
+        if (pending) { await raw.setattr!(pending[0], pending[1], pending[2]); pending = undefined; }
+        controller.abort(new Error("cancelled"));
+      },
+      async release(ino, fh, options?: { discard?: boolean }) {
+        releases++;
+        if (pending && !options?.discard) await raw.setattr!(pending[0], pending[1], pending[2]);
+        pending = undefined;
+        await raw.release(ino, fh);
+      },
+    };
+    const fs = view === "mount" ? createMountFuseFileSystem([{ path: "/", core: provider }])
+      : view === "overlay" ? createOverlayFuseFileSystem({ lower, upper: provider }) : provider;
+    try {
+      await assert.rejects(openFuseFile(fs, "/file", { flag: "w", signal: controller.signal }), /cancelled/);
+      assert.equal(releases, 1);
+      assert.deepEqual(await readFuseFile(raw, "/file"), committed ? new Uint8Array() : bytes("original"));
+    } finally { await fs.destroy(); await raw.destroy(); await lower.destroy(); }
+  }
+});

@@ -87,13 +87,13 @@ struct Directory {
     high_water: u64,
 }
 enum Held {
-    File(File),
+    File(File, FuseReleaseOptions),
     Directory(Directory),
 }
 impl Held {
     fn node(&self) -> u64 {
         match self {
-            Self::File(file) => file.node,
+            Self::File(file, _) => file.node,
             Self::Directory(dir) => dir.node,
         }
     }
@@ -404,7 +404,7 @@ impl OverlayFuse {
     }
     fn close_backing(&self, held: &Held) -> Result<(), String> {
         match held {
-            Held::File(file) => self.shared.layers[file.layer].release(file.ino, file.fh),
+            Held::File(file, options) => self.shared.layers[file.layer].release(file.ino, file.fh, options),
             Held::Directory(dir) => {
                 let mut result = Ok(());
                 for (layer, held) in dir.layers.iter().enumerate() {
@@ -842,7 +842,7 @@ impl FuseFileSystem for OverlayFuse {
             };
             let mut result = failure.map_or(Ok(()), Err);
             for file in files.into_values() {
-                let next = self.close_backing(&Held::File(file));
+                let next = self.close_backing(&Held::File(file, Default::default()));
                 result = result.and(next);
             }
             for dir in directories.into_values() {
@@ -978,7 +978,7 @@ impl FuseFileSystem for OverlayFuse {
                 };
                 let fh = self.shared.layers[layer].open(backing, open, &controls).await?;
                 if let Err(reason) = controls.check() {
-                    self.record(self.shared.layers[layer].release(backing, fh));
+                    self.record(self.shared.layers[layer].release(backing, fh, &FuseReleaseOptions { discard: true }));
                     return Err(reason);
                 }
                 let id = {
@@ -999,7 +999,7 @@ impl FuseFileSystem for OverlayFuse {
                         }
                         Err(reason) => {
                             drop(state);
-                            self.record(self.shared.layers[layer].release(backing, fh));
+                            self.record(self.shared.layers[layer].release(backing, fh, &FuseReleaseOptions { discard: true }));
                             return Err(reason);
                         }
                     }
@@ -1207,7 +1207,7 @@ impl FuseFileSystem for OverlayFuse {
         let (file, _operation) = self.file(ino, fh)?;
         self.shared.layers[file.layer].fsync(file.ino, file.fh, data_only, options)
     }
-    fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String> {
+    fn release(&self, ino: FuseInode, fh: FuseFileHandle, options: &FuseReleaseOptions) -> Result<(), String> {
         let mut state = self.live()?;
         self.node(&state, ino)?;
         if fh.scope != self.shared.scope
@@ -1220,7 +1220,7 @@ impl FuseFileSystem for OverlayFuse {
         }
         let _operation = self.operation(&mut state, vec![], None)?;
         let held = state.files.remove(&fh.id).unwrap();
-        self.retire_handle(state, fh.id, Held::File(held))
+        self.retire_handle(state, fh.id, Held::File(held, *options))
     }
     fn readlink(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
         options.check()?;
@@ -1364,7 +1364,7 @@ impl FuseFileSystem for OverlayFuse {
 impl Drop for Shared {
     fn drop(&mut self) {
         let Ok(state) = self.state.get_mut() else { return; };
-        for file in state.files.values() { let _ = self.layers[file.layer].release(file.ino, file.fh); }
+        for file in state.files.values() { let _ = self.layers[file.layer].release(file.ino, file.fh, &Default::default()); }
         for directory in state.directories.values() {
             for (layer, backing) in directory.layers.iter().enumerate() {
                 if let Some((ino, dh)) = backing { let _ = self.layers[layer].releasedir(*ino, *dh); }

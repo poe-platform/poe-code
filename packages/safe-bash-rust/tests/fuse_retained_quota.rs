@@ -57,7 +57,7 @@ fn anonymous_growth_admits_the_replacement_peak_and_reclaims_on_final_release() 
         .unwrap_err()
         .starts_with("ENOSPC:")
     );
-    fs.release(file.entry.ino, file.fh).unwrap();
+    fs.release(file.entry.ino, file.fh, &Default::default()).unwrap();
     fuse_async::block_on(fs.setattr(
         other.entry.ino,
         &FuseAttributes {
@@ -68,7 +68,7 @@ fn anonymous_growth_admits_the_replacement_peak_and_reclaims_on_final_release() 
         &Default::default(),
     ))
     .unwrap();
-    fs.release(other.entry.ino, other.fh).unwrap();
+    fs.release(other.entry.ino, other.fh, &Default::default()).unwrap();
     fs.forget(other.entry.ino, 1).unwrap();
 }
 
@@ -292,7 +292,7 @@ fn abandoned_publication_returns_its_private_capacity() {
         &Default::default(),
     ))
     .unwrap();
-    fs.release(file.entry.ino, file.fh).unwrap();
+    fs.release(file.entry.ino, file.fh, &Default::default()).unwrap();
     fs.forget(file.entry.ino, 1).unwrap();
 }
 

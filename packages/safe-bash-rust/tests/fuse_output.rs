@@ -81,7 +81,7 @@ fn output_resolution_follows_missing_symlink_targets_and_keeps_opened_authority(
     storage.write_file("/dir/file", b"replacement").unwrap();
     fs.append(opened.path.entry.ino, opened.fh, b"+", &Default::default())
         .unwrap();
-    opened.release().unwrap();
+    opened.release(&Default::default()).unwrap();
     assert_eq!(storage.read_file("/moved").unwrap(), b"old+");
     assert_eq!(storage.read_file("/dir/file").unwrap(), b"replacement");
     assert!(
@@ -225,6 +225,10 @@ struct PartialFs {
     payload_admissions: std::sync::Mutex<Vec<FuseWriteOperation>>,
     move_parent: bool,
     conditional: bool,
+    publish_on_release: bool,
+    cancel_after_truncate: Option<safe_bash_rust::CancellationToken>,
+    cancel_after_flush: Option<safe_bash_rust::CancellationToken>,
+    truncate_gate: Option<safe_bash_rust::CancellationToken>,
     flush_error: bool,
     flushes: std::sync::atomic::AtomicUsize,
     pending_truncate: std::sync::Mutex<Option<(FuseInode, FuseFileHandle)>>,
@@ -247,6 +251,10 @@ impl PartialFs {
             payload_admissions: Default::default(),
             move_parent: false,
             conditional: false,
+            publish_on_release: false,
+            cancel_after_truncate: None,
+            cancel_after_flush: None,
+            truncate_gate: None,
             flush_error: false,
             flushes: 0.into(),
             pending_truncate: Default::default(),
@@ -297,7 +305,9 @@ impl FuseFileSystem for PartialFs {
             assert_eq!((pending_ino, pending_fh), (ino, fh));
             fuse_async::block_on(self.inner.setattr(ino, &FuseAttributes { size: Some(0), ..Default::default() }, Some(fh), &Default::default()))?;
         }
-        self.inner.flush(ino, fh, options)
+        self.inner.flush(ino, fh, options)?;
+        if let Some(cancel) = &self.cancel_after_flush { cancel.cancel(); }
+        Ok(())
     }
     fn access(
         &self,
@@ -405,6 +415,8 @@ impl FuseFileSystem for PartialFs {
                 *self.pending_truncate.lock().unwrap() = Some((ino, fh.unwrap()));
                 let mut stat = self.inner.getattr(ino, fh, &options.mutation.operation)?;
                 stat.metadata.size = 0;
+                if let Some(cancel) = &self.cancel_after_truncate { cancel.cancel(); }
+                if let Some(gate) = &self.truncate_gate { gate.cancelled().await; }
                 return Ok(stat);
             }
             self.inner.setattr(ino, changes, fh, options).await
@@ -468,10 +480,14 @@ impl FuseFileSystem for PartialFs {
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.inner.fsync(ino, fh, data_only, options)
     }
-    fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String> {
+    fn release(&self, ino: FuseInode, fh: FuseFileHandle, options: &FuseReleaseOptions) -> Result<(), String> {
+        let pending = self.pending_truncate.lock().unwrap().take();
+        if !options.discard && self.publish_on_release && pending.is_some() {
+            fuse_async::block_on(self.inner.setattr(ino, &FuseAttributes { size: Some(0), ..Default::default() }, Some(fh), &Default::default()))?;
+        }
         self.releases
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        self.inner.release(ino, fh)
+        self.inner.release(ino, fh, options)
     }
 }
 
@@ -1092,8 +1108,8 @@ fn mixed_mount_sync_checks_the_destination_before_effects() {
                 &Default::default(),
             ))
             .unwrap();
-            fs.release(created.entry.ino, opened).unwrap();
-            fs.release(created.entry.ino, created.fh).unwrap();
+            fs.release(created.entry.ino, opened, &Default::default()).unwrap();
+            fs.release(created.entry.ino, created.fh, &Default::default()).unwrap();
             fs.forget(created.entry.ino, 1).unwrap();
             parent.forget().unwrap();
             assert_eq!(
@@ -1172,10 +1188,47 @@ fn conditional_truncation_publishes_before_returning_through_views() {
                 assert_eq!(file.path.entry.stat.metadata.size, 0);
                 assert_eq!(file.path.entry.stat.revision, fs.getattr(file.path.entry.ino, Some(file.fh), &Default::default()).unwrap().revision);
                 assert_eq!(storage.read_file("/file").unwrap(), b"");
-                file.release().unwrap();
+                file.release(&Default::default()).unwrap();
             }
             assert_eq!(provider.flushes.load(Ordering::Relaxed), 1);
             fuse_async::block_on(fs.destroy()).unwrap();
         }
+    }
+}
+
+
+#[test]
+fn failed_and_dropped_conditional_opens_discard_only_private_changes() {
+    use safe_bash_rust::vfs::mount::{FuseMount, MountFuse};
+    use safe_bash_rust::vfs::overlay::OverlayFuse;
+    use std::sync::{Arc, atomic::Ordering};
+    for (view, action) in ["direct", "mount", "overlay"].into_iter().flat_map(|view| ["cancel", "drop", "committed"].map(|action| (view, action))) {
+        let storage = MemoryVfs::new(); storage.write_file("/file", b"original").unwrap();
+        let cancel = safe_bash_rust::CancellationToken::new();
+        let mut provider = PartialFs::new(&storage);
+        provider.conditional = true; provider.publish_on_release = true;
+        match action {
+            "cancel" => provider.cancel_after_truncate = Some(cancel.clone()),
+            "drop" => provider.truncate_gate = Some(safe_bash_rust::CancellationToken::new()),
+            _ => provider.cancel_after_flush = Some(cancel.clone()),
+        }
+        let provider = Arc::new(provider);
+        let fs: Arc<dyn FuseFileSystem> = match view {
+            "mount" => Arc::new(MountFuse::new(vec![FuseMount { path: "/".into(), core: provider.clone(), read_only: false }]).unwrap()),
+            "overlay" => Arc::new(OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), provider.clone()).unwrap()),
+            _ => provider.clone(),
+        };
+        let options = OpenFuseOutputOptions { resolution: ResolveFusePathOptions { operation: FuseOptions { cancel: Some(&cancel), ..Default::default() }, ..Default::default() }, ..Default::default() };
+        if action == "drop" {
+            let mut pending = Box::pin(open_fuse_output(fs.as_ref(), b"/file", &options));
+            assert!(pending.as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop())).is_pending());
+            drop(pending);
+        } else {
+            let result = fuse_async::block_on(open_fuse_output(fs.as_ref(), b"/file", &options));
+            assert!(matches!(result, Err(ref reason) if reason.starts_with("ECANCELED:")));
+        }
+        assert_eq!(storage.read_file("/file").unwrap(), if action == "committed" { b"".as_slice() } else { b"original" }, "{view}/{action} discarded the wrong changes");
+        assert_eq!(provider.releases.load(Ordering::Relaxed), 1);
+        fuse_async::block_on(fs.destroy()).unwrap();
     }
 }

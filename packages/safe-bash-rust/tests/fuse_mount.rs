@@ -146,7 +146,7 @@ fn mount_aliases_share_identity_but_separate_mounts_reject_foreign_handles() {
             .starts_with("EBADF:")
     );
     assert!(
-        fs.release(b.entry.ino, fh)
+        fs.release(b.entry.ino, fh, &Default::default())
             .unwrap_err()
             .starts_with("EBADF:")
     );
@@ -160,7 +160,7 @@ fn mount_aliases_share_identity_but_separate_mounts_reject_foreign_handles() {
             .unwrap(),
         b"value"
     );
-    fs.release(a.entry.ino, fh).unwrap();
+    fs.release(a.entry.ino, fh, &Default::default()).unwrap();
     assert!(
         fs.getattr(a.entry.ino, None, &Default::default())
             .unwrap_err()
@@ -201,7 +201,7 @@ fn mounted_directory_retains_routing_after_ancestor_replacement() {
         fs.read(child.ino, fh, 0, 20, &Default::default()).unwrap(),
         b"retained"
     );
-    fs.release(child.ino, fh).unwrap();
+    fs.release(child.ino, fh, &Default::default()).unwrap();
     fs.forget(child.ino, 1).unwrap();
     fs.releasedir(ino, dh).unwrap();
     assert!(
@@ -332,7 +332,7 @@ fn mount_mutations_use_retained_parents_and_preserve_conditional_guards() {
         b"old!"
     );
     assert!(storage.read_file("/dir/file").is_err());
-    fs.release(file.entry.ino, file.fh).unwrap();
+    fs.release(file.entry.ino, file.fh, &Default::default()).unwrap();
     fs.forget(file.entry.ino, 2).unwrap();
     drop(parent);
     fuse_async::block_on(fs.destroy()).unwrap();
@@ -404,7 +404,7 @@ fn mount_publication_preserves_identity_and_does_not_lock_out_producers() {
         b"new"
     );
     assert_eq!(closed.load(std::sync::atomic::Ordering::Relaxed), 1);
-    fs.release(file.ino, handle).unwrap();
+    fs.release(file.ino, handle, &Default::default()).unwrap();
     fs.forget(file.ino, 2).unwrap();
     fuse_async::block_on(fs.destroy()).unwrap();
 }

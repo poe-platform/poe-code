@@ -446,6 +446,13 @@ pub struct FuseFileInfo {
     pub whole_file: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FuseReleaseOptions {
+    /// Retire the handle without publishing private, uncommitted changes.
+    /// This never rolls back writes that were already committed.
+    pub discard: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FuseReadiness {
     Ready,
@@ -761,7 +768,7 @@ pub trait FuseFileSystem: Send + Sync {
     ) -> Result<(), String> {
         Err("ENOTSUP: synchronization unavailable".into())
     }
-    fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String>;
+    fn release(&self, ino: FuseInode, fh: FuseFileHandle, options: &FuseReleaseOptions) -> Result<(), String>;
     fn readlink(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
     fn opendir(
         &self,

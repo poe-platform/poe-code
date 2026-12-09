@@ -69,9 +69,10 @@ impl FuseFileSystem for CallbackFuse {
     ) -> FuseFuture<'a, FusePublishedEntry> {
         self.inner.publish(parent, name, source, options)
     }
-    fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String> {
+    fn release(&self, ino: FuseInode, fh: FuseFileHandle, options: &FuseReleaseOptions) -> Result<(), String> {
         self.call("release")?;
-        self.inner.release(ino, fh)?;
+        if options.discard { self.call("discard_release")?; }
+        self.inner.release(ino, fh, options)?;
         self.call("released")
     }
     fn root(&self) -> FuseInode {
@@ -332,7 +333,7 @@ fn explicit_retirement_callbacks_can_reenter_and_destroy_waits() {
         }));
         match operation {
             "forget" => fs.forget(dir.ino, 1).unwrap(),
-            "release" => fs.release(dir.ino, fh.unwrap()).unwrap(),
+            "release" => fs.release(dir.ino, fh.unwrap(), &Default::default()).unwrap(),
             _ => fs.releasedir(dir.ino, dh).unwrap(),
         }
         *core.callback.lock().unwrap() = None;
@@ -385,7 +386,7 @@ fn retirement_revokes_the_last_public_inode_reference_before_backing_cleanup() {
             }
         }));
         if let Some(fh) = fh {
-            fs.release(entry.ino, fh).unwrap();
+            fs.release(entry.ino, fh, &Default::default()).unwrap();
         }
         if let Some(dh) = dh {
             fs.releasedir(entry.ino, dh).unwrap();
@@ -436,7 +437,7 @@ fn file_callbacks_can_retire_their_handle_without_interrupting_admitted_io() {
                 return Err(format!("EIO: {operation} called backing under mount lock"));
             }
             *weak_core.upgrade().unwrap().callback.lock().unwrap() = None;
-            fs.release(entry.ino, fh).unwrap();
+            fs.release(entry.ino, fh, &Default::default()).unwrap();
             fs.forget(entry.ino, 1).unwrap();
             assert!(
                 fs.getattr(entry.ino, None, &Default::default())
@@ -563,8 +564,8 @@ fn failed_deferred_release_preserves_other_handle_cleanup() {
             match operation {
                 "read" => {
                     let fs = weak.upgrade().unwrap();
-                    fs.release(entry.ino, first).unwrap();
-                    fs.release(entry.ino, second).unwrap();
+                    fs.release(entry.ino, first, &Default::default()).unwrap();
+                    fs.release(entry.ino, second, &Default::default()).unwrap();
                     fs.forget(entry.ino, 1).unwrap();
                 }
                 "released" if count.fetch_add(1, Ordering::Relaxed) == 1 => {
@@ -690,7 +691,7 @@ fn reading_one_handle_does_not_retain_other_handles_on_the_same_inode() {
             let fs = weak.upgrade().unwrap();
             for expected in 1..=3 {
                 let other = fuse_async::block_on(fs.open(entry.ino, &open, &Default::default()))?;
-                fs.release(entry.ino, other)?;
+                fs.release(entry.ino, other, &Default::default())?;
                 if count.load(Ordering::Relaxed) != expected {
                     return Err("EIO: read retained an unrelated file handle".into());
                 }
@@ -703,7 +704,7 @@ fn reading_one_handle_does_not_retain_other_handles_on_the_same_inode() {
         b"data"
     );
     assert_eq!(released.load(Ordering::Relaxed), 3);
-    fs.release(entry.ino, fh).unwrap();
+    fs.release(entry.ino, fh, &Default::default()).unwrap();
 }
 
 #[test]
@@ -800,7 +801,7 @@ fn mutations_retain_inputs_and_guards_across_reentrant_callbacks() {
             }
             *weak_core.upgrade().unwrap().callback.lock().unwrap() = None;
             if let Some(fh) = fh {
-                fs.release(file.ino, fh).unwrap();
+                fs.release(file.ino, fh, &Default::default()).unwrap();
             }
             for ino in &forgotten {
                 fs.forget(*ino, 1).unwrap();
@@ -1142,7 +1143,7 @@ fn pending_mutations_keep_inputs_until_destroy_cancels_backing_work() {
             let mut cx = std::task::Context::from_waker(&waker);
             assert!(pending.as_mut().poll(&mut cx).is_pending(), "{operation}");
             if let Some(fh) = fh {
-                fs.release(file.ino, fh).unwrap();
+                fs.release(file.ino, fh, &Default::default()).unwrap();
             }
             for ino in [parent.ino, file.ino, empty.ino] {
                 fs.forget(ino, 1).unwrap();
@@ -1457,4 +1458,30 @@ fn failed_creation_registers_cleanup_before_releasing_acquired_handles() {
         std::task::Poll::Ready(Err(reason)) if reason.starts_with("EIO:")));
     assert!(core.inner.lookup(core.inner.root(), b"failed", &Default::default())
         .unwrap_err().starts_with("ENOENT:"));
+}
+
+
+#[test]
+fn deferred_file_release_preserves_discard_intent() {
+    use std::sync::atomic::AtomicUsize;
+    let (fs, core) = fixture();
+    let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+    let entry = fs.lookup(dir.ino, b"file", &Default::default()).unwrap();
+    let open = FuseOpenOptions { access: FuseAccess::Read, synchronization: None, write_operation: None, special: None };
+    let fh = fuse_async::block_on(fs.open(entry.ino, &open, &Default::default())).unwrap();
+    let discarded = Arc::new(AtomicUsize::new(0));
+    let count = discarded.clone();
+    let weak = Arc::downgrade(&fs);
+    *core.callback.lock().unwrap() = Some(Arc::new(move |operation| {
+        if operation == "read" {
+            weak.upgrade().unwrap().release(entry.ino, fh, &FuseReleaseOptions { discard: true })?;
+            assert_eq!(count.load(Ordering::Relaxed), 0);
+        }
+        if operation == "discard_release" { count.fetch_add(1, Ordering::Relaxed); }
+        Ok(())
+    }));
+    fs.read(entry.ino, fh, 0, 4, &Default::default()).unwrap();
+    assert_eq!(discarded.load(Ordering::Relaxed), 1);
+    fs.forget(entry.ino, 1).unwrap(); fs.forget(dir.ino, 1).unwrap();
+    fuse_async::block_on(fs.destroy()).unwrap();
 }

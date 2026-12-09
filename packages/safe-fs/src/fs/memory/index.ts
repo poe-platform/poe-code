@@ -934,6 +934,7 @@ export class MemoryFileSystem implements FileSystem {
         publicationAbort.abort(new FsError("EBADF"));
         destruction = Promise.resolve().then(async () => {
           await Promise.allSettled([...pending]);
+          this.ledger.release(0, handles.size + directories.size);
           handles.clear();
           directories.clear();
           let failure = suppressedCleanup;
@@ -985,12 +986,15 @@ export class MemoryFileSystem implements FileSystem {
         if (node?.type === "symlink") return fail("ELOOP", "create");
         if (node && node.type !== "file") return fail("EISDIR", "create");
         const creation = !node ? "created" : flag === "w" ? "truncated" : "opened";
-        if (node) {
-          this.permission(node, (access === "read" ? 4 : access === "write" ? 2 : 6) | (flag === "w" ? 2 : 0), "create", target.name);
-          if (flag === "w") this.resizeNode(node, 0, "create", target.name);
-        } else {
-          node = this.openWrite(target.name, {}, "create", { location: target, mode, append: flag === "a" || flag === "ax" });
-        }
+        if (node) this.permission(node, (access === "read" ? 4 : access === "write" ? 2 : 6) | (flag === "w" ? 2 : 0), "create", target.name);
+        this.ledger.reserve(0, 1, "create", target.name);
+        try {
+          if (node) {
+            if (flag === "w") this.resizeNode(node, 0, "create", target.name);
+          } else {
+            node = this.openWrite(target.name, {}, "create", { location: target, mode, append: flag === "a" || flag === "ax" });
+          }
+        } catch (error) { this.ledger.release(0, 1); throw error; }
         const entry = retain(node), retained = inodes.get(entry.ino)!;
         const fh = Object.freeze({}) as FuseFileHandle;
         const ownership = options.ownCleanup ? { target: { ...target, node }, revision: node.revision } : undefined;
@@ -1005,14 +1009,14 @@ export class MemoryFileSystem implements FileSystem {
         if (!directory.nlink) return fail("ENOENT", "createAnonymous");
         const permissions = this.mode(mode, 0o600, "createAnonymous", "");
         this.permission(directory, 3, "createAnonymous", "");
-        this.ledger.reserve(0, 1, "createAnonymous", "");
+        this.ledger.reserve(0, 2, "createAnonymous", "");
         let node: FileNode;
         try {
           const allocation = new MemoryAllocation(new Uint8Array(), this.ledger);
           node = new MemoryFileNode(typeModes.file | permissions, this.nextInode++, Date.now(), 0, allocation, allocation.data);
           node.nlink = 0;
           anonymous.add(node);
-        } catch (error) { this.ledger.release(0, 1); throw error; }
+        } catch (error) { this.ledger.release(0, 2); throw error; }
         const entry = retain(node), retained = inodes.get(entry.ino)!;
         const fh = Object.freeze({}) as FuseFileHandle;
         handles.set(fh, { ino: entry.ino, inode: retained, access: "readwrite" });
@@ -1237,6 +1241,7 @@ export class MemoryFileSystem implements FileSystem {
           checkExpected(destination.node, backup.expected, "publish");
           if (destination.node?.type === "directory") return fail("EISDIR", "publish");
         }
+        this.ledger.reserve(0, 1, "publish", target.name);
         const retained = inodes.get(parent)!;
         retained.operations++; retained.node.references++;
         let finish!: () => void;
@@ -1332,6 +1337,7 @@ export class MemoryFileSystem implements FileSystem {
           for (const chunk of allocation ? [...chunks, allocation] : chunks) {
             try { chunk.release(); } catch (reason) { cleanup ??= { reason }; }
           }
+          this.ledger.release(0, 1);
           retained.operations--; retained.node.references--;
           try { retire(parent, retained); } catch (reason) { cleanup ??= { reason }; }
           pending.delete(operation); finish();
@@ -1431,6 +1437,7 @@ export class MemoryFileSystem implements FileSystem {
         if (retained.node.type === "symlink") return fail("ELOOP", "open");
         if (retained.node.type === "directory" && access !== "read") return fail("EISDIR", "open");
         this.permission(retained.node, access === "read" ? 4 : access === "write" ? 2 : 6, "open", "");
+        this.ledger.reserve(0, 1, "open", "");
         const fh = Object.freeze({}) as FuseFileHandle;
         handles.set(fh, { ino, inode: retained, access });
         retained.handles++;
@@ -1530,6 +1537,7 @@ export class MemoryFileSystem implements FileSystem {
       release: async (ino, fh) => {
         const retained = handle(ino, fh, "release");
         handles.delete(fh);
+        this.ledger.release(0, 1);
         retained.handles--;
         retained.node.references--;
         retire(ino, retained);
@@ -1541,6 +1549,7 @@ export class MemoryFileSystem implements FileSystem {
         this.permission(retained.node, 4, "opendir", "");
         const generation = (retained.node.entries as FastDirectoryEntriesMap)._generation;
         if (!Number.isSafeInteger(generation)) return fail("ENOSPC", "opendir");
+        this.ledger.reserve(0, 1, "opendir", "");
         const dh = Object.freeze({}) as FuseDirectoryHandle;
         directories.set(dh, { ino, inode: retained, generation });
         retained.handles++;
@@ -1576,6 +1585,7 @@ export class MemoryFileSystem implements FileSystem {
         const opened = directories.get(dh);
         if (!opened || opened.ino !== ino) return fail("EBADF", "releasedir");
         directories.delete(dh);
+        this.ledger.release(0, 1);
         opened.inode.handles--;
         opened.inode.node.references--;
         retire(ino, opened.inode);

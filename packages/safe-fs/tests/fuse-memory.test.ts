@@ -276,8 +276,8 @@ test("trailing slash and symlink dotdot require search permission", async () => 
 });
 
 
-test("files remain readable when persisted memory metadata quota is full", async () => {
-  const fs = new MemoryFileSystem({ maxMetadataUnits: 5 });
+test("reading a file reserves the remaining metadata unit and refunds it", async () => {
+  const fs = new MemoryFileSystem({ maxMetadataUnits: 6 });
   await fs.mkdir("/d");
   await fs.writeFile("/d/f", bytes("full"));
   const before = usage(fs);
@@ -287,16 +287,16 @@ test("files remain readable when persisted memory metadata quota is full", async
 });
 
 test("transient pins keep unlinked node storage counted until the final reference retires", async () => {
-  const fs = new MemoryFileSystem({ maxMetadataUnits: 3 });
+  const fs = new MemoryFileSystem({ maxMetadataUnits: 4 });
   await fs.writeFile("/f", bytes("pinned"));
   const core = fs.fuse!;
   const entry = await core.lookup(core.root, bytes("f"));
   const fh = await core.open(entry.ino);
-  assert.equal(usage(fs)[1], 3);
+  assert.equal(usage(fs)[1], 4);
   await fs.unlink("/f");
-  assert.equal(usage(fs)[1], 2);
+  assert.equal(usage(fs)[1], 3);
   await core.forget(entry.ino, 1);
-  assert.equal(usage(fs)[1], 2);
+  assert.equal(usage(fs)[1], 3);
   assert.equal(text(await core.read(entry.ino, fh, 0n, 10)), "pinned");
   await core.release(entry.ino, fh);
   assert.equal(usage(fs)[1], 1);
@@ -325,6 +325,7 @@ test("destroy retires native lookup and open pins once without resurrecting the 
   await fs.symlink("dir/file", "/link");
   const core = fs.fuse!;
   const dir = await core.lookup(core.root, bytes("dir"));
+  await core.opendir(dir.ino);
   const entry = await core.lookup(dir.ino, bytes("file"));
   const alias = await core.lookup(core.root, bytes("alias"));
   await core.lookup(core.root, bytes("link"));

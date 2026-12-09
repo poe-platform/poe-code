@@ -153,6 +153,7 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
     const modified = metadata.LastModified?.getTime() ?? 0;
     return { type: node.type, size: BigInt(size!), identityDomain: domain, dev: 0n, permissions: false,
       ...(node.implicit ? { implicitDirectory: true } : {}),
+      snapshotRmdir: node.type === 'directory' && !options.readOnly,
       conditionalRemoval: node === rootNode && !options.readOnly && client.capabilities?.conditionalDelete === true,
       treeRemoval: false, treeCleanup: false, anonymousFiles: false,
       atomicPublication: client.capabilities?.conditionalPut === true, preserveIdentityPublication: false,

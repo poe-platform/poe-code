@@ -99,6 +99,9 @@ export interface FuseStat extends ExactFileStat {
   /** This directory exists only because descendants exist; mkdir may persist it. */
   readonly implicitDirectory?: boolean;
   readonly revision?: FuseRevision;
+  /** Child-directory removal checks a snapshot of emptiness. A concurrent child
+   * can survive marker deletion; consumers requiring empty-only removal refuse it. */
+  readonly snapshotRmdir?: boolean;
   /** Child removal can enforce revision and namespace ancestor guards. */
   readonly conditionalRemoval?: boolean;
   /** Whether conditional atomic removal is available for this directory tree. */

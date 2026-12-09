@@ -221,7 +221,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
             const target = await resolveFuseParent(context.fs, entry.path, { signal: context.signal });
             try {
               if (directory) {
-                if (!context.fs.rmdir) throw new FsError("ENOTSUP", { syscall: "rmdir", path: entry.path });
+                if (!context.fs.rmdir || target.attr.snapshotRmdir) throw new FsError("ENOTSUP", { syscall: "rmdir", path: entry.path });
                 await context.fs.rmdir(target.ino, target.name, { signal: context.signal });
               } else {
                 if (!context.fs.unlink) throw new FsError("ENOTSUP", { syscall: "unlink", path: entry.path });

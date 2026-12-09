@@ -1,3 +1,4 @@
+import { removeFusePath, linkFusePath, mkdirFusePath, readFuseFile, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs";
 import { link, lstat, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { inflateSync } from "node:zlib";
 import { gitCommands } from "@poe-platform/safe-bash/commands/git";
@@ -254,7 +255,7 @@ test("Linux command pipe results match in TypeScript and Rust", async t => {
     await t.test("tsort consumes shared stdin only when it selects stdin", async () => {
       const edges = Buffer.concat([Buffer.alloc(65534, 32), Buffer.from("first\0suffix second\n")]);
       await writeFile(cwd + "/edges", edges);
-      for (const fs of [ts.fs, rust.fs]) await fs.writeFile("/workspace/edges", edges);
+      for (const fs of [ts.fs, rust.fs]) await writeFuseFile(fs, "/workspace/edges", edges);
       for (const script of ["{ tsort; cat; } < edges", "{ tsort -; cat; } < edges", "{ tsort edges; cat; } < samples/base", "{ tsort --bad; cat; } < samples/base"]) {
         const expected = await runLinuxCommand("bash", ["--noprofile", "--norc", "-c", script], "", cwd);
         for (const shell of [ts.shell, rust]) {
@@ -267,7 +268,7 @@ test("Linux command pipe results match in TypeScript and Rust", async t => {
     await t.test("tsort opens the operand as written and names it in read and graph errors", async () => {
       for (const [name, contents] of [["odd names", "a b c"], ["loop's graph", "b a a b"]]) {
         await writeFile(cwd + "/" + name, contents);
-        for (const fs of [ts.fs, rust.fs]) await fs.writeFile("/workspace/" + name, Buffer.from(contents));
+        for (const fs of [ts.fs, rust.fs]) await writeFuseFile(fs, "/workspace/" + name, Buffer.from(contents));
       }
       for (const file of ["samples", "samples/base/", "samples/base/../ours", "absent/../samples", "", "not here", "odd names", "loop's graph"]) {
         const reference = await runLinuxCommand("tsort", [file], "", cwd);
@@ -303,7 +304,7 @@ test("Linux command pipe results match in TypeScript and Rust", async t => {
         for (const [shell, fs] of [[ts.shell, ts.fs], [rust, rust.fs]] as const) {
           const actual = await shell.exec(script);
           assert.deepEqual([actual.exitCode, Buffer.from(actual.stdoutBytes), Buffer.from(actual.stderrBytes)], expected, script);
-          assert.deepEqual(Buffer.from(await fs.readFile("/workspace/" + file)), bytes);
+          assert.deepEqual(Buffer.from(await readFuseFile(fs, "/workspace/" + file)), bytes);
         }
       }
     });
@@ -331,7 +332,7 @@ test("Linux command pipe results match in TypeScript and Rust", async t => {
     await t.test("qrencode selects the first operand and encodes binary or NUL-terminated input", async () => {
       const dash = Buffer.from([65, 0, 255, 66]);
       await writeFile(cwd + "/-", dash);
-      for (const fs of [ts.fs, rust.fs]) await fs.writeFile("/workspace/-", dash);
+      for (const fs of [ts.fs, rust.fs]) await writeFuseFile(fs, "/workspace/-", dash);
       for (const [args, input] of [
         ["-r absent first second", "ignored"], ["-r samples/ours", "ignored"],
         ["-8 -r -", "not the file"], ["-r absent", "not the file"], ["-r samples", ""], ["-r ''", "ignored"],
@@ -389,13 +390,13 @@ test("Linux command pipe results match in TypeScript and Rust", async t => {
         for (const [shell, view] of [[ts.shell, ts.fs], [rust, rust.fs]] as const) {
           await resetEffects(cwd!, view, "ssh-keygen");
           const path = "/workspace/" + file;
-          if (symbolic) await view.symlink!("source", path);
-          else await view.link!("/workspace/effects/source", path);
-          await view.writeFile(path + ".old", Buffer.from("prior backup"));
+          if (symbolic) await symlinkFusePath(view, "source", path);
+          else await linkFusePath(view, "/workspace/effects/source", path);
+          await writeFuseFile(view, path + ".old", Buffer.from("prior backup"));
           const result = await shell.exec("ssh-keygen " + args.join(" "));
           assert.deepEqual([result.exitCode, Buffer.from(result.stdoutBytes), Buffer.from(result.stderrBytes)], reference);
           assert.deepEqual(await readEffects(cwd!, "ssh-keygen", view), expected);
-          if (!symbolic) assert.equal((await view.stat(path + ".old")).ino, (await view.stat("/workspace/effects/source")).ino);
+          if (!symbolic) assert.equal((await statFusePath(view, path + ".old")).ino, (await statFusePath(view, "/workspace/effects/source")).ino);
         }
       }
     });
@@ -425,7 +426,7 @@ test("Linux command pipe results match in TypeScript and Rust", async t => {
         const expected = await readEffects(cwd!, "ssh-keygen");
         for (const [shell, view] of [[ts.shell, ts.fs], [rust, rust.fs]] as const) {
           await resetEffects(cwd!, view, "ssh-keygen");
-          if (options.endsWith("broken")) await view.writeFile("/workspace/" + file, malformed);
+          if (options.endsWith("broken")) await writeFuseFile(view, "/workspace/" + file, malformed);
           const result = await shell.exec("ssh-keygen " + args.join(" "));
           assert.deepEqual([result.exitCode, Buffer.from(result.stdoutBytes), Buffer.from(result.stderrBytes)], reference);
           assert.deepEqual(await readEffects(cwd!, "ssh-keygen", view), expected);
@@ -443,7 +444,7 @@ test("Linux command pipe results match in TypeScript and Rust", async t => {
       assert.deepEqual((await readEffects(cwd!, "ssh-keygen")).filter(e => before.some(b => b.name === e.name)), before);
       for (const [shell, view] of [[ts.shell, ts.fs], [rust, rust.fs]] as const) {
         await resetEffects(cwd!, view, "ssh-keygen");
-        await view.mkdir("/workspace/" + file + ".old", { mode: 0o700 });
+        await mkdirFusePath(view, "/workspace/" + file + ".old", { mode: 0o700 });
         const result = await shell.exec("ssh-keygen " + args.join(" "));
         assert.deepEqual([result.exitCode, Buffer.from(result.stdoutBytes), Buffer.from(result.stderrBytes)], reference);
         assert.deepEqual(await readEffects(cwd!, "ssh-keygen", view), before);
@@ -461,7 +462,7 @@ test("Linux command pipe results match in TypeScript and Rust", async t => {
         const expected = await readEffects(cwd!, "ssh-keygen");
         for (const [shell, view] of [[ts.shell, ts.fs], [rust, rust.fs]] as const) {
           await resetEffects(cwd!, view);
-          if (name === "broken") await view.writeFile("/workspace/" + file, original);
+          if (name === "broken") await writeFuseFile(view, "/workspace/" + file, original);
           const result = await shell.exec("ssh-keygen " + args.join(" "));
           assert.deepEqual([result.exitCode, Buffer.from(result.stdoutBytes), Buffer.from(result.stderrBytes)], reference);
           assert.deepEqual(await readEffects(cwd!, "ssh-keygen", view), expected);
@@ -498,9 +499,9 @@ test("Linux command pipe results match in TypeScript and Rust", async t => {
         const expected = await readEffects(dir, "split");
         for (const [shell, view] of [[ts.shell, ts.fs], [rust, rust.fs]] as const) {
           await resetEffects(dir, view);
-          if (alias === "same") await view.writeFile("/workspace/" + source, original);
-          else if (alias === "symlink") await view.symlink!("source", "/workspace/" + output);
-          else await view.link!("/workspace/" + source, "/workspace/" + output);
+          if (alias === "same") await writeFuseFile(view, "/workspace/" + source, original);
+          else if (alias === "symlink") await symlinkFusePath(view, "source", "/workspace/" + output);
+          else await linkFusePath(view, "/workspace/" + source, "/workspace/" + output);
           const result = await shell.exec(`split -b 4 "${source}" "${prefix}"`);
           assert.equal(result.exitCode, reference[0], shell.constructor.name + ": " + alias);
           assert.deepEqual(Buffer.from(result.stdoutBytes), reference[1]);
@@ -512,14 +513,14 @@ test("Linux command pipe results match in TypeScript and Rust", async t => {
     await t.test("split keeps its first piece when a later output aliases it", async () => {
       for (const [shell, view] of [[ts.shell, ts.fs], [rust, rust.fs]] as const) {
         await resetEffects(cwd!, view);
-        await view.writeFile("/workspace/effects/xaa", Buffer.from("old"));
-        await view.link!("/workspace/effects/xaa", "/workspace/effects/xab");
-        const source = await view.readFile("/workspace/effects/source");
+        await writeFuseFile(view, "/workspace/effects/xaa", Buffer.from("old"));
+        await linkFusePath(view, "/workspace/effects/xaa", "/workspace/effects/xab");
+        const source = await readFuseFile(view, "/workspace/effects/source");
         const result = await shell.exec("split -b 4 effects/source effects/x");
         assert.equal(result.exitCode, 1, result.stderr);
         assert.match(result.stderr, /aliases an earlier output/);
-        for (const name of ["xaa", "xab"]) assert.deepEqual(Buffer.from(await view.readFile("/workspace/effects/" + name)), Buffer.from(source.subarray(0, 4)));
-        assert.deepEqual(await view.readFile("/workspace/effects/source"), source);
+        for (const name of ["xaa", "xab"]) assert.deepEqual(Buffer.from(await readFuseFile(view, "/workspace/effects/" + name)), Buffer.from(source.subarray(0, 4)));
+        assert.deepEqual(await readFuseFile(view, "/workspace/effects/source"), source);
       }
     });
     await t.test("csplit searches original line bytes with GNU basic regular expressions", async () => {
@@ -545,7 +546,7 @@ test("Linux command pipe results match in TypeScript and Rust", async t => {
       const inputs = ["800a", "ee82800a", "ff0a"].map(hex => Buffer.from(hex, "hex"));
       for (const [i, name] of files.entries()) {
         await writeFile(cwd + "/" + name, inputs[i]!);
-        for (const view of [ts.fs, rust.fs]) await view.writeFile("/workspace/" + name, inputs[i]!);
+        for (const view of [ts.fs, rust.fs]) await writeFuseFile(view, "/workspace/" + name, inputs[i]!);
       }
       for (const flags of [[], ["-e"], ["-m", "-E"], ["-m"]]) {
         for (const useStdin of [false, true]) {
@@ -659,18 +660,18 @@ test("ssh-keygen creates fresh private Ed25519 keys usable by OpenSSH", async ()
     const script = "ssh-keygen -t ed25519 -N '' -C parity -f key";
     const [code, , stderr] = await runLinuxCommand("ssh-keygen", args, "", dir);
     assert.equal(code, 0, stderr.toString());
-    const mode = (await lstat(dir + "/key")).mode & 0o777;
+    const mode = (await lstat(dir + "/key")).mode! & 0o777;
     assert.equal(mode, 0o600);
     for (const [shell, fs] of [[rust, rust.fs], [ts.shell, ts.fs]] as const) {
       let previous = "";
       for (let run = 0; run < 2; run++) {
         const key = await shell.exec(script);
         assert.equal(key.exitCode, 0, key.stderr);
-        const pub = Buffer.from(await fs.readFile("/workspace/key.pub")).toString();
+        const pub = Buffer.from(await readFuseFile(fs, "/workspace/key.pub")).toString();
         assert.notEqual(pub, previous, "same path and comment must generate independent keys");
         previous = pub;
-        assert.equal((await fs.stat("/workspace/key")).mode & 0o777, mode);
-        await writeFile(dir + "/key", await fs.readFile("/workspace/key"), { mode: 0o600 });
+        assert.equal((await statFusePath(fs, "/workspace/key")).mode! & 0o777, mode);
+        await writeFile(dir + "/key", await readFuseFile(fs, "/workspace/key"), { mode: 0o600 });
         await writeFile(dir + "/key.pub", pub);
         await writeFile(dir + "/allowed", "tester " + pub);
         const signature = await runLinuxCommand("ssh-keygen", ["-Y", "sign", "-f", "key", "-n", "test"], "payload", dir);
@@ -679,18 +680,18 @@ test("ssh-keygen creates fresh private Ed25519 keys usable by OpenSSH", async ()
         const verified = await runLinuxCommand("ssh-keygen", ["-Y", "verify", "-f", "allowed", "-I", "tester", "-n", "test", "-s", "signature"], "payload", dir);
         assert.equal(verified[0], 0, verified[2].toString());
         assert.notEqual((await shell.exec(script)).exitCode, 0, "must not overwrite an occupied private-key path");
-        assert.equal(Buffer.from(await fs.readFile("/workspace/key.pub")).toString(), pub);
-        await fs.rm("/workspace/key");
-        await fs.rm("/workspace/key.pub");
+        assert.equal(Buffer.from(await readFuseFile(fs, "/workspace/key.pub")).toString(), pub);
+        await removeFusePath(fs, "/workspace/key");
+        await removeFusePath(fs, "/workspace/key.pub");
       }
       for (const options of ["-t ed25519 -N not-empty", "-t rsa -N ''"]) {
         const unsupported = await shell.exec("ssh-keygen " + options + " -f key");
         assert.notEqual(unsupported.exitCode, 0, "must not silently substitute a plaintext Ed25519 key");
-        await assert.rejects(fs.stat("/workspace/key"), { code: "ENOENT" });
+        await assert.rejects(statFusePath(fs, "/workspace/key"), { code: "ENOENT" });
       }
-      await fs.symlink!("absent", "/workspace/key");
+      await symlinkFusePath(fs, "absent", "/workspace/key");
       assert.notEqual((await shell.exec(script)).exitCode, 0);
-      await assert.rejects(fs.stat("/workspace/absent"), { code: "ENOENT" });
+      await assert.rejects(statFusePath(fs, "/workspace/absent"), { code: "ENOENT" });
     }
   } finally {
     if (dir) await rm(dir, { recursive: true, force: true });
@@ -718,7 +719,7 @@ test("gpg matches GnuPG when an export selects no keys", async () => {
       for (const [shell, fs] of [[ts.shell, ts.fs], [rust, rust.fs]] as const) {
         const result = await shell.exec("gpg " + args.join(" "));
         assert.deepEqual([result.exitCode, Buffer.from(result.stdoutBytes), Buffer.from(result.stderrBytes)], expected);
-        await assert.rejects(fs.stat("/workspace/missing.key"), { code: "ENOENT" });
+        await assert.rejects(statFusePath(fs, "/workspace/missing.key"), { code: "ENOENT" });
       }
     }
   } finally {
@@ -745,8 +746,8 @@ test("GnuPG imports a safe-bash Ed25519 certificate and verifies its detached si
       assert.equal(noKey.exitCode, missing[0]);
       assert.equal(noKey.stdout, "");
       assert.match(noKey.stderr, /No secret key/);
-      await assert.rejects(fs.stat("/workspace/missing.sig"), { code: "ENOENT" });
-      await assert.rejects(fs.stat("/home/user/.gnupg/keyring.json"), { code: "ENOENT" });
+      await assert.rejects(statFusePath(fs, "/workspace/missing.sig"), { code: "ENOENT" });
+      await assert.rejects(statFusePath(fs, "/home/user/.gnupg/keyring.json"), { code: "ENOENT" });
     }
     for (const [shell, peer, who] of [[rust, ts.shell, "rust"], [ts.shell, rust, "typescript"]] as const) {
       const uid = `Parity ${who} <${who}@example.org>`;
@@ -801,9 +802,9 @@ test("GnuPG imports a safe-bash Ed25519 certificate and verifies its detached si
       const fields = valid.split(" ");
       assert.equal(signature.stderr, `[GNUPG:] SIG_CREATED D 22 8 00 ${fields[4]} ${fields[2]}\n`);
       const fs = shell === rust ? rust.fs : ts.fs;
-      await fs.writeFile("/workspace/first", payload);
+      await writeFuseFile(fs, "/workspace/first", payload);
       const last = Buffer.from("signed tail");
-      await fs.writeFile("/workspace/last", last);
+      await writeFuseFile(fs, "/workspace/last", last);
       const all = Buffer.concat([payload, last]);
       for (const [opts, data, file, armored] of [
         ["--detach-sign", payload, "", false],
@@ -814,27 +815,27 @@ test("GnuPG imports a safe-bash Ed25519 certificate and verifies its detached si
       ] as const) {
         const result = await shell.exec("umask 077; gpg " + opts, { stdin: payload });
         assert.equal(result.exitCode, 0, result.stderr);
-        const bytes = file ? await fs.readFile("/workspace/" + file) : result.stdoutBytes;
+        const bytes = file ? await readFuseFile(fs, "/workspace/" + file) : result.stdoutBytes;
         assert.ok(bytes.length > 0);
         assert.equal((bytes[0]! & 128) !== 0, !armored, opts);
         if (file) {
           assert.equal(result.stdout, "");
-          assert.equal((await fs.stat("/workspace/" + file)).mode & 0o777, 0o600);
+          assert.equal((await statFusePath(fs, "/workspace/" + file)).mode! & 0o777, 0o600);
           const refused = await shell.exec("gpg --batch " + opts);
           assert.deepEqual([refused.exitCode, refused.stderr], [2, "gpg: signing failed: File exists\n"]);
-          assert.deepEqual(await fs.readFile("/workspace/" + file), bytes);
+          assert.deepEqual(await readFuseFile(fs, "/workspace/" + file), bytes);
           assert.equal((await shell.exec("gpg --batch --yes " + opts)).exitCode, 0);
         }
         await writeFile(dir + "/output.sig", bytes);
         const checked = await runLinuxCommand("gpg", [...options, "--verify", "output.sig", "-"], data, dir);
         assert.equal(checked[0], 0, checked[2].toString());
       }
-      const asc = await fs.readFile("/workspace/first.asc");
+      const asc = await readFuseFile(fs, "/workspace/first.asc");
       await writeFile(dir + "/first.asc", asc);
       await writeFile(dir + "/first", payload);
       for (const name of ["orphan.asc", "first.sig", "first.sign", "first.SIG", "first.gpg"]) {
         await writeFile(dir + "/" + name, asc);
-        await fs.writeFile("/workspace/" + name, asc);
+        await writeFuseFile(fs, "/workspace/" + name, asc);
       }
       for (const [args, stdin] of [
         [["--verify", "first.asc"], "unrelated stdin"],

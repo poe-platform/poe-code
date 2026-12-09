@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createMemoryFileSystem, createMountFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, createMountFuseFileSystem } from "@poe-code/safe-fs";
 import { seedFilesOnFs, withE2EHarness } from "./harness.js";
 
 describe("safe-bash E2E: coreutils filesystem, printf, numfmt, shuf, truncate, install, and metadata workflows", () => {
@@ -262,19 +262,18 @@ describe("safe-bash E2E: coreutils filesystem, printf, numfmt, shuf, truncate, i
   });
 
   it("10. mv supports no-clobber (-n), update (-u), numbered backups, and cross-mount directory moves across MountFileSystem", async () => {
-    const rootFs = createMemoryFileSystem();
-    const mountA = createMemoryFileSystem();
-    const mountB = createMemoryFileSystem();
+    const rootFs = createMemoryFuseFileSystem();
+    const mountA = createMemoryFuseFileSystem();
+    const mountB = createMemoryFuseFileSystem();
     await seedFilesOnFs(mountA, {
       "/pkg/src/main.ts": "export const x = 42;\n"
     });
-    const fs = createMountFileSystem({
-      root: rootFs,
-      mounts: {
-        "/mnt/a": mountA,
-        "/mnt/b": mountB
-      }
-    });
+    const fs = createMountFuseFileSystem([
+      { path: "/", core: rootFs, readOnly: false },
+      { path: "/mnt", core: createMemoryFuseFileSystem(), readOnly: false },
+      { path: "/mnt/a", core: mountA, readOnly: false },
+      { path: "/mnt/b", core: mountB, readOnly: false },
+    ]);
 
     await withE2EHarness({ fs, cwd: "/" }, async (h) => {
       const r = await h.exec(String.raw`

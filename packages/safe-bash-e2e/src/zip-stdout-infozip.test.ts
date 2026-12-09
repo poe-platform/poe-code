@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem, readFuseFile, removeFusePath, setattrFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -5,7 +6,7 @@ import { buffer } from "node:stream/consumers";
 import { chmod, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { MemoryFileSystem, Shell, archiveCommands } from "@poe-platform/safe-bash";
+import { Shell, archiveCommands } from "@poe-platform/safe-bash";
 import { RustWasmBash } from "@poe-code/safe-bash-rust";
 
 test("zip to a pipe agrees with Info-ZIP 3.0 and extracts with UnZip 6.0", async () => {
@@ -26,8 +27,8 @@ test("zip to a pipe agrees with Info-ZIP 3.0 and extracts with UnZip 6.0", async
     const [[status], stdout, stderr] = await Promise.all([once(proc, "close"), buffer(proc.stdout!), buffer(proc.stderr!)]);
     return { status, stdout, stderr };
   };
-  const fs = new MemoryFileSystem();
-  const js = new Shell({ fs: fs.fuse!, cwd: "/" }).use(archiveCommands());
+  const fs = createMemoryFuseFileSystem();
+  const js = new Shell({ fs, cwd: "/" }).use(archiveCommands());
   const rust = new RustWasmBash({ cwd: "/" });
   try {
     assert.match((await native("zip", ["-v"])).stdout.toString(), /Zip 3\.0\b/);
@@ -37,9 +38,9 @@ test("zip to a pipe agrees with Info-ZIP 3.0 and extracts with UnZip 6.0", async
     await chmod(cwd + "/src", 0o640);
     await utimes(cwd + "/src", 1700000000, 1700000000);
     for (const view of [fs, rust.fs]) {
-      await view.writeFile("/src", payload);
-      await view.chmod("/src", 0o640);
-      await view.utimes("/src", 1700000000000, 1700000000000);
+      await writeFuseFile(view, "/src", payload);
+      await setattrFusePath(view, "/src", { mode: 0o640 });
+      await setattrFusePath(view, "/src", { atimeNs: 1_700_000_000_000_000_000n, mtimeNs: 1_700_000_000_000_000_000n });
     }
     for (const args of [["-", "src"], ["-q0", "-", "src"], ["-b", "absent", "-", "src"], ["-T", "-TT", "false", "-", "src"], ["-", "absent"]]) {
       const reference = await native("zip", args);
@@ -52,7 +53,7 @@ test("zip to a pipe agrees with Info-ZIP 3.0 and extracts with UnZip 6.0", async
           assert.deepEqual(bytes, reference.stdout);
           continue;
         }
-        await view.writeFile("/native.zip", reference.stdout);
+        await writeFuseFile(view, "/native.zip", reference.stdout);
         const imported = await shell.exec("unzip -p native.zip src");
         assert.equal(imported.exitCode, 0, imported.stderr);
         assert.deepEqual(Buffer.from(imported.stdoutBytes), Buffer.from(payload));
@@ -99,7 +100,7 @@ test("zip to a pipe agrees with Info-ZIP 3.0 and extracts with UnZip 6.0", async
         const result = await shell.exec("zip " + args.join(" ") + " >redirected.zip", {stdin:payload});
         assert.equal(result.exitCode, 0, result.stderr);
         assert.equal(result.stderr, reference.stderr.toString(), args.join(" "));
-        const bytes = Buffer.from(await view.readFile("/redirected.zip"));
+        const bytes = Buffer.from(await readFuseFile(view, "/redirected.zip"));
         assert.equal(bytes.readUInt16LE(6)&8, expected.readUInt16LE(6)&8, shell.constructor.name + ": " + args.join(" "));
         assert.equal(bytes.readUInt16LE(8), expected.readUInt16LE(8));
         await writeFile(cwd + "/check.zip", bytes);
@@ -114,10 +115,10 @@ test("zip to a pipe agrees with Info-ZIP 3.0 and extracts with UnZip 6.0", async
         const result = await shell.exec("zip " + args.join(" "), {stdin:input});
         assert.equal(result.exitCode, reference.status, args.join(" "));
         assert.equal(result.stderr, reference.stderr.toString(), args.join(" "));
-        assert.deepEqual(await view.readFile("/src"), payload);
+        assert.deepEqual(await readFuseFile(view, "/src"), payload);
         if (args.includes("failure.zip")) {
           assert.deepEqual(Buffer.from(result.stdoutBytes), reference.stdout);
-          await assert.rejects(view.lstat("/failure.zip"), {code:"ENOENT"});
+          await assert.rejects(statFusePath(view, "/failure.zip", { followFinal: false }), {code:"ENOENT"});
         } else {
           for (const bytes of [Buffer.from(result.stdoutBytes),reference.stdout]) {
             const last = bytes.lastIndexOf(Buffer.from("PK\x03\x04","binary"));
@@ -137,17 +138,17 @@ test("zip to a pipe agrees with Info-ZIP 3.0 and extracts with UnZip 6.0", async
     assert.equal(failed.status, 16);
     assert.deepEqual(await readFile(cwd + "/failure.zip"), original);
     for (const [shell, view] of [[js, fs], [rust, rust.fs]] as const) {
-      await view.writeFile("/failure.zip", original);
+      await writeFuseFile(view, "/failure.zip", original);
       const result = await shell.exec("zip " + update.join(" "), {stdin:payload});
       assert.equal(result.exitCode, failed.status);
       assert.deepEqual(Buffer.from(result.stdoutBytes), failed.stdout);
       assert.equal(result.stderr, failed.stderr.toString());
-      assert.deepEqual(Buffer.from(await view.readFile("/failure.zip")), original);
-      assert.deepEqual(await view.readFile("/src"), payload);
+      assert.deepEqual(Buffer.from(await readFuseFile(view, "/failure.zip")), original);
+      assert.deepEqual(await readFuseFile(view, "/src"), payload);
     }
     await writeFile(cwd + "/-", "literal dash");
     for (const [shell, view] of [[js, fs], [rust, rust.fs]] as const) {
-      await view.writeFile("/-", Buffer.from("literal dash"));
+      await writeFuseFile(view, "/-", Buffer.from("literal dash"));
       for (const args of [["-qm", "named.zip", "-"], ["-q", "-", "-"], ["-q"], ["-q", "-fz-", "-", "-"], ["-qfz", "named.zip", "-"], ["-q", "--force-zip64", "named.zip", "src"], ["-q", "--force-zip64-", "named.zip", "-"]]) {
         const named = args.includes("named.zip");
         const reference = await native("zip", args, payload);
@@ -155,7 +156,7 @@ test("zip to a pipe agrees with Info-ZIP 3.0 and extracts with UnZip 6.0", async
         const nativeArchive = named ? await readFile(cwd + "/named.zip") : reference.stdout;
         const result = await shell.exec("zip " + args.join(" "), {stdin:payload});
         assert.equal(result.exitCode, reference.status, result.stderr);
-        const bytes = named ? await view.readFile("/named.zip") : result.stdoutBytes;
+        const bytes = named ? await readFuseFile(view, "/named.zip") : result.stdoutBytes;
         const local = Buffer.from(bytes);
         assert.equal(local.readUInt16LE(4), nativeArchive.readUInt16LE(4), args.join(" "));
         assert.equal(local.readUInt16LE(6) & 8, nativeArchive.readUInt16LE(6) & 8, args.join(" "));
@@ -164,12 +165,12 @@ test("zip to a pipe agrees with Info-ZIP 3.0 and extracts with UnZip 6.0", async
         const extracted = await native("unzip", ["-p", "check.zip"]);
         assert.equal(extracted.status, 0, extracted.stderr.toString());
         assert.deepEqual(extracted.stdout, Buffer.from(payload));
-        await view.writeFile("/native.zip", nativeArchive);
+        await writeFuseFile(view, "/native.zip", nativeArchive);
         const imported = await shell.exec("unzip -p native.zip");
         assert.equal(imported.exitCode, 0, imported.stderr);
         assert.deepEqual(Buffer.from(imported.stdoutBytes), Buffer.from(payload));
-        assert.deepEqual(await view.readFile("/-"), new Uint8Array(Buffer.from("literal dash")));
-        if (named) { await rm(cwd + "/named.zip"); await view.unlink("/named.zip"); }
+        assert.deepEqual(await readFuseFile(view, "/-"), new Uint8Array(Buffer.from("literal dash")));
+        if (named) { await rm(cwd + "/named.zip"); await removeFusePath(view, "/named.zip"); }
       }
     }
   } finally {

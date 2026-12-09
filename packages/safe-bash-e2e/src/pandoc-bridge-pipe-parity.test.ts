@@ -1,8 +1,9 @@
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { MemoryFileSystem, Shell, pandocCommands } from "@poe-platform/safe-bash";
+import { Shell, pandocCommands } from "@poe-platform/safe-bash";
 import { RustWasmBash } from "@poe-code/safe-bash-rust";
 
 // Optional native comparison: PANDOC_BIN must point to Pandoc 3.11.
@@ -13,8 +14,8 @@ const fixture = (name: string) => readFileSync(new URL(name, fixtures), "utf8");
 test("Pandoc JSON tables survive TypeScript and bridged Wasm pipes", async () => {
   const input = fixture("pandoc-table.json");
   const createCompanion = () => {
-    const fs = new MemoryFileSystem();
-    return { fs, shell: new Shell({ fs: fs.fuse!, cwd: "/" }).use(pandocCommands()) };
+    const fs = createMemoryFuseFileSystem();
+    return { fs, shell: new Shell({ fs, cwd: "/" }).use(pandocCommands()) };
   };
   const ts = createCompanion().shell;
   const rust = new RustWasmBash({ forceNative: false, cwd: "/", companionFactory: createCompanion });
@@ -44,12 +45,12 @@ test("forceNative Wasm explicitly rejects Pandoc JSON input without losing an ex
   try {
     for (const format of ["json", "html"]) {
       for (const output of ["", " -o /result"]) {
-        await rust.fs.writeFile("/result", "existing output");
+        await writeFuseFile(rust.fs, "/result", Buffer.from("existing output"));
         const result = await rust.exec(`pandoc -f json -t ${format} --wrap=none${output}`, { stdin: fixture("pandoc-table.json") });
         assert.notEqual(result.exitCode, 0);
         assert.equal(result.stdout, "");
         assert.match(result.stderr, /requires the TypeScript safe-bash bridge/);
-        assert.equal(new TextDecoder().decode(await rust.fs.readFile("/result")), "existing output");
+        assert.equal(new TextDecoder().decode(await readFuseFile(rust.fs, "/result")), "existing output");
       }
     }
   } finally {
@@ -75,8 +76,8 @@ const plainWrapCases = [
 
 test("Pandoc plain wrapping parity and sustained paragraph timings", async (t) => {
   const createCompanion = () => {
-    const fs = new MemoryFileSystem();
-    return { fs, shell: new Shell({ fs: fs.fuse!, cwd: "/" }).use(pandocCommands()) };
+    const fs = createMemoryFuseFileSystem();
+    return { fs, shell: new Shell({ fs, cwd: "/" }).use(pandocCommands()) };
   };
   const ts = createCompanion().shell;
   const rust = new RustWasmBash({ forceNative: false, cwd: "/", companionFactory: createCompanion });
@@ -111,14 +112,14 @@ test("forceNative rejects plain Pandoc wrapping before writing output", async ()
   try {
     for (const columns of ["--columns=8", "--columns 8"]) {
       for (const wrap of ["auto", "none"]) {
-        await rust.fs.writeFile("/result", "existing output");
+        await writeFuseFile(rust.fs, "/result", Buffer.from("existing output"));
         const result = await rust.exec(`pandoc -f gfm -t plain ${columns} --wrap=${wrap} -o /result`, {
           stdin: plainWrapCases[0].input,
         });
         assert.notEqual(result.exitCode, 0);
         assert.equal(result.stdout, "");
         assert.match(result.stderr, /requires the TypeScript safe-bash bridge/);
-        assert.equal(new TextDecoder().decode(await rust.fs.readFile("/result")), "existing output");
+        assert.equal(new TextDecoder().decode(await readFuseFile(rust.fs, "/result")), "existing output");
       }
     }
   } finally {
@@ -128,8 +129,8 @@ test("forceNative rejects plain Pandoc wrapping before writing output", async ()
 
 test("Pandoc wrapped plain output retains the converter output budget", async () => {
   const createCompanion = () => {
-    const fs = new MemoryFileSystem();
-    return { fs, shell: new Shell({ fs: fs.fuse!, cwd: "/" }).use(pandocCommands({ limits: { outputBytes: 128 } })) };
+    const fs = createMemoryFuseFileSystem();
+    return { fs, shell: new Shell({ fs, cwd: "/" }).use(pandocCommands({ limits: { outputBytes: 128 } })) };
   };
   const rust = new RustWasmBash({ forceNative: false, companionFactory: createCompanion });
   try {

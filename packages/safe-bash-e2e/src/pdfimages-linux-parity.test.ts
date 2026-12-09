@@ -1,3 +1,4 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
@@ -21,7 +22,7 @@ test("pdfimages lists and extracts inline LZW images like Poppler", async t => {
   const rust = new RustWasmBash({ cwd: "/workspace", forceNative: true });
   try {
     const pdf = await readFile(fixture);
-    for (const fs of [ts.fs, rust.fs]) await fs.writeFile("/workspace/inline.pdf", pdf);
+    for (const fs of [ts.fs, rust.fs]) await writeFuseFile(fs, "/workspace/inline.pdf", pdf);
     for (const [args, script] of [
       [["-list", fixture], "pdfimages -list inline.pdf"],
       [[fixture, "image"], "pdfimages inline.pdf image"],
@@ -37,12 +38,12 @@ test("pdfimages lists and extracts inline LZW images like Poppler", async t => {
     const files = (await readdir(cwd)).sort();
     assert.deepEqual(files, ["image-000.ppm", "image-001.ppm"]);
     for (const fs of [ts.fs, rust.fs]) {
-      const names = (await fs.readdir("/workspace")).map(entry => entry.name).filter(name => name.startsWith("image-"));
+      const names = (await readFuseDirectory(fs, "/workspace")).map(entry => Buffer.from(entry.name).toString("utf8")).filter(name => name.startsWith("image-"));
       assert.deepEqual(names.sort(), files);
     }
     for (const name of files) {
       const native = await readFile(cwd + "/" + name);
-      for (const fs of [ts.fs, rust.fs]) assert.deepEqual(Buffer.from(await fs.readFile("/workspace/" + name)), native, name);
+      for (const fs of [ts.fs, rust.fs]) assert.deepEqual(Buffer.from(await readFuseFile(fs, "/workspace/" + name)), native, name);
     }
   } finally {
     rust.dispose();

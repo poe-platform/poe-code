@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem, createOverlayFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import { RustWasmBash } from "@poe-code/safe-bash-rust";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -340,15 +341,15 @@ test("session preserves last exit status ($?) across turns when inspected immedi
 });
 
 test("transactional agent checkpoint: coordinated ShellSessionState + OverlayFileSystem rollback", async () => {
-  const lowerFs = new sb.MemoryFileSystem();
-  await lowerFs.mkdir("/workspace", { recursive: true });
-  await lowerFs.writeFile(
+  const lowerFs = createMemoryFuseFileSystem();
+  await mkdirFusePath(lowerFs, "/workspace", { recursive: true });
+  await writeFuseFile(lowerFs,
     "/workspace/schema.sql",
     new TextEncoder().encode("CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT);\nINSERT INTO items VALUES (1, 'stable');\n"),
   );
 
-  const upperFs = new sb.MemoryFileSystem();
-  const overlay = sb.createOverlayFileSystem({ lower: lowerFs, upper: upperFs });
+  const upperFs = createMemoryFuseFileSystem();
+  const overlay = createOverlayFuseFileSystem({ lower: lowerFs, upper: upperFs });
   const h = await SafeBashE2EHarness.create({ fs: overlay });
   try {
     const session = h.shell.createSession();
@@ -366,7 +367,7 @@ test("transactional agent checkpoint: coordinated ShellSessionState + OverlayFil
 
     // Save session checkpoint and snapshot upper filesystem bytes
     const savedSessionState = JSON.parse(JSON.stringify(session.state));
-    const savedDbBytes = await upperFs.readFile("/workspace/app.db");
+    const savedDbBytes = await readFuseFile(upperFs, "/workspace/app.db");
 
     // Turn 2: Run faulty migration that corrupts state and DB
     await session.exec([
@@ -378,7 +379,7 @@ test("transactional agent checkpoint: coordinated ShellSessionState + OverlayFil
 
     // Rollback both session state and upper filesystem
     session.state = savedSessionState;
-    await upperFs.writeFile("/workspace/app.db", savedDbBytes);
+    await writeFuseFile(upperFs, "/workspace/app.db", savedDbBytes);
 
     const restored = await session.exec("printf 'v=%s rows=%s\\n' \"$MIGRATION_VERSION\" \"$(query_items)\"");
     assert.equal(restored.exitCode, 0, restored.stderr);
@@ -389,20 +390,20 @@ test("transactional agent checkpoint: coordinated ShellSessionState + OverlayFil
 });
 
 test("a supplied root stays live in the selected E2E engine", { skip: !Reflect.get(globalThis, "WebAssembly")?.Suspending }, async () => {
-  const fs = new sb.MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   for (const backend of ["rust", "typescript"] as const) {
     const h = await SafeBashE2EHarness.create({ backend, fs, files: {"/workspace/input": backend} });
     try {
       assert.equal(h.shell instanceof RustWasmBash, backend === "rust");
       await h.expectOk("cat input > result");
-      assert.equal(new TextDecoder().decode(await fs.readFile("/workspace/result")), backend);
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/workspace/result")), backend);
     } finally { await h.dispose(); }
   }
 });
 
 test("cold-restoring JSON-serialized ShellSessionState into a brand-new Shell instance", async () => {
-  const sharedFs = new sb.MemoryFileSystem();
-  await sharedFs.mkdir("/workspace/app", { recursive: true });
+  const sharedFs = createMemoryFuseFileSystem();
+  await mkdirFusePath(sharedFs, "/workspace/app", { recursive: true });
 
   const h1 = await SafeBashE2EHarness.create({ fs: sharedFs });
   let serializedState = "";

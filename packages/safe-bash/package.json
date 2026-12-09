@@ -1820,7 +1820,10 @@
             "safe-bash-query-engine": "*",
             "safe-bash-command-safejs": "*",
             "safe-bash-checksum-engine": "*",
-            "pdf-lib": "1.17.1"
+            "pdf-lib": "1.17.1",
+            "docx": "9.16.2",
+            "jszip": "3.10.2",
+            "@poe-code/office-package": "*"
           },
           "portable": true,
           "assets": [

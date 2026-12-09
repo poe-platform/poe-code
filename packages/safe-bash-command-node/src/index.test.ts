@@ -37,6 +37,17 @@ test('CPU and output limits cannot be suppressed by guest catch', async () => {
   assert.equal((await run(['-e', 'while(true) {}'], {limits:{timeoutMs:100}})).exitCode, 1);
   assert.equal((await run(['-e', 'try {console.log("x".repeat(101))} catch(e) {}'], {limits:{outputBytes:100}})).exitCode, 1);
 });
+test('text conversion allocations obey the file byte budget even when caught', async () => {
+  for (const source of [
+    `Buffer.from('x'.repeat(65))`,
+    `new TextEncoder().encodeInto('x', new Uint8Array(65))`,
+    `new TextDecoder().decode(new Uint8Array(65))`,
+  ]) {
+    const result = await run(['-e', `try { ${source}; } catch {}`], { limits: { fileBytes: 64 } });
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /encoding limit exceeded/);
+  }
+});
 test('errors retain filesystem codes', async () => {
   assert.equal((await run(['-e', `try { require('fs').readFileSync('/missing') } catch(e) {console.log(e.code)}`])).stdout, 'ENOENT\n');
 });

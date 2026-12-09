@@ -1,3 +1,5 @@
+import { bufferSource } from './commands/node/buffer.js';
+
 /** Executed only inside QuickJS. Host capabilities are serialized, never exposed as host objects. */
 export const bootstrap = String.raw`
 (() => {
@@ -20,18 +22,51 @@ globalThis.queueMicrotask = callback => {
 };
 const call = (op, ...args) => {
   const result = JSON.parse(bridge(op, JSON.stringify(args)));
-  if (result.error) throw Object.assign(new Error(result.error.message), {code: result.error.code});
+  if (result.error) {
+    const ErrorClass = { TypeError, RangeError, SyntaxError }[result.error.name] || Error;
+    throw Object.assign(new ErrorClass(result.error.message), {code: result.error.code});
+  }
   return result.value;
 };
 const encoding = value => {
-  if (value !== undefined && value !== 'utf8' && value !== 'utf-8') throw new Error('Only UTF-8 encoding is supported');
+  if (value != null && !Buffer.isEncoding(value)) throw new TypeError('Unknown encoding: ' + value);
   return value;
 };
-globalThis.Buffer = class Buffer extends Uint8Array {
-  static from(value, enc) { encoding(enc); return new Buffer(typeof value === 'string' ? call('encode', value) : value); }
-  static alloc(size) { return new Buffer(size); }
-  static isBuffer(value) { return value instanceof Buffer; }
-  toString(enc = 'utf8') { encoding(enc); return call('decode', Array.from(this)); }
+const __safeBashBuffer = {
+  encode: (value, encoding) => call('encode', value, encoding),
+  decode: (value, encoding) => call('decode', value, encoding),
+  isEncoding: value => call('isEncoding', value),
+  byteLength: (value, encoding) => call('byteLength', value, encoding),
+};
+${bufferSource}
+globalThis.Buffer = Buffer;
+const bufferModule = { Buffer };
+globalThis.TextEncoder = class TextEncoder {
+  get encoding() { return 'utf-8'; }
+  encode(value = '') { return new Uint8Array(call('encode', String(value))); }
+  encodeInto(value, destination) {
+    if (!(destination instanceof Uint8Array)) throw new TypeError('Expected a Uint8Array destination');
+    const result = call('encodeInto', String(value), destination.length);
+    destination.set(result.bytes);
+    return { read: result.read, written: result.written };
+  }
+};
+globalThis.TextDecoder = class TextDecoder {
+  #id; #encoding; #fatal; #ignoreBOM;
+  constructor(label = 'utf-8', options = {}) {
+    const result = call('createDecoder', String(label), !!options.fatal, !!options.ignoreBOM);
+    this.#id = result.id; this.#encoding = result.encoding;
+    this.#fatal = !!options.fatal; this.#ignoreBOM = !!options.ignoreBOM;
+  }
+  get encoding() { return this.#encoding; }
+  get fatal() { return this.#fatal; }
+  get ignoreBOM() { return this.#ignoreBOM; }
+  decode(input = new Uint8Array(), options = {}) {
+    if (input instanceof ArrayBuffer) input = new Uint8Array(input);
+    else if (ArrayBuffer.isView(input)) input = new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+    else throw new TypeError('Expected an ArrayBuffer or view');
+    return call('decodeText', this.#id, Array.from(input), !!options.stream);
+  }
 };
 const fileEncoding = options => {
   if (options !== null && typeof options === 'object') {
@@ -42,7 +77,7 @@ const fileEncoding = options => {
 };
 const fs = {
   readFileSync(path, enc) { enc = fileEncoding(enc); const bytes = Buffer.from(call('read', path)); return enc ? bytes.toString(enc) : bytes; },
-  writeFileSync(path, data, enc) { fileEncoding(enc); call('write', path, Array.from(Buffer.from(data))); },
+  writeFileSync(path, data, enc) { enc = fileEncoding(enc); call('write', path, Array.from(Buffer.from(data, typeof data === 'string' ? enc : undefined))); },
   existsSync(path) { try { call('stat', path); return true; } catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return false; throw e; } },
   statSync(path) { const stat = call('stat', path); return {...stat, isFile: () => stat.type === 'file', isDirectory: () => stat.type === 'directory', isSymbolicLink: () => stat.type === 'symlink'}; },
   mkdirSync(path, options = {}) { call('mkdir', path, options.recursive === true); },
@@ -84,6 +119,7 @@ function __setup(config) {
     if (builtin === 'child_process') return child;
     if (builtin === 'path') return path;
     if (builtin === 'process') return globalThis.process;
+    if (builtin === 'buffer') return bufferModule;
     const local = name.startsWith('./') || name.startsWith('../') || name.startsWith('/');
     const filename = local ? call('resolve', base, name) : 'bundled:' + name;
     if (cache.has(filename)) return cache.get(filename).exports;

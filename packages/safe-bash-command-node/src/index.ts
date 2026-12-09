@@ -5,6 +5,7 @@ import type { CommandDefinition } from 'safe-bash-contracts/command';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
 import { bootstrap } from './runtime.js';
 import { callGuestFunction, executePendingJob } from './async-jobs.js';
+import { byteLength, decodeBytes, encodeBytes, isByteEncoding } from 'safe-bash-io-engine/byte-encoding';
 
 export interface NodeLimits {
   memoryBytes: number;
@@ -35,6 +36,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     context.registerCleanup?.(async () => { closeRequested = true; controller.abort(); await completion; });
     let vm: QuickJSAsyncContext | undefined;
     const timers = new Map<number, { callback: QuickJSHandle; at: number }>();
+    const textDecoders = new Map<number, TextDecoder>();
     let timerId = 0;
     let outputBytes = 0;
     let sourceBytes = 0;
@@ -125,8 +127,36 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             case 'stat': { const stat = await statFusePath(fs, path(values[0]), { signal }); value = { type: stat.type, size: Number(stat.size) }; break; }
             case 'mkdir': await mkdirFusePath(fs, path(values[0]), { signal, recursive: values[1] === true }); break;
             case 'output': await emit(String(values[0]), values[1] === true); break;
-            case 'encode': value = Array.from(encoder.encode(String(values[0]))); break;
-            case 'decode': value = decoder.decode(new Uint8Array(values[0] as number[])); break;
+            case 'encode': {
+              const encoding = values[1] == null || values[1] === '' ? 'utf8' : String(values[1]);
+              bound(byteLength(String(values[0]), encoding), limits.fileBytes, 'encoding');
+              value = Array.from(encodeBytes(String(values[0]), encoding)); break;
+            }
+            case 'decode': {
+              const bytes = values[0] as number[];
+              bound(bytes.length, limits.fileBytes, 'encoding');
+              value = decodeBytes(new Uint8Array(bytes), values[1] == null || values[1] === '' ? 'utf8' : String(values[1])); break;
+            }
+            case 'isEncoding': value = typeof values[0] === 'string' && isByteEncoding(values[0]); break;
+            case 'byteLength': value = byteLength(String(values[0]), typeof values[1] === 'string' ? values[1] : 'utf8'); break;
+            case 'encodeInto': {
+              const length = Number(values[1]);
+              bound(length, limits.fileBytes, 'encoding');
+              const bytes = new Uint8Array(length);
+              const result = encoder.encodeInto(String(values[0]), bytes);
+              value = { ...result, bytes: Array.from(bytes.subarray(0, result.written)) }; break;
+            }
+            case 'createDecoder': {
+              const decoder = new TextDecoder(String(values[0]), { fatal: values[1] === true, ignoreBOM: values[2] === true });
+              const id = textDecoders.size + 1;
+              textDecoders.set(id, decoder);
+              value = { id, encoding: decoder.encoding }; break;
+            }
+            case 'decodeText': {
+              const bytes = values[1] as number[];
+              bound(bytes.length, limits.fileBytes, 'encoding');
+              value = textDecoders.get(Number(values[0]))!.decode(new Uint8Array(bytes), { stream: values[2] === true }); break;
+            }
             case 'resolve': value = resolvePath(String(values[0]), String(values[1])); break;
             case 'dirname': value = dirname(String(values[0])); break;
             case 'path': {
@@ -156,8 +186,8 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
           check();
           return contextVm.newString(JSON.stringify({ value }));
         } catch (error) {
-          const failure = error as { message?: string; code?: string };
-          return contextVm.newString(JSON.stringify({ error: { message: failure?.message ?? String(error), code: failure?.code } }));
+          const failure = error as { message?: string; code?: string; name?: string };
+          return contextVm.newString(JSON.stringify({ error: { message: failure?.message ?? String(error), code: failure?.code, name: failure?.name } }));
         }
       });
       vm.setProp(vm.global, '__host', host); host.dispose();
@@ -213,6 +243,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       try {
         for (const timer of timers.values()) timer.callback.dispose();
         timers.clear();
+        textDecoders.clear();
         if (vm?.alive) vm.dispose();
       } finally { completed(); }
     }

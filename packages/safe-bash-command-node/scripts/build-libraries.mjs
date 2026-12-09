@@ -8,7 +8,7 @@ await mkdir(directory, { recursive: true });
 const loaders = [];
 const packageRoots = new Set();
 const notices = [];
-for (const name of ['pdf-lib']) {
+for (const name of ['pdf-lib', 'jszip', 'docx']) {
   const filename = name.split('/').join('-');
   const result = await build({
     stdin: { contents: `module.exports = require(${JSON.stringify(name)});`, resolveDir: fileURLToPath(new URL('..', import.meta.url)) },

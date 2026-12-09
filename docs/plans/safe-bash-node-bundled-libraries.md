@@ -84,6 +84,14 @@ to a script labeled QA.
   presentation/icon bundles, ESM and PDF.js. Default CLI/SDK Node integration
   still needs to move from its current SafeJS default without losing options.
 
+- 22:34 UTC: real JSZip compressed-archive editing and DOCX formatted text/table/
+  header creation pass. Added shared Buffer codecs, streaming TextDecoder and
+  TextEncoder, binary filesystem encodings, and bounded encoding allocations.
+  Malformed ZIPs, module isolation, invalid Unicode, byte-offset views and fatal
+  decoder recovery are covered. 27 unit cases and 11 integration cases pass;
+  focused packaging checks, lint/typecheck and scoped workspace build pass.
+  Prior pdf-lib commit `fc0d221adf` is on remote main; its CI remains in progress.
+
 ## Delivery
 
 Use failing behavior tests first. Commit each verified atomic improvement,

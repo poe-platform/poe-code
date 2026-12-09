@@ -322,6 +322,9 @@ impl FuseFileSystem for GatedFs {
             self.inner.open(ino, open, options).await
         })
     }
+    fn setattr<'a>(&'a self, ino: FuseInode, attributes: &'a FuseAttributes, fh: Option<FuseFileHandle>, options: &'a FuseSetattrOptions<'a>) -> FuseFuture<'a, FuseStat> {
+        self.inner.setattr(ino, attributes, fh, options)
+    }
     fn mkdir<'a>(&'a self, parent: FuseInode, name: &'a [u8], mode: u32, options: &'a FuseMkdirOptions<'a>) -> FuseFuture<'a, FuseDirectoryCreation> {
         Box::pin(async move {
             use std::future::Future;
@@ -1129,4 +1132,58 @@ fn overlay_mkdir_cancellation_and_destruction_drain_a_pending_upper() {
         assert!(upper.lookup(upper.root(), b"child", &Default::default()).unwrap_err().starts_with("ENOENT:"));
         block_on(fs.destroy()).unwrap();
     }
+}
+
+
+#[test]
+fn overlay_mkdir_keeps_forgotten_ancestors_until_commit() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let directory = block_on(lower.mkdir(lower.root(), b"parent", 0o755, &Default::default())).unwrap();
+    lower.forget(directory.entry.ino, 1).unwrap();
+    let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
+    let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
+    let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
+    let ancestors = [FuseAncestorBinding { parent: fs.root(), name: b"parent".to_vec(), ino: parent.ino }];
+    let options = FuseMkdirOptions { mutation: FuseMutationOptions { ancestors: &ancestors, ..Default::default() }, ..Default::default() };
+    let mut pending = fs.mkdir(parent.ino, b"child", 0o755, &options);
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(pending.as_mut().poll(&mut cx).is_pending());
+    fs.forget(parent.ino, 1).unwrap();
+    upper.gate.cancel();
+    let child = block_on(pending).unwrap();
+    fs.forget(child.entry.ino, 1).unwrap();
+    assert!(fs.getattr(parent.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
+    block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_conditional_mkdir_refuses_unobservable_lower_before_copy_up() {
+    let lower = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
+    let created = block_on(lower.inner.mkdir(lower.root(), b"parent", 0o755, &Default::default())).unwrap();
+    lower.forget(created.entry.ino, 1).unwrap();
+    let upper = Arc::new(MemoryVfs::new().fuse());
+    let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
+    let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
+    let reason = block_on(fs.mkdir(parent.ino, b"child", 0o755, &FuseMkdirOptions {
+        expected: FuseExpected::Absent, ..Default::default()
+    })).unwrap_err();
+    assert!(reason.starts_with("ENOTSUP:"), "{reason}");
+    assert!(upper.lookup(upper.root(), b"parent", &Default::default()).is_err(), "unsupported conditional mkdir copied the parent");
+    fs.forget(parent.ino, 1).unwrap();
+    block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_mkdir_retires_its_lookup_when_the_backing_callback_destroys_the_view() {
+    let lower = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
+    seed(&lower.inner, b"/exists", b"data");
+    let fs = Arc::new(OverlayFuse::new(lower.clone(), Arc::new(MemoryVfs::new().fuse())).unwrap());
+    let callback = fs.clone();
+    lower.on("lookup", move || {
+        let mut destruction = callback.destroy();
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        assert!(destruction.as_mut().poll(&mut cx).is_pending());
+    });
+    assert!(block_on(fs.mkdir(fs.root(), b"exists", 0o755, &Default::default())).is_err());
+    block_on(fs.destroy()).unwrap();
 }

@@ -11,6 +11,7 @@ impl OverlayFuse {
         if !options.entries.is_empty() {
             return Err("ENOTSUP: overlay entry guards unavailable".into());
         }
+        // The admitted operation pins these validated tokens even after forget.
         let bindings = {
             let state = self.state.lock().unwrap();
             options
@@ -20,8 +21,8 @@ impl OverlayFuse {
                     validate_name(&binding.name)?;
                     Ok((
                         binding,
-                        self.node(&state, binding.parent)?.clone(),
-                        self.node(&state, binding.ino)?.clone(),
+                        state.nodes[&binding.parent.id].clone(),
+                        state.nodes[&binding.ino.id].clone(),
                     ))
                 })
                 .collect::<Result<Vec<_>, String>>()?
@@ -205,7 +206,14 @@ impl OverlayFuse {
                             mode_restore: None,
                         });
                     }
-                    self.record(self.forget(entry.ino, 1));
+                    let retired = {
+                        let mut state = self.state.lock().unwrap();
+                        state.nodes.get_mut(&entry.ino.id).unwrap().references -= 1;
+                        let mut retired = Vec::new();
+                        self.collect(&mut state, entry.ino.id, &mut retired);
+                        retired
+                    };
+                    self.record(self.forget_backing(retired));
                     return Err(if options.materialize && entry.stat.implicit_directory {
                         "ENOTSUP: implicit overlay directory materialization unavailable".into()
                     } else {
@@ -225,8 +233,7 @@ impl OverlayFuse {
                     ..Default::default()
                 },
             )?;
-            let upper = self.copy_up(parent.id, &controls, &guards).await?;
-            let mut observations = self.observations(&guards)?;
+            let mut observations = guards.observations.to_vec();
             // A lower entry appearing while upper mkdir is pending must not be
             // hidden by a successful conditional create.
             if !matches!(options.expected, FuseExpected::Any)
@@ -240,6 +247,13 @@ impl OverlayFuse {
                     },
                 ))?);
             }
+            let guards = FuseMutationOptions {
+                observations: &observations,
+                ..guards
+            };
+            self.observations(&guards)?;
+            let upper = self.copy_up(parent.id, &controls, &guards).await?;
+            let observations = self.observations(&guards)?;
             let created = self.layers[0]
                 .mkdir(
                     upper,

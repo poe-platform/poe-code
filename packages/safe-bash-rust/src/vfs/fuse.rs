@@ -153,6 +153,9 @@ pub struct FuseCreateOptions<'a> {
     pub flag: FuseCreateFlag,
     pub access: FuseAccess,
     pub mode: u32,
+    /// Own the acquired entry even when it already existed. Removal or explicit
+    /// destruction deletes it; use an exclusive flag or inspect creation when
+    /// ownership should apply only to newly created files.
     pub own_cleanup: bool,
 }
 
@@ -239,6 +242,8 @@ pub struct FuseRemoveOptions<'a> {
 /// remove checks the retained binding. Repeated calls return settled results.
 /// Explicit filesystem destruction removes every active owned tree; close its
 /// lease first to preserve data. Leases may outlive a dropped borrowed view.
+/// Dropping the caller's Arc does not settle a registered lease: its retained
+/// bytes remain charged until close, remove or explicit filesystem destruction.
 pub trait FuseTreeCleanup: std::fmt::Debug + Send + Sync {
     fn remove(&self, options: &FuseOptions<'_>) -> Result<(), String>;
     fn close(&self) -> Result<(), String>;

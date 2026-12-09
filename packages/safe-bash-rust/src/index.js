@@ -2237,8 +2237,20 @@ export class RustWasmBash extends WasmShell {
     if (options.fs != null && [options.files, options.directories, options.symlinks, options.profile, options.memoryFsOptions].some(v => v !== undefined)) {
       throw new TypeError("Seed and configure a host filesystem before supplying it to the shell");
     }
+    const memoryLimits = [
+      ["maxBytes", 256 * 1024 * 1024], ["maxFileBytes", Infinity],
+      ["maxRetainedBytes", Infinity], ["maxMetadataUnits", Infinity], ["maxFiles", 100_000],
+    ].map(([key, fallback]) => {
+      const value = options.memoryFsOptions?.[key];
+      if (value === undefined) return fallback;
+      if (value !== Infinity && (typeof value !== "number" || !Number.isSafeInteger(value) || value < (key === "maxMetadataUnits" ? 1 : 0))) {
+        throw new RangeError(`${key} must be a ${key === "maxMetadataUnits" ? "positive" : "nonnegative"} safe integer or Infinity`);
+      }
+      return value;
+    });
     instance ??= createWasmInstance();
-    super(instance.exports, instance.exports.safe_bash_create_session(), options.cwd ?? "/workspace", options.env, options.ShellLimitError ?? ShellLimitError);
+    super(instance.exports, instance.exports.safe_bash_create_session(...memoryLimits), options.cwd ?? "/workspace", options.env, options.ShellLimitError ?? ShellLimitError);
+    if (this.sessionId === 0) throw fsErr("ENOSPC", "Memory limits cannot admit the initial shell namespace");
     this.instance = instance;
     this.shell = this;
     this.#hostRoot = options.fs;
@@ -2252,71 +2264,58 @@ export class RustWasmBash extends WasmShell {
     this.hooks = options.hooks;
     this.#onInternalError = options.onInternalError;
 
-    const providedDevices = options.deviceView === "provided" || options.profile === "strict-budgets-mount-dev";
-    if (providedDevices) {
-      this.exports.safe_bash_use_provided_devices(this.sessionId);
-    }
-    if (options.directories) {
-      for (const dir of options.directories) {
-        this.mkdirAll(dir);
+    try {
+      const providedDevices = options.deviceView === "provided" || options.profile === "strict-budgets-mount-dev";
+      if (providedDevices) {
+        this.exports.safe_bash_use_provided_devices(this.sessionId);
       }
-    }
-    if (options.files) {
-      for (const [filePath, init] of Object.entries(options.files)) {
-        const bytes =
-          typeof init === "string"
-            ? encoder.encode(init)
-            : init instanceof Uint8Array
-              ? init
-              : typeof init.content === "string"
-                ? encoder.encode(init.content)
-                : init.content;
-        this.writeFile(filePath, bytes);
-        this.chmod(filePath, init.mode ?? 0o666);
-        if (init.mtime !== undefined) this.setMtime(filePath, init.mtime);
+      if (options.directories) {
+        for (const dir of options.directories) {
+          this.mkdirAll(dir);
+        }
       }
-    }
-    if (options.symlinks) {
-      for (const [linkPath, target] of Object.entries(options.symlinks)) {
-        this.mkdirAll(posix.dirname(linkPath));
-        this.symlink(target, linkPath);
+      if (options.files) {
+        for (const [filePath, init] of Object.entries(options.files)) {
+          const bytes =
+            typeof init === "string"
+              ? encoder.encode(init)
+              : init instanceof Uint8Array
+                ? init
+                : typeof init.content === "string"
+                  ? encoder.encode(init.content)
+                  : init.content;
+          this.writeFile(filePath, bytes);
+          this.chmod(filePath, init.mode ?? 0o666);
+          if (init.mtime !== undefined) this.setMtime(filePath, init.mtime);
+        }
       }
-    }
-    if (options.env) {
-      for (const [k, v] of Object.entries(options.env)) {
-        this.setEnv(k, v);
+      if (options.symlinks) {
+        for (const [linkPath, target] of Object.entries(options.symlinks)) {
+          this.mkdirAll(posix.dirname(linkPath));
+          this.symlink(target, linkPath);
+        }
       }
-    }
-    if (options.limits) {
-      this.setLimits(options.limits);
-    }
-    if (options.memoryFsOptions) {
-      const vfsLimits = {};
-      if (typeof options.memoryFsOptions.maxBytes === "number" && Number.isFinite(options.memoryFsOptions.maxBytes)) {
-        vfsLimits.maxBytes = options.memoryFsOptions.maxBytes;
+      if (options.env) {
+        for (const [k, v] of Object.entries(options.env)) {
+          this.setEnv(k, v);
+        }
       }
-      if (typeof options.memoryFsOptions.maxFileBytes === "number" && Number.isFinite(options.memoryFsOptions.maxFileBytes)) {
-        vfsLimits.maxFileBytes = options.memoryFsOptions.maxFileBytes;
+      if (options.limits) {
+        this.setLimits(options.limits);
       }
-      if (typeof options.memoryFsOptions.maxFiles === "number" && Number.isFinite(options.memoryFsOptions.maxFiles)) {
-        vfsLimits.maxFiles = options.memoryFsOptions.maxFiles;
+      if (options.cwd && options.cwd !== "/workspace") {
+        if (!this.#hostRoot) this.mkdirAll(options.cwd);
+        this._setBinding("\0cwd", options.cwd);
       }
-      if (typeof options.memoryFsOptions.maxMetadataUnits === "number" && Number.isFinite(options.memoryFsOptions.maxMetadataUnits)) {
-        vfsLimits.maxFiles = options.memoryFsOptions.maxMetadataUnits;
+      if (options.profile === "overlay-cow-fs") {
+        this.exports.safe_bash_configure_profile(this.sessionId, 1);
+        this.#overlay = true;
+      } else if (options.profile === "strict-budgets-mount-dev") {
+        this.exports.safe_bash_configure_profile(this.sessionId, 2);
       }
-      if (Object.keys(vfsLimits).length > 0) {
-        this.setLimits(vfsLimits);
-      }
-    }
-    if (options.cwd && options.cwd !== "/workspace") {
-      if (!this.#hostRoot) this.mkdirAll(options.cwd);
-      this._setBinding("\0cwd", options.cwd);
-    }
-    if (options.profile === "overlay-cow-fs") {
-      this.exports.safe_bash_configure_profile(this.sessionId, 1);
-      this.#overlay = true;
-    } else if (options.profile === "strict-budgets-mount-dev") {
-      this.exports.safe_bash_configure_profile(this.sessionId, 2);
+    } catch (error) {
+      this.dispose();
+      throw error;
     }
   }
 
@@ -2336,7 +2335,13 @@ export class RustWasmBash extends WasmShell {
     this.#requireNativeFs();
     const p = this._allocBytes(encoder.encode(dirPath));
     try {
-      this.exports.safe_bash_mkdir_all(this.sessionId, p.ptr, p.len);
+      const rc = this.exports.safe_bash_mkdir_all(this.sessionId, p.ptr, p.len);
+      if (rc === -1) throw new Error("Wasm session unavailable");
+      if (rc < 0) {
+        const ptr = this.exports.safe_bash_output_ptr(this.sessionId);
+        const error = decoder.decode(new Uint8Array(this.exports.memory.buffer, ptr, -rc));
+        throw fsOperationError(error, "mkdir", dirPath);
+      }
     } finally {
       this._freeBytes(p);
     }
@@ -2348,7 +2353,13 @@ export class RustWasmBash extends WasmShell {
     const p = this._allocBytes(encoder.encode(filePath));
     const d = this._allocBytes(bytes);
     try {
-      this.exports.safe_bash_write_file(this.sessionId, p.ptr, p.len, d.ptr, d.len);
+      const rc = this.exports.safe_bash_write_file(this.sessionId, p.ptr, p.len, d.ptr, d.len);
+      if (rc === -1) throw new Error("Wasm session unavailable");
+      if (rc < 0) {
+        const ptr = this.exports.safe_bash_output_ptr(this.sessionId);
+        const error = decoder.decode(new Uint8Array(this.exports.memory.buffer, ptr, -rc));
+        throw fsOperationError(error, "writeFile", filePath);
+      }
     } finally {
       this._freeBytes(p);
       this._freeBytes(d);

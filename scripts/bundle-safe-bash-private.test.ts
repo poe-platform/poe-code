@@ -10,6 +10,19 @@ import { webcrypto } from "node:crypto";
 import { scanPortableRuntime } from "../packages/package-lint/src/portable-runtime.js";
 import { memLintFs, pkgJson } from "../packages/package-lint/src/fixtures.js";
 
+it("bundles mcpfs against the canonical filesystem browser runtime", async () => {
+  const root = process.cwd();
+  const recipe = resolveBrowserShellBuild(root);
+  const result = await build({ ...recipe,
+    entryPoints: { mcpfs: path.join(root, "packages/safe-bash-command-mcpfs/src/index.ts") },
+    sourcemap: false,
+  });
+  const imports = Object.values(result.metafile!.outputs).flatMap(output => output.imports)
+    .filter(entry => entry.external).map(entry => entry.path);
+  expect(imports).toContain("poe-code/safe-fs/core");
+  expect(imports).not.toContain("poe-code/safe-fs");
+});
+
 it("bundles mcpfs for portable consumers and constructs it without network access", async () => {
   const root = process.cwd();
   const name = "safe-bash-command-mcpfs";

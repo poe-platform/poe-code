@@ -1,4 +1,4 @@
-import { openFuseFile, resolveFusePath, scopeFuseFileSystem } from "@poe-code/safe-fs";
+import { openFuseFile, resolveFusePath, scopeFuseFileSystem } from "@poe-code/safe-fs/core";
 import { compileToolArguments } from "safe-bash-command-mcp";
 import { commandRuntimeIdentity, getCommandArguments, readBytes, writeBytes, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 import type { Tool, CallToolResult } from "tiny-mcp-client";

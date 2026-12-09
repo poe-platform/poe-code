@@ -2250,12 +2250,13 @@ export class RustWasmBash extends WasmShell {
         if (index < 0) throw new TypeError(`Unknown memory option: ${String(key)}`);
         const property = Object.getOwnPropertyDescriptor(memoryOptions, key);
         if (!("value" in property)) throw new TypeError(`memory option ${key} must be a data property`);
-        const value = property.value;
-        if (value === undefined || value === Infinity) continue;
-        if (typeof value !== "number" || !Number.isSafeInteger(value) || value < (key === "maxMetadataUnits" ? 1 : 0)) {
+        if (property.value !== undefined) memoryLimits[index] = property.value;
+      }
+      for (const [index, key] of memoryKeys.entries()) {
+        const value = memoryLimits[index];
+        if (value !== Infinity && (typeof value !== "number" || !Number.isSafeInteger(value) || value < (key === "maxMetadataUnits" ? 1 : 0))) {
           throw new RangeError(`${key} must be a ${key === "maxMetadataUnits" ? "positive" : "nonnegative"} safe integer or Infinity`);
         }
-        memoryLimits[index] = value;
       }
     }
     instance ??= createWasmInstance();

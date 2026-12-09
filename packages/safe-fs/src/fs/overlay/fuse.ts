@@ -227,7 +227,7 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
       copied = await upper.symlink(parent.ino, entry.name, await source.core.readlink(source.ino, options), options);
     } else if (before.type === "file") {
       if (!upper.publish) return fail("ENOTSUP");
-      const fh = await source.core.open(source.ino, { ...options, access: "read" });
+      const fh = await source.core.open(source.ino, { access: "read", ...(options.signal === undefined ? {} : { signal: options.signal }) });
       try {
         copied = await upper.publish(parent.ino, entry.name, (async function* () {
           let offset = 0n;

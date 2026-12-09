@@ -861,8 +861,10 @@ export class MemoryFileSystem implements FileSystem {
       return name;
     };
     const checkMutation = (options: FuseMutationOptions, syscall: string): void => {
-      options.signal?.throwIfAborted();
+      const signal = options.signal;
+      signal?.throwIfAborted();
       (options as FuseMutationOptions & { [fuseCommitGuard]?: () => void })[fuseCommitGuard]?.();
+      signal?.throwIfAborted();
       if (options.entries !== undefined && !Array.isArray(options.entries)) return fail("EINVAL", syscall);
       for (const binding of options.entries ?? []) {
         const parent = inode(binding.parent, syscall).node, name = component(binding.name, syscall);

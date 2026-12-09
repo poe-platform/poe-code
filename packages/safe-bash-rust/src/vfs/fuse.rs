@@ -468,9 +468,12 @@ pub struct FuseAncestorBinding {
     pub ino: FuseInode,
 }
 
-/// Provider operations. Publication and destruction may suspend. Closing rejects
-/// new admissions before draining
-/// existing operations. Cleanup transfers ownership once, including on failure.
+/// Provider operations. Future-returning operations may wait for in-process
+/// readiness. When given a cancellation token, a pending provider must subscribe
+/// through `cancelled()` as well as its readiness source, then drain on cancel.
+/// Synchronous operations may suspend for host I/O but cannot wait for in-process
+/// events. Closing rejects new admissions before draining existing operations.
+/// Cleanup transfers ownership once, including on failure.
 /// Unsupported operations return ENOTSUP; consumers must not retry by pathname.
 pub trait FuseFileSystem: Send + Sync {
     fn root(&self) -> FuseInode;

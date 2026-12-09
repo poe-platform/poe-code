@@ -1,3 +1,4 @@
+import { createFs } from "../test/native-files.js";
 import { describe, expect, it } from "vitest";
 
 import experimentExample from "../examples/experiment.md";
@@ -40,7 +41,7 @@ describe("runExampleFile", () => {
     const stdout = createSink();
     const stderr = createSink();
     const exitCode = await runExampleFile("/repo/experiment.md", {
-      readFile: async () => source,
+      adapter: await createFs({ "/repo/experiment.md": source }),
       stdout,
       stderr
     });
@@ -67,10 +68,10 @@ describe("runExampleFile", () => {
     const stdout = createSink();
     const stderr = createSink();
     const exitCode = await runExampleFile("/repo/example.md", {
-      readFile: async () =>
+      adapter: await createFs({ "/repo/example.md":
         ["```js", 'import { checkpoint } from "git";', "return typeof checkpoint;", "```"].join(
           "\n"
-        ),
+        ) }),
       stdout,
       stderr
     });
@@ -83,9 +84,7 @@ describe("runExampleFile", () => {
     const stderr = createSink();
 
     const exitCode = await runExampleFile("/repo/example.md", {
-      readFile: async () => {
-        throw { message: "configured failure" };
-      },
+      adapter: { ...await createFs(), lookup: async () => { throw { message: "configured failure" }; } },
       stderr,
       stdout: createSink()
     });
@@ -99,9 +98,7 @@ describe("runExampleFile", () => {
 
     await withObjectPrototypeProperties({ message: "polluted failure" }, async () => {
       const exitCode = await runExampleFile("/repo/example.md", {
-        readFile: async () => {
-          throw {};
-        },
+        adapter: { ...await createFs(), lookup: async () => { throw {}; } },
         stderr,
         stdout: createSink()
       });
@@ -124,7 +121,7 @@ describe("runExampleFile", () => {
     ].join("\n");
 
     const exitCode = await runExampleFile("/repo/example.md", {
-      readFile: async () => source,
+      adapter: await createFs({ "/repo/example.md": source }),
       stderr,
       stdout
     });

@@ -10,7 +10,7 @@ import {
   withBrokenPipeGuard
 } from "./output-stream.js";
 
-export type { ReadMarkdownFile, WriteMarkdownFile, RunCliOptions } from "./cli-runtime.js";
+export type { RunCliOptions } from "./cli-runtime.js";
 
 export async function runCli(
   argv: readonly string[],

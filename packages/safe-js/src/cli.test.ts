@@ -1,5 +1,5 @@
-import { createFs, seedFiles, readText, readTree } from "../test/native-files.js";
-import { mkdirFusePath, writeFuseFile, statFusePath, symlinkFusePath, type FuseFileSystem } from "@poe-code/safe-fs/core";
+import { createFs, seedFiles, readText } from "../test/native-files.js";
+import { mkdirFusePath, writeFuseFile, type FuseFileSystem } from "@poe-code/safe-fs/core";
 let core: FuseFileSystem;
 import { EventEmitter } from "node:events";
 
@@ -49,8 +49,7 @@ describe("SafeJS CLI", () => {
     const stdout = createSink();
     const stderr = createSink();
     const exitCode = await runCli(["script.ajs"], {
-      readFile: async () => 'import { checkpoint } from "git"; return typeof checkpoint;',
-      stat: async () => ({ isFile: () => true }),
+      cwd: "/repo", adapter: await createFs({ "/repo/script.ajs": 'import { checkpoint } from "git"; return typeof checkpoint;' }),
       stdout,
       stderr
     });
@@ -448,9 +447,7 @@ describe("SafeJS CLI", () => {
     await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
       const exitCode = await runCli(["script.md"], {
         cwd: "/repo",
-        stat: async () => {
-          throw new Error("stat denied");
-        },
+        adapter: { ...core, lookup: async () => { throw new Error("stat denied"); } },
         stdout,
         stderr
       });
@@ -593,15 +590,16 @@ describe("SafeJS CLI", () => {
     const stderr = createSink();
     await writeFuseFile(core, "/repo/script.md", new TextEncoder().encode(["```js", "return 1;", "```"].join("\n")));
 
+    await mkdirFusePath(core, "/repo/snapshots", { recursive: true });
     await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
       const exitCode = await runCli(["--restore", "snapshots/run.json", "script.md"], {
         cwd: "/repo",
-        readFile: async (filePath, encoding) => {
-          if (filePath === "/repo/snapshots/run.json") {
-            throw new Error("snapshot read denied");
+        adapter: {
+          ...core,
+          lookup: async (parent, name, options) => {
+            if (new TextDecoder().decode(name) === "run.json") throw new Error("snapshot read denied");
+            return core.lookup(parent, name, options);
           }
-
-          return await readText(core, filePath);
         },
         stdout,
         stderr

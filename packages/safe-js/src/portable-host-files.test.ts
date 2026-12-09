@@ -104,7 +104,7 @@ it.each(["success", "execution", "entry"] as const)("releases the CLI source gra
   let sourceInode: object | symbol | undefined;
   vi.spyOn(core, "lookup").mockImplementation(async (...args) => {
     const entry = await lookup(...args);
-    if (new TextDecoder().decode(args[1]) === "source") sourceInode = entry.ino;
+    if (args[2]?.signal && new TextDecoder().decode(args[1]) === "source") sourceInode = entry.ino;
     return entry;
   });
   const forget = core.forget.bind(core);
@@ -116,12 +116,10 @@ it.each(["success", "execution", "entry"] as const)("releases the CLI source gra
       throw new Error("source disposal failed");
     }
   });
-  // Read the entry through the legacy-neutral injected loader so this fault is
-  // exclusive to the resolver's grant, not the CLI entry-file read.
   const output: string[] = [];
   const stream = {write: (value: string) => {output.push(value);}};
   expect(await runCli(["--source-type", "module", "--source-root", "/source", filename],
-    {adapter: adapter, cwd: "/", stat: async () => ({isFile: () => true, isDirectory: () => false}), readFile: async () => source, stdout: stream, stderr: stream}, "usage")).toBe(1);
+    {adapter: adapter, cwd: "/", stdout: stream, stderr: stream}, "usage")).toBe(1);
   expect(rootForgotten).toBe(true);
   expect(output.join("")).toContain(outcome === "success" ? "source disposal failed"
     : outcome === "execution" ? "execution failed" : "inside its granted root");
@@ -136,12 +134,12 @@ it("does not acquire a CLI source grant when signal setup fails", async () => {
   await writeFuseFile(adapter, "/source/entry.ajs", new TextEncoder().encode("export const value = 1;"));
   const forget = vi.spyOn(adapter, "forget");
   const process = new EventEmitter();
-  vi.spyOn(process, "on").mockImplementation(() => {throw new Error("signal setup failed");});
+  vi.spyOn(process, "on").mockImplementation(() => { forget.mockClear(); throw new Error("signal setup failed"); });
   vi.spyOn(process, "off").mockImplementation(() => {throw new Error("signal cleanup failed");});
   const output: string[] = [];
   const stream = {write: (value: string) => {output.push(value);}};
   expect(await runCli(["--source-type", "module", "--source-root", "/source", "/source/entry.ajs"],
-    {adapter: adapter, process, cwd: "/", stat: async () => ({isFile: () => true, isDirectory: () => false}), readFile: async () => "export const value = 1;", stdout: stream, stderr: stream}, "usage")).toBe(1);
+    {adapter: adapter, process, cwd: "/", stdout: stream, stderr: stream}, "usage")).toBe(1);
   expect(forget).not.toHaveBeenCalled();
   expect(output.join("")).toContain("signal setup failed");
   expect(output.join("")).not.toContain("signal cleanup failed");
@@ -177,7 +175,7 @@ it.each(["read", "lookup", "rootLookup", "entryLookup"] as const)("returns SIGIN
     const name = new TextDecoder().decode(args[1]);
     const entry = await lookup(...args);
     if (name === "source") grant = entry.ino;
-    if (stalledName !== undefined && name === stalledName) {
+    if (args[2]?.signal && stalledName !== undefined && name === stalledName) {
       seenSignal = args[2]?.signal;
       active = true; forgotten.mockClear(); released.mockClear(); enter();
       await stalled;
@@ -186,7 +184,8 @@ it.each(["read", "lookup", "rootLookup", "entryLookup"] as const)("returns SIGIN
   });
   if (operation === "read") {
     const read = core.read.bind(core);
-    vi.spyOn(core, "read").mockImplementationOnce(async (...args) => {
+    vi.spyOn(core, "read").mockImplementation(async (...args) => {
+      if (!args[4]?.signal || active) return read(...args);
       active = true; forgotten.mockClear(); released.mockClear(); enter();
       await stalled;
       return read(...args);
@@ -195,7 +194,7 @@ it.each(["read", "lookup", "rootLookup", "entryLookup"] as const)("returns SIGIN
   const output: string[] = [];
   const stream = {write: (value: string) => {output.push(value);}};
   const execution = runCli(["--source-type", "module", "--source-root", "/source", "/source/entry.ajs"],
-    {adapter: adapter, process, cwd: "/", stat: async () => ({isFile: () => true, isDirectory: () => false}), readFile: async () => source, stdout: stream, stderr: stream}, "usage");
+    {adapter: adapter, process, cwd: "/", stdout: stream, stderr: stream}, "usage");
   let completed = false;
   void execution.then(() => {completed = true;});
   try {

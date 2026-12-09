@@ -1,6 +1,6 @@
 import { hostCwd } from "#safe-js-platform";
-import {readFuseFile, resolveFuseParent, type FuseFileSystem} from "@poe-code/safe-fs/core";
-import { withFileSystem } from "./filesystem.js";
+import {resolveFuseParent, type FuseFileSystem} from "@poe-code/safe-fs/core";
+import { readTextFile, withFileSystem } from "./filesystem.js";
 import path from "./modules/paths.js";
 import { hasOwnErrorCode } from "./error-codes.js";
 
@@ -56,12 +56,11 @@ export async function migrateSnapshotFile(options: SnapshotMigrationFileOptions)
       );
   }
   return withFileSystem(options.adapter, async adapter => {
-  const readFile = async (filepath: string) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(await readFuseFile(adapter, filepath));
-  const snapshot: SafeJSSnapshot = JSON.parse(await readFile(snapshotPath));
-  const source = await readFile(sourcePath);
+  const snapshot: SafeJSSnapshot = JSON.parse(await readTextFile(adapter, snapshotPath));
+  const source = await readTextFile(adapter, sourcePath);
   const inspection = inspectSnapshotMigration(snapshot, { source });
   if (options.inspect) return { inspection };
-  const plan: unknown = JSON.parse(await readFile(planPath!));
+  const plan: unknown = JSON.parse(await readTextFile(adapter, planPath!));
   if (
     plan === null ||
     typeof plan !== "object" ||
@@ -69,7 +68,7 @@ export async function migrateSnapshotFile(options: SnapshotMigrationFileOptions)
     !Object.hasOwn(plan, "reconciliation")
   )
     throw new TypeError("Migration plan requires explicit state and reconciliation fields.");
-  const targetSource = await readFile(targetSourcePath!);
+  const targetSource = await readTextFile(adapter, targetSourcePath!);
   const migrated = migrateSnapshot(snapshot, {
     source,
     targetSource,

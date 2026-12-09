@@ -28,20 +28,21 @@ for (const condition of ["browser", "workerd"]) {
       loader: { ".wasm": "binary" },
       conditions: [condition], format: "cjs",
       stdin: { resolveDir: root, contents: `
-        import { Shell, createMemoryFileSystem, structuredCommands } from "@poe-platform/safe-bash";
+        import { Shell, structuredCommands } from "@poe-platform/safe-bash";
+        import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/core";
         import { yqCommands } from "@poe-platform/safe-bash/yq";
         export async function run() {
-          const fs = createMemoryFileSystem();
-          await fs.writeFile("/input.yml", new TextEncoder().encode("a: 1\\n"));
-          const shell = new Shell({ fs: fs.fuse }).use(structuredCommands()).use(yqCommands());
+          const fs = createMemoryFuseFileSystem();
+          await writeFuseFile(fs, "/input.yml", new TextEncoder().encode("a: 1\\n"));
+          const shell = new Shell({ fs }).use(structuredCommands()).use(yqCommands());
           try {
-            await fs.writeFile("/input.jsonl", new TextEncoder().encode('{"active":true,"id":1,"val":"α🌍"}\\n'));
+            await writeFuseFile(fs, "/input.jsonl", new TextEncoder().encode('{"active":true,"id":1,"val":"α🌍"}\\n'));
             const jq = await shell.exec("jq -c 'select(.active) | {id, val}' /input.jsonl");
             const regex = await shell.exec(${JSON.stringify(`jq -cn '"xα" | gsub("x"; "🌍")'`)});
             const result = await shell.exec("yq -i '.a = 2' /input.yml");
-            return { result, jq, regex, text: new TextDecoder().decode(await fs.readFile("/input.yml")),
+            return { result, jq, regex, text: new TextDecoder().decode(await readFuseFile(fs, "/input.yml")),
               nodeGlobals: ["Buffer", "process", "require"].some(name => name in globalThis) };
-          } finally { await shell.dispose(); }
+          } finally { await shell.dispose(); await fs.destroy(); }
         }
       ` },
       plugins: [{
@@ -50,7 +51,7 @@ for (const condition of ["browser", "workerd"]) {
           builder.onResolve({ filter: /^@poe-platform\/safe-bash(?:\/yq)?$/ }, args => ({
             path: path.join(root, "packages/safe-bash", manifest.exports[args.path.endsWith("/yq") ? "./yq" : "."][condition]), namespace: "built-yq",
           }));
-          builder.onResolve({ filter: /^poe-code\/safe-fs\/core$/ }, () => ({ path: path.join(root, "packages/safe-fs/src/core.ts") }));
+          builder.onResolve({ filter: /^(?:poe-code|@poe-platform)\/safe-fs\/core$/ }, () => ({ path: path.join(root, "packages/safe-fs/src/core.ts") }));
           builder.onResolve({ filter: /^#/, namespace: "built-yq" }, args => ({
             path: path.resolve(root, "packages/safe-bash", selectConditionalTarget(manifest.imports[args.path], new Set([condition, "import", "default"]))),
             namespace: "built-yq",

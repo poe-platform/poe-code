@@ -1,7 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import ts from "typescript";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { toByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { describe, expect, it } from "vitest";
 import { createWorkspaceBuildPlan } from "./build-workspaces.mjs";
@@ -147,13 +147,16 @@ it("standalone XZ aliases decompress stdin and enforce decoded-byte quotas", asy
   async function execute(command: CommandDefinition, input: Uint8Array, args: string[] = []) {
     const stdout: Uint8Array[] = [];
     const stderr: Uint8Array[] = [];
-    const result = await command.execute({
-      command: command.name, args, stdin: toByteSource(input),
-      cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
-      stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
-      stderr: { async write(chunk) { stderr.push(chunk.slice()); } },
-    });
-    return { ...result, stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr).toString() };
+    const fs = createMemoryFuseFileSystem();
+    try {
+      const result = await command.execute({
+        command: command.name, args, stdin: toByteSource(input),
+        cwd: "/", env: {}, fs, signal: new AbortController().signal,
+        stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
+        stderr: { async write(chunk) { stderr.push(chunk.slice()); } },
+      });
+      return { ...result, stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr).toString() };
+    } finally { await fs.destroy(); }
   }
   const plain = Buffer.from("standalone aliases\n");
   const encoded = await execute(api.createXzCommand(), plain, ["-c"]);

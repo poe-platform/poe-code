@@ -10,7 +10,7 @@ const bundle = await build({
   stdin: { contents: `
     export { createYqCommand } from "./query.ts";
     export { createYqCommand as createMikeYqCommand } from "./index.ts";
-    export { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+    export { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
     export { createCommandArguments } from "safe-bash-contracts";
   `, resolveDir: fileURLToPath(new URL(".", import.meta.url)) },
   bundle: true, platform: "browser", conditions: ["workerd", "browser"],
@@ -28,23 +28,26 @@ const sandbox = createContext({
   atob, btoa, module: { exports: {} },
 });
 runInContext(bundle.outputFiles[0]!.text, sandbox);
-const { createYqCommand, createMikeYqCommand, createMemoryFileSystem, createCommandArguments } = sandbox.module.exports as
+const { createYqCommand, createMikeYqCommand, createMemoryFuseFileSystem, writeFuseFile, createCommandArguments } = sandbox.module.exports as
   typeof import("./query.js") & typeof import("./mike.js") & typeof import("@poe-code/safe-fs/core") & typeof import("safe-bash-contracts");
 
-async function run(command: CommandDefinition, args: string[], input = "", fs = createMemoryFileSystem()) {
+async function run(command: CommandDefinition, args: string[], input = "", backing?: ReturnType<typeof createMemoryFuseFileSystem>) {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
   const stdout: string[] = [], stderr: string[] = [];
   assert.equal(runInContext("typeof Buffer", sandbox), "undefined");
   const carrier = createCommandArguments(args);
-  const result = await command.execute({
-    command: "yq", args: carrier.args, argumentValues: carrier,
-    cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
-    stdin: (async function* () { yield encoder.encode(input); })(),
-    stdout: { async write(bytes) { stdout.push(decoder.decode(bytes)); } },
-    stderr: { async write(bytes) { stderr.push(decoder.decode(bytes)); } },
-  });
-  return { exitCode: result.exitCode, stdout: stdout.join(""), stderr: stderr.join("") };
+  const fs = backing ?? createMemoryFuseFileSystem();
+  try {
+    const result = await command.execute({
+      command: "yq", args: carrier.args, argumentValues: carrier,
+      cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      stdin: (async function* () { yield encoder.encode(input); })(),
+      stdout: { async write(bytes) { stdout.push(decoder.decode(bytes)); } },
+      stderr: { async write(bytes) { stderr.push(decoder.decode(bytes)); } },
+    });
+    return { exitCode: result.exitCode, stdout: stdout.join(""), stderr: stderr.join("") };
+  } finally { if (!backing) await fs.destroy(); }
 }
 
 for (const [profile, command, cases] of [
@@ -82,9 +85,10 @@ test("Buffer-free yq preserves byte-based quotas and reports invalid base64", as
   }
 });
 
-test("default yq edits files without Buffer or Node builtins", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/data.yaml", new TextEncoder().encode("a: 1\n"));
+test("default yq edits files without Buffer or Node builtins", async t => {
+  const fs = createMemoryFuseFileSystem();
+  t.after(() => fs.destroy());
+  await writeFuseFile(fs, "/data.yaml", new TextEncoder().encode("a: 1\n"));
   assert.deepEqual(await run(createMikeYqCommand(), ["-i", ".a = 2", "/data.yaml"], "", fs), {
     exitCode: 0, stdout: "", stderr: "",
   });

@@ -83,18 +83,21 @@ it("publishes portable SafeJS root and subpaths despite legacy SDK browser prohi
       import { run, makeFsModule, makeEnvModule, makeTimeModule, makeFailModule, makeMetricModule, makeHarnessModule } from '@poe-platform/safe-js';
       import { run as coreRun } from '@poe-platform/safe-js/core';
       import { makeFsModule as subpathFs } from '@poe-platform/safe-js/modules/fs';
-      import { S3FileSystem, MockS3Client, createS3Transport } from '@poe-platform/safe-fs';
+      import { createS3FuseFileSystem, MockS3Client, createS3Transport, writeFuseFile } from '@poe-platform/safe-fs';
       export async function verify() {
         if (makeEnvModule({ allow: ['ABSENT'] }).get('ABSENT') !== undefined) throw new Error('Unexpected ambient environment');
         if (run !== coreRun || makeFsModule !== subpathFs) throw new Error('Divergent portable API identities');
         for (const factory of [makeEnvModule, makeTimeModule, makeFailModule, makeMetricModule, makeHarnessModule])
           if (typeof factory !== 'function') throw new Error('Missing portable module builder');
-        const fs = new S3FileSystem({ bucket: 'test', transport: createS3Transport(new MockS3Client({ buckets: ['test'] })) });
-        await fs.writeFile('/value', new TextEncoder().encode('portable'));
-        const result = await run('import {readFile} from "fs"; return await readFile("/value", "utf8");', {
-          modules: { fs: makeFsModule({ adapter: fs.fuse }) }
-        });
-        if (result.returnValue !== 'portable') throw new Error('Installed S3/SafeJS round trip failed');
+        const client = new MockS3Client({ buckets: ['test'] });
+        const fs = createS3FuseFileSystem({ bucket: 'test', transport: createS3Transport(client, client.capabilities) });
+        try {
+          await writeFuseFile(fs, '/value', new TextEncoder().encode('portable'));
+          const result = await run('import {readFile} from "fs"; return await readFile("/value", "utf8");', {
+            modules: { fs: makeFsModule({ adapter: fs }) }
+          });
+          if (result.returnValue !== 'portable') throw new Error('Installed S3/SafeJS round trip failed');
+        } finally { await fs.destroy(); }
       }` }, bundle: true, write: false, platform: "browser", format: "cjs",
       plugins: [{ name: "installed-packages", setup(builder) {
         builder.onResolve({ filter: /.*/ }, args => {

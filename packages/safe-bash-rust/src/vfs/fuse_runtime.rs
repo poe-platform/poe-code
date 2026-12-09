@@ -89,7 +89,7 @@ enum WalkMode {
 }
 
 enum Resolution<'a> {
-    Missing,
+    Missing(String),
     Path(ResolvedFusePath<'a>),
     Target(FusePublicationTarget<'a>),
 }
@@ -170,7 +170,7 @@ pub fn resolve_fuse_path<'a>(
     })?;
     match result {
         Resolution::Path(path) => Ok(path),
-        Resolution::Target(_) | Resolution::Missing => unreachable!(),
+        Resolution::Target(_) | Resolution::Missing(_) => unreachable!(),
     }
 }
 
@@ -180,7 +180,7 @@ pub fn resolve_fuse_publication_target<'a>(
     options: &ResolveFusePathOptions<'_>,
 ) -> Result<FusePublicationTarget<'a>, String> {
     match walk_fuse_path(fs, path, options, WalkMode::Target)? {
-        Resolution::Missing => unreachable!(),
+        Resolution::Missing(_) => unreachable!(),
         Resolution::Target(target) => Ok(target),
         Resolution::Path(mut path) => match path.forget() {
             Ok(()) => Err("EBUSY: publication target is the root".into()),
@@ -224,7 +224,7 @@ fn walk_fuse_path<'a>(
             Ok(stat) => stat,
             Err(error) if mode == WalkMode::OptionalPath && error.starts_with("ENOENT:") => {
                 controls.check()?;
-                return Ok(Resolution::Missing);
+                return Ok(Resolution::Missing(error));
             }
             Err(error) => {
                 return Err(if target {
@@ -373,7 +373,7 @@ fn walk_fuse_path<'a>(
             // Expected absence is settled before cleanup. A cleanup ENOENT is
             // still a failure, distinguishable from a missing pathname.
             references.forget()?;
-            return Ok(Resolution::Missing);
+            return Ok(Resolution::Missing(primary));
         }
         return match references.forget() {
             Ok(()) => Err(primary),

@@ -53,7 +53,7 @@ pub fn open_fuse_output<'a>(
     let target = match walk_fuse_path(fs, path, &resolution, WalkMode::Target)
         .map_err(|error| controls.check().err().unwrap_or(error))?
     {
-        Resolution::Missing => unreachable!(),
+        Resolution::Missing(_) => unreachable!(),
         Resolution::Target(target) => target,
         Resolution::Path(mut path) => {
             if exclusive {

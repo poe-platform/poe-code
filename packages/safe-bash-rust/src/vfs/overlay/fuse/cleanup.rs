@@ -338,7 +338,7 @@ mod tests {
             let backing = block_on(upper.mkdir(
                 upper.root(),
                 b"dir",
-                0o755,
+                Some(0o755),
                 &FuseMkdirOptions {
                     own_cleanup: true,
                     ..Default::default()
@@ -420,7 +420,7 @@ mod tests {
             let lower_storage = crate::MemoryVfs::new();
             let lower = Arc::new(lower_storage.fuse());
             if present { lower_storage.write_file("/owned", b"old").unwrap(); }
-            let created = block_on(upper.mkdir(upper.root(), b"owned", 0o755, &FuseMkdirOptions { own_cleanup: true, ..Default::default() })).unwrap();
+            let created = block_on(upper.mkdir(upper.root(), b"owned", Some(0o755), &FuseMkdirOptions { own_cleanup: true, ..Default::default() })).unwrap();
             let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
             let entry = fs.lookup(fs.root(), b"owned", &Default::default()).unwrap();
             let id = fs.shared.state.lock().unwrap().allocate().unwrap();

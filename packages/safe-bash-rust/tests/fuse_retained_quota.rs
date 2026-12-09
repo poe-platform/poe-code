@@ -188,19 +188,19 @@ fn retained_names_and_symlink_targets_have_independent_ownership() {
     let alias =
         fuse_async::block_on(fs.link(link.ino, fs.root(), b"b", &Default::default())).unwrap();
     assert!(
-        fuse_async::block_on(fs.mkdir(fs.root(), b"c", 0o755, &Default::default()))
+        fuse_async::block_on(fs.mkdir(fs.root(), b"c", Some(0o755), &Default::default()))
             .unwrap_err()
             .starts_with("ENOSPC:")
     );
     fuse_async::block_on(fs.unlink(fs.root(), b"a", &Default::default())).unwrap();
     fuse_async::block_on(fs.unlink(fs.root(), b"b", &Default::default())).unwrap();
-    let dir = fuse_async::block_on(fs.mkdir(fs.root(), b"aa", 0o755, &Default::default())).unwrap();
-    assert!(fuse_async::block_on(fs.mkdir(fs.root(), b"c", 0o755, &Default::default())).is_err());
+    let dir = fuse_async::block_on(fs.mkdir(fs.root(), b"aa", Some(0o755), &Default::default())).unwrap();
+    assert!(fuse_async::block_on(fs.mkdir(fs.root(), b"c", Some(0o755), &Default::default())).is_err());
     assert_eq!(fs.readlink(link.ino, &Default::default()).unwrap(), b"x");
     fs.forget(link.ino, 1).unwrap();
     fs.forget(alias.ino, 1).unwrap();
     let other =
-        fuse_async::block_on(fs.mkdir(fs.root(), b"c", 0o755, &Default::default())).unwrap();
+        fuse_async::block_on(fs.mkdir(fs.root(), b"c", Some(0o755), &Default::default())).unwrap();
     fs.forget(dir.entry.ino, 1).unwrap();
     fs.forget(other.entry.ino, 1).unwrap();
 }
@@ -213,7 +213,7 @@ fn rename_admits_only_name_growth_and_refuses_without_namespace_effects() {
     })
     .unwrap();
     let fs = storage.fuse();
-    let dir = fuse_async::block_on(fs.mkdir(fs.root(), b"a", 0o755, &Default::default())).unwrap();
+    let dir = fuse_async::block_on(fs.mkdir(fs.root(), b"a", Some(0o755), &Default::default())).unwrap();
     fuse_async::block_on(fs.rename(fs.root(), b"a", fs.root(), b"b", &Default::default())).unwrap();
     assert!(
         fuse_async::block_on(fs.rename(fs.root(), b"b", fs.root(), b"cc", &Default::default()))
@@ -229,7 +229,7 @@ fn rename_admits_only_name_growth_and_refuses_without_namespace_effects() {
     );
     fuse_async::block_on(fs.rmdir(fs.root(), b"b", &Default::default())).unwrap();
     let replacement =
-        fuse_async::block_on(fs.mkdir(fs.root(), b"c", 0o755, &Default::default())).unwrap();
+        fuse_async::block_on(fs.mkdir(fs.root(), b"c", Some(0o755), &Default::default())).unwrap();
     fs.forget(dir.entry.ino, 2).unwrap();
     fs.forget(replacement.entry.ino, 1).unwrap();
 }

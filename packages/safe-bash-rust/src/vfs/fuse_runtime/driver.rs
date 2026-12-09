@@ -27,7 +27,7 @@ struct Waiter(std::sync::atomic::AtomicBool);
 #[cfg(target_arch = "wasm32")]
 #[link(wasm_import_module = "safe_bash_host")]
 unsafe extern "C" {
-    fn wait_fuse(waiter: u32);
+    fn wait_fuse(waiter: u32, reserved: u32, context: u32) -> i32;
     fn wake_fuse(waiter: u32);
 }
 
@@ -42,7 +42,7 @@ impl Waiter {
         if !self.0.swap(false, std::sync::atomic::Ordering::AcqRel) {
             // JS registers this waiter before suspending the single-threaded
             // Wasm stack. It removes the registration before resuming it.
-            unsafe { wait_fuse(std::ptr::from_ref(self) as u32) };
+            unsafe { wait_fuse(std::ptr::from_ref(self) as u32, 0, 0) };
             self.0.store(false, std::sync::atomic::Ordering::Release);
         }
     }

@@ -56,7 +56,7 @@ fn recursive_mkdir_follows_existing_symlinks_and_returns_first_created_spelling(
     let fs = storage.fuse();
     let options = FuseMkdirPathOptions {
         recursive: true,
-        mode: 0o750,
+        mode: Some(0o750),
         ..Default::default()
     };
     assert_eq!(

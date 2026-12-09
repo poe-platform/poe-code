@@ -12,7 +12,7 @@ fn mode_restoration_survives_creation_cancellation_and_preserves_directory_cooki
     let directory = fuse_async::block_on(fs.mkdir(
         fs.root(),
         b"dir",
-        0o700,
+        Some(0o700),
         &FuseMkdirOptions {
             mutation: FuseMutationOptions {
                 operation: FuseOptions {
@@ -51,7 +51,7 @@ fn restoration_follows_its_inode_after_detachment_without_mutating_replacements(
     let directory = fuse_async::block_on(fs.mkdir(
         fs.root(),
         b"dir",
-        0o700,
+        Some(0o700),
         &FuseMkdirOptions {
             restore_mode: Some(0o500),
             ..Default::default()
@@ -93,7 +93,7 @@ fn restoration_revalidates_ancestor_bindings_and_preserves_foreign_mode_changes(
     let directory = fuse_async::block_on(fs.mkdir(
         parent.ino,
         b"dir",
-        0o700,
+        Some(0o700),
         &FuseMkdirOptions {
             mutation: FuseMutationOptions {
                 ancestors: &[ancestor],
@@ -116,7 +116,7 @@ fn restoration_revalidates_ancestor_bindings_and_preserves_foreign_mode_changes(
     let directory = fuse_async::block_on(fs.mkdir(
         fs.root(),
         b"changed",
-        0o700,
+        Some(0o700),
         &FuseMkdirOptions {
             restore_mode: Some(0o500),
             ..Default::default()
@@ -148,7 +148,7 @@ fn destruction_restores_outstanding_modes_before_cleanup_and_refuses_invalid_mod
         fuse_async::block_on(fs.mkdir(
             fs.root(),
             b"invalid",
-            0o700,
+            Some(0o700),
             &FuseMkdirOptions {
                 restore_mode: Some(0o10000),
                 ..Default::default()
@@ -161,7 +161,7 @@ fn destruction_restores_outstanding_modes_before_cleanup_and_refuses_invalid_mod
     let kept = fuse_async::block_on(fs.mkdir(
         fs.root(),
         b"kept",
-        0o700,
+        Some(0o700),
         &FuseMkdirOptions {
             restore_mode: Some(0o500),
             ..Default::default()
@@ -171,7 +171,7 @@ fn destruction_restores_outstanding_modes_before_cleanup_and_refuses_invalid_mod
     let owned = fuse_async::block_on(fs.mkdir(
         fs.root(),
         b"owned",
-        0o700,
+        Some(0o700),
         &FuseMkdirOptions {
             restore_mode: Some(0o500),
             own_cleanup: true,
@@ -199,7 +199,7 @@ fn destruction_keeps_restoring_and_cleaning_after_a_foreign_mode_failure() {
     let changed = fuse_async::block_on(fs.mkdir(
         fs.root(),
         b"changed",
-        0o700,
+        Some(0o700),
         &FuseMkdirOptions {
             restore_mode: Some(0o500),
             ..Default::default()
@@ -209,7 +209,7 @@ fn destruction_keeps_restoring_and_cleaning_after_a_foreign_mode_failure() {
     let kept = fuse_async::block_on(fs.mkdir(
         fs.root(),
         b"kept",
-        0o700,
+        Some(0o700),
         &FuseMkdirOptions {
             restore_mode: Some(0o400),
             ..Default::default()
@@ -219,7 +219,7 @@ fn destruction_keeps_restoring_and_cleaning_after_a_foreign_mode_failure() {
     let owned = fuse_async::block_on(fs.mkdir(
         fs.root(),
         b"owned",
-        0o700,
+        Some(0o700),
         &FuseMkdirOptions {
             own_cleanup: true,
             ..Default::default()
@@ -250,7 +250,7 @@ fn restoration_retains_virtual_device_ancestors_without_panicking() {
     let created = fuse_async::block_on(fs.mkdir(
         parent.entry.ino,
         b"new",
-        0o700,
+        Some(0o700),
         &FuseMkdirOptions {
             mutation: FuseMutationOptions {
                 ancestors: &parent.ancestors,

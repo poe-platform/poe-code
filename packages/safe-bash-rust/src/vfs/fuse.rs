@@ -135,6 +135,8 @@ pub struct FuseStat {
     pub mtime_ns: Option<i128>,
     pub ctime_ns: Option<i128>,
     pub birthtime_ns: Option<i128>,
+    pub rdev_major: Option<u64>,
+    pub rdev_minor: Option<u64>,
     pub revision: Option<FuseRevision>,
     /// The directory exists through descendants; mkdir may persist it.
     pub implicit_directory: bool,
@@ -142,6 +144,8 @@ pub struct FuseStat {
     pub recursive_removal: bool,
     /// Directory children support atomic revision and namespace guards.
     pub conditional_removal: bool,
+    /// Removal of a child directory can test only snapshot emptiness.
+    pub snapshot_rmdir: bool,
     pub tree_removal: bool,
     pub tree_cleanup: bool,
     pub anonymous_files: bool,
@@ -182,10 +186,13 @@ impl FuseStat {
             ctime_ns: metadata.ctime_ms.and_then(nanoseconds),
             birthtime_ns: metadata.birthtime_ms.and_then(nanoseconds),
             metadata,
+            rdev_major: None,
+            rdev_minor: None,
             revision,
             implicit_directory: false,
             recursive_removal: false,
             conditional_removal: false,
+            snapshot_rmdir: false,
             tree_removal: false,
             tree_cleanup: false,
             anonymous_files: false,
@@ -345,7 +352,7 @@ pub struct FusePublicationOptions<'a> {
     pub mutation: FuseMutationOptions<'a>,
     /// None requires absence; a receipt requires the same current revision.
     pub expected: Option<FuseRevision>,
-    pub max_bytes: Option<usize>,
+    pub max_bytes: Option<u64>,
     pub mode: Option<u32>,
     pub atime_ns: Option<i128>,
     pub mtime_ns: Option<i128>,
@@ -721,7 +728,7 @@ pub trait FuseFileSystem: Send + Sync {
         &'a self,
         _parent: FuseInode,
         _name: &'a [u8],
-        _mode: u32,
+        _mode: Option<u32>,
         _options: &'a FuseMkdirOptions<'a>,
     ) -> FuseFuture<'a, FuseDirectoryCreation> {
         Box::pin(async move { Err("ENOTSUP: directory creation unavailable".into()) })

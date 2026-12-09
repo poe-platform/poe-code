@@ -49909,7 +49909,7 @@ fn cmd_ast_grep(
                 None => "EFBIG: output exceeds maxBytes, collectBytes".into(),
             };
             let bytes = if let Some(p) = path {
-                if fs.stat(p).is_ok_and(|st| st.size > *remaining) {
+                if fs.stat(p).is_ok_and(|st| st.size > *remaining as u64) {
                     return Err(too_large());
                 }
                 fs.read_file(p).map_err(|e| {

@@ -78,7 +78,7 @@ impl OverlayFuse {
                 if target.is_empty() || target.contains(&0) {
                     return Err("EINVAL: invalid symlink target".into());
                 }
-                if options.max_bytes.is_some_and(|limit| target.len() > limit) {
+                if options.max_bytes.is_some_and(|limit| target.len() as u64 > limit) {
                     return Err("EFBIG: symlink target exceeds publication limit".into());
                 }
                 if options.preserve_identity {

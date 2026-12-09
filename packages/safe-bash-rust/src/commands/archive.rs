@@ -257,7 +257,7 @@ impl<'fs> ChecksumInputs<'_, 'fs> {
         let mut remaining = if st.mode & 0o170000 == 0o100000 {
             st.size
         } else {
-            usize::MAX
+            u64::MAX
         };
         Ok(SumSource::File(Box::new(move |chunk| {
             if remaining == 0 {
@@ -265,8 +265,8 @@ impl<'fs> ChecksumInputs<'_, 'fs> {
                 return Ok(());
             }
             next(chunk).map_err(|e| super::coreutils::stream_file_error(e, "readStream", &path))?;
-            chunk.truncate(remaining);
-            remaining -= chunk.len();
+            chunk.truncate(remaining.min(chunk.len() as u64) as usize);
+            remaining -= chunk.len() as u64;
             Ok(())
         })))
     }
@@ -1447,11 +1447,11 @@ pub(super) fn run_base_cmd(
                 let mut remaining = if stat.mode & 0o170000 == 0o100000 {
                     stat.size
                 } else {
-                    usize::MAX
+                    u64::MAX
                 };
                 fs.read_chunks(&entry, &mut |chunk| {
-                    let n = remaining.min(chunk.len());
-                    remaining -= n;
+                    let n = remaining.min(chunk.len() as u64) as usize;
+                    remaining -= n as u64;
                     for part in chunk[..n].chunks(8192) {
                         if !feed(part)? {
                             return Ok(false);
@@ -5118,7 +5118,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                         difference("Not linked to archive target");
                     }
                 }
-                b'0' if st.size as u64 != entry.size => difference("Size differs"),
+                b'0' if st.size != entry.size => difference("Size differs"),
                 b'0' => {
                     if (entry.content.len() as u64) < entry.size {
                         return Err("truncated archive body".into());

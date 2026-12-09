@@ -121,6 +121,12 @@ impl OverlayFuse {
                 entry.stat.revision.as_ref().and_then(|revision| revision.backing.as_deref()).cloned()
             } else { entry.stat.revision.clone() };
             if directory {
+                if target.upper.is_some()
+                    && let Some(upper) = owner.upper
+                    && self.shared.layers[0].getattr(upper, None, &controls)?.snapshot_rmdir
+                {
+                    return Err("ENOTSUP: upper directory cannot enforce empty-only removal".into());
+                }
                 let lower_before = target.lower.map(|lower| self.shared.layers[1].getattr(lower, None, &controls).map(|stat| (lower, stat))).transpose()?;
                 let dh = self.opendir(entry.ino, &controls)?;
                 let page = self.readdir(entry.ino, dh, 0, 1, &controls);
@@ -216,7 +222,7 @@ mod tests {
         use std::task::{Context, Poll, Waker};
         macro_rules! done { ($future:expr) => { match $future.as_mut().poll(&mut Context::from_waker(Waker::noop())) { Poll::Ready(result) => result.unwrap(), Poll::Pending => panic!("memory operation suspended") } }; }
         let lower = Arc::new(MemoryVfs::new().fuse());
-        let dir = done!(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default()));
+        let dir = done!(lower.mkdir(lower.root(), b"dir", Some(0o755), &Default::default()));
         let file = done!(lower.create(dir.entry.ino, b"child", &Default::default()));
         lower.release(file.entry.ino, file.fh, &Default::default()).unwrap(); lower.forget(file.entry.ino, 1).unwrap();
         let fs = OverlayFuse::new(lower.clone(), Arc::new(MemoryVfs::new().fuse())).unwrap();
@@ -236,7 +242,7 @@ mod tests {
         use std::task::{Context, Poll, Waker};
         macro_rules! done { ($future:expr) => { match $future.as_mut().poll(&mut Context::from_waker(Waker::noop())) { Poll::Ready(result) => result.unwrap(), Poll::Pending => panic!("memory operation suspended") } }; }
         let lower = Arc::new(MemoryVfs::new().fuse());
-        let dir = done!(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default()));
+        let dir = done!(lower.mkdir(lower.root(), b"dir", Some(0o755), &Default::default()));
         for name in [b"one".as_slice(), b"two".as_slice()] {
             let file = done!(lower.create(dir.entry.ino, name, &Default::default())); lower.release(file.entry.ino, file.fh, &Default::default()).unwrap(); lower.forget(file.entry.ino, 1).unwrap();
         }

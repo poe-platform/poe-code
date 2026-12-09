@@ -463,6 +463,7 @@ impl OverlayFuse {
             } else { None };
         let directory = stat.metadata.kind == VfsEntryKind::Directory;
         stat.conditional_removal = directory && atomic && upper_stat.as_ref().is_some_and(|st| st.conditional_removal);
+        stat.snapshot_rmdir = false;
         stat.tree_removal = false;
         stat.tree_cleanup = directory && upper_stat.as_ref().is_some_and(|st| st.tree_cleanup);
         stat.anonymous_files = directory && upper_stat.as_ref().is_some_and(|st| st.anonymous_files);
@@ -1171,7 +1172,7 @@ impl FuseFileSystem for OverlayFuse {
         &'a self,
         parent: FuseInode,
         name: &'a [u8],
-        mode: u32,
+        mode: Option<u32>,
         options: &'a FuseMkdirOptions<'a>,
     ) -> FuseFuture<'a, FuseDirectoryCreation> {
         Box::pin(self.make_directory(parent, name, mode, options))

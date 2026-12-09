@@ -227,6 +227,13 @@ pub struct FuseRemoveOptions<'a> {
     pub return_receipt: bool,
 }
 
+/// One-shot ownership of a previously acquired tree. Close keeps its data;
+/// remove checks the retained binding. Repeated calls return settled results.
+pub trait FuseTreeCleanup: std::fmt::Debug + Send + Sync {
+    fn remove(&self, options: &FuseOptions<'_>) -> Result<(), String>;
+    fn close(&self) -> Result<(), String>;
+}
+
 pub struct FuseTreeRemoveOptions<'a> {
     pub mutation: FuseMutationOptions<'a>,
     pub expected: FuseRevision,
@@ -418,6 +425,23 @@ pub trait FuseFileSystem: Send + Sync {
         _options: &FuseRemoveOptions<'_>,
     ) -> Result<Option<FuseRemovalReceipt>, String> {
         Err("ENOTSUP: directory removal unavailable".into())
+    }
+    fn prepare_tree_cleanup(
+        &self,
+        _parent: FuseInode,
+        _name: &[u8],
+        _ino: FuseInode,
+        _options: &FuseMutationOptions<'_>,
+    ) -> Result<std::sync::Arc<dyn FuseTreeCleanup>, String> {
+        Err("ENOTSUP: tree cleanup unavailable".into())
+    }
+    fn check_tree_cleanup(
+        &self,
+        _cleanup: &std::sync::Arc<dyn FuseTreeCleanup>,
+        _ino: FuseInode,
+        _options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        Err("ENOTSUP: tree cleanup validation unavailable".into())
     }
     /// Atomically remove the observed directory tree without invoking trash.
     fn remove_tree(

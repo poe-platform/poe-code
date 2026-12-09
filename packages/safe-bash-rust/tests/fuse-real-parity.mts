@@ -153,3 +153,54 @@ test("real namespace refusals happen before effects", async () => {
     await assert.rejects(host.stat(path.join(root, "new")), { code: "ENOENT" }); await fs.forget(entry.ino, 1);
   } finally { await fs.destroy(); await host.rm(root, { recursive: true }); }
 });
+
+
+test("real directory modes restore retained inodes and refuse foreign changes", async () => {
+  const root = await tree(), fs = await openRealFuseFileSystem(root);
+  try {
+    const created = await fs.mkdir!(fs.root, bytes("dir"), 0o700, { restoreMode: 0o500 });
+    await fs.forget(created.ino, 1); await host.rename(path.join(root, "dir"), path.join(root, "moved")); await host.mkdir(path.join(root, "dir"));
+    assert.equal((await fs.getattr(created.ino)).mode & 0o7777, 0o700);
+    await created.modeRestore!.restore(); await created.modeRestore!.restore();
+    assert.equal((await host.stat(path.join(root, "moved"))).mode & 0o7777, 0o500);
+    await assert.rejects(fs.getattr(created.ino), { code: "EBADF" });
+    const changed = await fs.mkdir!(fs.root, bytes("changed"), 0o700, { restoreMode: 0o500 });
+    await host.chmod(path.join(root, "changed"), 0o750);
+    await assert.rejects(changed.modeRestore!.restore(), { code: "EAGAIN" }); await assert.rejects(changed.modeRestore!.restore(), { code: "EAGAIN" });
+    assert.equal((await host.stat(path.join(root, "changed"))).mode & 0o7777, 0o750); await fs.forget(changed.ino, 1);
+  } finally { await fs.destroy(); await host.rm(root, { recursive: true }); }
+});
+
+test("real destroy settles all mode restores and caches failure", async () => {
+  const root = await tree(), fs = await openRealFuseFileSystem(root);
+  try {
+    const bad = await fs.mkdir!(fs.root, bytes("bad"), 0o700, { restoreMode: 0o500 });
+    const good = await fs.mkdir!(fs.root, bytes("good"), 0o700, { restoreMode: 0o500 });
+    await host.chmod(path.join(root, "bad"), 0o750);
+    await assert.rejects(fs.destroy(), { code: "EAGAIN" }); await assert.rejects(fs.destroy(), { code: "EAGAIN" });
+    assert.equal((await host.stat(path.join(root, "good"))).mode & 0o7777, 0o500);
+    await good.modeRestore!.restore(); await assert.rejects(bad.modeRestore!.restore(), { code: "EAGAIN" });
+  } finally { await fs.destroy().catch(() => {}); await host.rm(root, { recursive: true }); }
+});
+
+
+test("real missing procfs never reports existing entries as absent", { skip: process.env.FUSE_TEST_NO_PROC !== "1" }, async () => {
+  const root = await tree(); await host.mkdir(path.join(root, "dir")); await host.writeFile(path.join(root, "dir/file"), "old");
+  const fs = await openRealFuseFileSystem(root);
+  try {
+    const dir = await fs.lookup(fs.root, bytes("dir")), file = await fs.lookup(dir.ino, bytes("file"));
+    await assert.rejects(fs.open(file.ino), { code: "ENOTSUP" });
+    await assert.rejects(fs.setattr!(file.ino, { mode: 0o600 }), { code: "ENOTSUP" });
+    await assert.rejects(fs.setattr!(file.ino, { mtimeNs: 0n }), { code: "ENOTSUP" });
+    await assert.rejects(fs.opendir(dir.ino), { code: "ENOTSUP" }); await fs.forget(file.ino, 1); await fs.forget(dir.ino, 1);
+    await assert.rejects(removeFusePath(fs, "/dir", { recursive: true, force: true }), { code: "ENOTSUP" }); assert.equal(await host.readFile(path.join(root, "dir/file"), "utf8"), "old");
+  } finally { await fs.destroy(); await host.rm(root, { recursive: true }); }
+});
+
+
+test("real readlink requires a symlink inode", async () => {
+  const root = await tree(); await host.writeFile(path.join(root, "file"), "inside");
+  const fs = await openRealFuseFileSystem(root);
+  try { const file = await fs.lookup(fs.root, bytes("file")); await assert.rejects(fs.readlink(file.ino), { code: "EINVAL" }); await fs.forget(file.ino, 1); }
+  finally { await fs.destroy(); await host.rm(root, { recursive: true }); }
+});

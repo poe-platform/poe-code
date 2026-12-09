@@ -2067,3 +2067,63 @@ fn overlay_hardlink_rejects_lower_alias_groups_before_copying() {
     assert!(upper.lookup(upper.root(), b"source", &Default::default()).unwrap_err().starts_with("ENOENT:"));
     fs.forget(source.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
 }
+
+#[test]
+fn overlay_publication_closes_producer_before_waiting_for_a_namespace_mutation() {
+    struct ClosingSource<'a, 'b> {
+        fs: &'a OverlayFuse,
+        options: &'a FuseCreateOptions<'a>,
+        pending: &'b std::cell::RefCell<Option<FuseFuture<'a, FuseCreatedEntry>>>,
+        closes: &'b std::cell::Cell<usize>,
+    }
+    impl FuseByteSource for ClosingSource<'_, '_> {
+        fn poll_next(&mut self, _: &mut std::task::Context<'_>) -> std::task::Poll<Option<Result<Vec<u8>, String>>> { std::task::Poll::Ready(None) }
+        fn poll_close(&mut self, cx: &mut std::task::Context<'_>) -> std::task::Poll<Result<(), String>> {
+            self.closes.set(self.closes.get()+1);
+            let mut scratch = self.fs.create(self.fs.root(), b"scratch", self.options);
+            assert!(scratch.as_mut().poll(cx).is_pending());
+            *self.pending.borrow_mut() = Some(scratch);
+            std::task::Poll::Ready(Ok(()))
+        }
+    }
+    for cancel_publication in [false, true] {
+        let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
+        let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), upper.clone()).unwrap();
+        let scratch_options = FuseCreateOptions::default();
+        let scratch = std::cell::RefCell::new(None); let closes = std::cell::Cell::new(0);
+        let cancel = safe_bash_rust::CancellationToken::new();
+        let options = FusePublicationOptions { mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&cancel), ..Default::default() }, ..Default::default() }, ..Default::default() };
+        let mut publishing = fs.publish(fs.root(), b"published", Box::new(ClosingSource { fs: &fs, options: &scratch_options, pending: &scratch, closes: &closes }), &options);
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        assert!(publishing.as_mut().poll(&mut cx).is_pending(), "publication committed across a pending namespace mutation");
+        assert_eq!(closes.get(), 1);
+        assert!(upper.lookup(upper.root(), b"published", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+        if cancel_publication { cancel.cancel(); }
+        upper.gate.cancel();
+        let created = block_on(scratch.borrow_mut().take().unwrap()).unwrap(); fs.release(created.entry.ino, created.fh).unwrap(); fs.forget(created.entry.ino, 1).unwrap();
+        let result = block_on(publishing);
+        if cancel_publication { assert!(result.unwrap_err().starts_with("ECANCELED:")); }
+        else { fs.forget(result.unwrap().entry.ino, 1).unwrap(); }
+        assert_eq!(closes.get(), 1); block_on(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn overlay_publication_drops_its_closed_producer_before_reserving_the_namespace() {
+    struct Source<'a>(&'a OverlayFuse);
+    impl FuseByteSource for Source<'_> {
+        fn poll_next(&mut self, _: &mut std::task::Context<'_>) -> std::task::Poll<Option<Result<Vec<u8>, String>>> { std::task::Poll::Ready(None) }
+        fn poll_close(&mut self, _: &mut std::task::Context<'_>) -> std::task::Poll<Result<(), String>> { std::task::Poll::Ready(Ok(())) }
+    }
+    impl Drop for Source<'_> {
+        fn drop(&mut self) {
+            let options = FuseCreateOptions::default(); let mut creating = self.0.create(self.0.root(), b"scratch", &options);
+            let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+            let std::task::Poll::Ready(result) = creating.as_mut().poll(&mut cx) else { panic!("producer drop holds the overlay mutation slot"); };
+            let created = result.unwrap(); self.0.release(created.entry.ino, created.fh).unwrap(); self.0.forget(created.entry.ino, 1).unwrap();
+        }
+    }
+    let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), Arc::new(MemoryVfs::new().fuse())).unwrap();
+    let published = block_on(fs.publish(fs.root(), b"published", Box::new(Source(&fs)), &Default::default())).unwrap(); fs.forget(published.entry.ino, 1).unwrap();
+    let scratch = fs.lookup(fs.root(), b"scratch", &Default::default()).unwrap(); fs.forget(scratch.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+}

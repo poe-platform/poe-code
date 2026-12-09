@@ -90,6 +90,7 @@ test("overlay read callbacks can retire the active handle and forget its inode",
   const fs = createOverlayFuseFileSystem({ lower, upper });
   const read = lower.read, release = lower.release, forget = lower.forget;
   let releases = 0, forgets = 0;
+  let retirement: Promise<void> | undefined;
   try {
     const entry = await fs.lookup(fs.root, bytes("file"));
     const fh = await fs.open(entry.ino, { access: "read" });
@@ -105,7 +106,7 @@ test("overlay read callbacks can retire the active handle and forget its inode",
       return forget(...args);
     };
     lower.read = async (...args) => {
-      await fs.release(entry.ino, fh);
+      retirement = fs.release(entry.ino, fh);
       await fs.release(entry.ino, other);
       assert.equal(releases, 1);
       await fs.forget(entry.ino, 1);
@@ -113,6 +114,7 @@ test("overlay read callbacks can retire the active handle and forget its inode",
       return read(...args);
     };
     assert.deepEqual(await fs.read(entry.ino, fh, 0n, 64), bytes("original"));
+    await retirement;
     assert.equal(releases, 2);
     assert.equal(forgets, 1);
     await assert.rejects(fs.getattr(entry.ino), { code: "EBADF" });
@@ -130,6 +132,7 @@ test("overlay directory callbacks can retire the active handle and forget its in
   const fs = createOverlayFuseFileSystem({ lower, upper });
   const readdir = lower.readdir, releasedir = lower.releasedir, forget = lower.forget;
   let releases = 0, forgets = 0;
+  let retirement: Promise<void> | undefined;
   try {
     const dir = await fs.lookup(fs.root, bytes("dir"));
     const dh = await fs.opendir(dir.ino);
@@ -139,13 +142,14 @@ test("overlay directory callbacks can retire the active handle and forget its in
     lower.readdir = async (...args) => {
       if (args[3] && !called) {
         called = true;
-        await fs.releasedir(dir.ino, dh);
+        retirement = fs.releasedir(dir.ino, dh);
         await fs.forget(dir.ino, 1);
         assert.equal(releases, 0);
       }
       return readdir(...args);
     };
     const page = await fs.readdir(dir.ino, dh, 0n, 10);
+    await retirement;
     assert.equal(page.eof, true);
     assert.deepEqual(page.entries.map(entry => new TextDecoder().decode(entry.name)), ["file"]);
     assert.equal(releases, 1);
@@ -304,4 +308,42 @@ test("overlay checks every copy-up parent before acquiring the source", async ()
       await fs.forget(file.ino, 1); await fs.forget(second.ino, 1); await fs.forget(first.ino, 1);
     } finally { lower.open = open; await fs.destroy(); await lower.destroy(); await upper.destroy(); }
   }
+});
+
+
+test("overlay mkdir copies its parent and invalidates existing directory handles", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const created = await lower.mkdir!(lower.root, bytes("parent"), 0o755);
+  await lower.forget(created.ino, 1);
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const parent = await fs.lookup(fs.root, bytes("parent"));
+    const dh = await fs.opendir(parent.ino);
+    const child = await fs.mkdir!(parent.ino, bytes("child"), 0o700);
+    assert.equal(child.attr.mode, 0o40700);
+    const same = await fs.lookup(parent.ino, bytes("child"));
+    assert.equal(child.ino, same.ino);
+    await assert.rejects(fs.readdir(parent.ino, dh, 0n, 10), { code: "EAGAIN" });
+    await fs.releasedir(parent.ino, dh);
+    const original = await lower.lookup(lower.root, bytes("parent"));
+    await assert.rejects(lower.lookup(original.ino, bytes("child")), { code: "ENOENT" });
+    await lower.forget(original.ino, 1);
+    await fs.forget(child.ino, 2); await fs.forget(parent.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay mkdir rejects a stale lower ancestor before copy-up", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const created = await lower.mkdir!(lower.root, bytes("parent"), 0o755);
+  await lower.forget(created.ino, 1);
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const parent = await fs.lookup(fs.root, bytes("parent"));
+    await lower.rename!(lower.root, bytes("parent"), lower.root, bytes("moved"));
+    await assert.rejects(fs.mkdir!(parent.ino, bytes("child"), 0o755, {
+      ancestors: [{ parent: fs.root, name: bytes("parent"), ino: parent.ino }],
+    }), { code: "EAGAIN" });
+    await assert.rejects(upper.lookup(upper.root, bytes("parent")), { code: "ENOENT" });
+    await fs.forget(parent.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });

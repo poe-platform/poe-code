@@ -105,9 +105,11 @@ impl OverlayFuse {
         &'a self,
         id: u64,
         options: &'a FuseOptions<'a>,
+        guards: &'a FuseMutationOptions<'a>,
     ) -> FuseFuture<'a, FuseInode> {
         Box::pin(async move {
             options.check()?;
+            self.observations(guards)?;
             let node = self.state.lock().unwrap().nodes[&id].clone();
             if let Some(upper) = node.upper {
                 return Ok(upper);
@@ -166,7 +168,8 @@ impl OverlayFuse {
                     ..Default::default()
                 },
             )?;
-            let upper_parent = self.copy_up(parent, options).await?;
+            let upper_parent = self.copy_up(parent, options, guards).await?;
+            let observations = self.observations(guards)?;
             let copied = match before.metadata.kind {
                 VfsEntryKind::File => {
                     self.layers[0]
@@ -177,6 +180,7 @@ impl OverlayFuse {
                             &FusePublicationOptions {
                                 mutation: FuseMutationOptions {
                                     operation: options.clone(),
+                                    observations: &observations,
                                     ..Default::default()
                                 },
                                 max_bytes: Some(before.metadata.size),
@@ -198,6 +202,7 @@ impl OverlayFuse {
                             &FuseMkdirOptions {
                                 mutation: FuseMutationOptions {
                                     operation: options.clone(),
+                                    observations: &observations,
                                     ..Default::default()
                                 },
                                 ..Default::default()
@@ -215,6 +220,7 @@ impl OverlayFuse {
                             &target,
                             &FuseMutationOptions {
                                 operation: options.clone(),
+                                observations: &observations,
                                 ..Default::default()
                             },
                         )
@@ -228,6 +234,7 @@ impl OverlayFuse {
                 state.generation = state.generation.wrapping_add(1);
             }
             if before.metadata.kind != VfsEntryKind::File {
+                let observations = self.observations(guards)?;
                 self.layers[0]
                     .setattr(
                         copied.ino,
@@ -240,6 +247,7 @@ impl OverlayFuse {
                         &FuseSetattrOptions {
                             mutation: FuseMutationOptions {
                                 operation: options.clone(),
+                                observations: &observations,
                                 ..Default::default()
                             },
                             ..Default::default()

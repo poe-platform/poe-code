@@ -45,18 +45,19 @@ impl OverlayFuse {
             if (1..=path.len()).any(|length| state.whiteouts.contains_key(&path[..length])) { return Ok(None); }
             (lower, path)
         };
-        let entry = self.maybe(1, Some(lower), name, options)?;
-        let present = entry.is_some();
-        let observed = (|| {
-            let expected = entry.as_ref().map(|entry| entry.stat.revision.clone().ok_or("ENOTSUP: whiteout admission requires lower revisions")).transpose()?;
-            self.shared.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding { parent: lower, name: name.to_vec(), expected }))
-        })();
-        if let Some(entry) = entry { self.record(self.shared.layers[1].forget(entry.ino, 1)); }
-        observations.push(observed?);
-        // No marker is needed for a name the lower still lacks at commit.
-        // Retain absence until the upper mutation commits so a racing lower
-        // insertion cannot be exposed by an unchecked removal.
-        if !present { return Ok(None); }
+        if let Some(entry) = self.maybe(1, Some(lower), name, options)? {
+            self.record(self.shared.layers[1].forget(entry.ino, 1));
+        } else {
+            // Omit a marker only when the lower absence stays true at commit.
+            // A provider without observations still supports conservative hiding.
+            match self.shared.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding {
+                parent: lower, name: name.to_vec(), expected: None,
+            })) {
+                Ok(observation) => { observations.push(observation); return Ok(None); }
+                Err(reason) if reason.starts_with("ENOTSUP:") => (),
+                Err(reason) => return Err(reason),
+            }
+        }
         let state = self.shared.state.lock().unwrap();
         let bytes = path.iter().try_fold(std::mem::size_of::<Vec<Vec<u8>>>() + std::mem::size_of::<usize>(), |total, component| {
             total.checked_add(std::mem::size_of::<Vec<u8>>())?.checked_add(component.len())

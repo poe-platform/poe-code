@@ -3190,3 +3190,24 @@ fn overlay_cleanup_of_upper_only_entry_allows_later_lower_names() {
         block_on(fs.destroy()).unwrap();
     }
 }
+
+#[test]
+fn overlay_cleanup_and_unlink_keep_markers_without_lower_atomic_observations() {
+    for cleanup in [false, true] {
+        let lower = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
+        let upper = Arc::new(MemoryVfs::new().fuse());
+        if cleanup {
+            let dir = block_on(upper.mkdir(upper.root(), b"file", 0o755, &Default::default())).unwrap(); upper.forget(dir.entry.ino, 1).unwrap();
+        } else { seed(upper.as_ref(), b"/file", b"upper"); }
+        let fs = OverlayFuse::new(lower.clone(), upper).unwrap();
+        if cleanup {
+            let dir = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+            let lease = block_on(fs.prepare_tree_cleanup(fs.root(), b"file", dir.ino, &Default::default())).unwrap(); fs.forget(dir.ino, 1).unwrap();
+            block_on(lease.remove(&Default::default())).unwrap();
+        } else { block_on(fs.unlink(fs.root(), b"file", &Default::default())).unwrap(); }
+        seed(lower.as_ref(), b"/file", b"later");
+        assert!(fs.lookup(fs.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+        assert_eq!(block_on(read_fuse_file(lower.as_ref(), b"/file", &Default::default())).unwrap(), b"later");
+        block_on(fs.destroy()).unwrap();
+    }
+}

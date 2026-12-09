@@ -226,3 +226,132 @@ fn cleanup_admission_checks_binding_type_guards_and_cancellation() {
     );
     assert!(storage.stat("/tree").is_ok());
 }
+
+#[test]
+fn mkdir_atomically_acquires_cleanup_and_destroy_removes_owned_tree() {
+    let storage = MemoryVfs::new();
+    let fs = storage.fuse();
+    let directory = fs
+        .mkdir(
+            fs.root(),
+            b"owned",
+            0o700,
+            &FuseMkdirOptions {
+                own_cleanup: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let cleanup = directory.cleanup.unwrap();
+    fs.check_tree_cleanup(&cleanup, directory.entry.ino, &Default::default())
+        .unwrap();
+    storage.write_file("/owned/file", b"private").unwrap();
+    fs.forget(directory.entry.ino, 1).unwrap();
+    fs.destroy().unwrap();
+    cleanup.remove(&Default::default()).unwrap();
+    assert!(storage.lstat("/owned").is_err());
+}
+
+#[test]
+fn mkdir_cleanup_refusals_have_no_effect_and_close_keeps_created_directory() {
+    let storage = MemoryVfs::new();
+    let fs = storage.fuse();
+    let options = FuseMkdirOptions {
+        own_cleanup: true,
+        ..Default::default()
+    };
+    assert!(
+        fs.mkdir(fs.root(), b"invalid", 0o10000, &options)
+            .unwrap_err()
+            .starts_with("EINVAL:")
+    );
+    storage.set_max_entries(1);
+    assert!(
+        fs.mkdir(fs.root(), b"full", 0o700, &options)
+            .unwrap_err()
+            .starts_with("ENOSPC:")
+    );
+    storage.set_max_entries(3);
+    let directory = fs.mkdir(fs.root(), b"kept", 0o700, &options).unwrap();
+    directory.cleanup.unwrap().close().unwrap();
+    assert!(
+        fs.mkdir(fs.root(), b"kept", 0o700, &options)
+            .unwrap_err()
+            .starts_with("EEXIST:")
+    );
+    fs.destroy().unwrap();
+    assert!(storage.stat("/kept").is_ok());
+    assert!(storage.lstat("/invalid").is_err());
+    assert!(storage.lstat("/full").is_err());
+}
+
+#[test]
+fn detached_cleanup_parent_cannot_retarget_a_recreated_path() {
+    let storage = MemoryVfs::new();
+    storage.mkdir_all("/parent/tree").unwrap();
+    let fs = storage.fuse();
+    let parent = fs
+        .lookup(fs.root(), b"parent", &Default::default())
+        .unwrap();
+    let tree = fs.lookup(parent.ino, b"tree", &Default::default()).unwrap();
+    let cleanup = fs
+        .prepare_tree_cleanup(parent.ino, b"tree", tree.ino, &Default::default())
+        .unwrap();
+    storage.remove_path("/parent").unwrap();
+    storage.mkdir_all("/parent/tree").unwrap();
+    storage
+        .write_file("/parent/tree/file", b"replacement")
+        .unwrap();
+    assert!(
+        cleanup
+            .remove(&Default::default())
+            .unwrap_err()
+            .starts_with("EAGAIN:")
+    );
+    assert_eq!(
+        storage.read_file("/parent/tree/file").unwrap(),
+        b"replacement"
+    );
+    fs.destroy().unwrap();
+}
+
+#[test]
+fn destruction_attempts_multiple_failures_and_keeps_acquisition_order() {
+    let storage = MemoryVfs::new();
+    storage.mkdir_all("/locked").unwrap();
+    storage.write_file("/locked/file", b"data").unwrap();
+    storage.mkdir_all("/replaced").unwrap();
+    let fs = storage.fuse();
+    let locked = fs
+        .lookup(fs.root(), b"locked", &Default::default())
+        .unwrap();
+    let replaced = fs
+        .lookup(fs.root(), b"replaced", &Default::default())
+        .unwrap();
+    let first = fs
+        .prepare_tree_cleanup(fs.root(), b"locked", locked.ino, &Default::default())
+        .unwrap();
+    let second = fs
+        .prepare_tree_cleanup(fs.root(), b"replaced", replaced.ino, &Default::default())
+        .unwrap();
+    storage.chmod("/locked", 0o500).unwrap();
+    storage.rename("/replaced", "/moved", false).unwrap();
+    storage.mkdir_all("/replaced").unwrap();
+    assert!(fs.destroy().unwrap_err().starts_with("EACCES:"));
+    storage.chmod("/locked", 0o700).unwrap();
+    storage.remove_path("/replaced").unwrap();
+    storage.rename("/moved", "/replaced", false).unwrap();
+    assert!(
+        first
+            .remove(&Default::default())
+            .unwrap_err()
+            .starts_with("EACCES:")
+    );
+    assert!(
+        second
+            .remove(&Default::default())
+            .unwrap_err()
+            .starts_with("EAGAIN:")
+    );
+    assert!(fs.destroy().unwrap_err().starts_with("EACCES:"));
+}

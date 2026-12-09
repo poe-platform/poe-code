@@ -1,4 +1,4 @@
-// Exercise AES authentication and storage policy without scheduling expensive KDF work.
+import { readFuseDirectory, readFuseFile, writeFuseFile, statFusePath, mkdirFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 vi.mock("node:crypto", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:crypto")>();
   return {
@@ -11,10 +11,11 @@ vi.mock("node:crypto", async (importOriginal) => {
 });
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { onTestFinished } from "vitest";
 import path from "node:path";
 import { createSecretStore } from "./index.js";
-import type { EncryptedFileStoreFileSystem } from "./encrypted-file-store.js";
 import {
   EncryptedFileStore,
 } from "./encrypted-file-store.js";
@@ -22,10 +23,7 @@ import { KeychainStore } from "./keychain-store.js";
 
 // --- createSecretStore ---
 
-function createMemFs(): EncryptedFileStoreFileSystem {
-  const volume = new Volume();
-  return createFsFromVolume(volume).promises as unknown as EncryptedFileStoreFileSystem;
-}
+function createMemFs(): FuseFileSystem { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); return fs; }
 
 function createKeychainCommandRunner() {
   return vi.fn(async (_command: string, args: string[]) => {
@@ -94,7 +92,7 @@ describe("createSecretStore", () => {
 
     await result.store.set("test-secret");
     expect(await result.store.get()).toBe("test-secret");
-    expect(await fs.readFile(filePath, "utf8")).not.toContain("test-secret");
+    expect(await readFuseFile(fs, filePath).then(bytes => new TextDecoder().decode(bytes))).not.toContain("test-secret");
 
     await result.store.delete();
     expect(await result.store.get()).toBeNull();
@@ -247,20 +245,12 @@ describe("createSecretStore", () => {
 
 // --- EncryptedFileStore ---
 
-interface StatFileSystem extends EncryptedFileStoreFileSystem {
-  stat(path: string): Promise<{ mode: number }>;
-}
-
-function createStatMemFs(): StatFileSystem {
-  const volume = new Volume();
-  return createFsFromVolume(volume).promises as unknown as StatFileSystem;
-}
 
 const ENCRYPTED_STORE_SALT = "test-app:encrypted-store:v1";
 
 describe("EncryptedFileStore", () => {
   it("encrypts values with AES-256-GCM and uses a random IV per write", async () => {
-    const fs = createStatMemFs();
+    const fs = createMemFs();
     const filePath = "/home/test/.app/credentials.enc";
     const store = new EncryptedFileStore({
       fs,
@@ -270,7 +260,7 @@ describe("EncryptedFileStore", () => {
     });
 
     await store.set("secret-value");
-    const firstPayload = await fs.readFile(filePath, "utf8");
+    const firstPayload = await readFuseFile(fs, filePath).then(bytes => new TextDecoder().decode(bytes));
     const firstDocument = JSON.parse(firstPayload) as {
       version: number;
       iv: string;
@@ -285,14 +275,14 @@ describe("EncryptedFileStore", () => {
     expect(firstDocument.ciphertext.length).toBeGreaterThan(0);
 
     await store.set("secret-value");
-    const secondPayload = await fs.readFile(filePath, "utf8");
+    const secondPayload = await readFuseFile(fs, filePath).then(bytes => new TextDecoder().decode(bytes));
 
     expect(secondPayload).not.toBe(firstPayload);
     await expect(store.get()).resolves.toBe("secret-value");
   });
 
   it("ignores inherited encrypted document fields", async () => {
-    const fs = createStatMemFs();
+    const fs = createMemFs();
     const filePath = "/home/test/.app/credentials.enc";
     const store = new EncryptedFileStore({
       fs,
@@ -303,9 +293,9 @@ describe("EncryptedFileStore", () => {
 
     await store.set("secret-value");
     const encryptedDocument = JSON.parse(
-      await fs.readFile(filePath, "utf8")
+      await readFuseFile(fs, filePath).then(bytes => new TextDecoder().decode(bytes))
     ) as Record<string, unknown>;
-    await fs.writeFile(filePath, "{}", { encoding: "utf8" });
+    await writeFuseFile(fs, filePath, new TextEncoder().encode("{}"));
 
     await withObjectPrototypeProperties(encryptedDocument, async () => {
       await expect(store.get()).resolves.toBeNull();
@@ -313,7 +303,7 @@ describe("EncryptedFileStore", () => {
   });
 
   it("derives machine-bound key using hostname and username", async () => {
-    const fs = createStatMemFs();
+    const fs = createMemFs();
     const filePath = "/home/test/.app/credentials.enc";
     const writerStore = new EncryptedFileStore({
       fs,
@@ -334,7 +324,7 @@ describe("EncryptedFileStore", () => {
   });
 
   it("uses configurable default directory and file name", async () => {
-    const fs = createStatMemFs();
+    const fs = createMemFs();
     const store = new EncryptedFileStore({
       fs,
       salt: ENCRYPTED_STORE_SALT,
@@ -347,14 +337,14 @@ describe("EncryptedFileStore", () => {
     await store.set("default-path-value");
 
     await expect(
-      fs.readFile("/home/custom/.my-app/secret.enc", "utf8")
+      readFuseFile(fs, "/home/custom/.my-app/secret.enc").then(bytes => new TextDecoder().decode(bytes))
     ).resolves.toContain("ciphertext");
     await expect(store.get()).resolves.toBe("default-path-value");
   });
 
   it("rejects default directories that escape the home directory", () => {
     expect(() => new EncryptedFileStore({
-      fs: createStatMemFs(),
+      fs: createMemFs(),
       salt: ENCRYPTED_STORE_SALT,
       defaultDirectory: "../outside-auth",
       defaultFileName: "credentials.enc",
@@ -365,7 +355,7 @@ describe("EncryptedFileStore", () => {
 
   it("rejects default file names that escape the default directory", () => {
     expect(() => new EncryptedFileStore({
-      fs: createStatMemFs(),
+      fs: createMemFs(),
       salt: ENCRYPTED_STORE_SALT,
       defaultDirectory: ".my-app",
       defaultFileName: "../../outside.enc",
@@ -375,7 +365,7 @@ describe("EncryptedFileStore", () => {
   });
 
   it("sets 0600 permissions when writing credentials", async () => {
-    const fs = createStatMemFs();
+    const fs = createMemFs();
     const filePath = "/home/test/.app/credentials.enc";
     const store = new EncryptedFileStore({
       fs,
@@ -386,19 +376,16 @@ describe("EncryptedFileStore", () => {
 
     await store.set("permissioned-value");
 
-    const stats = await fs.stat(filePath);
+    const stats = await statFusePath(fs, filePath);
     expect(stats.mode & 0o777).toBe(0o600);
   });
 
   it("rejects a symlinked credential file before overwriting its target", async () => {
-    const fs = createStatMemFs();
+    const fs = createMemFs();
     const filePath = "/home/test/.app/credentials.enc";
-    await fs.mkdir("/home/test/.app", { recursive: true });
-    await fs.writeFile("/outside.enc", "sentinel", { encoding: "utf8" });
-    await (fs as unknown as { symlink(target: string, path: string): Promise<void> }).symlink(
-      "/outside.enc",
-      filePath
-    );
+    await mkdirFusePath(fs, "/home/test/.app", { recursive: true });
+    await writeFuseFile(fs, "/outside.enc", new TextEncoder().encode("sentinel"));
+    await symlinkFusePath(fs, "/outside.enc", filePath);
     const store = new EncryptedFileStore({
       fs,
       filePath,
@@ -407,17 +394,14 @@ describe("EncryptedFileStore", () => {
     });
 
     await expect(store.set("secret-value")).rejects.toThrow(/symbolic link/i);
-    await expect(fs.readFile("/outside.enc", "utf8")).resolves.toBe("sentinel");
+    await expect(readFuseFile(fs, "/outside.enc").then(bytes => new TextDecoder().decode(bytes))).resolves.toBe("sentinel");
   });
 
   it("rejects reads, writes, and deletes through a symlinked state directory", async () => {
-    const fs = createStatMemFs();
-    await fs.mkdir("/home/test", { recursive: true });
-    await fs.mkdir("/outside", { recursive: true });
-    await (fs as unknown as { symlink(target: string, path: string): Promise<void> }).symlink(
-      "/outside",
-      "/home/test/.app"
-    );
+    const fs = createMemFs();
+    await mkdirFusePath(fs, "/home/test", { recursive: true });
+    await mkdirFusePath(fs, "/outside", { recursive: true });
+    await symlinkFusePath(fs, "/outside", "/home/test/.app");
     const store = new EncryptedFileStore({
       fs,
       filePath: "/home/test/.app/credentials.enc",
@@ -428,17 +412,14 @@ describe("EncryptedFileStore", () => {
     await expect(store.set("secret-value")).rejects.toThrow(/symbolic link/i);
     await expect(store.get()).rejects.toThrow(/symbolic link/i);
     await expect(store.delete()).rejects.toThrow(/symbolic link/i);
-    await expect(fs.readFile("/outside/credentials.enc", "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readFuseFile(fs, "/outside/credentials.enc").then(bytes => new TextDecoder().decode(bytes))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("rejects credentials beneath a symlinked default directory ancestor", async () => {
-    const fs = createStatMemFs();
-    await fs.mkdir("/home/test", { recursive: true });
-    await fs.mkdir("/outside", { recursive: true });
-    await (fs as unknown as { symlink(target: string, path: string): Promise<void> }).symlink(
-      "/outside",
-      "/home/test/.poe-code"
-    );
+    const fs = createMemFs();
+    await mkdirFusePath(fs, "/home/test", { recursive: true });
+    await mkdirFusePath(fs, "/outside", { recursive: true });
+    await symlinkFusePath(fs, "/outside", "/home/test/.poe-code");
     const store = new EncryptedFileStore({
       fs,
       defaultDirectory: ".poe-code/mcp-oauth",
@@ -451,16 +432,13 @@ describe("EncryptedFileStore", () => {
     await expect(store.set("secret-value")).rejects.toThrow(/symbolic link/i);
     await expect(store.get()).rejects.toThrow(/symbolic link/i);
     await expect(store.delete()).rejects.toThrow(/symbolic link/i);
-    await expect(fs.readFile("/outside/mcp-oauth/credentials.enc", "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readFuseFile(fs, "/outside/mcp-oauth/credentials.enc").then(bytes => new TextDecoder().decode(bytes))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("allows credentials beneath a symlinked operating-system path ancestor", async () => {
-    const fs = createStatMemFs();
-    await fs.mkdir("/private/var/tmp/home/.app", { recursive: true });
-    await (fs as unknown as { symlink(target: string, path: string): Promise<void> }).symlink(
-      "/private/var",
-      "/var"
-    );
+    const fs = createMemFs();
+    await mkdirFusePath(fs, "/private/var/tmp/home/.app", { recursive: true });
+    await symlinkFusePath(fs, "/private/var", "/var");
     const store = new EncryptedFileStore({
       fs,
       filePath: "/var/tmp/home/.app/credentials.enc",
@@ -474,13 +452,10 @@ describe("EncryptedFileStore", () => {
   });
 
   it("rejects explicit credential paths beneath a symlinked ancestor", async () => {
-    const fs = createStatMemFs();
-    await fs.mkdir("/home/test", { recursive: true });
-    await fs.mkdir("/outside/subdir", { recursive: true });
-    await (fs as unknown as { symlink(target: string, path: string): Promise<void> }).symlink(
-      "/outside",
-      "/home/test/.app"
-    );
+    const fs = createMemFs();
+    await mkdirFusePath(fs, "/home/test", { recursive: true });
+    await mkdirFusePath(fs, "/outside/subdir", { recursive: true });
+    await symlinkFusePath(fs, "/outside", "/home/test/.app");
     const store = new EncryptedFileStore({
       fs,
       filePath: "/home/test/.app/subdir/credentials.enc",
@@ -491,26 +466,17 @@ describe("EncryptedFileStore", () => {
     await expect(store.set("secret-value")).rejects.toThrow(/symbolic link/i);
     await expect(store.get()).rejects.toThrow(/symbolic link/i);
     await expect(store.delete()).rejects.toThrow(/symbolic link/i);
-    await expect(fs.readFile("/outside/subdir/credentials.enc", "utf8")).rejects.toMatchObject({
+    await expect(readFuseFile(fs, "/outside/subdir/credentials.enc").then(bytes => new TextDecoder().decode(bytes))).rejects.toMatchObject({
       code: "ENOENT"
     });
   });
 
   it("removes a new credential when permission hardening fails", async () => {
-    let storedContent: string | undefined;
-    const fs: EncryptedFileStoreFileSystem = {
-      readFile: vi.fn(async () => {
-        if (storedContent === undefined) {
-          throw Object.assign(new Error("missing"), { code: "ENOENT" });
-        }
-        return storedContent;
-      }),
-      mkdir: vi.fn(async () => undefined),
-      rename: vi.fn(async () => undefined),
-      lstat: vi.fn(async () => { throw Object.assign(new Error("missing"), { code: "ENOENT" }); }),
-      writeFile: vi.fn(async (_filePath, data) => { storedContent = String(data); }),
-      chmod: vi.fn(async () => { throw new Error("chmod denied"); }),
-      unlink: vi.fn(async () => { storedContent = undefined; })
+    const baseFs = createMemFs();
+    const fs: FuseFileSystem = {
+      ...baseFs,
+      setattr: vi.fn(async () => { throw new Error("chmod denied"); }),
+      unlink: vi.fn(baseFs.unlink!)
     };
     const store = new EncryptedFileStore({
       fs,
@@ -521,28 +487,24 @@ describe("EncryptedFileStore", () => {
 
     await expect(store.set("secret")).rejects.toThrow("chmod denied");
     await expect(store.get()).resolves.toBeNull();
-    expect(fs.unlink).toHaveBeenCalledWith(expect.stringMatching(/^\/credentials\.enc\..+\.tmp$/));
+    expect(fs.unlink).toHaveBeenCalledOnce();
+    expect(await readFuseDirectory(baseFs, "/")).toEqual([]);
   });
 
   it("does not follow or remove a colliding temporary credential symlink", async () => {
-    const baseFs = createStatMemFs();
+    const baseFs = createMemFs();
     const filePath = "/home/test/.app/credentials.enc";
-    await baseFs.mkdir(path.dirname(filePath), { recursive: true });
-    await baseFs.mkdir("/outside", { recursive: true });
-    await baseFs.writeFile("/outside/credentials.tmp", "outside-state\n", { encoding: "utf8" });
+    await mkdirFusePath(baseFs, path.dirname(filePath), { recursive: true });
+    await mkdirFusePath(baseFs, "/outside", { recursive: true });
+    await writeFuseFile(baseFs, "/outside/credentials.tmp", new TextEncoder().encode("outside-state\n"));
     let temporaryPath: string | undefined;
-    const fs: EncryptedFileStoreFileSystem = {
+    const fs: FuseFileSystem = {
       ...baseFs,
-      async writeFile(targetPath, data, options) {
-        if (targetPath.startsWith(`${filePath}.`) && targetPath.endsWith(".tmp")) {
-          temporaryPath = targetPath;
-          await (baseFs as unknown as { symlink(target: string, path: string): Promise<void> }).symlink(
-            "/outside/credentials.tmp",
-            targetPath
-          );
-        }
-
-        await baseFs.writeFile(targetPath, data, options);
+      async create(parent, name, options) {
+        temporaryPath = `${path.dirname(filePath)}/${new TextDecoder().decode(name)}`;
+        const link = await baseFs.symlink!(parent, name, new TextEncoder().encode("/outside/credentials.tmp"));
+        await baseFs.forget(link.ino, 1);
+        return baseFs.create!(parent, name, options);
       }
     };
     const store = new EncryptedFileStore({
@@ -555,13 +517,13 @@ describe("EncryptedFileStore", () => {
     await expect(store.set("secret")).rejects.toThrow();
 
     expect(temporaryPath).toBeDefined();
-    await expect(baseFs.readFile("/outside/credentials.tmp", "utf8")).resolves.toBe("outside-state\n");
-    expect((await baseFs.lstat(temporaryPath as string)).isSymbolicLink()).toBe(true);
-    await expect(baseFs.readFile(filePath, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readFuseFile(baseFs, "/outside/credentials.tmp").then(bytes => new TextDecoder().decode(bytes))).resolves.toBe("outside-state\n");
+    expect((await statFusePath(baseFs, temporaryPath as string, { followFinal: false })).type === "symlink").toBe(true);
+    await expect(readFuseFile(baseFs, filePath).then(bytes => new TextDecoder().decode(bytes))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("preserves the previous credential when a rotation write fails", async () => {
-    const baseFs = createStatMemFs();
+    const baseFs = createMemFs();
     const filePath = "/home/test/.app/credentials.enc";
     const common = {
       filePath,
@@ -574,11 +536,14 @@ describe("EncryptedFileStore", () => {
     await original.set("old-secret");
 
     let temporaryPath: string | undefined;
-    const fs: EncryptedFileStoreFileSystem = {
+    const fs: FuseFileSystem = {
       ...baseFs,
-      async writeFile(targetPath, _data, options) {
-        temporaryPath = targetPath;
-        await baseFs.writeFile(targetPath, "{", options);
+      async create(parent, name, options) {
+        temporaryPath = `${path.dirname(filePath)}/${new TextDecoder().decode(name)}`;
+        return baseFs.create!(parent, name, options);
+      },
+      async write(ino, handle, offset, bytes, options) {
+        await baseFs.write!(ino, handle, offset, bytes.subarray(0, 1), options);
         throw new Error("credential disk full");
       }
     };
@@ -588,13 +553,13 @@ describe("EncryptedFileStore", () => {
     await expect(original.get()).resolves.toBe("old-secret");
     expect(temporaryPath?.startsWith(`${filePath}.`)).toBe(true);
     expect(temporaryPath?.endsWith(".tmp")).toBe(true);
-    await expect(baseFs.readFile(temporaryPath ?? "", "utf8")).rejects.toMatchObject({
+    await expect(readFuseFile(baseFs, temporaryPath ?? "").then(bytes => new TextDecoder().decode(bytes))).rejects.toMatchObject({
       code: "ENOENT"
     });
   });
 
   it("does not share cached keys between ambiguous identity tuples", async () => {
-    const fs = createStatMemFs();
+    const fs = createMemFs();
     const filePath = "/home/test/.app/collision.enc";
     const writer = new EncryptedFileStore({
       fs,
@@ -615,7 +580,7 @@ describe("EncryptedFileStore", () => {
   });
 
   it("retries encryption-key derivation after a transient failure", async () => {
-    const fs = createStatMemFs();
+    const fs = createMemFs();
     const getMachineIdentity = vi.fn()
       .mockRejectedValueOnce(new Error("identity unavailable"))
       .mockResolvedValue({ hostname: "host", username: "user" });
@@ -632,7 +597,7 @@ describe("EncryptedFileStore", () => {
   });
 
   it("returns null instead of throwing when decryption fails", async () => {
-    const fs = createStatMemFs();
+    const fs = createMemFs();
     const filePath = "/home/test/.app/credentials.enc";
     const store = new EncryptedFileStore({
       fs,
@@ -641,12 +606,8 @@ describe("EncryptedFileStore", () => {
       getMachineIdentity: () => ({ hostname: "host-a", username: "user-a" })
     });
 
-    await fs.mkdir("/home/test/.app", { recursive: true });
-    await fs.writeFile(
-      filePath,
-      "{\"version\":1,\"iv\":\"aQ==\",\"authTag\":\"Yg==\",\"ciphertext\":\"Yw==\"}",
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(fs, "/home/test/.app", { recursive: true });
+    await writeFuseFile(fs, filePath, new TextEncoder().encode("{\"version\":1,\"iv\":\"aQ==\",\"authTag\":\"Yg==\",\"ciphertext\":\"Yw==\"}"));
 
     await expect(store.get()).resolves.toBeNull();
   });
@@ -658,32 +619,26 @@ describe("EncryptedFileStore", () => {
     const reader = new EncryptedFileStore({ ...input, throwOnInvalidDocument: true, salt: mode === "wrong-key" ? "wrong-fixture" : input.salt });
     expect(await reader.get()).toBeNull();
     await writer.set("private-credential");
-    if (mode === "malformed") await fs.writeFile(filePath, "private-invalid-document");
+    if (mode === "malformed") await writeFuseFile(fs, filePath, new TextEncoder().encode("private-invalid-document"));
     if (mode === "tampered") {
-      const value = JSON.parse(await fs.readFile(filePath, "utf8"));
+      const value = JSON.parse(await readFuseFile(fs, filePath).then(bytes => new TextDecoder().decode(bytes)));
       value.authTag = Buffer.alloc(16).toString("base64");
-      await fs.writeFile(filePath, JSON.stringify(value));
+      await writeFuseFile(fs, filePath, new TextEncoder().encode(JSON.stringify(value)));
     }
     const error = await reader.get().catch(error => error);
     expect(error).toBeInstanceOf(Error);
     expect(error.message).toContain("Invalid encrypted credential document");
     expect(error.message).not.toContain("private");
-    expect(await fs.readFile(filePath, "utf8")).not.toBe("");
+    expect(await readFuseFile(fs, filePath).then(bytes => new TextDecoder().decode(bytes))).not.toBe("");
   });
 
   it("does not treat inherited filesystem error codes as missing files", async () => {
-    const fs: EncryptedFileStoreFileSystem = {
-      readFile: vi.fn(async () => {
-        throw new Error("read permission denied");
-      }),
-      writeFile: vi.fn(async () => undefined),
-      mkdir: vi.fn(async () => undefined),
-      rename: vi.fn(async () => undefined),
-      lstat: vi.fn(async () => {
-        throw Object.assign(new Error("missing"), { code: "ENOENT" });
-      }),
-      unlink: vi.fn(async () => undefined),
-      chmod: vi.fn(async () => undefined)
+    const baseFs = createMemFs();
+    await mkdirFusePath(baseFs, "/home/test/.app", { recursive: true });
+    await writeFuseFile(baseFs, "/home/test/.app/credentials.enc", new TextEncoder().encode("{}"));
+    const fs: FuseFileSystem = {
+      ...baseFs,
+      read: vi.fn(async () => { throw new Error("read permission denied"); })
     };
     const store = new EncryptedFileStore({
       fs,
@@ -698,7 +653,7 @@ describe("EncryptedFileStore", () => {
   });
 
   it("deletes encrypted file", async () => {
-    const fs = createStatMemFs();
+    const fs = createMemFs();
     const filePath = "/home/test/.app/credentials.enc";
     const store = new EncryptedFileStore({
       fs,
@@ -712,7 +667,7 @@ describe("EncryptedFileStore", () => {
     await store.delete();
 
     await expect(store.get()).resolves.toBeNull();
-    await expect(fs.readFile(filePath, "utf8")).rejects.toMatchObject({
+    await expect(readFuseFile(fs, filePath).then(bytes => new TextDecoder().decode(bytes))).rejects.toMatchObject({
       code: "ENOENT"
     });
   });

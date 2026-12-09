@@ -1,12 +1,15 @@
+import { writeFuseFile, readFuseFile, readFuseDirectory, mkdirFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { onTestFinished } from "vitest";
 import { setImmediate } from "node:timers/promises";
 import { EncryptedFileStore } from "./encrypted-file-store.js";
 import { KeychainStore } from "./keychain-store.js";
 import { withSecretStoreFileLock } from "./transaction-lock.js";
 
 function fixture() {
-  const fs = createFsFromVolume(new Volume()).promises;
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
   const store = (filePath = "/home/test/credential.enc") => new EncryptedFileStore({ fs, filePath, salt: "fixture", getMachineIdentity: () => ({ hostname: "host", username: "user" }) });
   return { fs, store };
 }
@@ -23,9 +26,9 @@ it.each(["file", "keychain", "raw"] as const)("retains a hidden %s acquisition t
 it.each(["file", "keychain", "raw"] as const)("retains hidden %s cancellation through an initial path wait", async kind => {
   const f = fixture(), entered = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>();
   let waiting = true;
-  const fs = { ...f.fs, lstat: async (...args: Parameters<typeof f.fs.lstat>) => {
+  const fs = { ...f.fs, lookup: async (...args: Parameters<typeof f.fs.lookup>) => {
     if (waiting) { waiting = false; entered.resolve(); await resume.promise; }
-    return f.fs.lstat(...args);
+    return f.fs.lookup(...args);
   } };
   const controller = new AbortController(), reason = new Error("original hidden acquisition cancellation");
   const options = { signal: controller.signal }, operation = vi.fn(async () => "must remain uncalled");
@@ -42,28 +45,38 @@ it.each(["file", "keychain", "raw"] as const)("retains hidden %s cancellation th
 it("preserves a publication file it did not create when exclusive creation fails", async () => {
   const f = fixture();
   let existing = "";
-  const fs = { ...f.fs, writeFile: async (...args: Parameters<typeof f.fs.writeFile>) => {
-    if (String(args[0]).endsWith(".tmp")) {
-      existing = String(args[0]);
-      await f.fs.writeFile(existing, "another owner's publication");
+  const fs = { ...f.fs, create: async (...args: Parameters<NonNullable<typeof f.fs.create>>) => {
+    const name = new TextDecoder().decode(args[1]);
+    if (name.endsWith(".tmp")) {
+      existing = `/locks/${name}`;
+      await writeFuseFile(f.fs, existing, new TextEncoder().encode("another owner's publication"));
       throw Object.assign(new Error("publication exists"), { code: "EEXIST" });
     }
-    return f.fs.writeFile(...args);
+    return f.fs.create!(...args);
   } };
   const operation = vi.fn(async () => {});
   await expect(withSecretStoreFileLock(fs, "/locks", operation)).rejects.toThrow("publication exists");
   expect(operation).not.toHaveBeenCalled();
-  expect(await f.fs.readFile(existing, "utf8")).toBe("another owner's publication");
+  expect(await readFuseFile(f.fs, existing).then(bytes => new TextDecoder().decode(bytes))).toBe("another owner's publication");
 });
 
 it("cleans partial publication writes and preserves the original failure", async () => {
   const f = fixture(), failure = new Error("publication write failed");
-  const fs = { ...f.fs, writeFile: async (...args: Parameters<typeof f.fs.writeFile>) => {
-    await f.fs.writeFile(...args);
-    if (String(args[0]).endsWith(".tmp")) throw failure;
-  } };
+  let publicationHandle: unknown;
+  const fs = { ...f.fs,
+    create: async (...args: Parameters<NonNullable<typeof f.fs.create>>) => {
+      const file = await f.fs.create!(...args);
+      if (new TextDecoder().decode(args[1]).endsWith(".tmp")) publicationHandle = file.fh;
+      return file;
+    },
+    write: async (...args: Parameters<NonNullable<typeof f.fs.write>>) => {
+      const count = await f.fs.write!(...args);
+      if (args[1] === publicationHandle) throw failure;
+      return count;
+    }
+  };
   await expect(withSecretStoreFileLock(fs, "/locks", async () => {})).rejects.toBe(failure);
-  expect(await f.fs.readdir("/locks")).toEqual([]);
+  expect(await readFuseDirectory(f.fs, "/locks").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).toEqual([]);
 });
 
 it("retains operation and cleanup failures when removing its claim fails", async () => {
@@ -76,9 +89,9 @@ it("retains operation and cleanup failures when removing its claim fails", async
 
 it("rejects a Keychain lock directory reached through a symbolic-link parent", async () => {
   const f = fixture();
-  await f.fs.mkdir("/home/test", { recursive: true });
-  await f.fs.mkdir("/other", { recursive: true });
-  await f.fs.symlink("/other", "/home/test/keychain-locks");
+  await mkdirFusePath(f.fs, "/home/test", { recursive: true });
+  await mkdirFusePath(f.fs, "/other", { recursive: true });
+  await symlinkFusePath(f.fs, "/other", "/home/test/keychain-locks");
   const operation = vi.fn(async () => {});
   const store = new KeychainStore({ service: "service", account: "account", lock: { fs: f.fs, directory: "/home/test/keychain-locks" } });
   await expect(store.withLock(operation)).rejects.toThrow("symbolic link");
@@ -132,9 +145,9 @@ it("releases failed transactions and returns operation failures unchanged", asyn
 
 it("rejects symbolic links in the lock path before executing the transaction", async () => {
   const f = fixture();
-  await f.fs.mkdir("/home/test", { recursive: true });
-  await f.fs.mkdir("/other", { recursive: true });
-  await f.fs.symlink("/other", "/home/test/credential.enc.lock");
+  await mkdirFusePath(f.fs, "/home/test", { recursive: true });
+  await mkdirFusePath(f.fs, "/other", { recursive: true });
+  await symlinkFusePath(f.fs, "/other", "/home/test/credential.enc.lock");
   const operation = vi.fn(async () => {});
   await expect(f.store().withLock(operation)).rejects.toThrow("symbolic link");
   expect(operation).not.toHaveBeenCalled();
@@ -144,9 +157,9 @@ it("recovers a dead owner's unique claim without deleting a live claim", async (
   const f = fixture();
   const deadPid = process.pid + 1_000_000;
   const directory = "/home/test/credential.enc.lock";
-  await f.fs.mkdir(directory, { recursive: true });
+  await mkdirFusePath(f.fs, directory, { recursive: true });
   const abandoned = `${directory}/${deadPid}-abandoned.claim`;
-  await f.fs.writeFile(abandoned, JSON.stringify({ ticket: 1 }));
+  await writeFuseFile(f.fs, abandoned, new TextEncoder().encode(JSON.stringify({ ticket: 1 })));
   const kill = process.kill;
   const check = vi.spyOn(process, "kill").mockImplementation((pid, signal) => {
     if (pid === deadPid) throw Object.assign(new Error("dead owner"), { code: "ESRCH" });
@@ -154,30 +167,30 @@ it("recovers a dead owner's unique claim without deleting a live claim", async (
   });
   try {
     expect(await f.store().withLock(async () => "recovered")).toBe("recovered");
-    expect(await f.fs.readdir(directory)).toEqual([]);
+    expect(await readFuseDirectory(f.fs, directory).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).toEqual([]);
   } finally { check.mockRestore(); }
 });
 
 it("never steals a live owner's incomplete claim by age or expiry", async () => {
   const f = fixture(), directory = "/home/test/credential.enc.lock";
-  await f.fs.mkdir(directory, { recursive: true });
+  await mkdirFusePath(f.fs, directory, { recursive: true });
   const incomplete = `${directory}/${process.pid}-incomplete.claim`;
-  await f.fs.writeFile(incomplete, "");
+  await writeFuseFile(f.fs, incomplete, new TextEncoder().encode(""));
   const operation = vi.fn(async () => {});
   await expect(f.store().withLock(operation, { timeoutMs: 1 })).rejects.toThrow("lock");
   expect(operation).not.toHaveBeenCalled();
-  expect(await f.fs.readFile(incomplete, "utf8")).toBe("");
+  expect(await readFuseFile(f.fs, incomplete).then(bytes => new TextDecoder().decode(bytes))).toBe("");
 });
 
 it("fails closed on a ticket overflow while retaining the current owner", async () => {
   const f = fixture(), directory = "/home/test/credential.enc.lock";
-  await f.fs.mkdir(directory, { recursive: true });
+  await mkdirFusePath(f.fs, directory, { recursive: true });
   const owner = `${process.pid}-owner.claim`;
-  await f.fs.writeFile(`${directory}/${owner}`, JSON.stringify({ ticket: Number.MAX_SAFE_INTEGER }));
+  await writeFuseFile(f.fs, `${directory}/${owner}`, new TextEncoder().encode(JSON.stringify({ ticket: Number.MAX_SAFE_INTEGER })));
   const operation = vi.fn(async () => {});
   await expect(f.store().withLock(operation)).rejects.toThrow("overflow");
   expect(operation).not.toHaveBeenCalled();
-  expect(await f.fs.readdir(directory)).toEqual([owner]);
+  expect(await readFuseDirectory(f.fs, directory).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).toEqual([owner]);
 });
 
 it("admits at most one concurrent owner when many instances choose tickets together", async () => {
@@ -190,7 +203,7 @@ it("admits at most one concurrent owner when many instances choose tickets toget
   })));
   expect(maximum).toBe(1);
   expect(completed).toBe(12);
-  expect(await f.fs.readdir("/home/test/credential.enc.lock")).toEqual([]);
+  expect(await readFuseDirectory(f.fs, "/home/test/credential.enc.lock").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).toEqual([]);
 });
 
 it("locks the same Keychain service/account across instances without executing secret commands", async () => {
@@ -208,7 +221,7 @@ it("locks the same Keychain service/account across instances without executing s
     expect(runCommand).not.toHaveBeenCalled();
   } finally { release.resolve(); await Promise.allSettled([first, second]); }
   expect(await second).toBe("after owner");
-  const names = await f.fs.readdir("/home/test/keychain-locks");
+  const names = await readFuseDirectory(f.fs, "/home/test/keychain-locks").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)));
   expect(names).toHaveLength(2);
   expect(names.join(" ")).not.toContain("account");
   expect(names.join(" ")).not.toContain("service");
@@ -217,9 +230,9 @@ it("locks the same Keychain service/account across instances without executing s
 it.each(["file", "keychain", "raw"] as const)("retains %s lock cancellation while its initial path check waits", async kind => {
   const f = fixture(), entered = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>();
   let waiting = true;
-  const fs = { ...f.fs, lstat: async (...args: Parameters<typeof f.fs.lstat>) => {
+  const fs = { ...f.fs, lookup: async (...args: Parameters<typeof f.fs.lookup>) => {
     if (waiting) { waiting = false; entered.resolve(); await resume.promise; }
-    return f.fs.lstat(...args);
+    return f.fs.lookup(...args);
   } };
   const controller = new AbortController(), reason = new Error("cancel original lock acquisition"), options = { signal: controller.signal };
   const operation = vi.fn(async () => "should not enter canceled lock");
@@ -237,9 +250,9 @@ it.each(["file", "keychain", "raw"] as const)("retains %s lock cancellation whil
 it.each(["file", "keychain", "raw"] as const)("ignores an unrelated replacement %s lock signal during path checks", async kind => {
   const f = fixture(), entered = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>();
   let waiting = true;
-  const fs = { ...f.fs, lstat: async (...args: Parameters<typeof f.fs.lstat>) => {
+  const fs = { ...f.fs, lookup: async (...args: Parameters<typeof f.fs.lookup>) => {
     if (waiting) { waiting = false; entered.resolve(); await resume.promise; }
-    return f.fs.lstat(...args);
+    return f.fs.lookup(...args);
   } };
   const options = { signal: new AbortController().signal }, operation = vi.fn(async () => "original lock policy");
   const store = kind === "file" ? new EncryptedFileStore({ fs, filePath: "/home/test/credential.enc", salt: "fixture" })

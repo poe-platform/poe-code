@@ -1,10 +1,20 @@
+import {
+  readFuseFile,
+  mkdirFusePath,
+  writeFuseFile,
+  setattrFusePath,
+  renameFusePath,
+  removeFusePath,
+  statFusePath
+} from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID, scrypt } from "node:crypto";
-import { promises as fs } from "node:fs";
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
 import { homedir, hostname, userInfo } from "node:os";
 import path from "node:path";
 import { hasOwnErrorCode } from "./error-codes.js";
 import type { SecretStore } from "./types.js";
-import { withSecretStoreFileLock, type SecretStoreLockOptions, type SecretStoreLockFileSystem } from "./transaction-lock.js";
+import { withSecretStoreFileLock, type SecretStoreLockOptions } from "./transaction-lock.js";
 
 const derivedKeyCache = new Map<string, Promise<Buffer>>();
 
@@ -27,23 +37,8 @@ export interface MachineIdentity {
   username: string;
 }
 
-export interface EncryptedFileStoreFileSystem {
-  readdir?(path: string): Promise<string[]>;
-  readFile(path: string, encoding: BufferEncoding): Promise<string>;
-  writeFile(
-    path: string,
-    data: string | NodeJS.ArrayBufferView,
-    options?: { encoding?: BufferEncoding; flag?: string; mode?: number }
-  ): Promise<void>;
-  mkdir(path: string, options?: { recursive?: boolean }): Promise<void | string | undefined>;
-  rename(oldPath: string, newPath: string): Promise<void>;
-  lstat(path: string): Promise<{ isSymbolicLink(): boolean }>;
-  unlink(path: string): Promise<void>;
-  chmod(path: string, mode: number): Promise<void>;
-}
-
 export interface EncryptedFileStoreInput {
-  fs?: EncryptedFileStoreFileSystem;
+  fs?: FuseFileSystem;
   filePath?: string;
   salt: string;
   defaultDirectory?: string;
@@ -56,7 +51,7 @@ export interface EncryptedFileStoreInput {
 }
 
 export class EncryptedFileStore implements SecretStore {
-  private readonly fs: EncryptedFileStoreFileSystem;
+  private readonly fs?: FuseFileSystem;
   private readonly filePath: string;
   private readonly symbolicLinkCheckStartPath: string | null;
   private readonly salt: string;
@@ -66,7 +61,7 @@ export class EncryptedFileStore implements SecretStore {
   private readonly throwOnInvalidDocument: boolean;
 
   constructor(input: EncryptedFileStoreInput) {
-    this.fs = input.fs ?? fs;
+    this.fs = input.fs;
     this.salt = input.salt;
     if (input.filePath === undefined) {
       const homeDirectory = (input.getHomeDirectory ?? homedir)();
@@ -74,11 +69,7 @@ export class EncryptedFileStore implements SecretStore {
       const defaultFileName = input.defaultFileName ?? "credentials.enc";
       assertSafeDefaultDirectory(defaultDirectory);
       assertSafeDefaultFileName(defaultFileName);
-      this.filePath = path.join(
-        homeDirectory,
-        defaultDirectory,
-        defaultFileName
-      );
+      this.filePath = path.join(homeDirectory, defaultDirectory, defaultFileName);
       this.symbolicLinkCheckStartPath = resolveDefaultDirectoryCheckStart(
         homeDirectory,
         defaultDirectory
@@ -93,108 +84,165 @@ export class EncryptedFileStore implements SecretStore {
   }
 
   async get(): Promise<string | null> {
-    await this.assertCredentialPathHasNoSymbolicLinks(this.filePath);
-    let rawDocument: string;
+    const fs = this.fs ?? (await openRealFuseFileSystem("/"));
+    let failed = false;
     try {
-      rawDocument = await this.fs.readFile(this.filePath, "utf8");
+      await this.assertCredentialPathHasNoSymbolicLinks(fs, this.filePath);
+      let rawDocument: string;
+      try {
+        rawDocument = await readFuseFile(fs, this.filePath).then((bytes) =>
+          new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+        );
+      } catch (error) {
+        if (isNotFoundError(error)) {
+          return null;
+        }
+        throw error;
+      }
+
+      const document = parseEncryptedDocument(rawDocument);
+      if (!document) {
+        if (this.throwOnInvalidDocument)
+          throw new Error(
+            "Invalid encrypted credential document; reset the store explicitly to recover"
+          );
+        return null;
+      }
+
+      const key = await this.getEncryptionKey();
+
+      try {
+        const iv = Buffer.from(document.iv, "base64");
+        const authTag = Buffer.from(document.authTag, "base64");
+        const ciphertext = Buffer.from(document.ciphertext, "base64");
+
+        if (
+          iv.byteLength !== ENCRYPTION_IV_BYTES ||
+          authTag.byteLength !== ENCRYPTION_AUTH_TAG_BYTES
+        ) {
+          if (this.throwOnInvalidDocument)
+            throw new Error(
+              "Invalid encrypted credential document; reset the store explicitly to recover"
+            );
+          return null;
+        }
+
+        const decipher = createDecipheriv(ENCRYPTION_ALGORITHM, key, iv);
+        decipher.setAuthTag(authTag);
+        const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+        return plaintext.toString("utf8");
+      } catch {
+        if (this.throwOnInvalidDocument)
+          throw new Error(
+            "Invalid encrypted credential document; reset the store explicitly to recover"
+          );
+        return null;
+      }
     } catch (error) {
-      if (isNotFoundError(error)) {
-        return null;
-      }
+      failed = true;
       throw error;
-    }
-
-    const document = parseEncryptedDocument(rawDocument);
-    if (!document) {
-      if (this.throwOnInvalidDocument) throw new Error("Invalid encrypted credential document; reset the store explicitly to recover");
-      return null;
-    }
-
-    const key = await this.getEncryptionKey();
-
-    try {
-      const iv = Buffer.from(document.iv, "base64");
-      const authTag = Buffer.from(document.authTag, "base64");
-      const ciphertext = Buffer.from(document.ciphertext, "base64");
-
-      if (
-        iv.byteLength !== ENCRYPTION_IV_BYTES ||
-        authTag.byteLength !== ENCRYPTION_AUTH_TAG_BYTES
-      ) {
-        if (this.throwOnInvalidDocument) throw new Error("Invalid encrypted credential document; reset the store explicitly to recover");
-        return null;
-      }
-
-      const decipher = createDecipheriv(ENCRYPTION_ALGORITHM, key, iv);
-      decipher.setAuthTag(authTag);
-      const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
-      return plaintext.toString("utf8");
-    } catch {
-      if (this.throwOnInvalidDocument) throw new Error("Invalid encrypted credential document; reset the store explicitly to recover");
-      return null;
+    } finally {
+      if (!this.fs)
+        await fs.destroy().catch((error) => {
+          if (!failed) throw error;
+        });
     }
   }
 
   async withLock<T>(operation: () => Promise<T>, options: SecretStoreLockOptions = {}): Promise<T> {
     options = { ...options, signal: options.signal, timeoutMs: options.timeoutMs };
-    await this.assertCredentialPathHasNoSymbolicLinks(`${this.filePath}.lock`);
-    if (this.fs.readdir === undefined) throw new Error("Secret-store transaction locks require filesystem readdir support");
-    return withSecretStoreFileLock(this.fs as SecretStoreLockFileSystem, `${this.filePath}.lock`, operation, options);
+    const fs = this.fs ?? (await openRealFuseFileSystem("/"));
+    let failed = false;
+    try {
+      await this.assertCredentialPathHasNoSymbolicLinks(fs, `${this.filePath}.lock`);
+      return await withSecretStoreFileLock(fs, `${this.filePath}.lock`, operation, options);
+    } catch (error) {
+      failed = true;
+      throw error;
+    } finally {
+      if (!this.fs)
+        await fs.destroy().catch((error) => {
+          if (!failed) throw error;
+        });
+    }
   }
 
   async set(value: string): Promise<void> {
-    await this.assertCredentialPathHasNoSymbolicLinks(this.filePath);
-    const key = await this.getEncryptionKey();
-    const iv = this.getRandomBytes(ENCRYPTION_IV_BYTES);
-    const cipher = createCipheriv(ENCRYPTION_ALGORITHM, key, iv);
-    const ciphertext = Buffer.concat([
-      cipher.update(value, "utf8"),
-      cipher.final()
-    ]);
-    const authTag = cipher.getAuthTag();
-
-    const document: EncryptedDocument = {
-      version: ENCRYPTION_VERSION,
-      iv: iv.toString("base64"),
-      authTag: authTag.toString("base64"),
-      ciphertext: ciphertext.toString("base64")
-    };
-
-    await this.fs.mkdir(path.dirname(this.filePath), { recursive: true });
-    await this.assertCredentialPathHasNoSymbolicLinks(this.filePath);
-    const temporaryPath = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`;
-    let temporaryCreated = false;
-
+    const fs = this.fs ?? (await openRealFuseFileSystem("/"));
+    let failed = false;
     try {
-      await this.assertCredentialPathHasNoSymbolicLinks(temporaryPath);
-      await this.fs.writeFile(temporaryPath, JSON.stringify(document), {
-        encoding: "utf8",
-        flag: "wx",
-        mode: ENCRYPTION_FILE_MODE
-      });
-      temporaryCreated = true;
-      await this.fs.chmod(temporaryPath, ENCRYPTION_FILE_MODE);
-      await this.fs.rename(temporaryPath, this.filePath);
-    } catch (error) {
-      if (temporaryCreated || !isAlreadyExistsError(error)) {
-        await removeIfPresent(this.fs, temporaryPath).catch(() => undefined);
+      await this.assertCredentialPathHasNoSymbolicLinks(fs, this.filePath);
+      const key = await this.getEncryptionKey();
+      const iv = this.getRandomBytes(ENCRYPTION_IV_BYTES);
+      const cipher = createCipheriv(ENCRYPTION_ALGORITHM, key, iv);
+      const ciphertext = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
+      const authTag = cipher.getAuthTag();
+
+      const document: EncryptedDocument = {
+        version: ENCRYPTION_VERSION,
+        iv: iv.toString("base64"),
+        authTag: authTag.toString("base64"),
+        ciphertext: ciphertext.toString("base64")
+      };
+
+      await mkdirFusePath(fs, path.dirname(this.filePath), { recursive: true });
+      await this.assertCredentialPathHasNoSymbolicLinks(fs, this.filePath);
+      const temporaryPath = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`;
+      let temporaryCreated = false;
+
+      try {
+        await this.assertCredentialPathHasNoSymbolicLinks(fs, temporaryPath);
+        await writeFuseFile(fs, temporaryPath, new TextEncoder().encode(JSON.stringify(document)), {
+          flag: "wx",
+          mode: ENCRYPTION_FILE_MODE
+        });
+        temporaryCreated = true;
+        await setattrFusePath(fs, temporaryPath, { mode: ENCRYPTION_FILE_MODE });
+        await renameFusePath(fs, temporaryPath, this.filePath);
+      } catch (error) {
+        if (temporaryCreated || !isAlreadyExistsError(error)) {
+          await removeIfPresent(fs, temporaryPath).catch(() => undefined);
+        }
+        throw error;
       }
+    } catch (error) {
+      failed = true;
       throw error;
+    } finally {
+      if (!this.fs)
+        await fs.destroy().catch((error) => {
+          if (!failed) throw error;
+        });
     }
   }
 
   async delete(): Promise<void> {
-    await this.assertCredentialPathHasNoSymbolicLinks(this.filePath);
+    const fs = this.fs ?? (await openRealFuseFileSystem("/"));
+    let failed = false;
     try {
-      await this.fs.unlink(this.filePath);
-    } catch (error) {
-      if (!isNotFoundError(error)) {
-        throw error;
+      await this.assertCredentialPathHasNoSymbolicLinks(fs, this.filePath);
+      try {
+        await removeFusePath(fs, this.filePath);
+      } catch (error) {
+        if (!isNotFoundError(error)) {
+          throw error;
+        }
       }
+    } catch (error) {
+      failed = true;
+      throw error;
+    } finally {
+      if (!this.fs)
+        await fs.destroy().catch((error) => {
+          if (!failed) throw error;
+        });
     }
   }
 
-  private async assertCredentialPathHasNoSymbolicLinks(targetPath: string): Promise<void> {
+  private async assertCredentialPathHasNoSymbolicLinks(
+    fs: FuseFileSystem,
+    targetPath: string
+  ): Promise<void> {
     const resolvedPath = path.resolve(targetPath);
     const protectedPaths = getProtectedCredentialPaths(
       resolvedPath,
@@ -203,9 +251,11 @@ export class EncryptedFileStore implements SecretStore {
 
     for (const currentPath of protectedPaths) {
       try {
-        const stats = await this.fs.lstat(currentPath);
-        if (stats.isSymbolicLink()) {
-          throw new Error(`Refusing to use encrypted credential path through symbolic link: ${currentPath}`);
+        const stats = await statFusePath(fs, currentPath, { followFinal: false });
+        if (stats.type === "symlink") {
+          throw new Error(
+            `Refusing to use encrypted credential path through symbolic link: ${currentPath}`
+          );
         }
       } catch (error) {
         if (isNotFoundError(error)) {
@@ -218,12 +268,14 @@ export class EncryptedFileStore implements SecretStore {
 
   private getEncryptionKey(): Promise<Buffer> {
     if (!this.keyPromise) {
-      const retryableKeyPromise = deriveEncryptionKey(this.getMachineIdentity, this.salt).catch((error) => {
-        if (this.keyPromise === retryableKeyPromise) {
-          this.keyPromise = null;
+      const retryableKeyPromise = deriveEncryptionKey(this.getMachineIdentity, this.salt).catch(
+        (error) => {
+          if (this.keyPromise === retryableKeyPromise) {
+            this.keyPromise = null;
+          }
+          throw error;
         }
-        throw error;
-      });
+      );
       this.keyPromise = retryableKeyPromise;
     }
     return this.keyPromise;
@@ -253,7 +305,10 @@ function getProtectedCredentialPaths(
 
   const protectedPaths = [resolvedStartPath];
   let currentPath = resolvedStartPath;
-  for (const segment of path.relative(resolvedStartPath, resolvedPath).split(path.sep).filter(Boolean)) {
+  for (const segment of path
+    .relative(resolvedStartPath, resolvedPath)
+    .split(path.sep)
+    .filter(Boolean)) {
     currentPath = path.join(currentPath, segment);
     protectedPaths.push(currentPath);
   }
@@ -317,9 +372,9 @@ function isPathInsideOrEqual(childPath: string, parentPath: string): boolean {
   return relativePath === "" || (!relativePath.startsWith("..") && !path.isAbsolute(relativePath));
 }
 
-async function removeIfPresent(fileSystem: EncryptedFileStoreFileSystem, filePath: string): Promise<void> {
+async function removeIfPresent(fileSystem: FuseFileSystem, filePath: string): Promise<void> {
   try {
-    await fileSystem.unlink(filePath);
+    await removeFusePath(fileSystem, filePath);
   } catch (error) {
     if (!isNotFoundError(error)) {
       throw error;
@@ -379,11 +434,7 @@ function parseEncryptedDocument(raw: string): EncryptedDocument | null {
     if (version !== ENCRYPTION_VERSION) {
       return null;
     }
-    if (
-      typeof iv !== "string" ||
-      typeof authTag !== "string" ||
-      typeof ciphertext !== "string"
-    ) {
+    if (typeof iv !== "string" || typeof authTag !== "string" || typeof ciphertext !== "string") {
       return null;
     }
     return {

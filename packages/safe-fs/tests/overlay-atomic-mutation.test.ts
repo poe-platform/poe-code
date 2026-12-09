@@ -186,3 +186,18 @@ test("rename refuses lower inspection without an atomic upper commit before copy
   await expect(statFusePath(upper, "/source")).rejects.toMatchObject({ code: "ENOENT" });
   expect(await readFuseFile(fs, "/source")).toEqual(bytes("before"));
 });
+
+test("failed directory rename preserves foreign children created under its copied upper directory", async () => {
+  const { fs, lower, upper } = fixture();
+  await mkdirFusePath(lower, "/source"); await writeFuseFile(lower, "/source/child", bytes("before"));
+  const rename = upper.rename!.bind(upper);
+  vi.spyOn(upper, "rename").mockImplementation(async (...args) => {
+    await writeFuseFile(upper, "/source/foreign", bytes("keep"));
+    await writeFuseFile(lower, "/source/child", bytes("changed"));
+    return rename(...args);
+  });
+  await expect(renameFusePath(fs, "/source", "/destination")).rejects.toMatchObject({ code: "EAGAIN" });
+  expect(await readFuseFile(upper, "/source/foreign")).toEqual(bytes("keep"));
+  expect(await readFuseFile(fs, "/source/child")).toEqual(bytes("changed"));
+  await expect(statFusePath(fs, "/destination")).rejects.toMatchObject({ code: "ENOENT" });
+});

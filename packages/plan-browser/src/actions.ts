@@ -1,47 +1,73 @@
+import {
+  readFuseFile,
+  writeFuseFile,
+  removeFusePath,
+  statFusePath,
+  resolveFuseParent,
+  rootFuseFileSystem
+} from "@poe-code/safe-fs/runtime-core";
+import { FsError, type FuseFileSystem, type FuseEntry } from "@poe-code/safe-fs/contracts";
 import path from "node:path";
 import { parse, stringify } from "yaml";
 import { spawnSync as nodeSpawnSync } from "node:child_process";
 import { isPlanMetaDocument } from "./discovery.js";
 import { hasOwnErrorCode } from "./error-codes.js";
 import { readSavedForLaterMetadata, writeSavedForLaterReason } from "./format.js";
-import type { ActionFs, PlanFormat, PlanReadiness, SavedForLaterMetadata } from "./types.js";
+import type { PlanFormat, PlanReadiness, SavedForLaterMetadata } from "./types.js";
 
 const LATER_DIRECTORY = "later";
 
 export async function setPlanReadiness(
   absolutePath: string,
   readiness: PlanReadiness,
-  fs: Pick<ActionFs, "readFile" | "writeFile">
+  fs: FuseFileSystem
 ): Promise<void> {
   rejectPlanMetaDocument(absolutePath, "change readiness for");
-  const content = await fs.readFile(absolutePath, "utf8");
-  const lowerPath = absolutePath.toLowerCase();
-  if (lowerPath.endsWith(".yaml") || lowerPath.endsWith(".yml")) {
-    const parsed = parse(content) as unknown;
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-      throw new Error(`${absolutePath}: plan YAML must contain an object`);
+  const parent = await resolveFuseParent(fs, absolutePath);
+  let failed = false;
+  try {
+    fs = rootFuseFileSystem(fs, parent);
+    const name = path.basename(absolutePath);
+    const content = new TextDecoder().decode(await readFuseFile(fs, name, { noFollow: true }));
+    const lowerPath = absolutePath.toLowerCase();
+    if (lowerPath.endsWith(".yaml") || lowerPath.endsWith(".yml")) {
+      const parsed = parse(content) as unknown;
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+        throw new Error(`${absolutePath}: plan YAML must contain an object`);
+      }
+      const metadata = parsed as Record<string, unknown>;
+      metadata.readiness = readiness;
+      await writeFuseFile(fs, name, new TextEncoder().encode(stringify(metadata)), {
+        noFollow: true
+      });
+      return;
     }
-    const metadata = parsed as Record<string, unknown>;
+    const lineBreak = content.startsWith("---\r\n") ? "\r\n" : "\n";
+    const normalized = content.replaceAll("\r\n", "\n");
+    const hasFrontmatter = normalized.startsWith("---\n");
+    const closing = hasFrontmatter ? normalized.indexOf("\n---", 4) : -1;
+    if (hasFrontmatter && closing === -1) {
+      throw new Error(`${absolutePath}: missing YAML frontmatter end delimiter (---)`);
+    }
+    const parsed = parse(hasFrontmatter ? normalized.slice(4, closing) : "") as unknown;
+    const metadata =
+      typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : {};
     metadata.readiness = readiness;
-    await fs.writeFile(absolutePath, stringify(metadata), "utf8");
-    return;
+    const body = hasFrontmatter ? normalized.slice(closing + 4).replace(/^\n/, "") : normalized;
+    const next = `---\n${stringify(metadata).trimEnd()}\n---\n${body}`;
+    await writeFuseFile(fs, name, new TextEncoder().encode(next.replaceAll("\n", lineBreak)), {
+      noFollow: true
+    });
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    await parent.forget().catch((error: unknown) => {
+      if (!failed) throw error;
+    });
   }
-  const lineBreak = content.startsWith("---\r\n") ? "\r\n" : "\n";
-  const normalized = content.replaceAll("\r\n", "\n");
-  const hasFrontmatter = normalized.startsWith("---\n");
-  const closing = hasFrontmatter ? normalized.indexOf("\n---", 4) : -1;
-  if (hasFrontmatter && closing === -1) {
-    throw new Error(`${absolutePath}: missing YAML frontmatter end delimiter (---)`);
-  }
-  const parsed = parse(hasFrontmatter ? normalized.slice(4, closing) : "") as unknown;
-  const metadata =
-    typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  metadata.readiness = readiness;
-  const body = hasFrontmatter ? normalized.slice(closing + 4).replace(/^\n/, "") : normalized;
-  const next = `---\n${stringify(metadata).trimEnd()}\n---\n${body}`;
-  await fs.writeFile(absolutePath, next.replaceAll("\n", lineBreak), "utf8");
 }
 
 /**
@@ -80,7 +106,7 @@ export async function editPlan(
   options: {
     env?: Record<string, string | undefined>;
     spawnSync?: typeof nodeSpawnSync;
-    fs: Pick<ActionFs, "readFile">;
+    fs: FuseFileSystem;
   }
 ): Promise<{ changed: boolean }> {
   const before = await readContent(absolutePath, options.fs);
@@ -89,12 +115,9 @@ export async function editPlan(
   return { changed: before !== after };
 }
 
-async function readContent(
-  absolutePath: string,
-  fs: Pick<ActionFs, "readFile">
-): Promise<string | undefined> {
+async function readContent(absolutePath: string, fs: FuseFileSystem): Promise<string | undefined> {
   try {
-    return await fs.readFile(absolutePath, "utf8");
+    return new TextDecoder().decode(await readFuseFile(fs, absolutePath, { noFollow: true }));
   } catch (error) {
     if (hasErrorCode(error, "ENOENT")) {
       return undefined;
@@ -103,56 +126,80 @@ async function readContent(
   }
 }
 
-async function archiveSelectedPlan(
-  entry: Pick<{ absolutePath: string }, "absolutePath">,
-  fs: ActionFs
+async function moveIntoPlanDirectory(
+  absolutePath: string,
+  directoryName: string,
+  label: string,
+  fs: FuseFileSystem
 ): Promise<string> {
-  rejectPlanMetaDocument(entry.absolutePath, "archive");
-  const archiveDir = path.join(path.dirname(entry.absolutePath), "archive");
-  const archivedPath = path.join(archiveDir, path.basename(entry.absolutePath));
+  if (!fs.rename) throw new FsError("ENOTSUP");
+  const directoryPath = path.join(path.dirname(absolutePath), directoryName);
+  const destination = path.join(directoryPath, path.basename(absolutePath));
+  const parent = await resolveFuseParent(fs, absolutePath);
+  const name = new TextEncoder().encode(directoryName);
+  let directory: FuseEntry | undefined,
+    created = false,
+    failed = false;
   try {
-    await fs.readFile(archivedPath, "utf8");
-    throw new Error(`Archive destination already exists: ${archivedPath}`);
-  } catch (error) {
-    if (!hasErrorCode(error, "ENOENT")) {
+    try {
+      directory = await fs.lookup(parent.ino, name);
+    } catch (error) {
+      if (!hasErrorCode(error, "ENOENT")) throw error;
+      if (!fs.mkdir || !fs.rmdir) throw new FsError("ENOTSUP");
+      directory = await fs.mkdir!(parent.ino, name, 0o777);
+      created = true;
+    }
+    if (directory.attr.type === "symlink")
+      throw new Error(`Refusing to move plan through symbolic link: ${directoryPath}`);
+    if (directory.attr.type !== "directory")
+      throw new Error(`Plan destination is not a directory: ${directoryPath}`);
+    try {
+      await fs.rename!(parent.ino, parent.name, directory.ino, parent.name, { noReplace: true });
+    } catch (error) {
+      if (hasErrorCode(error, "EEXIST"))
+        throw new Error(`${label} destination already exists: ${destination}`, { cause: error });
       throw error;
     }
-  }
-  await rejectSymbolicLink(archiveDir, fs);
-  const createdDirectory = await fs.mkdir(archiveDir, { recursive: true });
-  try {
-    await rejectSymbolicLink(archiveDir, fs);
-    await fs.rename(entry.absolutePath, archivedPath);
+    return destination;
   } catch (error) {
-    if (createdDirectory !== undefined) {
-      await fs.rmdir(archiveDir).catch(() => undefined);
-    }
+    failed = true;
+    if (created && directory?.attr.revision)
+      await fs.rmdir!(parent.ino, name, { expected: directory.attr.revision }).catch(
+        () => undefined
+      );
     throw error;
+  } finally {
+    const cleanup = await Promise.allSettled([
+      ...(directory ? [fs.forget(directory.ino, 1)] : []),
+      parent.forget()
+    ]);
+    if (!failed)
+      await Promise.all(
+        cleanup.map((result) =>
+          result.status === "rejected" ? Promise.reject(result.reason) : undefined
+        )
+      );
   }
-  return archivedPath;
+}
+
+async function archiveSelectedPlan(
+  entry: Pick<{ absolutePath: string }, "absolutePath">,
+  fs: FuseFileSystem
+): Promise<string> {
+  rejectPlanMetaDocument(entry.absolutePath, "archive");
+  return moveIntoPlanDirectory(entry.absolutePath, "archive", "Archive", fs);
 }
 
 export async function unarchivePlan(
   entry: Pick<{ absolutePath: string }, "absolutePath">,
-  fs: ActionFs
+  fs: FuseFileSystem
 ): Promise<string> {
   rejectPlanMetaDocument(entry.absolutePath, "unarchive");
   const archiveDir = path.dirname(entry.absolutePath);
   if (path.basename(archiveDir) !== "archive") {
     throw new Error(`Plan is not archived: ${entry.absolutePath}`);
   }
-  await rejectSymbolicLink(archiveDir, fs, "unarchive plan through");
-  const destinationPath = path.join(path.dirname(archiveDir), path.basename(entry.absolutePath));
-  try {
-    await fs.readFile(destinationPath, "utf8");
-    throw new Error(`Unarchive destination already exists: ${destinationPath}`);
-  } catch (error) {
-    if (!hasErrorCode(error, "ENOENT")) {
-      throw error;
-    }
-  }
-  await fs.rename(entry.absolutePath, destinationPath);
-  return destinationPath;
+  return moveOutOfPlanDirectory(entry.absolutePath, "Unarchive", fs);
 }
 
 export async function savePlanForLater(
@@ -164,7 +211,7 @@ export async function savePlanForLater(
     },
     "absolutePath" | "format" | "savedForLater"
   >,
-  fs: ActionFs,
+  fs: FuseFileSystem,
   options: { reason?: string } = {}
 ): Promise<string> {
   const reason = entry.savedForLater?.reason?.trim() || options.reason?.trim();
@@ -172,56 +219,99 @@ export async function savePlanForLater(
     throw new Error("Save-for-later reason is required.");
   }
 
-  const laterDir = path.join(path.dirname(entry.absolutePath), LATER_DIRECTORY);
-  const savedPath = path.join(laterDir, path.basename(entry.absolutePath));
-  await rejectExistingDestination(savedPath, "Save-for-later", fs);
-  await rejectSymbolicLink(laterDir, fs, "save plan for later through");
-
-  const content = await fs.readFile(entry.absolutePath, "utf8");
-  const currentMetadata = readSavedForLaterMetadata(content, entry.absolutePath);
-  const nextContent = currentMetadata?.reason
-    ? content
-    : writeSavedForLaterReason(content, entry.absolutePath, reason);
-  if (nextContent !== content) {
-    await fs.writeFile(entry.absolutePath, nextContent, "utf8");
-  }
-
-  const createdDirectory = await fs.mkdir(laterDir, { recursive: true });
+  const parent = await resolveFuseParent(fs, entry.absolutePath);
+  let failed = false;
   try {
+    fs = rootFuseFileSystem(fs, parent);
+    const name = path.basename(entry.absolutePath);
+    const laterDir = LATER_DIRECTORY;
+    const savedPath = path.join(laterDir, path.basename(entry.absolutePath));
     await rejectSymbolicLink(laterDir, fs, "save plan for later through");
-    await fs.rename(entry.absolutePath, savedPath);
-  } catch (error) {
-    if (createdDirectory !== undefined) {
-      await fs.rmdir(laterDir).catch(() => undefined);
-    }
-    throw error;
-  }
+    await rejectExistingDestination(savedPath, "Save-for-later", fs);
 
-  return savedPath;
+    const content = new TextDecoder().decode(await readFuseFile(fs, name, { noFollow: true }));
+    const currentMetadata = readSavedForLaterMetadata(content, entry.absolutePath);
+    const nextContent = currentMetadata?.reason
+      ? content
+      : writeSavedForLaterReason(content, entry.absolutePath, reason);
+    if (nextContent !== content) {
+      await writeFuseFile(fs, name, new TextEncoder().encode(nextContent), { noFollow: true });
+    }
+
+    await moveIntoPlanDirectory(name, LATER_DIRECTORY, "Save-for-later", fs);
+    return path.join(path.dirname(entry.absolutePath), LATER_DIRECTORY, name);
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    await parent.forget().catch((error: unknown) => {
+      if (!failed) throw error;
+    });
+  }
 }
 
 export async function restorePlanFromLater(
   entry: Pick<{ absolutePath: string }, "absolutePath">,
-  fs: ActionFs
+  fs: FuseFileSystem
 ): Promise<string> {
   const laterDir = path.dirname(entry.absolutePath);
   if (path.basename(laterDir) !== LATER_DIRECTORY) {
     throw new Error(`Plan is not saved for later: ${entry.absolutePath}`);
   }
 
-  const restoredPath = path.join(path.dirname(laterDir), path.basename(entry.absolutePath));
-  await rejectExistingDestination(restoredPath, "Restore", fs);
-  await fs.rename(entry.absolutePath, restoredPath);
-  return restoredPath;
+  return moveOutOfPlanDirectory(entry.absolutePath, "Restore", fs);
+}
+
+async function moveOutOfPlanDirectory(
+  absolutePath: string,
+  label: string,
+  fs: FuseFileSystem
+): Promise<string> {
+  if (!fs.rename) throw new FsError("ENOTSUP");
+  const directoryPath = path.dirname(absolutePath);
+  const destination = path.join(path.dirname(directoryPath), path.basename(absolutePath));
+  const parent = await resolveFuseParent(fs, directoryPath);
+  let directory: FuseEntry | undefined,
+    failed = false;
+  try {
+    directory = await fs.lookup(parent.ino, parent.name);
+    if (directory.attr.type === "symlink")
+      throw new Error(`Refusing to move plan through symbolic link: ${directoryPath}`);
+    if (directory.attr.type !== "directory")
+      throw new Error(`Plan source is not a directory: ${directoryPath}`);
+    const name = new TextEncoder().encode(path.basename(absolutePath));
+    try {
+      await fs.rename!(directory.ino, name, parent.ino, name, { noReplace: true });
+    } catch (error) {
+      if (hasErrorCode(error, "EEXIST"))
+        throw new Error(`${label} destination already exists: ${destination}`, { cause: error });
+      throw error;
+    }
+    return destination;
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    const cleanup = await Promise.allSettled([
+      ...(directory ? [fs.forget(directory.ino, 1)] : []),
+      parent.forget()
+    ]);
+    if (!failed)
+      await Promise.all(
+        cleanup.map((result) =>
+          result.status === "rejected" ? Promise.reject(result.reason) : undefined
+        )
+      );
+  }
 }
 
 async function rejectExistingDestination(
   destinationPath: string,
   label: string,
-  fs: Pick<ActionFs, "readFile">
+  fs: FuseFileSystem
 ): Promise<void> {
   try {
-    await fs.readFile(destinationPath, "utf8");
+    await statFusePath(fs, destinationPath, { followFinal: false });
     throw new Error(`${label} destination already exists: ${destinationPath}`);
   } catch (error) {
     if (!hasErrorCode(error, "ENOENT")) {
@@ -238,11 +328,11 @@ function rejectPlanMetaDocument(absolutePath: string, action: string): void {
 
 async function rejectSymbolicLink(
   targetPath: string,
-  fs: Pick<ActionFs, "lstat">,
+  fs: FuseFileSystem,
   action = "archive plan through"
 ): Promise<void> {
   try {
-    if ((await fs.lstat(targetPath)).isSymbolicLink()) {
+    if ((await statFusePath(fs, targetPath, { followFinal: false })).type === "symlink") {
       throw new Error(`Refusing to ${action} symbolic link: ${targetPath}`);
     }
   } catch (error) {
@@ -330,8 +420,8 @@ export { archiveSelectedPlan as archivePlan };
 
 export async function deletePlan(
   entry: Pick<{ absolutePath: string }, "absolutePath">,
-  fs: Pick<ActionFs, "unlink">
+  fs: FuseFileSystem
 ): Promise<void> {
   rejectPlanMetaDocument(entry.absolutePath, "delete");
-  await fs.unlink(entry.absolutePath);
+  await removeFusePath(fs, entry.absolutePath);
 }

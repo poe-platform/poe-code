@@ -1,0 +1,307 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createMemoryFuseFileSystem } from "../../safe-fs/src/fs/memory/index.js";
+import { createOverlayFuseFileSystem } from "../../safe-fs/src/fs/overlay/index.js";
+import { writeFuseFile, readFuseFile } from "../../safe-fs/src/fs/fuse-runtime.js";
+const bytes = (value: string) => new TextEncoder().encode(value);
+
+test("overlay merges directories and reuses retained lookup identity", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  for (const layer of [lower, upper]) {
+    const dir = await layer.mkdir!(layer.root, bytes("dir"), 0o755);
+    await layer.forget(dir.ino, 1);
+  }
+  await writeFuseFile(lower, "/dir/lower", bytes("lower"));
+  await writeFuseFile(lower, "/dir/shared", bytes("hidden"));
+  await writeFuseFile(upper, "/dir/upper", bytes("upper"));
+  await writeFuseFile(upper, "/dir/shared", bytes("visible"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const dir = await fs.lookup(fs.root, bytes("dir")), same = await fs.lookup(fs.root, bytes("dir"));
+    assert.equal(dir.ino, same.ino);
+    await fs.forget(same.ino, 1);
+    const dh = await fs.opendir(dir.ino);
+    const names: string[] = [];
+    let cookie = 0n;
+    for (;;) {
+      const page = await fs.readdir(dir.ino, dh, cookie, 1);
+      for (const entry of page.entries) {
+        assert.notEqual(cookie, entry.nextOffset);
+        cookie = entry.nextOffset;
+        names.push(new TextDecoder().decode(entry.name));
+      }
+      if (page.eof) break;
+    }
+    assert.deepEqual(names.sort(), ["lower", "shared", "upper"]);
+    assert.deepEqual(await readFuseFile(fs, "/dir/shared"), bytes("visible"));
+    assert.deepEqual(await readFuseFile(fs, "/dir/lower"), bytes("lower"));
+    await fs.forget(dir.ino, 1);
+    await fs.getattr(dir.ino);
+    await fs.releasedir(dir.ino, dh);
+    await assert.rejects(fs.getattr(dir.ino), { code: "EBADF" });
+    await fs.destroy();
+    await lower.getattr(lower.root);
+    await upper.getattr(upper.root);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay reads retained layer handles after their names are replaced", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("lower-original"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const first = await fs.lookup(fs.root, bytes("file"));
+    const fh = await fs.open(first.ino, { access: "read" });
+    await fs.forget(first.ino, 1);
+    await lower.rename!(lower.root, bytes("file"), lower.root, bytes("moved"));
+    await writeFuseFile(upper, "/file", bytes("upper-replacement"));
+    const replacement = await fs.lookup(fs.root, bytes("file"));
+    assert.notEqual(first.ino, replacement.ino);
+    assert.deepEqual(await fs.read(first.ino, fh, 0n, 64), bytes("lower-original"));
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes("upper-replacement"));
+    await lower.unlink!(lower.root, bytes("moved"));
+    assert.deepEqual(await fs.read(first.ino, fh, 0n, 64), bytes("lower-original"));
+    await fs.release(first.ino, fh);
+    await assert.rejects(fs.getattr(first.ino), { code: "EBADF" });
+    await fs.forget(replacement.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay upper directory hides a lower file at the same name", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/entry", bytes("file"));
+  const dir = await upper.mkdir!(upper.root, bytes("entry"), 0o755);
+  await upper.forget(dir.ino, 1);
+  await writeFuseFile(upper, "/entry/child", bytes("child"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const entry = await fs.lookup(fs.root, bytes("entry"));
+    const dh = await fs.opendir(entry.ino);
+    const page = await fs.readdir(entry.ino, dh, 0n, 10);
+    assert.deepEqual(page.entries.map(entry => new TextDecoder().decode(entry.name)), ["child"]);
+    await fs.releasedir(entry.ino, dh);
+    await fs.forget(entry.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay read callbacks can retire the active handle and forget its inode", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  const read = lower.read, release = lower.release, forget = lower.forget;
+  let releases = 0, forgets = 0;
+  try {
+    const entry = await fs.lookup(fs.root, bytes("file"));
+    const fh = await fs.open(entry.ino, { access: "read" });
+    const other = await fs.open(entry.ino, { access: "read" });
+    lower.release = async (...args) => {
+      await fs.getattr(fs.root);
+      releases++;
+      return release(...args);
+    };
+    lower.forget = async (...args) => {
+      await fs.getattr(fs.root);
+      forgets++;
+      return forget(...args);
+    };
+    lower.read = async (...args) => {
+      await fs.release(entry.ino, fh);
+      await fs.release(entry.ino, other);
+      assert.equal(releases, 1);
+      await fs.forget(entry.ino, 1);
+      await assert.rejects(fs.read(entry.ino, fh, 0n, 1), { code: "EBADF" });
+      return read(...args);
+    };
+    assert.deepEqual(await fs.read(entry.ino, fh, 0n, 64), bytes("original"));
+    assert.equal(releases, 2);
+    assert.equal(forgets, 1);
+    await assert.rejects(fs.getattr(entry.ino), { code: "EBADF" });
+  } finally {
+    lower.read = read; lower.release = release; lower.forget = forget;
+    await fs.destroy(); await lower.destroy(); await upper.destroy();
+  }
+});
+
+test("overlay directory callbacks can retire the active handle and forget its inode", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const created = await lower.mkdir!(lower.root, bytes("dir"), 0o755);
+  await lower.forget(created.ino, 1);
+  await writeFuseFile(lower, "/dir/file", bytes("data"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  const readdir = lower.readdir, releasedir = lower.releasedir, forget = lower.forget;
+  let releases = 0, forgets = 0;
+  try {
+    const dir = await fs.lookup(fs.root, bytes("dir"));
+    const dh = await fs.opendir(dir.ino);
+    lower.releasedir = async (...args) => { await fs.getattr(fs.root); releases++; return releasedir(...args); };
+    lower.forget = async (...args) => { await fs.getattr(fs.root); forgets++; return forget(...args); };
+    let called = false;
+    lower.readdir = async (...args) => {
+      if (args[3] && !called) {
+        called = true;
+        await fs.releasedir(dir.ino, dh);
+        await fs.forget(dir.ino, 1);
+        assert.equal(releases, 0);
+      }
+      return readdir(...args);
+    };
+    const page = await fs.readdir(dir.ino, dh, 0n, 10);
+    assert.equal(page.eof, true);
+    assert.deepEqual(page.entries.map(entry => new TextDecoder().decode(entry.name)), ["file"]);
+    assert.equal(releases, 1);
+    assert.equal(forgets, 1);
+    await assert.rejects(fs.getattr(dir.ino), { code: "EBADF" });
+  } finally {
+    lower.readdir = readdir; lower.releasedir = releasedir; lower.forget = forget;
+    await fs.destroy(); await lower.destroy(); await upper.destroy();
+  }
+});
+
+test("overlay rejects backing cookie cycles even when every lower entry is shadowed", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(upper, "/shared", bytes("upper"));
+  const readdir = lower.readdir;
+  let calls = 0;
+  lower.readdir = async (...args) => {
+    if (!args[3]) return readdir(...args);
+    if (++calls > 16) throw new Error("fixture traversal limit");
+    return { entries: [{ name: bytes("shared"), type: "file", nextOffset: args[2] === 3n ? 1n : args[2] + 1n }], eof: false };
+  };
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const dh = await fs.opendir(fs.root);
+    await assert.rejects(fs.readdir(fs.root, dh, 0n, 10), { code: "EIO" });
+    assert.ok(calls < 16);
+    await fs.releasedir(fs.root, dh);
+  } finally { lower.readdir = readdir; await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay copy-up keeps old read handles and preserves source metadata", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const original = new Uint8Array(131_073).fill(120);
+  await writeFuseFile(lower, "/file", original);
+  const source = await lower.lookup(lower.root, bytes("file"));
+  await lower.setattr!(source.ino, { mode: 0o640, atimeNs: 123_000_000n, mtimeNs: 456_000_000n });
+  await lower.forget(source.ino, 1);
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file"));
+    const old = await fs.open(file.ino, { access: "read" });
+    const output = await fs.open(file.ino, { access: "readwrite", writeOperation: "write" });
+    const copied = await fs.getattr(file.ino, output);
+    assert.equal(copied.mode, 0o100640);
+    assert.equal(copied.atimeNs, 123_000_000n);
+    assert.equal(copied.mtimeNs, 456_000_000n);
+    assert.deepEqual(await fs.read(file.ino, output, 131_070n, 10), bytes("xxx"));
+    assert.equal(await fs.write!(file.ino, output, 0n, bytes("new")), 3);
+    assert.deepEqual(await fs.read(file.ino, old, 0n, 3), bytes("xxx"));
+    assert.deepEqual(await fs.read(file.ino, output, 0n, 3), bytes("new"));
+    assert.deepEqual(await readFuseFile(lower, "/file"), original);
+    await fs.release(file.ino, old); await fs.release(file.ino, output); await fs.forget(file.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay refuses to split a lower hardlink group during copy-up", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  const source = await lower.lookup(lower.root, bytes("file"));
+  const alias = await lower.link!(source.ino, lower.root, bytes("alias"));
+  await lower.forget(source.ino, 1); await lower.forget(alias.ino, 1);
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file"));
+    await assert.rejects(fs.open(file.ino, { access: "write", writeOperation: "write" }), { code: "ENOTSUP" });
+    await assert.rejects(upper.lookup(upper.root, bytes("file")), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(lower, "/alias"), bytes("original"));
+    await fs.forget(file.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay copy-up reuses its retained inode on subsequent and racing lookup", async () => {
+  for (const racing of [false, true]) {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    await writeFuseFile(lower, "/file", bytes("original"));
+    const fs = createOverlayFuseFileSystem({ lower, upper });
+    const lookup = lower.lookup;
+    try {
+      const first = await fs.lookup(fs.root, bytes("file"));
+      const copy = async () => {
+        const fh = await fs.open(first.ino, { access: "write", writeOperation: "write" });
+        await fs.write!(first.ino, fh, 0n, bytes("new"));
+        await fs.release(first.ino, fh);
+      };
+      if (racing) {
+        lower.lookup = async (...args) => {
+          lower.lookup = lookup;
+          const entry = await lookup(...args);
+          await copy();
+          return entry;
+        };
+      } else await copy();
+      const same = await fs.lookup(fs.root, bytes("file"));
+      assert.equal(same.ino, first.ino, `racing=${racing}`);
+      const fh = await fs.open(same.ino, { access: "read" });
+      assert.deepEqual(await fs.read(same.ino, fh, 0n, 3), bytes("new"));
+      await fs.release(same.ino, fh); await fs.forget(first.ino, 2);
+    } finally { lower.lookup = lookup; await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+  }
+});
+
+test("overlay rejects a writable directory open before copy-up", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const created = await lower.mkdir!(lower.root, bytes("dir"), 0o755);
+  await lower.forget(created.ino, 1);
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const dir = await fs.lookup(fs.root, bytes("dir"));
+    await assert.rejects(fs.open(dir.ino, { access: "write", writeOperation: "write" }), { code: "EISDIR" });
+    await assert.rejects(upper.lookup(upper.root, bytes("dir")), { code: "ENOENT" });
+    await fs.forget(dir.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay lookup during upper commit returns retry without splitting identity", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  const publish = upper.publish!;
+  try {
+    const first = await fs.lookup(fs.root, bytes("file"));
+    upper.publish = async (...args) => {
+      const published = await publish(...args);
+      await assert.rejects(fs.lookup(fs.root, bytes("file")), { code: "EAGAIN" });
+      return published;
+    };
+    const fh = await fs.open(first.ino, { access: "write", writeOperation: "write" });
+    const same = await fs.lookup(fs.root, bytes("file"));
+    assert.equal(same.ino, first.ino);
+    await fs.release(first.ino, fh); await fs.forget(first.ino, 2);
+  } finally { upper.publish = publish; await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay checks every copy-up parent before acquiring the source", async () => {
+  for (const denyGrandparent of [false, true]) {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    const a = await lower.mkdir!(lower.root, bytes("a"), 0o755);
+    const b = await lower.mkdir!(a.ino, bytes("b"), 0o755);
+    await writeFuseFile(lower, "/a/b/file", bytes("original"));
+    await lower.setattr!(denyGrandparent ? a.ino : b.ino, { mode: 0o555 });
+    await lower.forget(a.ino, 1); await lower.forget(b.ino, 1);
+    const fs = createOverlayFuseFileSystem({ lower, upper });
+    const open = lower.open;
+    let acquisitions = 0;
+    lower.open = async (...args) => { acquisitions++; return open(...args); };
+    try {
+      const first = await fs.lookup(fs.root, bytes("a"));
+      const second = await fs.lookup(first.ino, bytes("b"));
+      const file = await fs.lookup(second.ino, bytes("file"));
+      const admission = await fs.access(file.ino, 2).then(() => undefined, (error: unknown) => error);
+      await assert.rejects(fs.open(file.ino, { access: "write", writeOperation: "write" }), { code: "EACCES" });
+      assert.equal(acquisitions, 0);
+      await assert.rejects(upper.lookup(upper.root, bytes("a")), { code: "ENOENT" });
+      assert.equal((admission as { code?: string } | undefined)?.code, "EACCES");
+      await fs.access(file.ino, 4);
+      await fs.forget(file.ino, 1); await fs.forget(second.ino, 1); await fs.forget(first.ino, 1);
+    } finally { lower.open = open; await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+  }
+});

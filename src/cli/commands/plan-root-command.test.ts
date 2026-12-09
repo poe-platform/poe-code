@@ -1,9 +1,13 @@
+import { createNativeFs } from "../../../packages/plan-browser/testing/filesystem.js";
+
+
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import { stripVTControlCharacters } from "node:util";
-import { Volume, createFsFromVolume } from "memfs";
+
 import { createCliContainer } from "../container.js";
-import type { FileSystem } from "../../utils/file-system.js";
+
 import { SilentError } from "../errors.js";
 import { registerPlanCommand } from "./plan.js";
 import { helpGuidance } from "./help-guidance.js";
@@ -23,12 +27,7 @@ vi.mock("@poe-code/plan-browser", async (importOriginal) => {
 const cwd = "/repo";
 const homeDir = "/home/test";
 
-function createMemFs(files: Record<string, string> = {}): FileSystem {
-  const volume = Volume.fromJSON(files, "/");
-  volume.mkdirSync(cwd, { recursive: true });
-  volume.mkdirSync(homeDir, { recursive: true });
-  return createFsFromVolume(volume).promises as unknown as FileSystem;
-}
+
 
 function createBaseProgram(): Command {
   const program = new Command();
@@ -55,11 +54,11 @@ function withMockedStdin<T>(run: () => Promise<T>, isTTY: boolean): Promise<T> {
 }
 
 describe("plan root and browse commands", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.spyOn(process.stdout, "write").mockReturnValue(true);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.restoreAllMocks();
     vi.clearAllMocks();
   });
@@ -67,7 +66,7 @@ describe("plan root and browse commands", () => {
   it("rejects plan questions instead of spawning a plan session", async () => {
     let loggerOutput = "";
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: (message) => {
@@ -93,7 +92,7 @@ describe("plan root and browse commands", () => {
   it("suggests the closest plan subcommand for typos", async () => {
     let loggerOutput = "";
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: (message) => {
@@ -115,7 +114,7 @@ describe("plan root and browse commands", () => {
 
   it("opens the browser without exposing a new-plan action", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -131,7 +130,7 @@ describe("plan root and browse commands", () => {
 
   it("supports plans as an alias", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -147,7 +146,7 @@ describe("plan root and browse commands", () => {
   it("renders a plan when browse is given a path", async () => {
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const container = createCliContainer({
-      fs: createMemFs({ "/repo/docs/plans/plan-a.md": "# Plan A\n\nPlan body line." }),
+      fs: await createNativeFs({ "/repo/docs/plans/plan-a.md": "# Plan A\n\nPlan body line." }),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -170,7 +169,7 @@ describe("plan root and browse commands", () => {
 
   it("reports an unknown plan path passed to browse", async () => {
     const container = createCliContainer({
-      fs: createMemFs({ "/repo/docs/plans/plan-a.md": "# Plan A" }),
+      fs: await createNativeFs({ "/repo/docs/plans/plan-a.md": "# Plan A" }),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -188,9 +187,9 @@ describe("plan root and browse commands", () => {
     expect(runPlanBrowserMock).not.toHaveBeenCalled();
   });
 
-  it("documents the default explorer flow in help", () => {
+  it("documents the default explorer flow in help", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -231,7 +230,7 @@ describe("plan root and browse commands", () => {
 
   it("rejects an invalid root --kind value", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -248,7 +247,7 @@ describe("plan root and browse commands", () => {
 
   it("refuses to browse with --yes and lists the candidate plans", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createNativeFs({
         "/repo/docs/plans/plan-a.md": "# Plan A",
         "/repo/docs/plans/plan-b.md": "# Plan B"
       }),
@@ -266,16 +265,16 @@ describe("plan root and browse commands", () => {
       true
     ).catch((thrown: unknown) => thrown as Error);
 
-    expect(error.message).toContain("Name the plan you want");
-    expect(error.message).toContain("docs/plans/plan-a.md");
-    expect(error.message).toContain("docs/plans/plan-b.md");
+    expect((error as Error).message).toContain("Name the plan you want");
+    expect((error as Error).message).toContain("docs/plans/plan-a.md");
+    expect((error as Error).message).toContain("docs/plans/plan-b.md");
 
     expect(runPlanBrowserMock).not.toHaveBeenCalled();
   });
 
   it("refuses to browse without an interactive TTY and lists the candidate plans", async () => {
     const container = createCliContainer({
-      fs: createMemFs({ "/repo/docs/plans/plan-a.md": "# Plan A" }),
+      fs: await createNativeFs({ "/repo/docs/plans/plan-a.md": "# Plan A" }),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -292,7 +291,7 @@ describe("plan root and browse commands", () => {
 
   it("refuses the root plan command without a question when stdin is not a TTY", async () => {
     const container = createCliContainer({
-      fs: createMemFs({ "/repo/docs/plans/plan-a.md": "# Plan A" }),
+      fs: await createNativeFs({ "/repo/docs/plans/plan-a.md": "# Plan A" }),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -309,7 +308,7 @@ describe("plan root and browse commands", () => {
 
   it("forwards --kind to the browser", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -327,7 +326,7 @@ describe("plan root and browse commands", () => {
 
   it("forwards superintendent kinds to the browser", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}

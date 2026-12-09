@@ -160,6 +160,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     await side.core.access(side.ino, mask & ~2, controls);
     const stat = await side.core.getattr(side.ino, undefined, options);
     if (stat.permissions && ((stat.mode! >> 6) & mask) !== mask) fail("EACCES");
+    if (entry.parent) await access(entry.parent, 3, controls);
   };
   const describe = (entry: Node, stat: FuseStat): FuseEntry => ({ ino: entry.ino, attr: stat,
     ...(entry.boundary ? { boundary: entry.boundary.ino } : {}) });
@@ -247,8 +248,8 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       throw new FsError("ENOTSUP", { syscall: "copyUp", message: "Cannot copy a lower file with multiple hardlinks without splitting its aliases" });
     const times = { ...(before.atimeNs === undefined ? {} : { atimeNs: before.atimeNs }),
       ...(before.mtimeNs === undefined ? {} : { mtimeNs: before.mtimeNs }) };
-    const parent = await ensureUpper(entry.parent, options);
     await access(entry.parent, 3, options);
+    const parent = await ensureUpper(entry.parent, options);
     let copied: FusePublishedEntry;
     if (before.type === "directory") {
       if (!upper.mkdir) return fail("ENOTSUP");
@@ -860,11 +861,17 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
               if (committed) await side.copy?.cleanup?.close();
               else {
                 try {
-                  if (side.copy?.cleanup) await side.copy.cleanup.remove();
+                  if (side.copy?.attr.type === "directory") {
+                    try {
+                      const expected = fuseAtomicInspections.get(upper)!.getattr(side.ino).revision;
+                      if (!expected || !upper.rmdir) fail("ENOTSUP");
+                      await upper.rmdir!(copied.parent!.upper!.ino, copied.name, { expected: expected! });
+                    } finally { await side.copy.cleanup?.close(); }
+                  } else if (side.copy?.cleanup) await side.copy.cleanup.remove();
                   else if (side.copy?.attr.type === "symlink" && side.copy.attr.revision && upper.unlink)
                     await upper.unlink(copied.parent!.upper!.ino, copied.name, { expected: side.copy.attr.revision });
                   else return fail("ENOTSUP");
-                } catch (error) { if (isFsError(error, "EAGAIN")) return; throw error; }
+                } catch (error) { if (isFsError(error, "EAGAIN") || isFsError(error, "ENOTEMPTY")) return; throw error; }
                 if (copied.upper === side) delete copied.upper;
                 await upper.forget(side.ino, 1);
               }

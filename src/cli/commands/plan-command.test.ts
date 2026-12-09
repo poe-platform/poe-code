@@ -1,12 +1,16 @@
+import { createNativeFs } from "../../../packages/plan-browser/testing/filesystem.js";
+import { readTree } from "../../../packages/config-mutations/testing/native.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+
 import { Command } from "commander";
 import { stripVTControlCharacters } from "node:util";
 import { UserError } from "toolcraft";
 import { loadPlanPreviewMarkdown } from "@poe-code/plan-browser";
 import { createCliContainer } from "../container.js";
 import { createProgram } from "../program.js";
-import type { FileSystem } from "../../utils/file-system.js";
+
 import { isUserFacingError, OperationCancelledError, ValidationError } from "../errors.js";
 import { registerPlanCommand } from "./plan.js";
 
@@ -56,12 +60,7 @@ vi.mock("@poe-code/plan-browser", async (importOriginal) => {
 const cwd = "/repo";
 const homeDir = "/home/test";
 
-function createMemFs(files: Record<string, string> = {}): FileSystem {
-  const volume = Volume.fromJSON(files, "/");
-  volume.mkdirSync(cwd, { recursive: true });
-  volume.mkdirSync(homeDir, { recursive: true });
-  return createFsFromVolume(volume).promises as unknown as FileSystem;
-}
+
 
 function createBaseProgram(): Command {
   const program = new Command();
@@ -88,7 +87,7 @@ function withMockedStdin<T>(run: () => Promise<T>, isTTY: boolean): Promise<T> {
 }
 
 describe("plan command", () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.restoreAllMocks();
     vi.clearAllMocks();
     process.env.OUTPUT_FORMAT = "";
@@ -98,14 +97,14 @@ describe("plan command", () => {
     let program: Command;
     let outputChunks: string[];
 
-    beforeEach(() => {
+    beforeEach(async () => {
       outputChunks = [];
       vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
         outputChunks.push(String(chunk));
         return true;
       });
       program = createProgram({
-        fs: createMemFs({
+        fs: await createNativeFs({
           "/repo/docs/plans/active.md": "# Active plan\n",
           "/repo/docs/plans/archive/archived.md": "# Archived plan\n"
         }),
@@ -209,7 +208,7 @@ describe("plan command", () => {
   it("lists plans as json", async () => {
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createNativeFs({
         "/repo/docs/plans/plan-a.md": [
           "---",
           "kind: pipeline",
@@ -247,7 +246,7 @@ describe("plan command", () => {
   it("renders kind and type columns in terminal list output", async () => {
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createNativeFs({
         "/repo/docs/plans/feature-design.md": "# Feature design\n"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -271,7 +270,7 @@ describe("plan command", () => {
   it("reports an empty state instead of table chrome when no plans match", async () => {
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -294,7 +293,7 @@ describe("plan command", () => {
   it("still lists an empty plan set as an empty json array", async () => {
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -311,7 +310,7 @@ describe("plan command", () => {
   it("filters list output by kind", async () => {
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createNativeFs({
         "/repo/docs/plans/plan-a.md": [
           "---",
           "kind: pipeline",
@@ -364,7 +363,7 @@ describe("plan command", () => {
   it("supports filtering generic plan and superintendent docs by kind", async () => {
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createNativeFs({
         "/repo/docs/plans/feature-design.md": "# Feature design\n",
         "/repo/docs/plans/pi-mono.md": [
           "---",
@@ -428,7 +427,7 @@ describe("plan command", () => {
   it("renders a pipeline plan preview", async () => {
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createNativeFs({
         "/repo/docs/plans/plan-a.md": [
           "---",
           "kind: pipeline",
@@ -458,7 +457,7 @@ describe("plan command", () => {
   it("uses the kind filter for plan view selection", async () => {
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createNativeFs({
         "/repo/docs/plans/plan-a.md": [
           "---",
           "kind: pipeline",
@@ -523,11 +522,11 @@ describe("plan command", () => {
   describe.each(["plan", "plans"])("%s missing-path selection", (alias) => {
     describe.each(["view", "edit", "archive", "unarchive", "delete"])("%s", (command) => {
       let program: Command;
-      let volume: Volume;
-      let initialFiles: ReturnType<Volume["toJSON"]>;
+      let fs: FuseFileSystem;
+      let initialFiles: Record<string, string>;
       let outputChunks: string[];
 
-      beforeEach(() => {
+      beforeEach(async () => {
         outputChunks = [];
         for (const stream of [process.stdout, process.stderr]) {
           vi.spyOn(stream, "write").mockImplementation((chunk) => {
@@ -535,23 +534,22 @@ describe("plan command", () => {
             return true;
           });
         }
-        volume = Volume.fromJSON({
+        fs = await createNativeFs({
           "/repo/docs/plans/active.md": "# Active plan\n",
           "/repo/docs/plans/archive/archived.md": "# Archived plan\n"
         });
-        volume.mkdirSync(homeDir, { recursive: true });
         program = createProgram({
-          fs: createFsFromVolume(volume).promises as unknown as FileSystem,
+          fs,
           prompts: vi.fn().mockResolvedValue({}),
           env: { cwd, homeDir },
           logger: () => {},
           exitOverride: true
         });
-        initialFiles = volume.toJSON();
+        initialFiles = await readTree(fs);
       });
 
-      afterEach(() => {
-        expect(volume.toJSON()).toEqual(initialFiles);
+      afterEach(async () => {
+        expect(await readTree(fs)).toEqual(initialFiles);
         expect(confirmOrCancelMock).not.toHaveBeenCalled();
         expect(editPlanMock).not.toHaveBeenCalled();
         expect(loadPlanPreviewMarkdown).not.toHaveBeenCalled();
@@ -608,7 +606,7 @@ describe("plan command", () => {
 
   it("rejects plan selection in non-interactive mode and lists candidates", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createNativeFs({
         "/repo/docs/plans/plan-a.md": "# Plan",
         "/repo/docs/plans/plan-b.md": "# Plan B"
       }),
@@ -624,15 +622,15 @@ describe("plan command", () => {
       false
     ).catch((thrown: unknown) => thrown as Error);
 
-    expect(error.message).toContain("docs/plans/plan-a.md");
-    expect(error.message).toContain("docs/plans/plan-b.md");
+    expect((error as Error).message).toContain("docs/plans/plan-a.md");
+    expect((error as Error).message).toContain("docs/plans/plan-b.md");
 
     expect(selectMock).not.toHaveBeenCalled();
   });
 
   it("refuses to archive without an explicit path even with --yes", async () => {
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/plan-a.md": "# Plan",
       "/repo/docs/plans/plan-b.md": "# Plan B"
     });
@@ -651,16 +649,16 @@ describe("plan command", () => {
       .parseAsync(["node", "cli", "--yes", "plan", "archive"])
       .catch((thrown: unknown) => thrown as Error);
 
-    expect(error.message).toContain("docs/plans/plan-a.md");
-    expect(error.message).toContain("docs/plans/plan-b.md");
+    expect((error as Error).message).toContain("docs/plans/plan-a.md");
+    expect((error as Error).message).toContain("docs/plans/plan-b.md");
 
     expect(writeSpy.mock.calls.map(([chunk]) => String(chunk)).join("")).not.toContain("Archived");
-    await expect(fs.readFile("/repo/docs/plans/plan-a.md", "utf8")).resolves.toBe("# Plan");
-    await expect(fs.readFile("/repo/docs/plans/archive/plan-a.md", "utf8")).rejects.toThrow();
+    await expect(readFuseFile(fs, "/repo/docs/plans/plan-a.md").then(bytes => new TextDecoder().decode(bytes))).resolves.toBe("# Plan");
+    await expect(readFuseFile(fs, "/repo/docs/plans/archive/plan-a.md").then(bytes => new TextDecoder().decode(bytes))).rejects.toThrow();
   });
 
   it("refuses to delete without an explicit path even with --yes", async () => {
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/plan-a.md": "# Plan"
     });
     const container = createCliContainer({
@@ -676,12 +674,12 @@ describe("plan command", () => {
       /docs\/plans\/plan-a\.md/
     );
 
-    await expect(fs.readFile("/repo/docs/plans/plan-a.md", "utf8")).resolves.toBe("# Plan");
+    await expect(readFuseFile(fs, "/repo/docs/plans/plan-a.md").then(bytes => new TextDecoder().decode(bytes))).resolves.toBe("# Plan");
   });
 
   it("archives the named plan with --yes without confirming", async () => {
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/plan-a.md": "# Plan"
     });
     const container = createCliContainer({
@@ -697,13 +695,13 @@ describe("plan command", () => {
 
     const output = writeSpy.mock.calls.map(([chunk]) => String(chunk)).join("");
     expect(output).toContain("Archived");
-    await expect(fs.readFile("/repo/docs/plans/archive/plan-a.md", "utf8")).resolves.toBe("# Plan");
+    await expect(readFuseFile(fs, "/repo/docs/plans/archive/plan-a.md").then(bytes => new TextDecoder().decode(bytes))).resolves.toBe("# Plan");
     expect(confirmOrCancelMock).not.toHaveBeenCalled();
   });
 
   it("unarchives the named plan with --yes", async () => {
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/archive/plan-a.md": "# Plan"
     });
     const container = createCliContainer({
@@ -725,11 +723,11 @@ describe("plan command", () => {
     ]);
 
     expect(writeSpy.mock.calls.map(([chunk]) => String(chunk)).join("")).toContain("Unarchived");
-    await expect(fs.readFile("/repo/docs/plans/plan-a.md", "utf8")).resolves.toBe("# Plan");
+    await expect(readFuseFile(fs, "/repo/docs/plans/plan-a.md").then(bytes => new TextDecoder().decode(bytes))).resolves.toBe("# Plan");
   });
 
   it("accepts --archived on plan browse", async () => {
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/active.md": "# Active",
       "/repo/docs/plans/archive/archived.md": "# Archived"
     });
@@ -747,12 +745,12 @@ describe("plan command", () => {
       false
     ).catch((thrown: unknown) => thrown as Error);
 
-    expect(error.message).toContain("docs/plans/archive/archived.md");
-    expect(error.message).not.toContain("docs/plans/active.md");
+    expect((error as Error).message).toContain("docs/plans/archive/archived.md");
+    expect((error as Error).message).not.toContain("docs/plans/active.md");
   });
 
   it("accepts --archived on the root plan command", async () => {
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/active.md": "# Active",
       "/repo/docs/plans/archive/archived.md": "# Archived"
     });
@@ -770,14 +768,14 @@ describe("plan command", () => {
       false
     ).catch((thrown: unknown) => thrown as Error);
 
-    expect(error.message).toContain("docs/plans/archive/archived.md");
-    expect(error.message).not.toContain("docs/plans/active.md");
+    expect((error as Error).message).toContain("docs/plans/archive/archived.md");
+    expect((error as Error).message).not.toContain("docs/plans/active.md");
   });
 
   it("previews editing a plan without launching an editor", async () => {
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createNativeFs({
         "/repo/docs/plans/plan-a.md": "# Plan"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -804,7 +802,7 @@ describe("plan command", () => {
   it("refuses to open an editor for plan edit without a TTY", async () => {
     editPlanMock.mockResolvedValue({ changed: true });
     const container = createCliContainer({
-      fs: createMemFs({ "/repo/docs/plans/plan-a.md": "# Plan" }),
+      fs: await createNativeFs({ "/repo/docs/plans/plan-a.md": "# Plan" }),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -824,7 +822,7 @@ describe("plan command", () => {
   it("frames an applied plan edit through the design system", async () => {
     editPlanMock.mockResolvedValue({ changed: true });
     const container = createCliContainer({
-      fs: createMemFs({ "/repo/docs/plans/plan-a.md": "# Plan" }),
+      fs: await createNativeFs({ "/repo/docs/plans/plan-a.md": "# Plan" }),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -844,7 +842,7 @@ describe("plan command", () => {
   it("reports no changes when the editor leaves the plan untouched", async () => {
     editPlanMock.mockResolvedValue({ changed: false });
     const container = createCliContainer({
-      fs: createMemFs({ "/repo/docs/plans/plan-a.md": "# Plan" }),
+      fs: await createNativeFs({ "/repo/docs/plans/plan-a.md": "# Plan" }),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -865,7 +863,7 @@ describe("plan command", () => {
     editPlanMock.mockResolvedValue({ changed: false });
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const container = createCliContainer({
-      fs: createMemFs({ "/repo/docs/plans/plan-a.md": "# Plan" }),
+      fs: await createNativeFs({ "/repo/docs/plans/plan-a.md": "# Plan" }),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -898,7 +896,7 @@ describe("plan command", () => {
 
   it("previews archiving a plan without moving its file", async () => {
     const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/plan-a.md": "# Plan"
     });
     const container = createCliContainer({
@@ -920,14 +918,14 @@ describe("plan command", () => {
       "docs/plans/plan-a.md"
     ]);
 
-    await expect(fs.readFile("/repo/docs/plans/plan-a.md", "utf8")).resolves.toBe("# Plan");
-    await expect(fs.readFile("/repo/docs/plans/archive/plan-a.md", "utf8")).rejects.toThrow();
+    await expect(readFuseFile(fs, "/repo/docs/plans/plan-a.md").then(bytes => new TextDecoder().decode(bytes))).resolves.toBe("# Plan");
+    await expect(readFuseFile(fs, "/repo/docs/plans/archive/plan-a.md").then(bytes => new TextDecoder().decode(bytes))).rejects.toThrow();
     expect(stdout).toHaveBeenCalledWith("Would archive docs/plans/plan-a.md\n");
   });
 
   it("previews deleting a plan without removing its file", async () => {
     const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/plan-a.md": "# Plan"
     });
     const container = createCliContainer({
@@ -949,7 +947,7 @@ describe("plan command", () => {
       "docs/plans/plan-a.md"
     ]);
 
-    await expect(fs.readFile("/repo/docs/plans/plan-a.md", "utf8")).resolves.toBe("# Plan");
+    await expect(readFuseFile(fs, "/repo/docs/plans/plan-a.md").then(bytes => new TextDecoder().decode(bytes))).resolves.toBe("# Plan");
     expect(stdout).toHaveBeenCalledWith("Would delete docs/plans/plan-a.md\n");
   });
 
@@ -957,7 +955,7 @@ describe("plan command", () => {
     confirmOrCancelMock.mockResolvedValueOnce(false);
 
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/plan-a.md": "# Plan"
     });
     const container = createCliContainer({
@@ -982,15 +980,15 @@ describe("plan command", () => {
         message: "Archive plan-a.md?"
       })
     );
-    await expect(fs.readFile("/repo/docs/plans/plan-a.md", "utf8")).resolves.toBe("# Plan");
-    await expect(fs.readFile("/repo/docs/plans/archive/plan-a.md", "utf8")).rejects.toThrow();
+    await expect(readFuseFile(fs, "/repo/docs/plans/plan-a.md").then(bytes => new TextDecoder().decode(bytes))).resolves.toBe("# Plan");
+    await expect(readFuseFile(fs, "/repo/docs/plans/archive/plan-a.md").then(bytes => new TextDecoder().decode(bytes))).rejects.toThrow();
   });
 
   it("does not delete a plan when confirmation is declined", async () => {
     confirmOrCancelMock.mockResolvedValueOnce(false);
 
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/plan-a.md": "# Plan"
     });
     const container = createCliContainer({
@@ -1015,12 +1013,12 @@ describe("plan command", () => {
         message: "Permanently delete plan-a.md?"
       })
     );
-    await expect(fs.readFile("/repo/docs/plans/plan-a.md", "utf8")).resolves.toBe("# Plan");
+    await expect(readFuseFile(fs, "/repo/docs/plans/plan-a.md").then(bytes => new TextDecoder().decode(bytes))).resolves.toBe("# Plan");
   });
 
   it("rejects archive confirmation in non-interactive mode", async () => {
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/plan-a.md": "# Plan"
     });
     const container = createCliContainer({
@@ -1041,13 +1039,13 @@ describe("plan command", () => {
 
     expect(writeSpy).not.toHaveBeenCalled();
     expect(confirmOrCancelMock).not.toHaveBeenCalled();
-    await expect(fs.readFile("/repo/docs/plans/plan-a.md", "utf8")).resolves.toBe("# Plan");
-    await expect(fs.readFile("/repo/docs/plans/archive/plan-a.md", "utf8")).rejects.toThrow();
+    await expect(readFuseFile(fs, "/repo/docs/plans/plan-a.md").then(bytes => new TextDecoder().decode(bytes))).resolves.toBe("# Plan");
+    await expect(readFuseFile(fs, "/repo/docs/plans/archive/plan-a.md").then(bytes => new TextDecoder().decode(bytes))).rejects.toThrow();
   });
 
   it("returns parseable JSON instead of prompting for archive confirmation", async () => {
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/plan-a.md": "# Plan"
     });
     const container = createCliContainer({
@@ -1077,13 +1075,13 @@ describe("plan command", () => {
       skipped: true
     });
     expect(confirmOrCancelMock).not.toHaveBeenCalled();
-    await expect(fs.readFile("/repo/docs/plans/plan-a.md", "utf8")).resolves.toBe("# Plan");
-    await expect(fs.readFile("/repo/docs/plans/archive/plan-a.md", "utf8")).rejects.toThrow();
+    await expect(readFuseFile(fs, "/repo/docs/plans/plan-a.md").then(bytes => new TextDecoder().decode(bytes))).resolves.toBe("# Plan");
+    await expect(readFuseFile(fs, "/repo/docs/plans/archive/plan-a.md").then(bytes => new TextDecoder().decode(bytes))).rejects.toThrow();
   });
 
   it("returns parseable JSON instead of prompting for delete confirmation", async () => {
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/plan-a.md": "# Plan"
     });
     const container = createCliContainer({
@@ -1113,13 +1111,13 @@ describe("plan command", () => {
       skipped: true
     });
     expect(confirmOrCancelMock).not.toHaveBeenCalled();
-    await expect(fs.readFile("/repo/docs/plans/plan-a.md", "utf8")).resolves.toBe("# Plan");
+    await expect(readFuseFile(fs, "/repo/docs/plans/plan-a.md").then(bytes => new TextDecoder().decode(bytes))).resolves.toBe("# Plan");
   });
 
   it("omits the plan body from json output by default", async () => {
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createNativeFs({
         "/repo/docs/plans/plan-a.md": [
           "---",
           "kind: pipeline",
@@ -1167,7 +1165,7 @@ describe("plan command", () => {
   it("includes the plan body in json output with --include-content", async () => {
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createNativeFs({
         "/repo/docs/plans/plan-a.md": [
           "---",
           "kind: pipeline",
@@ -1208,7 +1206,7 @@ describe("plan command", () => {
     readMarkdownMock.mockRejectedValueOnce(new UserError("file not found: missing.md"));
 
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -1235,7 +1233,7 @@ describe("plan command", () => {
     );
 
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -1258,7 +1256,7 @@ describe("plan command", () => {
 
   it("documents how to run and register the markdown reader MCP server", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -1294,7 +1292,7 @@ describe("plan command", () => {
 
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -1339,7 +1337,7 @@ describe("plan command", () => {
 
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -1386,7 +1384,7 @@ describe("plan command", () => {
 
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -1417,7 +1415,7 @@ describe("plan command", () => {
 
   it("runs the standalone markdown reader MCP server", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}

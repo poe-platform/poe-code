@@ -1,0 +1,253 @@
+use super::*;
+use std::future::{Future, poll_fn};
+use std::task::{Context, Poll};
+
+pub(super) struct Mutation<'a>(&'a OverlayFuse);
+impl Drop for Mutation<'_> {
+    fn drop(&mut self) {
+        let done = self
+            .0
+            .state
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .mutating
+            .take()
+            .unwrap();
+        done.cancel();
+    }
+}
+struct Source<'a> {
+    fs: &'a OverlayFuse,
+    ino: FuseInode,
+    fh: FuseFileHandle,
+    options: FuseOptions<'a>,
+    revision: FuseRevision,
+    size: usize,
+    offset: u64,
+    closed: bool,
+}
+impl Drop for Source<'_> {
+    fn drop(&mut self) {
+        if !self.closed {
+            self.closed = true;
+            self.fs.record(self.fs.layers[1].release(self.ino, self.fh));
+        }
+    }
+}
+impl FuseByteSource for Source<'_> {
+    fn poll_next(&mut self, _: &mut Context<'_>) -> Poll<Option<Result<Vec<u8>, String>>> {
+        let next = (|| {
+            self.options.check()?;
+            let remaining = (self.size as u64).saturating_sub(self.offset);
+            let maximum = remaining.saturating_add(1).min(65_536) as usize;
+            let bytes =
+                self.fs.layers[1].read(self.ino, self.fh, self.offset, maximum, &self.options)?;
+            if bytes.len() > maximum {
+                return Err("EIO: oversized overlay source read".into());
+            }
+            if bytes.is_empty() {
+                let after = self.fs.layers[1].getattr(self.ino, Some(self.fh), &self.options)?;
+                if after.revision.as_ref() != Some(&self.revision)
+                    || self.offset != self.size as u64
+                {
+                    return Err("EAGAIN: overlay copy-up source changed".into());
+                }
+                return Ok(None);
+            }
+            self.offset = self
+                .offset
+                .checked_add(bytes.len() as u64)
+                .ok_or("EOVERFLOW: overlay source offset")?;
+            if self.offset > self.size as u64 {
+                return Err("EAGAIN: overlay copy-up source grew".into());
+            }
+            Ok(Some(bytes))
+        })();
+        Poll::Ready(next.transpose())
+    }
+    fn poll_close(&mut self, _: &mut Context<'_>) -> Poll<Result<(), String>> {
+        if self.closed {
+            return Poll::Ready(Ok(()));
+        }
+        self.closed = true;
+        Poll::Ready(self.fs.layers[1].release(self.ino, self.fh))
+    }
+}
+
+impl OverlayFuse {
+    pub(super) async fn mutation(&self, options: &FuseOptions<'_>) -> Result<Mutation<'_>, String> {
+        loop {
+            options.check()?;
+            let previous = {
+                let mut state = self.state.lock().unwrap();
+                if let Some(previous) = &state.mutating {
+                    previous.clone()
+                } else {
+                    state.mutating = Some(CancellationToken::new());
+                    return Ok(Mutation(self));
+                }
+            };
+            let mut done = Box::pin(previous.cancelled());
+            let mut cancel = options.cancel.map(|token| Box::pin(token.cancelled()));
+            poll_fn(|cx| {
+                if cancel
+                    .as_mut()
+                    .is_some_and(|cancel| cancel.as_mut().poll(cx).is_ready())
+                {
+                    return Poll::Ready(options.check());
+                }
+                done.as_mut().poll(cx).map(|_| Ok(()))
+            })
+            .await?;
+        }
+    }
+    pub(super) fn copy_up<'a>(
+        &'a self,
+        id: u64,
+        options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, FuseInode> {
+        Box::pin(async move {
+            options.check()?;
+            let node = self.state.lock().unwrap().nodes[&id].clone();
+            if let Some(upper) = node.upper {
+                return Ok(upper);
+            }
+            let parent = node.parent.ok_or("EBADF: overlay copy-up has no parent")?;
+            let lower = node.lower.ok_or("EBADF: overlay copy-up has no source")?;
+            let before = self.layers[1].getattr(lower, None, options)?;
+            if before.metadata.kind == VfsEntryKind::File
+                && before.metadata.nlink.is_some_and(|count| count > 1)
+            {
+                return Err("ENOTSUP: overlay copy-up cannot split a lower hardlink group".into());
+            }
+            if !matches!(
+                before.metadata.kind,
+                VfsEntryKind::File | VfsEntryKind::Directory | VfsEntryKind::Symlink
+            ) {
+                return Err("ENOTSUP: overlay special-file copy-up unavailable".into());
+            }
+            let source = if before.metadata.kind == VfsEntryKind::File {
+                let revision = before
+                    .revision
+                    .clone()
+                    .ok_or("ENOTSUP: overlay source revisions unavailable")?;
+                let fh = self.layers[1]
+                    .open(
+                        lower,
+                        &FuseOpenOptions {
+                            access: FuseAccess::Read,
+                            synchronization: None,
+                            write_operation: None,
+                            special: None,
+                        },
+                        options,
+                    )
+                    .await?;
+                Some(Source {
+                    fs: self,
+                    ino: lower,
+                    fh,
+                    options: options.clone(),
+                    revision,
+                    size: before.metadata.size,
+                    offset: 0,
+                    closed: false,
+                })
+            } else {
+                None
+            };
+            let parent_node = self.state.lock().unwrap().nodes[&parent].clone();
+            self.check_access(
+                parent,
+                &parent_node,
+                3,
+                &FuseAccessOptions {
+                    operation: options.clone(),
+                    ..Default::default()
+                },
+            )?;
+            let upper_parent = self.copy_up(parent, options).await?;
+            let copied = match before.metadata.kind {
+                VfsEntryKind::File => {
+                    self.layers[0]
+                        .publish(
+                            upper_parent,
+                            &node.name,
+                            Box::new(source.unwrap()),
+                            &FusePublicationOptions {
+                                mutation: FuseMutationOptions {
+                                    operation: options.clone(),
+                                    ..Default::default()
+                                },
+                                max_bytes: Some(before.metadata.size),
+                                mode: Some(before.metadata.mode & 0o7777),
+                                atime_ns: before.atime_ns,
+                                mtime_ns: before.mtime_ns,
+                                ..Default::default()
+                            },
+                        )
+                        .await?
+                        .entry
+                }
+                VfsEntryKind::Directory => {
+                    self.layers[0]
+                        .mkdir(
+                            upper_parent,
+                            &node.name,
+                            before.metadata.mode & 0o7777,
+                            &FuseMkdirOptions {
+                                mutation: FuseMutationOptions {
+                                    operation: options.clone(),
+                                    ..Default::default()
+                                },
+                                ..Default::default()
+                            },
+                        )
+                        .await?
+                        .entry
+                }
+                VfsEntryKind::Symlink => {
+                    let target = self.layers[1].readlink(lower, options)?;
+                    self.layers[0]
+                        .symlink(
+                            upper_parent,
+                            &node.name,
+                            &target,
+                            &FuseMutationOptions {
+                                operation: options.clone(),
+                                ..Default::default()
+                            },
+                        )
+                        .await?
+                }
+                _ => unreachable!(),
+            };
+            {
+                let mut state = self.state.lock().unwrap();
+                state.nodes.get_mut(&id).unwrap().upper = Some(copied.ino);
+                state.generation = state.generation.wrapping_add(1);
+            }
+            if before.metadata.kind != VfsEntryKind::File {
+                self.layers[0]
+                    .setattr(
+                        copied.ino,
+                        &FuseAttributes {
+                            atime_ns: before.atime_ns,
+                            mtime_ns: before.mtime_ns,
+                            ..Default::default()
+                        },
+                        None,
+                        &FuseSetattrOptions {
+                            mutation: FuseMutationOptions {
+                                operation: options.clone(),
+                                ..Default::default()
+                            },
+                            ..Default::default()
+                        },
+                    )
+                    .await?;
+            }
+            Ok(copied.ino)
+        })
+    }
+}

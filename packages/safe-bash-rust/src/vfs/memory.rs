@@ -1,5 +1,6 @@
 mod fuse;
 pub use fuse::MemoryFuse;
+pub(crate) use fuse::atomic::MemoryObservation;
 mod descriptor;
 mod ledger;
 use ledger::{Allocation, MemoryLedger, Reservation};

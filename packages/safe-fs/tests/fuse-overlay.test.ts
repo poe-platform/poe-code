@@ -1,7 +1,7 @@
 import { mkdirFusePath, renameFusePath, linkFusePath, setattrFusePath, symlinkFusePath } from '../src/fs/fuse-path-mutations.js';
-import { writeFuseFile } from '../src/fs/fuse-runtime.js';
+import { writeFuseFile, resolveFusePath } from '../src/fs/fuse-runtime.js';
 import assert from "node:assert/strict";
-import { test } from "vitest";
+import { test, expect, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { createMountFuseFileSystem } from "../src/fs/mount/index.js";
 import { createOverlayFuseFileSystem } from "../src/fs/overlay/fuse.js";
@@ -835,4 +835,22 @@ test("overlay lookup retries after a lower lookup callback completes copy-up", a
         assert.equal(text(await readFuseFile(fs, "/file")), "newore");
         assert.equal(copied, true);
     } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test.each(["/a", "/a/b"])("refuses copy-up before creating ancestors when %s denies writes", async (denied) => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await mkdirFusePath(lower, "/a/b", { recursive: true });
+  await writeFuseFile(lower, "/a/b/file", bytes("original"));
+  const directory = await resolveFusePath(lower, denied);
+  await lower.setattr!(directory.ino, { mode: 0o555 }); await directory.forget();
+  const sourceOpen = vi.spyOn(lower, "open");
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await resolveFusePath(fs, "/a/b/file");
+    await expect(fs.access(file.ino, 2)).rejects.toMatchObject({ code: "EACCES" });
+    await expect(fs.open(file.ino, { access: "write" })).rejects.toMatchObject({ code: "EACCES" });
+    expect(sourceOpen).not.toHaveBeenCalled();
+    await expect(upper.lookup(upper.root, bytes("a"))).rejects.toMatchObject({ code: "ENOENT" });
+    await fs.access(file.ino, 4); await file.forget();
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });

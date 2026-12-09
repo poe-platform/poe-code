@@ -28,8 +28,6 @@ export {
 export { runPlanBrowser } from "./browser.js";
 export type { BuildPlanExplorerConfigOptions } from "./explorer-config.js";
 export type {
-  ActionFs,
-  DiscoveryFs,
   PlanEntry,
   PlanFormat,
   PlanKind,

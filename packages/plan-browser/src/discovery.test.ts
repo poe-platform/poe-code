@@ -1,18 +1,20 @@
+import { createNativeFs } from "../testing/filesystem.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import {
+  readFuseFile,
+  mkdirFusePath,
+  symlinkFusePath,
+  readFuseDirectory,
+  setattrFusePath,
+  resolveFusePath
+} from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+
 import { resolveConfigPath, resolveProjectConfigPath } from "@poe-code/poe-code-config/core";
 import { discoverAllPlans } from "./discovery.js";
-import type { DiscoveryFs } from "./types.js";
 
 const cwd = "/repo";
 const homeDir = "/home/test";
-
-function createMemFs(files: Record<string, string>): DiscoveryFs {
-  const volume = Volume.fromJSON(files, "/");
-  volume.mkdirSync(cwd, { recursive: true });
-  volume.mkdirSync(homeDir, { recursive: true });
-  return createFsFromVolume(volume).promises as unknown as DiscoveryFs;
-}
 
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
@@ -43,7 +45,7 @@ async function withObjectPrototypeProperties<T>(
 
 describe("discoverAllPlans", () => {
   it("discovers only archived plans when archived mode is enabled", async () => {
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/active.md": "# Active\n",
       "/repo/docs/plans/archive/archived.md": "# Archived\n",
       "/repo/docs/plans/archive/legacy.md":
@@ -72,13 +74,19 @@ describe("discoverAllPlans", () => {
   });
 
   it("sorts ready plans before newer drafts and exposes readiness", async () => {
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/draft.md": "---\nkind: plan\n---\n# Draft\n",
       "/repo/docs/plans/ready.md": "---\nkind: plan\nreadiness: ready\n---\n# Ready\n"
     });
     const now = Date.UTC(2026, 3, 7, 12, 0, 0);
-    await fs.utimes?.("/repo/docs/plans/draft.md", now / 1000, now / 1000);
-    await fs.utimes?.("/repo/docs/plans/ready.md", now / 1000 - 10, now / 1000 - 10);
+    await setattrFusePath(fs, "/repo/docs/plans/draft.md", {
+      atimeNs: BigInt(Math.round((now / 1000) * 1e9)),
+      mtimeNs: BigInt(Math.round((now / 1000) * 1e9))
+    });
+    await setattrFusePath(fs, "/repo/docs/plans/ready.md", {
+      atimeNs: BigInt(Math.round((now / 1000 - 10) * 1e9)),
+      mtimeNs: BigInt(Math.round((now / 1000 - 10) * 1e9))
+    });
 
     const plans = await discoverAllPlans({
       cwd,
@@ -95,7 +103,7 @@ describe("discoverAllPlans", () => {
   });
 
   it("scans the shared plan directory and classifies docs by frontmatter kind", async () => {
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/architecture.md": "# Architecture\n\nFive-altitude design doc.\n",
       "/repo/docs/plans/plan-demo.md": [
         "---",
@@ -165,12 +173,30 @@ describe("discoverAllPlans", () => {
     });
 
     const now = Date.UTC(2026, 3, 7, 12, 0, 0);
-    await fs.utimes?.("/repo/docs/plans/architecture.md", now / 1000 - 40, now / 1000 - 40);
-    await fs.utimes?.("/repo/docs/plans/plan-demo.md", now / 1000 - 30, now / 1000 - 30);
-    await fs.utimes?.("/repo/docs/plans/spawn-hooks.md", now / 1000 - 20, now / 1000 - 20);
-    await fs.utimes?.("/repo/docs/plans/speed-up-tests.md", now / 1000 - 10, now / 1000 - 10);
-    await fs.utimes?.("/repo/docs/plans/pi-mono.md", now / 1000, now / 1000);
-    await fs.utimes?.("/repo/docs/plans/planner-base.md", now / 1000 - 5, now / 1000 - 5);
+    await setattrFusePath(fs, "/repo/docs/plans/architecture.md", {
+      atimeNs: BigInt(Math.round((now / 1000 - 40) * 1e9)),
+      mtimeNs: BigInt(Math.round((now / 1000 - 40) * 1e9))
+    });
+    await setattrFusePath(fs, "/repo/docs/plans/plan-demo.md", {
+      atimeNs: BigInt(Math.round((now / 1000 - 30) * 1e9)),
+      mtimeNs: BigInt(Math.round((now / 1000 - 30) * 1e9))
+    });
+    await setattrFusePath(fs, "/repo/docs/plans/spawn-hooks.md", {
+      atimeNs: BigInt(Math.round((now / 1000 - 20) * 1e9)),
+      mtimeNs: BigInt(Math.round((now / 1000 - 20) * 1e9))
+    });
+    await setattrFusePath(fs, "/repo/docs/plans/speed-up-tests.md", {
+      atimeNs: BigInt(Math.round((now / 1000 - 10) * 1e9)),
+      mtimeNs: BigInt(Math.round((now / 1000 - 10) * 1e9))
+    });
+    await setattrFusePath(fs, "/repo/docs/plans/pi-mono.md", {
+      atimeNs: BigInt(Math.round((now / 1000) * 1e9)),
+      mtimeNs: BigInt(Math.round((now / 1000) * 1e9))
+    });
+    await setattrFusePath(fs, "/repo/docs/plans/planner-base.md", {
+      atimeNs: BigInt(Math.round((now / 1000 - 5) * 1e9)),
+      mtimeNs: BigInt(Math.round((now / 1000 - 5) * 1e9))
+    });
 
     const plans = await discoverAllPlans({
       cwd,
@@ -235,7 +261,7 @@ describe("discoverAllPlans", () => {
   });
 
   it("supports kind filters while scanning the shared plan directory once", async () => {
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/architecture.md": "# Architecture\n",
       "/repo/docs/plans/spawn-hooks.md": ["---", "kind: ralph", "---", "# Spawn hooks"].join("\n")
     });
@@ -258,7 +284,7 @@ describe("discoverAllPlans", () => {
   });
 
   it("excludes README meta docs from the shared plan directory", async () => {
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/README.md": "# Plans\n\nIndex of the plan directory.\n",
       "/repo/docs/plans/later/README.md": "# Saved for later\n",
       "/repo/docs/plans/architecture.md": "# Architecture\n"
@@ -276,7 +302,7 @@ describe("discoverAllPlans", () => {
   });
 
   it("derives a plan entry from one file snapshot", async () => {
-    const baseFs = createMemFs({
+    const baseFs = await createNativeFs({
       "/repo/docs/plans/feature.md": [
         "---",
         "kind: pipeline",
@@ -289,15 +315,13 @@ describe("discoverAllPlans", () => {
         "---"
       ].join("\n")
     });
+    const retained = await resolveFusePath(baseFs, "/repo/docs/plans/feature.md");
     let planReads = 0;
-    const fs: DiscoveryFs = {
+    const fs: FuseFileSystem = {
       ...baseFs,
-      readFile: async (filePath, encoding) => {
-        if (filePath === "/repo/docs/plans/feature.md") {
-          planReads += 1;
-          return planReads === 1 ? await baseFs.readFile(filePath, encoding) : "# Current plan\n";
-        }
-        return baseFs.readFile(filePath, encoding);
+      open: async (ino, options) => {
+        if (ino === retained.ino) planReads++;
+        return baseFs.open(ino, options);
       }
     };
 
@@ -314,7 +338,7 @@ describe("discoverAllPlans", () => {
   });
 
   it("discovers yaml pipeline plans from the shared plan directory", async () => {
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/feature.yaml": [
         "kind: pipeline",
         "version: 1",
@@ -347,7 +371,7 @@ describe("discoverAllPlans", () => {
   });
 
   it("discovers saved-for-later plans from the later subdirectory with their reason", async () => {
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/active.md": "# Active\n",
       "/repo/docs/plans/later/deferred.md": [
         "---",
@@ -359,8 +383,14 @@ describe("discoverAllPlans", () => {
     });
 
     const now = Date.UTC(2026, 3, 7, 12, 0, 0);
-    await fs.utimes?.("/repo/docs/plans/active.md", now / 1000, now / 1000);
-    await fs.utimes?.("/repo/docs/plans/later/deferred.md", now / 1000 + 10, now / 1000 + 10);
+    await setattrFusePath(fs, "/repo/docs/plans/active.md", {
+      atimeNs: BigInt(Math.round((now / 1000) * 1e9)),
+      mtimeNs: BigInt(Math.round((now / 1000) * 1e9))
+    });
+    await setattrFusePath(fs, "/repo/docs/plans/later/deferred.md", {
+      atimeNs: BigInt(Math.round((now / 1000 + 10) * 1e9)),
+      mtimeNs: BigInt(Math.round((now / 1000 + 10) * 1e9))
+    });
 
     await expect(
       discoverAllPlans({
@@ -384,11 +414,8 @@ describe("discoverAllPlans", () => {
   });
 
   it("skips broken symlinks while discovering valid plan files", async () => {
-    const volume = Volume.fromJSON({ "/repo/docs/plans/real.md": "# Real\n" }, "/");
-    volume.mkdirSync(cwd, { recursive: true });
-    volume.mkdirSync(homeDir, { recursive: true });
-    volume.symlinkSync("/repo/docs/plans/missing.md", "/repo/docs/plans/stale.md");
-    const fs = createFsFromVolume(volume).promises as unknown as DiscoveryFs;
+    const fs = await createNativeFs({ "/repo/docs/plans/real.md": "# Real\n" });
+    await symlinkFusePath(fs, "/repo/docs/plans/missing.md", "/repo/docs/plans/stale.md");
 
     await expect(
       discoverAllPlans({
@@ -407,7 +434,7 @@ describe("discoverAllPlans", () => {
   });
 
   it("uses plan.plan_directory config and POE_PLAN_DIRECTORY overrides", async () => {
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/.poe-code/config.json": JSON.stringify({
         plan: {
           plan_directory: "custom/plans"
@@ -452,7 +479,7 @@ describe("discoverAllPlans", () => {
   });
 
   it("ignores inherited POE_PLAN_DIRECTORY overrides", async () => {
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/configured.md": "# Configured plan\n",
       "/repo/override/plans/polluted.md": "# Polluted plan\n"
     });
@@ -477,15 +504,15 @@ describe("discoverAllPlans", () => {
   });
 
   it("does not treat inherited realpath error codes as missing plan directories", async () => {
-    const raw = createMemFs({ "/repo/docs/plans/plan.md": "# Plan\n" });
-    const fs: DiscoveryFs = {
+    const raw = await createNativeFs({ "/repo/docs/plans/plan.md": "# Plan\n" });
+    const fs: FuseFileSystem = {
       ...raw,
-      realpath: async (filePath) => {
-        if (filePath === "/repo/docs/plans") {
+      lookup: async (parent, name, options) => {
+        if (new TextDecoder().decode(name) === "plans") {
           throw new Error("realpath denied");
         }
 
-        return raw.realpath(filePath);
+        return raw.lookup(parent, name, options);
       }
     };
 
@@ -503,15 +530,11 @@ describe("discoverAllPlans", () => {
   });
 
   it("does not treat inherited readdir error codes as missing plan directories", async () => {
-    const raw = createMemFs({ "/repo/docs/plans/plan.md": "# Plan\n" });
-    const fs: DiscoveryFs = {
+    const raw = await createNativeFs({ "/repo/docs/plans/plan.md": "# Plan\n" });
+    const fs: FuseFileSystem = {
       ...raw,
-      readdir: async (filePath) => {
-        if (filePath === "/repo/docs/plans") {
-          throw new Error("readdir denied");
-        }
-
-        return raw.readdir(filePath);
+      readdir: async () => {
+        throw new Error("readdir denied");
       }
     };
 
@@ -529,15 +552,10 @@ describe("discoverAllPlans", () => {
   });
 
   it("does not repair invalid project configuration while discovering plans", async () => {
-    const volume = Volume.fromJSON(
-      {
-        "/repo/.poe-code/config.json": "{ invalid json\n",
-        "/repo/docs/plans/one.md": "# One\n"
-      },
-      "/"
-    );
-    volume.mkdirSync(homeDir, { recursive: true });
-    const fs = createFsFromVolume(volume).promises as unknown as DiscoveryFs;
+    const fs = await createNativeFs({
+      "/repo/.poe-code/config.json": "{ invalid json\n",
+      "/repo/docs/plans/one.md": "# One\n"
+    });
 
     await expect(
       discoverAllPlans({
@@ -549,14 +567,20 @@ describe("discoverAllPlans", () => {
       })
     ).rejects.toThrow(SyntaxError);
 
-    await expect(fs.readFile("/repo/.poe-code/config.json", "utf8")).resolves.toBe(
-      "{ invalid json\n"
-    );
-    await expect(fs.readdir("/repo/.poe-code")).resolves.toEqual(["config.json"]);
+    await expect(
+      readFuseFile(fs, "/repo/.poe-code/config.json").then((bytes) =>
+        new TextDecoder().decode(bytes)
+      )
+    ).resolves.toBe("{ invalid json\n");
+    expect(
+      (await readFuseDirectory(fs, "/repo/.poe-code")).map((entry) =>
+        new TextDecoder().decode(entry.name)
+      )
+    ).toEqual(["config.json"]);
   });
 
   it("does not fall back to legacy per-harness directories", async () => {
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/.poe-code/pipeline/plans/legacy-pipeline.md": [
         "---",
         "kind: pipeline",
@@ -602,7 +626,7 @@ describe("discoverAllPlans", () => {
   });
 
   it("classifies frontmatter documents without kind as generic plans", async () => {
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/plan-markdown-reader.md": [
         "---",
         "vars:",
@@ -633,12 +657,9 @@ describe("discoverAllPlans", () => {
   });
 
   it("rejects symlinked plan directories and plan files", async () => {
-    const linkedDirectoryVolume = Volume.fromJSON({ "/outside/plan.md": "# External" }, "/");
-    linkedDirectoryVolume.mkdirSync("/repo/docs", { recursive: true });
-    linkedDirectoryVolume.mkdirSync(homeDir, { recursive: true });
-    linkedDirectoryVolume.symlinkSync("/outside", "/repo/docs/plans");
-    const linkedDirectoryFs = createFsFromVolume(linkedDirectoryVolume)
-      .promises as unknown as DiscoveryFs;
+    const linkedDirectoryFs = await createNativeFs({ "/outside/plan.md": "# External" });
+    await mkdirFusePath(linkedDirectoryFs, "/repo/docs", { recursive: true });
+    await symlinkFusePath(linkedDirectoryFs, "/outside", "/repo/docs/plans");
 
     await expect(
       discoverAllPlans({
@@ -650,11 +671,9 @@ describe("discoverAllPlans", () => {
       })
     ).rejects.toThrow("Plan directory must not be a symbolic link");
 
-    const linkedFileVolume = Volume.fromJSON({ "/outside.md": "# External" }, "/");
-    linkedFileVolume.mkdirSync("/repo/docs/plans", { recursive: true });
-    linkedFileVolume.mkdirSync(homeDir, { recursive: true });
-    linkedFileVolume.symlinkSync("/outside.md", "/repo/docs/plans/local.md");
-    const linkedFileFs = createFsFromVolume(linkedFileVolume).promises as unknown as DiscoveryFs;
+    const linkedFileFs = await createNativeFs({ "/outside.md": "# External" });
+    await mkdirFusePath(linkedFileFs, "/repo/docs/plans", { recursive: true });
+    await symlinkFusePath(linkedFileFs, "/outside.md", "/repo/docs/plans/local.md");
 
     await expect(
       discoverAllPlans({

@@ -222,6 +222,7 @@ struct PartialFs {
     sync_supported: bool,
     synchronizations: std::sync::Mutex<Vec<FuseSynchronization>>,
     refuse_payload: Option<FuseWriteOperation>,
+    payload_admissions: std::sync::Mutex<Vec<FuseWriteOperation>>,
     move_parent: bool,
     cancel_mutation: Option<(&'static str, safe_bash_rust::CancellationToken)>,
 }
@@ -239,6 +240,7 @@ impl PartialFs {
             sync_supported: true,
             synchronizations: Default::default(),
             refuse_payload: None,
+            payload_admissions: Default::default(),
             move_parent: false,
             cancel_mutation: None,
         }
@@ -282,6 +284,12 @@ impl FuseFileSystem for PartialFs {
         mask: u32,
         options: &FuseAccessOptions<'_>,
     ) -> Result<(), String> {
+        if let Some(operation) = options.write_operation {
+            self.payload_admissions.lock().unwrap().push(operation);
+            if self.refuse_payload == Some(operation) {
+                return Err("ENOTSUP: requested payload operation unavailable".into());
+            }
+        }
         if let Some(request) = options.synchronization {
             self.synchronizations.lock().unwrap().push(request);
             if !self.sync_supported {
@@ -1075,5 +1083,34 @@ fn mixed_mount_sync_checks_the_destination_before_effects() {
             fuse_async::block_on(fs.destroy()).unwrap();
             fuse_async::block_on(inner.destroy()).unwrap();
         }
+    }
+}
+
+
+#[test]
+fn overlay_payload_admission_uses_the_upper_destination_before_copy_up() {
+    use safe_bash_rust::vfs::overlay::OverlayFuse;
+    use std::sync::Arc;
+    for operation in [FuseWriteOperation::Write, FuseWriteOperation::Append] {
+        let lower = MemoryVfs::new();
+        lower.mkdir_all("/parent").unwrap();
+        lower.write_file("/parent/file", b"original").unwrap();
+        let upper = MemoryVfs::new();
+        let mut destination = PartialFs::new(&upper);
+        destination.refuse_payload = Some(operation);
+        let destination = Arc::new(destination);
+        let fs = OverlayFuse::new(Arc::new(lower.fuse()), destination.clone()).unwrap();
+        let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
+        let file = fs.lookup(parent.ino, b"file", &Default::default()).unwrap();
+        let error = fs.access(file.ino, 2, &FuseAccessOptions {
+            write_operation: Some(operation), ..Default::default()
+        }).unwrap_err();
+        assert!(error.starts_with("ENOTSUP:"), "{error}");
+        assert_eq!(*destination.payload_admissions.lock().unwrap(), [operation]);
+        assert!(!upper.exists("/parent"));
+        assert_eq!(lower.read_file("/parent/file").unwrap(), b"original");
+        fs.forget(file.ino, 1).unwrap();
+        fs.forget(parent.ino, 1).unwrap();
+        fuse_async::block_on(fs.destroy()).unwrap();
     }
 }

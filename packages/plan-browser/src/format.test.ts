@@ -1,3 +1,5 @@
+import { createNativeFs } from "../testing/filesystem.js";
+
 import { describe, expect, it } from "vitest";
 import {
   deriveMarkdownTitle,
@@ -41,43 +43,47 @@ async function withObjectPrototypeProperties<T>(
 }
 
 describe("format helpers", () => {
-  it("formats Ralph detail strings", () => {
-    const { data } = parseFrontmatter([
-      "---",
-      "agent: codex",
-      "iterations: 3",
-      "status:",
-      "  state: in_progress",
-      "  iteration: 2",
-      "---",
-      "# Plan"
-    ].join("\n"));
+  it("formats Ralph detail strings", async () => {
+    const { data } = parseFrontmatter(
+      [
+        "---",
+        "agent: codex",
+        "iterations: 3",
+        "status:",
+        "  state: in_progress",
+        "  iteration: 2",
+        "---",
+        "# Plan"
+      ].join("\n")
+    );
 
     expect(formatRalphDetail(data)).toBe("codex · in_progress 2");
   });
 
-  it("formats experiment detail strings", () => {
-    const { frontmatter } = parseExperimentFrontmatter([
-      "---",
-      "agent:",
-      "  - claude-code",
-      "  - codex",
-      "metric:",
-      "  - name: tests",
-      "    script: npm run metric:test_count",
-      "    direction: maximize",
-      "  - name: duration",
-      "    script: npm run metric:test_duration",
-      "    direction: minimize",
-      "baseline: null",
-      "---",
-      "# Improve tests"
-    ].join("\n"));
+  it("formats experiment detail strings", async () => {
+    const { frontmatter } = parseExperimentFrontmatter(
+      [
+        "---",
+        "agent:",
+        "  - claude-code",
+        "  - codex",
+        "metric:",
+        "  - name: tests",
+        "    script: npm run metric:test_count",
+        "    direction: maximize",
+        "  - name: duration",
+        "    script: npm run metric:test_duration",
+        "    direction: minimize",
+        "baseline: null",
+        "---",
+        "# Improve tests"
+      ].join("\n")
+    );
 
     expect(formatExperimentDetail(frontmatter, "open")).toBe("maximize/minimize · open");
   });
 
-  it("formats superintendent detail strings", () => {
+  it("formats superintendent detail strings", async () => {
     expect(
       formatSuperintendentDetail({
         status: {
@@ -126,18 +132,15 @@ describe("format helpers", () => {
     );
   });
 
-  it("returns the last experiment journal status when present", () => {
+  it("returns the last experiment journal status when present", async () => {
     expect(
       getLastExperimentState(
-        [
-          JSON.stringify({ status: "discard" }),
-          JSON.stringify({ status: "keep" })
-        ].join("\n")
+        [JSON.stringify({ status: "discard" }), JSON.stringify({ status: "keep" })].join("\n")
       )
     ).toBe("keep");
   });
 
-  it("returns the last experiment journal status with CR line endings", () => {
+  it("returns the last experiment journal status with CR line endings", async () => {
     expect(
       getLastExperimentState(
         [JSON.stringify({ status: "discard" }), JSON.stringify({ status: "keep" })].join("\r")
@@ -148,7 +151,12 @@ describe("format helpers", () => {
   it("surfaces experiment journal read failures other than missing journals", async () => {
     await expect(
       readExperimentState(
-        { readFile: async () => { throw Object.assign(new Error("permission denied"), { code: "EACCES" }); } },
+        {
+          ...(await createNativeFs()),
+          lookup: async () => {
+            throw Object.assign(new Error("permission denied"), { code: "EACCES" });
+          }
+        },
         "/repo/docs/plans/tune.md"
       )
     ).rejects.toThrow("permission denied");
@@ -158,14 +166,19 @@ describe("format helpers", () => {
     await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
       await expect(
         readExperimentState(
-          { readFile: async () => { throw new Error("permission denied"); } },
+          {
+            ...(await createNativeFs()),
+            lookup: async () => {
+              throw new Error("permission denied");
+            }
+          },
           "/repo/docs/plans/tune.md"
         )
       ).rejects.toThrow("permission denied");
     });
   });
 
-  it("falls back to open when experiment journal content is empty or invalid", () => {
+  it("falls back to open when experiment journal content is empty or invalid", async () => {
     expect(getLastExperimentState("")).toBe("open");
     expect(getLastExperimentState("{not-json")).toBe("open");
     expect(getLastExperimentState(JSON.stringify({ status: "completed" }))).toBe("open");
@@ -177,7 +190,7 @@ describe("format helpers", () => {
     });
   });
 
-  it("converts pipeline YAML plans into preview markdown", () => {
+  it("converts pipeline YAML plans into preview markdown", async () => {
     const markdown = formatPipelinePlanMarkdown({
       title: "plan-feature.yaml",
       content: [
@@ -205,15 +218,15 @@ describe("format helpers", () => {
     expect(markdown).toContain("> Implement it");
   });
 
-  it("derives a markdown title from the first heading when present", () => {
+  it("derives a markdown title from the first heading when present", async () => {
     expect(deriveMarkdownTitle("# My Plan\n\nBody", "fallback.md")).toBe("My Plan");
     expect(deriveMarkdownTitle("Body only", "fallback.md")).toBe("fallback.md");
   });
 
-  it("ignores headings in fenced code and supports CR-only documents", () => {
-    expect(
-      deriveMarkdownTitle("```md\n# Example\n```\n\n# Actual Title", "fallback.md")
-    ).toBe("Actual Title");
+  it("ignores headings in fenced code and supports CR-only documents", async () => {
+    expect(deriveMarkdownTitle("```md\n# Example\n```\n\n# Actual Title", "fallback.md")).toBe(
+      "Actual Title"
+    );
     expect(deriveMarkdownTitle("# Actual Title\r\rBody", "fallback.md")).toBe("Actual Title");
   });
 
@@ -222,8 +235,8 @@ describe("format helpers", () => {
       kind: "pipeline",
       absolutePath: "/repo/docs/plans/plan-feature.md",
       path: "docs/plans/plan-feature.md",
-      fs: {
-        readFile: async () => [
+      fs: await createNativeFs({
+        ["/repo/docs/plans/plan-feature.md"]: [
           "---",
           "kind: pipeline",
           "version: 1",
@@ -234,7 +247,7 @@ describe("format helpers", () => {
           "    status: done",
           "---"
         ].join("\r")
-      }
+      })
     });
 
     expect(metadata.detail).toBe("1/1 done");
@@ -245,8 +258,8 @@ describe("format helpers", () => {
       kind: "plan",
       absolutePath: "/repo/docs/plans/feature-plan.md",
       path: "docs/plans/feature-plan.md",
-      fs: {
-        readFile: async () => [
+      fs: await createNativeFs({
+        ["/repo/docs/plans/feature-plan.md"]: [
           "---",
           "kind: plan",
           "---",
@@ -254,7 +267,7 @@ describe("format helpers", () => {
           "",
           "Body"
         ].join("\n")
-      }
+      })
     });
 
     expect(metadata).toEqual({
@@ -269,9 +282,7 @@ describe("format helpers", () => {
       kind: "plan",
       absolutePath: "/repo/docs/plans/feature-plan.md",
       path: "docs/plans/feature-plan.md",
-      fs: {
-        readFile: async () => "Body only\n"
-      }
+      fs: await createNativeFs({ ["/repo/docs/plans/feature-plan.md"]: "Body only\n" })
     });
 
     expect(metadata).toEqual({
@@ -286,8 +297,8 @@ describe("format helpers", () => {
       kind: "pipeline",
       absolutePath: "/repo/docs/plans/plan-feature.md",
       path: "docs/plans/plan-feature.md",
-      fs: {
-        readFile: async () => [
+      fs: await createNativeFs({
+        ["/repo/docs/plans/plan-feature.md"]: [
           "---",
           "kind: pipeline",
           "version: 1",
@@ -298,7 +309,7 @@ describe("format helpers", () => {
           "    status: done",
           "---"
         ].join("\n")
-      }
+      })
     });
 
     expect(metadata).toEqual({
@@ -308,9 +319,9 @@ describe("format helpers", () => {
     });
   });
 
-  it("rejects pipeline tasks without any step statuses", () => {
-    expect(
-      () => formatPipelinePlanMarkdown({
+  it("rejects pipeline tasks without any step statuses", async () => {
+    expect(() =>
+      formatPipelinePlanMarkdown({
         title: "Empty steps",
         content: [
           "kind: pipeline",
@@ -330,8 +341,8 @@ describe("format helpers", () => {
       kind: "superintendent",
       absolutePath: "/repo/docs/plans/review-feature.md",
       path: "docs/plans/review-feature.md",
-      fs: {
-        readFile: async () => [
+      fs: await createNativeFs({
+        ["/repo/docs/plans/review-feature.md"]: [
           "---",
           "kind: superintendent",
           "version: 1",
@@ -351,7 +362,7 @@ describe("format helpers", () => {
           "---",
           "# Review feature"
         ].join("\n")
-      }
+      })
     });
 
     expect(metadata).toEqual({
@@ -367,8 +378,8 @@ describe("format helpers", () => {
         kind: "superintendent",
         absolutePath: "/repo/docs/plans/broken.md",
         path: "docs/plans/broken.md",
-        fs: {
-          readFile: async () => [
+        fs: await createNativeFs({
+          ["/repo/docs/plans/broken.md"]: [
             "---",
             "kind: superintendent",
             "version: 1",
@@ -379,7 +390,7 @@ describe("format helpers", () => {
             "---",
             "# Broken plan"
           ].join("\n")
-        }
+        })
       })
     ).rejects.toThrow("missing required role `builder`");
   });
@@ -389,14 +400,14 @@ describe("format helpers", () => {
       kind: "superintendent-base",
       absolutePath: "/repo/docs/plans/base.md",
       path: "docs/plans/base.md",
-      fs: {
-        readFile: async () => [
+      fs: await createNativeFs({
+        ["/repo/docs/plans/base.md"]: [
           "---",
           "kind: superintendent-base",
           "---",
           "# Shared base"
         ].join("\n")
-      }
+      })
     });
 
     expect(metadata).toEqual({
@@ -414,8 +425,8 @@ describe("format helpers", () => {
         kind: "pipeline",
         title: "plan-feature.yaml"
       },
-      {
-        readFile: async () => [
+      await createNativeFs({
+        ["/repo/.poe-code/pipeline/plans/plan-feature.yaml"]: [
           "kind: pipeline",
           "version: 1",
           "tasks:",
@@ -425,7 +436,7 @@ describe("format helpers", () => {
           "    status: done",
           ""
         ].join("\n")
-      }
+      })
     );
 
     expect(markdown).toContain("# plan-feature.yaml");

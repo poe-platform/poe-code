@@ -25,6 +25,7 @@
     "@poe-code/pipeline": "*",
     "@poe-code/poe-code-config": "*",
     "@poe-code/ralph": "*",
-    "@poe-code/superintendent": "*"
+    "@poe-code/superintendent": "*",
+    "@poe-code/safe-fs": "*"
   }
 }

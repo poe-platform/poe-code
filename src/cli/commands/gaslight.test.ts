@@ -1,9 +1,13 @@
+import { createNativeFs } from "../../../packages/plan-browser/testing/filesystem.js";
+import { readTree } from "../../../packages/config-mutations/testing/native.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { mkdirFusePath, writeFuseFile, readFuseFile, symlinkFusePath, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import type { MockInstance } from "vitest";
 import type { RunQueueItem } from "@poe-code/agent-harness-tools";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Command } from "commander";
-import { createFsFromVolume, Volume } from "memfs";
-import type { FileSystem } from "../../utils/file-system.js";
+
+
 import { createCliContainer } from "../container.js";
 import { OperationCancelledError } from "../errors.js";
 
@@ -70,7 +74,7 @@ function createProgram(): Command {
     .option("--verbose");
 }
 
-function createContainer(
+async function createContainer(
   prompts = vi.fn().mockResolvedValue({}),
   logger = vi.fn(),
   files: Record<string, string> = {
@@ -78,9 +82,9 @@ function createContainer(
     "/repo/docs/plans/b.md": "# B"
   }
 ) {
-  const volume = Volume.fromJSON(files);
+  const fs = await createNativeFs(files);
   return createCliContainer({
-    fs: createFsFromVolume(volume).promises as unknown as FileSystem,
+    fs,
     prompts,
     env: { cwd: "/repo", homeDir: "/home/test" },
     logger
@@ -104,7 +108,7 @@ describe("gaslight command", () => {
   it("previews every follow-up after every selected plan without starting a run", async () => {
     const logger = vi.fn();
     const program = createProgram();
-    registerGaslightCommand(program, createContainer(vi.fn(), logger));
+    registerGaslightCommand(program, await createContainer(vi.fn(), logger));
     await program.parseAsync(["node", "cli", "--yes", "--dry-run", "gaslight", "docs/plans/a.md", "docs/plans/b.md", "--agent", "codex", "--after-plan", "Review", "--after-plan", "Verify"]);
     expect(logger.mock.calls.map(([message]) => message).join("\n")).toContain([
       "- docs/plans/a.md", "  Then message: Review", "  Then message: Verify",
@@ -116,7 +120,7 @@ describe("gaslight command", () => {
   it("passes repeatable after-plan messages without a TUI and reports completed queued work", async () => {
     runGaslightMock.mockResolvedValueOnce({ rounds: [], plans: [{ planPath: "docs/plans/a.md", rounds: [] }, { planPath: "docs/plans/b.md", rounds: [] }], messages: [{ prompt: "Review", summary: "Done", planPath: "docs/plans/a.md", threadId: "latest-thread" }], durationMs: 0 });
     const program = createProgram();
-    registerGaslightCommand(program, createContainer());
+    registerGaslightCommand(program, await createContainer());
     await program.parseAsync(["node", "cli", "--yes", "gaslight", "docs/plans/a.md", "--agent", "codex", "--after-plan", "Review", "--after-plan", "Verify"]);
     expect(runGaslightMock).toHaveBeenCalledWith(expect.objectContaining({ afterEachPlan: ["Review", "Verify"] }));
     expect(outroMock.mock.calls.at(-1)?.[0]).toContain("2 plans");
@@ -140,7 +144,7 @@ describe("gaslight command", () => {
       return { rounds: [], plans: [], durationMs: 0 };
     });
     const program = createProgram();
-    registerGaslightCommand(program, createContainer());
+    registerGaslightCommand(program, await createContainer());
     await withInteractiveStdin(() => program.parseAsync(["node", "cli", "--yes", "gaslight", "docs/plans/a.md", "--agent", "codex", "--model", "chosen", "--mode", "read", "--tui"]));
     expect(spawnStreamMock).toHaveBeenCalledWith("codex", expect.objectContaining({ model: "chosen", mode: "read", resumeThreadId: "previous", signal: expect.any(AbortSignal) }));
     expect(dashboard.start).toHaveBeenCalledTimes(1);
@@ -151,7 +155,7 @@ describe("gaslight command", () => {
     runGaslightMock.mockResolvedValueOnce({ rounds: [{ threadId: "last-plan-thread" }], plans: [], messages: [{ threadId: "earlier-message-thread" }], durationMs: 0,
       queue: { status: "completed", items: [{ kind: "message", id: "m", afterPlanId: "p1", text: "Review", status: "completed" }, { kind: "plan", id: "p2", path: "b.md", status: "completed" }] } });
     const program = createProgram();
-    registerGaslightCommand(program, createContainer());
+    registerGaslightCommand(program, await createContainer());
     await program.parseAsync(["node", "cli", "--yes", "gaslight", "docs/plans/a.md", "--agent", "codex"]);
     expect(outroMock.mock.calls.at(-1)?.[0]).toContain("last-plan-thread");
     expect(outroMock.mock.calls.at(-1)?.[0]).not.toContain("earlier-message-thread");
@@ -168,14 +172,14 @@ describe("gaslight command", () => {
       ] }
     });
     const program = createProgram();
-    registerGaslightCommand(program, createContainer());
+    registerGaslightCommand(program, await createContainer());
     await program.parseAsync(["node", "cli", "--yes", "gaslight", "docs/plans/a.md", "--agent", "codex"]);
     expect(process.exitCode).toBe(130);
     expect(outroMock.mock.calls.at(-1)?.[0]).toContain("Gaslight run cancelled.");
     expect(outroMock.mock.calls.at(-1)?.[0]).toContain("0/2 plans · 0/1 messages · 2 pending");
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     ingestGaslightMock.mockReset().mockResolvedValue({
       outputPath: ".poe-code/codex-gaslight.yaml",
       dataPath: "/tmp/prompts.md",
@@ -200,8 +204,8 @@ describe("gaslight command", () => {
   });
 
   describe("dry-run previews", () => {
-    let volume: Volume;
-    let initialFiles: ReturnType<Volume["toJSON"]>;
+    let fs: FuseFileSystem;
+    let initialFiles: Record<string, string>;
     let container: ReturnType<typeof createCliContainer>;
     let program: Command;
     let logger: ReturnType<typeof vi.fn<(message: string) => void>>;
@@ -214,23 +218,23 @@ describe("gaslight command", () => {
       spawnPrettyMock
     ];
 
-    beforeEach(() => {
+    beforeEach(async () => {
       for (const mock of executionMocks) {
         mock.mockImplementation(() => {
           throw new Error("Unexpected Gaslight execution during preview");
         });
       }
-      volume = Volume.fromJSON({
+      fs = await createNativeFs({
         "/repo/docs/plans/a.md": "# A",
         "/repo/docs/plans/b.md": "# B"
       });
-      initialFiles = volume.toJSON();
+      initialFiles = await readTree(fs);
       logger = vi.fn();
       prompts = vi.fn(() => {
         throw new Error("Unexpected Gaslight prompt");
       });
       container = createCliContainer({
-        fs: createFsFromVolume(volume).promises as unknown as FileSystem,
+        fs,
         prompts,
         logger,
         env: { cwd: "/repo", homeDir: "/home/test" }
@@ -240,9 +244,9 @@ describe("gaslight command", () => {
       signalRegistration = vi.spyOn(process, "once");
     });
 
-    afterEach(() => {
+    afterEach(async () => {
       try {
-        expect(volume.toJSON()).toEqual(initialFiles);
+        expect(await readTree(fs)).toEqual(initialFiles);
         for (const mock of executionMocks) {
           expect(mock).not.toHaveBeenCalled();
         }
@@ -271,13 +275,14 @@ describe("gaslight command", () => {
             archive: false,
             path: "/repo/custom.yaml"
           });
-          volume.mkdirSync("/repo/.poe-code");
-          volume.writeFileSync(
+          await mkdirFusePath(fs, "/repo/.poe-code");
+          await writeFuseFile(fs,
             "/repo/.poe-code/config.json",
-            JSON.stringify({ plan: { plan_directory: "project/plans" } })
+            new TextEncoder().encode(JSON.stringify({ plan: { plan_directory: "project/plans" } }))
           );
-          initialFiles = volume.toJSON();
-          const readFile = vi.spyOn(container.fs, "readFile");
+          initialFiles = await readTree(fs);
+          const selected = await Promise.all(["a", "b"].map(name => resolveFusePath(fs, `/repo/docs/plans/${name}.md`)));
+          const read = vi.spyOn(container.fs, "read");
           const args = [
             "gaslight",
             ...(command === "daemon" ? ["daemon"] : ["docs/plans/b.md", "docs/plans/a.md"]),
@@ -319,12 +324,10 @@ describe("gaslight command", () => {
             undefined,
             "custom.yaml"
           );
-          expect(readFile.mock.calls.map(([filePath]) => filePath)).not.toContain(
-            "/repo/docs/plans/a.md"
-          );
-          expect(readFile.mock.calls.map(([filePath]) => filePath)).not.toContain(
-            "/repo/docs/plans/b.md"
-          );
+          for (const entry of selected) {
+            expect(read.mock.calls.map(([ino]) => ino)).not.toContain(entry.ino);
+            await entry.forget();
+          }
         }
       );
 
@@ -417,15 +420,15 @@ describe("gaslight command", () => {
         model,
         archive
       }) => {
-        volume.mkdirSync("/repo/.poe-code");
-        volume.writeFileSync(
+        await mkdirFusePath(fs, "/repo/.poe-code");
+        await writeFuseFile(fs,
           "/repo/.poe-code/config.json",
-          JSON.stringify({
+          new TextEncoder().encode(JSON.stringify({
             core: { defaultAgent: coreAgent },
             gaslight: { "auto-archive": commandArchive }
-          })
+          }))
         );
-        initialFiles = volume.toJSON();
+        initialFiles = await readTree(fs);
         loadGaslightConfigMock.mockResolvedValue({
           prompt: "Implement",
           followups: ["Check it"],
@@ -482,7 +485,7 @@ describe("gaslight command", () => {
 
   it("runs the daemon for ready regular plans with the configured poll interval", async () => {
     const program = createProgram();
-    registerGaslightCommand(program, createContainer());
+    registerGaslightCommand(program, await createContainer());
 
     await program.parseAsync([
       "node",
@@ -504,9 +507,9 @@ describe("gaslight command", () => {
     );
   });
 
-  it("documents the archive default and what the plan argument actually does", () => {
+  it("documents the archive default and what the plan argument actually does", async () => {
     const program = createProgram();
-    registerGaslightCommand(program, createContainer());
+    registerGaslightCommand(program, await createContainer());
 
     const help = (
       program.commands.find((command) => command.name() === "gaslight")?.helpInformation() ?? ""
@@ -521,7 +524,7 @@ describe("gaslight command", () => {
   it("does not prompt when plan, agent, and model are provided", async () => {
     const prompts = vi.fn();
     const program = createProgram();
-    registerGaslightCommand(program, createContainer(prompts));
+    registerGaslightCommand(program, await createContainer(prompts));
 
     await program.parseAsync([
       "node",
@@ -544,7 +547,7 @@ describe("gaslight command", () => {
 
   it("forwards an explicit gaslight config path to the runner", async () => {
     const program = createProgram();
-    registerGaslightCommand(program, createContainer());
+    registerGaslightCommand(program, await createContainer());
 
     await program.parseAsync([
       "node",
@@ -573,7 +576,7 @@ describe("gaslight command", () => {
     const program = createProgram();
     registerGaslightCommand(
       program,
-      createContainer(vi.fn(), vi.fn(), {
+      await createContainer(vi.fn(), vi.fn(), {
         "/repo/docs/plans/a.md": "# A",
         "/repo/.poe-code/config.json": `${JSON.stringify({ gaslight: { "auto-archive": true } }, null, 2)}\n`
       })
@@ -595,7 +598,7 @@ describe("gaslight command", () => {
 
   it("does not pass the gaslight archive default over gaslight.yaml options", async () => {
     const program = createProgram();
-    registerGaslightCommand(program, createContainer());
+    registerGaslightCommand(program, await createContainer());
 
     await program.parseAsync([
       "node",
@@ -617,7 +620,7 @@ describe("gaslight command", () => {
     const program = createProgram();
     registerGaslightCommand(
       program,
-      createContainer(vi.fn(), vi.fn(), {
+      await createContainer(vi.fn(), vi.fn(), {
         "/repo/docs/plans/a.md": "# A",
         "/repo/.poe-code/config.json": `${JSON.stringify({ gaslight: { "auto-archive": true } }, null, 2)}\n`
       })
@@ -640,7 +643,7 @@ describe("gaslight command", () => {
 
   it("passes worktree flags through to the SDK runner", async () => {
     const program = createProgram();
-    registerGaslightCommand(program, createContainer());
+    registerGaslightCommand(program, await createContainer());
 
     await program.parseAsync([
       "node",
@@ -663,7 +666,7 @@ describe("gaslight command", () => {
 
   it("bounds each gaslight round spawn with --activity-timeout-ms", async () => {
     const program = createProgram();
-    registerGaslightCommand(program, createContainer());
+    registerGaslightCommand(program, await createContainer());
 
     await program.parseAsync([
       "node",
@@ -687,7 +690,7 @@ describe("gaslight command", () => {
 
   it("rejects a non-positive --activity-timeout-ms", async () => {
     const program = createProgram();
-    registerGaslightCommand(program, createContainer());
+    registerGaslightCommand(program, await createContainer());
 
     await expect(
       program.parseAsync([
@@ -705,7 +708,7 @@ describe("gaslight command", () => {
 
   it("bridges --skill and --skills into each gaslight round spawn", async () => {
     const program = createProgram();
-    registerGaslightCommand(program, createContainer());
+    registerGaslightCommand(program, await createContainer());
 
     await program.parseAsync([
       "node",
@@ -731,7 +734,7 @@ describe("gaslight command", () => {
 
   it("forwards an explicit gaslight mode to the runner", async () => {
     const program = createProgram();
-    registerGaslightCommand(program, createContainer());
+    registerGaslightCommand(program, await createContainer());
 
     await program.parseAsync([
       "node",
@@ -756,9 +759,9 @@ describe("gaslight command", () => {
     );
   });
 
-  it("offers exactly the shared spawn permission modes so the sets cannot drift", () => {
+  it("offers exactly the shared spawn permission modes so the sets cannot drift", async () => {
     const program = createProgram();
-    registerGaslightCommand(program, createContainer());
+    registerGaslightCommand(program, await createContainer());
 
     const gaslight = program.commands.find((command) => command.name() === "gaslight");
     const modeOption = gaslight?.options.find((option) => option.long === "--mode");
@@ -768,7 +771,7 @@ describe("gaslight command", () => {
 
   it("forwards multiple gaslight plans to the runner in order", async () => {
     const program = createProgram();
-    registerGaslightCommand(program, createContainer());
+    registerGaslightCommand(program, await createContainer());
 
     await program.parseAsync([
       "node",
@@ -793,7 +796,7 @@ describe("gaslight command", () => {
 
   it("uses the pretty spawn renderer for gaslight rounds", async () => {
     const program = createProgram();
-    registerGaslightCommand(program, createContainer());
+    registerGaslightCommand(program, await createContainer());
 
     await program.parseAsync([
       "node",
@@ -820,7 +823,7 @@ describe("gaslight command", () => {
       plans: [{ planPath: "docs/plans/a.md", rounds: [] }]
     });
     const program = createProgram();
-    registerGaslightCommand(program, createContainer());
+    registerGaslightCommand(program, await createContainer());
 
     await program.parseAsync([
       "node",
@@ -856,7 +859,7 @@ describe("gaslight command", () => {
       durationMs: 185_000
     });
     const program = createProgram();
-    registerGaslightCommand(program, createContainer());
+    registerGaslightCommand(program, await createContainer());
 
     await program.parseAsync([
       "node",
@@ -884,7 +887,7 @@ describe("gaslight command", () => {
   it("prints each gaslight round prompt before spawning", async () => {
     const logger = vi.fn();
     const program = createProgram();
-    registerGaslightCommand(program, createContainer(vi.fn(), logger));
+    registerGaslightCommand(program, await createContainer(vi.fn(), logger));
 
     await program.parseAsync([
       "node",
@@ -923,7 +926,7 @@ describe("gaslight command", () => {
 
   it("rejects mixing positional plan with --plans", async () => {
     const program = createProgram();
-    registerGaslightCommand(program, createContainer());
+    registerGaslightCommand(program, await createContainer());
 
     await expect(
       program.parseAsync([
@@ -946,7 +949,7 @@ describe("gaslight command", () => {
     multiselectMock.mockResolvedValue(["docs/plans/b.md"]);
     const prompts = vi.fn().mockResolvedValueOnce({ serviceSelection: "codex" });
     const program = createProgram();
-    registerGaslightCommand(program, createContainer(prompts));
+    registerGaslightCommand(program, await createContainer(prompts));
 
     const stdinDescriptor = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
     Object.defineProperty(process.stdin, "isTTY", { configurable: true, value: true });
@@ -972,13 +975,13 @@ describe("gaslight command", () => {
   it.each([false, true])(
     "silently cancels plan selection without side effects (dryRun: %s)",
     async (dryRun) => {
-      const volume = Volume.fromJSON({ "/repo/docs/plans/a.md": "# A" });
-      const before = volume.toJSON();
+      const fs = await createNativeFs({ "/repo/docs/plans/a.md": "# A" });
+      const before = await readTree(fs);
       const prompts = vi.fn();
       const logger = vi.fn();
       const commandRunner = vi.fn();
       const container = createCliContainer({
-        fs: createFsFromVolume(volume).promises as unknown as FileSystem,
+        fs,
         prompts,
         logger,
         commandRunner,
@@ -995,7 +998,7 @@ describe("gaslight command", () => {
       await expect(result).rejects.toBeInstanceOf(OperationCancelledError);
       await expect(result).rejects.toThrow("Gaslight cancelled.");
       expect(multiselectMock).toHaveBeenCalledTimes(1);
-      expect(volume.toJSON()).toEqual(before);
+      expect(await readTree(fs)).toEqual(before);
       expect(loadGaslightConfigMock).not.toHaveBeenCalled();
       expect(runGaslightMock).not.toHaveBeenCalled();
       expect(spawnPrettyMock).not.toHaveBeenCalled();
@@ -1013,7 +1016,7 @@ describe("gaslight command", () => {
     const program = createProgram();
     registerGaslightCommand(
       program,
-      createContainer(prompts, vi.fn(), {
+      await createContainer(prompts, vi.fn(), {
         "/repo/docs/plans/a.md": "# A",
         "/repo/.poe-code/config.json": `${JSON.stringify(
           { core: { defaultAgent: "codex:openai/gpt-5.4" } },
@@ -1040,7 +1043,7 @@ describe("gaslight command", () => {
     });
     const prompts = vi.fn();
     const program = createProgram();
-    registerGaslightCommand(program, createContainer(prompts));
+    registerGaslightCommand(program, await createContainer(prompts));
 
     await program.parseAsync(["node", "cli", "gaslight", "docs/plans/a.md"]);
 
@@ -1056,7 +1059,7 @@ describe("gaslight command", () => {
       path: "/repo/.poe-code/gaslight.yaml"
     });
     const program = createProgram();
-    registerGaslightCommand(program, createContainer());
+    registerGaslightCommand(program, await createContainer());
 
     await program.parseAsync([
       "node",
@@ -1074,7 +1077,7 @@ describe("gaslight command", () => {
     multiselectMock.mockResolvedValue(["docs/plans/a.md", "docs/plans/b.md"]);
     const prompts = vi.fn().mockResolvedValueOnce({ serviceSelection: "codex" });
     const program = createProgram();
-    registerGaslightCommand(program, createContainer(prompts));
+    registerGaslightCommand(program, await createContainer(prompts));
 
     const stdinDescriptor = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
     Object.defineProperty(process.stdin, "isTTY", { configurable: true, value: true });
@@ -1096,7 +1099,7 @@ describe("gaslight command", () => {
     const program = createProgram();
     registerGaslightCommand(
       program,
-      createContainer(vi.fn(), vi.fn(), {
+      await createContainer(vi.fn(), vi.fn(), {
         "/repo/docs/plans/ready.md": "---\nkind: plan\nreadiness: ready\n---\n# Ready\n",
         "/repo/docs/plans/draft.md": "---\nkind: plan\nreadiness: draft\n---\n# Draft\n"
       })
@@ -1120,7 +1123,7 @@ describe("gaslight command", () => {
   it("defers the mode default to agent-spawn without prompts with --yes", async () => {
     const prompts = vi.fn();
     const program = createProgram();
-    registerGaslightCommand(program, createContainer(prompts));
+    registerGaslightCommand(program, await createContainer(prompts));
 
     await program.parseAsync(["node", "cli", "--yes", "gaslight", "docs/plans/a.md"]);
 
@@ -1143,7 +1146,7 @@ describe("gaslight command", () => {
       vi.useRealTimers();
     });
     const program = createProgram();
-    registerGaslightCommand(program, createContainer());
+    registerGaslightCommand(program, await createContainer());
 
     await expect(program.parseAsync(["node", "cli", "--yes", "gaslight"])).rejects.toThrow(
       /docs\/plans\/a\.md[\s\S]*docs\/plans\/b\.md/
@@ -1156,7 +1159,7 @@ describe("gaslight command", () => {
   it("reports configured and resolved plan directories when the default directory is missing", async () => {
     const prompts = vi.fn();
     const program = createProgram();
-    registerGaslightCommand(program, createContainer(prompts, vi.fn(), {}));
+    registerGaslightCommand(program, await createContainer(prompts, vi.fn(), {}));
 
     await expect(program.parseAsync(["node", "cli", "--yes", "gaslight"])).rejects.toThrow(
       [
@@ -1182,7 +1185,7 @@ describe("gaslight command", () => {
     const program = createProgram();
     registerGaslightCommand(
       program,
-      createContainer(prompts, vi.fn(), {
+      await createContainer(prompts, vi.fn(), {
         "/repo/docs/plans/readme.txt": "not a plan"
       })
     );
@@ -1211,7 +1214,7 @@ describe("gaslight command", () => {
     const program = createProgram();
     registerGaslightCommand(
       program,
-      createContainer(prompts, vi.fn(), {
+      await createContainer(prompts, vi.fn(), {
         "/repo/.poe-code/config.json": `${JSON.stringify(
           {
             plan: { plan_directory: "~/.poe-code/docs/plans" }
@@ -1248,7 +1251,7 @@ describe("gaslight command", () => {
     const program = createProgram();
     registerGaslightCommand(
       program,
-      createContainer(prompts, vi.fn(), {
+      await createContainer(prompts, vi.fn(), {
         "/home/test/.poe-code/config.json": `${JSON.stringify(
           {
             plan: { plan_directory: "~/.poe-code/docs/plans" }
@@ -1287,65 +1290,61 @@ describe("gaslight command", () => {
   });
 
   it("routes install as a subcommand instead of a plan path", async () => {
-    const container = createContainer();
+    const container = await createContainer();
     const program = createProgram();
     registerGaslightCommand(program, container);
 
     await program.parseAsync(["node", "cli", "--yes", "gaslight", "install", "--local"]);
 
     expect(runGaslightMock).not.toHaveBeenCalled();
-    await expect(container.fs.readFile("/repo/.poe-code/gaslight.yaml", "utf8")).resolves.toContain(
+    await expect(readFuseFile(container.fs, "/repo/.poe-code/gaslight.yaml").then(bytes => new TextDecoder().decode(bytes))).resolves.toContain(
       "prompt: Implement"
     );
   });
 
   it("scaffolds global config when installing globally", async () => {
-    const container = createContainer();
+    const container = await createContainer();
     const program = createProgram();
     registerGaslightCommand(program, container);
 
     await program.parseAsync(["node", "cli", "--yes", "gaslight", "install", "--global"]);
 
     await expect(
-      container.fs.readFile("/home/test/.poe-code/gaslight.yaml", "utf8")
+      readFuseFile(container.fs, "/home/test/.poe-code/gaslight.yaml").then(bytes => new TextDecoder().decode(bytes))
     ).resolves.toContain("followups:");
   });
 
   it("does not replace an existing config without --force", async () => {
-    const container = createContainer();
-    await container.fs.mkdir("/repo/.poe-code", { recursive: true });
-    await container.fs.writeFile("/repo/.poe-code/gaslight.yaml", "prompt: Keep me\n", {
-      encoding: "utf8"
-    });
+    const container = await createContainer();
+    await mkdirFusePath(container.fs, "/repo/.poe-code", { recursive: true });
+    await writeFuseFile(container.fs, "/repo/.poe-code/gaslight.yaml", new TextEncoder().encode("prompt: Keep me\n"));
     const program = createProgram();
     registerGaslightCommand(program, container);
 
     await program.parseAsync(["node", "cli", "--yes", "gaslight", "install", "--local"]);
 
-    await expect(container.fs.readFile("/repo/.poe-code/gaslight.yaml", "utf8")).resolves.toBe(
+    await expect(readFuseFile(container.fs, "/repo/.poe-code/gaslight.yaml").then(bytes => new TextDecoder().decode(bytes))).resolves.toBe(
       "prompt: Keep me\n"
     );
   });
 
   it("replaces an existing config with --force", async () => {
-    const container = createContainer();
-    await container.fs.mkdir("/repo/.poe-code", { recursive: true });
-    await container.fs.writeFile("/repo/.poe-code/gaslight.yaml", "prompt: Replace me\n", {
-      encoding: "utf8"
-    });
+    const container = await createContainer();
+    await mkdirFusePath(container.fs, "/repo/.poe-code", { recursive: true });
+    await writeFuseFile(container.fs, "/repo/.poe-code/gaslight.yaml", new TextEncoder().encode("prompt: Replace me\n"));
     const program = createProgram();
     registerGaslightCommand(program, container);
 
     await program.parseAsync(["node", "cli", "--yes", "gaslight", "install", "--local", "--force"]);
 
-    await expect(container.fs.readFile("/repo/.poe-code/gaslight.yaml", "utf8")).resolves.toContain(
+    await expect(readFuseFile(container.fs, "/repo/.poe-code/gaslight.yaml").then(bytes => new TextDecoder().decode(bytes))).resolves.toContain(
       "prompt: Implement"
     );
   });
 
   it("reports a forced overwrite of an existing config and shows the diff", async () => {
     const logger = vi.fn();
-    const container = createContainer(vi.fn().mockResolvedValue({}), logger, {
+    const container = await createContainer(vi.fn().mockResolvedValue({}), logger, {
       "/repo/.poe-code/gaslight.yaml": "prompt: Replace me\n"
     });
     const program = createProgram();
@@ -1365,7 +1364,7 @@ describe("gaslight command", () => {
 
   it("previews a forced overwrite as an overwrite and leaves the config untouched", async () => {
     const logger = vi.fn();
-    const container = createContainer(vi.fn().mockResolvedValue({}), logger, {
+    const container = await createContainer(vi.fn().mockResolvedValue({}), logger, {
       "/repo/.poe-code/gaslight.yaml": "prompt: Replace me\n"
     });
     const program = createProgram();
@@ -1382,7 +1381,7 @@ describe("gaslight command", () => {
       "--force"
     ]);
 
-    await expect(container.fs.readFile("/repo/.poe-code/gaslight.yaml", "utf8")).resolves.toBe(
+    await expect(readFuseFile(container.fs, "/repo/.poe-code/gaslight.yaml").then(bytes => new TextDecoder().decode(bytes))).resolves.toBe(
       "prompt: Replace me\n"
     );
     const logs = logger.mock.calls.map(([message]) => String(message));
@@ -1393,9 +1392,9 @@ describe("gaslight command", () => {
   });
 
   it("rejects a symlinked local config directory when installing locally", async () => {
-    const container = createContainer();
-    await container.fs.mkdir("/outside", { recursive: true });
-    await container.fs.symlink("/outside", "/repo/.poe-code");
+    const container = await createContainer();
+    await mkdirFusePath(container.fs, "/outside", { recursive: true });
+    await symlinkFusePath(container.fs, "/outside", "/repo/.poe-code");
     const program = createProgram();
     registerGaslightCommand(program, container);
 
@@ -1403,7 +1402,7 @@ describe("gaslight command", () => {
       program.parseAsync(["node", "cli", "--yes", "gaslight", "install", "--local"])
     ).rejects.toThrow("Gaslight config directory cannot be a symbolic link: /repo/.poe-code");
 
-    await expect(container.fs.readFile("/outside/gaslight.yaml", "utf8")).rejects.toMatchObject({
+    await expect(readFuseFile(container.fs, "/outside/gaslight.yaml").then(bytes => new TextDecoder().decode(bytes))).rejects.toMatchObject({
       code: "ENOENT"
     });
   });
@@ -1411,7 +1410,7 @@ describe("gaslight command", () => {
   it("runs ingest without prompting when agent is provided", async () => {
     const prompts = vi.fn();
     const program = createProgram();
-    registerGaslightCommand(program, createContainer(prompts));
+    registerGaslightCommand(program, await createContainer(prompts));
 
     await program.parseAsync([
       "node",
@@ -1455,7 +1454,7 @@ describe("gaslight command", () => {
   it("previews ingest counts without prompting or writing when --dry-run is passed", async () => {
     const prompts = vi.fn();
     const program = createProgram();
-    registerGaslightCommand(program, createContainer(prompts));
+    registerGaslightCommand(program, await createContainer(prompts));
 
     await program.parseAsync(["node", "cli", "gaslight", "ingest", "--dry-run", "--limit", "25"]);
 
@@ -1473,7 +1472,7 @@ describe("gaslight command", () => {
   it("reports what ingest would analyse and write on a single dry-run closing line", async () => {
     const logger = vi.fn();
     const program = createProgram();
-    registerGaslightCommand(program, createContainer(vi.fn(), logger));
+    registerGaslightCommand(program, await createContainer(vi.fn(), logger));
 
     await program.parseAsync([
       "node",
@@ -1493,7 +1492,7 @@ describe("gaslight command", () => {
 
   it("honours the global --dry-run flag passed before the ingest command", async () => {
     const program = createProgram();
-    registerGaslightCommand(program, createContainer());
+    registerGaslightCommand(program, await createContainer());
 
     await program.parseAsync([
       "node",
@@ -1511,7 +1510,7 @@ describe("gaslight command", () => {
   it("keeps gaslight ingest completion as a single closing line", async () => {
     const logger = vi.fn();
     const program = createProgram();
-    registerGaslightCommand(program, createContainer(vi.fn(), logger));
+    registerGaslightCommand(program, await createContainer(vi.fn(), logger));
 
     await program.parseAsync([
       "node",
@@ -1533,7 +1532,7 @@ describe("gaslight command", () => {
   it("reports kept gaslight ingest data before the closing line", async () => {
     const logger = vi.fn();
     const program = createProgram();
-    registerGaslightCommand(program, createContainer(vi.fn(), logger));
+    registerGaslightCommand(program, await createContainer(vi.fn(), logger));
 
     await program.parseAsync([
       "node",
@@ -1551,4 +1550,28 @@ describe("gaslight command", () => {
     expect(logger).toHaveBeenCalledWith("Analysis input: /tmp/prompts.md");
     expect(outroMock).toHaveBeenCalledWith("Wrote .poe-code/codex-gaslight.yaml");
   });
+  it("retains the admitted config directory if its pathname is replaced during install", async () => {
+    const container = await createContainer(vi.fn(), vi.fn(), {
+      "/repo/.poe-code/gaslight.yaml": "prompt: old\n",
+      "/outside/gaslight.yaml": "private"
+    });
+    const fs = container.fs, lookup = fs.lookup.bind(fs);
+    let swapped = false;
+    vi.spyOn(fs, "lookup").mockImplementation(async (parent, name, options) => {
+      const entry = await lookup(parent, name, options);
+      if (!swapped && new TextDecoder().decode(name) === ".poe-code") {
+        swapped = true;
+        await fs.rename!(parent, name, parent, new TextEncoder().encode("retained"));
+        await fs.symlink!(parent, name, new TextEncoder().encode("/outside"));
+      }
+      return entry;
+    });
+    const program = createProgram();
+    registerGaslightCommand(program, container);
+    await program.parseAsync(["node", "cli", "--yes", "gaslight", "install", "--local", "--force"]);
+    expect(swapped).toBe(true);
+    expect(new TextDecoder().decode(await readFuseFile(fs, "/repo/retained/gaslight.yaml"))).toContain("prompt: Implement");
+    expect(new TextDecoder().decode(await readFuseFile(fs, "/outside/gaslight.yaml"))).toBe("private");
+  });
+
 });

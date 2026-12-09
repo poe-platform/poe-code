@@ -129,7 +129,7 @@ function createPlanBrowserOptions(
     homeDir: container.env.homeDir,
     configPath: container.env.configPath,
     projectConfigPath: container.env.projectConfigPath,
-    fs: container.fs as Parameters<typeof runPlanBrowser>[0]["fs"],
+    fs: container.fs,
     kind,
     archived,
     variables: container.env.variables
@@ -275,7 +275,7 @@ async function discoverPlans(
     homeDir: container.env.homeDir,
     configPath: container.env.configPath,
     projectConfigPath: container.env.projectConfigPath,
-    fs: container.fs as Parameters<typeof discoverAllPlans>[0]["fs"],
+    fs: container.fs,
     kind,
     archived,
     variables: container.env.variables
@@ -542,7 +542,7 @@ async function executePlanAction(options: {
   if (options.action === "archive") {
     const archivedPath = await archivePlan(
       plan,
-      options.container.fs as unknown as Parameters<typeof archivePlan>[1]
+      options.container.fs
     );
     writeOutput(
       format,
@@ -556,7 +556,7 @@ async function executePlanAction(options: {
   if (options.action === "unarchive") {
     const restoredPath = await unarchivePlan(
       plan,
-      options.container.fs as unknown as Parameters<typeof unarchivePlan>[1]
+      options.container.fs
     );
     writeOutput(
       format,
@@ -567,7 +567,7 @@ async function executePlanAction(options: {
     return;
   }
 
-  await deletePlan(plan, options.container.fs as unknown as Parameters<typeof deletePlan>[1]);
+  await deletePlan(plan, options.container.fs);
   writeOutput(
     format,
     format === "json"

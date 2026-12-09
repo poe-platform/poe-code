@@ -2,6 +2,8 @@
 //!
 //! Names are single byte components. Lookups and open handles own independent
 //! references; an inode's former pathname never grants authority to a replacement.
+mod revision;
+
 use super::{EntryIdentity, FileStat, VfsEntryKind};
 use crate::CancellationToken;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};

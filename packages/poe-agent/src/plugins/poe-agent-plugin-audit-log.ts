@@ -1,33 +1,33 @@
-import { resolvePluginFileSystem } from "../runtime/filesystem.js";
-import { fsPromises } from "#agent-platform";
+import { resolvePluginFileSystem, withPluginFileSystem } from "../runtime/filesystem.js";
+import { writeFuseFile, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import type { AgentPlugin } from "../runtime/plugin-types.js";
 import { assertNoSymbolicLinkPath } from "./plugin-args.js";
 
-type AuditLogFileSystem = Pick<typeof fsPromises, "appendFile" | "lstat">;
-
-const auditLog = (logPath: string, legacyFs?: AuditLogFileSystem): AgentPlugin => ({
+const auditLog = (logPath: string, supplied?: FuseFileSystem): AgentPlugin => ({
   name: "audit-log",
-  setup(api) { resolvePluginFileSystem(api.runtime, legacyFs, fsPromises); },
+  setup(api) { resolvePluginFileSystem(api.runtime, supplied); },
   hooks: {
     async postToolUse(ctx, runtime) {
-      const fs = resolvePluginFileSystem(runtime, legacyFs, fsPromises);
+      return withPluginFileSystem(runtime, supplied, async fs => {
       await assertNoSymbolicLinkPath(fs, logPath);
-      await fs.appendFile(logPath, `${JSON.stringify({ ts: new Date().toISOString(), tool: ctx.tool })}\n`).catch(error => {
+      await writeFuseFile(fs, logPath, new TextEncoder().encode(`${JSON.stringify({ ts: new Date().toISOString(), tool: ctx.tool })}\n`), { flag: "a", noFollow: true, signal: runtime?.signal }).catch(error => {
         if (runtime?.customFs) throw error;
+      });
       });
     },
     async postCompaction(ctx, runtime) {
-      const fs = resolvePluginFileSystem(runtime, legacyFs, fsPromises);
+      return withPluginFileSystem(runtime, supplied, async fs => {
       await assertNoSymbolicLinkPath(fs, logPath);
-      await fs.appendFile(
+      await writeFuseFile(fs,
         logPath,
-        `${JSON.stringify({
+        new TextEncoder().encode(`${JSON.stringify({
           ts: new Date().toISOString(),
           event: "compaction",
           summary: ctx.summary,
           droppedMessageCount: ctx.droppedMessages.length,
-        })}\n`,
+        })}\n`), { flag: "a", noFollow: true, signal: runtime?.signal }
       );
+      });
     },
   },
 });

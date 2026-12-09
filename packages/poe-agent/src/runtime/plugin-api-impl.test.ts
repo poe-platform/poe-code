@@ -98,7 +98,7 @@ describe("PluginApiImpl", () => {
   });
 
   it("does not construct MCP transports when setup was already aborted", async () => {
-    const context = createRunContext();
+    const context = (await createRunContext());
     context.abortController.abort(new Error("stop setup"));
     const api = new PluginApiImpl(context);
     api.addMcp({ name: "cancelled", command: "node" });
@@ -107,8 +107,8 @@ describe("PluginApiImpl", () => {
     expect(mcpClientConstructorMock).not.toHaveBeenCalled();
   });
 
-  it("adds regular tools through the run context registry", () => {
-    const context = createRunContext();
+  it("adds regular tools through the run context registry", async () => {
+    const context = (await createRunContext());
     const api = new PluginApiImpl(context);
 
     api.addTool({
@@ -119,8 +119,8 @@ describe("PluginApiImpl", () => {
     expect(context.tools.get("custom_tool")?.name).toBe("custom_tool");
   });
 
-  it("rejects invalid tool names with contributor context", () => {
-    const context = createRunContext();
+  it("rejects invalid tool names with contributor context", async () => {
+    const context = (await createRunContext());
     const api = new PluginApiImpl(context, "plugin: files-plugin");
 
     expect(() =>
@@ -138,7 +138,7 @@ describe("PluginApiImpl", () => {
   });
 
   it("rejects repeated MCP pagination cursors without making another request", async () => {
-    const context = createRunContext();
+    const context = (await createRunContext());
     const api = new PluginApiImpl(context);
     mcpClientListToolsMock.mockResolvedValueOnce({ tools: [], nextCursor: "repeat" })
       .mockResolvedValueOnce({ tools: [], nextCursor: "repeat" })
@@ -149,7 +149,7 @@ describe("PluginApiImpl", () => {
   });
 
   it("bounds advancing MCP pagination during setup", async () => {
-    const context = createRunContext();
+    const context = (await createRunContext());
     const api = new PluginApiImpl(context);
     let pages = 0;
     mcpClientListToolsMock.mockImplementation(async () => {
@@ -163,7 +163,7 @@ describe("PluginApiImpl", () => {
   });
 
   it("accepts a final MCP tool page at the pagination bound", async () => {
-    const context = createRunContext();
+    const context = (await createRunContext());
     const api = new PluginApiImpl(context);
     let pages = 0;
     mcpClientListToolsMock.mockImplementation(async () => {
@@ -176,7 +176,7 @@ describe("PluginApiImpl", () => {
   });
 
   it("creates stdio MCP transport, discovers tools during setup, and namespaces them", async () => {
-    const context = createRunContext();
+    const context = (await createRunContext());
     const api = new PluginApiImpl(context);
 
     mcpClientListToolsMock.mockResolvedValueOnce({
@@ -283,7 +283,7 @@ describe("PluginApiImpl", () => {
   });
 
   it("registers MCP client disposal even when connect fails", async () => {
-    const context = createRunContext();
+    const context = (await createRunContext());
     const api = new PluginApiImpl(context);
     const connectError = new Error("connect failed");
 
@@ -304,7 +304,7 @@ describe("PluginApiImpl", () => {
   });
 
   it("passes tool context signal to MCP callTool", async () => {
-    const context = createRunContext();
+    const context = (await createRunContext());
     const api = new PluginApiImpl(context);
     const signalController = new AbortController();
 
@@ -359,7 +359,7 @@ describe("PluginApiImpl", () => {
   });
 
   it("preserves MCP multimodal content and structured errors", async () => {
-    const context = createRunContext();
+    const context = (await createRunContext());
     const api = new PluginApiImpl(context);
 
     mcpClientListToolsMock.mockResolvedValueOnce({
@@ -421,7 +421,7 @@ describe("PluginApiImpl", () => {
   });
 
   it("merges process env with MCP env overrides", async () => {
-    const context = createRunContext();
+    const context = (await createRunContext());
     const api = new PluginApiImpl(context);
 
     mcpClientListToolsMock.mockResolvedValueOnce({ tools: [] });
@@ -464,7 +464,7 @@ describe("runPluginSetup", () => {
   });
 
   it("runs plugin setup in registration order and registers static declarations first", async () => {
-    const context = createRunContext();
+    const context = (await createRunContext());
     const setupOrder: string[] = [];
     const hookOrder: string[] = [];
     let staticToolVisibleDuringSetup = false;
@@ -542,7 +542,7 @@ describe("runPluginSetup", () => {
   });
 
   it("wraps setup failures in PluginSetupError and disposes already-setup plugins in reverse", async () => {
-    const context = createRunContext();
+    const context = (await createRunContext());
     const disposeOrder: string[] = [];
     const firstDispose = vi.fn(() => {
       disposeOrder.push("first");
@@ -589,7 +589,7 @@ describe("runPluginSetup", () => {
   });
 
   it("throws PluginSetupError instances", async () => {
-    const context = createRunContext();
+    const context = (await createRunContext());
 
     await expect(
       runPluginSetup(
@@ -607,7 +607,7 @@ describe("runPluginSetup", () => {
   });
 
   it("includes disposal failures when setup fails", async () => {
-    const context = createRunContext();
+    const context = (await createRunContext());
     const setupCause = new Error("setup exploded");
     const disposeCause = new Error("dispose exploded");
 
@@ -647,7 +647,7 @@ describe("runPluginSetup", () => {
   });
 
   it("waits for queued addMcp setup before disposal when plugin setup throws", async () => {
-    const context = createRunContext();
+    const context = (await createRunContext());
     const setupCause = new Error("setup failed");
     let resolveListTools:
       | ((value: { tools: Array<Record<string, unknown>>; nextCursor?: string }) => void)

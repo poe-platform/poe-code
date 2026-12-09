@@ -1,3 +1,7 @@
+vi.mock("#agent-platform", async importOriginal => ({
+  ...(await importOriginal<typeof import("#agent-platform")>()),
+  openRealFuseFileSystem: vi.fn()
+}));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as poeAgent from "./index.js";
 import type { SessionUpdate } from "@poe-code/agent-spawn";
@@ -971,4 +975,20 @@ describe("createAgentSession", () => {
       }
     ]);
   });
+});
+
+it("closes newly owned persistence when copying a fork fails", async () => {
+  const { openRealFuseFileSystem } = await import("#agent-platform");
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs/fs/memory");
+  const parentFs = createMemoryFuseFileSystem(), forkFs = createMemoryFuseFileSystem();
+  const failure = new Error("fork append failed"), destroy = vi.spyOn(forkFs, "destroy");
+  vi.spyOn(forkFs, "append").mockRejectedValue(failure);
+  vi.mocked(openRealFuseFileSystem).mockResolvedValueOnce(parentFs).mockResolvedValueOnce(forkFs);
+  const session = await createAgentSession({ model: "Claude-Sonnet-4.5", persist: { directory: "/sessions" } });
+  try {
+    await session.sendMessage("first");
+    const fromEntry = session.tree().find(entry => entry.kind === "user")!;
+    await expect(session.fork(fromEntry.id)).rejects.toBe(failure);
+    expect(destroy).toHaveBeenCalledOnce();
+  } finally { await session.dispose(); await forkFs.destroy(); }
 });

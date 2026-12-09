@@ -1,4 +1,3 @@
-import { createHostFileSystem } from "#agent-platform";
 import type { AgentOptions } from "./filesystem.js";
 import type { AgentPlugin, McpServerConfig } from "./plugin-types.js";
 
@@ -99,7 +98,7 @@ export function createResolvedAgentConfig(input: Partial<ResolvedAgentConfig> = 
   const model = input.model?.trim();
 
   return Object.freeze({
-    fs: input.fs ?? createHostFileSystem(),
+    fs: input.fs,
     cwd: input.cwd,
     homeDir: input.homeDir,
     customFs: input.customFs ?? input.fs !== undefined,

@@ -46,7 +46,7 @@ async function collectEvents(events: AsyncIterable<AcpEvent>): Promise<AcpEvent[
 
 describe("acp-core event stream", () => {
   it("keeps the compiled system prompt alongside compaction summaries", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     runContext.messages.push({
       role: "system",
       name: "compaction",
@@ -84,7 +84,7 @@ describe("acp-core event stream", () => {
       const events = await collectEvents(
         runAcpCore({
           prompt: "Continue",
-          runContext: createRunContext(),
+          runContext: (await createRunContext()),
           host: createHost(),
           model: createModel([[{ type: "stop", reason }]])
         })
@@ -95,7 +95,7 @@ describe("acp-core event stream", () => {
   );
 
   it("aborts the run when a stream consumer returns early", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const model: AcpModel = {
       complete: vi.fn(async ({ signal }) => ({
         events: {
@@ -124,7 +124,7 @@ describe("acp-core event stream", () => {
   });
 
   it("reconstructs final assistant text from text events", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const events = await collectEvents(
       runAcpCore({
         prompt: "Say hello",
@@ -152,7 +152,7 @@ describe("acp-core event stream", () => {
   });
 
   it("accumulates tool_use_complete events into assistant tool_calls", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const host = createHost();
 
     await collectEvents(
@@ -199,7 +199,7 @@ describe("acp-core event stream", () => {
   });
 
   it("emits a single tool.intent from tool_use_delta before tool execution", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const host = createHost();
 
     const events = await collectEvents(
@@ -239,7 +239,7 @@ describe("acp-core event stream", () => {
   });
 
   it("preserves thinking and reasoning details on the assistant message", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
 
     await collectEvents(
       runAcpCore({
@@ -267,7 +267,7 @@ describe("acp-core event stream", () => {
   });
 
   it("emits usage exactly once per iteration", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const events = await collectEvents(
       runAcpCore({
         prompt: "Use tools then finish",
@@ -328,7 +328,7 @@ describe("acp-core event stream", () => {
   });
 
   it("routes tool_use_json_parse_error through the tool-error path", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const events = await collectEvents(
       runAcpCore({
         prompt: "Call a tool with bad JSON",
@@ -371,7 +371,7 @@ describe("acp-core event stream", () => {
   });
 
   it("terminates reasoning-only responses without a tool call", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const events = await collectEvents(
       runAcpCore({
         prompt: "Just think",

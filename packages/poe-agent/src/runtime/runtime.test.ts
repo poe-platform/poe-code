@@ -213,9 +213,9 @@ function createErrorLogger() {
 }
 
 describe("RunContext", () => {
-  it("creates fresh mutable state for each context", () => {
-    const first = createRunContext({ activeSkills: [" repo ", "repo", ""] });
-    const second = createRunContext();
+  it("creates fresh mutable state for each context", async () => {
+    const first = (await createRunContext({ activeSkills: [" repo ", "repo", ""] }));
+    const second = (await createRunContext());
 
     first.messages.push({ role: "user", content: "first" });
 
@@ -231,7 +231,7 @@ describe("RunContext", () => {
   });
 
   it("tracks child runs and removes them when settled", async () => {
-    const context = createRunContext();
+    const context = (await createRunContext());
     const childRun = context.trackChildRun(Promise.resolve("done"));
 
     expect(context.getChildRunCount()).toBe(1);
@@ -240,7 +240,7 @@ describe("RunContext", () => {
   });
 
   it("removes rejected child runs when they settle", async () => {
-    const context = createRunContext();
+    const context = (await createRunContext());
     const childRun = context.trackChildRun(Promise.reject(new Error("child failed")));
 
     expect(context.getChildRunCount()).toBe(1);
@@ -249,7 +249,7 @@ describe("RunContext", () => {
   });
 
   it("disposes hooks in reverse registration order", async () => {
-    const context = createRunContext();
+    const context = (await createRunContext());
     const callOrder: string[] = [];
 
     context.registerDisposeHook(() => {
@@ -266,7 +266,7 @@ describe("RunContext", () => {
 
   it("logs each dispose failure, continues, and throws AggregateError", async () => {
     const logger = createErrorLogger();
-    const context = createRunContext({ logger });
+    const context = (await createRunContext({ logger }));
 
     context.registerDisposeHook(async () => {
       throw new Error("first failure");
@@ -288,7 +288,7 @@ describe("RunContext", () => {
   });
 
   it("is idempotent and does not re-run disposal hooks", async () => {
-    const context = createRunContext();
+    const context = (await createRunContext());
     const disposeHook = vi.fn();
 
     context.registerDisposeHook(disposeHook);
@@ -300,7 +300,7 @@ describe("RunContext", () => {
   });
 
   it("retries only disposal hooks that failed previously", async () => {
-    const context = createRunContext();
+    const context = (await createRunContext());
     const successfulHook = vi.fn(async () => undefined);
     const retriedHook = vi
       .fn()
@@ -318,7 +318,7 @@ describe("RunContext", () => {
   });
 
   it("is safe when dispose is called concurrently", async () => {
-    const context = createRunContext();
+    const context = (await createRunContext());
     const order: string[] = [];
     let release = () => undefined;
     const blocker = new Promise<void>((resolve) => {
@@ -1413,7 +1413,7 @@ function createNeverModel(): AcpModel {
 
 describe("AgentHost.handle", () => {
   it("returns unknown tool error when tool is missing", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const host = new AgentHost({
       runContext,
       model: createNeverModel(),
@@ -1435,7 +1435,7 @@ describe("AgentHost.handle", () => {
   });
 
   it("consumes async generator tools, emits yielded events, and returns success", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const emitted: AcpEvent[] = [];
 
     runContext.tools.register({
@@ -1475,7 +1475,7 @@ describe("AgentHost.handle", () => {
   });
 
   it("dispatches notification hooks when a tool emits a notification", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const notifications: Array<{ event: string; message?: string; data?: unknown }> = [];
 
     runContext.hooks.add({
@@ -1532,7 +1532,7 @@ describe("AgentHost.handle", () => {
   });
 
   it("returns tool errors when invocation fails", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     runContext.tools.register({
       name: "broken",
       call: () => {
@@ -1561,7 +1561,7 @@ describe("AgentHost.handle", () => {
   });
 
   it("returns tool errors when async generator throws while streaming", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const emitted: AcpEvent[] = [];
 
     runContext.tools.register({
@@ -1597,7 +1597,7 @@ describe("AgentHost.handle", () => {
   });
 
   it("calls async generator return() when aborted during tool execution", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     let settleNext:
       | ((value: IteratorResult<{ type: "progress"; message: string }, string>) => void)
       | undefined;
@@ -1669,7 +1669,7 @@ describe("AgentHost.handle", () => {
 
 describe("AgentHost.fork", () => {
   it("forks with cloned run state and emits fork lifecycle events", async () => {
-    const runContext = createRunContext({ activeSkills: ["repo"] });
+    const runContext = (await createRunContext({ activeSkills: ["repo"] }));
     runContext.messages.push({ role: "user", content: "existing context" });
     runContext.prompts.addTransform((ctx) => ({
       ...ctx,
@@ -1741,7 +1741,7 @@ describe("AgentHost.fork", () => {
   });
 
   it("aborting the parent run aborts the forked child run", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const model: AcpModel = {
       complete: vi.fn(async ({ signal }) => {
         if (!signal.aborted) {
@@ -1793,7 +1793,7 @@ describe("AgentHost.fork", () => {
   });
 
   it("emits fork lifecycle events once when invoked from the model loop", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const model = createModel([
       {
         message: {
@@ -1841,7 +1841,7 @@ describe("AgentHost.fork", () => {
   });
 
   it("does not duplicate fork lifecycle events when host emit is wired", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const emitted: AcpEvent[] = [];
     const model = createModel([
       {
@@ -1893,7 +1893,7 @@ describe("AgentHost.fork", () => {
   });
 
   it("passes the run-level max-iterations limit to forked runs", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const model = createModel([
       {
         message: {
@@ -1952,7 +1952,7 @@ describe("AgentHost.fork", () => {
 
 describe("AgentHost.spawn", () => {
   it("leaves child delivery queued when another input wakes the host", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     let finish!: () => void;
     const done = new Promise<void>((resolve) => {
       finish = resolve;
@@ -1994,7 +1994,7 @@ describe("AgentHost.spawn", () => {
     await runContext.dispose();
   });
   it("runs spawn via in-memory ACP client", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
 
     const sendMessage = vi.fn(async (prompt: string) => ({
       role: "assistant" as const,
@@ -2038,7 +2038,7 @@ describe("AgentHost.spawn", () => {
   });
 
   it("disposes a client created after parent cancellation without starting work", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const initialize = vi.fn();
     const dispose = vi.fn(async () => undefined);
     const host = new AgentHost({
@@ -2059,7 +2059,7 @@ describe("AgentHost.spawn", () => {
   });
 
   it("disposes spawned client and throws when prompt stop reason is not completed", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const dispose = vi.fn(async () => undefined);
 
     const host = new AgentHost({
@@ -2090,7 +2090,7 @@ describe("AgentHost.spawn", () => {
   });
 
   it("disposes spawned client when prompt iteration fails", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const dispose = vi.fn(async () => undefined);
     const host = new AgentHost({
       runContext,
@@ -2146,7 +2146,7 @@ function createTokenBudget(max: number) {
 
 describe("runAcpCore", () => {
   it("executes independent calls together and waits for every receipt before inference", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const started: string[] = [];
     let release!: () => void;
     const held = new Promise<void>((resolve) => {
@@ -2203,7 +2203,7 @@ describe("runAcpCore", () => {
   it.each(["preToolUse", "postToolUse"] as const)(
     "cancels a parallel batch waiting in %s without saving late results",
     async (stage) => {
-      const runContext = createRunContext();
+      const runContext = (await createRunContext());
       let release!: () => void;
       const held = new Promise<void>((resolve) => {
         release = resolve;
@@ -2256,7 +2256,7 @@ describe("runAcpCore", () => {
   );
 
   it("cancels sibling calls and repairs the batch when dispatch fails", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     let release!: () => void;
     const held = new Promise<void>((resolve) => {
       release = resolve;
@@ -2303,7 +2303,7 @@ describe("runAcpCore", () => {
   });
 
   it("aborts when the run-level max-iterations limit is exceeded", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const model = createModel([
       {
         message: {
@@ -2345,7 +2345,7 @@ describe("runAcpCore", () => {
   });
 
   it("runs sessionStart and userPromptSubmit before the first model call", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const hookOrder: string[] = [];
 
     runContext.prompts.addTransform((ctx) => ({
@@ -2402,7 +2402,7 @@ describe("runAcpCore", () => {
   });
 
   it("emits intent/result events, applies hooks, and completes when the model returns final text", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const hookOrder: string[] = [];
 
     runContext.hooks.add({
@@ -2488,7 +2488,7 @@ describe("runAcpCore", () => {
   });
 
   it("serializes tool request messages with stable key order for snapshot playback", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const host = createHost();
     const model = createModel([
       {
@@ -2534,7 +2534,7 @@ describe("runAcpCore", () => {
   });
 
   it("threads multimodal tool results into follow-up model requests", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const host: AcpHost = {
       handle: vi.fn(async () => ({
         status: "success",
@@ -2628,7 +2628,7 @@ describe("runAcpCore", () => {
   });
 
   it("preserves raw model tool argument JSON when echoing assistant tool calls", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const host = createHost();
     const rawArguments = '{"command": "create", "path": "/workspace/test-document.txt"}';
     const model = createModel([
@@ -2688,7 +2688,7 @@ describe("runAcpCore", () => {
   });
 
   it("preserves reasoning fields in follow-up model requests", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const host = createHost();
     const model = createModel([
       {
@@ -2736,7 +2736,7 @@ describe("runAcpCore", () => {
   });
 
   it("maps preToolUse reject into tool.error, skips host execution, and lets the run recover", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     runContext.hooks.add({
       name: "guardrail",
       hooks: {
@@ -2801,7 +2801,7 @@ describe("runAcpCore", () => {
   });
 
   it("rewrites tool call args before host execution", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     runContext.hooks.add({
       name: "rewriter",
       hooks: {
@@ -2838,7 +2838,7 @@ describe("runAcpCore", () => {
   });
 
   it("replaces tool results before the next model request", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     runContext.hooks.add({
       name: "redactor",
       hooks: {
@@ -2882,7 +2882,7 @@ describe("runAcpCore", () => {
   });
 
   it("lets userPromptSubmit handle a turn without calling the model", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     runContext.hooks.add({
       name: "handler",
       hooks: {
@@ -2908,7 +2908,7 @@ describe("runAcpCore", () => {
   });
 
   it("applies guardrails, lets the model recover with a safe command, and executes allowed commands", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
 
     const isForbidden = (args: unknown): boolean => {
       if (typeof args !== "object" || args === null || Array.isArray(args)) {
@@ -3045,7 +3045,7 @@ describe("runAcpCore", () => {
   });
 
   it("rejects forbidden commands while executing allowed commands from the same model response", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
 
     const isForbidden = (args: unknown): boolean => {
       if (typeof args !== "object" || args === null || Array.isArray(args)) {
@@ -3153,7 +3153,7 @@ describe("runAcpCore", () => {
   });
 
   it("aborts when postIteration token budget is exceeded and emits AbortError", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     runContext.hooks.add(createTokenBudget(20));
 
     const disposeRun = vi.fn(async () => undefined);
@@ -3214,7 +3214,7 @@ describe("runAcpCore", () => {
     const events = await collectEvents(
       runAcpCore({
         prompt: "ok",
-        runContext: createRunContext(),
+        runContext: (await createRunContext()),
         host: createHost(),
         model: createModel([{ message: { content: "done", toolCalls: [] } }]),
         disposeRun
@@ -3226,7 +3226,7 @@ describe("runAcpCore", () => {
   });
 
   it("completes normally when postIteration token budget is not exceeded", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     runContext.hooks.add(createTokenBudget(40));
 
     const host = createHost();
@@ -3275,7 +3275,7 @@ describe("runAcpCore", () => {
   });
 
   it("does not abort when postIteration token budget equals the threshold", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     runContext.hooks.add(createTokenBudget(8));
 
     const events = await collectEvents(
@@ -3304,7 +3304,7 @@ describe("runAcpCore", () => {
   });
 
   it("supports preIteration skip and still reaches completion", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     let calls = 0;
 
     runContext.hooks.add({
@@ -3342,7 +3342,7 @@ describe("runAcpCore", () => {
   });
 
   it("runs stop hooks before completing and exposes the final result", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const stopCalls: Array<{ status: string; output?: string; messageCount: number }> = [];
 
     runContext.hooks.add({
@@ -3385,7 +3385,7 @@ describe("runAcpCore", () => {
   });
 
   it("lets stop hooks veto finalization", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
 
     runContext.hooks.add({
       name: "stop",
@@ -3422,7 +3422,7 @@ describe("runAcpCore", () => {
   });
 
   it("emits exactly one terminal session.error event when aborted before execution", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const controller = new AbortController();
     controller.abort();
 
@@ -3454,7 +3454,7 @@ describe("runAcpCore", () => {
   });
 
   it("emits exactly one terminal session.error event for model failures", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const events = await collectEvents(
       runAcpCore({
         prompt: "Hello",
@@ -3472,7 +3472,7 @@ describe("runAcpCore", () => {
   });
 
   it("emits session.error when the host fails while handling an intent", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const host = createHost();
     host.handle = vi.fn(async () => {
       throw new Error("host offline");
@@ -3517,7 +3517,7 @@ describe("runAcpCore", () => {
   });
 
   it("aborts while waiting for host ack and emits one terminal error", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const controller = new AbortController();
     let releaseHost: (() => void) | undefined;
 
@@ -3579,7 +3579,7 @@ describe("runAcpCore", () => {
   });
 
   it("stores streamed deltas in assistant history when message content is missing", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const model = createModel([
       {
         deltas: ["Hello", " ", "stream"],
@@ -3618,7 +3618,7 @@ describe("runAcpCore", () => {
   });
 
   it("returns the final model output even when it is an empty string", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const model = createModel([
       {
         message: {
@@ -3657,7 +3657,7 @@ describe("runAcpCore", () => {
   });
 
   it("emits session.error when the model delta stream throws", async () => {
-    const runContext = createRunContext();
+    const runContext = (await createRunContext());
     const model = createModel([
       {
         deltas: (async function* () {

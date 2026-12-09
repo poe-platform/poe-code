@@ -1,10 +1,6 @@
-import { getFsBridgeProvider } from "@poe-code/safe-fs/bridge";
+import { statFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { nativePath } from "#agent-platform";
 import { hasOwnErrorCode } from "../error-codes.js";
-
-type PathInspectionFileSystem = {
-  lstat(filePath: string): Promise<{ isSymbolicLink(): boolean }>;
-};
 
 export function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -133,10 +129,10 @@ export function resolveAllowedPath(cwd: string, allowedPaths: string[], inputPat
 }
 
 export async function assertNoSymbolicLinkPath(
-  fs: PathInspectionFileSystem,
+  fs: FuseFileSystem,
   filePath: string
 ): Promise<void> {
-  const path = getFsBridgeProvider(fs) ? nativePath.posix : nativePath;
+  const path = nativePath.posix;
   const absolutePath = path.resolve(filePath);
   const root = path.sep === "/" ? "/" : path.parse(absolutePath).root;
   let inspectedPath = root;
@@ -144,7 +140,7 @@ export async function assertNoSymbolicLinkPath(
   for (const segment of absolutePath.slice(root.length).split(path.sep).filter(Boolean)) {
     inspectedPath = path.join(inspectedPath, segment);
     try {
-      if ((await fs.lstat(inspectedPath)).isSymbolicLink()) {
+      if ((await statFusePath(fs, inspectedPath, { followFinal: false })).type === "symlink") {
         throw new Error(`Path may not contain symbolic links: ${filePath}`);
       }
     } catch (error) {

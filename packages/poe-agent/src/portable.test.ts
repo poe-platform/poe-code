@@ -7,12 +7,12 @@ import { workerdBundle } from "../../../scripts/workerd-bundle.fixture.js";
 it("runs an agent over portable storage without Node compatibility", async () => {
   const bundle = await build({ stdin: { resolveDir: fileURLToPath(new URL(".", import.meta.url)), contents: `
 import * as runtime from "./index.ts";
-import { MemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, statFusePath } from "@poe-code/safe-fs/core";
 import { toAcpModelResponse } from "./testing/model-response.js";
 export async function run() {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/repo/home", { recursive: true });
-  await fs.writeFile("/repo/sample.txt", new TextEncoder().encode("Café needle"));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/repo/home", { recursive: true });
+  await writeFuseFile(fs, "/repo/sample.txt", new TextEncoder().encode("Café needle"));
   const results = [];
   await runtime.agent({ fs, cwd: "/repo", homeDir: "/repo/home" })
     .use(runtime.filesPlugin())
@@ -26,7 +26,7 @@ export async function run() {
       ]) results.push((await api.getTool(name).invoke(args, ctx).next()).value);
     } })
     .run("Inspect", { logPath: "/repo/transcript.jsonl", acpModel: { complete: async () => toAcpModelResponse({ content: "done" }) } });
-  const transcript = (await fs.stat("/repo/transcript.jsonl")).type;
+  const transcript = (await statFusePath(fs, "/repo/transcript.jsonl")).type;
   const web = runtime.webPlugin({ fetch: async () => new Response("<h1>Café</h1><p>Portable page</p>", { headers: { "content-type": "text/html" } }) });
   const fetched = await web.tools.find(tool => tool.name === "fetch_url").call({ url: "https://example.com" }, { signal: new AbortController().signal });
   return { results, transcript, fetched };

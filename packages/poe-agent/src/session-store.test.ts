@@ -1,22 +1,22 @@
 import path from "node:path";
-import { createFsFromVolume, Volume } from "memfs";
+import { createFs } from "../../config-mutations/testing/native.js";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
 import { createAgentSessionStore } from "./session-store.js";
 
 const homeDir = "/home/test";
 
-function createStore() {
-  const volume = new Volume();
-  const fs = createFsFromVolume(volume).promises;
+async function createStore() {
+  const fs = await createFs();
   return {
     store: createAgentSessionStore({ homeDir, fs }),
-    volume
+    fs
   };
 }
 
 describe("createAgentSessionStore", () => {
   it("saves and loads a session losslessly", async () => {
-    const { store } = createStore();
+    const { store } = await createStore();
     const session = {
       version: 1 as const,
       threadId: "poe-agent-thread",
@@ -36,25 +36,25 @@ describe("createAgentSessionStore", () => {
   });
 
   it("returns undefined for a missing session", async () => {
-    const { store } = createStore();
+    const { store } = await createStore();
 
     await expect(store.load("missing")).resolves.toBeUndefined();
   });
 
   it("reports corrupt JSON with its file path", async () => {
-    const { store, volume } = createStore();
+    const { store, fs } = await createStore();
     const filePath = path.join(homeDir, ".poe-code", "sessions", "broken.json");
-    volume.mkdirSync(path.dirname(filePath), { recursive: true });
-    volume.writeFileSync(filePath, "not json");
+    await mkdirFusePath(fs, path.dirname(filePath), { recursive: true });
+    await writeFuseFile(fs, filePath, new TextEncoder().encode("not json"));
 
     await expect(store.load("broken")).rejects.toThrow(filePath);
   });
 
   it("rejects unsupported session versions", async () => {
-    const { store, volume } = createStore();
+    const { store, fs } = await createStore();
     const filePath = path.join(homeDir, ".poe-code", "sessions", "future.json");
-    volume.mkdirSync(path.dirname(filePath), { recursive: true });
-    volume.writeFileSync(filePath, JSON.stringify({ version: 2 }));
+    await mkdirFusePath(fs, path.dirname(filePath), { recursive: true });
+    await writeFuseFile(fs, filePath, new TextEncoder().encode(JSON.stringify({ version: 2 })));
 
     await expect(store.load("future")).rejects.toThrow(
       /Unsupported poe-agent session version.*future\.json/
@@ -62,20 +62,23 @@ describe("createAgentSessionStore", () => {
   });
 
   it("rejects sessions with invalid messages", async () => {
-    const { store, volume } = createStore();
+    const { store, fs } = await createStore();
     const filePath = path.join(homeDir, ".poe-code", "sessions", "thread.json");
-    volume.mkdirSync(path.dirname(filePath), { recursive: true });
-    volume.writeFileSync(
+    await mkdirFusePath(fs, path.dirname(filePath), { recursive: true });
+    await writeFuseFile(
+      fs,
       filePath,
-      JSON.stringify({
-        version: 1,
-        threadId: "thread",
-        model: "gpt-test",
-        cwd: "/repo",
-        createdAt: "2026-01-01T00:00:00.000Z",
-        updatedAt: "2026-01-01T00:00:00.000Z",
-        messages: [123, { role: "admin", content: 42 }]
-      })
+      new TextEncoder().encode(
+        JSON.stringify({
+          version: 1,
+          threadId: "thread",
+          model: "gpt-test",
+          cwd: "/repo",
+          createdAt: "2026-01-01T00:00:00.000Z",
+          updatedAt: "2026-01-01T00:00:00.000Z",
+          messages: [123, { role: "admin", content: 42 }]
+        })
+      )
     );
 
     await expect(store.load("thread")).rejects.toThrow(`Invalid poe-agent session at ${filePath}.`);
@@ -84,7 +87,7 @@ describe("createAgentSessionStore", () => {
   it.each(["", "   ", ".", "..", "../outside", "nested/session", "nested\\session"])(
     "rejects unsafe thread id on load %j",
     async (threadId) => {
-      const { store } = createStore();
+      const { store } = await createStore();
 
       await expect(store.load(threadId)).rejects.toThrow("Invalid poe-agent session id");
     }
@@ -93,7 +96,7 @@ describe("createAgentSessionStore", () => {
   it.each(["", "   ", ".", "..", "../outside", "nested/session", "nested\\session"])(
     "rejects unsafe thread id on save %j",
     async (threadId) => {
-      const { store } = createStore();
+      const { store } = await createStore();
 
       await expect(
         store.save({

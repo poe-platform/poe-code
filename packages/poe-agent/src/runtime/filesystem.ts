@@ -1,33 +1,24 @@
 import { hostProcess } from "#agent-platform";
-import { hostEnvironment as os, nativePath as path, createHostFileSystem } from "#agent-platform";
-import { createFsBridge, getFsBridgeProvider, type FsBridge } from "@poe-code/safe-fs/bridge";
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
-
-export function agentFsBridge(fs: FileSystem, options: { cwd?: string; root?: string; signal?: AbortSignal } = {}): FsBridge {
-  return createFsBridge(fs, { ...options, codec: {
-    isEncoding: encoding => encoding === "utf8" || encoding === "utf-8",
-    encode: text => new TextEncoder().encode(text),
-    decode: bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
-  } });
-}
+import { hostEnvironment as os, nativePath as path } from "#agent-platform";
+import { openRealFuseFileSystem } from "#agent-platform";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 
 export type AgentOptions = {
-  fs?: FileSystem;
+  fs?: FuseFileSystem;
   cwd?: string;
   homeDir?: string;
 };
 
 export type AgentRuntime = {
-  readonly fs: FileSystem;
+  readonly fs: FuseFileSystem;
   readonly cwd: string;
   readonly homeDir: string;
   readonly signal: AbortSignal;
-  readonly nodeFs: FsBridge;
   readonly customFs: boolean;
 };
 
 export function createAgentRuntime(
-  options: AgentOptions & { customFs?: boolean },
+  options: AgentOptions & { fs: FuseFileSystem; customFs?: boolean },
   signal: AbortSignal
 ): AgentRuntime {
   const customFs = options.customFs ?? options.fs !== undefined;
@@ -36,34 +27,30 @@ export function createAgentRuntime(
     customFs ? "/" : hostProcess.cwd(),
     options.cwd ?? (customFs ? "/" : hostProcess.cwd())
   );
-  const fs = options.fs ?? createHostFileSystem();
+  const fs = options.fs;
   return Object.freeze({
     fs,
     cwd,
     homeDir: paths.resolve(cwd, options.homeDir ?? (customFs ? "/" : os.homedir())),
     signal,
-    customFs,
-    nodeFs: agentFsBridge(fs, { cwd, root: "/", signal })
+    customFs
   });
 }
 
-/** Legacy overrides remain supported for host agents; explicit providers cannot be widened. */
-export function resolvePluginFileSystem<T>(
-  runtime: AgentRuntime | undefined,
-  legacy: T | undefined,
-  fallback: T
-): T | FsBridge {
-  if (
-    runtime?.customFs &&
-    legacy !== undefined &&
-    legacy !== runtime.nodeFs &&
-    (typeof legacy !== "object" ||
-      legacy === null ||
-      getFsBridgeProvider(legacy) !== runtime.fs)
-  ) {
-    throw new Error(
-      "Plugin filesystem conflicts with the configured agent filesystem. Remove the per-plugin fs option."
-    );
+/** Per-plugin storage cannot widen an explicitly configured agent filesystem. */
+export function resolvePluginFileSystem(runtime: AgentRuntime | undefined, fs?: FuseFileSystem): FuseFileSystem | undefined {
+  if (runtime?.customFs && fs !== undefined && fs !== runtime.fs) {
+    throw new Error("Plugin filesystem conflicts with the configured agent filesystem. Remove the per-plugin fs option.");
   }
-  return runtime?.customFs ? runtime.nodeFs : (legacy ?? runtime?.nodeFs ?? fallback);
+  return fs ?? runtime?.fs;
+}
+
+export async function withPluginFileSystem<T>(runtime: AgentRuntime | undefined, supplied: FuseFileSystem | undefined,
+  operation: (fs: FuseFileSystem) => Promise<T>): Promise<T> {
+  const borrowed = resolvePluginFileSystem(runtime, supplied);
+  const fs = borrowed ?? await openRealFuseFileSystem("/");
+  let failed = false;
+  try { return await operation(fs); }
+  catch (error) { failed = true; throw error; }
+  finally { if (!borrowed) await fs.destroy().catch(error => { if (!failed) throw error; }); }
 }

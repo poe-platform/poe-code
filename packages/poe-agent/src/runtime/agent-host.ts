@@ -88,7 +88,7 @@ export type CreateProcessSpawnSessionOptions = {
 
 export type CreateInMemorySpawnSessionOptions = {
   model: string;
-  fs?: import("@poe-code/safe-fs").FileSystem;
+  fs?: import("@poe-code/safe-fs").FuseFileSystem;
   homeDir?: string;
   customFs?: boolean;
   cwd: string;
@@ -365,7 +365,7 @@ export class AgentHost implements AcpHost {
   }
 
   async #runFork(request: ForkRequest): Promise<ForkResult> {
-    const childContext = createRunContext({
+    const childContext = await createRunContext({
       ...this.#runContext.runtime,
       activeSkills: this.#runContext.activeSkills
     });

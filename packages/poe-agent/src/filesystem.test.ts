@@ -1,9 +1,9 @@
+import { mkdirFusePath, writeFuseFile, readFuseFile, symlinkFusePath, readFuseDirectory } from '@poe-code/safe-fs/core';
 import { describe, expect, it, vi } from "vitest";
 import {
-  createMemoryFileSystem,
-  createNodeFsBridge,
-  createReadOnlyFileSystem,
-  createOverlayFileSystem
+  createMemoryFuseFileSystem,
+  createReadOnlyFuseFileSystem,
+  createOverlayFuseFileSystem
 } from "@poe-code/safe-fs";
 import { agent } from "./agent.js";
 import filesPlugin from "./plugins/poe-agent-plugin-files.js";
@@ -15,10 +15,10 @@ import "@poe-platform/safe-bash/search";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 async function workspace(text = "virtual needle\n") {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/workspace/home", { recursive: true });
-  await fs.writeFile("/workspace/sample.txt", bytes(text));
-  await fs.writeFile("/workspace/AGENTS.md", bytes(text));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/workspace/home", { recursive: true });
+  await writeFuseFile(fs, "/workspace/sample.txt", bytes(text));
+  await writeFuseFile(fs, "/workspace/AGENTS.md", bytes(text));
   return fs;
 }
 const model = (): import("./runtime/acp-core.js").AcpModel & {
@@ -56,7 +56,7 @@ describe("agent filesystem capability", () => {
     await bot.run("hello", { acpModel: model() });
     expect(seen.length).toBeGreaterThanOrEqual(5);
     expect(seen.every((value) => value === fs)).toBe(true);
-    expect(await fs.readFile("/workspace/sample.txt")).toEqual(bytes("virtual needle\n"));
+    expect(await readFuseFile(fs, "/workspace/sample.txt")).toEqual(bytes("virtual needle\n"));
   });
 
   it("reads, edits, globs and greps an entirely virtual workspace", async () => {
@@ -88,7 +88,7 @@ describe("agent filesystem capability", () => {
       "sample.txt:1:virtual needle",
       "Edited file: sample.txt"
     ]);
-    expect(await fs.readFile("/workspace/sample.txt")).toEqual(bytes("virtual changed\n"));
+    expect(await readFuseFile(fs, "/workspace/sample.txt")).toEqual(bytes("virtual changed\n"));
   });
 
   it("isolates a shared memory plugin across concurrent agents and runs", async () => {
@@ -119,30 +119,24 @@ describe("agent filesystem capability", () => {
     );
   });
 
-  it("rejects a legacy plugin filesystem that conflicts with the agent provider", async () => {
+  it("rejects a plugin filesystem that conflicts with the agent provider", async () => {
     const fs = await workspace();
     await expect(
       agent({ fs, cwd: "/workspace" })
-        .use(filesPlugin({ fs: createNodeFsBridge(await workspace()) }))
+        .use(filesPlugin({ fs: await workspace() }))
         .acp("hello", { acpModel: model() })
     ).rejects.toMatchObject({ cause: { message: expect.stringContaining("conflict") } });
   });
 
-  it("completes the Node bridge unlink contract without removing directories", async () => {
-    const fs = await workspace();
-    const bridge = createNodeFsBridge(fs, { cwd: "/workspace" });
-    await expect(bridge.unlink("home")).rejects.toMatchObject({ code: "EISDIR" });
-    await bridge.unlink("sample.txt");
-    await expect(fs.readFile("/workspace/sample.txt")).rejects.toMatchObject({ code: "ENOENT" });
-  });
+
 });
 
 it("propagates read-only failures and keeps overlay edits off the backing filesystem", async () => {
   const base = await workspace();
-  for (const fs of [
-    createReadOnlyFileSystem(base),
-    createOverlayFileSystem({ lower: base, upper: createMemoryFileSystem() })
-  ]) {
+  for (const [readOnly, fs] of [
+    [true, createReadOnlyFuseFileSystem(base)],
+    [false, createOverlayFuseFileSystem({ lower: base, upper: createMemoryFuseFileSystem() })]
+  ] as const) {
     const edit = async () => {
       const session = await agent({ fs, cwd: "/workspace" })
         .use(filesPlugin())
@@ -159,20 +153,20 @@ it("propagates read-only failures and keeps overlay edits off the backing filesy
         .acp("hello", { acpModel: model() });
       await session.dispose();
     };
-    if (fs.capabilities.readOnly)
+    if (readOnly)
       await expect(edit()).rejects.toMatchObject({ cause: { code: "EROFS" } });
     else {
       await edit();
-      expect(await fs.readFile("/workspace/sample.txt")).toEqual(bytes("overlay"));
+      expect(await readFuseFile(fs, "/workspace/sample.txt")).toEqual(bytes("overlay"));
     }
-    expect(await base.readFile("/workspace/sample.txt")).toEqual(bytes("virtual needle\n"));
+    expect(await readFuseFile(base, "/workspace/sample.txt")).toEqual(bytes("virtual needle\n"));
   }
 });
 
 it("rejects traversal, symlink reads and host-only tools with an explicit provider", async () => {
   const fs = await workspace();
-  await fs.writeFile("/outside.txt", bytes("sentinel"));
-  await fs.symlink!("/outside.txt", "/workspace/link.txt");
+  await writeFuseFile(fs, "/outside.txt", bytes("sentinel"));
+  await symlinkFusePath!(fs, "/outside.txt", "/workspace/link.txt");
   const session = await agent({ fs, cwd: "/workspace" })
     .use(filesPlugin())
     .use({
@@ -223,7 +217,7 @@ it("inherits the provider in fork tools with child-specific runtime signals", as
             expect(ctx.runtime?.fs).toBe(fs);
             expect(ctx.runtime?.cwd).toBe("/workspace");
             return new TextDecoder().decode(
-              await ctx.runtime!.fs.readFile("/workspace/sample.txt")
+              await readFuseFile(ctx.runtime!.fs, "/workspace/sample.txt")
             );
           }
         }
@@ -260,10 +254,10 @@ it("uses canonical persistence for session history and forks", async () => {
   const fork = await session.fork(first.id);
   await fork.sendMessage("second");
   expect(observed.every((value) => value === fs)).toBe(true);
-  const logs = await fs.readdir("/workspace/home/sessions");
+  const logs = await readFuseDirectory(fs, "/workspace/home/sessions");
   expect(logs).toHaveLength(2);
   expect(
-    new TextDecoder().decode(await fs.readFile(`/workspace/home/sessions/${logs[0]!.name}`))
+    new TextDecoder().decode(await readFuseFile(fs, `/workspace/home/sessions/${new TextDecoder().decode(logs[0]!.name)}`))
   ).toContain('"kind":"user"');
   await fork.dispose();
   await session.dispose();
@@ -275,7 +269,7 @@ it("writes run transcripts to the same provider and honors cancellation", async 
     acpModel: model(),
     logPath: "/workspace/run.jsonl"
   });
-  expect(new TextDecoder().decode(await fs.readFile("/workspace/run.jsonl"))).toContain(
+  expect(new TextDecoder().decode(await readFuseFile(fs, "/workspace/run.jsonl"))).toContain(
     "agent_message_chunk"
   );
   const controller = new AbortController();
@@ -285,10 +279,10 @@ it("writes run transcripts to the same provider and honors cancellation", async 
   ).rejects.toThrow("Run aborted");
 });
 
-it("accepts an existing Node bridge of the same provider and preserves signal cancellation", async () => {
+it("accepts the same native core as a plugin override", async () => {
   const fs = await workspace();
   const session = await agent({ fs, cwd: "/workspace" })
-    .use(filesPlugin({ fs: createNodeFsBridge(fs) }))
+    .use(filesPlugin({ fs: fs }))
     .acp("hello", { acpModel: model() });
   await session.dispose();
 });
@@ -303,9 +297,9 @@ it("passes the provider and namespace to internal child session creation", async
   transport.dispose();
 });
 
-it("uses virtual grep for an existing canonical Node bridge on a legacy host agent", async () => {
+it("uses virtual grep for a native per-plugin filesystem", async () => {
   const fs = await workspace();
-  const plugin = filesPlugin({ fs: createNodeFsBridge(fs), cwd: "/workspace" });
+  const plugin = filesPlugin({ fs: fs, cwd: "/workspace" });
   const grep = plugin.tools!.find(tool => tool.name === "grep")!;
   const result = await grep.call({ pattern: "needle", path: "sample.txt" }, { signal: new AbortController().signal, fork: vi.fn(), spawn: vi.fn() });
   expect(result).toBe("sample.txt:virtual needle");

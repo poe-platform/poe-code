@@ -36,7 +36,6 @@ export class PluginApiImpl implements PluginApi {
   get cwd() { return this.runtime.cwd; }
   get homeDir() { return this.runtime.homeDir; }
   get signal() { return this.runtime.signal; }
-  get nodeFs(): AgentRuntime["nodeFs"] { return this.runtime.nodeFs; }
   get customFs() { return this.runtime.customFs; }
 
   addTool(tool: Tool): void {

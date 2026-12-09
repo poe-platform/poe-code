@@ -1,6 +1,7 @@
 import { hostProcess } from "#agent-platform";
 import { spawn } from "#agent-platform";
-import { fsPromises } from "#agent-platform";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { withPluginFileSystem } from "../runtime/filesystem.js";
 import { nativePath as path } from "#agent-platform";
 import type { SpawnMode } from "@poe-code/agent-spawn";
 import { parse as parseShellCommand } from "shell-quote";
@@ -35,7 +36,7 @@ type RunCommandFn = (command: string, cwd: string, options: RunCommandOptions) =
 type ShellPluginOptions = {
   cwd?: string;
   allowedPaths?: string[];
-  fs?: Pick<typeof fsPromises, "lstat">;
+  fs?: FuseFileSystem;
   runCommand?: RunCommandFn;
 };
 
@@ -95,7 +96,6 @@ const shellPlugin = (options: ShellPluginOptions = {}): AgentPlugin => {
   const cwd = path.resolve(options.cwd ?? hostProcess.cwd());
   const allowedPaths = normalizeAllowedPaths(cwd, options.allowedPaths);
   const runCommand = options.runCommand ?? defaultRunCommand;
-  const fs = options.fs ?? fsPromises;
   const backgroundCommands = new Map<string, BackgroundCommand>();
   let nextHandle = 0;
 
@@ -136,7 +136,7 @@ const shellPlugin = (options: ShellPluginOptions = {}): AgentPlugin => {
       const command = getRequiredString(args, "command");
       const commandCwdArg = getOptionalString(args, "cwd");
       const commandCwd = commandCwdArg ? resolveAllowedPath(cwd, allowedPaths, commandCwdArg) : cwd;
-      await assertNoSymbolicLinkPath(fs, commandCwd);
+      await withPluginFileSystem(ctx.runtime, options.fs, fs => assertNoSymbolicLinkPath(fs, commandCwd));
       const timeoutMs = parseTimeoutMs(args);
       const runInBackground = getOptionalBoolean(args, "run_in_background") ?? false;
 

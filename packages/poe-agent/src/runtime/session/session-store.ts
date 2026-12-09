@@ -1,14 +1,9 @@
-import { getFsBridgeProvider } from "@poe-code/safe-fs/bridge";
-import { fsPromises } from "#agent-platform";
+import { openRealFuseFileSystem, hostProcess } from "#agent-platform";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { nativePath as path } from "#agent-platform";
 import { isSessionEntry, type SessionEntry } from "./entry-types.js";
 import { assertSafeSessionId } from "./session-id.js";
-
-type JsonlSessionStoreFs = {
-  mkdir(path: string, options?: { recursive?: boolean }): Promise<unknown>;
-  appendFile(path: string, data: string, encoding: "utf8"): Promise<unknown>;
-  readFile(path: string, encoding: "utf8"): Promise<string | Uint8Array>;
-};
 
 export interface SessionStore {
   readonly sessionId: string;
@@ -41,32 +36,38 @@ export function createMemorySessionStore(sessionId: string): SessionStore {
 export async function createJsonlSessionStore(
   sessionId: string,
   directory: string,
-  options: { fs?: JsonlSessionStoreFs } = {}
+  options: { fs?: FuseFileSystem } = {}
 ): Promise<SessionStore> {
   assertSafeSessionId(sessionId);
-  const fs = options.fs ?? fsPromises;
-  const paths = getFsBridgeProvider(fs) ? path.posix : path;
+  const fs = options.fs ?? await openRealFuseFileSystem("/");
+  const paths = options.fs ? path.posix : path;
+  directory = paths.resolve(options.fs ? "/" : hostProcess.cwd(), directory);
   const filePath = paths.join(directory, `${sessionId}.jsonl`);
   let writeQueue = Promise.resolve();
+  const reads = new Set<Promise<SessionEntry[]>>();
 
-  await fs.mkdir(directory, { recursive: true });
+  let disposal: Promise<void> | undefined;
+  try { await mkdirFusePath(fs, directory, { recursive: true }); }
+  catch (error) { if (!options.fs) await fs.destroy().catch(() => undefined); throw error; }
 
   return {
     sessionId,
 
     async append(entry: SessionEntry): Promise<void> {
+      if (disposal) throw new Error("Session store is disposed.");
       writeQueue = writeQueue.then(() =>
-        fs.appendFile(filePath, `${JSON.stringify(entry)}\n`, "utf8").then(() => undefined)
+        writeFuseFile(fs, filePath, new TextEncoder().encode(`${JSON.stringify(entry)}\n`), { flag: "a" })
       );
       await writeQueue;
     },
 
     async list(): Promise<SessionEntry[]> {
+      if (disposal) throw new Error("Session store is disposed.");
+      const pending = (async () => {
       await writeQueue;
       let serialized: string;
       try {
-        const raw = await fs.readFile(filePath, "utf8");
-        serialized = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
+        serialized = new TextDecoder().decode(await readFuseFile(fs, filePath));
       } catch (error) {
         if (isMissingFileError(error)) {
           return [];
@@ -103,10 +104,22 @@ export async function createJsonlSessionStore(
       }
 
       return entries;
+      })();
+      reads.add(pending);
+      try { return await pending; }
+      finally { reads.delete(pending); }
     },
 
-    async dispose(): Promise<void> {
-      await writeQueue;
+    dispose(): Promise<void> {
+      return disposal ??= (async () => {
+        let failed = false;
+        try {
+          await Promise.allSettled(reads);
+          await writeQueue;
+        }
+        catch (error) { failed = true; throw error; }
+        finally { if (!options.fs) await fs.destroy().catch(error => { if (!failed) throw error; }); }
+      })();
     }
   };
 }

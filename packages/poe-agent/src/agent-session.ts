@@ -1,3 +1,4 @@
+import { openRealFuseFileSystem } from "#agent-platform";
 import { hostProcess } from "#agent-platform";
 import { createAgentRuntime, type AgentOptions } from "./runtime/filesystem.js";
 import type {
@@ -7,7 +8,6 @@ import type {
   ToolCallUpdate as AcpToolCallUpdate
 } from "@poe-code/agent-spawn";
 import { UserError } from "@poe-code/user-error";
-import { hostEnvironment as os } from "#agent-platform";
 import { nativePath as path } from "#agent-platform";
 import {
   agent,
@@ -99,7 +99,7 @@ export async function createAgentSession(
   options: CreateAgentSessionOptions = {}
 ): Promise<AgentSession> {
   if (options.fs) {
-    const runtime = createAgentRuntime(options, new AbortController().signal);
+    const runtime = createAgentRuntime({ ...options, fs: options.fs }, new AbortController().signal);
     options = { ...options, cwd: runtime.cwd, homeDir: runtime.homeDir };
   }
   const model = normalizeNonEmptyString(options.model);
@@ -423,6 +423,7 @@ async function adaptAcpToLegacySession(
       }
 
       const forkStore = await createStore(options);
+      try {
       for (const entry of branch) {
         await forkStore.append(entry);
       }
@@ -447,6 +448,10 @@ async function adaptAcpToLegacySession(
       entries = await store.list();
 
       return await adaptAcpToLegacySession(builder, options, forkStore, forkMarker.id);
+      } catch (error) {
+        await forkStore.dispose().catch(() => undefined);
+        throw error;
+      }
     },
 
     async navigateTo(entryId: string): Promise<void> {
@@ -696,15 +701,28 @@ async function createStore(options: CreateAgentSessionOptions): Promise<SessionS
     return createMemorySessionStore(sessionId);
   }
 
-  return await createJsonlSessionStore(
-    sessionId,
-    expandHome(
-      options.persist.directory,
-      options.homeDir ?? (options.fs ? "/" : os.homedir()),
-      options.fs ? path.posix : path
-    ),
-    { fs: createAgentRuntime(options, new AbortController().signal).nodeFs }
-  );
+  const fs = options.fs ?? await openRealFuseFileSystem("/");
+  try {
+    const runtime = createAgentRuntime({ ...options, fs, customFs: options.fs !== undefined }, new AbortController().signal);
+    const store = await createJsonlSessionStore(
+      sessionId,
+      (runtime.customFs ? path.posix : path).resolve(runtime.cwd, expandHome(options.persist.directory, runtime.homeDir, runtime.customFs ? path.posix : path)),
+      { fs: runtime.fs }
+    );
+    if (options.fs) return store;
+    return {
+      ...store,
+      async dispose() {
+        let failed = false;
+        try { await store.dispose(); }
+        catch (error) { failed = true; throw error; }
+        finally { await fs.destroy().catch(error => { if (!failed) throw error; }); }
+      }
+    };
+  } catch (error) {
+    if (!options.fs) await fs.destroy().catch(() => {});
+    throw error;
+  }
 }
 
 function createEntry(entry: NewSessionEntry, parentId: string | null): SessionEntry {

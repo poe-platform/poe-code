@@ -1,3 +1,4 @@
+import { openRealFuseFileSystem } from "#agent-platform";
 import { createAgentRuntime, type AgentOptions, type AgentRuntime } from "./filesystem.js";
 import { HookRegistry } from "./hooks.js";
 import { createFileAwarenessTracker, type FileAwarenessTracker } from "./file-awareness.js";
@@ -51,12 +52,14 @@ export class RunContext {
   readonly childRuns = new Set<Promise<unknown>>();
 
   readonly #logger: RunContextLogger;
+  #ownsFileSystem: boolean;
   readonly #disposeHooks: DisposeHook[] = [];
 
   #disposing?: Promise<void>;
   #disposed = false;
 
-  constructor(options: CreateRunContextOptions = {}) {
+  constructor(options: CreateRunContextOptions & { fs: AgentRuntime["fs"] }, ownsFileSystem: boolean) {
+    this.#ownsFileSystem = ownsFileSystem;
     this.runtime = createAgentRuntime(options, this.abortController.signal);
     this.prompts = new PromptRegistry(this.runtime);
     this.hooks = new HookRegistry(this.runtime);
@@ -114,36 +117,53 @@ export class RunContext {
   }
 
   async #disposeInternal(): Promise<void> {
-    if (!this.abortController.signal.aborted) {
-      this.abortController.abort();
-    }
-
-    const errors: unknown[] = [];
-    const failedHooks: DisposeHook[] = [];
-
-    for (let index = this.#disposeHooks.length - 1; index >= 0; index -= 1) {
-      const hook = this.#disposeHooks[index];
-      if (!hook) {
-        continue;
+    let failure: { reason: unknown } | undefined;
+    try {
+      if (!this.abortController.signal.aborted) {
+        this.abortController.abort();
       }
 
+      const errors: unknown[] = [];
+      const failedHooks: DisposeHook[] = [];
+
+      for (let index = this.#disposeHooks.length - 1; index >= 0; index -= 1) {
+        const hook = this.#disposeHooks[index];
+        if (!hook) {
+          continue;
+        }
+
+        try {
+          await hook();
+        } catch (error) {
+          errors.push(error);
+          failedHooks.unshift(hook);
+          this.#logger.error("Dispose hook failed.", error);
+        }
+      }
+
+      this.#disposeHooks.splice(0, this.#disposeHooks.length, ...failedHooks);
+
+      if (errors.length > 0) {
+        throw new AggregateError(errors, "RunContext disposal failed.");
+      }
+    } catch (reason) { failure = { reason }; }
+    if (this.#ownsFileSystem) {
       try {
-        await hook();
-      } catch (error) {
-        errors.push(error);
-        failedHooks.unshift(hook);
-        this.#logger.error("Dispose hook failed.", error);
-      }
+        await this.runtime.fs.destroy();
+        this.#ownsFileSystem = false;
+      } catch (reason) { failure ??= { reason }; }
     }
-
-    this.#disposeHooks.splice(0, this.#disposeHooks.length, ...failedHooks);
-
-    if (errors.length > 0) {
-      throw new AggregateError(errors, "RunContext disposal failed.");
-    }
+    if (failure) throw failure.reason;
   }
 }
 
-export function createRunContext(options?: CreateRunContextOptions): RunContext {
-  return new RunContext(options);
+export async function createRunContext(options: CreateRunContextOptions = {}): Promise<RunContext> {
+  const fs = options.fs ?? await openRealFuseFileSystem("/");
+  try {
+    const context = new RunContext({ ...options, fs, customFs: options.customFs ?? options.fs !== undefined }, options.fs === undefined);
+    return context;
+  } catch (error) {
+    if (!options.fs) await fs.destroy().catch(() => {});
+    throw error;
+  }
 }

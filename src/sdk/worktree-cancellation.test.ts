@@ -1,4 +1,6 @@
-import { createFsFromVolume, Volume } from "memfs";
+import { mkdirFusePath, writeFuseFile, readFuseFile, removeFusePath } from "@poe-code/safe-fs/runtime-core";
+import { createFs } from "../../packages/pipeline/testing/filesystem.js";
+
 import { describe, expect, it, vi } from "vitest";
 import { readRegistry, type WorktreeDeps } from "@poe-code/worktree";
 import {
@@ -22,16 +24,16 @@ function deferred() {
 }
 
 async function fixture(mode: "managed" | "automatic" | "optional") {
-  const fs = createFsFromVolume(Volume.fromJSON({ "/repo/keep.txt": "source content" })).promises;
+  const fs = await createFs({ "/repo/keep.txt": "source content" });
   const state = { worktreePath: `${worktreeDir}/fixture`, removed: false };
   if (mode === "managed") {
-    await fs.mkdir(state.worktreePath, { recursive: true });
-    await fs.writeFile(`${state.worktreePath}/keep.txt`, "worktree content");
-    await fs.writeFile(registryFile, JSON.stringify({ worktrees: [{
+    await mkdirFusePath(fs, state.worktreePath, { recursive: true });
+    await writeFuseFile(fs, `${state.worktreePath}/keep.txt`, new TextEncoder().encode("worktree content"));
+    await writeFuseFile(fs, registryFile, new TextEncoder().encode(JSON.stringify({ worktrees: [{
       name: "fixture", path: state.worktreePath, branch: "poe-code/fixture",
       baseBranch: "HEAD", baseHead: "base123", createdAt: "2026-08-31T00:00:00.000Z",
       source: "sdk", sourceCwd: "/repo", agent: "fixture-agent", status: "failed"
-    }] }));
+    }] })));
   }
   const exec: WorktreeDeps["exec"] = vi.fn(async (command) => {
     const output = (stdout = "") => ({ stdout, stderr: "" });
@@ -43,13 +45,13 @@ async function fixture(mode: "managed" | "automatic" | "optional") {
     if (command.startsWith("git worktree remove ") || command.startsWith("git branch -D ")) throw new Error("Fixture previous checkout absent");
     if (command.startsWith("git worktree add ")) {
       state.worktreePath = command.split("'")[3]!;
-      await fs.mkdir(state.worktreePath, { recursive: true });
-      await fs.writeFile(`${state.worktreePath}/keep.txt`, "worktree content");
+      await mkdirFusePath(fs, state.worktreePath, { recursive: true });
+      await writeFuseFile(fs, `${state.worktreePath}/keep.txt`, new TextEncoder().encode("worktree content"));
       return output();
     }
     throw new Error(`Unexpected fixture Git command: ${command}`);
   });
-  return { fs, state, deps: { fs: fs as unknown as WorktreeDeps["fs"], exec } };
+  return { fs, state, deps: { fs, exec } };
 }
 
 const cases = (["managed", "automatic", "optional"] as const).flatMap(mode =>
@@ -78,7 +80,7 @@ describe("SDK worktree reconciliation cancellation", () => {
       try {
         await completion.promise;
         setup.state.removed = true;
-        await setup.fs.rm(setup.state.worktreePath, { recursive: true, force: true });
+        await removeFusePath(setup.fs, setup.state.worktreePath, { recursive: true, force: true });
         return { stdout: "", stderr: "", exitCode: 0, threadId: "fixture-thread" };
       } finally {
         options.signal?.removeEventListener("abort", onAbort);
@@ -115,7 +117,7 @@ describe("SDK worktree reconciliation cancellation", () => {
         controller.abort(cancellation);
         await expect(operation).rejects.toBe(cancellation);
         expect(setup.state.removed).toBe(false);
-        expect(await setup.fs.readFile(`${setup.state.worktreePath}/keep.txt`, "utf8")).toBe("worktree content");
+        expect(await readFuseFile(setup.fs, `${setup.state.worktreePath}/keep.txt`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe("worktree content");
         expect((await readRegistry(registryFile, setup.deps.fs)).worktrees[0]?.status).not.toBe("done");
       } else {
         completion.resolve();
@@ -124,7 +126,7 @@ describe("SDK worktree reconciliation cancellation", () => {
         expect((await readRegistry(registryFile, setup.deps.fs)).worktrees[0]?.status).toBe("done");
       }
       expect(spawnAgent).toHaveBeenCalledTimes(targetInvocation);
-      expect(await setup.fs.readFile("/repo/keep.txt", "utf8")).toBe("source content");
+      expect(await readFuseFile(setup.fs, "/repo/keep.txt").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe("source content");
     } finally {
       completion.reject(new Error("Fixture cleanup"));
       await operation.catch(() => undefined);
@@ -146,6 +148,6 @@ describe("SDK worktree reconciliation cancellation", () => {
       deps: setup.deps, signal: controller.signal, spawnAgent
     })).rejects.toBe(cancellation);
     expect(spawnAgent).toHaveBeenCalledTimes(1);
-    expect(await setup.fs.readFile(`${setup.state.worktreePath}/keep.txt`, "utf8")).toBe("worktree content");
+    expect(await readFuseFile(setup.fs, `${setup.state.worktreePath}/keep.txt`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe("worktree content");
   });
 });

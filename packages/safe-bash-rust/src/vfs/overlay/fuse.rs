@@ -1,4 +1,5 @@
 mod copy_up;
+mod create;
 mod metadata;
 mod namespace;
 use crate::CancellationToken;
@@ -950,6 +951,14 @@ impl FuseFileSystem for OverlayFuse {
                 }
             })
         })
+    }
+    fn create<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &'a [u8],
+        options: &'a FuseCreateOptions<'a>,
+    ) -> FuseFuture<'a, FuseCreatedEntry> {
+        Box::pin(self.create_file(parent, name, options))
     }
     fn mkdir<'a>(
         &'a self,

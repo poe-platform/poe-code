@@ -70,7 +70,7 @@ impl OverlayFuse {
         Ok(observations)
     }
 
-    fn adopt_upper(
+    pub(super) fn adopt_upper(
         &self,
         parent: FuseInode,
         name: &[u8],

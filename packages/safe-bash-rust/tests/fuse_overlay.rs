@@ -3211,3 +3211,90 @@ fn overlay_cleanup_and_unlink_keep_markers_without_lower_atomic_observations() {
         block_on(fs.destroy()).unwrap();
     }
 }
+
+#[test]
+fn overlay_lower_identity_publication_keeps_identity_and_cleans_failed_copies() {
+    for action in ["success", "failure", "lower-change", "upper-change", "scratch-failure"] {
+        let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+        seed(lower.as_ref(), b"/file", b"original");
+        let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+        let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+        let closes = std::cell::Cell::new(0); let mut emitted = false;
+        let source = OverlaySource { closes: &closes, next: Box::new(|| {
+            if emitted { return Ok(None); } emitted = true;
+            if action == "lower-change" { seed(lower.as_ref(), b"/file", b"foreign"); }
+            if action == "upper-change" { seed(upper.as_ref(), b"/file", b"foreign"); }
+            if action == "scratch-failure" { seed(&fs, b"/scratch", b"scratch"); }
+            if matches!(action, "failure" | "scratch-failure") { return Err("producer failed".into()); }
+            Ok(Some(b"replacement".to_vec()))
+        }) };
+        let result = block_on(fs.publish(fs.root(), b"file", Box::new(source), &FusePublicationOptions { expected: file.stat.revision, preserve_identity: true, ..Default::default() }));
+        if action == "success" {
+            let published = result.unwrap(); assert_eq!(published.entry.ino, file.ino); fs.forget(published.entry.ino, 1).unwrap();
+        } else {
+            let error = result.unwrap_err();
+            assert!(if matches!(action, "lower-change" | "upper-change") { error.starts_with("EAGAIN:") } else { error == "producer failed" }, "{action}: {error}");
+        }
+        assert_eq!(closes.get(), 1);
+        assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), match action { "success" => b"replacement".as_slice(), "lower-change" | "upper-change" => b"foreign", _ => b"original" }, "{action}");
+        assert_eq!(block_on(read_fuse_file(lower.as_ref(), b"/file", &Default::default())).unwrap(), if action == "lower-change" { b"foreign".as_slice() } else { b"original" });
+        if matches!(action, "failure" | "lower-change" | "scratch-failure") { assert!(upper.lookup(upper.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:")); }
+        if action == "scratch-failure" { assert_eq!(block_on(read_fuse_file(&fs, b"/scratch", &Default::default())).unwrap(), b"scratch"); }
+        fs.forget(file.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn lower_identity_publication_rejects_open_or_shared_lower_before_consuming() {
+    for shared in [false, true] {
+        let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+        seed(lower.as_ref(), b"/file", b"original");
+        if shared {
+            let file = lower.lookup(lower.root(), b"file", &Default::default()).unwrap();
+            let linked = block_on(lower.link(file.ino, lower.root(), b"alias", &Default::default())).unwrap();
+            lower.forget(file.ino, 1).unwrap(); lower.forget(linked.ino, 1).unwrap();
+        }
+        let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
+        let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+        let fh = if !shared { Some(block_on(fs.open(file.ino, &FuseOpenOptions { access: FuseAccess::Read, synchronization: None, write_operation: None, special: None }, &Default::default())).unwrap()) } else { None };
+        let closes = std::cell::Cell::new(0);
+        let source = OverlaySource { closes: &closes, next: Box::new(|| panic!("unsupported identity publication consumed input")) };
+        let error = block_on(fs.publish(fs.root(), b"file", Box::new(source), &FusePublicationOptions { expected: file.stat.revision, preserve_identity: true, ..Default::default() })).unwrap_err();
+        assert!(error.starts_with("ENOTSUP:"));
+        assert!(upper.lookup(upper.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+        if let Some(fh) = fh { assert_eq!(fs.read(file.ino, fh, 0, 64, &Default::default()).unwrap(), b"original"); fs.release(file.ino, fh, &Default::default()).unwrap(); }
+        fs.forget(file.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn pending_lower_identity_publication_keeps_copies_until_cancel_drop_or_destroy() {
+    use std::task::{Context, Poll, Waker};
+    struct Pending;
+    impl FuseByteSource for Pending {
+        fn poll_next(&mut self, _: &mut Context<'_>) -> Poll<Option<Result<Vec<u8>, String>>> { Poll::Pending }
+        fn poll_close(&mut self, _: &mut Context<'_>) -> Poll<Result<(), String>> { Poll::Ready(Ok(())) }
+    }
+    for action in ["cancel", "drop", "destroy"] {
+        let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+        seed(lower.as_ref(), b"/file", b"original");
+        let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+        let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+        let cancel = safe_bash_rust::CancellationToken::new();
+        let options = FusePublicationOptions { expected: file.stat.revision, preserve_identity: true, mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&cancel), ..Default::default() }, ..Default::default() }, ..Default::default() };
+        let mut pending = fs.publish(fs.root(), b"file", Box::new(Pending), &options);
+        assert!(pending.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_pending());
+        seed(&fs, b"/scratch", b"scratch");
+        assert_eq!(block_on(read_fuse_file(upper.as_ref(), b"/file", &Default::default())).unwrap(), b"original");
+        if action == "cancel" {
+            cancel.cancel(); assert!(block_on(pending).unwrap_err().starts_with("ECANCELED:"));
+        } else {
+            drop(pending);
+            if action == "destroy" { block_on(fs.destroy()).unwrap(); }
+            else { seed(&fs, b"/after", b"after"); }
+        }
+        assert!(upper.lookup(upper.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+        assert_eq!(block_on(read_fuse_file(lower.as_ref(), b"/file", &Default::default())).unwrap(), b"original");
+        if action != "destroy" { fs.forget(file.ino, 1).unwrap(); block_on(fs.destroy()).unwrap(); }
+    }
+}

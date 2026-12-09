@@ -2,18 +2,34 @@ import { build } from 'esbuild';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 
 const directory = new URL('../dist/bundled-libraries/', import.meta.url);
 await mkdir(directory, { recursive: true });
 const loaders = [];
 const packageRoots = new Set();
 const notices = [];
-for (const name of ['pdf-lib', 'jszip', 'docx']) {
+const require = createRequire(import.meta.url);
+const icons = JSON.parse(await readFile(resolve(require.resolve('react-icons'), '..', 'package.json'), 'utf8'));
+const libraries = ['pdf-lib', 'jszip', 'docx', 'pptxgenjs', 'react', 'react-dom/server',
+  ...Object.keys(icons.exports).filter(name => name !== './package.json').map(name => name === '.' ? 'react-icons' : `react-icons/${name.slice(2)}`)];
+for (const name of libraries) {
   const filename = name.split('/').join('-');
   const result = await build({
     stdin: { contents: `module.exports = require(${JSON.stringify(name)});`, resolveDir: fileURLToPath(new URL('..', import.meta.url)) },
     bundle: true, write: false, format: 'cjs', platform: 'browser',
     target: 'es2022', minify: true, legalComments: 'external', metafile: true,
+    conditions: ['edge-light'], define: { 'process.env.NODE_ENV': '"production"' },
+    external: ['node:*', ...(name === 'react' ? [] : ['react'])],
+    supported: { 'dynamic-import': false },
+    plugins: name.startsWith('react-icons') ? [{
+      name: 'shared-icon-context',
+      setup(build) {
+        build.onResolve({ filter: /lib/ }, args => {
+          if (args.path === '../lib' || args.path === './lib/index.js') return { path: 'react-icons/lib', external: true };
+        });
+      },
+    }] : [],
     outfile: 'library.js',
   });
   const source = result.outputFiles.find(file => file.path.endsWith('/library.js'));

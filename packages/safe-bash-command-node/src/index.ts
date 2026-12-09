@@ -16,7 +16,7 @@ export interface NodeLimits {
   timeoutMs: number;
 }
 export interface NodeCommandsOptions { readonly limits?: Partial<NodeLimits>; readonly replace?: boolean; }
-const defaults: NodeLimits = { memoryBytes: 32 * 1024 * 1024, sourceBytes: 1024 * 1024, outputBytes: 1024 * 1024, fileBytes: 4 * 1024 * 1024, operations: 1000, timeoutMs: 5000 };
+const defaults: NodeLimits = { memoryBytes: 32 * 1024 * 1024, sourceBytes: 16 * 1024 * 1024, outputBytes: 1024 * 1024, fileBytes: 4 * 1024 * 1024, operations: 1000, timeoutMs: 5000 };
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 

@@ -92,6 +92,26 @@ to a script labeled QA.
   focused packaging checks, lint/typecheck and scoped workspace build pass.
   Prior pdf-lib commit `fc0d221adf` is on remote main; its CI remains in progress.
 
+- 22:45 UTC: DOCX/ZIP commit `57db9ab191` verified on remote main. Its CI
+  was canceled by a subsequent main push; still no successful CI claim.
+- Bundled PptxGenJS, React/ReactDOM server and all react-icons catalog subpaths.
+  Real deck generation reads a virtual PNG and writes PPTX with text, shapes,
+  table and two slides. React context identity is shared across catalog bundles.
+  Four largest catalogs render under the unchanged 32 MiB heap; source budget
+  is now 16 MiB because the former 1 MiB cap rejected even Font Awesome.
+- The complete React SVG → shell rsvg-convert → PNG → PPTX workflow exposed
+  compact SVG-number and currentColor defects. Fixed with failing-first tests
+  and delivered separately as `818e6b79fe`; verified remote main. SVG package
+  tests, lint and maintained workspace build passed; rendered icon inspected.
+- Node checks now pass 28 unit cases and 18 integrations, including fs promises,
+  HTTPS denial and actual icon-to-slide media preservation. Streaming ReactDOM,
+  ESM/PDF.js and default public Node integration remain unfinished.
+
+- 22:47 UTC: independently opened guest-generated PPTX and DOCX in LibreOffice,
+  converted to PDF and inspected page images. Text, table and rendered React icon
+  were intact in both. The Node workspace build and focused package assembly
+  checks passed. Temporary render evidence stays under out until final cleanup.
+
 ## Delivery
 
 Use failing behavior tests first. Commit each verified atomic improvement,

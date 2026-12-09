@@ -32,6 +32,11 @@ test('unavailable modules and dispatch fail closed', async () => {
   const result = await run(['-e', `require('child_process').execSync('echo unsafe')`]);
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /dispatch unavailable/);
+  for (const method of ['get', 'request']) {
+    const network = await run(['-e', `require('https').${method}('https://example.com')`]);
+    assert.equal(network.exitCode, 1);
+    assert.match(network.stderr, /Network access is unavailable/);
+  }
 });
 test('CPU and output limits cannot be suppressed by guest catch', async () => {
   assert.equal((await run(['-e', 'while(true) {}'], {limits:{timeoutMs:100}})).exitCode, 1);

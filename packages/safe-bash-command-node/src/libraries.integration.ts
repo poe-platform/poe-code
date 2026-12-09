@@ -137,3 +137,72 @@ test('JSZip rejects malformed input and does not retain archives across invocati
     assert.equal(stdout, 'true\n');
   }
 });
+
+test('React icons render SVG with the shared IconContext and React server renderer', async () => {
+  const { fs } = await runLibraryScript(`
+    const React = require('react');
+    const { renderToStaticMarkup } = require('react-dom/server');
+    const { IconContext } = require('react-icons');
+    const { FaCheckCircle } = require('react-icons/fa');
+    const { FiActivity } = require('react-icons/fi');
+    for (const [name, Icon] of [['check', FaCheckCircle], ['activity', FiActivity]]) {
+      const svg = renderToStaticMarkup(React.createElement(IconContext.Provider,
+        { value: { color: '#247a42', size: '48px' } }, React.createElement(Icon, { title: 'Ready & verified' })));
+      require('fs').writeFileSync('/' + name + '.svg', svg);
+    }
+  `);
+  for (const name of ['check', 'activity']) {
+    const svg = new TextDecoder().decode(await fs.readFile('/' + name + '.svg'));
+    assert.match(svg, /^<svg /);
+    assert.match(svg, /height="48px"/);
+    assert.match(svg, /color:#247a42/);
+    assert.match(svg, /<title>Ready &amp; verified<\/title>/);
+    assert.match(svg, /<(path|polyline) /);
+  }
+});
+
+for (const catalog of ['gi', 'si', 'pi', 'tb']) {
+  test(`the large react-icons/${catalog} catalog renders within default limits`, async () => {
+    const { stdout } = await runLibraryScript(`
+      const React = require('react');
+      const { renderToStaticMarkup } = require('react-dom/server');
+      const icons = require('react-icons/${catalog}');
+      const Icon = icons[Object.keys(icons)[0]];
+      const svg = renderToStaticMarkup(React.createElement(Icon, { size: 32 }));
+      console.log(svg.startsWith('<svg '), svg.includes('viewBox='), svg.endsWith('</svg>'));
+    `);
+    assert.equal(stdout, 'true true true\n');
+  });
+}
+
+test('PptxGenJS writes slides with text, shapes, table, and a virtual PNG asset', async () => {
+  const { fs, stdout } = await runLibraryScript(`
+    const pptxgen = require('pptxgenjs');
+    const fs = require('fs');
+    (async () => {
+      fs.writeFileSync('/pixel.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2ioAAAAASUVORK5CYII=', 'base64'));
+      const pptx = new pptxgen();
+      pptx.layout = 'LAYOUT_WIDE';
+      pptx.author = 'safe-bash';
+      pptx.title = 'Bundled presentation';
+      const slide = pptx.addSlide();
+      slide.addText('Quarterly report — 日本語', { x: 0.5, y: 0.5, w: 10, h: 0.5, fontSize: 24, bold: true });
+      slide.addShape(pptx.ShapeType.rect, { x: 1, y: 1.5, w: 2, h: 1, fill: { color: '247A42' } });
+      slide.addTable([['Metric', 'Value'], ['Complete', '42']], { x: 4, y: 1.5, w: 5, h: 2 });
+      slide.addImage({ path: '/pixel.png', x: 1, y: 3, w: 1, h: 1 });
+      pptx.addSlide().addText('Second slide', { x: 1, y: 1, w: 5, h: 1 });
+      console.log(await pptx.writeFile({ fileName: '/report.pptx', compression: true }));
+    })()
+  `);
+  assert.equal(stdout, '/report.pptx\n');
+  const entries = readZipArchiveEntries(await fs.readFile('/report.pptx'));
+  const slide = new TextDecoder().decode(entries.get('ppt/slides/slide1.xml'));
+  assert.match(slide, /Quarterly report — 日本語/);
+  assert.match(slide, /<a:tbl>/);
+  assert.match(slide, /247A42/);
+  assert.match(slide, /Complete/);
+  assert.ok(entries.has('ppt/slides/slide2.xml'));
+  const image = [...entries].find(([name]) => name.startsWith('ppt/media/') && name.endsWith('.png'));
+  assert.ok(image);
+  assert.deepEqual(image[1], await fs.readFile('/pixel.png'));
+});

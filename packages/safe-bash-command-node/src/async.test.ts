@@ -106,3 +106,27 @@ test('canceling a command with a pending timer retires its callback', async () =
     assert.equal(stdout, 'ready\n');
   } finally { clearTimeout(cancel); }
 });
+
+test('fs promises share bytes and identity with the synchronous filesystem', async () => {
+  const fs = createMemoryFileSystem();
+  let stdout = '', stderr = '';
+  const result = await createNodeCommand().execute({
+    command: 'node', args: ['-e', `
+      (async () => {
+        const fs = require('fs');
+        const promises = require('node:fs/promises');
+        console.log(promises === fs.promises);
+        await promises.writeFile('/async', '00ff41', 'hex');
+        console.log((await promises.readFile('/async')).toString('base64'));
+        try { await promises.readFile('/missing'); } catch (error) { console.log(error.code); }
+      })()
+    `],
+    fs: fs.fuse!, cwd: '/', env: {}, signal: new AbortController().signal,
+    stdin: toByteSource(''),
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  assert.equal(result.exitCode, 0, stderr);
+  assert.equal(stdout, 'true\nAP9B\nENOENT\n');
+  assert.deepEqual(await fs.readFile('/async'), new Uint8Array([0, 255, 65]));
+});

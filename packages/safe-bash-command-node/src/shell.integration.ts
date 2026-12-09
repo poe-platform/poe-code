@@ -4,6 +4,8 @@ import { createMemoryFileSystem } from '@poe-code/safe-fs/core';
 import { Shell } from '../../safe-bash/src/shell/shell.js';
 import { standardCommands } from '../../safe-bash/src/commands/index.js';
 import { nodeCommands } from './index.js';
+import { rsvgConvertCommands } from '../../safe-bash-command-rsvg-convert/src/index.js';
+import { readZipArchiveEntries } from '@poe-code/office-package/zip-sync';
 
 test('QuickJS evaluates modern JavaScript without ambient host capabilities', async () => {
   const shell = new Shell({fs:createMemoryFileSystem().fuse!}).use(standardCommands()).use(nodeCommands());
@@ -53,4 +55,39 @@ test('filesystem errors retain codes and unavailable native modules fail closed'
   const result = await shell.exec(`node -e 'try {require("fs").readFileSync("/absent")} catch(e) { console.log(e.code) }'`);
   assert.equal(result.stdout, 'ENOENT\n');
   assert.notEqual((await shell.exec(`node -e 'require("node:net")'`)).exitCode, 0);
+});
+
+test('React SVG icons render through the shell and become PptxGenJS slide images', async () => {
+  const fs = createMemoryFileSystem();
+  await fs.writeFile('/slides.cjs', new TextEncoder().encode(`
+    const React = require('react');
+    const { renderToStaticMarkup } = require('react-dom/server');
+    const { FaCheckCircle } = require('react-icons/fa');
+    const PptxGenJS = require('pptxgenjs');
+    const fs = require('fs');
+    (async () => {
+      const svg = renderToStaticMarkup(React.createElement(FaCheckCircle, { color: '#247a42', size: 96 }));
+      fs.writeFileSync('/check.svg', svg);
+      require('child_process').execFileSync('rsvg-convert', ['-o', '/check.png', '/check.svg']);
+      const deck = new PptxGenJS();
+      const slide = deck.addSlide();
+      slide.addText('Verified icon', { x: 0.5, y: 0.5, w: 5, h: 0.5 });
+      slide.addImage({ path: '/check.png', x: 1, y: 1.5, w: 2, h: 2 });
+      await deck.writeFile({ fileName: '/icons.pptx' });
+    })()
+  `));
+  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(rsvgConvertCommands()).use(nodeCommands());
+  try {
+    const result = await shell.exec('node /slides.cjs');
+    assert.equal(result.exitCode, 0, result.stderr);
+    const png = await fs.readFile('/check.png');
+    assert.deepEqual(png.subarray(0, 8), new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]));
+    const size = new DataView(png.buffer, png.byteOffset, png.byteLength);
+    assert.equal(size.getUint32(16), 96);
+    assert.equal(size.getUint32(20), 96);
+    const entries = readZipArchiveEntries(await fs.readFile('/icons.pptx'));
+    const media = [...entries].find(([name]) => name.startsWith('ppt/media/') && name.endsWith('.png'));
+    assert.ok(media);
+    assert.deepEqual(media[1], png);
+  } finally { await shell.dispose(); }
 });

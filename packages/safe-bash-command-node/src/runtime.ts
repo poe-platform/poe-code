@@ -82,6 +82,14 @@ const fs = {
   statSync(path) { const stat = call('stat', path); return {...stat, isFile: () => stat.type === 'file', isDirectory: () => stat.type === 'directory', isSymbolicLink: () => stat.type === 'symlink'}; },
   mkdirSync(path, options = {}) { call('mkdir', path, options.recursive === true); },
 };
+fs.promises = {
+  async readFile(path, encoding) { return fs.readFileSync(path, encoding); },
+  async writeFile(path, data, encoding) { fs.writeFileSync(path, data, encoding); },
+};
+const https = {
+  get() { throw new Error('Network access is unavailable in embedded Node'); },
+  request() { throw new Error('Network access is unavailable in embedded Node'); },
+};
 const childResult = (command, args, options = {}) => {
   for (const key of Object.keys(options)) if (key !== 'encoding') throw new Error('Unsupported child_process option: ' + key);
   encoding(options.encoding);
@@ -96,6 +104,7 @@ const child = {
 };
 function __setup(config) {
   globalThis.process = {argv: config.argv, argv0: 'node', execPath: '/virtual/bin/node', execArgv: [], version: 'v22.0.0', versions: {node: '22.0.0'}, platform: 'linux', arch: 'x64', pid: 1, ppid: 0, env: config.env, cwd: () => config.cwd, exitCode: 0,
+    release: { name: 'node' },
     stdout: {write: value => {call('output', String(value), false); return true;}},
     stderr: {write: value => {call('output', String(value), true); return true;}},
   };
@@ -116,6 +125,8 @@ function __setup(config) {
     if (typeof name !== 'string') throw new TypeError('Module name must be a string');
     const builtin = name.startsWith('node:') ? name.slice(5) : name;
     if (builtin === 'fs') return fs;
+    if (builtin === 'fs/promises') return fs.promises;
+    if (builtin === 'https') return https;
     if (builtin === 'child_process') return child;
     if (builtin === 'path') return path;
     if (builtin === 'process') return globalThis.process;

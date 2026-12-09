@@ -1331,3 +1331,19 @@ impl FuseFileSystem for OverlayFuse {
         self.retire_handle(state, dh.id, Held::Directory(held))
     }
 }
+
+
+impl Drop for OverlayFuse {
+    fn drop(&mut self) {
+        // Dropping a borrowed view retires its tokens. Async rollback and its
+        // errors require explicit destroy, as with the other composed views.
+        let Ok(state) = self.state.get_mut() else { return; };
+        let files = std::mem::take(&mut state.files);
+        let directories = std::mem::take(&mut state.directories);
+        let mut nodes = std::mem::take(&mut state.nodes);
+        for file in files.into_values() { let _ = self.close_backing(&Held::File(file)); }
+        for directory in directories.into_values() { let _ = self.close_backing(&Held::Directory(directory)); }
+        nodes.remove(&1);
+        let _ = self.forget_backing(nodes.into_values().collect());
+    }
+}

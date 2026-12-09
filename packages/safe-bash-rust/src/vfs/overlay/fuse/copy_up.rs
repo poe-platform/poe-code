@@ -89,7 +89,7 @@ impl OverlayFuse {
             };
             let Some(previous) = previous else {
                 let mutation = Mutation(self);
-                self.rollback_copies().await?;
+                self.record(self.rollback_copies().await);
                 return Ok(mutation);
             };
             let mut done = Box::pin(previous.cancelled());

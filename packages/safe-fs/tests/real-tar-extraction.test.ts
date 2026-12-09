@@ -124,3 +124,38 @@ it("refuses archive extraction on a native workspace before creating a host entr
     expect(binding.realLookup).not.toHaveBeenCalled();
   } finally { await mount.destroy(); await fs.destroy(); await backing.destroy(); }
 });
+
+it("keeps the admitted extraction root when a directory moves between members", async () => {
+  const { backing, cli } = await archiveFixture();
+  try {
+    const publish = backing.publish!;
+    vi.spyOn(backing, "publish").mockImplementationOnce(async (...args) => {
+      const committed = await publish(...args);
+      await renameFusePath(backing, "/out", "/saved");
+      await mkdirFusePath(backing, "/out");
+      return committed;
+    });
+    const result = await cli("tar -xzf archive.tgz -C out");
+    expect(await readFuseDirectory(backing, "/out")).toEqual([]);
+    expect(result.code, result.stderr).not.toBe(0);
+  } finally { await backing.destroy(); }
+});
+
+it("does not restore an archived directory mode onto a replacement directory", async () => {
+  const { backing, cli } = await archiveFixture();
+  try {
+    const publish = backing.publish!;
+    let count = 0;
+    vi.spyOn(backing, "publish").mockImplementation(async (...args) => {
+      const committed = await publish(...args);
+      if (++count === 2) {
+        await renameFusePath(backing, "/out/package", "/saved");
+        await mkdirFusePath(backing, "/out/package", { mode: 0o701 });
+      }
+      return committed;
+    });
+    const result = await cli("tar -xzpf archive.tgz -C out");
+    expect((await statFusePath(backing, "/out/package")).mode! & 0o777).toBe(0o701);
+    expect(result.code, result.stderr).not.toBe(0);
+  } finally { await backing.destroy(); }
+});

@@ -446,6 +446,9 @@ export declare class HttpTransport implements McpTransport {
   dispose(reason?: Error): void;
 }
 export declare class McpClient {
+  listSkills(params?: PaginatedParams, options?: { signal?: AbortSignal }): Promise<ListSkillsResult>;
+  getSkill(params: { uri: string }, options?: { signal?: AbortSignal }): Promise<GetSkillResult>;
+  readResourceDirectory(params: { uri: string; cursor?: string }, options?: { signal?: AbortSignal }): Promise<ReadResourceDirectoryResult>;
   constructor(options: McpClientOptions);
   readonly state: "disconnected" | "initializing" | "ready" | "closed";
   readonly serverCapabilities: ServerCapabilities | null;
@@ -494,7 +497,7 @@ export interface SdkTestPair<TClient extends McpClientConnection> {
 }
 // Match the public server contract without requiring native diagnostic session methods.
 interface TestPairServer extends Omit<Server,
-  "tool" | "registerTool" | "prompt" | "resource" | "resourceTemplate" | "method" | "createMessageSession" | "connectSDK"
+  "tool" | "registerTool" | "prompt" | "skills" | "resource" | "resourceTemplate" | "method" | "createMessageSession" | "connectSDK"
 > {
   tool<T, TOut = never>(
     name: string,
@@ -508,6 +511,7 @@ interface TestPairServer extends Omit<Server,
     handler: import("tiny-stdio-mcp-server-rust").ToolHandler<T, TOut>
   ): TestPairServer;
   prompt(...args: Parameters<Server["prompt"]>): TestPairServer;
+  skills(...args: Parameters<Server["skills"]>): TestPairServer;
   resource(...args: Parameters<Server["resource"]>): TestPairServer;
   resourceTemplate(...args: Parameters<Server["resourceTemplate"]>): TestPairServer;
   method(...args: Parameters<Server["method"]>): TestPairServer;
@@ -588,3 +592,6 @@ export declare function resolveProtectedResourceMetadataUrl(resourceUrl: string 
 
 export declare const MCP_PROTOCOL_VERSIONS: readonly ["2025-03-26", "2025-06-18", "2025-11-25", "2026-07-28"];
 export type McpProtocolVersion = typeof MCP_PROTOCOL_VERSIONS[number];
+
+import type { ListSkillsResult, GetSkillResult, ReadResourceDirectoryResult } from "tiny-stdio-mcp-server-rust";
+export type { Skill, SkillResource, ListSkillsResult, GetSkillResult, ReadResourceDirectoryResult } from "tiny-stdio-mcp-server-rust";

@@ -36,6 +36,10 @@ fallback, callback-derived client capabilities, owned connection snapshots and
 reconnection. It exposes tool, resource, prompt and completion calls over a
 caller-provided transport. Progress callbacks follow active tool calls, and aborts
 or timeouts send cancellation notifications. TypeScript contracts cover these APIs.
+`listSkills`, `getSkill` and `readResourceDirectory` support the negotiated Skills
+extension with the same signatures and manifest validation as the TypeScript
+client. Directory reads require `directoryRead: true`. File contents still use
+`readResource`; the host verifies their size, digest and frontmatter before use.
 An explicit protocol version must be `2025-03-26`, `2025-06-18`, `2025-11-25`
 or `2026-07-28`; a modern pin
 propagates discovery failures instead of falling back to legacy initialization.

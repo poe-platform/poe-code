@@ -16,6 +16,7 @@ pub mod output;
 pub mod protocol;
 pub mod requests;
 pub mod schema;
+pub mod skills;
 pub mod stdio;
 pub mod subscriptions;
 pub mod tool_result;
@@ -520,11 +521,27 @@ impl Server {
         if self.options.support_resource_subscriptions {
             resources.push(("subscribe".encode_utf16().collect(), Value::Bool(true)));
         }
-        object([
+        let mut capabilities = object([
             ("tools", Value::Object(common.clone())),
             ("prompts", Value::Object(common)),
             ("resources", Value::Object(resources)),
-        ])
+        ]);
+        if let (Value::Object(fields), Some((_, _, directory))) =
+            (&mut capabilities, self.features.skills)
+        {
+            fields.push((
+                "extensions".encode_utf16().collect(),
+                object([(
+                    skills::EXTENSION,
+                    if directory.is_some() {
+                        object([("directoryRead", Value::Bool(true))])
+                    } else {
+                        object([])
+                    },
+                )]),
+            ));
+        }
+        capabilities
     }
 
     fn decorate_cacheable(&self, value: Value) -> Value {

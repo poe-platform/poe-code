@@ -4,7 +4,7 @@ import type { Readable, Writable } from "node:stream";
 import { HttpResponseMessages } from "./http-message-validation.js";
 import { SubscriptionManager, type NotificationFilter, type SubscriptionOptions, type McpSubscription } from "./subscriptions.js";
 export type { NotificationFilter, SubscriptionOptions, McpSubscription } from "./subscriptions.js";
-import { isBase64, isJsonValue, isValidUri, isValidMetadata, validateCacheMetadata, validateProtocolValue, validateServerResult, validateInputRequiredResult } from "tiny-stdio-mcp-server/protocol";
+import { isBase64, isJsonValue, isValidUri, isValidMetadata, validateCacheMetadata, validateProtocolValue, validateServerResult, validateInputRequiredResult, validateSkillsRequest, validateSkillsResult, type ListSkillsResult, type GetSkillResult, type ReadResourceDirectoryResult } from "tiny-stdio-mcp-server/protocol";
 import { readBoundedResponseText } from "./http-response.js";
 import type { JSONRPCMessage as SdkJsonRpcMessage } from "@modelcontextprotocol/sdk/types.js";
 import {
@@ -672,6 +672,30 @@ export class McpClient {
     }
 
     return result;
+  }
+
+  private async requestSkills(method: string, params: Record<string, unknown>, options: { signal?: AbortSignal }): Promise<unknown> {
+    const layer = this.getMessageLayerOrThrow();
+    const capabilities = this.getServerCapabilitiesOrThrow();
+    const extension = capabilities.extensions?.["io.modelcontextprotocol/skills"];
+    if (capabilities.resources === undefined || extension === undefined) throw new Error("Server does not support skills");
+    if (method === "resources/directory/read" && extension.directoryRead !== true) throw new Error("Server does not support resource directory reads");
+    if (!validateSkillsRequest(method, params)) throw new Error(`Invalid ${method} params`);
+    const result = await layer.sendRequest(method, params, options);
+    if (!validateSkillsResult(method, result, params.uri as string | undefined)) throw new McpError(ERROR_INVALID_REQUEST, `Invalid ${method} result`);
+    return result;
+  }
+
+  async listSkills(params: PaginatedParams = {}, options: { signal?: AbortSignal } = {}): Promise<ListSkillsResult> {
+    return await this.requestSkills("skills/list", params.cursor === undefined ? {} : { cursor: params.cursor }, options) as ListSkillsResult;
+  }
+
+  async getSkill(params: { uri: string }, options: { signal?: AbortSignal } = {}): Promise<GetSkillResult> {
+    return await this.requestSkills("skills/get", { uri: params.uri }, options) as GetSkillResult;
+  }
+
+  async readResourceDirectory(params: { uri: string; cursor?: string }, options: { signal?: AbortSignal } = {}): Promise<ReadResourceDirectoryResult> {
+    return await this.requestSkills("resources/directory/read", { uri: params.uri, ...(params.cursor === undefined ? {} : { cursor: params.cursor }) }, options) as ReadResourceDirectoryResult;
   }
 
   async listResourceTemplates(

@@ -73,6 +73,7 @@ export interface HttpServerHandle {
 }
 
 export interface HttpServer extends Omit<Server, "tool" | "registerTool"> {
+  skills(handlers: Parameters<Server["skills"]>[0]): HttpServer;
   tool<TIn, TOut = never>(
     name: string,
     description: string,

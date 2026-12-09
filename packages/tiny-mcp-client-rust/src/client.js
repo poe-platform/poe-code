@@ -266,6 +266,21 @@ export class McpClient {
     unwrap(this.#core.validateResult("resources/list", result));
     return result;
   }
+  async #requestSkills(method, params, options) {
+    unwrap(this.#core.checkSkills(method, params));
+    const result = await this.#layer.sendRequest(method, params, options);
+    unwrap(this.#core.validateSkills(method, result, params));
+    return result;
+  }
+  async listSkills(params = {}, options = {}) {
+    return await this.#requestSkills("skills/list", params.cursor === undefined ? {} : { cursor: params.cursor }, options);
+  }
+  async getSkill(params, options = {}) {
+    return await this.#requestSkills("skills/get", { uri: params.uri }, options);
+  }
+  async readResourceDirectory(params, options = {}) {
+    return await this.#requestSkills("resources/directory/read", { uri: params.uri, ...(params.cursor === undefined ? {} : { cursor: params.cursor }) }, options);
+  }
   async listResourceTemplates(params = {}, options = {}) {
     unwrap(this.#core.checkCapability("resources"));
     const result = await this.#layer.sendRequest(

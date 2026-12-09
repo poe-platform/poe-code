@@ -10,6 +10,12 @@ export {
   ToolError
 } from "tiny-stdio-mcp-server";
 export type {
+  Skill,
+  SkillResource,
+  ListSkillsResult,
+  GetSkillResult,
+  ReadResourceDirectoryResult,
+  SkillsHandlers,
   Server,
   MessageRequestContext,
   MessageSession,

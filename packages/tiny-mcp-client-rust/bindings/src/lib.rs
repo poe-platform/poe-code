@@ -556,6 +556,40 @@ impl NativeClient {
         }
     }
     #[napi]
+    pub fn check_skills(
+        &self,
+        env: Env,
+        method: String,
+        params: Unknown<'_>,
+    ) -> Result<convert::NativeJson> {
+        let params = input::read(&env, params, input::Mode::Json)?.unwrap_or(Value::Null);
+        Ok(match self.state.borrow().require_skills(&method, &params) {
+            Ok(()) => convert::NativeJson(object(vec![])),
+            Err(error) => client_error(error),
+        })
+    }
+    #[napi]
+    pub fn validate_skills(
+        &self,
+        env: Env,
+        method: String,
+        result: Unknown<'_>,
+        params: Unknown<'_>,
+    ) -> Result<convert::NativeJson> {
+        let result = input::read(&env, result, input::Mode::Json)?.unwrap_or(Value::Null);
+        let params = input::read(&env, params, input::Mode::Json)?.unwrap_or(Value::Null);
+        Ok(
+            if tiny_mcp_client_rust::skills::valid_result(&method, &result, params.get("uri")) {
+                convert::NativeJson(object(vec![]))
+            } else {
+                client_error(tiny_mcp_client_rust::client::ClientError {
+                    code: Some(-32600),
+                    message: format!("Invalid {method} result").encode_utf16().collect(),
+                })
+            },
+        )
+    }
+    #[napi]
     pub fn complete_initialize(&self, generation: f64) -> convert::NativeJson {
         match self
             .state

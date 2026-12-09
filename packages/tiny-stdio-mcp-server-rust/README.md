@@ -74,6 +74,13 @@ resources take precedence over templates; otherwise the first matching template
 handles a URI. Invalid prompt/resource results return JSON-RPC errors. Modern
 resource reads preserve and validate cache metadata, with private zero-TTL defaults.
 
+Register `.skills({ list, get, readDirectory? })` to serve the Skills extension.
+Handlers receive request parameters and a cancellation-aware context. Lists and
+single entries preserve frontmatter and complete file manifests; invalid entries
+return protocol errors. The optional directory handler returns direct children.
+Register file bytes with `.resource()` or `.resourceTemplate()`. Modern Skills
+results accept cache metadata with private zero-TTL defaults.
+
 Create a session with `server.createMessageSession(listener)` to receive its
 notifications. Call `notifyToolsChanged()`, `notifyPromptsChanged()` or
 `notifyResourcesChanged()` after changing a registry. Legacy sessions receive

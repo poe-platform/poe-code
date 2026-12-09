@@ -4,6 +4,7 @@ import { isValidUri } from "./uri.js";
 import { compileJsonSchema, type CompiledJsonSchema } from "toolcraft-schema";
 import { inputRequestSchema } from "./input-request-schema.js";
 import { isJsonValue } from "toolcraft-schema";
+import { validateSkillsResult } from "./skills.js";
 
 const validators = new Map<string, CompiledJsonSchema>();
 const protocolSchema = structuredClone(inputRequestSchema);
@@ -19,7 +20,7 @@ for (const definition of ["ClientCapabilities", "ServerCapabilities"] as const) 
 
 type ProtocolDefinition = "InputRequest" | "InputResponses" | "ClientCapabilities" | "ElicitResult" | "CreateMessageResult" | "ListRootsResult"
   | "DiscoverResult" | "ListToolsResult" | "CallToolResult" | "ListPromptsResult" | "GetPromptResult"
-  | "ListResourcesResult" | "ListResourceTemplatesResult" | "ReadResourceResult" | "CompleteResult" | "Result";
+  | "ListResourcesResult" | "ListResourceTemplatesResult" | "ReadResourceResult" | "CompleteResult" | "Resource" | "Result";
 
 const resultDefinitions: Record<string, ProtocolDefinition> = {
   "server/discover": "DiscoverResult",
@@ -36,6 +37,7 @@ const resultDefinitions: Record<string, ProtocolDefinition> = {
 };
 
 export function validateServerResult(method: string, value: unknown): boolean {
+  if (method === "skills/list" || method === "skills/get" || method === "resources/directory/read") return validateSkillsResult(method, value);
   const definition = Object.hasOwn(resultDefinitions, method) ? resultDefinitions[method] : undefined;
   return definition === undefined || validateProtocolValue(definition, value);
 }

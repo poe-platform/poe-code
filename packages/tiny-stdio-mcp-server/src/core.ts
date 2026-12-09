@@ -4,5 +4,6 @@ export type { Server, MessageRequestContext, MessageSession } from "./protocol-s
 export { defineSchema } from "./schema.js";
 export type { TypedSchema, TypedOutputSchema, ToolInputSchema, ToolOutputSchema } from "./schema.js";
 export { ToolError } from "./types.js";
+export type { Skill, SkillResource, ListSkillsResult, GetSkillResult, ReadResourceDirectoryResult, SkillsHandlers } from "./skills.js";
 export type { CallToolResult, HandlerRequestContext, InputRequiredResult, ServerOptions, ToolDefinition } from "./types.js";
 export type { ToolReturn } from "./content/convert.js";

@@ -266,6 +266,10 @@ pub struct MemoryVfsLimits {
     pub max_file_bytes: usize,
     pub max_entries: usize,
     pub max_symlink_hops: usize,
+    /// Bounds for inode namespace creation and FUSE traversal. Raw storage
+    /// remains unrestricted by default; shell hosts supply execution limits.
+    pub max_path_bytes: usize,
+    pub max_path_components: usize,
 }
 
 impl Default for MemoryVfsLimits {
@@ -275,6 +279,8 @@ impl Default for MemoryVfsLimits {
             max_file_bytes: usize::MAX,
             max_entries: 100_000,
             max_symlink_hops: 32,
+            max_path_bytes: usize::MAX,
+            max_path_components: usize::MAX,
         }
     }
 }
@@ -361,6 +367,13 @@ impl MemoryState {
         let node = self.nodes.remove(path)?;
         self.symlink_entries -= usize::from(matches!(node, MemoryNode::Symlink { .. }));
         Some(node)
+    }
+
+    fn admit_namespace_path(&self, path: &str) -> Result<(), String> {
+        if path.len() > self.limits.max_path_bytes || path.split('/').filter(|part| !part.is_empty()).count() > self.limits.max_path_components {
+            return Err("ENAMETOOLONG: namespace path limit exceeded".into());
+        }
+        Ok(())
     }
 
     fn entry_count(&self) -> usize {
@@ -4167,6 +4180,7 @@ mod tests {
             max_file_bytes: 10,
             max_entries: 5,
             max_symlink_hops: 32,
+            ..Default::default()
         });
         vfs.mkdir_all("/work").unwrap();
 

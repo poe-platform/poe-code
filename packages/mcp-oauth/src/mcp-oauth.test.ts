@@ -1,4 +1,4 @@
-// Exercise AES authentication and storage policy without scheduling expensive KDF work.
+import { mkdirFusePath, symlinkFusePath, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 vi.mock("node:crypto", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:crypto")>();
   return {
@@ -12,7 +12,8 @@ vi.mock("node:crypto", async (importOriginal) => {
 
 import crypto from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { createFs } from "../testing/native.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { nodeFetch } from "tiny-http-mcp-server/testing";
 import { installInMemoryHttp } from "tiny-http-mcp-server/test-support";
 import {
@@ -82,20 +83,8 @@ function createMemorySessionStore(): OAuthSessionStore & {
   };
 }
 
-type MemFsPromises = {
-  readFile(path: string, encoding: BufferEncoding): Promise<string>;
-  readdir?(path: string): Promise<string[]>;
-  writeFile(
-    path: string,
-    data: string | NodeJS.ArrayBufferView,
-    options?: { encoding?: BufferEncoding }
-  ): Promise<void>;
-  mkdir(path: string, options?: { recursive?: boolean }): Promise<void | string | undefined>;
-  unlink(path: string): Promise<void>;
-  chmod(path: string, mode: number): Promise<void>;
-};
 
-function createAuthStoreConfig(fs: MemFsPromises) {
+function createAuthStoreConfig(fs: FuseFileSystem) {
   return {
     backend: "file" as const,
     fileStore: {
@@ -108,7 +97,7 @@ function createAuthStoreConfig(fs: MemFsPromises) {
   };
 }
 
-function createAuthStoreFilePathConfig(fs: MemFsPromises, filePath: string) {
+function createAuthStoreFilePathConfig(fs: FuseFileSystem, filePath: string) {
   return {
     backend: "file" as const,
     fileStore: {
@@ -519,17 +508,7 @@ async function authorizeProvider(
 
 describe("createAuthStoreSessionStore", () => {
   it("round-trips tokens and client registration through auth-store", async () => {
-    const fs = createFsFromVolume(new Volume()).promises as {
-      readFile(path: string, encoding: BufferEncoding): Promise<string>;
-      writeFile(
-        path: string,
-        data: string | NodeJS.ArrayBufferView,
-        options?: { encoding?: BufferEncoding }
-      ): Promise<void>;
-      mkdir(path: string, options?: { recursive?: boolean }): Promise<void | string | undefined>;
-      unlink(path: string): Promise<void>;
-      chmod(path: string, mode: number): Promise<void>;
-    };
+    const fs = createFs();
 
     const sessionStore = createAuthStoreSessionStore({
       backend: "file",
@@ -579,18 +558,7 @@ describe("createAuthStoreSessionStore", () => {
   });
 
   it("stores session files under a canonical hashed key without plaintext tokens or resource URIs", async () => {
-    const fs = createFsFromVolume(new Volume()).promises as {
-      readFile(path: string, encoding: BufferEncoding): Promise<string>;
-      readdir(path: string): Promise<string[]>;
-      writeFile(
-        path: string,
-        data: string | NodeJS.ArrayBufferView,
-        options?: { encoding?: BufferEncoding }
-      ): Promise<void>;
-      mkdir(path: string, options?: { recursive?: boolean }): Promise<void | string | undefined>;
-      unlink(path: string): Promise<void>;
-      chmod(path: string, mode: number): Promise<void>;
-    };
+    const fs = createFs();
 
     const sessionStore = createAuthStoreSessionStore({
       backend: "file",
@@ -633,17 +601,14 @@ describe("createAuthStoreSessionStore", () => {
 
     await sessionStore.save(NON_CANONICAL_RESOURCE_URL, session);
 
-    const directoryEntries = await fs.readdir("/home/test/.test-mcp-oauth");
+    const directoryEntries = await readFuseDirectory(fs, "/home/test/.test-mcp-oauth").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)));
     expect(directoryEntries).toHaveLength(1);
     expect(directoryEntries[0]).toMatch(/^[a-f0-9]{64}\.enc$/);
     expect(directoryEntries[0]).not.toContain("resource.example.com");
     expect(directoryEntries[0]).not.toContain("access-sensitive-token");
     expect(directoryEntries[0]).not.toContain("refresh-sensitive-token");
 
-    const storedPayload = await fs.readFile(
-      `/home/test/.test-mcp-oauth/${directoryEntries[0]}`,
-      "utf8"
-    );
+    const storedPayload = await readFuseFile(fs, `/home/test/.test-mcp-oauth/${directoryEntries[0]}`).then(bytes => new TextDecoder().decode(bytes));
     expect(storedPayload).not.toContain(RESOURCE_URL);
     expect(storedPayload).not.toContain("access-sensitive-token");
     expect(storedPayload).not.toContain("refresh-sensitive-token");
@@ -651,17 +616,7 @@ describe("createAuthStoreSessionStore", () => {
   });
 
   it("keys sessions by the canonical resource URI", async () => {
-    const fs = createFsFromVolume(new Volume()).promises as {
-      readFile(path: string, encoding: BufferEncoding): Promise<string>;
-      writeFile(
-        path: string,
-        data: string | NodeJS.ArrayBufferView,
-        options?: { encoding?: BufferEncoding }
-      ): Promise<void>;
-      mkdir(path: string, options?: { recursive?: boolean }): Promise<void | string | undefined>;
-      unlink(path: string): Promise<void>;
-      chmod(path: string, mode: number): Promise<void>;
-    };
+    const fs = createFs();
 
     const sessionStore = createAuthStoreSessionStore({
       backend: "file",
@@ -703,9 +658,7 @@ describe("createAuthStoreSessionStore", () => {
   });
 
   it("derives isolated session files from a configured filePath", async () => {
-    const fs = createFsFromVolume(new Volume()).promises as MemFsPromises & {
-      readdir(path: string): Promise<string[]>;
-    };
+    const fs = createFs();
     const sessionStore = createAuthStoreSessionStore(
       createAuthStoreFilePathConfig(fs, "/home/test/oauth/session.enc")
     );
@@ -722,7 +675,7 @@ describe("createAuthStoreSessionStore", () => {
     expect(await sessionStore.load(RESOURCE_URL)).toEqual(session);
     expect(await sessionStore.load(otherResource)).toEqual(otherSession);
 
-    const directoryEntries = await fs.readdir("/home/test/oauth");
+    const directoryEntries = await readFuseDirectory(fs, "/home/test/oauth").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)));
     expect(directoryEntries).toHaveLength(2);
     expect(directoryEntries).not.toContain("session.enc");
     expect(new Set(directoryEntries).size).toBe(2);
@@ -735,13 +688,11 @@ describe("createAuthStoreSessionStore", () => {
   });
 
   it("rejects default Poe Code state root symlinks", async () => {
-    const volume = new Volume();
-    volume.mkdirSync("/home/test", { recursive: true });
-    volume.mkdirSync("/outside", { recursive: true });
-    volume.symlinkSync("/outside", "/home/test/.poe-code");
-    const fs = createFsFromVolume(volume).promises as MemFsPromises & {
-      readdir(path: string): Promise<string[]>;
-    };
+    const seededFs = createFs();
+    await mkdirFusePath(seededFs, "/home/test", { recursive: true });
+    await mkdirFusePath(seededFs, "/outside", { recursive: true });
+    await symlinkFusePath(seededFs, "/outside", "/home/test/.poe-code");
+    const fs = seededFs;
     const sessionStore = createAuthStoreSessionStore({
       backend: "file",
       fileStore: {
@@ -774,11 +725,11 @@ describe("createAuthStoreSessionStore", () => {
     };
 
     await expect(sessionStore.save(RESOURCE_URL, session)).rejects.toThrow(/symbolic link/i);
-    await expect(fs.readdir("/outside/mcp-oauth")).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readFuseDirectory(fs, "/outside/mcp-oauth").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("rejects loaded session records with invalid stored shapes", async () => {
-    const fs = createFsFromVolume(new Volume()).promises as MemFsPromises;
+    const fs = createFs();
     const sessionStore = createAuthStoreSessionStore(createAuthStoreConfig(fs));
 
     await sessionStore.save(RESOURCE_URL, {
@@ -2046,7 +1997,7 @@ describe("createDefaultOAuthClientProvider", () => {
   });
 
   it("persists dynamically registered clients in auth-store by issuer and reuses them across runs at the same fixed callback", async () => {
-    const fs = createFsFromVolume(new Volume()).promises as MemFsPromises;
+    const fs = createFs();
     const authStore = createAuthStoreConfig(fs);
     const pair = createOAuthPair();
 
@@ -2342,9 +2293,7 @@ describe("createDefaultOAuthClientProvider", () => {
   });
 
   it("derives isolated dynamic client files from a configured filePath", async () => {
-    const fs = createFsFromVolume(new Volume()).promises as MemFsPromises & {
-      readdir(path: string): Promise<string[]>;
-    };
+    const fs = createFs();
     const clientStore = createAuthStoreClientStore(
       createAuthStoreFilePathConfig(fs, "/home/test/oauth/client.enc")
     );
@@ -2367,7 +2316,7 @@ describe("createDefaultOAuthClientProvider", () => {
       clientId: "other-client"
     });
 
-    const directoryEntries = await fs.readdir("/home/test/oauth");
+    const directoryEntries = await readFuseDirectory(fs, "/home/test/oauth").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)));
     expect(directoryEntries).toHaveLength(2);
     expect(directoryEntries).not.toContain("client.enc");
     expect(new Set(directoryEntries).size).toBe(2);
@@ -2380,7 +2329,7 @@ describe("createDefaultOAuthClientProvider", () => {
   });
 
   it("rejects inherited persisted dynamic client identifiers", async () => {
-    const fs = createFsFromVolume(new Volume()).promises as MemFsPromises;
+    const fs = createFs();
     const clientStore = createAuthStoreClientStore(createAuthStoreConfig(fs));
 
     await clientStore.save(
@@ -2405,7 +2354,7 @@ describe("createDefaultOAuthClientProvider", () => {
     { clientId: "", clientSecret: undefined },
     { clientId: "stored-client", clientSecret: 42 }
   ])("discards unusable persisted dynamic client registrations", async (storedClient) => {
-    const fs = createFsFromVolume(new Volume()).promises as MemFsPromises;
+    const fs = createFs();
     const authStore = createAuthStoreConfig(fs);
     const clientStore = createAuthStoreClientStore(authStore);
     await clientStore.save(
@@ -2471,7 +2420,7 @@ describe("createDefaultOAuthClientProvider", () => {
   });
 
   it("prefers a configured static client_id over a stored dynamic registration when registration_endpoint is missing", async () => {
-    const fs = createFsFromVolume(new Volume()).promises as MemFsPromises;
+    const fs = createFs();
     const authStore = createAuthStoreConfig(fs);
     const registrationPair = createOAuthPair();
 
@@ -2589,7 +2538,7 @@ describe("createDefaultOAuthClientProvider", () => {
   });
 
   it("clears a stored dynamic client after invalid_client, re-registers once, and succeeds with the new client_id", async () => {
-    const fs = createFsFromVolume(new Volume()).promises as MemFsPromises;
+    const fs = createFs();
     const authStore = createAuthStoreConfig(fs);
     const pair = createOAuthPair();
     let rejectStoredClient = false;
@@ -2670,7 +2619,7 @@ describe("createDefaultOAuthClientProvider", () => {
   });
 
   it("re-registers only once after invalid_client and then fails", async () => {
-    const fs = createFsFromVolume(new Volume()).promises as MemFsPromises;
+    const fs = createFs();
     const authStore = createAuthStoreConfig(fs);
     const pair = createOAuthPair();
     let authorizationCodeTokenAttempts = 0;

@@ -1,4 +1,5 @@
-import { Volume, createFsFromVolume } from "memfs";
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { createFs } from "../../testing/native.js";
 import { expect, it, vi } from "vitest";
 import type { CreateSecretStoreInput } from "auth-store";
 import { createAuthStoreSessionStore, createAuthStoreClientStore } from "./auth-store-session-store.js";
@@ -27,7 +28,7 @@ function stores(route: typeof routes[number], options: CreateSecretStoreInput) {
 
 it.each(routes.flatMap(route => (["backend", "env", "backendEnvVar", "platform"] as const).map(field => ({ route, field }))))(
   "retains hidden backend policy $field through native $route", async ({ route, field }) => {
-    const fs = createFsFromVolume(new Volume()).promises;
+    const fs = createFs();
     const options: CreateSecretStoreInput = { backend: "file", env: { SELECT_BACKEND: "keychain" }, backendEnvVar: "SELECT_BACKEND", platform: "linux",
       fileStore: { fs, filePath: "/synthetic/auth.enc", salt: "fixture" } };
     Object.defineProperty(options, field, { enumerable: false });
@@ -40,7 +41,7 @@ it.each(routes.flatMap(route => (["fs", "getMachineIdentity", "getHomeDirectory"
   "retains hidden file dependency $field through native $route", async ({ route, field }) => {
     class Host {
       #home = "/synthetic";
-      fs = createFsFromVolume(new Volume()).promises;
+      fs = createFs();
       salt = "fixture";
       getHomeDirectory() { return this.#home; }
       getMachineIdentity() { return { hostname: "fixture-host", username: this.#home }; }
@@ -56,7 +57,7 @@ it.each(routes.flatMap(route => (["fs", "getMachineIdentity", "getHomeDirectory"
       for (const method of ["getMachineIdentity", "getHomeDirectory", "getRandomBytes"] as const) expect(input.fileStore?.[method]).toBeTypeOf("function"); };
     const selected = stores(route, options); await selected.save();
     await expect(selected.load()).resolves.toEqual(route === "client" ? session.client : session);
-    expect(await fileStore.fs.readdir("/synthetic")).not.toHaveLength(0);
+    expect(await readFuseDirectory(fileStore.fs, "/synthetic").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).not.toHaveLength(0);
   }
 );
 
@@ -64,7 +65,7 @@ it.each(routes)("retains private keychain runner and hidden lock dependencies th
   class Host {
     #value: string | null = null;
     service = "fixture"; account = "user";
-    lock = { fs: createFsFromVolume(new Volume()).promises, directory: "/synthetic/locks" };
+    lock = { fs: createFs(), directory: "/synthetic/locks" };
     async runCommand(_command: string, args: string[]) {
       if (args[0] === "add-generic-password") this.#value = args.at(-1)!;
       return { stdout: this.#value ?? "", stderr: "", exitCode: this.#value === null ? 44 : 0 };

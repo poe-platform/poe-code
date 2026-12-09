@@ -1,4 +1,4 @@
-import { Volume, createFsFromVolume } from "memfs";
+import { createFs } from "../../testing/native.js";
 import { expect, it, vi } from "vitest";
 import { createDefaultOAuthClientProvider, type DefaultOAuthClientProviderOptions } from "../index.js";
 const resource = "https://resource.example/mcp";
@@ -20,7 +20,7 @@ it("retains private native provider clock state and original receiver", async ()
   expect(headers.get("Authorization")).toBeNull(); expect(fetch).not.toHaveBeenCalled();
 });
 it.each(["clock", "grant"] as const)("owns the initial %s before native persistence callbacks", async field => {
-  const options = base(), fs = createFsFromVolume(new Volume()).promises;
+  const options = base(), fs = createFs();
   options.resourceIdentity = "catalog";
   options.authStore = { backend: "file", fileStore: { fs, salt: "fixture", getHomeDirectory: () => {
     if (field === "clock") options.now = () => 4000;
@@ -32,7 +32,7 @@ it.each(["clock", "grant"] as const)("owns the initial %s before native persiste
   expect(headers.get("Authorization")).toBe("Bearer original-grant"); expect(fetch).not.toHaveBeenCalled();
 });
 it("owns native persistence configuration before the initial lifetime clock", async () => {
-  const options = base(), fs = createFsFromVolume(new Volume()).promises;
+  const options = base(), fs = createFs();
   options.resourceIdentity = "catalog";
   options.authStore = { backend: "file", fileStore: { fs, salt: "fixture", filePath: "/synthetic/auth.enc" } };
   options.initialGrant!.tokens = { accessToken: "original-grant", tokenType: "Bearer", expiresIn: 1 };
@@ -41,14 +41,14 @@ it("owns native persistence configuration before the initial lifetime clock", as
   await provider.authorizeRequest!({ requestUrl: new URL(resource), headers, fetch: vi.fn() });
   expect(headers.get("Authorization")).toBe("Bearer original-grant");
   // Native resource stores lazily read absent records through the selected path.
-  // Capture lstat targets rather than creating credential files.
-  const stat = vi.spyOn(fs, "lstat");
+  // Observe native traversal without creating credential files.
+  const stat = vi.spyOn(fs, "lookup");
   await provider.authorizeRequest!({ requestUrl: new URL(resource), headers: new Headers(), fetch: vi.fn() });
   expect(stat).toHaveBeenCalled();
-  expect(stat.mock.calls.every(([path]) => !String(path).startsWith("/replacement"))).toBe(true);
+  expect(stat.mock.calls.every(([, name]) => new TextDecoder().decode(name) !== "replacement")).toBe(true);
 });
 it("keeps backend selection before a lifetime clock changes the backend environment", async () => {
-  const options = base(), fs = createFsFromVolume(new Volume()).promises, env = { SELECT_BACKEND: "file" };
+  const options = base(), fs = createFs(), env = { SELECT_BACKEND: "file" };
   options.resourceIdentity = "catalog";
   options.authStore = { env, backendEnvVar: "SELECT_BACKEND", fileStore: { fs, salt: "fixture", filePath: "/synthetic/auth.enc" } };
   options.initialGrant!.tokens = { accessToken: "original-grant", tokenType: "Bearer", expiresIn: 1 };

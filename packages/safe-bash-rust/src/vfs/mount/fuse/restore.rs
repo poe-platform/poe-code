@@ -272,18 +272,17 @@ mod tests {
             .unwrap(),
         );
         let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
-        let _fh = fs
-            .open(
-                file.ino,
-                &FuseOpenOptions {
-                    access: FuseAccess::Read,
-                    synchronization: None,
-                    write_operation: None,
-                    special: None,
-                },
-                &Default::default(),
-            )
-            .unwrap();
+        let _fh = fuse_async::block_on(fs.open(
+            file.ino,
+            &FuseOpenOptions {
+                access: FuseAccess::Read,
+                synchronization: None,
+                write_operation: None,
+                special: None,
+            },
+            &Default::default(),
+        ))
+        .unwrap();
         fs.forget(file.ino, 1).unwrap();
         storage.remove_path("/file").unwrap();
         let backing = Arc::new(PendingRestore {

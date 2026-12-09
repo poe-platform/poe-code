@@ -18,22 +18,22 @@ fn logical_file_byte_limit_excludes_symlink_targets() {
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_total_bytes: 0,
         ..Default::default()
-    }).unwrap();
+    })
+    .unwrap();
     let fs = storage.fuse();
-    let created = fs
-        .symlink(fs.root(), b"link", b"target", &Default::default())
-        .unwrap();
-    let published = fs
-        .publish_symlink(
-            fs.root(),
-            b"link",
-            b"replacement",
-            &FusePublicationOptions {
-                expected: created.stat.revision,
-                ..Default::default()
-            },
-        )
-        .unwrap();
+    let created =
+        fuse_async::block_on(fs.symlink(fs.root(), b"link", b"target", &Default::default()))
+            .unwrap();
+    let published = fuse_async::block_on(fs.publish_symlink(
+        fs.root(),
+        b"link",
+        b"replacement",
+        &FusePublicationOptions {
+            expected: created.stat.revision,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     assert_eq!(
         fs.readlink(published.ino, &Default::default()).unwrap(),
         b"replacement"
@@ -46,22 +46,22 @@ fn preserve_identity_publication_at_full_logical_file_byte_capacity() {
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_total_bytes: 3,
         ..Default::default()
-    }).unwrap();
+    })
+    .unwrap();
     let fs = storage.fuse();
-    write_fuse_file(&fs, b"/file", b"old", &Default::default()).unwrap();
+    fuse_async::block_on(write_fuse_file(&fs, b"/file", b"old", &Default::default())).unwrap();
     let original = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
-    let fh = fs
-        .open(
-            original.ino,
-            &FuseOpenOptions {
-                synchronization: None,
-                access: FuseAccess::Read,
-                write_operation: None,
-                special: None,
-            },
-            &Default::default(),
-        )
-        .unwrap();
+    let fh = fuse_async::block_on(fs.open(
+        original.ino,
+        &FuseOpenOptions {
+            synchronization: None,
+            access: FuseAccess::Read,
+            write_operation: None,
+            special: None,
+        },
+        &Default::default(),
+    ))
+    .unwrap();
     let result = fuse_async::block_on(fs.publish(
         fs.root(),
         b"file",
@@ -88,9 +88,10 @@ fn preserve_identity_at_full_namespace_capacity() {
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_entries: 2, // root plus the named file; private input has no inode
         ..Default::default()
-    }).unwrap();
+    })
+    .unwrap();
     let fs = storage.fuse();
-    write_fuse_file(&fs, b"/file", b"old", &Default::default()).unwrap();
+    fuse_async::block_on(write_fuse_file(&fs, b"/file", b"old", &Default::default())).unwrap();
     let original = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
     let result = fuse_async::block_on(fs.publish(
         fs.root(),
@@ -112,9 +113,10 @@ fn retained_replaced_file_stays_charged_until_release() {
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_total_bytes: 3,
         ..Default::default()
-    }).unwrap();
+    })
+    .unwrap();
     let fs = storage.fuse();
-    write_fuse_file(&fs, b"/file", b"old", &Default::default()).unwrap();
+    fuse_async::block_on(write_fuse_file(&fs, b"/file", b"old", &Default::default())).unwrap();
     let original = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
     let options = FusePublicationOptions {
         expected: original.stat.revision,
@@ -129,7 +131,7 @@ fn retained_replaced_file_stays_charged_until_release() {
     .unwrap_err();
     assert!(error.starts_with("ENOSPC:"), "{error}");
     assert_eq!(
-        read_fuse_file(&fs, b"/file", &Default::default()).unwrap(),
+        fuse_async::block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(),
         b"old"
     );
     fs.forget(original.ino, 1).unwrap();
@@ -142,7 +144,7 @@ fn retained_replaced_file_stays_charged_until_release() {
     .unwrap();
     assert_ne!(published.entry.ino, original.ino);
     assert_eq!(
-        read_fuse_file(&fs, b"/file", &Default::default()).unwrap(),
+        fuse_async::block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(),
         b"new"
     );
     fs.forget(published.entry.ino, 1).unwrap();
@@ -153,9 +155,10 @@ fn oversized_preserved_publication_is_atomic_and_releases_private_bytes() {
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_total_bytes: 3,
         ..Default::default()
-    }).unwrap();
+    })
+    .unwrap();
     let fs = storage.fuse();
-    write_fuse_file(&fs, b"/file", b"old", &Default::default()).unwrap();
+    fuse_async::block_on(write_fuse_file(&fs, b"/file", b"old", &Default::default())).unwrap();
     let original = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
     let options = FusePublicationOptions {
         expected: original.stat.revision,
@@ -171,7 +174,7 @@ fn oversized_preserved_publication_is_atomic_and_releases_private_bytes() {
     .unwrap_err();
     assert!(error.starts_with("ENOSPC:"), "{error}");
     assert_eq!(
-        read_fuse_file(&fs, b"/file", &Default::default()).unwrap(),
+        fuse_async::block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(),
         b"old"
     );
     let published = fuse_async::block_on(fs.publish(
@@ -191,10 +194,17 @@ fn replacement_backup_keeps_retained_versions_charged() {
         let storage = MemoryVfs::with_limits(MemoryVfsLimits {
             max_total_bytes: cap,
             ..Default::default()
-        }).unwrap();
+        })
+        .unwrap();
         let fs = storage.fuse();
-        write_fuse_file(&fs, b"/file", b"old", &Default::default()).unwrap();
-        write_fuse_file(&fs, b"/backup", b"keep", &Default::default()).unwrap();
+        fuse_async::block_on(write_fuse_file(&fs, b"/file", b"old", &Default::default())).unwrap();
+        fuse_async::block_on(write_fuse_file(
+            &fs,
+            b"/backup",
+            b"keep",
+            &Default::default(),
+        ))
+        .unwrap();
         let original = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
         let backup = fs
             .lookup(fs.root(), b"backup", &Default::default())
@@ -217,21 +227,21 @@ fn replacement_backup_keeps_retained_versions_charged() {
         if cap == 12 {
             assert!(result.unwrap_err().starts_with("ENOSPC:"));
             assert_eq!(
-                read_fuse_file(&fs, b"/file", &Default::default()).unwrap(),
+                fuse_async::block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(),
                 b"old"
             );
             assert_eq!(
-                read_fuse_file(&fs, b"/backup", &Default::default()).unwrap(),
+                fuse_async::block_on(read_fuse_file(&fs, b"/backup", &Default::default())).unwrap(),
                 b"keep"
             );
         } else {
             fs.forget(result.unwrap().entry.ino, 1).unwrap();
             assert_eq!(
-                read_fuse_file(&fs, b"/file", &Default::default()).unwrap(),
+                fuse_async::block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(),
                 b"new"
             );
             assert_eq!(
-                read_fuse_file(&fs, b"/backup", &Default::default()).unwrap(),
+                fuse_async::block_on(read_fuse_file(&fs, b"/backup", &Default::default())).unwrap(),
                 b"old"
             );
         }
@@ -246,9 +256,10 @@ fn logical_capacity_tracks_current_inode_bytes_not_old_stream_versions() {
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_total_bytes: 4,
         ..Default::default()
-    }).unwrap();
+    })
+    .unwrap();
     let fs = storage.fuse();
-    write_fuse_file(&fs, b"/file", b"old!", &Default::default()).unwrap();
+    fuse_async::block_on(write_fuse_file(&fs, b"/file", b"old!", &Default::default())).unwrap();
     let mut stream = storage.open_chunks("/file").unwrap();
     let original = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
     let published = fuse_async::block_on(fs.publish(
@@ -264,7 +275,7 @@ fn logical_capacity_tracks_current_inode_bytes_not_old_stream_versions() {
     .unwrap();
     assert_eq!(published.entry.ino, original.ino);
     assert_eq!(
-        read_fuse_file(&fs, b"/file", &Default::default()).unwrap(),
+        fuse_async::block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(),
         b"new!"
     );
     let mut chunk = Vec::new();
@@ -272,6 +283,12 @@ fn logical_capacity_tracks_current_inode_bytes_not_old_stream_versions() {
     assert_eq!(chunk, b"old!");
     drop(stream);
     fs.forget(original.ino, 2).unwrap();
-    remove_fuse_path(&fs, b"/file", &Default::default()).unwrap();
-    write_fuse_file(&fs, b"/reuse", b"four", &Default::default()).unwrap();
+    fuse_async::block_on(remove_fuse_path(&fs, b"/file", &Default::default())).unwrap();
+    fuse_async::block_on(write_fuse_file(
+        &fs,
+        b"/reuse",
+        b"four",
+        &Default::default(),
+    ))
+    .unwrap();
 }

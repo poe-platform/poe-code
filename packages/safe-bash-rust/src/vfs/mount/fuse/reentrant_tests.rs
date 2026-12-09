@@ -5,13 +5,50 @@ type Callback = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
 struct CallbackFuse {
     inner: crate::vfs::memory::MemoryFuse,
     callback: Mutex<Option<Callback>>,
-    mkdir_wait: Mutex<Option<crate::CancellationToken>>,
+    pending: Mutex<Option<(&'static str, crate::CancellationToken)>>,
 }
 impl CallbackFuse {
     fn call(&self, operation: &str) -> Result<(), String> {
         let callback = self.callback.lock().unwrap().clone();
         callback.map_or(Ok(()), |callback| callback(operation))
     }
+}
+impl CallbackFuse {
+    async fn wait_for(&self, operation: &str, options: &FuseOptions<'_>) -> Result<(), String> {
+        let wait = self
+            .pending
+            .lock()
+            .unwrap()
+            .as_ref()
+            .filter(|(name, _)| *name == operation)
+            .map(|(_, token)| token.clone());
+        if let Some(wait) = wait {
+            let mut ready = Box::pin(wait.cancelled());
+            let mut cancel = options.cancel.map(|token| Box::pin(token.cancelled()));
+            std::future::poll_fn(|cx| {
+                if cancel
+                    .as_mut()
+                    .is_some_and(|cancel| cancel.as_mut().poll(cx).is_ready())
+                {
+                    return std::task::Poll::Ready(options.check());
+                }
+                ready.as_mut().poll(cx).map(|_| Ok(()))
+            })
+            .await?;
+        }
+        Ok(())
+    }
+}
+macro_rules! forward_async {
+    ($($name:ident($($arg:ident: $ty:ty),*) -> $ret:ty, $controls:expr;)*) => {$(
+        fn $name<'a>(&'a self, $($arg: $ty),*) -> FuseFuture<'a, $ret> {
+            Box::pin(async move {
+                self.call(stringify!($name))?;
+                self.wait_for(stringify!($name), $controls).await?;
+                self.inner.$name($($arg),*).await
+            })
+        }
+    )*};
 }
 macro_rules! forward {
     ($($name:ident($($arg:ident: $ty:ty),*) -> $ret:ty;)*) => {$(
@@ -43,57 +80,29 @@ impl FuseFileSystem for CallbackFuse {
     fn destroy(&self) -> FuseFuture<'_, ()> {
         self.inner.destroy()
     }
-    fn mkdir<'a>(
-        &'a self,
-        parent: FuseInode,
-        name: &'a [u8],
-        mode: u32,
-        options: &'a FuseMkdirOptions<'a>,
-    ) -> FuseFuture<'a, FuseDirectoryCreation> {
-        Box::pin(async move {
-            self.call("mkdir")?;
-            let wait = self.mkdir_wait.lock().unwrap().clone();
-            if let Some(wait) = wait {
-                let mut ready = Box::pin(wait.cancelled());
-                let mut cancel = options
-                    .mutation
-                    .operation
-                    .cancel
-                    .map(|token| Box::pin(token.cancelled()));
-                std::future::poll_fn(|cx| {
-                    if cancel
-                        .as_mut()
-                        .is_some_and(|cancel| cancel.as_mut().poll(cx).is_ready())
-                    {
-                        return std::task::Poll::Ready(options.mutation.operation.check());
-                    }
-                    ready.as_mut().poll(cx).map(|_| Ok(()))
-                })
-                .await?;
-            }
-            self.inner.mkdir(parent, name, mode, options).await
-        })
+    forward_async! {
+        create_anonymous(parent: FuseInode, mode: u32, options: &'a FuseOptions<'a>) -> FuseCreatedEntry, options;
+        prepare_tree_cleanup(parent: FuseInode, name: &'a [u8], ino: FuseInode, options: &'a FuseMutationOptions<'a>) -> Arc<dyn FuseTreeCleanup>, &options.operation;
+        remove_recursive(parent: FuseInode, name: &'a [u8], options: &'a FuseRemoveOptions<'a>) -> (), &options.mutation.operation;
+        remove_tree(parent: FuseInode, name: &'a [u8], options: &'a FuseTreeRemoveOptions<'a>) -> (), &options.mutation.operation;
+        publish_symlink(parent: FuseInode, name: &'a [u8], target: &'a [u8], options: &'a FusePublicationOptions<'a>) -> FuseEntry, &options.mutation.operation;
+        create(parent: FuseInode, name: &'a [u8], options: &'a FuseCreateOptions<'a>) -> FuseCreatedEntry, &options.mutation.operation;
+        unlink(parent: FuseInode, name: &'a [u8], options: &'a FuseRemoveOptions<'a>) -> Option<FuseRemovalReceipt>, &options.mutation.operation;
+        rmdir(parent: FuseInode, name: &'a [u8], options: &'a FuseRemoveOptions<'a>) -> Option<FuseRemovalReceipt>, &options.mutation.operation;
+        symlink(parent: FuseInode, name: &'a [u8], target: &'a [u8], options: &'a FuseMutationOptions<'a>) -> FuseEntry, &options.operation;
+        rename(parent: FuseInode, name: &'a [u8], destination: FuseInode, new_name: &'a [u8], options: &'a FuseRenameOptions<'a>) -> (), &options.mutation.operation;
+        link(ino: FuseInode, parent: FuseInode, name: &'a [u8], options: &'a FuseLinkOptions<'a>) -> FuseEntry, &options.mutation.operation;
+        setattr(ino: FuseInode, changes: &'a FuseAttributes, fh: Option<FuseFileHandle>, options: &'a FuseSetattrOptions<'a>) -> FuseStat, &options.mutation.operation;
+        open(ino: FuseInode, open: &'a FuseOpenOptions, options: &'a FuseOptions<'a>) -> FuseFileHandle, options;
+        mkdir(parent: FuseInode, name: &'a [u8], mode: u32, options: &'a FuseMkdirOptions<'a>) -> FuseDirectoryCreation, &options.mutation.operation;
     }
     forward! {
         check_entries(options: &FuseMutationOptions<'_>) -> Result<(), String>;
-        create_anonymous(parent: FuseInode, mode: u32, options: &FuseOptions<'_>) -> Result<FuseCreatedEntry, String>;
-        prepare_tree_cleanup(parent: FuseInode, name: &[u8], ino: FuseInode, options: &FuseMutationOptions<'_>) -> Result<Arc<dyn FuseTreeCleanup>, String>;
         check_tree_cleanup(cleanup: &Arc<dyn FuseTreeCleanup>, ino: FuseInode, options: &FuseOptions<'_>) -> Result<(), String>;
-        remove_recursive(parent: FuseInode, name: &[u8], options: &FuseRemoveOptions<'_>) -> Result<(), String>;
-        remove_tree(parent: FuseInode, name: &[u8], options: &FuseTreeRemoveOptions<'_>) -> Result<(), String>;
-        publish_symlink(parent: FuseInode, name: &[u8], target: &[u8], options: &FusePublicationOptions<'_>) -> Result<FuseEntry, String>;
-        create(parent: FuseInode, name: &[u8], options: &FuseCreateOptions<'_>) -> Result<FuseCreatedEntry, String>;
-        unlink(parent: FuseInode, name: &[u8], options: &FuseRemoveOptions<'_>) -> Result<Option<FuseRemovalReceipt>, String>;
-        rmdir(parent: FuseInode, name: &[u8], options: &FuseRemoveOptions<'_>) -> Result<Option<FuseRemovalReceipt>, String>;
-        symlink(parent: FuseInode, name: &[u8], target: &[u8], options: &FuseMutationOptions<'_>) -> Result<FuseEntry, String>;
-        rename(parent: FuseInode, name: &[u8], destination: FuseInode, new_name: &[u8], options: &FuseRenameOptions<'_>) -> Result<(), String>;
-        link(ino: FuseInode, parent: FuseInode, name: &[u8], options: &FuseLinkOptions<'_>) -> Result<FuseEntry, String>;
-        setattr(ino: FuseInode, changes: &FuseAttributes, fh: Option<FuseFileHandle>, options: &FuseSetattrOptions<'_>) -> Result<FuseStat, String>;
         lookup(parent: FuseInode, name: &[u8], options: &FuseOptions<'_>) -> Result<FuseEntry, String>;
         forget(ino: FuseInode, count: u64) -> Result<(), String>;
         access(ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String>;
         getattr(ino: FuseInode, fh: Option<FuseFileHandle>, options: &FuseOptions<'_>) -> Result<FuseStat, String>;
-        open(ino: FuseInode, open: &FuseOpenOptions, options: &FuseOptions<'_>) -> Result<FuseFileHandle, String>;
         file_info(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseFileInfo, String>;
         seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;
         probe_read(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseReadiness, String>;
@@ -118,7 +127,7 @@ fn fixture() -> (Arc<MountFuse>, Arc<CallbackFuse>) {
     let core = Arc::new(CallbackFuse {
         inner: storage.fuse(),
         callback: Mutex::new(None),
-        mkdir_wait: Mutex::new(None),
+        pending: Mutex::new(None),
     });
     let fs = Arc::new(
         MountFuse::new(vec![FuseMount {
@@ -268,7 +277,7 @@ fn explicit_retirement_callbacks_can_reenter_and_destroy_waits() {
         let dh = fs.opendir(dir.ino, &Default::default()).unwrap();
         let fh = if operation == "release" {
             Some(
-                fs.open(
+                fuse_async::block_on(fs.open(
                     dir.ino,
                     &FuseOpenOptions {
                         access: FuseAccess::Read,
@@ -277,7 +286,7 @@ fn explicit_retirement_callbacks_can_reenter_and_destroy_waits() {
                         special: None,
                     },
                     &Default::default(),
-                )
+                ))
                 .unwrap(),
             )
         } else {
@@ -320,7 +329,7 @@ fn retirement_revokes_the_last_public_inode_reference_before_backing_cleanup() {
         let entry = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
         let fh = if operation == "release" {
             Some(
-                fs.open(
+                fuse_async::block_on(fs.open(
                     entry.ino,
                     &FuseOpenOptions {
                         access: FuseAccess::Read,
@@ -329,7 +338,7 @@ fn retirement_revokes_the_last_public_inode_reference_before_backing_cleanup() {
                         special: None,
                     },
                     &Default::default(),
-                )
+                ))
                 .unwrap(),
             )
         } else {
@@ -382,18 +391,17 @@ fn file_callbacks_can_retire_their_handle_without_interrupting_admitted_io() {
         let (fs, core) = fixture();
         let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
         let entry = fs.lookup(dir.ino, b"file", &Default::default()).unwrap();
-        let fh = fs
-            .open(
-                entry.ino,
-                &FuseOpenOptions {
-                    access: FuseAccess::ReadWrite,
-                    synchronization: None,
-                    write_operation: None,
-                    special: None,
-                },
-                &Default::default(),
-            )
-            .unwrap();
+        let fh = fuse_async::block_on(fs.open(
+            entry.ino,
+            &FuseOpenOptions {
+                access: FuseAccess::ReadWrite,
+                synchronization: None,
+                write_operation: None,
+                special: None,
+            },
+            &Default::default(),
+        ))
+        .unwrap();
         let weak = Arc::downgrade(&fs);
         let weak_core = Arc::downgrade(&core);
         *core.callback.lock().unwrap() = Some(Arc::new(move |name| {
@@ -477,18 +485,17 @@ fn acquisition_and_directory_callbacks_retain_their_inputs_until_completion() {
             Ok(())
         }));
         match operation {
-            "open" => fs
-                .open(
-                    entry.ino,
-                    &FuseOpenOptions {
-                        access: FuseAccess::Read,
-                        synchronization: None,
-                        write_operation: None,
-                        special: None,
-                    },
-                    &Default::default(),
-                )
-                .map(|_| ()),
+            "open" => fuse_async::block_on(fs.open(
+                entry.ino,
+                &FuseOpenOptions {
+                    access: FuseAccess::Read,
+                    synchronization: None,
+                    write_operation: None,
+                    special: None,
+                },
+                &Default::default(),
+            ))
+            .map(|_| ()),
             "opendir" => fs.opendir(entry.ino, &Default::default()).map(|_| ()),
             _ => fs
                 .readdir(entry.ino, dh.unwrap(), 0, 10, &Default::default())
@@ -518,8 +525,10 @@ fn failed_deferred_release_preserves_other_handle_cleanup() {
             write_operation: None,
             special: None,
         };
-        let first = fs.open(entry.ino, &options, &Default::default()).unwrap();
-        let second = fs.open(entry.ino, &options, &Default::default()).unwrap();
+        let first =
+            fuse_async::block_on(fs.open(entry.ino, &options, &Default::default())).unwrap();
+        let second =
+            fuse_async::block_on(fs.open(entry.ino, &options, &Default::default())).unwrap();
         let released = Arc::new(AtomicUsize::new(0));
         let count = released.clone();
         let weak = Arc::downgrade(&fs);
@@ -642,7 +651,7 @@ fn reading_one_handle_does_not_retain_other_handles_on_the_same_inode() {
         write_operation: None,
         special: None,
     };
-    let fh = fs.open(entry.ino, &open, &Default::default()).unwrap();
+    let fh = fuse_async::block_on(fs.open(entry.ino, &open, &Default::default())).unwrap();
     let released = Arc::new(AtomicUsize::new(0));
     let count = released.clone();
     let weak = Arc::downgrade(&fs);
@@ -653,7 +662,7 @@ fn reading_one_handle_does_not_retain_other_handles_on_the_same_inode() {
         if operation == "read" {
             let fs = weak.upgrade().unwrap();
             for expected in 1..=3 {
-                let other = fs.open(entry.ino, &open, &Default::default())?;
+                let other = fuse_async::block_on(fs.open(entry.ino, &open, &Default::default()))?;
                 fs.release(entry.ino, other)?;
                 if count.load(Ordering::Relaxed) != expected {
                     return Err("EIO: read retained an unrelated file handle".into());
@@ -717,15 +726,20 @@ fn mutations_retain_inputs_and_guards_across_reentrant_callbacks() {
         };
         let cleanup = if operation == "check_tree_cleanup" {
             Some(
-                fs.prepare_tree_cleanup(parent.ino, b"empty", empty.ino, &Default::default())
-                    .unwrap(),
+                fuse_async::block_on(fs.prepare_tree_cleanup(
+                    parent.ino,
+                    b"empty",
+                    empty.ino,
+                    &Default::default(),
+                ))
+                .unwrap(),
             )
         } else {
             None
         };
         let fh = if operation == "setattr" {
             Some(
-                fs.open(
+                fuse_async::block_on(fs.open(
                     file.ino,
                     &FuseOpenOptions {
                         access: FuseAccess::ReadWrite,
@@ -734,7 +748,7 @@ fn mutations_retain_inputs_and_guards_across_reentrant_callbacks() {
                         special: None,
                     },
                     &Default::default(),
-                )
+                ))
                 .unwrap(),
             )
         } else {
@@ -771,53 +785,53 @@ fn mutations_retain_inputs_and_guards_across_reentrant_callbacks() {
         }));
         let result = match operation {
             "check_entries" => fs.check_entries(&mutation),
-            "create_anonymous" => fs
-                .create_anonymous(parent.ino, 0o600, &Default::default())
-                .map(|_| ()),
-            "prepare_tree_cleanup" => fs
-                .prepare_tree_cleanup(parent.ino, b"empty", empty.ino, &mutation)
-                .and_then(|lease| lease.close()),
+            "create_anonymous" => {
+                fuse_async::block_on(fs.create_anonymous(parent.ino, 0o600, &Default::default()))
+                    .map(|_| ())
+            }
+            "prepare_tree_cleanup" => fuse_async::block_on(
+                fs.prepare_tree_cleanup(parent.ino, b"empty", empty.ino, &mutation),
+            )
+            .and_then(|lease| lease.close()),
             "check_tree_cleanup" => {
                 fs.check_tree_cleanup(cleanup.as_ref().unwrap(), empty.ino, &Default::default())
             }
-            "remove_recursive" => fs.remove_recursive(
+            "remove_recursive" => fuse_async::block_on(fs.remove_recursive(
                 parent.ino,
                 b"file",
                 &FuseRemoveOptions {
                     mutation,
                     ..Default::default()
                 },
-            ),
-            "remove_tree" => fs.remove_tree(
+            )),
+            "remove_tree" => fuse_async::block_on(fs.remove_tree(
                 parent.ino,
                 b"empty",
                 &FuseTreeRemoveOptions {
                     mutation,
                     expected: revision,
                 },
-            ),
-            "publish_symlink" => fs
-                .publish_symlink(
-                    parent.ino,
-                    b"new",
-                    b"file",
-                    &FusePublicationOptions {
-                        mutation,
-                        ..Default::default()
-                    },
-                )
-                .map(|_| ()),
-            "create" => fs
-                .create(
-                    parent.ino,
-                    b"new",
-                    &FuseCreateOptions {
-                        mutation,
-                        flag: FuseCreateFlag::WriteExclusive,
-                        ..Default::default()
-                    },
-                )
-                .map(|_| ()),
+            )),
+            "publish_symlink" => fuse_async::block_on(fs.publish_symlink(
+                parent.ino,
+                b"new",
+                b"file",
+                &FusePublicationOptions {
+                    mutation,
+                    ..Default::default()
+                },
+            ))
+            .map(|_| ()),
+            "create" => fuse_async::block_on(fs.create(
+                parent.ino,
+                b"new",
+                &FuseCreateOptions {
+                    mutation,
+                    flag: FuseCreateFlag::WriteExclusive,
+                    ..Default::default()
+                },
+            ))
+            .map(|_| ()),
             "mkdir" => fuse_async::block_on(fs.mkdir(
                 parent.ino,
                 b"new",
@@ -828,30 +842,28 @@ fn mutations_retain_inputs_and_guards_across_reentrant_callbacks() {
                 },
             ))
             .map(|_| ()),
-            "unlink" => fs
-                .unlink(
-                    parent.ino,
-                    b"file",
-                    &FuseRemoveOptions {
-                        mutation,
-                        ..Default::default()
-                    },
-                )
-                .map(|_| ()),
-            "rmdir" => fs
-                .rmdir(
-                    parent.ino,
-                    b"empty",
-                    &FuseRemoveOptions {
-                        mutation,
-                        ..Default::default()
-                    },
-                )
-                .map(|_| ()),
-            "symlink" => fs
-                .symlink(parent.ino, b"new", b"file", &mutation)
-                .map(|_| ()),
-            "rename" => fs.rename(
+            "unlink" => fuse_async::block_on(fs.unlink(
+                parent.ino,
+                b"file",
+                &FuseRemoveOptions {
+                    mutation,
+                    ..Default::default()
+                },
+            ))
+            .map(|_| ()),
+            "rmdir" => fuse_async::block_on(fs.rmdir(
+                parent.ino,
+                b"empty",
+                &FuseRemoveOptions {
+                    mutation,
+                    ..Default::default()
+                },
+            ))
+            .map(|_| ()),
+            "symlink" => {
+                fuse_async::block_on(fs.symlink(parent.ino, b"new", b"file", &mutation)).map(|_| ())
+            }
+            "rename" => fuse_async::block_on(fs.rename(
                 parent.ino,
                 b"file",
                 parent.ino,
@@ -860,32 +872,30 @@ fn mutations_retain_inputs_and_guards_across_reentrant_callbacks() {
                     mutation,
                     ..Default::default()
                 },
-            ),
-            "link" => fs
-                .link(
-                    file.ino,
-                    parent.ino,
-                    b"alias",
-                    &FuseLinkOptions {
-                        mutation,
-                        ..Default::default()
-                    },
-                )
-                .map(|_| ()),
-            _ => fs
-                .setattr(
-                    file.ino,
-                    &FuseAttributes {
-                        mode: Some(0o600),
-                        ..Default::default()
-                    },
-                    fh,
-                    &FuseSetattrOptions {
-                        mutation,
-                        ..Default::default()
-                    },
-                )
-                .map(|_| ()),
+            )),
+            "link" => fuse_async::block_on(fs.link(
+                file.ino,
+                parent.ino,
+                b"alias",
+                &FuseLinkOptions {
+                    mutation,
+                    ..Default::default()
+                },
+            ))
+            .map(|_| ()),
+            _ => fuse_async::block_on(fs.setattr(
+                file.ino,
+                &FuseAttributes {
+                    mode: Some(0o600),
+                    ..Default::default()
+                },
+                fh,
+                &FuseSetattrOptions {
+                    mutation,
+                    ..Default::default()
+                },
+            ))
+            .map(|_| ()),
         };
         if operation == "remove_recursive" {
             assert_eq!(result, Err("ENOTSUP: recursive removal unavailable".into()));
@@ -943,7 +953,7 @@ fn mounted_root_accessor_runs_outside_state_lock() {
 fn pending_directory_creation_retains_inputs_and_observes_destruction() {
     let (fs, core) = fixture();
     let parent = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
-    *core.mkdir_wait.lock().unwrap() = Some(crate::CancellationToken::new());
+    *core.pending.lock().unwrap() = Some(("mkdir", crate::CancellationToken::new()));
     let options = FuseMkdirOptions::default();
     let mut creation = fs.mkdir(parent.ino, b"new", 0o700, &options);
     let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
@@ -968,4 +978,192 @@ fn pending_directory_creation_retains_inputs_and_observes_destruction() {
             .starts_with("ENOENT:")
     );
     core.inner.forget(dir.ino, 1).unwrap();
+}
+
+#[test]
+fn pending_mutations_keep_inputs_until_destroy_cancels_backing_work() {
+    struct WakeCount(std::sync::atomic::AtomicUsize);
+    impl std::task::Wake for WakeCount {
+        fn wake(self: Arc<Self>) {
+            self.0.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+    for drop_pending in [false, true] {
+        for operation in [
+            "open",
+            "create",
+            "create_anonymous",
+            "prepare_tree_cleanup",
+            "setattr",
+            "symlink",
+            "link",
+            "rename",
+            "unlink",
+            "rmdir",
+            "remove_recursive",
+            "remove_tree",
+            "publish_symlink",
+        ] {
+            let (fs, core) = fixture();
+            let parent = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+            let file = fs.lookup(parent.ino, b"file", &Default::default()).unwrap();
+            let empty = fs
+                .lookup(parent.ino, b"empty", &Default::default())
+                .unwrap();
+            let fh = if operation == "setattr" {
+                Some(
+                    fuse_async::block_on(fs.open(
+                        file.ino,
+                        &FuseOpenOptions {
+                            access: FuseAccess::ReadWrite,
+                            synchronization: None,
+                            write_operation: None,
+                            special: None,
+                        },
+                        &Default::default(),
+                    ))
+                    .unwrap(),
+                )
+            } else {
+                None
+            };
+            *core.pending.lock().unwrap() = Some((operation, crate::CancellationToken::new()));
+            let mut pending: FuseFuture<'_, ()> = Box::pin(async {
+                match operation {
+                    "open" => fs
+                        .open(
+                            file.ino,
+                            &FuseOpenOptions {
+                                access: FuseAccess::Read,
+                                synchronization: None,
+                                write_operation: None,
+                                special: None,
+                            },
+                            &Default::default(),
+                        )
+                        .await
+                        .map(|_| ()),
+                    "create" => fs
+                        .create(parent.ino, b"new", &Default::default())
+                        .await
+                        .map(|_| ()),
+                    "create_anonymous" => fs
+                        .create_anonymous(parent.ino, 0o600, &Default::default())
+                        .await
+                        .map(|_| ()),
+                    "prepare_tree_cleanup" => fs
+                        .prepare_tree_cleanup(parent.ino, b"empty", empty.ino, &Default::default())
+                        .await
+                        .map(|_| ()),
+                    "setattr" => fs
+                        .setattr(
+                            file.ino,
+                            &FuseAttributes {
+                                mode: Some(0o600),
+                                ..Default::default()
+                            },
+                            fh,
+                            &Default::default(),
+                        )
+                        .await
+                        .map(|_| ()),
+                    "symlink" => fs
+                        .symlink(parent.ino, b"new", b"file", &Default::default())
+                        .await
+                        .map(|_| ()),
+                    "link" => fs
+                        .link(file.ino, parent.ino, b"new", &Default::default())
+                        .await
+                        .map(|_| ()),
+                    "rename" => {
+                        fs.rename(parent.ino, b"file", parent.ino, b"new", &Default::default())
+                            .await
+                    }
+                    "unlink" => fs
+                        .unlink(parent.ino, b"file", &Default::default())
+                        .await
+                        .map(|_| ()),
+                    "rmdir" => fs
+                        .rmdir(parent.ino, b"empty", &Default::default())
+                        .await
+                        .map(|_| ()),
+                    "remove_recursive" => {
+                        fs.remove_recursive(parent.ino, b"empty", &Default::default())
+                            .await
+                    }
+                    "remove_tree" => {
+                        fs.remove_tree(
+                            parent.ino,
+                            b"empty",
+                            &FuseTreeRemoveOptions {
+                                mutation: Default::default(),
+                                expected: empty.stat.revision.clone().unwrap(),
+                            },
+                        )
+                        .await
+                    }
+                    _ => fs
+                        .publish_symlink(parent.ino, b"new", b"file", &Default::default())
+                        .await
+                        .map(|_| ()),
+                }
+            });
+            let wakes = Arc::new(WakeCount(std::sync::atomic::AtomicUsize::new(0)));
+            let waker = std::task::Waker::from(wakes.clone());
+            let mut cx = std::task::Context::from_waker(&waker);
+            assert!(pending.as_mut().poll(&mut cx).is_pending(), "{operation}");
+            if let Some(fh) = fh {
+                fs.release(file.ino, fh).unwrap();
+            }
+            for ino in [parent.ino, file.ino, empty.ino] {
+                fs.forget(ino, 1).unwrap();
+            }
+            if drop_pending {
+                drop(pending);
+            } else {
+                let mut destruction = fs.destroy();
+                assert!(
+                    destruction.as_mut().poll(&mut cx).is_pending(),
+                    "{operation}"
+                );
+                assert!(wakes.0.load(Ordering::Relaxed) > 0, "{operation}");
+                assert!(
+                    matches!(pending.as_mut().poll(&mut cx), std::task::Poll::Ready(Err(reason)) if reason.starts_with("EBADF:")),
+                    "{operation}"
+                );
+                assert!(
+                    matches!(
+                        destruction.as_mut().poll(&mut cx),
+                        std::task::Poll::Ready(Ok(()))
+                    ),
+                    "{operation}"
+                );
+            }
+            let mut destruction = fs.destroy();
+            assert!(
+                matches!(
+                    destruction.as_mut().poll(&mut cx),
+                    std::task::Poll::Ready(Ok(()))
+                ),
+                "{operation}"
+            );
+            let parent = core
+                .inner
+                .lookup(core.inner.root(), b"dir", &Default::default())
+                .unwrap();
+            assert!(
+                core.inner
+                    .lookup(parent.ino, b"new", &Default::default())
+                    .unwrap_err()
+                    .starts_with("ENOENT:")
+            );
+            let file = core
+                .inner
+                .lookup(parent.ino, b"file", &Default::default())
+                .unwrap();
+            assert_ne!(file.stat.metadata.mode & 0o7777, 0o600);
+            core.inner.forget(file.ino, 1).unwrap();
+            core.inner.forget(parent.ino, 1).unwrap();
+        }
+    }
 }

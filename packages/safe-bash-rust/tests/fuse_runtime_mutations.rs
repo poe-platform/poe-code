@@ -12,9 +12,9 @@ fn mutation_parent_retains_authority_and_enforces_raw_path_limits() {
     let mut target = resolve_fuse_parent(&fs, b"/dir/file", &Default::default()).unwrap();
     storage.rename("/dir", "/moved", false).unwrap();
     storage.mkdir_all("/dir").unwrap();
-    let created = fs
-        .create(target.path.entry.ino, &target.name, &Default::default())
-        .unwrap();
+    let created =
+        fuse_async::block_on(fs.create(target.path.entry.ino, &target.name, &Default::default()))
+            .unwrap();
     fs.release(created.entry.ino, created.fh).unwrap();
     fs.forget(created.entry.ino, 1).unwrap();
     target.path.forget().unwrap();
@@ -94,24 +94,44 @@ fn namespace_mutations_use_bytes_and_do_not_follow_final_removal_links() {
     storage.mkdir_all("/keep").unwrap();
     storage.write_file("/keep/file", b"content").unwrap();
     let fs = storage.fuse();
-    symlink_fuse_path(&fs, b"/keep", b"/link", &Default::default()).unwrap();
-    remove_fuse_path(
+    fuse_async::block_on(symlink_fuse_path(
+        &fs,
+        b"/keep",
+        b"/link",
+        &Default::default(),
+    ))
+    .unwrap();
+    fuse_async::block_on(remove_fuse_path(
         &fs,
         b"/link",
         &FuseRemovePathOptions {
             recursive: true,
             ..Default::default()
         },
-    )
+    ))
     .unwrap();
     assert_eq!(storage.read_file("/keep/file").unwrap(), b"content");
-    link_fuse_path(&fs, b"/keep/file", b"/hard", false, &Default::default()).unwrap();
-    rename_fuse_path(&fs, b"/hard", b"/\xc3\xa9", false, &Default::default()).unwrap();
+    fuse_async::block_on(link_fuse_path(
+        &fs,
+        b"/keep/file",
+        b"/hard",
+        false,
+        &Default::default(),
+    ))
+    .unwrap();
+    fuse_async::block_on(rename_fuse_path(
+        &fs,
+        b"/hard",
+        b"/\xc3\xa9",
+        false,
+        &Default::default(),
+    ))
+    .unwrap();
     assert_eq!(
-        read_fuse_file(&fs, b"/\xc3\xa9", &Default::default()).unwrap(),
+        fuse_async::block_on(read_fuse_file(&fs, b"/\xc3\xa9", &Default::default())).unwrap(),
         b"content"
     );
-    setattr_fuse_path(
+    fuse_async::block_on(setattr_fuse_path(
         &fs,
         b"/\xc3\xa9",
         &FuseAttributes {
@@ -119,10 +139,10 @@ fn namespace_mutations_use_bytes_and_do_not_follow_final_removal_links() {
             ..Default::default()
         },
         &Default::default(),
-    )
+    ))
     .unwrap();
     assert_eq!(storage.stat("/keep/file").unwrap().mode, 0o100600);
-    remove_fuse_path(&fs, b"/\xc3\xa9", &Default::default()).unwrap();
+    fuse_async::block_on(remove_fuse_path(&fs, b"/\xc3\xa9", &Default::default())).unwrap();
     assert!(storage.exists("/keep/file"));
 }
 #[test]
@@ -136,7 +156,7 @@ fn ordinary_recursive_removal_and_conditional_tree_removal_keep_distinct_guards(
     observed.forget().unwrap();
     storage.write_file("/tree/new", b"new").unwrap();
     assert!(
-        remove_fuse_path(
+        fuse_async::block_on(remove_fuse_path(
             &fs,
             b"/tree",
             &FuseRemovePathOptions {
@@ -144,34 +164,34 @@ fn ordinary_recursive_removal_and_conditional_tree_removal_keep_distinct_guards(
                 expected: receipt,
                 ..Default::default()
             }
-        )
+        ))
         .unwrap_err()
         .starts_with("EAGAIN:")
     );
     assert!(storage.exists("/tree/new"));
     assert!(
-        remove_fuse_path(&fs, b"/tree", &Default::default())
+        fuse_async::block_on(remove_fuse_path(&fs, b"/tree", &Default::default()))
             .unwrap_err()
             .starts_with("EISDIR:")
     );
-    remove_fuse_path(
+    fuse_async::block_on(remove_fuse_path(
         &fs,
         b"/tree",
         &FuseRemovePathOptions {
             recursive: true,
             ..Default::default()
         },
-    )
+    ))
     .unwrap();
     assert!(!storage.exists("/tree"));
-    remove_fuse_path(
+    fuse_async::block_on(remove_fuse_path(
         &fs,
         b"/missing/child",
         &FuseRemovePathOptions {
             force: true,
             ..Default::default()
         },
-    )
+    ))
     .unwrap();
 }
 #[test]
@@ -182,31 +202,54 @@ fn trailing_slashes_and_exclusive_rename_preserve_entries_on_refusal() {
     storage.mkdir_all("/empty").unwrap();
     let fs = storage.fuse();
     assert!(
-        remove_fuse_path(&fs, b"/file/", &Default::default())
+        fuse_async::block_on(remove_fuse_path(&fs, b"/file/", &Default::default()))
             .unwrap_err()
             .starts_with("ENOTDIR:")
     );
     assert!(
-        rename_fuse_path(&fs, b"/file/", b"/new", false, &Default::default())
-            .unwrap_err()
-            .starts_with("ENOTDIR:")
+        fuse_async::block_on(rename_fuse_path(
+            &fs,
+            b"/file/",
+            b"/new",
+            false,
+            &Default::default()
+        ))
+        .unwrap_err()
+        .starts_with("ENOTDIR:")
     );
     assert!(
-        rename_fuse_path(&fs, b"/file", b"/other", true, &Default::default())
-            .unwrap_err()
-            .starts_with("EEXIST:")
+        fuse_async::block_on(rename_fuse_path(
+            &fs,
+            b"/file",
+            b"/other",
+            true,
+            &Default::default()
+        ))
+        .unwrap_err()
+        .starts_with("EEXIST:")
     );
     assert!(
-        symlink_fuse_path(&fs, b"/file", b"/new/", &Default::default())
-            .unwrap_err()
-            .starts_with("ENOTDIR:")
+        fuse_async::block_on(symlink_fuse_path(
+            &fs,
+            b"/file",
+            b"/new/",
+            &Default::default()
+        ))
+        .unwrap_err()
+        .starts_with("ENOTDIR:")
     );
     assert!(
-        link_fuse_path(&fs, b"/file", b"/new/", false, &Default::default())
-            .unwrap_err()
-            .starts_with("ENOTDIR:")
+        fuse_async::block_on(link_fuse_path(
+            &fs,
+            b"/file",
+            b"/new/",
+            false,
+            &Default::default()
+        ))
+        .unwrap_err()
+        .starts_with("ENOTDIR:")
     );
-    rmdir_fuse_path(&fs, b"/empty", None, &Default::default()).unwrap();
+    fuse_async::block_on(rmdir_fuse_path(&fs, b"/empty", None, &Default::default())).unwrap();
     assert!(!storage.exists("/empty"));
     assert_eq!(storage.read_file("/file").unwrap(), b"data");
 }
@@ -231,6 +274,15 @@ macro_rules! delegate {
     )*};
 }
 impl FuseFileSystem for RacingRemoval {
+    fn open<'a>(
+        &'a self,
+        ino: FuseInode,
+        open: &'a FuseOpenOptions,
+        options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, FuseFileHandle> {
+        Box::pin(async move { self.inner.open(ino, open, options).await })
+    }
+
     fn root(&self) -> FuseInode {
         self.inner.root()
     }
@@ -316,32 +368,35 @@ impl FuseFileSystem for RacingRemoval {
         }
         Ok(())
     }
-    fn rmdir(
-        &self,
+    fn rmdir<'a>(
+        &'a self,
         parent: FuseInode,
-        name: &[u8],
-        options: &FuseRemoveOptions<'_>,
-    ) -> Result<Option<FuseRemovalReceipt>, String> {
-        if name == b"sub" {
-            self.storage.remove_path("/tree/sub").unwrap();
-        }
-        self.inner.rmdir(parent, name, options)
+        name: &'a [u8],
+        options: &'a FuseRemoveOptions<'a>,
+    ) -> FuseFuture<'a, Option<FuseRemovalReceipt>> {
+        Box::pin(async move {
+            if name == b"sub" {
+                self.storage.remove_path("/tree/sub").unwrap();
+            }
+            self.inner.rmdir(parent, name, options).await
+        })
     }
-    fn unlink(
-        &self,
+    fn unlink<'a>(
+        &'a self,
         parent: FuseInode,
-        name: &[u8],
-        options: &FuseRemoveOptions<'_>,
-    ) -> Result<Option<FuseRemovalReceipt>, String> {
-        let result = self.inner.unlink(parent, name, options)?;
-        if let Some(token) = &self.cancel {
-            token.cancel();
-        }
-        Ok(result)
+        name: &'a [u8],
+        options: &'a FuseRemoveOptions<'a>,
+    ) -> FuseFuture<'a, Option<FuseRemovalReceipt>> {
+        Box::pin(async move {
+            let result = self.inner.unlink(parent, name, options).await?;
+            if let Some(token) = &self.cancel {
+                token.cancel();
+            }
+            Ok(result)
+        })
     }
     delegate! {
         access(ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String>;
-        open(ino: FuseInode, open: &FuseOpenOptions, options: &FuseOptions<'_>) -> Result<FuseFileHandle, String>;
         file_info(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseFileInfo, String>;
         seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;
         probe_read(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseReadiness, String>;
@@ -372,14 +427,14 @@ fn recursive_removal_continues_when_an_enumerated_child_directory_disappears() {
             lookups: 0.into(),
             forgets: 0.into(),
         };
-        remove_fuse_path(
+        fuse_async::block_on(remove_fuse_path(
             &fs,
             b"/tree",
             &FuseRemovePathOptions {
                 recursive: true,
                 ..Default::default()
             },
-        )
+        ))
         .unwrap();
         assert!(!storage.exists("/tree"));
         assert_eq!(
@@ -409,7 +464,7 @@ fn cancelled_recursive_removal_retires_all_pending_directory_lookups() {
         lookups: 0.into(),
         forgets: 0.into(),
     };
-    let result = remove_fuse_path(
+    let result = fuse_async::block_on(remove_fuse_path(
         &fs,
         b"/tree",
         &FuseRemovePathOptions {
@@ -423,7 +478,7 @@ fn cancelled_recursive_removal_retires_all_pending_directory_lookups() {
             recursive: true,
             ..Default::default()
         },
-    );
+    ));
     assert!(result.unwrap_err().starts_with("ECANCELED:"));
     assert_eq!(
         fs.lookups.load(std::sync::atomic::Ordering::Relaxed),
@@ -441,14 +496,14 @@ fn recursive_removal_reopens_bounded_batches_after_namespace_changes() {
             .unwrap();
     }
     let fs = storage.fuse();
-    remove_fuse_path(
+    fuse_async::block_on(remove_fuse_path(
         &fs,
         b"/tree",
         &FuseRemovePathOptions {
             recursive: true,
             ..Default::default()
         },
-    )
+    ))
     .unwrap();
     assert!(!storage.exists("/tree"));
 }
@@ -520,7 +575,7 @@ fn vanished_children_do_not_hide_cleanup_failures() {
             lookups: 0.into(),
             forgets: 0.into(),
         };
-        let error = remove_fuse_path(
+        let error = fuse_async::block_on(remove_fuse_path(
             &fs,
             path,
             &FuseRemovePathOptions {
@@ -528,7 +583,7 @@ fn vanished_children_do_not_hide_cleanup_failures() {
                 force,
                 ..Default::default()
             },
-        )
+        ))
         .unwrap_err();
         assert!(error.starts_with(&format!("{code}:")), "{cleanup}: {error}");
         assert!(error.contains(cleanup));
@@ -558,14 +613,14 @@ fn forceful_removal_preserves_failed_parent_walk_cleanup() {
             lookups: 0.into(),
             forgets: 0.into(),
         };
-        let error = remove_fuse_path(
+        let error = fuse_async::block_on(remove_fuse_path(
             &fs,
             b"/tree/missing/target",
             &FuseRemovePathOptions {
                 force: true,
                 ..Default::default()
             },
-        )
+        ))
         .unwrap_err();
         assert!(error.starts_with(&format!("{code}:")), "{error}");
         assert!(error.contains("parent walk cleanup"));
@@ -591,7 +646,7 @@ fn removal_root_admission_preserves_cancellation_precedence() {
             lookups: 0.into(),
             forgets: 0.into(),
         };
-        let error = remove_fuse_path(
+        let error = fuse_async::block_on(remove_fuse_path(
             &fs,
             b"/target",
             &FuseRemovePathOptions {
@@ -605,7 +660,7 @@ fn removal_root_admission_preserves_cancellation_precedence() {
                 },
                 ..Default::default()
             },
-        )
+        ))
         .unwrap_err();
         assert!(error.starts_with("ECANCELED:"), "{error}");
     }

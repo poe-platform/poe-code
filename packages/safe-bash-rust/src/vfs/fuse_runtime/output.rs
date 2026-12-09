@@ -31,7 +31,7 @@ impl Default for OpenFuseOutputOptions<'_> {
 
 /// Resolve once, creating a missing final component or opening the retained
 /// existing inode. Exclusive opens never follow the final symlink.
-pub fn open_fuse_output<'a>(
+pub async fn open_fuse_output<'a>(
     fs: &'a dyn FuseFileSystem,
     path: &[u8],
     options: &OpenFuseOutputOptions<'_>,
@@ -77,6 +77,7 @@ pub fn open_fuse_output<'a>(
                 },
                 controls,
             )
+            .await
             .map_err(|error| controls.check().err().unwrap_or(error));
         }
     };
@@ -112,11 +113,12 @@ pub fn open_fuse_output<'a>(
             },
             controls,
         )
+        .await
         .map_err(|error| controls.check().err().unwrap_or(error))?;
         if options.flag == FuseCreateFlag::Write
             && file.path.entry.stat.metadata.mode & 0o170000 == 0o100000
         {
-            let truncating = (|| {
+            let truncating = (async {
                 controls.check()?;
                 fs.setattr(
                     file.path.entry.ino,
@@ -133,7 +135,9 @@ pub fn open_fuse_output<'a>(
                         ..Default::default()
                     },
                 )
-            })();
+                .await
+            })
+            .await;
             match truncating {
                 Ok(stat) => {
                     file.path.entry.stat = stat;
@@ -147,23 +151,25 @@ pub fn open_fuse_output<'a>(
         }
         return Ok(file);
     }
-    let creating = fs.create(
-        parent,
-        &name,
-        &FuseCreateOptions {
-            synchronization: options.sync.then_some(FuseSynchronization::All),
-            write_operation: options.write_operation,
-            mutation: FuseMutationOptions {
-                operation: controls.clone(),
+    let creating = fs
+        .create(
+            parent,
+            &name,
+            &FuseCreateOptions {
+                synchronization: options.sync.then_some(FuseSynchronization::All),
+                write_operation: options.write_operation,
+                mutation: FuseMutationOptions {
+                    operation: controls.clone(),
+                    ..Default::default()
+                },
+                flag: options.flag,
+                access: options.access,
+                mode: options.mode,
+                own_cleanup: options.own_cleanup,
                 ..Default::default()
             },
-            flag: options.flag,
-            access: options.access,
-            mode: options.mode,
-            own_cleanup: options.own_cleanup,
-            ..Default::default()
-        },
-    );
+        )
+        .await;
     let created = match creating {
         Ok(created) => created,
         Err(error) => {
@@ -194,7 +200,7 @@ pub fn open_fuse_output<'a>(
 
 /// Non-atomic file writes may expose settled prefixes. Conditional all-or-nothing
 /// replacement belongs to publish. Each provider write is bounded to 64 KiB.
-pub fn write_fuse_file(
+pub async fn write_fuse_file(
     fs: &dyn FuseFileSystem,
     path: &[u8],
     bytes: &[u8],
@@ -210,10 +216,10 @@ pub fn write_fuse_file(
         }),
         ..options.clone()
     };
-    let mut file = open_fuse_output(fs, path, &acquisition)?;
+    let mut file = open_fuse_output(fs, path, &acquisition).await?;
     let mut offset = 0;
     let result = write_output_chunk(&file, bytes, &mut offset, options);
-    finish_output(&mut file, offset, result, options)
+    finish_output(&mut file, offset, result, options).await
 }
 
 fn write_output_chunk(
@@ -250,7 +256,7 @@ fn write_output_chunk(
     Ok(())
 }
 
-fn finish_output(
+async fn finish_output(
     file: &mut OpenedFuseFile<'_>,
     offset: u64,
     result: Result<(), String>,
@@ -277,14 +283,16 @@ fn finish_output(
     {
         // A failed first write owns only the unchanged empty creation. Foreign
         // content or replacement invalidates this receipt and must survive.
-        let _ = fs.unlink(
-            binding.parent,
-            &binding.name,
-            &FuseRemoveOptions {
-                expected: Some(expected.clone()),
-                ..Default::default()
-            },
-        );
+        let _ = fs
+            .unlink(
+                binding.parent,
+                &binding.name,
+                &FuseRemoveOptions {
+                    expected: Some(expected.clone()),
+                    ..Default::default()
+                },
+            )
+            .await;
     }
     let result = if let Some(cleanup) = &file.cleanup {
         let retiring = if result.is_ok() {
@@ -321,7 +329,7 @@ pub fn write_fuse_file_stream<'a>(
             }),
             ..options.clone()
         };
-        let mut file = open_fuse_output(fs, path, &acquisition)?;
+        let mut file = open_fuse_output(fs, path, &acquisition).await?;
         // Retire source resources before the handle if this future is dropped.
         let mut source = source;
         let mut cancel = options
@@ -363,6 +371,6 @@ pub fn write_fuse_file_stream<'a>(
         .await;
         let result = result.and(cleanup);
         drop(source);
-        finish_output(&mut file, offset, result, options)
+        finish_output(&mut file, offset, result, options).await
     })
 }

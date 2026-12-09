@@ -1,3 +1,5 @@
+#[path = "support/fuse_async.rs"]
+mod fuse_async;
 use safe_bash_rust::CancellationToken;
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::{MemoryVfs, SafeBashFs};
@@ -64,18 +66,17 @@ fn publication_is_private_and_keeps_replaced_handles_alive() {
     storage.write_file("/file", b"old").unwrap();
     let fs = storage.fuse();
     let old = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
-    let fh = fs
-        .open(
-            old.ino,
-            &FuseOpenOptions {
-                synchronization: None,
-                access: FuseAccess::ReadWrite,
-                write_operation: None,
-                special: None,
-            },
-            &Default::default(),
-        )
-        .unwrap();
+    let fh = fuse_async::block_on(fs.open(
+        old.ino,
+        &FuseOpenOptions {
+            synchronization: None,
+            access: FuseAccess::ReadWrite,
+            write_operation: None,
+            special: None,
+        },
+        &Default::default(),
+    ))
+    .unwrap();
     let (input, polls, closes) = source(&[b"new", b" contents"], false);
     let published = ready(fs.publish(
         fs.root(),
@@ -322,18 +323,17 @@ fn backup_uses_independent_bytes_and_preserve_identity_updates_aliases() {
         let old_backup = fs
             .lookup(fs.root(), b"backup", &Default::default())
             .unwrap();
-        let fh = fs
-            .open(
-                entry.ino,
-                &FuseOpenOptions {
-                    synchronization: None,
-                    access: FuseAccess::ReadWrite,
-                    write_operation: None,
-                    special: None,
-                },
-                &Default::default(),
-            )
-            .unwrap();
+        let fh = fuse_async::block_on(fs.open(
+            entry.ino,
+            &FuseOpenOptions {
+                synchronization: None,
+                access: FuseAccess::ReadWrite,
+                write_operation: None,
+                special: None,
+            },
+            &Default::default(),
+        ))
+        .unwrap();
         let (input, _, _) = source(&[b"new", b" data"], false);
         let result = ready(fs.publish(
             fs.root(),
@@ -457,7 +457,10 @@ fn publication_size_limits_stop_pulls_and_logical_capacity_checks_at_commit() {
                 .unwrap_err()
                 .starts_with(if storage_limit { "ENOSPC:" } else { "EFBIG:" })
         );
-        assert_eq!(polls.load(Ordering::Relaxed), if storage_limit { 4 } else { 2 });
+        assert_eq!(
+            polls.load(Ordering::Relaxed),
+            if storage_limit { 4 } else { 2 }
+        );
         assert_eq!(closes.load(Ordering::Relaxed), 1);
         assert!(storage.lstat("/file").is_err());
         storage.write_file("/reuse", b"abc").unwrap();
@@ -703,8 +706,8 @@ fn owned_publication_refuses_foreign_writes_and_detached_parent_without_deleting
         ))
         .unwrap();
         if detach {
-            fs.unlink(parent.ino, b"file", &Default::default()).unwrap();
-            fs.rmdir(fs.root(), b"parent", &Default::default()).unwrap();
+            fuse_async::block_on(fs.unlink(parent.ino, b"file", &Default::default())).unwrap();
+            fuse_async::block_on(fs.rmdir(fs.root(), b"parent", &Default::default())).unwrap();
             storage.mkdir_all("/parent").unwrap();
         }
         storage.write_file("/parent/file", b"foreign").unwrap();

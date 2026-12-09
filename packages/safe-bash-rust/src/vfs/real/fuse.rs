@@ -606,148 +606,159 @@ impl FuseFileSystem for RealFuse {
             Ok(())
         }
     }
-    fn open(
-        &self,
+    fn open<'a>(
+        &'a self,
         ino: FuseInode,
-        open: &FuseOpenOptions,
-        options: &FuseOptions<'_>,
-    ) -> Result<FuseFileHandle, String> {
-        let mut state = self.admit()?;
-        options.check()?;
-        if open.special.is_some() {
-            return Err("ENOTSUP: special file open unavailable".into());
-        }
-        let node = self.node(&state, ino)?;
-        let flags = match open.access {
-            FuseAccess::Read => 0,
-            FuseAccess::Write => 1,
-            FuseAccess::ReadWrite => 2,
-        };
-        let file = reopen(&node.file, flags)?;
-        options.check()?;
-        let id = state.allocate();
-        state.handles.insert(
-            id,
-            Handle {
-                ino: ino.id,
-                file,
-                access: open.access,
-            },
-        );
-        state.nodes.get_mut(&ino.id).unwrap().opens += 1;
-        Ok(FuseFileHandle {
-            scope: self.scope,
-            id,
+        open: &'a FuseOpenOptions,
+        options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, FuseFileHandle> {
+        Box::pin(async move {
+            let mut state = self.admit()?;
+            options.check()?;
+            if open.special.is_some() {
+                return Err("ENOTSUP: special file open unavailable".into());
+            }
+            let node = self.node(&state, ino)?;
+            let flags = match open.access {
+                FuseAccess::Read => 0,
+                FuseAccess::Write => 1,
+                FuseAccess::ReadWrite => 2,
+            };
+            let file = reopen(&node.file, flags)?;
+            options.check()?;
+            let id = state.allocate();
+            state.handles.insert(
+                id,
+                Handle {
+                    ino: ino.id,
+                    file,
+                    access: open.access,
+                },
+            );
+            state.nodes.get_mut(&ino.id).unwrap().opens += 1;
+            Ok(FuseFileHandle {
+                scope: self.scope,
+                id,
+            })
         })
     }
-    fn create(
-        &self,
+    fn create<'a>(
+        &'a self,
         parent: FuseInode,
-        name: &[u8],
-        options: &FuseCreateOptions<'_>,
-    ) -> Result<FuseCreatedEntry, String> {
-        let mut state = self.admit()?;
-        let name = component(name)?;
-        let directory = self.node(&state, parent)?.file.as_raw_fd();
-        mutation(&options.mutation)?;
-        if options.own_cleanup || !matches!(options.expected, FuseExpected::Any) {
-            return Err("ENOTSUP: guarded or owned real creation unavailable".into());
-        }
-        if options.mode > 0o7777 {
-            return Err("EINVAL: invalid creation mode".into());
-        }
-        let access = match options.access {
-            FuseAccess::Read => 0,
-            FuseAccess::Write => 1,
-            FuseAccess::ReadWrite => 2,
-        };
-        // SAFETY: both C strings/descriptors are borrowed for this syscall.
-        let opening = opened(unsafe {
-            openat(
-                directory,
-                name.as_ptr(),
-                access | 0o100 | 0o200 | O_NOFOLLOW | 0o2000000,
-                options.mode,
-            )
-        });
-        let (file, creation) = match opening {
-            Ok(file) => (file, FuseCreation::Created),
-            Err(failure)
-                if failure.starts_with("EEXIST:")
-                    && matches!(options.flag, FuseCreateFlag::Write | FuseCreateFlag::Append) =>
-            {
-                let pinned = opened(unsafe {
-                    openat(
-                        directory,
-                        name.as_ptr(),
-                        0o10000000 | O_NOFOLLOW | 0o2000000,
-                        0,
-                    )
-                })?;
-                let metadata = pinned.metadata().map_err(error)?;
-                if !metadata.is_file() {
-                    return Err(if metadata.is_symlink() {
-                        "ELOOP: create target is a symlink"
-                    } else {
-                        "EISDIR: create target is not a regular file"
-                    }
-                    .into());
-                }
-                let file = reopen(&pinned, access)?;
-                close_file(pinned)?;
-                let creation = if options.flag == FuseCreateFlag::Write {
-                    if options.access == FuseAccess::Read {
-                        let writable = reopen(&file, 1)?;
-                        let resized = writable.set_len(0).map_err(error);
-                        let closed = close_file(writable);
-                        resized.and(closed)?;
-                    } else {
-                        file.set_len(0).map_err(error)?;
-                    }
-                    FuseCreation::Truncated
-                } else {
-                    FuseCreation::Opened
-                };
-                (file, creation)
+        name: &'a [u8],
+        options: &'a FuseCreateOptions<'a>,
+    ) -> FuseFuture<'a, FuseCreatedEntry> {
+        Box::pin(async move {
+            let mut state = self.admit()?;
+            let name = component(name)?;
+            let directory = self.node(&state, parent)?.file.as_raw_fd();
+            mutation(&options.mutation)?;
+            if options.own_cleanup || !matches!(options.expected, FuseExpected::Any) {
+                return Err("ENOTSUP: guarded or owned real creation unavailable".into());
             }
-            Err(error) => return Err(options.mutation.operation.check().err().unwrap_or(error)),
-        };
-        self.acquired_file(&mut state, file, options.access, creation)
+            if options.mode > 0o7777 {
+                return Err("EINVAL: invalid creation mode".into());
+            }
+            let access = match options.access {
+                FuseAccess::Read => 0,
+                FuseAccess::Write => 1,
+                FuseAccess::ReadWrite => 2,
+            };
+            // SAFETY: both C strings/descriptors are borrowed for this syscall.
+            let opening = opened(unsafe {
+                openat(
+                    directory,
+                    name.as_ptr(),
+                    access | 0o100 | 0o200 | O_NOFOLLOW | 0o2000000,
+                    options.mode,
+                )
+            });
+            let (file, creation) = match opening {
+                Ok(file) => (file, FuseCreation::Created),
+                Err(failure)
+                    if failure.starts_with("EEXIST:")
+                        && matches!(
+                            options.flag,
+                            FuseCreateFlag::Write | FuseCreateFlag::Append
+                        ) =>
+                {
+                    let pinned = opened(unsafe {
+                        openat(
+                            directory,
+                            name.as_ptr(),
+                            0o10000000 | O_NOFOLLOW | 0o2000000,
+                            0,
+                        )
+                    })?;
+                    let metadata = pinned.metadata().map_err(error)?;
+                    if !metadata.is_file() {
+                        return Err(if metadata.is_symlink() {
+                            "ELOOP: create target is a symlink"
+                        } else {
+                            "EISDIR: create target is not a regular file"
+                        }
+                        .into());
+                    }
+                    let file = reopen(&pinned, access)?;
+                    close_file(pinned)?;
+                    let creation = if options.flag == FuseCreateFlag::Write {
+                        if options.access == FuseAccess::Read {
+                            let writable = reopen(&file, 1)?;
+                            let resized = writable.set_len(0).map_err(error);
+                            let closed = close_file(writable);
+                            resized.and(closed)?;
+                        } else {
+                            file.set_len(0).map_err(error)?;
+                        }
+                        FuseCreation::Truncated
+                    } else {
+                        FuseCreation::Opened
+                    };
+                    (file, creation)
+                }
+                Err(error) => {
+                    return Err(options.mutation.operation.check().err().unwrap_or(error));
+                }
+            };
+            self.acquired_file(&mut state, file, options.access, creation)
+        })
     }
-    fn create_anonymous(
-        &self,
+    fn create_anonymous<'a>(
+        &'a self,
         parent: FuseInode,
         mode: u32,
-        options: &FuseOptions<'_>,
-    ) -> Result<FuseCreatedEntry, String> {
-        let mut state = self.admit()?;
-        options.check()?;
-        let directory = self.node(&state, parent)?.file.as_raw_fd();
-        if mode > 0o7777 {
-            return Err("EINVAL: invalid anonymous file mode".into());
-        }
-        // SAFETY: O_TMPFILE acquires a nameless inode in this retained directory.
-        let file = opened(unsafe {
-            openat(
-                directory,
-                c".".as_ptr(),
-                0o20000000 | O_DIRECTORY | 0o2000000 | 2,
-                mode,
+        options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, FuseCreatedEntry> {
+        Box::pin(async move {
+            let mut state = self.admit()?;
+            options.check()?;
+            let directory = self.node(&state, parent)?.file.as_raw_fd();
+            if mode > 0o7777 {
+                return Err("EINVAL: invalid anonymous file mode".into());
+            }
+            // SAFETY: O_TMPFILE acquires a nameless inode in this retained directory.
+            let file = opened(unsafe {
+                openat(
+                    directory,
+                    c".".as_ptr(),
+                    0o20000000 | O_DIRECTORY | 0o2000000 | 2,
+                    mode,
+                )
+            })
+            .map_err(|error| {
+                if error.starts_with("EISDIR:") || error.starts_with("ENOENT:") {
+                    "ENOTSUP: anonymous files unavailable".into()
+                } else {
+                    error
+                }
+            })?;
+            self.acquired_file(
+                &mut state,
+                file,
+                FuseAccess::ReadWrite,
+                FuseCreation::Created,
             )
         })
-        .map_err(|error| {
-            if error.starts_with("EISDIR:") || error.starts_with("ENOENT:") {
-                "ENOTSUP: anonymous files unavailable".into()
-            } else {
-                error
-            }
-        })?;
-        self.acquired_file(
-            &mut state,
-            file,
-            FuseAccess::ReadWrite,
-            FuseCreation::Created,
-        )
     }
     fn mkdir<'a>(
         &'a self,
@@ -806,249 +817,261 @@ impl FuseFileSystem for RealFuse {
             })
         })
     }
-    fn unlink(
-        &self,
+    fn unlink<'a>(
+        &'a self,
         parent: FuseInode,
-        name: &[u8],
-        options: &FuseRemoveOptions<'_>,
-    ) -> Result<Option<FuseRemovalReceipt>, String> {
-        let state = self.admit()?;
-        let name = component(name)?;
-        let parent = self.node(&state, parent)?;
-        mutation(&options.mutation)?;
-        if options.expected.is_some() || options.return_receipt {
-            return Err("ENOTSUP: guarded real removal unavailable".into());
-        }
-        status(
-            unsafe { unlinkat(parent.file.as_raw_fd(), name.as_ptr(), 0) },
-            &options.mutation.operation,
-        )?;
-        Ok(None)
-    }
-    fn rmdir(
-        &self,
-        parent: FuseInode,
-        name: &[u8],
-        options: &FuseRemoveOptions<'_>,
-    ) -> Result<Option<FuseRemovalReceipt>, String> {
-        let state = self.admit()?;
-        let name = component(name)?;
-        let parent = self.node(&state, parent)?;
-        mutation(&options.mutation)?;
-        if options.expected.is_some() || options.return_receipt {
-            return Err("ENOTSUP: guarded real removal unavailable".into());
-        }
-        status(
-            unsafe { unlinkat(parent.file.as_raw_fd(), name.as_ptr(), 0x200) },
-            &options.mutation.operation,
-        )?;
-        Ok(None)
-    }
-    fn rename(
-        &self,
-        parent: FuseInode,
-        name: &[u8],
-        destination: FuseInode,
-        new_name: &[u8],
-        options: &FuseRenameOptions<'_>,
-    ) -> Result<(), String> {
-        let state = self.admit()?;
-        let name = component(name)?;
-        let new_name = component(new_name)?;
-        let from = self.node(&state, parent)?;
-        let to = self.node(&state, destination)?;
-        mutation(&options.mutation)?;
-        status(
-            unsafe {
-                syscall(
-                    SYS_RENAMEAT2,
-                    from.file.as_raw_fd(),
-                    name.as_ptr(),
-                    to.file.as_raw_fd(),
-                    new_name.as_ptr(),
-                    u32::from(options.no_replace),
-                ) as c_int
-            },
-            &options.mutation.operation,
-        )
-    }
-    fn link(
-        &self,
-        ino: FuseInode,
-        parent: FuseInode,
-        name: &[u8],
-        options: &FuseLinkOptions<'_>,
-    ) -> Result<FuseEntry, String> {
-        let mut state = self.admit()?;
-        let name = component(name)?;
-        let node = self.node(&state, ino)?;
-        let path = CString::new(format!("/proc/self/fd/{}", node.file.as_raw_fd())).unwrap();
-        let parent = self.node(&state, parent)?;
-        mutation(&options.mutation)?;
-        if matches!(options.expected, FuseExpected::Revision(_)) {
-            return Err("ENOTSUP: guarded real link unavailable".into());
-        }
-        status(
-            unsafe {
-                linkat(
-                    -100,
-                    path.as_ptr(),
-                    parent.file.as_raw_fd(),
-                    name.as_ptr(),
-                    0x400,
-                )
-            },
-            &options.mutation.operation,
-        )?;
-        let metadata = state.nodes[&ino.id].file.metadata().map_err(error)?;
-        let stat = self.snapshot(&mut state, ino.id, metadata)?;
-        state.nodes.get_mut(&ino.id).unwrap().references += 1;
-        Ok(FuseEntry {
-            ino,
-            stat,
-            boundary: None,
+        name: &'a [u8],
+        options: &'a FuseRemoveOptions<'a>,
+    ) -> FuseFuture<'a, Option<FuseRemovalReceipt>> {
+        Box::pin(async move {
+            let state = self.admit()?;
+            let name = component(name)?;
+            let parent = self.node(&state, parent)?;
+            mutation(&options.mutation)?;
+            if options.expected.is_some() || options.return_receipt {
+                return Err("ENOTSUP: guarded real removal unavailable".into());
+            }
+            status(
+                unsafe { unlinkat(parent.file.as_raw_fd(), name.as_ptr(), 0) },
+                &options.mutation.operation,
+            )?;
+            Ok(None)
         })
     }
-    fn symlink(
-        &self,
+    fn rmdir<'a>(
+        &'a self,
         parent: FuseInode,
-        name: &[u8],
-        target: &[u8],
-        options: &FuseMutationOptions<'_>,
-    ) -> Result<FuseEntry, String> {
-        let mut state = self.admit()?;
-        let name = component(name)?;
-        let directory = self.node(&state, parent)?.file.as_raw_fd();
-        mutation(options)?;
-        if target.is_empty() || target.contains(&0) {
-            return Err("EINVAL: invalid symlink target".into());
-        }
-        if target.len() > 65536 {
-            return Err("ENAMETOOLONG: symlink target limit exceeded".into());
-        }
-        let target = CString::new(target).unwrap();
-        status(
-            unsafe { symlinkat(target.as_ptr(), directory, name.as_ptr()) },
-            &options.operation,
-        )?;
-        let file = opened(unsafe {
-            openat(
-                directory,
-                name.as_ptr(),
-                0o10000000 | O_NOFOLLOW | 0o2000000,
-                0,
-            )
-        })?;
-        self.retain(&mut state, file)
+        name: &'a [u8],
+        options: &'a FuseRemoveOptions<'a>,
+    ) -> FuseFuture<'a, Option<FuseRemovalReceipt>> {
+        Box::pin(async move {
+            let state = self.admit()?;
+            let name = component(name)?;
+            let parent = self.node(&state, parent)?;
+            mutation(&options.mutation)?;
+            if options.expected.is_some() || options.return_receipt {
+                return Err("ENOTSUP: guarded real removal unavailable".into());
+            }
+            status(
+                unsafe { unlinkat(parent.file.as_raw_fd(), name.as_ptr(), 0x200) },
+                &options.mutation.operation,
+            )?;
+            Ok(None)
+        })
     }
-    fn setattr(
-        &self,
+    fn rename<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &'a [u8],
+        destination: FuseInode,
+        new_name: &'a [u8],
+        options: &'a FuseRenameOptions<'a>,
+    ) -> FuseFuture<'a, ()> {
+        Box::pin(async move {
+            let state = self.admit()?;
+            let name = component(name)?;
+            let new_name = component(new_name)?;
+            let from = self.node(&state, parent)?;
+            let to = self.node(&state, destination)?;
+            mutation(&options.mutation)?;
+            status(
+                unsafe {
+                    syscall(
+                        SYS_RENAMEAT2,
+                        from.file.as_raw_fd(),
+                        name.as_ptr(),
+                        to.file.as_raw_fd(),
+                        new_name.as_ptr(),
+                        u32::from(options.no_replace),
+                    ) as c_int
+                },
+                &options.mutation.operation,
+            )
+        })
+    }
+    fn link<'a>(
+        &'a self,
         ino: FuseInode,
-        changes: &FuseAttributes,
-        fh: Option<FuseFileHandle>,
-        options: &FuseSetattrOptions<'_>,
-    ) -> Result<FuseStat, String> {
-        let mut state = self.admit()?;
-        mutation(&options.mutation)?;
-        if options.expected.is_some() {
-            return Err("ENOTSUP: guarded real setattr unavailable".into());
-        }
-        let node = self.node(&state, ino)?;
-        let held = fh.map(|fh| self.handle(&state, ino, fh)).transpose()?;
-        if changes.mode.is_some_and(|mode| mode > 0o7777)
-            || changes.uid == Some(u32::MAX)
-            || changes.gid == Some(u32::MAX)
-        {
-            return Err("EINVAL: invalid attributes".into());
-        }
-        if let Some(size) = changes.size {
-            validate_offset(size)?;
-            if held.is_some_and(|held| !held.access.writable()) {
-                return Err("EBADF: file is not writable".into());
+        parent: FuseInode,
+        name: &'a [u8],
+        options: &'a FuseLinkOptions<'a>,
+    ) -> FuseFuture<'a, FuseEntry> {
+        Box::pin(async move {
+            let mut state = self.admit()?;
+            let name = component(name)?;
+            let node = self.node(&state, ino)?;
+            let path = CString::new(format!("/proc/self/fd/{}", node.file.as_raw_fd())).unwrap();
+            let parent = self.node(&state, parent)?;
+            mutation(&options.mutation)?;
+            if matches!(options.expected, FuseExpected::Revision(_)) {
+                return Err("ENOTSUP: guarded real link unavailable".into());
             }
-        }
-        let mut stamps = [
-            Timespec {
-                seconds: 0,
-                nanoseconds: 0x3ffffffe,
-            },
-            Timespec {
-                seconds: 0,
-                nanoseconds: 0x3ffffffe,
-            },
-        ];
-        for (stamp, time) in stamps.iter_mut().zip([changes.atime_ns, changes.mtime_ns]) {
-            if let Some(time) = time {
-                let time = i64::try_from(time)
-                    .map_err(|_| "EINVAL: timestamp exceeds signed nanoseconds")?;
-                stamp.seconds = time.div_euclid(1_000_000_000);
-                stamp.nanoseconds = time.rem_euclid(1_000_000_000);
-            }
-        }
-        let opened = if held.is_none() && changes.size.is_some() {
-            Some(reopen(&node.file, 1)?)
-        } else {
-            None
-        };
-        let file = held
-            .map(|held| &held.file)
-            .or(opened.as_ref())
-            .unwrap_or(&node.file);
-        let metadata = file.metadata().map_err(error)?;
-        if changes.mode.is_some() && metadata.is_symlink() {
-            return Err("ENOTSUP: symlink modes unavailable".into());
-        }
-        let path = CString::new(format!("/proc/self/fd/{}", file.as_raw_fd())).unwrap();
-        let changing = (|| {
-            if let Some(size) = changes.size {
-                file.set_len(size).map_err(error)?;
-            }
-            if let Some(mode) = changes.mode {
-                status(
-                    unsafe { chmod(path.as_ptr(), mode) },
-                    &options.mutation.operation,
-                )
-                .map_err(procfs_failure)?;
-            }
-            if changes.uid.is_some() || changes.gid.is_some() {
-                status(
-                    unsafe {
-                        fchownat(
-                            file.as_raw_fd(),
-                            c"".as_ptr(),
-                            changes.uid.unwrap_or(u32::MAX),
-                            changes.gid.unwrap_or(u32::MAX),
-                            0x1000 | 0x100,
-                        )
-                    },
-                    &options.mutation.operation,
-                )?;
-            }
-            if changes.atime_ns.is_some() || changes.mtime_ns.is_some() {
-                let mut result = unsafe {
-                    utimensat(
-                        file.as_raw_fd(),
-                        c"".as_ptr(),
-                        stamps.as_ptr(),
-                        0x1000 | 0x100,
+            status(
+                unsafe {
+                    linkat(
+                        -100,
+                        path.as_ptr(),
+                        parent.file.as_raw_fd(),
+                        name.as_ptr(),
+                        0x400,
                     )
-                };
-                if result < 0 && std::io::Error::last_os_error().raw_os_error() == Some(22) {
-                    if metadata.is_symlink() {
-                        return Err("ENOTSUP: retained symlink timestamps unavailable".into());
-                    }
-                    result = unsafe { utimensat(-100, path.as_ptr(), stamps.as_ptr(), 0) };
-                    status(result, &options.mutation.operation).map_err(procfs_failure)?;
-                } else {
-                    status(result, &options.mutation.operation)?;
+                },
+                &options.mutation.operation,
+            )?;
+            let metadata = state.nodes[&ino.id].file.metadata().map_err(error)?;
+            let stat = self.snapshot(&mut state, ino.id, metadata)?;
+            state.nodes.get_mut(&ino.id).unwrap().references += 1;
+            Ok(FuseEntry {
+                ino,
+                stat,
+                boundary: None,
+            })
+        })
+    }
+    fn symlink<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &'a [u8],
+        target: &'a [u8],
+        options: &'a FuseMutationOptions<'a>,
+    ) -> FuseFuture<'a, FuseEntry> {
+        Box::pin(async move {
+            let mut state = self.admit()?;
+            let name = component(name)?;
+            let directory = self.node(&state, parent)?.file.as_raw_fd();
+            mutation(options)?;
+            if target.is_empty() || target.contains(&0) {
+                return Err("EINVAL: invalid symlink target".into());
+            }
+            if target.len() > 65536 {
+                return Err("ENAMETOOLONG: symlink target limit exceeded".into());
+            }
+            let target = CString::new(target).unwrap();
+            status(
+                unsafe { symlinkat(target.as_ptr(), directory, name.as_ptr()) },
+                &options.operation,
+            )?;
+            let file = opened(unsafe {
+                openat(
+                    directory,
+                    name.as_ptr(),
+                    0o10000000 | O_NOFOLLOW | 0o2000000,
+                    0,
+                )
+            })?;
+            self.retain(&mut state, file)
+        })
+    }
+    fn setattr<'a>(
+        &'a self,
+        ino: FuseInode,
+        changes: &'a FuseAttributes,
+        fh: Option<FuseFileHandle>,
+        options: &'a FuseSetattrOptions<'a>,
+    ) -> FuseFuture<'a, FuseStat> {
+        Box::pin(async move {
+            let mut state = self.admit()?;
+            mutation(&options.mutation)?;
+            if options.expected.is_some() {
+                return Err("ENOTSUP: guarded real setattr unavailable".into());
+            }
+            let node = self.node(&state, ino)?;
+            let held = fh.map(|fh| self.handle(&state, ino, fh)).transpose()?;
+            if changes.mode.is_some_and(|mode| mode > 0o7777)
+                || changes.uid == Some(u32::MAX)
+                || changes.gid == Some(u32::MAX)
+            {
+                return Err("EINVAL: invalid attributes".into());
+            }
+            if let Some(size) = changes.size {
+                validate_offset(size)?;
+                if held.is_some_and(|held| !held.access.writable()) {
+                    return Err("EBADF: file is not writable".into());
                 }
             }
-            file.metadata().map_err(error)
-        })();
-        let closing = opened.map(close_file).transpose();
-        let metadata = changing?;
-        closing?;
-        self.snapshot(&mut state, ino.id, metadata)
+            let mut stamps = [
+                Timespec {
+                    seconds: 0,
+                    nanoseconds: 0x3ffffffe,
+                },
+                Timespec {
+                    seconds: 0,
+                    nanoseconds: 0x3ffffffe,
+                },
+            ];
+            for (stamp, time) in stamps.iter_mut().zip([changes.atime_ns, changes.mtime_ns]) {
+                if let Some(time) = time {
+                    let time = i64::try_from(time)
+                        .map_err(|_| "EINVAL: timestamp exceeds signed nanoseconds")?;
+                    stamp.seconds = time.div_euclid(1_000_000_000);
+                    stamp.nanoseconds = time.rem_euclid(1_000_000_000);
+                }
+            }
+            let opened = if held.is_none() && changes.size.is_some() {
+                Some(reopen(&node.file, 1)?)
+            } else {
+                None
+            };
+            let file = held
+                .map(|held| &held.file)
+                .or(opened.as_ref())
+                .unwrap_or(&node.file);
+            let metadata = file.metadata().map_err(error)?;
+            if changes.mode.is_some() && metadata.is_symlink() {
+                return Err("ENOTSUP: symlink modes unavailable".into());
+            }
+            let path = CString::new(format!("/proc/self/fd/{}", file.as_raw_fd())).unwrap();
+            let changing = (|| {
+                if let Some(size) = changes.size {
+                    file.set_len(size).map_err(error)?;
+                }
+                if let Some(mode) = changes.mode {
+                    status(
+                        unsafe { chmod(path.as_ptr(), mode) },
+                        &options.mutation.operation,
+                    )
+                    .map_err(procfs_failure)?;
+                }
+                if changes.uid.is_some() || changes.gid.is_some() {
+                    status(
+                        unsafe {
+                            fchownat(
+                                file.as_raw_fd(),
+                                c"".as_ptr(),
+                                changes.uid.unwrap_or(u32::MAX),
+                                changes.gid.unwrap_or(u32::MAX),
+                                0x1000 | 0x100,
+                            )
+                        },
+                        &options.mutation.operation,
+                    )?;
+                }
+                if changes.atime_ns.is_some() || changes.mtime_ns.is_some() {
+                    let mut result = unsafe {
+                        utimensat(
+                            file.as_raw_fd(),
+                            c"".as_ptr(),
+                            stamps.as_ptr(),
+                            0x1000 | 0x100,
+                        )
+                    };
+                    if result < 0 && std::io::Error::last_os_error().raw_os_error() == Some(22) {
+                        if metadata.is_symlink() {
+                            return Err("ENOTSUP: retained symlink timestamps unavailable".into());
+                        }
+                        result = unsafe { utimensat(-100, path.as_ptr(), stamps.as_ptr(), 0) };
+                        status(result, &options.mutation.operation).map_err(procfs_failure)?;
+                    } else {
+                        status(result, &options.mutation.operation)?;
+                    }
+                }
+                file.metadata().map_err(error)
+            })();
+            let closing = opened.map(close_file).transpose();
+            let metadata = changing?;
+            closing?;
+            self.snapshot(&mut state, ino.id, metadata)
+        })
     }
     fn file_info(
         &self,

@@ -1,3 +1,5 @@
+#[path = "support/fuse_async.rs"]
+mod fuse_async;
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::{MemoryVfs, SafeBashFs};
 
@@ -22,14 +24,14 @@ fn shared_tree_removal_fixtures_refuse_before_removing_any_entry() {
         let before = storage.export_entries().unwrap();
         let fs = storage.fuse();
         let tree = fs.lookup(fs.root(), b"tree", &Default::default()).unwrap();
-        let result = fs.remove_tree(
+        let result = fuse_async::block_on(fs.remove_tree(
             fs.root(),
             b"tree",
             &FuseTreeRemoveOptions {
                 mutation: Default::default(),
                 expected: tree.stat.revision.unwrap(),
             },
-        );
+        ));
         if *expected == "OK" {
             result.unwrap();
             assert!(storage.lstat("/tree").is_err(), "{row}");
@@ -64,27 +66,26 @@ fn tree_removal_preserves_retained_files_and_outside_hardlinks_without_following
     let tree = fs.lookup(fs.root(), b"tree", &Default::default()).unwrap();
     let sub = fs.lookup(tree.ino, b"sub", &Default::default()).unwrap();
     let file = fs.lookup(sub.ino, b"file", &Default::default()).unwrap();
-    let fh = fs
-        .open(
-            file.ino,
-            &FuseOpenOptions {
-                synchronization: None,
-                access: FuseAccess::ReadWrite,
-                write_operation: None,
-                special: None,
-            },
-            &Default::default(),
-        )
-        .unwrap();
+    let fh = fuse_async::block_on(fs.open(
+        file.ino,
+        &FuseOpenOptions {
+            synchronization: None,
+            access: FuseAccess::ReadWrite,
+            write_operation: None,
+            special: None,
+        },
+        &Default::default(),
+    ))
+    .unwrap();
     let dh = fs.opendir(tree.ino, &Default::default()).unwrap();
-    fs.remove_tree(
+    fuse_async::block_on(fs.remove_tree(
         fs.root(),
         b"tree",
         &FuseTreeRemoveOptions {
             mutation: Default::default(),
             expected: tree.stat.revision.unwrap(),
         },
-    )
+    ))
     .unwrap();
     assert_eq!(storage.read_file("/outside/file").unwrap(), b"outside");
     assert_eq!(storage.read_file("/alias").unwrap(), b"retained");
@@ -129,7 +130,7 @@ fn tree_removal_checks_revision_guard_type_and_cancellation_before_effects() {
     };
     storage.write_file("/tree/file", b"data").unwrap();
     assert!(
-        fs.remove_tree(fs.root(), b"tree", &stale)
+        fuse_async::block_on(fs.remove_tree(fs.root(), b"tree", &stale))
             .unwrap_err()
             .starts_with("EAGAIN:")
     );
@@ -137,7 +138,7 @@ fn tree_removal_checks_revision_guard_type_and_cancellation_before_effects() {
     let cancellation = safe_bash_rust::CancellationToken::new();
     cancellation.cancel();
     assert!(
-        fs.remove_tree(
+        fuse_async::block_on(fs.remove_tree(
             fs.root(),
             b"tree",
             &FuseTreeRemoveOptions {
@@ -150,20 +151,20 @@ fn tree_removal_checks_revision_guard_type_and_cancellation_before_effects() {
                 },
                 expected: current.revision.clone().unwrap(),
             }
-        )
+        ))
         .unwrap_err()
         .starts_with("ECANCELED:")
     );
     let file = fs.lookup(tree.ino, b"file", &Default::default()).unwrap();
     assert!(
-        fs.remove_tree(
+        fuse_async::block_on(fs.remove_tree(
             tree.ino,
             b"file",
             &FuseTreeRemoveOptions {
                 mutation: Default::default(),
                 expected: file.stat.revision.unwrap(),
             }
-        )
+        ))
         .unwrap_err()
         .starts_with("ENOTDIR:")
     );
@@ -174,7 +175,7 @@ fn tree_removal_checks_revision_guard_type_and_cancellation_before_effects() {
         expected: None,
     };
     assert!(
-        fs.remove_tree(
+        fuse_async::block_on(fs.remove_tree(
             fs.root(),
             b"tree",
             &FuseTreeRemoveOptions {
@@ -184,7 +185,7 @@ fn tree_removal_checks_revision_guard_type_and_cancellation_before_effects() {
                 },
                 expected: current.revision.unwrap(),
             }
-        )
+        ))
         .unwrap_err()
         .starts_with("EAGAIN:")
     );

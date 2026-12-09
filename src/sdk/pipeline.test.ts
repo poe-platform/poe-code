@@ -1,6 +1,6 @@
+import { writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  nodeFs,
   resetFs,
   seedFs as seedNativeFs,
   core
@@ -264,7 +264,7 @@ describe("SDK pipeline", () => {
     });
 
     const runAgent = vi.fn(async (_input: Parameters<NonNullable<PipelineRunOptions["runAgent"]>>[0]) => {
-      await nodeFs.writeFile("/repo/feature.md", initializedPlan());
+      await writeFuseFile(core, "/repo/feature.md", new TextEncoder().encode(initializedPlan()));
       return {
         stdout: "initialized",
         stderr: "",
@@ -272,7 +272,7 @@ describe("SDK pipeline", () => {
       };
     });
     workspaceRunPipelineMock.mockImplementationOnce(async () => {
-      const content = await nodeFs.readFile("/repo/feature.md", "utf8");
+      const content = new TextDecoder().decode(await readFuseFile(core, "/repo/feature.md"));
       expect(content).toContain("tasks:");
       expect(content).toContain("# Feature");
       return workspaceResult;
@@ -315,7 +315,7 @@ describe("SDK pipeline", () => {
       };
       const runAgent = vi.fn(async (_input: Parameters<NonNullable<PipelineRunOptions["runAgent"]>>[0]) => {
         now += 2_000;
-        await nodeFs.writeFile("/repo/feature.md", initializedPlan());
+        await writeFuseFile(core, "/repo/feature.md", new TextEncoder().encode(initializedPlan()));
         return { stdout: "initialized", stderr: "", exitCode: 0, usage };
       });
       workspaceRunPipelineMock.mockImplementationOnce(async (options: PipelineRunOptions) => {
@@ -394,7 +394,7 @@ describe("SDK pipeline", () => {
       });
       expect(runAgent).toHaveBeenCalledTimes(1);
       expect(workspaceRunPipelineMock).not.toHaveBeenCalled();
-      expect(await nodeFs.readFile("/repo/feature.md", "utf8")).toContain("tasks: []");
+      expect(new TextDecoder().decode(await readFuseFile(core, "/repo/feature.md"))).toContain("tasks: []");
     }
   );
 
@@ -460,7 +460,7 @@ describe("SDK pipeline", () => {
     });
 
     const runAgent = vi.fn(async (_input: Parameters<NonNullable<PipelineRunOptions["runAgent"]>>[0]) => {
-      await nodeFs.writeFile("/repo/feature.md", initializedPlan());
+      await writeFuseFile(core, "/repo/feature.md", new TextEncoder().encode(initializedPlan()));
       return {
         stdout: "initialized",
         stderr: "",
@@ -492,7 +492,7 @@ describe("SDK pipeline", () => {
       .fn()
       .mockRejectedValueOnce(timeoutError)
       .mockImplementationOnce(async () => {
-        await nodeFs.writeFile("/repo/feature.md", initializedPlan());
+        await writeFuseFile(core, "/repo/feature.md", new TextEncoder().encode(initializedPlan()));
         return {
           stdout: "initialized",
           stderr: "",
@@ -500,7 +500,7 @@ describe("SDK pipeline", () => {
         };
       });
     workspaceRunPipelineMock.mockImplementationOnce(async () => {
-      const content = await nodeFs.readFile("/repo/feature.md", "utf8");
+      const content = new TextDecoder().decode(await readFuseFile(core, "/repo/feature.md"));
       expect(content).toContain("tasks:");
       return workspaceResult;
     });

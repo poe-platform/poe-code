@@ -827,7 +827,7 @@ export function makeFsModule(options: FsModuleOptions): FsModuleExports {
               : prefix + name
           );
           if (recursive && entry.type === "directory")
-            await visit(resolve(current, utf8), prefix + name + "/");
+            await visit(`${current}/${utf8}`, prefix + name + "/");
         }
       };
       await visit(directory, "");
@@ -908,8 +908,6 @@ export function makeFsModule(options: FsModuleOptions): FsModuleExports {
       boolean(settings.verbatimSymlinks);
       const source = await path(args[0]),
         destination = await path(args[1]);
-      if (isPathWithin(source, destination))
-        throw new FsError("EINVAL", { path: source, dest: destination });
       const ancestors = new Set<import("@poe-code/safe-fs/runtime-core").FuseInode>();
       const visit = async (from: string, to: string): Promise<void> => {
         const entry = await resolveFusePath(fs, from, { ...controls, followFinal: dereference });
@@ -926,7 +924,7 @@ export function makeFsModule(options: FsModuleOptions): FsModuleExports {
             });
             for (const entry of await readFuseDirectory(fs, from, controls)) {
               const name = new TextDecoder("utf-8", { fatal: true }).decode(entry.name);
-              await visit(resolve(from, name), resolve(to, name));
+              await visit(`${from}/${name}`, `${to}/${name}`);
             }
           } else {
             let exists = false;
@@ -975,7 +973,7 @@ export function makeFsModule(options: FsModuleOptions): FsModuleExports {
         try {
           if (
             sourceEntry.attr.type === "directory" &&
-            (target.parent === sourceEntry.ino ||
+            (target.entry?.ino === sourceEntry.ino || target.parent === sourceEntry.ino ||
               target.ancestors.some((binding) => binding.ino === sourceEntry.ino))
           )
             throw new FsError("EINVAL", { path: source, dest: destination });

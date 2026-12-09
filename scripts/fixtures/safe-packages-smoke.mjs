@@ -87,10 +87,8 @@ import "./safe-packages-console-override.mjs";
 import "./safe-packages-callback-phases.mjs";
 import "./safe-packages-curl-output.mjs";
 import "./safe-packages-response-body-mode.mjs";
-import { Budget, run, admitNativePromiseProperties } from "@poe-platform/safe-js";
+import { Budget, run, admitNativePromiseProperties, makeFsModule } from "@poe-platform/safe-js";
 import { admitNativePromiseProperties as admitCoreProperties } from "@poe-platform/safe-js/core";
-import { createNodeFsBridge } from "@poe-platform/safe-fs/node/filesystem";
-import { createNodeFsBridge as legacyNodeBridge } from "@poe-platform/safe-fs/node";
 import { FsError, createDeviceFuseFileSystem, createMemoryFuseFileSystem, createReadOnlyFuseFileSystem } from "@poe-platform/safe-fs";
 import { posixPath as corePosixPath } from "@poe-platform/safe-fs/core";
 import { FsError as CompatibilityFsError } from "@poe-platform/safe-js/fs";
@@ -107,7 +105,6 @@ assert.deepEqual(registeredGit.list().map(command => command.name), createGitCom
 assert.equal(FsError, CompatibilityFsError);
 assert.equal(FsError, CoreFsError);
 assert.equal(FsError, NodeFsError);
-assert.equal(createNodeFsBridge, legacyNodeBridge);
 assert.equal(admitNativePromiseProperties, admitCoreProperties);
 const promiseKey = Symbol("kResourceStore");
 const importedPromise = Promise.resolve(promiseKey);
@@ -295,19 +292,23 @@ for (const chunkSize of [4096, 65_536]) {
 const source = createMemoryFuseFileSystem();
 const target = createMemoryFuseFileSystem();
 await writeFuseFile(source, "/input", new Uint8Array([42]));
-const create = target.create.bind(target);
-let creations = 0;
-target.create = async (parent, name, options) => {
-  assert.equal(options.flag, "wx");
-  creations++;
-  return create(parent, name, options);
+const publish = target.publish.bind(target);
+let publications = 0;
+target.publish = async (parent, name, contents, options) => {
+  assert.equal(options.expected, null);
+  publications++;
+  return publish(parent, name, contents, options);
 };
-const mounted = createMountFuseFileSystem([{path: '/', core: createMemoryFuseFileSystem(), readOnly: false}, {path: "/source", core: source, readOnly: false}, {path: "/target", core: target, readOnly: false}]);
-const copyBridge = createNodeFsBridge(mounted);
-await copyBridge.copyFile("/source/input", "/target/copy", 1);
-assert.equal(creations, 1);
-await assert.rejects(copyBridge.copyFile("/source/input", "/target/copy", 1), { code: "EEXIST" });
-assert.deepEqual(await readFuseFile(target, "/copy"), new Uint8Array([42]));
+const mountRoot = createMemoryFuseFileSystem();
+const mounted = createMountFuseFileSystem([{path: '/', core: mountRoot, readOnly: false}, {path: "/source", core: source, readOnly: false}, {path: "/target", core: target, readOnly: false}]);
+try {
+  const guestFs = makeFsModule({ adapter: mounted });
+  await guestFs.copyFile("/source/input", "/target/copy", 1);
+  assert.equal(publications, 1);
+  await assert.rejects(guestFs.copyFile("/source/input", "/target/copy", 1), { code: "EEXIST" });
+  assert.equal(publications, 1);
+  assert.deepEqual(await readFuseFile(target, "/copy"), new Uint8Array([42]));
+} finally { await mounted.destroy(); await mountRoot.destroy(); await source.destroy(); await target.destroy(); }
 console.log("Scoped SafeJS, shell, canonical filesystem, copy options and input limits passed");
 
 import { verifyIconvCommands } from "./safe-packages-iconv.mjs";

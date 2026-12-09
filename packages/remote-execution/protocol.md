@@ -394,7 +394,7 @@ transfer failures with their original recovery information.
 ## Canonical descriptor capture admission
 
 `uploadDescriptor` requires a trusted host-issued `UploadFreshness` bound to the
-exact retained `FileReadHandle`, a qualified object/symbol identity, and a nonempty
+exact native `fs`, retained `ino` and open `fh`, a qualified object/symbol identity, and a nonempty
 content version (at most 256 characters). Identity is backend authority, never a
 pathname, stat tuple, content digest, or serialized client claim. The validator
 must enforce that same retained object's content version under a real backend
@@ -402,10 +402,10 @@ guarantee; supplying these fields does not create a snapshot or lease.
 
 Resume progress must retain its original host-local `source: { identity, version }`
 binding alongside `uploadId` and acknowledged `offset`. Admission rejects a
-mismatched descriptor, identity, or version before remote inspection, canonical
+mismatched filesystem, inode, handle, identity, or version before remote inspection, canonical
 reads, or upload cleanup. A wire cursor alone cannot manufacture this binding.
 Capture checks for binding drift before and after each asynchronous freshness
-validation and invalidates an admitted upload if its descriptor, identity, or
+validation and invalidates an admitted upload if its filesystem, inode, handle, identity, or
 version changes. The declaration digest verifies transferred content; it does not authorize a read
 or reuse by another tenant. Authentication and upload ownership remain separately
 required by the upload service.

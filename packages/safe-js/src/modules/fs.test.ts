@@ -342,7 +342,7 @@ describe("makeFsModule", () => {
             const { fs, volume } = await createOptionFs();
             await fs.mkdir("/repo/made/deep", { recursive: true, mode: 0o700 });
             expect((await statFusePath(volume, "/repo/made/deep")).type === "directory").toBe(true);
-            expect((await statFusePath(volume, "/repo/made/deep")).mode & 0o777).toBe(0o700);
+            expect((await statFusePath(volume, "/repo/made/deep")).mode! & 0o777).toBe(0o700);
         });
         it("removes a tree with rm recursive and forgives a missing path with force", async () => {
             const { fs, volume } = await createOptionFs();
@@ -356,6 +356,25 @@ describe("makeFsModule", () => {
             const entries = await fs.readdir("/repo/tree", { withFileTypes: true, recursive: true });
             expect(entries.map((entry) => entry.name).includes("inner.txt")).toBe(true);
             expect(entries.every((entry) => typeof entry.isFile() === "boolean")).toBe(true);
+        });
+        it.each(["readdir", "cp"])("%s preserves symlink-before-parent resolution while descending", async operation => {
+            const { fs, volume } = await createOptionFs();
+            await mkdirFusePath(volume, "/repo/tree/deep");
+            await symlinkFusePath(volume, "/repo/tree/deep", "/repo/link");
+            if (operation === "readdir") {
+                expect(new Set(await fs.readdir("/repo/link/..", { recursive: true })))
+                    .toEqual(new Set(["nested", "nested/inner.txt", "deep"]));
+            } else {
+                await fs.cp("/repo/link/..", "/repo/copied", { recursive: true });
+                expect(await fs.readFile("/repo/copied/nested/inner.txt", "utf8"))
+                    .toBe(await fs.readFile("/repo/tree/nested/inner.txt", "utf8"));
+            }
+        });
+        it.each(["/repo/tree", "/repo/tree/copied", "/repo/alias/copied"])("cp refuses its own directory through %s", async destination => {
+            const { fs, volume } = await createOptionFs();
+            await symlinkFusePath(volume, "/repo/tree", "/repo/alias");
+            await expect(fs.cp("/repo/tree", destination, { recursive: true })).rejects.toMatchObject({ code: "EINVAL" });
+            expect(await exists(volume, "/repo/tree/copied")).toBe(false);
         });
         it("encodes readdir names with the encoding it was given", async () => {
             const { fs } = await createOptionFs();
@@ -372,8 +391,8 @@ describe("makeFsModule", () => {
             const { fs, volume } = await createOptionFs();
             await fs.writeFile("/repo/written.txt", "x", { mode: 0o600 });
             await fs.appendFile("/repo/appended.txt", "x", { mode: 0o640, flag: "a" });
-            expect((await statFusePath(volume, "/repo/written.txt")).mode & 0o777).toBe(0o600);
-            expect((await statFusePath(volume, "/repo/appended.txt")).mode & 0o777).toBe(0o640);
+            expect((await statFusePath(volume, "/repo/written.txt")).mode! & 0o777).toBe(0o600);
+            expect((await statFusePath(volume, "/repo/appended.txt")).mode! & 0o777).toBe(0o640);
         });
         it("refuses to overwrite when copyFile is given COPYFILE_EXCL", async () => {
             const { fs } = await createOptionFs();
@@ -386,6 +405,16 @@ describe("makeFsModule", () => {
             await fs.cp("/repo/tree", "/repo/deep-copy", { recursive: true });
             expect(await readText(volume, "/repo/deep-copy/nested/inner.txt")).toBe("inner");
             expect(await exists(volume, "/repo/plain-copy")).toBe(false);
+        });
+        it("cp preserves an existing destination with force false and reports errorOnExist", async () => {
+            const { fs } = await createOptionFs();
+            await fs.writeFile("/repo/copy.txt", "existing");
+            await fs.cp("/repo/file.txt", "/repo/copy.txt", { force: false });
+            expect(await fs.readFile("/repo/copy.txt", "utf8")).toBe("existing");
+            await expect(fs.cp("/repo/file.txt", "/repo/copy.txt", { force: false, errorOnExist: true })).rejects.toMatchObject({ code: "EEXIST" });
+            expect(await fs.readFile("/repo/copy.txt", "utf8")).toBe("existing");
+            await fs.cp("/repo/file.txt", "/repo/copy.txt", { force: true });
+            expect(await fs.readFile("/repo/copy.txt", "utf8")).toBe("hi");
         });
         it("cp with a filter rejects with a TypeError naming the option", async () => {
             const { fs, volume } = await createOptionFs();
@@ -696,7 +725,7 @@ describe("makeFsModule", () => {
             expect(Object.getPrototypeOf(await fs.stat("/repo/file.txt"))).toBe(Object.prototype);
         });
         it("returns node's predicate booleans for a file, a directory, and a symlink", async () => {
-            const { fs, volume } = await createFs({ "/repo/file.txt": SAMPLE_TEXT });
+            const { fs } = await createFs({ "/repo/file.txt": SAMPLE_TEXT });
             await fs.symlink("./file.txt", "/repo/link.txt");
             const cases = [
                 { path: "/repo/file.txt", follow: true, kind: "isFile" },

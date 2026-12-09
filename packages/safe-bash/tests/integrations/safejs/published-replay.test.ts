@@ -2,15 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as sdk from "poe-code/safe-js";
 import * as core from "poe-code/safe-js/core";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { makeSafeJsFsModule } from "../../../src/integrations/safejs/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+import { readFuseFile } from "@poe-code/safe-fs/core";
 
 // Shared functions keep the first identity encountered in sorted module exports.
 for (const [operation, expectedOperation] of [["appendFile", "appendFile"], ["writeFile", "default.writeFile"]] as const) {
   for (const [route, recipient] of [["index", sdk.run], ["core", core.run]] as const) {
     test(`published ${route} retains ${operation} policy across shell adapter recovery`, { timeout: 5000 }, async () => {
-      const adapter = new MemoryFileSystem();
-      const fs = adapter.fuse!;
+      const fs = createMemoryFuseFileSystem();
       const originalWrite = fs.write!, originalAppend = fs.append!;
       let effects = 0;
       let release!: () => void;
@@ -31,7 +30,7 @@ for (const [operation, expectedOperation] of [["appendFile", "appendFile"], ["wr
         await wait;
         return result;
       };
-      const module = makeSafeJsFsModule(sdk.makeFsModule, fs);
+      const module = sdk.makeFsModule({ adapter: fs });
       const source = `import { ${operation} } from "fs"; await ${operation}("/effect", "once"); return "done";`;
       const first = sdk.run(source, { modules: { fs: module } });
       const settled = Promise.allSettled([first]);
@@ -70,11 +69,12 @@ for (const [operation, expectedOperation] of [["appendFile", "appendFile"], ["wr
         const replayed = await recipient(source, { modules: { fs: module }, snapshot: sdk.restore(recorded, { source }) });
         assert.equal(replayed.ok, true);
         assert.equal(effects, 1);
-        assert.equal(new TextDecoder().decode(await adapter.readFile("/effect")), "once");
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/effect")), "once");
       } finally {
         release();
         const [completion] = await settled;
         assert.equal(completion?.status, "fulfilled");
+        await fs.destroy();
       }
     });
   }

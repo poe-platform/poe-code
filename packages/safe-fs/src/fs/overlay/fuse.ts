@@ -96,29 +96,54 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     return { bytes, name };
   };
   const childPath = (parent: Node, name: string): string => `${parent.path === "/" ? "" : parent.path}/${name}`;
-  const lowerVisible = (path: string): boolean => {
+  const lowerVisible = (path: string, includeSelf = true): boolean => {
     let end = path.length;
     for (;;) {
       const prefix = path.slice(0, end) || "/";
-      if (whiteouts.has(prefix) || end !== path.length && opaque.has(prefix)) return false;
+      if ((includeSelf || end !== path.length) && whiteouts.has(prefix) || end !== path.length && opaque.has(prefix)) return false;
       if (prefix === "/") return true;
       end = path.lastIndexOf("/", end - 1);
     }
   };
-  const prepareWhiteouts = (...paths: string[]): (() => void) => {
-    const additions = new Map<string, number>();
+  const whiteoutSize = (path: string): number =>
+    24 + 23 * (path.split("/").length - 1) + new TextEncoder().encode(path).length;
+  const needsWhiteout = (parent: Node | undefined, name: Uint8Array, path: string, guards: Array<() => void>): boolean => {
+    if (!parent?.lower || !lowerVisible(path, false)) return false;
+    const inspection = fuseAtomicInspections.get(lower), lowerParent = parent.lower.ino;
+    // An external lower layer cannot prove absence at the upper commit. Keep
+    // its tombstone; only an atomic observation can safely omit that marker.
+    if (!inspection || !fuseAtomicInspections.has(upper) || inspection.lookup(lowerParent, name)) return true;
+    guards.push(() => { if (inspection.lookup(lowerParent, name)) fail("EAGAIN"); });
+    return false;
+  };
+  const prepareWhiteouts = (paths: readonly string[], removed: readonly string[], directory = false): (() => void) => {
+    const additions = new Map<string, number>(), covered = new Map<string, number>();
     let bytes = whiteoutBytes;
+    for (const path of removed) {
+      if (whiteouts.has(path) && !paths.includes(path)) {
+        const size = whiteoutSize(path);
+        covered.set(path, size); bytes -= size;
+      }
+      if (!directory) continue;
+      for (const hidden of whiteouts) {
+        if (hidden.startsWith(`${path}/`) && !covered.has(hidden)) {
+          const size = whiteoutSize(hidden);
+          covered.set(hidden, size); bytes -= size;
+        }
+      }
+    }
     for (const path of paths) {
       if (!lowerVisible(path) || additions.has(path)) continue;
-      // Match the shared logical bound: 24 bytes per path and component, plus
-      // UTF-8 component bytes. Opaque markers are a subset of these paths.
-      const size = 24 + 23 * (path.split("/").length - 1) + new TextEncoder().encode(path).length;
+      // Logical metadata bound: 24 bytes per path and component, plus UTF-8 bytes.
+      const size = whiteoutSize(path);
       bytes += size;
       if (bytes > 16 * 1024 * 1024) return fail("ENOSPC");
       additions.set(path, size);
     }
-    // Namespace mutations are serialized; charge only after backing success.
+    // Namespace mutations are serialized; replace covered markers only after
+    // backing success, so a failed removal leaves both visibility and budget intact.
     return () => {
+      for (const [path, size] of covered) { whiteouts.delete(path); opaque.delete(path); whiteoutBytes -= size; }
       for (const [path, size] of additions) { whiteouts.add(path); whiteoutBytes += size; }
     };
   };
@@ -367,9 +392,12 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       try {
         if (remove) {
           let commitWhiteout: () => void;
-          try { commitWhiteout = prepareWhiteouts(...(entry.parent?.lower ? [entry.path] : [])); }
+          const guards: Array<() => void> = [];
+          try { commitWhiteout = prepareWhiteouts(needsWhiteout(entry.parent, entry.name, entry.path, guards) ? [entry.path] : [], [entry.path], true); }
           catch (error) { await backing.close().catch(() => undefined); throw error; }
-          await backing.remove(options);
+          const inherited = (options as FsOptions & { [fuseCommitGuard]?: () => void })[fuseCommitGuard];
+          const controls = { ...options, [fuseCommitGuard]: () => { inherited?.(); for (const check of guards) check(); } };
+          await backing.remove(controls);
           commitWhiteout(); opaque.delete(entry.path); invalidate();
         } else await backing.close();
       } catch (error) { failed = error; }
@@ -866,19 +894,25 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           await access(parentNode, 3, options);
           const parentSide = selected(parentNode), parentInspection = fuseAtomicInspections.get(parentSide.core);
           if (options.returnReceipt && !entry.upper && !parentInspection) return fail("ENOTSUP");
-          const commitWhiteout = prepareWhiteouts(...(entry.parent?.lower ? [entry.path] : []));
+          const guards: Array<() => void> = [];
+          const commitWhiteout = prepareWhiteouts(needsWhiteout(parentNode, bytes, entry.path, guards) ? [entry.path] : [], [entry.path]);
+          const guard = () => {
+            (options as typeof options & { [fuseCommitGuard]?: () => void })[fuseCommitGuard]?.();
+            for (const check of guards) check();
+          };
           let remaining: FuseRemovalReceipt | void = undefined;
           if (entry.upper) {
             if (!upper.unlink) return fail("ENOTSUP");
-            remaining = await upper.unlink((await ensureUpper(parentNode, options)).ino, entry.name, {
-              ...options, ...(receipt ? { expected: receipt.revision } : {}),
-            });
+            const controls = {
+              ...options, ...(receipt ? { expected: receipt.revision } : {}), [fuseCommitGuard]: guard,
+            };
+            remaining = await upper.unlink((await ensureUpper(parentNode, options)).ino, entry.name, controls);
           } else if (receipt) {
             const inspection = fuseAtomicInspections.get(lower);
             if (!inspection || !parentNode.lower) return fail("ENOTSUP");
             if (inspection.lookup(parentNode.lower.ino, bytes)?.revision !== receipt.revision) fail("EAGAIN");
           }
-          if (!entry.upper) (options as typeof options & { [fuseCommitGuard]?: () => void })[fuseCommitGuard]?.();
+          if (!entry.upper) guard();
           const parentStat = options.returnReceipt ? remaining?.parent ?? parentInspection!.getattr(parentSide.ino) : undefined;
           commitWhiteout(); invalidate();
           if (parentStat) return {
@@ -905,14 +939,16 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           await access(parentNode, 3, options);
           const inspection = low && fuseAtomicInspections.get(lower);
           if (low && (!inspection || !low.revision)) return fail("ENOTSUP");
+          const guards: Array<() => void> = [];
           const guard = () => {
             (options as typeof options & { [fuseCommitGuard]?: () => void })[fuseCommitGuard]?.();
             if (low && inspection!.getattr(entry.lower!.ino).revision !== low.revision) fail("EAGAIN");
             if (!entry.upper && parentNode.lower && inspection!.lookup(parentNode.lower.ino, bytes)?.revision !== low?.revision) fail("EAGAIN");
+            for (const check of guards) check();
           };
           const parentSide = selected(parentNode), parentInspection = fuseAtomicInspections.get(parentSide.core);
           if (options.returnReceipt && !entry.upper && !parentInspection) return fail("ENOTSUP");
-          const commitWhiteout = prepareWhiteouts(...(entry.parent?.lower ? [entry.path] : []));
+          const commitWhiteout = prepareWhiteouts(needsWhiteout(parentNode, bytes, entry.path, guards) ? [entry.path] : [], [entry.path], true);
           let remaining: FuseRemovalReceipt | void = undefined;
           if (entry.upper) {
             if (!upper.rmdir || low && !fuseAtomicInspections.has(upper)) return fail("ENOTSUP");
@@ -960,7 +996,10 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
               finally { await core.releasedir(replaced.ino, dh); }
             }
           }
-          const commitWhiteouts = prepareWhiteouts(...(origin.lower ? [before] : []), ...(target.lower ? [after] : []));
+          const directory = (await attr(entry, options)).type === "directory";
+          const sourceWhiteout = needsWhiteout(origin, sourceName, before, guards);
+          const targetWhiteout = needsWhiteout(target, bytes, after, guards);
+          const commitWhiteouts = prepareWhiteouts([...(sourceWhiteout ? [before] : []), ...(targetWhiteout || directory && entry.lower ? [after] : [])], [before, after], directory);
           await materialize(entry, options, guards, retained, copies);
           const sourceParent = await ensureUpper(origin, options), destinationParent = await ensureUpper(target, options);
           if (!upper.rename) return fail("ENOTSUP");

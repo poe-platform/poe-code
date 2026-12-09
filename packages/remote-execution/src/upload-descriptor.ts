@@ -1,4 +1,4 @@
-import type { FileReadHandle } from '@poe-code/safe-fs/core';
+import type { FuseFileSystem, FuseInode, FuseFileHandle } from '@poe-code/safe-fs/core';
 import type { createUploadClient } from './uploads.js';
 import { UploadError, uploadInteger, uploadRouteId, validateUploadRequest, type BlobHandle, type UploadRequest } from './upload-protocol.js';
 
@@ -17,8 +17,10 @@ export interface UploadSourceIdentity {
  * A native pathname open needs its own current namespace authorization; this
  * capture guard never authorizes reopening the descriptor's former pathname. */
 export interface UploadFreshness extends UploadSourceIdentity {
-  /** Exact caller-owned retained descriptor authorized by this host guard. */
-  readonly descriptor: FileReadHandle;
+  /** Caller-owned native filesystem, inode and open handle authorized by this host guard. */
+  readonly fs: FuseFileSystem;
+  readonly ino: FuseInode;
+  readonly fh: FuseFileHandle;
   profile: 'immutable' | 'revalidate-on-open';
   assertCurrent(signal?: AbortSignal): Promise<void>;
   invalidate(cause: unknown): void;
@@ -31,7 +33,9 @@ export interface UploadFreshness extends UploadSourceIdentity {
  * inspect its offset and validate the same canonical freshness binding. */
 export async function uploadDescriptor(
   client: Pick<ReturnType<typeof createUploadClient>, 'beginUpload' | 'inspectUpload' | 'uploadChunk' | 'commitUpload' | 'abortUpload'>,
-  descriptor: FileReadHandle,
+  fs: FuseFileSystem,
+  ino: FuseInode,
+  fh: FuseFileHandle,
   declaration: UploadRequest,
   options: { maxChunkBytes: number; freshness: UploadFreshness; signal?: AbortSignal; resume?: { uploadId: string; offset: string; source: UploadSourceIdentity } },
 ): Promise<BlobHandle> {
@@ -49,13 +53,11 @@ export async function uploadDescriptor(
   if (options.resume) uploadRouteId(options.resume.uploadId);
   if (offset > size) throw new UploadError(400, 'Resume exceeds declared size');
   if (!Number.isSafeInteger(options.maxChunkBytes) || options.maxChunkBytes < 1) throw new UploadError(400, 'Invalid chunk bound');
-  const exact = descriptor.exact;
-  if (!exact && size > BigInt(Number.MAX_SAFE_INTEGER)) throw new UploadError(422, 'Canonical exact descriptor required');
   if (size > 9223372036854775807n) throw new UploadError(422, 'Canonical descriptor offset exceeds signed 64-bit profile');
   if (!options.freshness || !['immutable', 'revalidate-on-open'].includes(options.freshness.profile)) throw new UploadError(422, 'Stable source freshness binding required');
   const { signal, freshness } = options;
-  const { descriptor: authorizedDescriptor, identity, version, profile } = freshness;
-  if (authorizedDescriptor !== descriptor || identity === null || !['object', 'symbol'].includes(typeof identity)
+  const { fs: authorizedFs, ino: authorizedInode, fh: authorizedHandle, identity, version, profile } = freshness;
+  if (authorizedFs !== fs || authorizedInode !== ino || authorizedHandle !== fh || identity === null || !['object', 'symbol'].includes(typeof identity)
     || typeof version !== 'string' || !version.length || version.length > 256
     || typeof freshness.assertCurrent !== 'function' || typeof freshness.invalidate !== 'function') {
     throw new UploadError(422, 'Qualified retained source identity and version required');
@@ -66,9 +68,8 @@ export async function uploadDescriptor(
 
   // Retain the authorized capabilities before host callbacks can await. Keeping
   // their receivers preserves backend revision state without allowing method or
-  // exact-facet replacement to change this capture's reader or freshness guard.
-  const read = descriptor.read.bind(descriptor);
-  const exactRead = exact?.read.bind(exact);
+  // reader replacement to change this capture's reader or freshness guard.
+  const read = fs.read.bind(fs);
   const assertCurrent = freshness.assertCurrent.bind(freshness);
   const invalidate = freshness.invalidate.bind(freshness);
   // Keep this capture on its admitted authenticated transport, including recovery
@@ -93,10 +94,10 @@ export async function uploadDescriptor(
   async function current() {
     signal?.throwIfAborted();
     try {
-      if (freshness.descriptor !== authorizedDescriptor || freshness.identity !== identity || freshness.version !== version || freshness.profile !== profile)
+      if (freshness.fs !== authorizedFs || freshness.ino !== authorizedInode || freshness.fh !== authorizedHandle || freshness.identity !== identity || freshness.version !== version || freshness.profile !== profile)
         throw new UploadError(409, 'Canonical capture binding changed');
       await assertCurrent(signal);
-      if (freshness.descriptor !== authorizedDescriptor || freshness.identity !== identity || freshness.version !== version || freshness.profile !== profile)
+      if (freshness.fs !== authorizedFs || freshness.ino !== authorizedInode || freshness.fh !== authorizedHandle || freshness.identity !== identity || freshness.version !== version || freshness.profile !== profile)
         throw new UploadError(409, 'Canonical capture binding changed');
     }
     catch (error) {
@@ -142,9 +143,7 @@ export async function uploadDescriptor(
     while (offset < size) {
       await current();
       const count = Number(size - offset > BigInt(options.maxChunkBytes) ? BigInt(options.maxChunkBytes) : size - offset);
-      const data = exactRead
-        ? await exactRead(offset, count, { signal })
-        : await read(Number(offset), count, { signal });
+      const data = await read(ino, fh, offset, count, { signal });
       if (!(data instanceof Uint8Array)) throw new UploadError(503, 'Invalid canonical read response');
       const span = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'byteLength')!.get!.call(data) as number;
       if (span > count) throw new UploadError(503, 'Invalid canonical read response');
@@ -166,7 +165,7 @@ export async function uploadDescriptor(
       offset = end;
     }
     await current();
-    const extra = exactRead ? await exactRead(size, 1, { signal }) : await read(Number(size), 1, { signal });
+    const extra = await read(ino, fh, size, 1, { signal });
     if (!(extra instanceof Uint8Array)) throw new UploadError(503, 'Invalid canonical read response');
     const extraSpan = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'byteLength')!.get!.call(extra) as number;
     if (extraSpan > 1) throw new UploadError(503, 'Invalid canonical read response');

@@ -1113,6 +1113,118 @@ test("overlay cannot resurrect an unlinked lower inode through copy-up", async (
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
 
+test.each(["unlink", "rename", "rmdir", "cleanup"])("overlay %s does not hide later lower entries when no lower name existed", async operation => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    if (operation === "rmdir" || operation === "cleanup") {
+      const entry = await fs.mkdir!(fs.root, bytes("source"), 0o755, { ownCleanup: true });
+      if (operation === "cleanup") await entry.cleanup!.remove();
+      else { await fs.rmdir!(fs.root, bytes("source")); await entry.cleanup!.close(); }
+      await fs.forget(entry.ino, 1);
+    } else {
+      await writeFuseFile(fs, "/source", bytes("upper"));
+      if (operation === "rename") await renameFusePath(fs, "/source", "/target");
+      else await fs.unlink!(fs.root, bytes("source"));
+    }
+    await writeFuseFile(lower, "/source", bytes("later"));
+    expect(text(await readFuseFile(fs, "/source"))).toBe("later");
+    if (operation === "rename") expect(text(await readFuseFile(fs, "/target"))).toBe("upper");
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test.each(["unlink", "rename", "rmdir"] as const)("overlay %s guards absent lower names at the upper commit", async operation => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  if (operation === "rmdir") await mkdirFusePath(upper, "/source");
+  else await writeFuseFile(upper, "/source", bytes("upper"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  if (operation === "rename") {
+    const commit = upper.rename!;
+    upper.rename = async (...args) => {
+      await writeFuseFile(lower, "/source", bytes("raced"));
+      return commit(...args);
+    };
+  } else {
+    const commit = upper[operation]!;
+    upper[operation] = async (...args) => {
+      await writeFuseFile(lower, "/source", bytes("raced"));
+      return commit(...args);
+    };
+  }
+  try {
+    const pending = operation === "rename" ? fs.rename!(fs.root, bytes("source"), fs.root, bytes("target"))
+      : fs[operation]!(fs.root, bytes("source"));
+    await expect(pending).rejects.toMatchObject({ code: "EAGAIN" });
+    if (operation === "rmdir") expect((await statFusePath(upper, "/source")).type).toBe("directory");
+    else expect(text(await readFuseFile(upper, "/source"))).toBe("upper");
+    await expect(statFusePath(upper, "/target")).rejects.toMatchObject({ code: "ENOENT" });
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay owned cleanup guards lower absence at the backing commit", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await mkdirFusePath(upper, "/source");
+  const prepare = upper.prepareTreeCleanup!;
+  upper.prepareTreeCleanup = async (...args) => {
+    const cleanup = await prepare(...args);
+    return { ...cleanup, async remove(options) {
+      await writeFuseFile(lower, "/source", bytes("raced"));
+      await cleanup.remove(options);
+    } };
+  };
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  const entry = await fs.lookup(fs.root, bytes("source"));
+  try {
+    const cleanup = await fs.prepareTreeCleanup!(fs.root, bytes("source"), entry.ino);
+    await expect(cleanup.remove()).rejects.toMatchObject({ code: "EAGAIN" });
+    expect((await statFusePath(upper, "/source")).type).toBe("directory");
+  } finally { await fs.forget(entry.ino, 1); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay retires an exact file whiteout after its lower binding disappears", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    await fs.unlink!(fs.root, bytes("file"));
+    await writeFuseFile(fs, "/file", bytes("upper"));
+    await lower.unlink!(lower.root, bytes("file"));
+    await fs.unlink!(fs.root, bytes("file"));
+    await writeFuseFile(lower, "/file", bytes("later"));
+    expect(text(await readFuseFile(fs, "/file"))).toBe("later");
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay retires a moved directory opacity marker after upper-only removal", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await mkdirFusePath(lower, "/source");
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    await mkdirFusePath(fs, "/private");
+    await renameFusePath(fs, "/source", "/private/moved");
+    await removeFusePath(fs, "/private/moved", { recursive: true });
+    await mkdirFusePath(lower, "/private/moved", { recursive: true });
+    await writeFuseFile(lower, "/private/moved/later", bytes("visible"));
+    expect(text(await readFuseFile(fs, "/private/moved/later"))).toBe("visible");
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay keeps removed children hidden when a directory moves into an upper-only parent", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await mkdirFusePath(lower, "/a/dir", { recursive: true });
+  await writeFuseFile(lower, "/a/dir/removed", bytes("lower"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  const held = await resolveFusePath(fs, "/a/dir");
+  try {
+    await removeFusePath(fs, "/a/dir/removed");
+    await mkdirFusePath(fs, "/b");
+    await renameFusePath(fs, "/a/dir", "/b/dir");
+    expect(await readFuseDirectory(fs, "/b/dir")).toEqual([]);
+    await expect(readFuseFile(fs, "/b/dir/removed")).rejects.toMatchObject({ code: "ENOENT" });
+    expect(text(await readFuseFile(lower, "/a/dir/removed"))).toBe("lower");
+  } finally { await held.forget(); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
 test("overlay bounds retained whiteouts before removal and permits reuse", async () => {
   const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
   const component = bytes("d".repeat(250));
@@ -1131,6 +1243,8 @@ test("overlay bounds retained whiteouts before removal and permits reuse", async
   }
   const protectedFile = await upper.create!(upperParent, bytes("protected"), { flag: "wx" });
   await upper.release(protectedFile.ino, protectedFile.fh); await upper.forget(protectedFile.ino, 1);
+  const protectedLower = await lower.create!(lowerParent, bytes("protected"), { flag: "wx" });
+  await lower.release(protectedLower.ino, protectedLower.fh); await lower.forget(protectedLower.ino, 1);
   const fs = createOverlayFuseFileSystem({ lower, upper });
   let parent = fs.root;
   try {
@@ -1150,6 +1264,15 @@ test("overlay bounds retained whiteouts before removal and permits reuse", async
     await expect(fs.unlink!(parent, bytes("protected"))).rejects.toMatchObject({ code: "ENOSPC" });
     const protectedEntry = await upper.lookup(upperParent, bytes("protected"));
     await upper.forget(protectedEntry.ino, 1);
+    const transient = await fs.create!(parent, bytes("transient"), { flag: "wx" });
+    await fs.release(transient.ino, transient.fh); await fs.forget(transient.ino, 1);
+    await fs.unlink!(parent, bytes("transient"));
+    for (const name of ["temp0000", "temp0001", "temp0002"]) {
+      const file = await fs.create!(parent, bytes(name), { flag: "wx" });
+      await fs.release(file.ino, file.fh); await fs.forget(file.ino, 1);
+      await fs.rename!(parent, bytes(name), parent, bytes("finalout"));
+    }
+    await fs.unlink!(parent, bytes("finalout"));
     const replacement = await fs.create!(parent, bytes("file0"), { flag: "w" });
     await fs.release(replacement.ino, replacement.fh); await fs.forget(replacement.ino, 1);
     await fs.unlink!(parent, bytes("file0"));
@@ -1172,4 +1295,69 @@ test("overlay bounds retained whiteouts before removal and permits reuse", async
     await fs.forget(privateDirectory.ino, 1);
     await fs.forget(parent, 1);
   } finally { await fs.destroy(); await lower.forget(lowerParent, 1); await upper.forget(upperParent, 1); await lower.destroy(); await upper.destroy(); }
+});
+
+test.each(["rmdir", "cleanup"])("overlay %s reclaims child markers after the lower directory disappears", async operation => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await mkdirFusePath(lower, "/directory");
+  await writeFuseFile(lower, "/directory/child", bytes("original"));
+  await mkdirFusePath(upper, "/directory");
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  const directory = await fs.lookup(fs.root, bytes("directory"));
+  try {
+    await fs.unlink!(directory.ino, bytes("child"));
+    await removeFusePath(lower, "/directory", { recursive: true });
+    if (operation === "rmdir") await fs.rmdir!(fs.root, bytes("directory"));
+    else await (await fs.prepareTreeCleanup!(fs.root, bytes("directory"), directory.ino)).remove();
+    await mkdirFusePath(lower, "/directory");
+    await writeFuseFile(lower, "/directory/child", bytes("later"));
+    expect(text(await readFuseFile(fs, "/directory/child"))).toBe("later");
+  } finally { await fs.forget(directory.ino, 1); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test.each(["rmdir", "cleanup", "rename"])("overlay %s reclaims child whiteout budget before committing a directory marker", async operation => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const component = bytes("d".repeat(250));
+  let lowerParent = lower.root, lowerGrand = lower.root;
+  for (let index = 0; index < 100; index++) {
+    const entry = await lower.mkdir!(lowerParent, component, 0o755);
+    if (index === 99) lowerGrand = lowerParent;
+    else if (lowerParent !== lower.root) await lower.forget(lowerParent, 1);
+    lowerParent = entry.ino;
+  }
+  for (let index = 0; index < 611; index++) {
+    const file = await lower.create!(lowerParent, bytes(String(index).padStart(8, "0")), { flag: "wx" });
+    await lower.release(file.ino, file.fh); await lower.forget(file.ino, 1);
+  }
+  const sibling = await lower.create!(lowerGrand, bytes("sibling"), { flag: "wx" });
+  await lower.release(sibling.ino, sibling.fh); await lower.forget(sibling.ino, 1);
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  let parent = fs.root, grand = fs.root;
+  try {
+    for (let index = 0; index < 100; index++) {
+      const entry = await fs.lookup(parent, component);
+      if (index === 99) grand = parent;
+      else if (parent !== fs.root) await fs.forget(parent, 1);
+      parent = entry.ino;
+    }
+    for (let index = 0; index < 611; index++) await fs.unlink!(parent, bytes(String(index).padStart(8, "0")));
+    if (operation === "rmdir") await fs.rmdir!(grand, component);
+    if (operation === "cleanup") {
+      const cleanup = await fs.prepareTreeCleanup!(grand, component, parent);
+      await cleanup.remove();
+    }
+    if (operation === "rename") await fs.rename!(grand, component, fs.root, bytes("moved"));
+    await expect(fs.lookup(grand, component)).rejects.toMatchObject({ code: "ENOENT" });
+    await fs.unlink!(grand, bytes("sibling"));
+    const replacement = await fs.mkdir!(grand, component, 0o755);
+    const dh = await fs.opendir(replacement.ino);
+    expect((await fs.readdir(replacement.ino, dh, 0n, 1)).entries).toEqual([]);
+    await fs.releasedir(replacement.ino, dh); await fs.forget(replacement.ino, 1);
+    const original = await lower.lookup(lowerParent, bytes("00000000"));
+    await lower.forget(original.ino, 1);
+    await fs.forget(parent, 1); await fs.forget(grand, 1);
+  } finally {
+    await fs.destroy(); await lower.forget(lowerParent, 1); await lower.forget(lowerGrand, 1);
+    await lower.destroy(); await upper.destroy();
+  }
 });

@@ -650,7 +650,7 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
           treeCleanups.delete(cleanup);
           retiring = Promise.resolve().then(() => {
             if (!remove) return;
-            controls.signal?.throwIfAborted();
+            checkMutation(controls, "removeTree");
             if (!target.parent.nlink || target.parent.entries.get(target.name) !== node) return fail("EAGAIN", "removeTree");
             if (expected !== undefined && (node.revision !== expected.revision || !Number.isSafeInteger(node.revision))) return fail("EAGAIN", "removeTree");
             this.removeLocation(target, target.name, "removeTree", true);

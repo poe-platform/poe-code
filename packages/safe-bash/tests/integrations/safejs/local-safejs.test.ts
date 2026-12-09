@@ -3,12 +3,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
-import { makeSafeJsFsModule, makeSafeJsShellModule } from "../../../src/integrations/safejs/index.js";
+import { makeSafeJsShellModule } from "../../../src/integrations/safejs/index.js";
 import type { ShellHostOperation } from "../../../src/integrations/safejs/index.js";
 import { record } from "../../../src/integrations/safejs/values.js";
-import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, writeFuseFile, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 
 const localRoot = process.env.SAFEJS_LOCAL_ROOT;
 const skip = localRoot === undefined ? "Set SAFEJS_LOCAL_ROOT to an existing poe-code/packages/safejs checkout" : false;
@@ -52,21 +52,22 @@ function successful(value: unknown): Record<string, unknown> {
   return result;
 }
 
-test("real SafeJS: shell and fs share one VFS; stats/dirents cross as guest-safe values", { skip }, async () => {
+test("real SafeJS: shell and fs share one VFS; stats/dirents cross as guest-safe values", { skip }, async t => {
   const safejs = await localSafeJs();
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/data");
-  await fs.writeFile("/data/original", Buffer.from("original"));
+  const fs = createMemoryFuseFileSystem();
+  t.after(() => fs.destroy());
+  await mkdirFusePath(fs, "/data");
+  await writeFuseFile(fs, "/data/original", Buffer.from("original"));
   const controller = new AbortController();
   const shell = makeSafeJsShellModule(async (source, options) => {
     assert.equal(source, "copy virtual");
     assert.equal(options.signal, controller.signal);
-    assert.equal(options.fs, fs.fuse!);
+    assert.equal(options.fs, fs);
     const bytes = await readFuseFile(options.fs, "/data/input", { signal: options.signal });
     await writeFuseFile(options.fs, "/data/output", bytes, { signal: options.signal });
     return { stdout: Buffer.from(bytes).toString(), stderr: "", exitCode: 0, hostObject: options.fs };
-  }, { fs: fs.fuse!, signal: controller.signal, replayPolicy: "read-side-effect", declareHostOperation: safejs.declareHostOperation });
-  const fsModule = record(makeSafeJsFsModule(safejs.makeFsModule, fs.fuse!, { signal: controller.signal }), "fs module");
+  }, { fs: fs, signal: controller.signal, replayPolicy: "read-side-effect", declareHostOperation: safejs.declareHostOperation });
+  const fsModule = record(safejs.makeFsModule({ adapter: fs, signal: controller.signal }), "fs module");
   assert.equal(safejs.readHostOperationPolicy(fsModule.readFile), "re-issue");
   const result = successful(await safejs.run([
     'import { readFile, writeFile, stat, readdir } from "fs";',
@@ -90,17 +91,18 @@ test("real SafeJS: shell and fs share one VFS; stats/dirents cross as guest-safe
   assert.ok(Array.isArray(snapshot.hostCalls));
   const calls = snapshot.hostCalls.map((call: unknown) => record(call, "host call"));
   assert.ok(calls.some((call) => call.moduleId === "shell" && call.operation === "exec" && call.policy === "read-side-effect" && call.lifecycle === "consumed"));
-  assert.ok(calls.some((call) => call.moduleId === "fs" && call.operation === "writeFile" && call.policy === "read-side-effect"));
+  assert.ok(calls.some((call) => call.moduleId === "fs" && call.operation === "default.writeFile" && call.policy === "read-side-effect"));
 });
 
-test("real SafeJS: guest cannot select host fs, guest signals, or binary results", { skip }, async () => {
+test("real SafeJS: guest cannot select host fs, guest signals, or binary results", { skip }, async t => {
   const safejs = await localSafeJs();
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/file", Buffer.from("body"));
+  const fs = createMemoryFuseFileSystem();
+  t.after(() => fs.destroy());
+  await writeFuseFile(fs, "/file", Buffer.from("body"));
   const controller = new AbortController();
   let executions = 0;
   const shell = makeSafeJsShellModule(() => { executions += 1; return { stdout: "", stderr: "", exitCode: 0 }; }, {
-    fs: fs.fuse!, signal: controller.signal, replayPolicy: "read-side-effect", declareHostOperation: safejs.declareHostOperation,
+    fs: fs, signal: controller.signal, replayPolicy: "read-side-effect", declareHostOperation: safejs.declareHostOperation,
   });
   const result = successful(await safejs.run([
     'import { readFile } from "fs";',
@@ -110,14 +112,15 @@ test("real SafeJS: guest cannot select host fs, guest signals, or binary results
     'try { await readFile("/file"); } catch (error) { failures += 1; }',
     'try { await readFile("/etc/passwd", "utf8"); } catch (error) { if (error.code === "ENOENT") failures += 1; }',
     'return failures;',
-  ].join("\n"), { modules: { fs: makeSafeJsFsModule(safejs.makeFsModule, fs.fuse!), shell } }));
+  ].join("\n"), { modules: { fs: safejs.makeFsModule({ adapter: fs }), shell } }));
   assert.equal(result.returnValue, 3);
   assert.equal(executions, 0);
 });
 
-test("real SafeJS: cancellation reaches the executor only through explicit host wiring", { skip }, async () => {
+test("real SafeJS: cancellation reaches the executor only through explicit host wiring", { skip }, async t => {
   const safejs = await localSafeJs();
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
+  t.after(() => fs.destroy());
   const controller = new AbortController();
   let notify: () => void = () => undefined;
   const started = new Promise<void>((resolve) => { notify = resolve; });
@@ -126,7 +129,7 @@ test("real SafeJS: cancellation reaches the executor only through explicit host 
     observedSignal = options.signal;
     notify();
     return new Promise(() => undefined);
-  }, { fs: fs.fuse!, signal: controller.signal, replayPolicy: "read-side-effect", declareHostOperation: safejs.declareHostOperation });
+  }, { fs: fs, signal: controller.signal, replayPolicy: "read-side-effect", declareHostOperation: safejs.declareHostOperation });
   const pending = Promise.resolve(safejs.run('import { exec } from "shell"; await exec("slow");', {
     modules: { shell }, signal: controller.signal,
   }));
@@ -143,15 +146,16 @@ test("real SafeJS: cancellation reaches the executor only through explicit host 
   assert.equal(observedSignal.aborted, true);
 });
 
-test("real SafeJS: a pending effectful shell call requires reconciliation, never blind replay", { skip }, async () => {
+test("real SafeJS: a pending effectful shell call requires reconciliation, never blind replay", { skip }, async t => {
   const safejs = await localSafeJs();
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
+  t.after(() => fs.destroy());
   const controller = new AbortController();
   let executions = 0;
   let complete: (value: { stdout: string; stderr: string; exitCode: number }) => void = () => undefined;
   const waiting = new Promise<{ stdout: string; stderr: string; exitCode: number }>((resolve) => { complete = resolve; });
   const shell = makeSafeJsShellModule(async () => { executions += 1; return waiting; }, {
-    fs: fs.fuse!, signal: controller.signal, replayPolicy: "read-side-effect", declareHostOperation: safejs.declareHostOperation,
+    fs: fs, signal: controller.signal, replayPolicy: "read-side-effect", declareHostOperation: safejs.declareHostOperation,
   });
   const source = 'import { exec } from "shell"; const result = await exec("effect"); return result.stdout;';
   const pending = safejs.run(source, { modules: { shell }, signal: controller.signal });
@@ -171,22 +175,20 @@ test("real SafeJS: a pending effectful shell call requires reconciliation, never
   }
 });
 
-test("local SafeJS types: bridge, injected factories, declaration, and run modules are structurally assignable", { skip }, () => {
+test("local SafeJS types: native filesystem, injected factories, declaration, and run modules are structurally assignable", { skip }, () => {
   if (localRoot === undefined) throw new Error("SAFEJS_LOCAL_ROOT is required");
   const probePath = join(import.meta.dirname, "local-safejs-type-probe.ts");
   const source = [
-    `import { makeFsModule, type FsImplementation } from ${JSON.stringify(join(localRoot, "src/modules/fs.js"))};`,
+    `import { makeFsModule } from ${JSON.stringify(join(localRoot, "src/modules/fs.js"))};`,
     `import { declareHostOperation } from ${JSON.stringify(join(localRoot, "src/interp/host-bridge.js"))};`,
     `import { run } from ${JSON.stringify(join(localRoot, "src/run.js"))};`,
-    'import { createNodeFsBridge, makeSafeJsFsModule, makeSafeJsShellModule } from "../../../src/integrations/safejs/index.js";',
-    'import { MemoryFileSystem } from "../../../src/fs/memory/index.js";',
-    'const fs = new MemoryFileSystem();',
+    'import { makeSafeJsShellModule } from "../../../src/integrations/safejs/index.js";',
+    'import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";',
+    'const fs = createMemoryFuseFileSystem();',
     'const signal = new AbortController().signal;',
-    'const implementation: FsImplementation = createNodeFsBridge(fs, { signal });',
-    'const fsModule = makeSafeJsFsModule(makeFsModule, fs.fuse!, { signal });',
-    'const shell = makeSafeJsShellModule(async () => ({stdout: "", stderr: "", exitCode: 0}), { fs: fs.fuse!, signal, replayPolicy: "read-side-effect", declareHostOperation });',
+    'const fsModule = makeFsModule({ adapter: fs, signal });',
+    'const shell = makeSafeJsShellModule(async () => ({stdout: "", stderr: "", exitCode: 0}), { fs: fs, signal, replayPolicy: "read-side-effect", declareHostOperation });',
     'void run("return 1;", { signal, modules: { fs: fsModule, shell } });',
-    'void implementation;',
   ].join("\n");
   const options: ts.CompilerOptions = {
     noEmit: true, strict: true, exactOptionalPropertyTypes: true, noUncheckedIndexedAccess: true,
@@ -207,11 +209,12 @@ test("local SafeJS types: bridge, injected factories, declaration, and run modul
   assert.deepEqual(diagnostics.map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")), []);
 });
 
-test("real SafeJS plus concrete Shell and MemoryFileSystem: stdin, pipes, and shared writes", { skip, timeout: 5000 }, async () => {
+test("real SafeJS plus concrete Shell and native memory: stdin, pipes, and shared writes", { skip, timeout: 5000 }, async t => {
   const safejs = await localSafeJs();
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const controller = new AbortController();
-  const executor = new Shell({ fs: fs.fuse! });
+  const executor = new Shell({ fs: fs });
+  t.after(async () => { await executor.dispose(); await fs.destroy(); });
   executor.register({
     name: "relay",
     async execute(context) {
@@ -220,7 +223,7 @@ test("real SafeJS plus concrete Shell and MemoryFileSystem: stdin, pipes, and sh
     },
   });
   const shell = makeSafeJsShellModule(executor, {
-    fs: fs.fuse!, signal: controller.signal, replayPolicy: "read-side-effect", declareHostOperation: safejs.declareHostOperation,
+    fs: fs, signal: controller.signal, replayPolicy: "read-side-effect", declareHostOperation: safejs.declareHostOperation,
   });
   const result = successful(await safejs.run([
     'import { readFile } from "fs";',
@@ -229,7 +232,7 @@ test("real SafeJS plus concrete Shell and MemoryFileSystem: stdin, pipes, and sh
     'return JSON.stringify({ exitCode: result.exitCode, content: await readFile("/output", "utf8") });',
   ].join("\n"), {
     signal: controller.signal,
-    modules: { fs: makeSafeJsFsModule(safejs.makeFsModule, fs.fuse!, { signal: controller.signal }), shell },
+    modules: { fs: safejs.makeFsModule({ adapter: fs, signal: controller.signal }), shell },
   }));
   assert.equal(result.returnValue, JSON.stringify({ exitCode: 0, content: "real pipeline" }));
 });

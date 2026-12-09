@@ -130,7 +130,7 @@ it('refuses an oversized upload descriptor fragment before transmitting any chun
  const release = vi.spyOn(fs, 'release');
  onTestFinished(async () => { await file.release(); await fs.destroy(); });
  const declaration = { size: '2', digest: '0'.repeat(64) };
- const uploadChunk = vi.fn(); const abortUpload = vi.fn(async () => {});
+ const uploadChunk = vi.fn(); const abortUpload = vi.fn(async () => ({ ...declaration, uploadId: "u", state: "aborted" as const, committedOffset: "0" }));
  await expect(uploadDescriptor({
   beginUpload: async () => ({ ...declaration, uploadId: 'u', state: 'open', committedOffset: '0' }),
   inspectUpload: vi.fn(), uploadChunk, commitUpload: vi.fn(), abortUpload,

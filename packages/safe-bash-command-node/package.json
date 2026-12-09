@@ -127,10 +127,6 @@
       "types": "./dist/integrations/safejs/shell.d.ts",
       "import": "./dist/integrations/safejs/shell.js"
     },
-    "./integrations/safejs/filesystem": {
-      "types": "./dist/integrations/safejs/filesystem.d.ts",
-      "import": "./dist/integrations/safejs/filesystem.js"
-    },
     "./integrations/safejs/values": {
       "types": "./dist/integrations/safejs/values.d.ts",
       "import": "./dist/integrations/safejs/values.js"

@@ -1151,3 +1151,34 @@ for (const remove of [false, true]) test(`overlay destroy preserves caller clean
     else await file.cleanup!.close();
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+
+test("overlay renames upper special entries without reading payload", async () => {
+  for (const [type, mode] of [["character", 0o020000], ["fifo", 0o010000], ["socket", 0o140000]] as const) {
+    for (const inUpper of [false, true]) {
+      const provider = createMemoryFuseFileSystem(), other = createMemoryFuseFileSystem();
+      await writeFuseFile(provider, "/source", bytes("payload"));
+      const describe = (stat: Awaited<ReturnType<typeof provider.getattr>>) => stat.type === "file" ? { ...stat, type, mode: (stat.mode! & 0o7777) | mode } : stat;
+      const lookup = provider.lookup, getattr = provider.getattr;
+      provider.lookup = async (...args) => { const entry = await lookup(...args); return { ...entry, attr: describe(entry.attr) }; };
+      provider.getattr = async (...args) => describe(await getattr(...args));
+      provider.open = async () => { throw new Error("rename opened a special-file payload"); };
+      provider.read = async () => { throw new Error("rename read a special-file payload"); };
+      const fs = createOverlayFuseFileSystem(inUpper ? { upper: provider, lower: other } : { upper: other, lower: provider });
+      try {
+        const before = await fs.lookup(fs.root, bytes("source"));
+        const rename = fs.rename!(fs.root, bytes("source"), fs.root, bytes("target"));
+        if (inUpper) {
+          await rename;
+          const after = await fs.lookup(fs.root, bytes("target"));
+          assert.equal(after.ino, before.ino); assert.equal(after.attr.type, type); assert.equal(after.attr.mode! & 0o170000, mode);
+          await assert.rejects(fs.lookup(fs.root, bytes("source")), { code: "ENOENT" }); await fs.forget(after.ino, 1);
+        } else {
+          await assert.rejects(rename, { code: "ENOTSUP" });
+          await assert.rejects(other.lookup(other.root, bytes("target")), { code: "ENOENT" });
+        }
+        await fs.forget(before.ino, 1);
+      } finally { await fs.destroy(); await provider.destroy(); await other.destroy(); }
+    }
+  }
+});

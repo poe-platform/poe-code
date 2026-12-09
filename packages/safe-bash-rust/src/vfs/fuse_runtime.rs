@@ -1,8 +1,12 @@
 //! Path traversal over retained FUSE authority, shared by filesystem consumers.
 mod io;
+mod output;
 pub use io::{
     FuseReadOptions, FuseReadStream, OpenedFuseFile, open_fuse_file, read_fuse_file,
     read_fuse_file_stream,
+};
+pub use output::{
+    OpenFuseOutputOptions, open_fuse_output, write_fuse_file, write_fuse_file_stream,
 };
 
 use super::VfsEntryKind;
@@ -55,6 +59,7 @@ impl ResolvedFusePath<'_> {
 pub struct FusePublicationTarget<'a> {
     pub parent: FuseInode,
     pub name: Vec<u8>,
+    pub canonical_path: Vec<u8>,
     pub entry: Option<FuseEntry>,
     pub ancestors: Vec<FuseAncestorBinding>,
     references: LookupReferences<'a>,
@@ -158,7 +163,12 @@ pub fn resolve_fuse_publication_target<'a>(
 ) -> Result<FusePublicationTarget<'a>, String> {
     match walk_fuse_path(fs, path, options, true)? {
         Resolution::Target(target) => Ok(target),
-        Resolution::Path(_) => unreachable!(),
+        Resolution::Path(mut path) => match path.forget() {
+            Ok(()) => Err("EBUSY: publication target is the root".into()),
+            Err(cleanup) => Err(format!(
+                "EBUSY: publication target is the root; lookup cleanup also failed: {cleanup}"
+            )),
+        },
     }
 }
 
@@ -318,9 +328,6 @@ fn walk_fuse_path<'a>(
             fs.access(entry.ino, 1, controls)?;
         }
         controls.check()?;
-        if target && absent.is_none() && chain.len() < 2 {
-            return Err("EBUSY: publication target is the root".into());
-        }
         Ok(())
     })();
     if let Err(error) = result {
@@ -334,7 +341,15 @@ fn walk_fuse_path<'a>(
             Err(cleanup) => Err(format!("{primary}; lookup cleanup also failed: {cleanup}")),
         };
     }
-    if target {
+    let mut canonical_path = Vec::new();
+    for name in names.iter().chain(absent.iter().map(|(_, name)| name)) {
+        canonical_path.push(b'/');
+        canonical_path.extend_from_slice(name);
+    }
+    if canonical_path.is_empty() {
+        canonical_path.push(b'/');
+    }
+    if target && (absent.is_some() || chain.len() > 1) {
         let (parent, name, entry) = if let Some((parent, name)) = absent {
             (parent, name, None)
         } else {
@@ -344,18 +359,11 @@ fn walk_fuse_path<'a>(
         return Ok(Resolution::Target(FusePublicationTarget {
             parent,
             name,
+            canonical_path,
             entry,
             ancestors,
             references,
         }));
-    }
-    let mut canonical_path = Vec::new();
-    for name in names {
-        canonical_path.push(b'/');
-        canonical_path.extend_from_slice(&name);
-    }
-    if canonical_path.is_empty() {
-        canonical_path.push(b'/');
     }
     Ok(Resolution::Path(ResolvedFusePath {
         entry: chain.pop().unwrap(),

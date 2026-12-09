@@ -1,0 +1,9 @@
+-	w	new	OK	new
+old	w	new	OK	new
+-	wx	new	OK	new
+old	wx	new	EEXIST	old
+-	a	new	OK	new
+old	a	new	OK	oldnew
+-	ax	new	OK	new
+old	ax	new	EEXIST	old
+old	w	-	OK	-

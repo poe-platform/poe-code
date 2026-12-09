@@ -1,0 +1,120 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { createMemoryFuseFileSystem } from "../../safe-fs/src/fs/memory/index.js";
+import { FsError } from "../../safe-fs/src/contracts/errors.js";
+import { writeFuseFile, readFuseFile, openFuseFile } from "../../safe-fs/src/fs/fuse-runtime.js";
+const bytes = (value: string) => new TextEncoder().encode(value);
+for (const row of readFileSync(new URL("./fixtures/fuse-output.tsv", import.meta.url), "utf8").trim().split("\n")) test(`shared runtime output: ${row}`, async () => {
+  const [initial, flag, data, outcome, expected] = row.split("\t");
+  const fs = createMemoryFuseFileSystem();
+  if (initial !== "-") await writeFuseFile(fs, "/file", bytes(initial));
+  try {
+    const writing = writeFuseFile(fs, "/file", bytes(data === "-" ? "" : data), { flag: flag as "w" | "wx" | "a" | "ax" });
+    if (outcome === "OK") await writing; else await assert.rejects(writing, { code: outcome });
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes(expected === "-" ? "" : expected));
+  } finally { await fs.destroy(); }
+});
+
+test("output follows missing link targets and retains the acquired inode", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const dir = await fs.mkdir!(fs.root, bytes("dir"), 0o755); await fs.symlink!(fs.root, bytes("link"), bytes("dir/file"));
+  try {
+    await writeFuseFile(fs, "/link", bytes("old"), { mode: 0o600 });
+    assert.deepEqual(await readFuseFile(fs, "/dir/file"), bytes("old"));
+    assert.equal((await fs.lookup(dir.ino, bytes("file"))).attr.mode, 0o100600);
+    const opened = await openFuseFile(fs, "/link", { flag: "a", access: "readwrite" });
+    await fs.rename!(dir.ino, bytes("file"), fs.root, bytes("moved")); await writeFuseFile(fs, "/dir/file", bytes("replacement"));
+    await fs.append!(opened.ino, opened.fh, bytes("+")); await opened.release();
+    assert.deepEqual(await readFuseFile(fs, "/moved"), bytes("old+"));
+    assert.deepEqual(await readFuseFile(fs, "/dir/file"), bytes("replacement"));
+    await assert.rejects(openFuseFile(fs, "/link", { flag: "wx" }), { code: "EEXIST" });
+    await assert.rejects(openFuseFile(fs, "/link", { flag: "w", noFollow: true }), { code: "ELOOP" });
+  } finally { await fs.destroy(); }
+});
+
+test("root output follows open error precedence", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await fs.mkdir!(fs.root, bytes("dir"), 0o755); await fs.symlink!(fs.root, bytes("root"), bytes("/"));
+  try {
+    for (const path of ["/", "/.", "/dir/..", "/root"]) {
+      await assert.rejects(openFuseFile(fs, path, { flag: "w" }), { code: "EISDIR" });
+      await assert.rejects(openFuseFile(fs, path, { flag: "wx" }), { code: "EEXIST" });
+    }
+  } finally { await fs.destroy(); }
+});
+
+for (const flag of ["w", "a"] as const) test(`bounded ${flag} handles partial write counts`, async () => {
+  const raw = createMemoryFuseFileSystem();
+  await writeFuseFile(raw, "/file", bytes("prefix"));
+  const sizes: number[] = [];
+  const fs = { ...raw,
+    async write(ino, fh, offset, chunk, controls) { sizes.push(chunk.length); return raw.write!(ino, fh, offset, chunk.subarray(0, 257), controls); },
+    async append(ino, fh, chunk, controls) { sizes.push(chunk.length); return raw.append!(ino, fh, chunk.subarray(0, 257), controls); },
+  };
+  try {
+    const input = Uint8Array.from({ length: 70000 }, (_, index) => index & 255);
+    await writeFuseFile(fs, "/file", input, { flag });
+    assert.deepEqual(await readFuseFile(fs, "/file"), flag === "a" ? new Uint8Array(Buffer.concat([bytes("prefix"), input])) : input);
+    assert.equal(sizes[0], 65536); assert.ok(sizes.every(size => size <= 65536)); assert.ok(sizes.length > 2);
+  } finally { await raw.destroy(); }
+});
+
+for (const foreign of [false, true]) test(`refused first write owns only empty creation (foreign=${foreign})`, async () => {
+  const raw = createMemoryFuseFileSystem();
+  let calls = 0;
+  const fs = { ...raw, async write() { calls++; if (foreign) await writeFuseFile(raw, "/file", bytes("foreign")); throw new FsError("ENOSPC"); } };
+  try {
+    await assert.rejects(writeFuseFile(fs, "/file", bytes("data")), { code: "ENOSPC" });
+    assert.equal(calls, 1);
+    if (foreign) assert.deepEqual(await readFuseFile(fs, "/file"), bytes("foreign"));
+    else await assert.rejects(raw.lookup(raw.root, bytes("file")), { code: "ENOENT" });
+  } finally { await raw.destroy(); }
+});
+
+test("ordinary streaming output applies backpressure and cancels pending input", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const controller = new AbortController();
+  let pulled!: () => void;
+  const pending = new Promise<void>(resolve => { pulled = resolve; });
+  let calls = 0, closes = 0;
+  const source = { [Symbol.asyncIterator]() { return {
+    async next(): Promise<IteratorResult<Uint8Array>> {
+      calls++;
+      if (calls === 1) return { done: false, value: bytes("abc") };
+      assert.deepEqual(await readFuseFile(fs, "/file"), bytes("abc"));
+      pulled(); return new Promise(() => {});
+    },
+    async return() { closes++; return { done: true as const, value: undefined }; },
+  }; } };
+  const writing = writeFuseFile(fs, "/file", source, { signal: controller.signal, flag: "wx" });
+  const failed = assert.rejects(writing, /cancelled/);
+  await pending; controller.abort(new Error("cancelled")); await failed;
+  assert.equal(calls, 2); assert.equal(closes, 1);
+  assert.deepEqual(await readFuseFile(fs, "/file"), bytes("abc"));
+  await fs.destroy();
+});
+
+test("explicit output synchronization runs before release", async () => {
+  const raw = createMemoryFuseFileSystem();
+  const events: string[] = [];
+  const fs = { ...raw,
+    async fsync(...args: Parameters<NonNullable<typeof raw.fsync>>) { events.push("sync"); return raw.fsync!(...args); },
+    async release(...args: Parameters<typeof raw.release>) { events.push("release"); return raw.release(...args); },
+  };
+  await writeFuseFile(fs, "/file", bytes("data"), { flush: true });
+  assert.deepEqual(events, ["sync", "release"]);
+  await raw.destroy();
+});
+
+test("successful streaming append consumes every chunk before synchronization", async () => {
+  const raw = createMemoryFuseFileSystem();
+  await writeFuseFile(raw, "/file", bytes("prefix"));
+  const events: string[] = [];
+  const fs = { ...raw, async fsync(...args: Parameters<NonNullable<typeof raw.fsync>>) { events.push("sync"); return raw.fsync!(...args); } };
+  async function* source() { yield bytes("abc"); yield bytes("+"); events.push("eof"); }
+  await writeFuseFile(fs, "/file", source(), { flag: "a", flush: true });
+  assert.deepEqual(events, ["eof", "sync"]);
+  assert.deepEqual(await readFuseFile(raw, "/file"), bytes("prefixabc+"));
+  await raw.destroy();
+});

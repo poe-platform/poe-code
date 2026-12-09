@@ -259,11 +259,11 @@ fn write_output_chunk(
         let chunk = &bytes[position..bytes.len().min(position.saturating_add(65536))];
         let count = if append {
             file.fs
-                .append(file.path.entry.ino, file.fh, chunk, controls)?
+                .append(file.path.entry.ino, file.fh, chunk, &FuseMutationOptions { operation: controls.clone(), ..Default::default() })?
                 .count
         } else {
             file.fs
-                .write(file.path.entry.ino, file.fh, *offset, chunk, controls)?
+                .write(file.path.entry.ino, file.fh, *offset, chunk, &FuseMutationOptions { operation: controls.clone(), ..Default::default() })?
         };
         if count == 0 || count > chunk.len() {
             return Err("EIO: invalid output write count".into());

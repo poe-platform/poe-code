@@ -940,6 +940,19 @@ fn real_admission_never_promises_atomic_guards_or_publication() {
     fuse_async::block_on(write_fuse_file(&fs, b"/file", b"data", &Default::default())).unwrap();
     let entry = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
     assert!(!entry.stat.anonymous_files && entry.stat.permissions);
+    let open = FuseOpenOptions { access: FuseAccess::ReadWrite, synchronization: None, write_operation: None, special: None };
+    let fh = fuse_async::block_on(fs.open(entry.ino, &open, &Default::default())).unwrap();
+    let guards = FuseMutationOptions {
+        ancestors: &[FuseAncestorBinding { parent: fs.root(), name: b"file".to_vec(), ino: entry.ino }],
+        ..Default::default()
+    };
+    for result in [
+        fuse_async::block_on(fs.open(entry.ino, &open, &guards)).map(|_| ()),
+        fs.write(entry.ino, fh, 0, b"bad", &guards).map(|_| ()),
+        fs.append(entry.ino, fh, b"bad", &guards).map(|_| ()),
+    ] { assert!(result.unwrap_err().starts_with("ENOTSUP:")); }
+    assert_eq!(fs.read(entry.ino, fh, 0, 16, &Default::default()).unwrap(), b"data");
+    fs.release(entry.ino, fh, &Default::default()).unwrap();
     fs.forget(entry.ino, 1).unwrap();
     fuse_async::block_on(fs.destroy()).unwrap();
 }

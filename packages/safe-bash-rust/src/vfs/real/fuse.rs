@@ -672,11 +672,11 @@ impl FuseFileSystem for RealFuse {
         &'a self,
         ino: FuseInode,
         open: &'a FuseOpenOptions,
-        options: &'a FuseOptions<'a>,
+        options: &'a FuseMutationOptions<'a>,
     ) -> FuseFuture<'a, FuseFileHandle> {
         Box::pin(async move {
             let mut state = self.admit()?;
-            options.check()?;
+            mutation(options)?;
             if open.special.is_some() {
                 return Err("ENOTSUP: special file open unavailable".into());
             }
@@ -687,7 +687,7 @@ impl FuseFileSystem for RealFuse {
                 FuseAccess::ReadWrite => 2,
             };
             let file = reopen(&node.file, flags)?;
-            options.check()?;
+            options.operation.check()?;
             let id = state.allocate();
             state.handles.insert(
                 id,
@@ -1202,7 +1202,7 @@ impl FuseFileSystem for RealFuse {
         fh: FuseFileHandle,
         offset: u64,
         bytes: &[u8],
-        options: &FuseOptions<'_>,
+        options: &FuseMutationOptions<'_>,
     ) -> Result<usize, String> {
         let state = self.admit()?;
         let held = self.handle(&state, ino, fh)?;
@@ -1210,7 +1210,7 @@ impl FuseFileSystem for RealFuse {
             return Err("EBADF: file is not writable".into());
         }
         validate_offset(offset)?;
-        options.check()?;
+        mutation(options)?;
         held.file
             .write_at(&bytes[..bytes.len().min(65536)], offset)
             .map_err(error)
@@ -1220,14 +1220,14 @@ impl FuseFileSystem for RealFuse {
         ino: FuseInode,
         fh: FuseFileHandle,
         bytes: &[u8],
-        options: &FuseOptions<'_>,
+        options: &FuseMutationOptions<'_>,
     ) -> Result<FuseAppendResult, String> {
         let state = self.admit()?;
         let held = self.handle(&state, ino, fh)?;
         if !held.access.writable() {
             return Err("EBADF: file is not writable".into());
         }
-        options.check()?;
+        mutation(options)?;
         let vector = IoVec {
             base: bytes.as_ptr().cast(),
             len: bytes.len().min(65536),

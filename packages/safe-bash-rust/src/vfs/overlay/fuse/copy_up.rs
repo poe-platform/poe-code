@@ -155,7 +155,7 @@ impl OverlayFuse {
                             write_operation: None,
                             special: None,
                         },
-                        options,
+                        &FuseMutationOptions { operation: options.clone(), ..Default::default() },
                     )
                     .await?;
                 Some(Source {

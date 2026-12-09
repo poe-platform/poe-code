@@ -303,18 +303,18 @@ impl FuseFileSystem for GatedFs {
         &'a self,
         ino: FuseInode,
         open: &'a FuseOpenOptions,
-        options: &'a FuseOptions<'a>,
+        options: &'a FuseMutationOptions<'a>,
     ) -> FuseFuture<'a, FuseFileHandle> {
         Box::pin(async move {
             use std::future::Future;
             let mut ready = Box::pin(self.gate.cancelled());
-            let mut cancel = options.cancel.map(|token| Box::pin(token.cancelled()));
+            let mut cancel = options.operation.cancel.map(|token| Box::pin(token.cancelled()));
             std::future::poll_fn(|cx| {
                 if cancel
                     .as_mut()
                     .is_some_and(|cancel| cancel.as_mut().poll(cx).is_ready())
                 {
-                    return std::task::Poll::Ready(options.check());
+                    return std::task::Poll::Ready(options.operation.check());
                 }
                 ready.as_mut().poll(cx).map(|_| Ok(()))
             })
@@ -465,8 +465,8 @@ impl FuseFileSystem for GatedFs {
         seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;
         probe_read(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseReadiness, String>;
         read(ino: FuseInode, fh: FuseFileHandle, offset: u64, size: usize, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
-        write(ino: FuseInode, fh: FuseFileHandle, offset: u64, bytes: &[u8], options: &FuseOptions<'_>) -> Result<usize, String>;
-        append(ino: FuseInode, fh: FuseFileHandle, bytes: &[u8], options: &FuseOptions<'_>) -> Result<FuseAppendResult, String>;
+        write(ino: FuseInode, fh: FuseFileHandle, offset: u64, bytes: &[u8], options: &FuseMutationOptions<'_>) -> Result<usize, String>;
+        append(ino: FuseInode, fh: FuseFileHandle, bytes: &[u8], options: &FuseMutationOptions<'_>) -> Result<FuseAppendResult, String>;
         release(ino: FuseInode, fh: FuseFileHandle, options: &FuseReleaseOptions) -> Result<(), String>;
         readlink(ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
         opendir(ino: FuseInode, options: &FuseOptions<'_>) -> Result<FuseDirectoryHandle, String>;
@@ -487,7 +487,7 @@ fn queued_overlay_open_keeps_admitted_authority_after_forget() {
     });
     let fs = OverlayFuse::new(lower.clone(), Arc::new(MemoryVfs::new().fuse())).unwrap();
     let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
-    let options = FuseOptions::default();
+    let options = FuseMutationOptions::default();
     let open = FuseOpenOptions {
         access: FuseAccess::Read,
         synchronization: None,
@@ -504,7 +504,7 @@ fn queued_overlay_open_keeps_admitted_authority_after_forget() {
     lower.gate.cancel();
     let handle = block_on(second).unwrap();
     assert_eq!(
-        fs.read(file.ino, handle, 0, 64, &options).unwrap(),
+        fs.read(file.ino, handle, 0, 64, &options.operation).unwrap(),
         b"original"
     );
     fs.release(file.ino, handle, &Default::default()).unwrap();
@@ -523,7 +523,7 @@ fn queued_overlay_read_selects_the_completed_copy_up() {
     });
     let fs = OverlayFuse::new(lower.clone(), Arc::new(MemoryVfs::new().fuse())).unwrap();
     let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
-    let options = FuseOptions::default();
+    let options = FuseMutationOptions::default();
     let read = FuseOpenOptions {
         access: FuseAccess::Read,
         synchronization: None,
@@ -544,7 +544,7 @@ fn queued_overlay_read_selects_the_completed_copy_up() {
     let output = block_on(first).unwrap();
     fs.write(file.ino, output, 0, b"new", &options).unwrap();
     let input = block_on(second).unwrap();
-    assert_eq!(fs.read(file.ino, input, 0, 3, &options).unwrap(), b"new");
+    assert_eq!(fs.read(file.ino, input, 0, 3, &options.operation).unwrap(), b"new");
     fs.release(file.ino, input, &Default::default()).unwrap();
     fs.release(file.ino, output, &Default::default()).unwrap();
     fs.forget(file.ino, 1).unwrap();
@@ -566,8 +566,8 @@ fn overlay_destruction_cancels_active_copy_up_and_queued_opens() {
         let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
         let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
         let cancel = safe_bash_rust::CancellationToken::new();
-        let options = FuseOptions {
-            cancel: Some(&cancel),
+        let options = FuseMutationOptions {
+            operation: FuseOptions { cancel: Some(&cancel), ..Default::default() },
             ..Default::default()
         };
         let read = FuseOpenOptions {
@@ -683,7 +683,7 @@ impl FuseFileSystem for CallbackFs {
         &'a self,
         ino: FuseInode,
         open: &'a FuseOpenOptions,
-        options: &'a FuseOptions<'a>,
+        options: &'a FuseMutationOptions<'a>,
     ) -> FuseFuture<'a, FuseFileHandle> {
         Box::pin(async move {
             let fh = self.inner.open(ino, open, options).await?;
@@ -802,8 +802,8 @@ impl FuseFileSystem for CallbackFs {
         file_info(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseFileInfo, String>;
         seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;
         probe_read(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseReadiness, String>;
-        write(ino: FuseInode, fh: FuseFileHandle, offset: u64, bytes: &[u8], options: &FuseOptions<'_>) -> Result<usize, String>;
-        append(ino: FuseInode, fh: FuseFileHandle, bytes: &[u8], options: &FuseOptions<'_>) -> Result<FuseAppendResult, String>;
+        write(ino: FuseInode, fh: FuseFileHandle, offset: u64, bytes: &[u8], options: &FuseMutationOptions<'_>) -> Result<usize, String>;
+        append(ino: FuseInode, fh: FuseFileHandle, bytes: &[u8], options: &FuseMutationOptions<'_>) -> Result<FuseAppendResult, String>;
         readlink(ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
 
         access(ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String>;
@@ -1170,7 +1170,7 @@ fn overlay_checks_every_copy_up_parent_before_acquiring_the_source() {
         let b = fs.lookup(a.ino, b"b", &Default::default()).unwrap();
         let file = fs.lookup(b.ino, b"file", &Default::default()).unwrap();
         let admission = fs.access(file.ino, 2, &Default::default());
-        let options = FuseOptions::default();
+        let options = FuseMutationOptions::default();
         let mode = FuseOpenOptions {
             access: FuseAccess::Write,
             synchronization: None,
@@ -2570,7 +2570,7 @@ impl FuseFileSystem for ImplicitFs {
         let mut entry = self.inner.lookup(parent, name, options)?; entry.stat = self.describe(entry.stat); Ok(entry)
     }
     fn getattr(&self, ino: FuseInode, fh: Option<FuseFileHandle>, options: &FuseOptions<'_>) -> Result<FuseStat, String> { self.inner.getattr(ino, fh, options).map(|stat| self.describe(stat)) }
-    fn open<'a>(&'a self, ino: FuseInode, open: &'a FuseOpenOptions, options: &'a FuseOptions<'a>) -> FuseFuture<'a, FuseFileHandle> { self.inner.open(ino, open, options) }
+    fn open<'a>(&'a self, ino: FuseInode, open: &'a FuseOpenOptions, options: &'a FuseMutationOptions<'a>) -> FuseFuture<'a, FuseFileHandle> { self.inner.open(ino, open, options) }
     fn mkdir<'a>(&'a self, parent: FuseInode, name: &'a [u8], mode: u32, options: &'a FuseMkdirOptions<'a>) -> FuseFuture<'a, FuseDirectoryCreation> {
         Box::pin(async move {
             if options.materialize && self.implicit.load(std::sync::atomic::Ordering::Relaxed) {
@@ -2585,8 +2585,8 @@ impl FuseFileSystem for ImplicitFs {
         file_info(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseFileInfo, String>;
         seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;
         probe_read(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseReadiness, String>;
-        write(ino: FuseInode, fh: FuseFileHandle, offset: u64, bytes: &[u8], options: &FuseOptions<'_>) -> Result<usize, String>;
-        append(ino: FuseInode, fh: FuseFileHandle, bytes: &[u8], options: &FuseOptions<'_>) -> Result<FuseAppendResult, String>;
+        write(ino: FuseInode, fh: FuseFileHandle, offset: u64, bytes: &[u8], options: &FuseMutationOptions<'_>) -> Result<usize, String>;
+        append(ino: FuseInode, fh: FuseFileHandle, bytes: &[u8], options: &FuseMutationOptions<'_>) -> Result<FuseAppendResult, String>;
 
         observe(condition: FuseAtomicCondition<'_>) -> Result<FuseAtomicObservation, String>;
         check_entries(options: &FuseMutationOptions<'_>) -> Result<(), String>;

@@ -978,12 +978,12 @@ impl FuseFileSystem for MountFuse {
         &'a self,
         ino: FuseInode,
         open: &'a FuseOpenOptions,
-        options: &'a FuseOptions<'a>,
+        options: &'a FuseMutationOptions<'a>,
     ) -> FuseFuture<'a, FuseFileHandle> {
         Box::pin(async move {
-            let (node, backing, id, operation) = {
+            let (node, backing, id, entries, ancestors, operation) = {
                 let mut state = self.live()?;
-                options.check()?;
+                options.operation.check()?;
                 let node = self.node(&state, ino)?.clone();
                 if self.mounts[node.mount].read_only && open.access != FuseAccess::Read {
                     return Err(error("EROFS", "read-only mount"));
@@ -992,15 +992,18 @@ impl FuseFileSystem for MountFuse {
                     .backing
                     .ok_or_else(|| error("EISDIR", "synthetic directory"))?;
                 let id = state.allocate()?;
-                let operation = self.operation(&mut state, vec![ino], None)?;
-                (node, backing, id, operation)
+                let (entries, ancestors) = self.guards(&state, node.mount, options)?;
+                let mut pins = vec![ino];
+                Self::mutation_pins(&mut pins, options);
+                let operation = self.operation(&mut state, pins, None)?;
+                (node, backing, id, entries, ancestors, operation)
             };
             let combined = crate::CancellationToken::linked(
-                [Some(&self.abort), options.cancel].into_iter().flatten(),
+                [Some(&self.abort), options.operation.cancel].into_iter().flatten(),
             );
-            let mapped_options = FuseOptions {
-                cancel: Some(&combined),
-                removal: options.removal.clone(),
+            let mapped_options = FuseMutationOptions {
+                operation: FuseOptions { cancel: Some(&combined), removal: options.operation.removal.clone() },
+                entries: &entries, ancestors: &ancestors, observations: options.observations,
             };
 
             let core = &self.mounts[node.mount].core;
@@ -1010,7 +1013,7 @@ impl FuseFileSystem for MountFuse {
             let handle = operation
                 .await_backing(core.open(backing, open, &mapped_options))
                 .await?;
-            if let Err(reason) = options.check() {
+            if let Err(reason) = options.operation.check() {
                 if let Err(cleanup) = core.release(backing, handle, &FuseReleaseOptions { discard: true }) {
                     self.record_cleanup(Err(cleanup));
                 }
@@ -1115,22 +1118,26 @@ impl FuseFileSystem for MountFuse {
         fh: FuseFileHandle,
         offset: u64,
         bytes: &[u8],
-        options: &FuseOptions<'_>,
+        options: &FuseMutationOptions<'_>,
     ) -> Result<usize, String> {
         let mut state = self.live()?;
-        options.check()?;
+        options.operation.check()?;
         let (node, file) = self.file(&state, ino, fh)?;
         if self.mounts[node.mount].read_only {
             return Err(error("EROFS", "read-only mount"));
         }
-        let _operation = self.operation(&mut state, vec![ino], Some((ino.id, Handle::File(file.backing))))?;
+        let (entries, ancestors) = self.guards(&state, node.mount, options)?;
+        let mut pins = vec![ino];
+        Self::mutation_pins(&mut pins, options);
+        let _operation = self.operation(&mut state, pins, Some((ino.id, Handle::File(file.backing))))?;
         drop(state);
+        let mapped = FuseMutationOptions { operation: options.operation.clone(), entries: &entries, ancestors: &ancestors, observations: options.observations };
         self.mounts[node.mount].core.write(
             node.backing.unwrap(),
             file.backing,
             offset,
             bytes,
-            options,
+            &mapped,
         )
     }
     fn append(
@@ -1138,19 +1145,23 @@ impl FuseFileSystem for MountFuse {
         ino: FuseInode,
         fh: FuseFileHandle,
         bytes: &[u8],
-        options: &FuseOptions<'_>,
+        options: &FuseMutationOptions<'_>,
     ) -> Result<FuseAppendResult, String> {
         let mut state = self.live()?;
-        options.check()?;
+        options.operation.check()?;
         let (node, file) = self.file(&state, ino, fh)?;
         if self.mounts[node.mount].read_only {
             return Err(error("EROFS", "read-only mount"));
         }
-        let _operation = self.operation(&mut state, vec![ino], Some((ino.id, Handle::File(file.backing))))?;
+        let (entries, ancestors) = self.guards(&state, node.mount, options)?;
+        let mut pins = vec![ino];
+        Self::mutation_pins(&mut pins, options);
+        let _operation = self.operation(&mut state, pins, Some((ino.id, Handle::File(file.backing))))?;
         drop(state);
+        let mapped = FuseMutationOptions { operation: options.operation.clone(), entries: &entries, ancestors: &ancestors, observations: options.observations };
         self.mounts[node.mount]
             .core
-            .append(node.backing.unwrap(), file.backing, bytes, options)
+            .append(node.backing.unwrap(), file.backing, bytes, &mapped)
     }
     fn check_entries(&self, options: &FuseMutationOptions<'_>) -> Result<(), String> {
         let mut state = self.live()?;

@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { openaiResponsesPlugin } from "../dist/plugin-openai-responses.js";
@@ -39,7 +40,7 @@ for (const completed of [false, true]) {
         default: return sse([{ type: "response.output_text.delta", delta: "done" }, finished]);
       }
     });
-    const context = createRunContext();
+    const context = await createRunContext({ fs: createMemoryFuseFileSystem() });
     for await (const event of runAcpCore({
       prompt: "write", runContext: context, model: provider, maxIterations: 3,
       host: { async handle(intent) { effects.push(intent.args.id); return { status: "success", result: "written" }; } }

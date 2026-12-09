@@ -1,5 +1,4 @@
 import * as nodeUtil from "node:util";
-import * as nativeFsPromises from "node:fs/promises";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { MessageChannel, MessagePort, receiveMessageOnPort } from "node:worker_threads";
 import type { HostCallbackContext } from "../interp/host-callback-context.js";
@@ -65,7 +64,6 @@ export { setImmediate as yieldToHost } from "node:timers/promises";
 export { inspect } from "node:util";
 export { formatWithOptions } from "node:util";
 export { constants as fsConstants } from "node:fs";
-export const hostFs = nativeFsPromises;
 export async function openHostSourceFileSystem(options?: import("@poe-code/safe-fs/core").FsOptions) {
   const {openRealFuseFileSystem} = await import("@poe-code/safe-fs");
   return openRealFuseFileSystem("/", options);

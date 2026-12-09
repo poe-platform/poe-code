@@ -86,4 +86,4 @@ export { createProcessSpawnSession, createInMemorySpawnSession, createInMemoryAc
 
 export { default as gitContextPlugin } from "./plugin-git-context.js";
 
-export { createAgentRuntime, resolvePluginFileSystem, globFileSystem, searchFileSystem } from "@poe-code/poe-agent";
+export { createAgentRuntime, resolvePluginFileSystem, withPluginFileSystem, globFileSystem, searchFileSystem } from "@poe-code/poe-agent";

@@ -1,9 +1,9 @@
-import {createFsBridge, type FuseFileSystem} from "@poe-code/safe-fs/core";
-import {fsCodec} from "./modules/fs-codec.js";
+import {readFuseFile, writeFuseFile, statFusePath, mkdirFusePath, type FuseFileSystem} from "@poe-code/safe-fs/core";
+import { withFileSystem } from "./filesystem.js";
 import {createRootedSourceResolver} from "./modules/source-files.js";
 import {awaitWithSignal} from "./interp/cancel.js";
 import {parseSourceModule} from "./parse/source-module.js";
-import { hostFs, openHostSourceFileSystem } from "#safe-js-platform";
+import { openHostSourceFileSystem } from "#safe-js-platform";
 import path, { dirname, extname } from "./modules/paths.js";
 import { formatWithOptions } from "#safe-js-platform";
 
@@ -113,10 +113,10 @@ export async function runCli(
   options: RunCliOptions,
   usage: string
 ): Promise<number> {
-  const io = options.adapter ? createFsBridge(options.adapter, {codec: fsCodec}) : hostFs;
-  const readFile = io.readFile.bind(io);
-  const writeFile = io.writeFile.bind(io);
-  const stat = io.stat.bind(io);
+  const readFile: ReadMarkdownFile = filepath =>
+    withFileSystem(options.adapter, async fs => new TextDecoder().decode(await readFuseFile(fs, filepath)));
+  const writeFile: WriteMarkdownFile = (filepath, content) =>
+    withFileSystem(options.adapter, fs => writeFuseFile(fs, filepath, new TextEncoder().encode(content)));
   const brokenPipe = createBrokenPipeState();
   const stdout = createSafeOutputStream(options.stdout ?? process.stdout, brokenPipe);
   const stderr = createSafeOutputStream(options.stderr ?? process.stderr, brokenPipe);
@@ -159,7 +159,9 @@ export async function runCli(
         await assertHarnessFile({
           displayPath: parsed.filepath,
           filepath,
-          statFile: options.stat ?? stat
+          statFile: async filepath => options.stat
+            ? (await options.stat(filepath)).isFile()
+            : withFileSystem(options.adapter, async fs => (await statFusePath(fs, filepath)).type === "file")
         });
         const result = await runScriptFile(filepath, parsed, {
           cwd,
@@ -375,11 +377,11 @@ function readPositiveInteger(value: string, flag: string): number {
 async function assertHarnessFile(input: {
   displayPath: string;
   filepath: string;
-  statFile: (filepath: string) => Promise<FileStats>;
+  statFile: (filepath: string) => Promise<boolean>;
 }): Promise<void> {
-  let stats: FileStats;
+  let isFile: boolean;
   try {
-    stats = await input.statFile(input.filepath);
+    isFile = await input.statFile(input.filepath);
   } catch (error) {
     if (hasErrorCode(error, "ENOENT")) {
       throw new CliExitError(`File not found: ${input.displayPath}`, EXIT_RUNTIME);
@@ -388,7 +390,7 @@ async function assertHarnessFile(input: {
     throw error;
   }
 
-  if (!stats.isFile()) {
+  if (!isFile) {
     throw new CliExitError(`Harness path must point to a file: ${input.displayPath}`, EXIT_RUNTIME);
   }
 }
@@ -800,7 +802,7 @@ async function writeSnapshot(
   }
 ): Promise<void> {
   const resolvedPath = path.resolve(options.cwd, snapshotPath);
-  await (options.adapter ? createFsBridge(options.adapter, {codec: fsCodec}) : hostFs).mkdir(dirname(resolvedPath), { recursive: true });
+  await withFileSystem(options.adapter, fs => mkdirFusePath(fs, dirname(resolvedPath), { recursive: true }));
   await options.writeFile(resolvedPath, content, { encoding: "utf8" });
 }
 

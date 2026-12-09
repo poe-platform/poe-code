@@ -1110,3 +1110,33 @@ function createControllableHandle(pid = 123) {
         }
     };
 }
+
+it("settles a terminal crash without replacing its persisted status", async () => {
+  vi.useFakeTimers();
+  const { fs } = createMemFs();
+  const supervisor = createTestSupervisor({ fs,
+    runner: createMockRunner([{ exitCode: 1, exitAfterMs: 1 }, { exitCode: 1, exitAfterMs: 1 }]),
+    spec: { restart: "always", backoffMs: 0, maxRestarts: 1 }
+  });
+  await supervisor.start();
+  await vi.advanceTimersByTimeAsync(10);
+  expect(supervisor.getState().status).toBe("crashed");
+  await supervisor.stop();
+  expect(supervisor.getState().status).toBe("crashed");
+  expect(JSON.parse(new TextDecoder().decode(await readFuseFile(fs, "/state/process/state.json")))).toMatchObject({ status: "crashed", lastExitCode: 1 });
+});
+
+it("can start again after stop lands during the restart transition", async () => {
+  vi.useFakeTimers();
+  const runner = { name: "fixture", exec: vi.fn(createMockRunner([{ exitCode: 1, exitAfterMs: 1 }, { exitCode: 0, exitAfterMs: 10000 }]).exec) };
+  let stopping: Promise<void> | undefined;
+  const supervisor = createTestSupervisor({ runner, spec: { restart: "on-failure" },
+    onStatusChange(state) { if (state.status === "restarting" && !stopping) stopping = supervisor.stop(); }
+  });
+  await supervisor.start();
+  await vi.advanceTimersByTimeAsync(1);
+  await stopping;
+  await supervisor.start();
+  try { expect(runner.exec).toHaveBeenCalledTimes(2); }
+  finally { await supervisor.stop(); }
+});

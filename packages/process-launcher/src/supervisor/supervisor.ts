@@ -103,11 +103,12 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
 
     await startPromise?.catch(() => undefined);
     while (pendingPersistence.size) await Promise.all(pendingPersistence);
+    pendingRestart = null;
     clearStableTimer();
     handle = null;
     state.pid = null;
     state.lastStoppedAt = new Date().toISOString();
-    await transitionTo("stopped");
+    if (state.status !== "crashed") await transitionTo("stopped");
     await cleanupWorkspace();
   }
 

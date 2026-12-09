@@ -1026,3 +1026,89 @@ test("overlay symlink publication checks target before copy-up", async () => {
     await assert.rejects(upper.lookup(upper.root, bytes("parent")), { code: "ENOENT" }); await fs.forget(parent.ino, 1);
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+test("overlay append preserves ordinary copy-on-write for an existing external lower file", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("prefix"));
+  const fs = createOverlayFuseFileSystem({ lower: { ...lower }, upper });
+  try {
+    const file = await fs.create!(fs.root, bytes("file"), { flag: "a", access: "write" });
+    await fs.append!(file.ino, file.fh, bytes("suffix"));
+    await fs.release(file.ino, file.fh); await fs.forget(file.ino, 1);
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes("prefixsuffix"));
+    assert.deepEqual(await readFuseFile(lower, "/file"), bytes("prefix"));
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay hardlinks refuse lower revision races at the upper commit", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(upper, "/source", bytes("source"));
+  await writeFuseFile(lower, "/target", bytes("before"));
+  const link = upper.link!;
+  upper.link = async (...args) => {
+    await writeFuseFile(lower, "/target", bytes("concurrent"));
+    return link(...args);
+  };
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const source = await fs.lookup(fs.root, bytes("source")), target = await fs.lookup(fs.root, bytes("target"));
+    await expect(fs.link!(source.ino, fs.root, bytes("target"), { expected: target.attr.revision! })).rejects.toMatchObject({ code: "EAGAIN" });
+    expect(text(await readFuseFile(fs, "/target"))).toBe("concurrent");
+    await fs.forget(source.ino, 1); await fs.forget(target.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay hardlinks retain admitted source and parent while the caller forgets", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await mkdirFusePath(upper, "/dir");
+  await writeFuseFile(upper, "/dir/source", bytes("source"));
+  let enter!: () => void, release!: () => void;
+  const entered = new Promise<void>(resolve => enter = resolve), ready = new Promise<void>(resolve => release = resolve);
+  const link = upper.link!;
+  upper.link = async (...args) => { enter(); await ready; return link(...args); };
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    expect(typeof fs.link).toBe("function");
+    const parent = await fs.lookup(fs.root, bytes("dir")), source = await fs.lookup(parent.ino, bytes("source"));
+    const pending = fs.link!(source.ino, parent.ino, bytes("linked"));
+    await entered; await fs.forget(source.ino, 1); await fs.forget(parent.ino, 1); release();
+    const linked = await pending;
+    expect(text(await readFuseFile(fs, "/dir/linked"))).toBe("source");
+    await fs.forget(linked.ino, 1);
+  } finally { release(); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay anonymous hardlinks retain their confinement boundary", async () => {
+  const base = createMemoryFuseFileSystem(), mounted = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+  const upper = createMountFuseFileSystem([{ path: "/", core: base, readOnly: false }, { path: "/sandbox", core: mounted, readOnly: false }]);
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const parent = await fs.lookup(fs.root, bytes("sandbox"));
+    const file = await fs.createAnonymous!(parent.ino, 0o600);
+    expect(file.boundary).toBe(parent.ino);
+    await fs.forget(parent.ino, 1);
+    await expect(fs.getattr(parent.ino)).resolves.toMatchObject({ type: "directory" });
+    await expect(fs.link!(file.ino, fs.root, bytes("escaped"))).rejects.toMatchObject({ code: "EXDEV" });
+    const named = await fs.link!(file.ino, parent.ino, bytes("named"));
+    expect(named.boundary).toBe(parent.ino);
+    await fs.forget(named.ino, 1); await fs.forget(file.ino, 1); await fs.release(file.ino, file.fh);
+    await expect(fs.getattr(parent.ino)).rejects.toMatchObject({ code: "EBADF" });
+  } finally { await fs.destroy(); await upper.destroy(); await lower.destroy(); await base.destroy(); await mounted.destroy(); }
+});
+
+test("overlay cannot resurrect an unlinked lower inode through copy-up", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const original = await fs.lookup(fs.root, bytes("file"));
+    await fs.unlink!(fs.root, bytes("file"));
+    await writeFuseFile(fs, "/file", bytes("replacement"));
+    await fs.unlink!(fs.root, bytes("file"));
+    await expect(readFuseFile(fs, "/file")).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(fs.open(original.ino, { access: "write" })).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readFuseFile(fs, "/file")).rejects.toMatchObject({ code: "ENOENT" });
+    expect(text(await readFuseFile(lower, "/file"))).toBe("original");
+    await fs.forget(original.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});

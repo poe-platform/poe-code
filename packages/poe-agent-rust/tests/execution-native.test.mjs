@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -62,7 +63,7 @@ test("model stops produce one terminal error and preserve limit getter/coercion 
       [own, ownContext]
     ]) {
       const reads = [],
-        context = create();
+        context = await create({ fs: createMemoryFuseFileSystem() });
       let calls = 0;
       const maximum = {
         valueOf() {
@@ -117,7 +118,7 @@ test("model stops produce one terminal error and preserve limit getter/coercion 
       const events = await drain(
         run({
           prompt: "owned",
-          runContext: create(),
+          runContext: await create({ fs: createMemoryFuseFileSystem() }),
           maxIterations: maximum,
           host: {},
           model: {
@@ -142,7 +143,7 @@ test("canceled ignored host work releases listeners and later emissions cannot c
     [reference, referenceContext],
     [own, ownContext]
   ]) {
-    const context = create(),
+    const context = await create({ fs: createMemoryFuseFileSystem() }),
       controller = new AbortController(),
       reason = { cancel: true };
     let emit, started;
@@ -250,7 +251,7 @@ test("seeded histories preserve request layout, compaction system rules and mult
       [reference, referenceContext],
       [own, ownContext]
     ]) {
-      const context = create();
+      const context = await create({ fs: createMemoryFuseFileSystem() });
       context.messages.push(...messages);
       let captured;
       await drain(
@@ -281,7 +282,7 @@ test("message-copy getters, custom map callbacks and arbitrary copy failures mat
       [own, ownContext]
     ]) {
       const reads = [],
-        context = create();
+        context = await create({ fs: createMemoryFuseFileSystem() });
       let captured;
       const message = {
         get role() {

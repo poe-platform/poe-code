@@ -1,6 +1,10 @@
-import { mkdirFusePath } from "@poe-code/safe-fs/core";
+import { createFs, seedFiles, readText, readTree } from "../../test/native-files.js";
+import { mkdirFusePath, writeFuseFile, statFusePath, readFuseDirectory, symlinkFusePath, type FuseFileSystem } from "@poe-code/safe-fs/core";
+let core: FuseFileSystem;
+const names = new Map<FuseFileSystem["root"], string>();
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { vol } from "memfs";
+
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 
 const gates = vi.hoisted(() => ({
@@ -18,62 +22,48 @@ const gates = vi.hoisted(() => ({
   randomUUIDCounter: 0
 }));
 
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return {
-    ...fs.promises,
-    readFile: async (
-      filePath: Parameters<typeof fs.promises.readFile>[0],
-      options?: Parameters<typeof fs.promises.readFile>[1]
-    ) => {
-      const pathText = String(filePath);
-      if (pathText === gates.readFailurePath) {
-        throw new Error("snapshot read denied");
-      }
-
-      return fs.promises.readFile(filePath, options);
+vi.mock("#safe-js-platform", async importOriginal => ({
+  ...await importOriginal(),
+  openHostSourceFileSystem: vi.fn(async () => ({ ...core, destroy: async () => {},
+    lookup: async (...args: Parameters<NonNullable<FuseFileSystem["lookup"]>>) => {
+      if (gates.readFailurePath?.endsWith("/" + new TextDecoder().decode(args[1]))) throw new Error("snapshot read denied");
+      return core.lookup(...args);
     },
-    writeFile: async (
-      filePath: Parameters<typeof fs.promises.writeFile>[0],
-      data: Parameters<typeof fs.promises.writeFile>[1],
-      options?: Parameters<typeof fs.promises.writeFile>[2]
-    ) => {
-      const pathText = String(filePath);
-      if (pathText === gates.partialWriteFailurePath) {
-        gates.partialWritePath = pathText;
-        await fs.promises.writeFile(filePath, String(data).slice(0, 8), options);
+    create: async (...args: Parameters<NonNullable<FuseFileSystem["create"]>>) => {
+      const file = await core.create!(...args);
+      names.set(file.ino, new TextDecoder().decode(args[1]));
+      if (file.cleanup && gates.cleanupFails) return { ...file, cleanup: { ...file.cleanup, remove: async () => { throw new Error("temp cleanup denied"); } } };
+      return file;
+    },
+    write: async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+      if (gates.partialWriteFailurePath?.endsWith("/" + names.get(args[0]))) {
+        gates.partialWritePath = gates.partialWriteFailurePath;
+        await core.write!(args[0], args[1], args[2], args[3].slice(0, 8));
         throw new Error("snapshot disk full");
       }
-
-      await fs.promises.writeFile(filePath, data, options);
+      return core.write!(...args);
     },
-    rename: async (fromPath: string, toPath: string) => {
-      gates.renameCalls += 1;
+    rename: async (...args: Parameters<NonNullable<FuseFileSystem["rename"]>>) => {
+      gates.renameCalls++;
       if (gates.lockedRenameFailures > 0) {
-        gates.lockedRenameFailures -= 1;
+        gates.lockedRenameFailures--;
         throw Object.assign(new Error("locked"), { code: "EBUSY" });
       }
       if (gates.holdFirstRename && gates.renameCalls === 1) {
         gates.firstRenameStarted?.();
         await gates.firstRenamePending;
       }
-      await fs.promises.rename(fromPath, toPath);
-    },
-    unlink: async (filePath: string) => {
-      if (gates.cleanupFails && filePath.includes(".tmp")) {
-        throw new Error("temp cleanup denied");
-      }
-      await fs.promises.unlink(filePath);
+      return core.rename!(...args);
     }
-  };
-});
+  }))
+}));
 
 const { FileSnapshotBackend } = await import("./backend.js");
 
 describe("FileSnapshotBackend", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.spyOn(globalThis.crypto, "randomUUID").mockImplementation(() => (gates.randomUUIDs.shift() ?? `fallback-uuid-${(gates.randomUUIDCounter += 1)}`) as ReturnType<Crypto["randomUUID"]>);
-    vol.reset();
+    core = await createFs();
     gates.holdFirstRename = false;
     gates.renameCalls = 0;
     gates.cleanupFails = false;
@@ -153,7 +143,7 @@ describe("FileSnapshotBackend", () => {
   });
 
   it("preserves a snapshot value through a write/read round-trip", async () => {
-    vol.mkdirSync("/snapshots");
+    await mkdirFusePath(core, "/snapshots");
     const backend = new FileSnapshotBackend("/snapshots/run.json");
     const snapshot = {
       version: 1,
@@ -172,7 +162,7 @@ describe("FileSnapshotBackend", () => {
   });
 
   it("writes deeply nested snapshots without a default depth ceiling", async () => {
-    vol.mkdirSync("/snapshots");
+    await mkdirFusePath(core, "/snapshots");
     const backend = new FileSnapshotBackend("/snapshots/run.json");
     const previous = { sourceHash: "abc123", bindings: { value: "saved" } };
     await backend.write(previous);
@@ -182,7 +172,7 @@ describe("FileSnapshotBackend", () => {
 
     await expect(backend.write({ sourceHash: "abc123", bindings: value })).resolves.toBeUndefined();
     expect(await backend.read()).toHaveProperty("bindings");
-    expect(vol.readdirSync("/snapshots")).toEqual(["run.json"]);
+    expect((await readFuseDirectory(core, "/snapshots")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["run.json"]);
   });
 
   it("returns undefined when the snapshot path does not exist", async () => {
@@ -192,6 +182,7 @@ describe("FileSnapshotBackend", () => {
   });
 
   it("does not treat inherited read error codes as missing snapshots", async () => {
+    await mkdirFusePath(core, "/snapshots");
     gates.readFailurePath = "/snapshots/denied.json";
     const backend = new FileSnapshotBackend("/snapshots/denied.json");
 
@@ -201,7 +192,7 @@ describe("FileSnapshotBackend", () => {
   });
 
   it("throws a clear parse error when the snapshot file is truncated", async () => {
-    vol.fromJSON({
+    await seedFiles(core, {
       "/snapshots/run.json": '{"sourceHash":'
     });
 
@@ -213,7 +204,7 @@ describe("FileSnapshotBackend", () => {
   });
 
   it("removes snapshots idempotently", async () => {
-    vol.mkdirSync("/snapshots");
+    await mkdirFusePath(core, "/snapshots");
     const backend = new FileSnapshotBackend("/snapshots/run.json");
 
     await backend.remove();
@@ -227,7 +218,7 @@ describe("FileSnapshotBackend", () => {
   });
 
   it("serializes writes across backend instances targeting the same path", async () => {
-    vol.mkdirSync("/snapshots");
+    await mkdirFusePath(core, "/snapshots");
     gates.holdFirstRename = true;
     const started = deferred();
     const released = deferred();
@@ -246,7 +237,7 @@ describe("FileSnapshotBackend", () => {
   });
 
   it("waits for another backend write before removing the snapshot", async () => {
-    vol.mkdirSync("/snapshots");
+    await mkdirFusePath(core, "/snapshots");
     gates.holdFirstRename = true;
     const started = deferred();
     const released = deferred();
@@ -265,7 +256,7 @@ describe("FileSnapshotBackend", () => {
   });
 
   it("retries a locked commit even when temporary cleanup fails", async () => {
-    vol.mkdirSync("/snapshots");
+    await mkdirFusePath(core, "/snapshots");
     gates.cleanupFails = true;
     gates.lockedRenameFailures = 1;
     const backend = new FileSnapshotBackend("/snapshots/run.json", {
@@ -278,7 +269,7 @@ describe("FileSnapshotBackend", () => {
   });
 
   it("removes a partial temporary snapshot when the temp write fails", async () => {
-    vol.mkdirSync("/snapshots");
+    await mkdirFusePath(core, "/snapshots");
     gates.randomUUIDs = ["partial"];
     gates.partialWriteFailurePath = "/snapshots/run.json.partial.tmp";
     const backend = new FileSnapshotBackend("/snapshots/run.json", { writeMaxAttempts: 1 });
@@ -286,17 +277,17 @@ describe("FileSnapshotBackend", () => {
     await expect(backend.write({ sourceHash: "saved" })).rejects.toThrow("snapshot disk full");
 
     expect(gates.partialWritePath).toBe("/snapshots/run.json.partial.tmp");
-    expect(vol.existsSync("/snapshots/run.json")).toBe(false);
-    expect(vol.existsSync("/snapshots/run.json.partial.tmp")).toBe(false);
+    expect(await statFusePath(core, "/snapshots/run.json").then(() => true, () => false)).toBe(false);
+    expect(await statFusePath(core, "/snapshots/run.json.partial.tmp").then(() => true, () => false)).toBe(false);
   });
 
   it("does not follow or remove a colliding temporary snapshot symlink", async () => {
-    vol.mkdirSync("/snapshots");
-    vol.mkdirSync("/outside");
+    await mkdirFusePath(core, "/snapshots");
+    await mkdirFusePath(core, "/outside");
     const snapshotPath = "/snapshots/run.json";
     const collisionPath = `${snapshotPath}.collision.tmp`;
-    vol.writeFileSync("/outside/secret.json", "outside-state\n");
-    vol.symlinkSync("/outside/secret.json", collisionPath);
+    await writeFuseFile(core, "/outside/secret.json", new TextEncoder().encode("outside-state\n"));
+    await symlinkFusePath(core, "/outside/secret.json", collisionPath);
     gates.randomUUIDs = ["collision", "safe"];
     const backend = new FileSnapshotBackend(snapshotPath, {
       writeMaxAttempts: 2,
@@ -305,8 +296,8 @@ describe("FileSnapshotBackend", () => {
 
     await backend.write({ sourceHash: "saved" });
 
-    expect(vol.readFileSync("/outside/secret.json", "utf8")).toBe("outside-state\n");
-    expect(vol.lstatSync(collisionPath).isSymbolicLink()).toBe(true);
+    expect(await readText(core, "/outside/secret.json")).toBe("outside-state\n");
+    expect((await statFusePath(core, collisionPath, { followFinal: false })).type === "symlink").toBe(true);
     await expect(backend.read()).resolves.toMatchObject({ sourceHash: "saved" });
   });
 });
@@ -339,7 +330,7 @@ async function withObjectPrototypeProperties<T>(
 }
 
 function deferred(): { promise: Promise<void>; resolve(): void } {
-  let resolve = () => undefined;
+  let resolve: () => void = () => undefined;
   const promise = new Promise<void>((nextResolve) => {
     resolve = nextResolve;
   });

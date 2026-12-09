@@ -1,6 +1,6 @@
-import { hostFs, hostCwd } from "#safe-js-platform";
-import {createFsBridge, resolveFuseParent, type FuseFileSystem} from "@poe-code/safe-fs/core";
-import {fsCodec} from "./modules/fs-codec.js";
+import { hostCwd } from "#safe-js-platform";
+import {readFuseFile, resolveFuseParent, type FuseFileSystem} from "@poe-code/safe-fs/core";
+import { withFileSystem } from "./filesystem.js";
 import path from "./modules/paths.js";
 import { hasOwnErrorCode } from "./error-codes.js";
 
@@ -25,9 +25,6 @@ export type SnapshotMigrationFileOptions = {
 };
 
 export async function migrateSnapshotFile(options: SnapshotMigrationFileOptions) {
-  const adapter = options.adapter;
-  const io = adapter ? createFsBridge(adapter, {codec: fsCodec}) : hostFs;
-  const readFile = io.readFile.bind(io);
   const cwd = options.cwd ?? hostCwd();
   const resolvePath = (value: string | undefined, label: string) => {
     if (typeof value !== "string" || value.trim().length === 0)
@@ -58,11 +55,13 @@ export async function migrateSnapshotFile(options: SnapshotMigrationFileOptions)
         "Migration source paths must name executable .ajs or .safejs files, not harness Markdown."
       );
   }
-  const snapshot: SafeJSSnapshot = JSON.parse(await readFile(snapshotPath, "utf8"));
-  const source = await readFile(sourcePath, "utf8");
+  return withFileSystem(options.adapter, async adapter => {
+  const readFile = async (filepath: string) => new TextDecoder().decode(await readFuseFile(adapter, filepath));
+  const snapshot: SafeJSSnapshot = JSON.parse(await readFile(snapshotPath));
+  const source = await readFile(sourcePath);
   const inspection = inspectSnapshotMigration(snapshot, { source });
   if (options.inspect) return { inspection };
-  const plan: unknown = JSON.parse(await readFile(planPath!, "utf8"));
+  const plan: unknown = JSON.parse(await readFile(planPath!));
   if (
     plan === null ||
     typeof plan !== "object" ||
@@ -70,7 +69,7 @@ export async function migrateSnapshotFile(options: SnapshotMigrationFileOptions)
     !Object.hasOwn(plan, "reconciliation")
   )
     throw new TypeError("Migration plan requires explicit state and reconciliation fields.");
-  const targetSource = await readFile(targetSourcePath!, "utf8");
+  const targetSource = await readFile(targetSourcePath!);
   const migrated = migrateSnapshot(snapshot, {
     source,
     targetSource,
@@ -79,13 +78,7 @@ export async function migrateSnapshotFile(options: SnapshotMigrationFileOptions)
   });
   const contents = serializeSafeJSSnapshot(migrated);
   if (!options.dryRun) {
-    const temporaryPath = path.join(
-      path.dirname(outputPath!),
-      `.safejs-migration-${globalThis.crypto.randomUUID()}.tmp`
-    );
-    let created = false;
     try {
-      if (adapter) {
         if (!adapter.createAnonymous || !adapter.write || !adapter.fsync || !adapter.link)
           throw new TypeError("Migration filesystem must support anonymous files, retained writes, sync and hard links.");
         const parent = await resolveFuseParent(adapter, outputPath!);
@@ -116,15 +109,6 @@ export async function migrateSnapshotFile(options: SnapshotMigrationFileOptions)
             if (rejection?.status === "rejected") await Promise.reject(rejection.reason);
           }
         }
-      } else {
-        const handle = await hostFs.open(temporaryPath, "wx", 0o600);
-        created = true;
-        try {
-          await handle.writeFile(contents, "utf8");
-          await handle.sync();
-        } finally { await handle.close(); }
-        await hostFs.link(temporaryPath, outputPath!);
-      }
     } catch (error) {
         if (hasOwnErrorCode(error, "EEXIST"))
           throw Object.assign(
@@ -135,11 +119,8 @@ export async function migrateSnapshotFile(options: SnapshotMigrationFileOptions)
             { code: "EEXIST" }
           );
         throw error;
-    } finally {
-      if (created) {
-        await hostFs.unlink(temporaryPath);
-      }
     }
   }
   return { inspection, outputPath, dryRun: options.dryRun === true };
+  });
 }

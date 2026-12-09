@@ -1,9 +1,8 @@
-import { hostFs } from "#safe-js-platform";
-import {createFsBridge, type FuseFileSystem} from "@poe-code/safe-fs/core";
-import {fsCodec} from "../modules/fs-codec.js";
+import {mkdirFusePath, type FuseFileSystem} from "@poe-code/safe-fs/core";
+import { withFileSystem } from "../filesystem.js";
+import { writeSnapshotOnce } from "../snapshot/backend.js";
 import { basename, dirname, join } from "../modules/paths.js";
 
-import { hasOwnErrorCode } from "../error-codes.js";
 import type { RunResult } from "../run.js";
 import { dump } from "../snapshot/dump.js";
 
@@ -15,12 +14,6 @@ type CliStream = {
   write(chunk: string): void;
 };
 
-type WriteDumpFile = (
-  filepath: string,
-  content: string,
-  options: { encoding: "utf8"; flag: "wx" }
-) => Promise<void>;
-
 export function attachSignalDumpHandler(
   result: PromiseLike<RunResult>,
   options: {
@@ -31,7 +24,6 @@ export function attachSignalDumpHandler(
     onSnapshot?: (snapshot: string, signal: SignalName) => Promise<void> | void;
     process?: SignalProcess;
     stderr?: CliStream;
-    writeFile?: WriteDumpFile;
   } = {}
 ): () => void {
   const signalProcess = options.process ?? (typeof process === "undefined" ? undefined : process);
@@ -57,22 +49,13 @@ export function attachSignalDumpHandler(
           ? await dump(result, { mode: "replay" })
           : await options.dumpResult(result);
       if (options.dumpPath !== undefined) {
-        const io = options.adapter ? createFsBridge(options.adapter, {codec: fsCodec}) : hostFs;
-        const writeDumpFile = options.writeFile ?? io.writeFile.bind(io);
-        const parentPath = dirname(options.dumpPath);
-        const tempPath = join(parentPath, `.${basename(options.dumpPath)}.${globalThis.crypto.randomUUID()}.tmp`);
-        await io.mkdir(parentPath, { recursive: true });
-        let tempCreated = false;
-        try {
-          await writeDumpFile(tempPath, snapshot, { encoding: "utf8", flag: "wx" });
-          tempCreated = true;
-          await io.rename(tempPath, options.dumpPath);
-        } catch (error) {
-          if (tempCreated || !isAlreadyExistsError(error)) {
-            await io.rm(tempPath, { force: true }).catch(() => undefined);
-          }
-          throw error;
-        }
+        const dumpPath = options.dumpPath;
+        await withFileSystem(options.adapter, async fs => {
+          const parentPath = dirname(dumpPath);
+          const tempPath = join(parentPath, `.${basename(dumpPath)}.${globalThis.crypto.randomUUID()}.tmp`);
+          await mkdirFusePath(fs, parentPath, { recursive: true });
+          await writeSnapshotOnce(fs, tempPath, dumpPath, snapshot);
+        });
       }
       await options.onSnapshot?.(snapshot, signal);
     } catch (error) {
@@ -82,10 +65,6 @@ export function attachSignalDumpHandler(
       else console.error(message);
     }
   }
-}
-
-function isAlreadyExistsError(error: unknown): error is NodeJS.ErrnoException {
-  return error instanceof Error && hasOwnErrorCode(error, "EEXIST");
 }
 
 function readErrorMessage(error: unknown): string {

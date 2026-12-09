@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -20,7 +21,7 @@ test("plugin setup follows live registration, retains active plugins after array
   ]) {
     for (const mutate of ["append", "remove", "undefined"]) {
       const effects = [],
-        context = contextFactory({ logger: { error() {} } });
+        context = await contextFactory({ fs: createMemoryFuseFileSystem(), logger: { error() {} } });
       const plugins = [
         {
           name: "first",
@@ -53,7 +54,7 @@ test("plugin setup follows live registration, retains active plugins after array
       );
     }
     const effects = [],
-      context = contextFactory({ logger: { error() {} } });
+      context = await contextFactory({ fs: createMemoryFuseFileSystem(), logger: { error() {} } });
     const plugins = [
       {
         name: "ignored",
@@ -78,7 +79,7 @@ test("plugin setup follows live registration, retains active plugins after array
 
 test("prompt/setup failures preserve arbitrary causes and retire completed cleanup hooks", async () => {
   const cause = { failed: true },
-    context = createRunContext({ logger: { error() {} } });
+    context = await createRunContext({ fs: createMemoryFuseFileSystem(), logger: { error() {} } });
   let disposals = 0;
   await runPluginSetup(
     [

@@ -398,7 +398,7 @@ const filesPlugin = (options: FilesPluginOptions = {}): AgentPlugin => {
 
 async function writePluginFile(fs: FuseFileSystem, filePath: string, content: string, replace: boolean): Promise<void> {
   const parent = await resolveFuseParent(fs, filePath);
-  const name = replace ? new TextEncoder().encode(`.${new TextDecoder().decode(parent.name)}.${crypto.randomUUID()}.tmp`) : parent.name;
+  const name = new TextEncoder().encode(`.${new TextDecoder().decode(parent.name)}.${crypto.randomUUID()}.tmp`);
   let file: Awaited<ReturnType<typeof openFuseFile>> | undefined;
   let failed = false;
   try {
@@ -413,14 +413,17 @@ async function writePluginFile(fs: FuseFileSystem, filePath: string, content: st
     }
     await fs.flush?.(file.ino, file.fh);
     await file.release();
-    if (replace) await fs.rename!(parent.ino, name, parent.ino, parent.name);
+    await fs.rename!(parent.ino, name, parent.ino, parent.name, { noReplace: !replace });
   } catch (error) {
     failed = true;
     await file?.cleanup?.remove().catch(() => undefined);
     throw error;
   } finally {
-    try { await file?.release().catch(error => { if (!failed) throw error; }); }
-    finally { try { await file?.cleanup?.close(); } finally { await parent.forget(); } }
+    const cleanup = await Promise.allSettled([file?.release(), file?.cleanup?.close(), parent.forget()]);
+    if (!failed) {
+      const failure = cleanup.find(result => result.status === "rejected");
+      if (failure?.status === "rejected") await Promise.reject(failure.reason);
+    }
   }
 }
 

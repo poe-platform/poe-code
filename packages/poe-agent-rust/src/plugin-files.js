@@ -305,7 +305,7 @@ const filesPlugin = (options = {}) => {
 };
 async function writePluginFile(fs, filePath, content, replace) {
     const parent = await resolveFuseParent(fs, filePath);
-    const name = replace ? new TextEncoder().encode(`.${new TextDecoder().decode(parent.name)}.${crypto.randomUUID()}.tmp`) : parent.name;
+    const name = new TextEncoder().encode(`.${new TextDecoder().decode(parent.name)}.${crypto.randomUUID()}.tmp`);
     let file;
     let failed = false;
     try {
@@ -321,8 +321,7 @@ async function writePluginFile(fs, filePath, content, replace) {
         }
         await fs.flush?.(file.ino, file.fh);
         await file.release();
-        if (replace)
-            await fs.rename(parent.ino, name, parent.ino, parent.name);
+        await fs.rename(parent.ino, name, parent.ino, parent.name, { noReplace: !replace });
     }
     catch (error) {
         failed = true;
@@ -330,20 +329,15 @@ async function writePluginFile(fs, filePath, content, replace) {
         throw error;
     }
     finally {
-        try {
-            await file?.release().catch(error => { if (!failed)
-                throw error; });
-        }
-        finally {
-            try {
-                await file?.cleanup?.close();
-            }
-            finally {
-                await parent.forget();
-            }
+        const cleanup = await Promise.allSettled([file?.release(), file?.cleanup?.close(), parent.forget()]);
+        if (!failed) {
+            const failure = cleanup.find(result => result.status === "rejected");
+            if (failure?.status === "rejected")
+                await Promise.reject(failure.reason);
         }
     }
 }
+
 function isAlreadyExistsError(error) {
     return hasOwnErrorCode(error, "EEXIST");
 }

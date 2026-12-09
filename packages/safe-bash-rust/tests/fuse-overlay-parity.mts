@@ -642,3 +642,125 @@ test("overlay publication preserves upper identity and failure keeps old bytes",
     assert.deepEqual(await readFuseFile(fs, "/file"), bytes("new")); await fs.release(file.ino, fh); await fs.forget(file.ino, 2);
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+test("overlay anonymous file is retained without a directory entry", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.createAnonymous!(fs.root, 0o640);
+    assert.equal(file.creation, "created"); assert.equal(file.attr.nlink, 0n); assert.equal(file.attr.mode! & 0o7777, 0o640);
+    await fs.write!(file.ino, file.fh, 0n, bytes("private"));
+    const dh = await fs.opendir(fs.root);
+    assert.deepEqual((await fs.readdir(fs.root, dh, 0n, 10)).entries, []); await fs.releasedir(fs.root, dh);
+    await fs.forget(file.ino, 1); assert.deepEqual(await fs.read(file.ino, file.fh, 0n, 64), bytes("private"));
+    await fs.setattr!(file.ino, { size: 3n }, file.fh); assert.deepEqual(await fs.read(file.ino, file.fh, 0n, 64), bytes("pri"));
+    await fs.release(file.ino, file.fh); await assert.rejects(fs.getattr(file.ino), { code: "EBADF" });
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay anonymous creation checks parent and mode before copy-up", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const created = await lower.mkdir!(lower.root, bytes("parent"), 0o555); await lower.forget(created.ino, 1);
+  await writeFuseFile(lower, "/file", bytes("data"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const parent = await fs.lookup(fs.root, bytes("parent")), file = await fs.lookup(fs.root, bytes("file"));
+    await assert.rejects(fs.createAnonymous!(fs.root, 0o10000), { code: "EINVAL" });
+    await assert.rejects(fs.createAnonymous!(file.ino, 0o600), { code: "ENOTDIR" });
+    await assert.rejects(fs.createAnonymous!(parent.ino, 0o600), { code: "EACCES" });
+    await assert.rejects(upper.lookup(upper.root, bytes("parent")), { code: "ENOENT" });
+    await fs.forget(parent.ino, 1); await fs.forget(file.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay anonymous cancellation after backing acquisition releases private file", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const cancel = new AbortController(); let releases = 0;
+  const create = upper.createAnonymous!, release = upper.release;
+  upper.createAnonymous = async (...args) => { const file = await create(...args); cancel.abort(); return file; };
+  upper.release = async (...args) => { releases++; await release(...args); };
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    await assert.rejects(fs.createAnonymous!(fs.root, 0o600, { signal: cancel.signal }), { name: "AbortError" });
+    assert.equal(releases, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay symlink publication replaces lower and keeps retained target", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const link = await lower.symlink!(lower.root, bytes("link"), bytes("before")); await lower.forget(link.ino, 1);
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const before = await fs.lookup(fs.root, bytes("link"));
+    const after = await fs.publishSymlink!(fs.root, bytes("link"), bytes("after"), { expected: before.attr.revision! });
+    assert.notEqual(before.ino, after.ino); assert.deepEqual(await fs.readlink(before.ino), bytes("before")); assert.deepEqual(await fs.readlink(after.ino), bytes("after"));
+    const current = await fs.lookup(fs.root, bytes("link")); assert.equal(current.ino, after.ino);
+    await assert.rejects(fs.publishSymlink!(fs.root, bytes("link"), bytes("stale"), { expected: before.attr.revision! }), { code: "EAGAIN" });
+    await fs.forget(before.ino, 1); await fs.forget(after.ino, 2);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay symlink publication checks target before copy-up", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const dir = await lower.mkdir!(lower.root, bytes("parent"), 0o755); await lower.forget(dir.ino, 1);
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const parent = await fs.lookup(fs.root, bytes("parent"));
+    for (const target of [bytes(""), bytes("invalid\0target")]) await assert.rejects(fs.publishSymlink!(parent.ino, bytes("link"), target, { expected: null }), { code: "EINVAL" });
+    await assert.rejects(upper.lookup(upper.root, bytes("parent")), { code: "ENOENT" }); await fs.forget(parent.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay symlink publication checks lower revision at the upper commit", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  let enter!: () => void, release!: () => void;
+  const entered = new Promise<void>(resolve => enter = resolve), ready = new Promise<void>(resolve => release = resolve);
+  const publish = upper.publishSymlink!;
+  upper.publishSymlink = async (...args) => { enter(); await ready; return publish(...args); };
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file"));
+    const pending = fs.publishSymlink!(fs.root, bytes("file"), bytes("target"), { expected: file.attr.revision! });
+    await entered; await fs.forget(file.ino, 1); await writeFuseFile(lower, "/file", bytes("concurrent")); release();
+    await assert.rejects(pending, { code: "EAGAIN" }); await assert.rejects(upper.lookup(upper.root, bytes("file")), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes("concurrent"));
+  } finally { release(); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay hardlinks copy lower and share upper file identity", async () => {
+  for (const inUpper of [false, true]) {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    await writeFuseFile(inUpper ? upper : lower, "/source", bytes("before"));
+    const fs = createOverlayFuseFileSystem({ lower, upper });
+    try {
+      const source = await fs.lookup(fs.root, bytes("source"));
+      assert.equal(typeof fs.link, "function", "overlay hardlink operation required");
+      const linked = await fs.link!(source.ino, fs.root, bytes("linked"));
+      assert.equal(linked.attr.nlink, 2n);
+      await writeFuseFile(fs, "/linked", bytes("after"));
+      assert.deepEqual(await readFuseFile(fs, "/source"), bytes("after"));
+      if (!inUpper) assert.deepEqual(await readFuseFile(lower, "/source"), bytes("before"));
+      await fs.forget(source.ino, 1); await fs.forget(linked.ino, 1);
+    } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+  }
+});
+
+test("overlay hardlinks publish anonymous files and symlinks without following", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const privateFile = await fs.createAnonymous!(fs.root, 0o600);
+    await fs.write(privateFile.ino, privateFile.fh, 0n, bytes("private"));
+    assert.equal(typeof fs.link, "function", "overlay hardlink operation required");
+    const named = await fs.link!(privateFile.ino, fs.root, bytes("named"));
+    assert.equal(named.attr.nlink, 1n);
+    await fs.forget(privateFile.ino, 1); await fs.release(privateFile.ino, privateFile.fh);
+    assert.deepEqual(await readFuseFile(fs, "/named"), bytes("private"));
+    const symbolic = await fs.symlink!(fs.root, bytes("symbolic"), bytes("missing"));
+    const alias = await fs.link!(symbolic.ino, fs.root, bytes("alias"));
+    assert.equal(alias.attr.type, "symlink");
+    assert.deepEqual(await fs.readlink(alias.ino), bytes("missing"));
+    for (const entry of [named, symbolic, alias]) await fs.forget(entry.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});

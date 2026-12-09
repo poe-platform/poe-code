@@ -33,3 +33,34 @@ describe("native plugin filesystem inputs", () => {
     await writer.close();
   });
 });
+
+it("never publishes a partial create when the core has no cleanup receipts", async () => {
+  const memory = await createFs({ "/workspace/existing": "kept" });
+  const failure = new Error("write failed");
+  const fs = { ...memory,
+    getattr: async (...args: Parameters<typeof memory.getattr>) => ({ ...await memory.getattr(...args), treeCleanup: false as const }),
+    write: async (...args: Parameters<NonNullable<typeof memory.write>>) => {
+      await memory.write!(...args);
+      throw failure;
+    }
+  };
+  const tools = filesPlugin({ fs, cwd: "/workspace" }).tools as { name: string; call(args: unknown): Promise<unknown> }[];
+  await expect(tools.find(tool => tool.name === "edit_file")!.call({ command: "create", path: "new", file_text: "partial" })).rejects.toBe(failure);
+  expect((await readFuseDirectory(memory, "/workspace")).map(entry => new TextDecoder().decode(entry.name))).not.toContain("new");
+});
+
+it("preserves write errors when retiring retained parents also fails", async () => {
+  const memory = await createFs({ "/workspace/file": "before" });
+  const failure = new Error("write failed");
+  let failed = false;
+  const fs = { ...memory,
+    write: async () => { failed = true; throw failure; },
+    forget: async (...args: Parameters<typeof memory.forget>) => {
+      await memory.forget(...args);
+      if (failed) throw new Error("forget failed");
+    }
+  };
+  const tools = filesPlugin({ fs, cwd: "/workspace" }).tools as { name: string; call(args: unknown): Promise<unknown> }[];
+  await expect(tools.find(tool => tool.name === "edit_file")!.call({ command: "overwrite", path: "file", file_text: "after" })).rejects.toBe(failure);
+  expect(await readText(memory, "/workspace/file")).toBe("before");
+});

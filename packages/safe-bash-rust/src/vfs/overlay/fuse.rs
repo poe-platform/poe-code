@@ -1,5 +1,6 @@
 mod copy_up;
 mod create;
+mod link;
 mod metadata;
 mod publication;
 mod namespace;
@@ -978,6 +979,14 @@ impl FuseFileSystem for OverlayFuse {
     ) -> FuseFuture<'a, FuseCreatedEntry> {
         Box::pin(self.create_file(parent, name, options))
     }
+    fn create_anonymous<'a>(
+        &'a self,
+        parent: FuseInode,
+        mode: u32,
+        options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, FuseCreatedEntry> {
+        Box::pin(self.create_private_file(parent, mode, options))
+    }
     fn publish<'a>(
         &'a self,
         parent: FuseInode,
@@ -985,7 +994,28 @@ impl FuseFileSystem for OverlayFuse {
         source: Box<dyn FuseByteSource + 'a>,
         options: &'a FusePublicationOptions<'a>,
     ) -> FuseFuture<'a, FusePublishedEntry> {
-        Box::pin(self.publish_file(parent, name, source, options))
+        Box::pin(self.publish_entry(parent, name, publication::Content::File(source), options))
+    }
+    fn publish_symlink<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &'a [u8],
+        target: &'a [u8],
+        options: &'a FusePublicationOptions<'a>,
+    ) -> FuseFuture<'a, FuseEntry> {
+        Box::pin(async move {
+            self.publish_entry(parent, name, publication::Content::Symlink(target), options)
+                .await.map(|published| published.entry)
+        })
+    }
+    fn link<'a>(
+        &'a self,
+        ino: FuseInode,
+        parent: FuseInode,
+        name: &'a [u8],
+        options: &'a FuseLinkOptions<'a>,
+    ) -> FuseFuture<'a, FuseEntry> {
+        Box::pin(self.make_link(ino, parent, name, options))
     }
     fn mkdir<'a>(
         &'a self,

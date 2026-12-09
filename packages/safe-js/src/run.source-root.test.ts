@@ -1,49 +1,44 @@
 import {beforeEach,afterEach,expect,it,vi,onTestFinished} from "vitest";
 import path from "node:path";
-import {createFsBridge, createMemoryFuseFileSystem, type FuseFileSystem} from "@poe-code/safe-fs/core";
-import {fsCodec} from "./modules/fs-codec.js";
+import {mkdirFusePath, writeFuseFile, symlinkFusePath, renameFusePath, createMemoryFuseFileSystem, type FuseFileSystem} from "@poe-code/safe-fs/core";
 import * as platform from "#safe-js-platform";
 import {run} from "./run.js";
 import * as sourceFiles from "./modules/source-files.js";
 vi.mock("#safe-js-platform", async importOriginal => ({
   ...await importOriginal<typeof import("./platform/node.js")>(),
-  hostFs: {realpath: vi.fn()},
   openHostSourceFileSystem: vi.fn()
 }));
-let fs: ReturnType<typeof createFsBridge>;
 let core: FuseFileSystem;
 let directory: string;
 let grant: string;
 beforeEach(async () => {
   vi.clearAllMocks();
   const memory = createMemoryFuseFileSystem();
-  fs = createFsBridge((memory), {codec: fsCodec});
   core = memory;
-  vi.mocked(platform.hostFs.realpath).mockRejectedValue(new Error("legacy host realpath"));
   vi.mocked(platform.openHostSourceFileSystem).mockResolvedValue(core);
   directory = "/source-run";
   grant = path.join(directory, "grant");
-  await fs.mkdir(grant, {recursive: true});
+  await mkdirFusePath(core, grant, {recursive: true});
 });
 afterEach(async () => {await core.destroy(); vi.restoreAllMocks();});
 it("uses a canonical entry identity for a rooted self import",async()=>{
   const source="import './entry.js';mark();export const value=1";
   const mark=vi.fn();
-  await fs.writeFile(path.join(grant, "entry.js"), source);
+  await writeFuseFile(core, path.join(grant, "entry.js"), new TextEncoder().encode(source));
   const alias = path.join(directory, "alias");
-  await fs.symlink(grant, alias);
+  await symlinkFusePath(core, grant, alias);
   expect(await run(source,{sourceType:"module",sourceRoot:alias,filename:path.join(alias, "entry.js"),bindings:{mark}}))
     .toMatchObject({ok:true,returnValue:{value:1}});
   expect(mark).toHaveBeenCalledTimes(1);
 });
 it("resolves relative files from the granted root when no filename is supplied",async()=>{
-  await fs.writeFile(path.join(grant, "dep.js"), "export const x=7");
+  await writeFuseFile(core, path.join(grant, "dep.js"), new TextEncoder().encode("export const x=7"));
   expect(await run("export {x} from './dep.js'",{sourceType:"module",sourceRoot:grant}))
     .toMatchObject({ok:true,returnValue:{x:7}});
 });
 
 it.each(["success", "execution", "entry"] as const)("disposes its source resolver after %s", async outcome => {
-  await fs.writeFile(path.join(grant, "entry.js"), "export const value = 1;");
+  await writeFuseFile(core, path.join(grant, "entry.js"), new TextEncoder().encode("export const value = 1;"));
   const factory = sourceFiles.createRootedSourceResolver;
   let dispose!: ReturnType<typeof vi.fn>;
   const spy = vi.spyOn(sourceFiles, "createRootedSourceResolver").mockImplementationOnce(async (...args) => {
@@ -62,7 +57,7 @@ it.each(["success", "execution", "entry"] as const)("disposes its source resolve
 });
 
 it.each(["success", "execution", "entry"] as const)("preserves the %s outcome when owned source disposal fails", async outcome => {
-  await fs.writeFile(path.join(grant, "entry.js"), "export const value = 1;");
+  await writeFuseFile(core, path.join(grant, "entry.js"), new TextEncoder().encode("export const value = 1;"));
   const factory = sourceFiles.createRootedSourceResolver;
   const failure = new Error("source disposal failed");
   const spy = vi.spyOn(sourceFiles, "createRootedSourceResolver").mockImplementationOnce(async (...args) => {

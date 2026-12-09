@@ -322,6 +322,30 @@ impl FuseFileSystem for GatedFs {
             self.inner.open(ino, open, options).await
         })
     }
+    fn link<'a>(&'a self, ino: FuseInode, parent: FuseInode, name: &'a [u8], options: &'a FuseLinkOptions<'a>) -> FuseFuture<'a, FuseEntry> {
+        Box::pin(async move {
+            use std::future::Future;
+            let mut ready = Box::pin(self.gate.cancelled());
+            let mut cancel = options.mutation.operation.cancel.map(|token| Box::pin(token.cancelled()));
+            std::future::poll_fn(|cx| {
+                if cancel.as_mut().is_some_and(|cancel| cancel.as_mut().poll(cx).is_ready()) { return std::task::Poll::Ready(options.mutation.operation.check()); }
+                ready.as_mut().poll(cx).map(|_| Ok(()))
+            }).await?;
+            self.inner.link(ino, parent, name, options).await
+        })
+    }
+    fn create_anonymous<'a>(&'a self, parent: FuseInode, mode: u32, options: &'a FuseOptions<'a>) -> FuseFuture<'a, FuseCreatedEntry> {
+        Box::pin(async move {
+            use std::future::Future;
+            let mut ready = Box::pin(self.gate.cancelled());
+            let mut cancel = options.cancel.map(|token| Box::pin(token.cancelled()));
+            std::future::poll_fn(|cx| {
+                if cancel.as_mut().is_some_and(|cancel| cancel.as_mut().poll(cx).is_ready()) { return std::task::Poll::Ready(options.check()); }
+                ready.as_mut().poll(cx).map(|_| Ok(()))
+            }).await?;
+            self.inner.create_anonymous(parent, mode, options).await
+        })
+    }
     fn create<'a>(&'a self, parent: FuseInode, name: &'a [u8], options: &'a FuseCreateOptions<'a>) -> FuseFuture<'a, FuseCreatedEntry> {
         Box::pin(async move {
             use std::future::Future;
@@ -376,6 +400,18 @@ impl FuseFileSystem for GatedFs {
                 ready.as_mut().poll(cx).map(|_| Ok(()))
             }).await?;
             self.inner.symlink(parent, name, target, options).await
+        })
+    }
+    fn publish_symlink<'a>(&'a self, parent: FuseInode, name: &'a [u8], target: &'a [u8], options: &'a FusePublicationOptions<'a>) -> FuseFuture<'a, FuseEntry> {
+        Box::pin(async move {
+            use std::future::Future;
+            let mut ready = Box::pin(self.gate.cancelled());
+            let mut cancel = options.mutation.operation.cancel.map(|token| Box::pin(token.cancelled()));
+            std::future::poll_fn(|cx| {
+                if cancel.as_mut().is_some_and(|cancel| cancel.as_mut().poll(cx).is_ready()) { return std::task::Poll::Ready(options.mutation.operation.check()); }
+                ready.as_mut().poll(cx).map(|_| Ok(()))
+            }).await?;
+            self.inner.publish_symlink(parent, name, target, options).await
         })
     }
     fn publish<'a>(&'a self, parent: FuseInode, name: &'a [u8], source: Box<dyn FuseByteSource + 'a>, options: &'a FusePublicationOptions<'a>) -> FuseFuture<'a, FusePublishedEntry> {
@@ -603,6 +639,13 @@ impl FuseFileSystem for CallbackFs {
             let fh = self.inner.open(ino, open, options).await?;
             self.call("opened");
             Ok(fh)
+        })
+    }
+    fn create_anonymous<'a>(&'a self, parent: FuseInode, mode: u32, options: &'a FuseOptions<'a>) -> FuseFuture<'a, FuseCreatedEntry> {
+        Box::pin(async move {
+            let created = self.inner.create_anonymous(parent, mode, options).await?;
+            self.call("anonymous");
+            Ok(created)
         })
     }
     fn create<'a>(&'a self, parent: FuseInode, name: &'a [u8], options: &'a FuseCreateOptions<'a>) -> FuseFuture<'a, FuseCreatedEntry> {
@@ -1792,4 +1835,235 @@ fn overlay_publication_cancellation_destruction_and_drop_retire_source_and_looku
         assert_eq!(block_on(read_fuse_file(upper.as_ref(), b"/file", &Default::default())).unwrap(), b"original");
         block_on(fs.destroy()).unwrap();
     }
+}
+
+#[test]
+fn overlay_anonymous_file_is_retained_without_a_directory_entry() {
+    let upper = Arc::new(MemoryVfs::new().fuse());
+    let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), upper.clone()).unwrap();
+    let dh = fs.opendir(fs.root(), &Default::default()).unwrap();
+    let before = fs.readdir(fs.root(), dh, 0, 10, &Default::default()).unwrap().entries;
+    let file = block_on(fs.create_anonymous(fs.root(), 0o640, &Default::default())).unwrap();
+    assert_eq!(file.creation, FuseCreation::Created); assert_eq!(file.entry.stat.metadata.nlink, Some(0));
+    assert_eq!(file.entry.stat.metadata.mode & 0o7777, 0o640);
+    fs.write(file.entry.ino, file.fh, 0, b"private", &Default::default()).unwrap();
+    assert_eq!(fs.readdir(fs.root(), dh, 0, 10, &Default::default()).unwrap().entries, before); fs.releasedir(fs.root(), dh).unwrap();
+    fs.forget(file.entry.ino, 1).unwrap();
+    assert_eq!(fs.read(file.entry.ino, file.fh, 0, 64, &Default::default()).unwrap(), b"private");
+    block_on(fs.setattr(file.entry.ino, &FuseAttributes { size: Some(3), ..Default::default() }, Some(file.fh), &Default::default())).unwrap();
+    assert_eq!(fs.read(file.entry.ino, file.fh, 0, 64, &Default::default()).unwrap(), b"pri");
+    fs.release(file.entry.ino, file.fh).unwrap();
+    assert!(fs.getattr(file.entry.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
+    block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_anonymous_creation_checks_parent_and_mode_before_copy_up() {
+    let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+    let dir = block_on(lower.mkdir(lower.root(), b"parent", 0o555, &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap();
+    seed(lower.as_ref(), b"/file", b"data");
+    let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
+    let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
+    let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    assert!(block_on(fs.create_anonymous(fs.root(), 0o10000, &Default::default())).unwrap_err().starts_with("EINVAL:"));
+    assert!(block_on(fs.create_anonymous(file.ino, 0o600, &Default::default())).unwrap_err().starts_with("ENOTDIR:"));
+    assert!(block_on(fs.create_anonymous(parent.ino, 0o600, &Default::default())).unwrap_err().starts_with("EACCES:"));
+    assert!(upper.lookup(upper.root(), b"parent", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    fs.forget(parent.ino, 1).unwrap(); fs.forget(file.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_anonymous_creation_keeps_parent_while_pending_and_cleans_on_cancel() {
+    for cancel_operation in [false, true] {
+        let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
+        let parent = block_on(upper.inner.mkdir(upper.root(), b"parent", 0o755, &Default::default())).unwrap(); upper.forget(parent.entry.ino, 1).unwrap();
+        let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), upper.clone()).unwrap();
+        let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
+        let cancel = safe_bash_rust::CancellationToken::new(); let options = FuseOptions { cancel: Some(&cancel), ..Default::default() };
+        let mut pending = fs.create_anonymous(parent.ino, 0o600, &options);
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        assert!(pending.as_mut().poll(&mut cx).is_pending()); fs.forget(parent.ino, 1).unwrap();
+        if cancel_operation { cancel.cancel(); } else { upper.gate.cancel(); }
+        let result = block_on(pending);
+        if cancel_operation { assert!(result.unwrap_err().starts_with("ECANCELED:")); }
+        else {
+            let file = result.unwrap(); fs.forget(file.entry.ino, 1).unwrap();
+            fs.write(file.entry.ino, file.fh, 0, b"owned", &Default::default()).unwrap(); fs.release(file.entry.ino, file.fh).unwrap();
+        }
+        assert!(fs.getattr(parent.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
+        block_on(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn overlay_anonymous_cancellation_after_backing_acquisition_releases_private_file() {
+    let upper = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
+    let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), upper.clone()).unwrap();
+    let cancel = safe_bash_rust::CancellationToken::new(); let trigger = cancel.clone();
+    upper.on("anonymous", move || trigger.cancel());
+    let result = block_on(fs.create_anonymous(fs.root(), 0o600, &FuseOptions { cancel: Some(&cancel), ..Default::default() }));
+    assert!(result.unwrap_err().starts_with("ECANCELED:"));
+    assert_eq!(upper.releases.load(std::sync::atomic::Ordering::Relaxed), 1);
+    block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_symlink_publication_replaces_lower_and_keeps_retained_target() {
+    let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+    let link = block_on(lower.symlink(lower.root(), b"link", b"before", &Default::default())).unwrap(); lower.forget(link.ino, 1).unwrap();
+    let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+    let before = fs.lookup(fs.root(), b"link", &Default::default()).unwrap();
+    let after = block_on(fs.publish_symlink(fs.root(), b"link", b"after", &FusePublicationOptions { expected: before.stat.revision.clone(), ..Default::default() })).unwrap();
+    assert_ne!(before.ino, after.ino);
+    assert_eq!(fs.readlink(before.ino, &Default::default()).unwrap(), b"before");
+    assert_eq!(fs.readlink(after.ino, &Default::default()).unwrap(), b"after");
+    let current = fs.lookup(fs.root(), b"link", &Default::default()).unwrap(); assert_eq!(current.ino, after.ino);
+    assert!(block_on(fs.publish_symlink(fs.root(), b"link", b"stale", &FusePublicationOptions { expected: before.stat.revision, ..Default::default() })).unwrap_err().starts_with("EAGAIN:"));
+    fs.forget(before.ino, 1).unwrap(); fs.forget(after.ino, 2).unwrap(); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_symlink_publication_checks_target_before_copy_up() {
+    let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+    let dir = block_on(lower.mkdir(lower.root(), b"parent", 0o755, &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap();
+    let fs = OverlayFuse::new(lower, upper.clone()).unwrap(); let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
+    for target in [b"".as_slice(), b"invalid\0target".as_slice()] {
+        assert!(block_on(fs.publish_symlink(parent.ino, b"link", target, &Default::default())).unwrap_err().starts_with("EINVAL:"));
+    }
+    assert!(upper.lookup(upper.root(), b"parent", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    fs.forget(parent.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_symlink_publication_checks_lower_revision_at_the_upper_commit() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
+    seed(lower.as_ref(), b"/file", b"original");
+    let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+    let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    let options = FusePublicationOptions { expected: file.stat.revision, ..Default::default() };
+    let mut pending = fs.publish_symlink(fs.root(), b"file", b"target", &options);
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(pending.as_mut().poll(&mut cx).is_pending()); fs.forget(file.ino, 1).unwrap();
+    seed(lower.as_ref(), b"/file", b"concurrent"); upper.gate.cancel();
+    assert!(block_on(pending).unwrap_err().starts_with("EAGAIN:"));
+    assert!(upper.lookup(upper.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), b"concurrent"); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_hardlinks_copy_lower_and_share_upper_file_identity() {
+    for in_upper in [false, true] {
+        let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+        seed(if in_upper { upper.as_ref() } else { lower.as_ref() }, b"/source", b"before");
+        let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+        let source = fs.lookup(fs.root(), b"source", &Default::default()).unwrap();
+        let linked = block_on(fs.link(source.ino, fs.root(), b"linked", &Default::default())).unwrap();
+        assert_eq!(linked.stat.metadata.nlink, Some(2));
+        assert_eq!(linked.stat.metadata.identity, fs.getattr(source.ino, None, &Default::default()).unwrap().metadata.identity);
+        seed(&fs, b"/linked", b"after");
+        assert_eq!(block_on(read_fuse_file(&fs, b"/source", &Default::default())).unwrap(), b"after");
+        if !in_upper { assert_eq!(block_on(read_fuse_file(lower.as_ref(), b"/source", &Default::default())).unwrap(), b"before"); }
+        fs.forget(source.ino, 1).unwrap(); fs.forget(linked.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn overlay_hardlinks_publish_anonymous_files_and_symlinks_without_following() {
+    let upper = Arc::new(MemoryVfs::new().fuse());
+    let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), upper).unwrap();
+    let private = block_on(fs.create_anonymous(fs.root(), 0o600, &Default::default())).unwrap();
+    fs.write(private.entry.ino, private.fh, 0, b"private", &Default::default()).unwrap();
+    let named = block_on(fs.link(private.entry.ino, fs.root(), b"named", &Default::default())).unwrap();
+    assert_eq!(named.stat.metadata.nlink, Some(1));
+    fs.forget(private.entry.ino, 1).unwrap(); fs.release(private.entry.ino, private.fh).unwrap();
+    assert_eq!(block_on(read_fuse_file(&fs, b"/named", &Default::default())).unwrap(), b"private");
+    let symbolic = block_on(fs.symlink(fs.root(), b"symbolic", b"missing", &Default::default())).unwrap();
+    let alias = block_on(fs.link(symbolic.ino, fs.root(), b"alias", &Default::default())).unwrap();
+    assert_eq!(alias.stat.metadata.kind, safe_bash_rust::VfsEntryKind::Symlink);
+    assert_eq!(fs.readlink(alias.ino, &Default::default()).unwrap(), b"missing");
+    for ino in [named.ino, symbolic.ino, alias.ino] { fs.forget(ino, 1).unwrap(); }
+    block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_hardlink_conditionally_replaces_lower_target_and_rejects_stale_revision() {
+    let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+    seed(lower.as_ref(), b"/target", b"old"); seed(upper.as_ref(), b"/source", b"new");
+    let fs = OverlayFuse::new(lower.clone(), upper).unwrap();
+    let source = fs.lookup(fs.root(), b"source", &Default::default()).unwrap();
+    let target = fs.lookup(fs.root(), b"target", &Default::default()).unwrap();
+    assert!(block_on(fs.link(source.ino, fs.root(), b"target", &Default::default())).unwrap_err().starts_with("EEXIST:"));
+    let options = FuseLinkOptions { expected: FuseExpected::Revision(target.stat.revision.unwrap()), ..Default::default() };
+    let linked = block_on(fs.link(source.ino, fs.root(), b"target", &options)).unwrap();
+    assert!(block_on(fs.link(source.ino, fs.root(), b"target", &options)).unwrap_err().starts_with("EAGAIN:"));
+    assert_eq!(block_on(read_fuse_file(&fs, b"/target", &Default::default())).unwrap(), b"new");
+    assert_eq!(block_on(read_fuse_file(lower.as_ref(), b"/target", &Default::default())).unwrap(), b"old");
+    for ino in [source.ino, target.ino, linked.ino] { fs.forget(ino, 1).unwrap(); }
+    block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_hardlink_refuses_directory_and_existing_destination_before_copy_up() {
+    let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+    seed(lower.as_ref(), b"/source", b"source"); seed(lower.as_ref(), b"/target", b"target");
+    let fs = OverlayFuse::new(lower, upper.clone()).unwrap(); let source = fs.lookup(fs.root(), b"source", &Default::default()).unwrap();
+    assert!(block_on(fs.link(fs.root(), fs.root(), b"dir", &Default::default())).unwrap_err().starts_with("EPERM:"));
+    assert!(block_on(fs.link(source.ino, fs.root(), b"target", &Default::default())).unwrap_err().starts_with("EEXIST:"));
+    assert!(upper.lookup(upper.root(), b"source", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    fs.forget(source.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_hardlink_keeps_admitted_source_and_rechecks_lower_destination_at_commit() {
+    for action in ["success", "race", "cancel", "destroy"] {
+        let lower = Arc::new(MemoryVfs::new().fuse());
+        let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
+        seed(&upper.inner, b"/source", b"data");
+        let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap(); let source = fs.lookup(fs.root(), b"source", &Default::default()).unwrap();
+        let cancel = safe_bash_rust::CancellationToken::new();
+        let options = FuseLinkOptions { mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&cancel), ..Default::default() }, ..Default::default() }, ..Default::default() };
+        let mut pending = fs.link(source.ino, fs.root(), b"target", &options);
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        assert!(pending.as_mut().poll(&mut cx).is_pending()); fs.forget(source.ino, 1).unwrap();
+        if action == "race" { seed(lower.as_ref(), b"/target", b"concurrent"); }
+        if action == "cancel" { cancel.cancel(); }
+        let destruction = (action == "destroy").then(|| fs.destroy());
+        upper.gate.cancel();
+        let result = block_on(pending);
+        if action == "success" { let linked = result.unwrap(); fs.forget(linked.ino, 1).unwrap(); }
+        else {
+            assert!(result.unwrap_err().starts_with(match action { "race" => "EAGAIN:", "cancel" => "ECANCELED:", _ => "EBADF:" }));
+            assert!(upper.lookup(upper.root(), b"target", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+        }
+        if let Some(destruction) = destruction { block_on(destruction).unwrap(); }
+        assert!(fs.getattr(source.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:")); block_on(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn overlay_anonymous_hardlink_keeps_its_boundary_after_parent_forget() {
+    use safe_bash_rust::vfs::mount::{FuseMount, MountFuse};
+    let upper = Arc::new(MountFuse::new(vec![FuseMount { path: "/".into(), core: Arc::new(MemoryVfs::new().fuse()), read_only: false }, FuseMount { path: "/sandbox".into(), core: Arc::new(MemoryVfs::new().fuse()), read_only: false }]).unwrap());
+    let fs = OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), upper).unwrap();
+    let parent = fs.lookup(fs.root(), b"sandbox", &Default::default()).unwrap();
+    let private = block_on(fs.create_anonymous(parent.ino, 0o600, &Default::default())).unwrap();
+    assert_eq!(private.entry.boundary, Some(parent.ino)); fs.forget(parent.ino, 1).unwrap();
+    assert!(fs.getattr(parent.ino, None, &Default::default()).is_ok());
+    assert!(block_on(fs.link(private.entry.ino, fs.root(), b"escaped", &Default::default())).unwrap_err().starts_with("EXDEV:"));
+    let named = block_on(fs.link(private.entry.ino, parent.ino, b"named", &Default::default())).unwrap();
+    assert_eq!(named.boundary, Some(parent.ino)); fs.forget(named.ino, 1).unwrap();
+    fs.forget(private.entry.ino, 1).unwrap(); fs.release(private.entry.ino, private.fh).unwrap();
+    assert!(fs.getattr(parent.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:")); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_hardlink_rejects_lower_alias_groups_before_copying() {
+    let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+    seed(lower.as_ref(), b"/source", b"data"); let source = lower.lookup(lower.root(), b"source", &Default::default()).unwrap();
+    let alias = block_on(lower.link(source.ino, lower.root(), b"alias", &Default::default())).unwrap(); lower.forget(source.ino, 1).unwrap(); lower.forget(alias.ino, 1).unwrap();
+    let fs = OverlayFuse::new(lower, upper.clone()).unwrap(); let source = fs.lookup(fs.root(), b"source", &Default::default()).unwrap();
+    assert!(block_on(fs.link(source.ino, fs.root(), b"third", &Default::default())).unwrap_err().starts_with("ENOTSUP:"));
+    assert!(upper.lookup(upper.root(), b"source", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    fs.forget(source.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
 }

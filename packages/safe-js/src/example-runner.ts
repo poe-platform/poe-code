@@ -1,6 +1,5 @@
-import {createFsBridge, type FuseFileSystem} from "@poe-code/safe-fs/core";
-import {fsCodec} from "./modules/fs-codec.js";
-import { hostFs } from "#safe-js-platform";
+import {readFuseFile, writeFuseFile, type FuseFileSystem} from "@poe-code/safe-fs/core";
+import { withFileSystem } from "./filesystem.js";
 import { pathToFileURL } from "./modules/paths.js";
 
 import { countLineBreaks, extractBlock, maskSource } from "./loader/extract-block.js";
@@ -73,9 +72,10 @@ export async function runExampleFile(
   const brokenPipe = createBrokenPipeState();
   const stdout = createSafeOutputStream(options.stdout ?? process.stdout, brokenPipe);
   const stderr = createSafeOutputStream(options.stderr ?? process.stderr, brokenPipe);
-  const io = options.adapter ? createFsBridge(options.adapter, {codec: fsCodec}) : hostFs;
-  const readMarkdownFile = options.readFile ?? io.readFile.bind(io);
-  const writeMarkdownFile = options.writeFile ?? io.writeFile.bind(io);
+  const readMarkdownFile: ReadMarkdownFile = options.readFile ?? (filepath =>
+    withFileSystem(options.adapter, async fs => new TextDecoder().decode(await readFuseFile(fs, filepath))));
+  const writeMarkdownFile: WriteMarkdownFile = options.writeFile ?? ((filepath, content) =>
+    withFileSystem(options.adapter, fs => writeFuseFile(fs, filepath, new TextEncoder().encode(content))));
 
   return withBrokenPipeGuard(
     [options.stdout ?? process.stdout, options.stderr ?? process.stderr],

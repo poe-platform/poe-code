@@ -1,7 +1,6 @@
 import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
 import { createAgentRuntime } from "@poe-code/poe-agent";
 import { UserError } from "./user-error.js";
-import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { agent, assertPositiveIntegerOption, normalizeNonEmptyString } from "./agent.js";

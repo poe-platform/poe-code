@@ -1,7 +1,6 @@
 import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
 import { abortable } from "./cancellation.js";
 import path from "node:path";
-import { createAgentRuntime } from "@poe-code/poe-agent";
 import { native } from "./native.js";
 import mcpPlugin from "./plugin-mcp.js";
 import { POLICY_MODE_SESSION_KEY } from "./plugin-policy.js";

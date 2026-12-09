@@ -487,8 +487,8 @@ impl FuseFileSystem for RealFuse {
         }
     }
     fn destroy(&self) -> FuseFuture<'_, ()> {
+        self.closing.store(true, Ordering::Release);
         Box::pin(async move {
-            self.closing.store(true, Ordering::Release);
             let mut state = self
                 .session
                 .lock()

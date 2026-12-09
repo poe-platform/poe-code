@@ -126,8 +126,9 @@ fn cancellation_wakes_pending_source_and_destruction_drains_it() {
         let waker = Waker::from(wakes.clone());
         let mut cx = Context::from_waker(&waker);
         assert!(publication.as_mut().poll(&mut cx).is_pending());
-        let mut destruction = fs.destroy();
-        if destroying {
+        let mut destruction = destroying.then(|| fs.destroy());
+        if let Some(destruction) = destruction.as_mut() {
+            assert!(wakes.0.load(Ordering::Relaxed) > 0);
             assert!(destruction.as_mut().poll(&mut cx).is_pending());
         } else {
             cancel.cancel();
@@ -145,7 +146,7 @@ fn cancellation_wakes_pending_source_and_destruction_drains_it() {
         assert_eq!(polls.load(Ordering::Relaxed), 1);
         assert_eq!(closes.load(Ordering::Relaxed), 1);
         assert!(storage.lstat("/file").is_err());
-        ready(destruction).unwrap();
+        ready(destruction.unwrap_or_else(|| fs.destroy())).unwrap();
     }
 }
 

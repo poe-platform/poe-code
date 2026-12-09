@@ -568,9 +568,9 @@ impl FuseFileSystem for MountFuse {
         self.inode(self.root)
     }
     fn destroy(&self) -> FuseFuture<'_, ()> {
+        self.closing.store(true, Ordering::Release);
+        self.publication_abort.cancel();
         Box::pin(async move {
-            self.closing.store(true, Ordering::Release);
-            self.publication_abort.cancel();
             let pending: Vec<_> = self
                 .state
                 .lock()

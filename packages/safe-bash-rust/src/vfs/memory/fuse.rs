@@ -575,9 +575,9 @@ impl FuseFileSystem for MemoryFuse {
     }
 
     fn destroy(&self) -> FuseFuture<'_, ()> {
+        self.closing.store(true, Ordering::Release);
+        self.publication_abort.cancel();
         Box::pin(async move {
-            self.closing.store(true, Ordering::Release);
-            self.publication_abort.cancel();
             let pending: Vec<_> = self
                 .session
                 .lock()

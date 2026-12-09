@@ -337,6 +337,41 @@ pub(crate) fn dispatch<'source>(
             retire(&mut resources.lock().unwrap().files, (ino, fh), 1)?;
             fs.release(ino, fh, &FuseReleaseOptions { discard })?;
         }
+        "getxattr" => {
+            let ino = r.ino()?;
+            let name = r.text()?;
+            r.end()?;
+            let value = fs.getxattr(ino, name, &controls)?;
+            out.flag(value.is_some());
+            if let Some(bytes) = value {
+                out.bytes(&bytes)?;
+            }
+        }
+        "listxattr" => {
+            let ino = r.ino()?;
+            r.end()?;
+            let names = fs.listxattr(ino, &controls)?;
+            out.u32(
+                names
+                    .len()
+                    .try_into()
+                    .map_err(|_| "EOVERFLOW: too many extended attributes")?,
+            );
+            for name in names {
+                out.bytes(name.as_bytes())?;
+            }
+        }
+        "ioctl" => {
+            let ino = r.ino()?;
+            let fh = r.fh()?;
+            let operation = r.text()?;
+            let bytes = r.bytes()?;
+            r.end()?;
+            if !resources.lock().unwrap().files.contains_key(&(ino, fh)) {
+                return Err("EBADF: unknown file handle".into());
+            }
+            return fs.ioctl(ino, fh, operation, bytes, &controls);
+        }
         "readlink" => {
             let ino = r.ino()?;
             r.end()?;

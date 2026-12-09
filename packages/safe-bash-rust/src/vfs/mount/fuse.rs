@@ -2158,6 +2158,66 @@ impl FuseFileSystem for MountFuse {
             (Ok(()), result) | (result, Ok(())) => result,
         }
     }
+    fn getxattr(
+        &self,
+        ino: FuseInode,
+        name: &str,
+        options: &FuseOptions<'_>,
+    ) -> Result<Option<Vec<u8>>, String> {
+        let mut state = self.live()?;
+        options.check()?;
+        let node = self.node(&state, ino)?.clone();
+        let backing = node
+            .backing
+            .ok_or_else(|| error("ENOTSUP", "synthetic directory has no extended attributes"))?;
+        let _operation = self.operation(&mut state, vec![ino], None)?;
+        drop(state);
+        let result = self.mounts[node.mount]
+            .core
+            .getxattr(backing, name, options)?;
+        options.check()?;
+        Ok(result)
+    }
+    fn listxattr(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<String>, String> {
+        let mut state = self.live()?;
+        options.check()?;
+        let node = self.node(&state, ino)?.clone();
+        let backing = node
+            .backing
+            .ok_or_else(|| error("ENOTSUP", "synthetic directory has no extended attributes"))?;
+        let _operation = self.operation(&mut state, vec![ino], None)?;
+        drop(state);
+        let result = self.mounts[node.mount].core.listxattr(backing, options)?;
+        options.check()?;
+        Ok(result)
+    }
+    fn ioctl(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        operation: &str,
+        input: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<Vec<u8>, String> {
+        let mut state = self.live()?;
+        options.check()?;
+        let (node, file) = self.file(&state, ino, fh)?;
+        let _operation = self.operation(
+            &mut state,
+            vec![ino],
+            Some((ino.id, Handle::File(file.backing))),
+        )?;
+        drop(state);
+        let result = self.mounts[node.mount].core.ioctl(
+            node.backing.unwrap(),
+            file.backing,
+            operation,
+            input,
+            options,
+        )?;
+        options.check()?;
+        Ok(result)
+    }
     fn readlink(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
         let mut state = self.live()?;
         options.check()?;

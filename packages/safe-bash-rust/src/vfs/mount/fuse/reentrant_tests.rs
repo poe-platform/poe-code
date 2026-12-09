@@ -60,6 +60,34 @@ macro_rules! forward {
     )*};
 }
 impl FuseFileSystem for CallbackFuse {
+    fn getxattr(
+        &self,
+        ino: FuseInode,
+        name: &str,
+        o: &FuseOptions<'_>,
+    ) -> Result<Option<Vec<u8>>, String> {
+        let size=self.inner.getattr(ino,None,o)?.metadata.size;
+        Ok((name == "user.size").then(||size.to_le_bytes().to_vec()))
+    }
+    fn listxattr(&self, ino: FuseInode, o: &FuseOptions<'_>) -> Result<Vec<String>, String> {
+        self.inner.getattr(ino, None, o)?;
+        Ok(vec!["user.size".into()])
+    }
+    fn ioctl(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        operation: &str,
+        input: &[u8],
+        o: &FuseOptions<'_>,
+    ) -> Result<Vec<u8>, String> {
+        if operation != "virtual.control" {
+            return Err("ENOTSUP: unknown control".into());
+        }
+        let mut result = self.inner.read(ino, fh, 0, 4, o)?;
+        result.extend_from_slice(input);
+        Ok(result)
+    }
     fn trash_put<'a>(
         &'a self,
         directory: FuseInode,
@@ -1801,4 +1829,57 @@ fn pending_trash_keeps_directory_authority_and_cancels_with_caller_or_destructio
             fuse_async::block_on(fs.destroy()).unwrap();
         }
     }
+}
+
+#[test]
+fn attributes_and_controls_follow_retained_readonly_mount_and_overlay_handles() {
+    let (_, backing) = fixture();
+    let mount = Arc::new(
+        MountFuse::new(vec![FuseMount {
+            path: "/".into(),
+            core: backing,
+            read_only: true,
+        }])
+        .unwrap(),
+    );
+    let upper = crate::MemoryVfs::new();
+    let overlay = crate::vfs::overlay::OverlayFuse::new(mount, Arc::new(upper.fuse())).unwrap();
+    let opts = FuseOptions::default();
+    let parent = overlay.lookup(overlay.root(), b"dir", &opts).unwrap();
+    let file = overlay.lookup(parent.ino, b"file", &opts).unwrap();
+    assert_eq!(
+        overlay.listxattr(file.ino, &opts).unwrap(),
+        vec!["user.size"]
+    );
+    assert_eq!(
+        overlay.getxattr(file.ino, "user.size", &opts).unwrap(),
+        Some(4u64.to_le_bytes().to_vec())
+    );
+    assert_eq!(overlay.getxattr(file.ino, "absent", &opts).unwrap(), None);
+    let fh = crate::vfs::fuse_runtime::run_fuse_future(overlay.open(
+        file.ino,
+        &FuseOpenOptions {
+            access: FuseAccess::Read,
+            special: None,
+            synchronization: None,
+            write_operation: None,
+        },
+        &Default::default(),
+    ))
+    .unwrap();
+    assert_eq!(
+        overlay
+            .ioctl(file.ino, fh, "virtual.control", &[0, 255], &opts)
+            .unwrap(),
+        b"data\x00\xff"
+    );
+    overlay.release(file.ino, fh, &Default::default()).unwrap();
+    assert!(
+        overlay
+            .ioctl(file.ino, fh, "virtual.control", &[], &opts)
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+    overlay.forget(file.ino, 1).unwrap();
+    overlay.forget(parent.ino, 1).unwrap();
 }

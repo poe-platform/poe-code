@@ -115,6 +115,9 @@ impl OverlayFuse {
                 return Ok((upper, None));
             }
             let parent = node.parent.ok_or("EBADF: overlay copy-up has no parent")?;
+            if self.state.lock().unwrap().nodes[&parent].children.get(&node.name) != Some(&id) {
+                return Err("ENOENT: overlay copy-up name detached".into());
+            }
             let lower = node.lower.ok_or("EBADF: overlay copy-up has no source")?;
             let before = self.layers[1].getattr(lower, None, options)?;
             if before.metadata.kind == VfsEntryKind::File

@@ -72,7 +72,7 @@ impl OverlayFuse {
                 }))?);
             }
             let original_upper = existing.as_ref().and_then(|(_, entry)| self.state.lock().unwrap().nodes[&entry.ino.id].upper);
-            if original_upper.is_none() {
+            if original_upper.is_none() && self.lower_visible(parent.id, name) {
                 if let Some(lower) = destination.lower {
                     let expected = existing.as_ref().map(|(_, entry)| entry.stat.revision.clone().ok_or("ENOTSUP: overlay destination revisions unavailable")).transpose()?;
                     observations.push(self.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding { parent: lower, name: name.to_vec(), expected }))?);

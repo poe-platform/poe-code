@@ -733,7 +733,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       const publication = info?.publication;
       if (typeof seekable !== "boolean" || appendPosition !== undefined && typeof appendPosition !== "boolean"
         || wholeFile !== undefined && typeof wholeFile !== "boolean"
-        || publication !== undefined && publication !== "conditional") fail("EIO");
+        || publication !== undefined && publication !== "conditional" && publication !== "staged") fail("EIO");
       return { seekable, ...(wholeFile === undefined ? {} : { wholeFile }), ...(appendPosition === undefined ? {} : { appendPosition }),
         ...(publication === undefined ? {} : { publication }) };
     },

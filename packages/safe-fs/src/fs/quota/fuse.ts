@@ -48,7 +48,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
   const owned = scopeFuseFileSystem(backing, () => {}, new AbortController().signal);
   const references = new Map<FuseInode, number>();
   const handles = new Map<FuseFileHandle, FuseInode>();
-  const conditional = new Map<FuseFileHandle, { baseline: FuseStat; size: bigint; dirty: boolean; synchronized: boolean;
+  const privateHandles = new Map<FuseFileHandle, { baseline: FuseStat; size: bigint; dirty: boolean; synchronized: boolean;
     identity?: Awaited<ReturnType<typeof resolveFuseIdentity>> }>();
   const releases = new Map<FuseFileHandle, Promise<void>>();
   const forgets = new Set<Promise<void>>();
@@ -113,7 +113,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       if (!opened.length && !references.has(ino)) continue;
       const published = await owned.getattr(ino, undefined, controls);
       current.set(ino, published);
-      const metadata = [published, ...await Promise.all(opened.filter(([fh]) => !conditional.has(fh)).map(([fh]) => owned.getattr(ino, fh, controls)))];
+      const metadata = [published, ...await Promise.all(opened.filter(([fh]) => !privateHandles.has(fh)).map(([fh]) => owned.getattr(ino, fh, controls)))];
       for (const attr of metadata) if (attr.type !== 'directory') {
         if (attr.size < 0n) throw new FsError('EIO');
         sizes.set(ino, attr.size > (sizes.get(ino) ?? 0n) ? attr.size : sizes.get(ino) ?? 0n);
@@ -141,7 +141,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       }
       retained.push({ ino, stat, bytes, identity: await resolveFuseIdentity(owned, ino, controls) }); return bytes;
     };
-    for (const [fh, held] of conditional) {
+    for (const [fh, held] of privateHandles) {
       const ino = handles.get(fh); if (ino === undefined) continue;
       const published = current.get(ino) ?? await owned.getattr(ino, undefined, controls);
       current.set(ino, published);
@@ -150,7 +150,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       if (held.baseline.revision === undefined || held.baseline.revision !== published.revision) {
         total += await retainVersion(ino, held.baseline);
       } else if (held.dirty) {
-        for (const [other, pinned] of conditional) {
+        for (const [other, pinned] of privateHandles) {
           if (fh === other || pinned.baseline.revision !== held.baseline.revision) continue;
           const otherIno = handles.get(other)!;
           if (ino === otherIno || await compareFuseInodes(owned, ino, owned, otherIno, controls) !== false) {
@@ -182,7 +182,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
   const resize = async (ino: FuseInode, next: bigint, controls: FsOptions, fh?: FuseFileHandle) => {
     assertFileSize(next);
     if (limits.maxBytes === Infinity) return;
-    const privateHandle = fh === undefined ? undefined : conditional.get(fh);
+    const privateHandle = fh === undefined ? undefined : privateHandles.get(fh);
     const previous = privateHandle && { size: privateHandle.size, dirty: privateHandle.dirty };
     if (privateHandle) { privateHandle.size = next; privateHandle.dirty = true; }
     let state: Awaited<ReturnType<typeof scan>> | undefined;
@@ -205,7 +205,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
         if (same === true || same === undefined && delta > 0n)
           total += delta * (state.counts.get(other) ?? 1n);
       }
-      for (const [handle, pinned] of conditional) {
+      for (const [handle, pinned] of privateHandles) {
         const other = handles.get(handle); if (other === undefined) continue;
         if (pinned.baseline.revision !== undefined && pinned.baseline.revision === state.current.get(other)?.revision
           && (ino === other || await compareFuseInodes(owned, ino, owned, other, controls) !== false)) {
@@ -256,7 +256,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
         if (controls.preserveIdentity) {
           let retainedBytes = 0n;
           const retained = state.retained.map(held => ({ ...held }));
-          for (const [fh, held] of conditional) {
+          for (const [fh, held] of privateHandles) {
             const ino = handles.get(fh)!;
             if (inspection && !inspection.matches(parent, name, ino)) continue;
             const previous = retained.find(previous => (previous.stat === held.baseline
@@ -299,16 +299,16 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     let profile;
     try { profile = await owned.fileInfo(ino, fh, controls); }
     catch (error) { if (isFsError(error, 'ENOTSUP')) return; throw error; }
-    if (profile.publication !== 'conditional') return;
+    if (profile.publication !== 'conditional' && profile.publication !== 'staged') return;
     const baseline = await owned.getattr(ino, fh, controls);
-    conditional.set(fh, { baseline, size: baseline.size, dirty: false, synchronized });
-    conditional.get(fh)!.identity = await resolveFuseIdentity(owned, ino, controls);
+    privateHandles.set(fh, { baseline, size: baseline.size, dirty: false, synchronized });
+    privateHandles.get(fh)!.identity = await resolveFuseIdentity(owned, ino, controls);
     for (const admit of publicationAdmissions) admit();
     if (baseline.revision === undefined || baseline.revision !== (await owned.getattr(ino, undefined, controls)).revision) {
       const state = await scan(controls);
       try { assertTotal(state.total); } finally { await state.release(); }
     }
-    for (const [other, held] of conditional) {
+    for (const [other, held] of privateHandles) {
       if (other !== fh && held.dirty
         && await compareFuseInodes(owned, ino, owned, handles.get(other)!, controls) !== false) {
         const state = await scan(controls);
@@ -318,7 +318,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     }
   };
   const observe = async (ino: FuseInode, fh: FuseFileHandle, published: boolean, attempted?: bigint) => {
-    const held = conditional.get(fh); if (!held) return;
+    const held = privateHandles.get(fh); if (!held) return;
     if (attempted !== undefined) { held.size = attempted; held.dirty = true; }
     try {
       const attr = await owned.getattr(ino, fh);
@@ -334,7 +334,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     destroy() {
       if (destruction) return destruction;
       closed = true;
-      return destruction = mutate(async () => { try { await owned.destroy(); } finally { references.clear(); handles.clear(); conditional.clear(); } });
+      return destruction = mutate(async () => { try { await owned.destroy(); } finally { references.clear(); handles.clear(); privateHandles.clear(); } });
     },
     async lookup(parent, name, controls = {}) { check(controls); return retain(await owned.lookup(parent, name, controls)); },
     async forget(ino, count) {
@@ -372,7 +372,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
           return fh;
         } catch (error) {
           try { await owned.release(ino, fh, { discard: true }).catch(() => {}); }
-          finally { handles.delete(fh); conditional.delete(fh); }
+          finally { handles.delete(fh); privateHandles.delete(fh); }
           throw error;
         }
       });
@@ -385,7 +385,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       const retired = [...retireObservers].map(observe => observe(ino));
       const releasing = Promise.resolve().then(() => owned.release(ino, fh, options)).finally(() => {
         handles.delete(fh);
-        conditional.delete(fh);
+        privateHandles.delete(fh);
         releases.delete(fh);
         retirementVersion++;
         for (const finish of retired) finish();
@@ -402,7 +402,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       try { assertFileSize(entry.attr.size); await remember(entry.ino, entry.fh, controls, controls.synchronization !== undefined); }
       catch (error) {
         await Promise.allSettled([owned.release(entry.ino, entry.fh, { discard: true }), owned.forget(entry.ino, 1), entry.cleanup?.close()]);
-        handles.delete(entry.fh); conditional.delete(entry.fh); throw error;
+        handles.delete(entry.fh); privateHandles.delete(entry.fh); throw error;
       }
       retain(entry); return entry;
     }));
@@ -412,7 +412,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     try { await remember(entry.ino, entry.fh, controls); return retain(entry); }
     catch (error) {
       await Promise.allSettled([owned.release(entry.ino, entry.fh, { discard: true }), owned.forget(entry.ino, 1)]);
-      handles.delete(entry.fh); conditional.delete(entry.fh); throw error;
+      handles.delete(entry.fh); privateHandles.delete(entry.fh); throw error;
     }
   }));
   if (owned.write) core.write = (ino, fh, offset, input, controls = {}) => {
@@ -423,7 +423,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       const next = current.size > offset + BigInt(bytes.length) ? current.size : offset + BigInt(bytes.length);
       if (bytes.length) await resize(ino, next, controls, fh);
       try { return await owned.write!(ino, fh, offset, bytes, controls); }
-      finally { if (bytes.length) await observe(ino, fh, conditional.get(fh)?.synchronized === true, next); }
+      finally { if (bytes.length) await observe(ino, fh, privateHandles.get(fh)?.synchronized === true, next); }
     });
   };
   if (owned.append) core.append = (ino, fh, input, controls = {}) => {
@@ -432,7 +432,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       const current = await owned.getattr(ino, fh, controls), next = current.size + BigInt(bytes.length);
       if (bytes.length) await resize(ino, next, controls, fh);
       try { return await owned.append!(ino, fh, bytes, controls); }
-      finally { if (bytes.length) await observe(ino, fh, conditional.get(fh)?.synchronized === true, next); }
+      finally { if (bytes.length) await observe(ino, fh, privateHandles.get(fh)?.synchronized === true, next); }
     });
   };
   if (owned.setattr) core.setattr = (ino, attributes, fh, controls = {}) => {
@@ -441,7 +441,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       if (attributes.size !== undefined) { if (typeof attributes.size !== 'bigint' || attributes.size < 0n) throw new FsError('EINVAL'); await resize(ino, attributes.size, controls, fh); }
       else if (fh === undefined && Object.keys(attributes).length) await resize(ino, (await owned.getattr(ino, undefined, controls)).size, controls);
       try { return await owned.setattr!(ino, attributes, fh, controls); }
-      finally { if (fh !== undefined && attributes.size !== undefined) await observe(ino, fh, conditional.get(fh)?.synchronized === true, attributes.size); }
+      finally { if (fh !== undefined && attributes.size !== undefined) await observe(ino, fh, privateHandles.get(fh)?.synchronized === true, attributes.size); }
     });
   };
   if (owned.mkdir) core.mkdir = (parent, name, mode, controls = {}) => { name = name.slice(); return wrap(controls, async () => retain(await owned.mkdir!(parent, name, mode, controls))); };

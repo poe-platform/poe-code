@@ -1,4 +1,4 @@
-import { FsError, BytePath, type FuseFileSystem, type FuseInode, type FuseFileHandle, type FuseDirectoryHandle, type FuseStat, type FsOptions } from "@poe-code/safe-fs";
+import { FsError, BytePath, type FuseFileSystem, type FuseInode, type FuseFileHandle, type FuseDirectoryHandle, type FuseStat, type FsOptions } from "@poe-code/safe-fs/core";
 import { accessRemoteMcpResources, callRemoteMcpTool, compileToolArguments, preflightRemoteMcpServers, snapshotRemoteMcpServer } from "safe-bash-command-mcp";
 import { parseDocument } from "yaml";
 import { discover, catalogBytes, type CatalogKind, type FileData, type McpFileSystemOptions, type McpFsServer, type McpfsLimits, type ResourceReadResult } from "./catalog.js";

@@ -1,8 +1,9 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { validatePath, normalizePath, resolvePath } from "../src/contracts/virtual-path.js";
-import { MemoryFileSystem, tryMkdirMemorySync, tryOpenMemoryRedirectHandleSync, tryWriteMemoryFileInDirSync } from "../src/fs/memory/index.js";
-import { lexicalDevicePath } from "../src/fs/devices/path.js";
-import { createDeviceFileSystem } from "../src/fs/devices/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { createDeviceFuseFileSystem } from "../src/fs/devices/index.js";
+import { mkdirFusePath, symlinkFusePath } from "../src/fs/fuse-path-mutations.js";
+import { openFuseFile, readFuseDirectory, readFuseFile, realpathFusePath, resolveFusePublicationTarget, statFusePath, writeFuseFile } from "../src/fs/fuse-runtime.js";
 
 it("accepts virtual paths beyond the former byte and component ceilings", () => {
   expect(() => validatePath("/".repeat(70_000))).not.toThrow();
@@ -18,56 +19,67 @@ it("supports explicit UTF-8 byte and component limits", () => {
 });
 
 it("allows long memory and device paths by default", async () => {
-  const fs = new MemoryFileSystem();
-  const device = createDeviceFileSystem(fs);
-  for (const path of ["/".repeat(70_000), "/" + "./".repeat(2050)]) {
-    expect((await fs.stat(path)).type).toBe("directory");
-    expect(lexicalDevicePath(path)).toBe("/");
-    if (path.length < 65_536) expect((await device.stat(path)).type).toBe("directory");
-  }
+  const fs = createMemoryFuseFileSystem(), device = createDeviceFuseFileSystem(fs);
+  try {
+    for (const path of ["/".repeat(70_000), "/" + "./".repeat(2050)]) {
+      expect((await statFusePath(fs, path)).type).toBe("directory");
+      expect(await realpathFusePath(device, path)).toBe("/");
+      expect((await statFusePath(device, path)).type).toBe("directory");
+    }
+  } finally { await device.destroy(); await fs.destroy(); }
 });
 
 it("enforces configured memory path limits even on clean fast paths", async () => {
-  const fs = new MemoryFileSystem({ maxPathBytes: 10, maxPathComponents: 2 });
-  await fs.mkdir("/a/b", { recursive: true });
-  await expect(fs.mkdir("/a/b/c")).rejects.toMatchObject({ code: "ENAMETOOLONG" });
-  await expect(fs.stat("/".repeat(11))).rejects.toMatchObject({ code: "ENAMETOOLONG" });
+  const fs = createMemoryFuseFileSystem({ maxPathBytes: 10, maxPathComponents: 2 });
+  try {
+    await mkdirFusePath(fs, "/a/b", { recursive: true });
+    await expect(mkdirFusePath(fs, "/a/b/c")).rejects.toMatchObject({ code: "ENAMETOOLONG" });
+    await expect(statFusePath(fs, "/".repeat(11))).rejects.toMatchObject({ code: "ENAMETOOLONG" });
+  } finally { await fs.destroy(); }
 });
 
 it("resolves memory files beyond 256 real directory components", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const directory = "/a".repeat(257);
-  await fs.mkdir(directory, { recursive: true });
-  await fs.writeFile(`${directory}/file`, new Uint8Array([42]));
-  expect(await fs.readFile(`${directory}/file`)).toEqual(new Uint8Array([42]));
-  expect((await fs.stat(directory)).type).toBe("directory");
+  try {
+    await mkdirFusePath(fs, directory, { recursive: true });
+    await writeFuseFile(fs, `${directory}/file`, new Uint8Array([42]));
+    expect(await readFuseFile(fs, `${directory}/file`)).toEqual(new Uint8Array([42]));
+    expect((await statFusePath(fs, directory)).type).toBe("directory");
+  } finally { await fs.destroy(); }
 });
 
 it("enforces per-operation device traversal limits", async () => {
-  const device = createDeviceFileSystem(new MemoryFileSystem());
-  await expect(device.stat("/././", { pathLimits: { maxPathComponents: 1 } }))
-    .rejects.toMatchObject({ code: "ENAMETOOLONG" });
-  await expect(device.stat("////", { pathLimits: { maxPathBytes: 3 } }))
-    .rejects.toMatchObject({ code: "ENAMETOOLONG" });
+  const backing = createMemoryFuseFileSystem(), device = createDeviceFuseFileSystem(backing);
+  try {
+    await expect(statFusePath(device, "/././", { pathLimits: { maxPathComponents: 1 } })).rejects.toMatchObject({ code: "ENAMETOOLONG" });
+    await expect(statFusePath(device, "////", { pathLimits: { maxPathBytes: 3 } })).rejects.toMatchObject({ code: "ENAMETOOLONG" });
+  } finally { await device.destroy(); await backing.destroy(); }
 });
 
 it.each([-1, NaN, 1.5])("rejects invalid path limits %s", value => {
   expect(() => validatePath("/", { maxPathBytes: value })).toThrow(RangeError);
-  expect(() => new MemoryFileSystem({ maxPathComponents: value })).toThrow(RangeError);
+  expect(() => createMemoryFuseFileSystem({ maxPathComponents: value })).toThrow(RangeError);
 });
 
-it("optimized mutations enforce path quotas before creating entries", async () => {
-  const fs = new MemoryFileSystem({ maxPathBytes: 3 });
-  expect(() => tryMkdirMemorySync(fs, "/long", false, 0o755)).toThrow("ENAMETOOLONG");
-  expect(() => tryOpenMemoryRedirectHandleSync(fs, "/long", false, 0o644)).toThrow("ENAMETOOLONG");
-  expect(() => tryWriteMemoryFileInDirSync(fs, "/", "long", new Uint8Array(), false, 0o644)).toThrow("ENAMETOOLONG");
-  expect(await fs.readdir("/")).toEqual([]);
+it("native mutations enforce path quotas before creating entries", async () => {
+  const fs = createMemoryFuseFileSystem({ maxPathBytes: 3 });
+  const mkdir = vi.spyOn(fs, "mkdir"), create = vi.spyOn(fs, "create");
+  try {
+    await expect(mkdirFusePath(fs, "/long")).rejects.toMatchObject({ code: "ENAMETOOLONG" });
+    await expect(openFuseFile(fs, "/long", { flag: "wx" })).rejects.toMatchObject({ code: "ENAMETOOLONG" });
+    await expect(writeFuseFile(fs, "/long", new Uint8Array())).rejects.toMatchObject({ code: "ENAMETOOLONG" });
+    expect(mkdir).not.toHaveBeenCalled(); expect(create).not.toHaveBeenCalled();
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
+  } finally { await fs.destroy(); }
 });
 
 it("canonicalization applies cumulative path expansion quotas", async () => {
-  const fs = new MemoryFileSystem({ maxPathComponents: 4 });
-  await fs.symlink("a/a/a", "/l");
-  expect(() => fs.canonicalizeMissingTarget("/l/missing")).toThrow("ENAMETOOLONG");
+  const fs = createMemoryFuseFileSystem({ maxPathComponents: 4 });
+  try {
+    await symlinkFusePath(fs, "a/a/a", "/l");
+    await expect(resolveFusePublicationTarget(fs, "/l/missing")).rejects.toMatchObject({ code: "ENAMETOOLONG" });
+  } finally { await fs.destroy(); }
 });
 
 it("combined relative paths remain normalizable beyond former limits", () => {

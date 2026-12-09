@@ -149,11 +149,13 @@ export interface FuseAppendResult {
 }
 
 export interface FuseFileInfo {
-  /** Pinned immutable reads and private writes published conditionally on flush
-   * or release. Reads never switch generations, but may fail if the pinned
-   * generation becomes unavailable. Append selects this handle's private EOF.
-   * Omitted is unknown. */
-  readonly publication?: "conditional";
+  /** Pinned immutable reads and private writes published on flush or release.
+   * "conditional" compares the prior generation atomically; "staged" promises
+   * no atomic comparison, and keeps truncation private until publication.
+   * Both honor release({ discard: true }) for unpublished writes. Reads never
+   * switch generations, but may fail if the pinned generation is unavailable.
+   * Append selects this handle's private EOF. Omitted is unknown. */
+  readonly publication?: "conditional" | "staged";
   /** Arbitrary positioned I/O is supported by this acquired handle. This does
    * not grant read/write access, nor imply a provider-owned shared cursor. */
   readonly seekable: boolean;

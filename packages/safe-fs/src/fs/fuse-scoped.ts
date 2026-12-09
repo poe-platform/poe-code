@@ -443,7 +443,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
         const publication = info?.publication;
         if (typeof seekable !== "boolean" || appendPosition !== undefined && typeof appendPosition !== "boolean"
           || wholeFile !== undefined && typeof wholeFile !== "boolean"
-          || publication !== undefined && publication !== "conditional") throw new FsError("EIO");
+          || publication !== undefined && publication !== "conditional" && publication !== "staged") throw new FsError("EIO");
         return { seekable, ...(wholeFile === undefined ? {} : { wholeFile }), ...(appendPosition === undefined ? {} : { appendPosition }),
           ...(publication === undefined ? {} : { publication }) };
       });

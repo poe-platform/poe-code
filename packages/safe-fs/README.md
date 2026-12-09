@@ -108,6 +108,8 @@ Reads use bounded windows and distinguish seekable files from sequential inputs.
 
 `createObjectPublicationFuseFileSystem(store)` supplies private writes over immutable generations. Optional `store.createStaging` spills working pages to backend storage. Flush and normal release publish conditionally; readers retain old generations. Discarded release and provider destruction retire unpublished changes. See the [object publication contract](src/contracts/object-publication.md) and [conditional publication contract](src/contracts/conditional-publication.md).
 
+Backends that buffer writes without atomic comparison report `fileInfo().publication: "staged"`. Their reads retain the acquired generation, and writes—including truncation—stay private until flush or normal release. Discard abandons unpublished changes. This profile does not grant atomic publication or guarded mutation support.
+
 | Backend or wrapper | Use it for |
 | --- | --- |
 | `createMemoryFuseFileSystem(options?)` | Isolated storage with links, permissions, exact timestamps, and configurable storage/metadata quotas |

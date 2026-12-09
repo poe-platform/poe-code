@@ -210,6 +210,7 @@ test('manifest native handles reject oversized reads before acquisition and afte
   const writer = await peer.open(file.ino, { access: 'write' });
   await peer.write!(file.ino, writer, 3n, bytes('!'));
   await assert.rejects(core.open(entry.ino), { code: 'EFBIG' });
+  await assert.rejects(core.create!(core.root, bytes('file'), { flag: 'a' }), { code: 'EFBIG' });
   await assert.rejects(core.read(entry.ino, fh, 0n, 1), { code: 'EFBIG' });
   await core.destroy(); await peer.destroy();
 });
@@ -231,3 +232,59 @@ test('manifest native publication charges shared staging pages until commit and 
   assert.deepEqual(await readFuseFile(core, '/other'), bytes('cd'));
   await core.destroy();
 });
+
+test('manifest native publication keeps staging charged while its conditional PUT is pending', async () => {
+  const { client, core } = await fixture({ chunkBytes: 2, maxStagedBytes: 2 });
+  let entered!: () => void, resume!: () => void;
+  const ready = new Promise<void>(resolve => { entered = resolve; });
+  const gate = new Promise<void>(resolve => { resume = resolve; });
+  const put = client.putObject.bind(client);
+  vi.spyOn(client, 'putObject').mockImplementationOnce(async (...args) => { entered(); await gate; return put(...args); });
+  const first = core.publish!(core.root, bytes('first'), toByteSource('ab'), { expected: null });
+  await ready;
+  try {
+    await assert.rejects(core.publish!(core.root, bytes('other'), toByteSource('cd'), { expected: null }), { code: 'ENOSPC' });
+  } finally { resume(); await first; }
+  await core.publish!(core.root, bytes('other'), toByteSource('cd'), { expected: null });
+  await core.destroy();
+});
+
+test.each(['throw', 'abort'] as const)('manifest publication releases charged pages after source %s', async failure => {
+  const { core } = await fixture({ chunkBytes: 2, maxStagedPages: 1 });
+  const reason = new Error('source failed');
+  const controller = new AbortController();
+  await assert.rejects(core.publish!(core.root, bytes('failed'), (async function* () {
+    yield bytes('ab');
+    if (failure === 'abort') controller.abort(reason);
+    else throw reason;
+  })(), { expected: null, signal: controller.signal }), error => error === reason);
+  await assert.rejects(core.lookup(core.root, bytes('failed')), { code: 'ENOENT' });
+  await core.publish!(core.root, bytes('other'), toByteSource('cd'), { expected: null });
+  await core.destroy();
+});
+
+test.each(['write', 'append', 'resize', 'publish'] as const)('manifest native %s distinguishes namespace from per-file exhaustion', async operation => {
+  for (const [limits, code] of [[{ maxBytes: 2, maxFileBytes: 3 }, 'ENOSPC'], [{ maxBytes: 3, maxFileBytes: 2 }, 'EFBIG']] as const) {
+    const { core } = await fixture(limits);
+    const file = await core.create!(core.root, bytes('file'), { flag: 'wx', access: 'readwrite' });
+    const action = operation === 'write' ? core.write!(file.ino, file.fh, 0n, bytes('abc'))
+      : operation === 'append' ? core.append!(file.ino, file.fh, bytes('abc'))
+      : operation === 'resize' ? core.setattr!(file.ino, { size: 3n }, file.fh)
+      : core.publish!(core.root, bytes('other'), toByteSource('abc'), { expected: null });
+    await assert.rejects(action, { code });
+    assert.equal((await core.getattr(file.ino)).size, 0n);
+    await core.destroy();
+  }
+});
+
+test('manifest native factory snapshots lazy admission limits', async () => {
+  const client = new MockS3Client({ buckets: ['bucket'] });
+  const options = { client, bucket: 'bucket', key: 'manifest', chunkBytes: 2, maxOpenFiles: 1, maxStagedPages: 1 };
+  const core = (await createS3NamespaceFileSystem(options)).fuse!;
+  options.maxOpenFiles = options.maxStagedPages = Infinity;
+  const file = await core.create!(core.root, bytes('file'), { flag: 'wx' });
+  await assert.rejects(core.open(file.ino), { code: 'EMFILE' });
+  await assert.rejects(core.publish!(core.root, bytes('other'), toByteSource('abc'), { expected: null }), { code: 'ENOSPC' });
+  await core.destroy();
+});
+

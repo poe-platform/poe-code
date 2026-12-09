@@ -157,5 +157,5 @@ test.each([0, -1, NaN, -Infinity, 1.5, Number.MAX_SAFE_INTEGER + 1])(
 
 test('rejects infinite descriptor chunk sizes', async () => {
   const source = transport([JSON.stringify(manifest())]);
-  await expect(createS3NamespaceFileSystem({ client: source.client, bucket: 'bucket', key: 'manifest', chunkBytes: Infinity })).rejects.toThrow();
+  await expect(createS3NamespaceFileSystem({ client: source.client, bucket: 'bucket', key: 'manifest', chunkBytes: Infinity })).rejects.toThrow(RangeError);
 });

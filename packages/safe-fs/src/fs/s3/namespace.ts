@@ -482,6 +482,7 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
           const path = childName(value, node, name), prior = value.nodes[path];
           if (prior && (forwarded.flag === 'wx' || forwarded.flag === 'ax')) throw new FsError('EEXIST');
           if (prior && prior.type !== 'file') throw new FsError('EISDIR');
+          if (prior && forwarded.flag === 'a' && prior.bytes.length > maxFileBytes) throw new FsError('EFBIG');
           const creation = !prior ? 'created' as const : forwarded.flag === 'w' ? 'truncated' as const : 'opened' as const;
           const current = creation === 'opened' ? prior! : write(value, path, new Uint8Array(), false, permissions);
           return { current, creation };
@@ -661,31 +662,31 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
       return run(node, forwarded, async () => {
         let pages = 0, length = 0;
         try {
-        const data = await collectBytes((async function* () {
-          for await (const chunk of readBytes(source, forwarded.signal)) {
-            length += chunk.length;
-            admitSize(BigInt(length));
-            const required = Math.ceil(length / chunkBytes);
-            const total = stagedPages + required - pages;
-            if (total > (options.maxStagedPages ?? Infinity) || total * chunkBytes > (options.maxStagedBytes ?? Infinity)) throw new FsError('ENOSPC');
-            stagedPages = total; pages = required;
-            yield chunk;
-          }
-        })(), { ...forwarded, maxBytes: Math.min(maxFileBytes, forwarded.maxBytes ?? Infinity) });
-        return retain(await nativeMutate(forwarded, value => {
-          const path = childName(value, node, name), prior = value.nodes[path];
-          if (forwarded.expected === null) { if (prior) throw new FsError('EAGAIN'); }
-          else { if (!prior) throw new FsError('EAGAIN'); expected(forwarded.expected, prior); }
-          for (const removal of removals ?? []) {
-            const target = childName(value, removal.parent, removal.name), current = value.nodes[target];
-            if (target === path) throw new FsError('EINVAL');
-            if (removal.receipt === null) { if (current) throw new FsError('EAGAIN'); }
-            else { if (!current) throw new FsError('EAGAIN'); expected(removal.receipt, current); remove(value, target, false, 'file'); }
-          }
-          if (prior) { if (prior.type !== 'file') throw new FsError('EISDIR'); if (!forwarded.preserveIdentity) delete value.nodes[path]; }
-          else if (forwarded.preserveIdentity) throw new FsError('EINVAL');
-          return write(value, path, data, !forwarded.preserveIdentity, permissions);
-        }));
+          const data = await collectBytes((async function* () {
+            for await (const chunk of readBytes(source, forwarded.signal)) {
+              length += chunk.length;
+              admitSize(BigInt(length));
+              const required = Math.ceil(length / chunkBytes);
+              const total = stagedPages + required - pages;
+              if (total > (options.maxStagedPages ?? Infinity) || total * chunkBytes > (options.maxStagedBytes ?? Infinity)) throw new FsError('ENOSPC');
+              stagedPages = total; pages = required;
+              yield chunk;
+            }
+          })(), { ...forwarded, maxBytes: Math.min(maxFileBytes, forwarded.maxBytes ?? Infinity) });
+          return retain(await nativeMutate(forwarded, value => {
+            const path = childName(value, node, name), prior = value.nodes[path];
+            if (forwarded.expected === null) { if (prior) throw new FsError('EAGAIN'); }
+            else { if (!prior) throw new FsError('EAGAIN'); expected(forwarded.expected, prior); }
+            for (const removal of removals ?? []) {
+              const target = childName(value, removal.parent, removal.name), current = value.nodes[target];
+              if (target === path) throw new FsError('EINVAL');
+              if (removal.receipt === null) { if (current) throw new FsError('EAGAIN'); }
+              else { if (!current) throw new FsError('EAGAIN'); expected(removal.receipt, current); remove(value, target, false, 'file'); }
+            }
+            if (prior) { if (prior.type !== 'file') throw new FsError('EISDIR'); if (!forwarded.preserveIdentity) delete value.nodes[path]; }
+            else if (forwarded.preserveIdentity) throw new FsError('EINVAL');
+            return write(value, path, data, !forwarded.preserveIdentity, permissions);
+          }));
         } finally { stagedPages -= pages; }
       }, undefined, true);
     },

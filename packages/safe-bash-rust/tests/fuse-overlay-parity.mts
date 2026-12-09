@@ -855,6 +855,7 @@ test("overlay rmdir removes merged empty directory and recreation is opaque", as
       const recreated = await fs.mkdir!(fs.root, bytes("dir"), 0o700);
       const dh = await fs.opendir(recreated.ino); assert.deepEqual((await fs.readdir(recreated.ino, dh, 0n, 10)).entries, []); await fs.releasedir(recreated.ino, dh);
       await assert.rejects(fs.lookup(recreated.ino, bytes("later")), { code: "ENOENT" });
+      await fs.rmdir!(fs.root, bytes("dir")); await assert.rejects(fs.lookup(fs.root, bytes("dir")), { code: "ENOENT" });
       await fs.forget(dir.ino, 1); await fs.forget(recreated.ino, 1);
     } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
   }
@@ -874,5 +875,22 @@ test("overlay rmdir checks merged emptiness and ignores whiteouted children", as
     const current = await fs.getattr(dir.ino);
     await fs.rmdir!(fs.root, bytes("dir"), { expected: current.revision });
     await assert.rejects(fs.lookup(fs.root, bytes("dir")), { code: "ENOENT" }); await fs.forget(dir.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay rmdir matches merged permission error precedence", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const parent = await lower.mkdir!(lower.root, bytes("parent"), 0o755);
+  const dir = await lower.mkdir!(parent.ino, bytes("dir"), 0o755); await lower.forget(dir.ino, 1);
+  await writeFuseFile(lower, "/parent/dir/file", bytes("data"));
+  await lower.setattr!(parent.ino, { mode: 0o555 }); await lower.forget(parent.ino, 1);
+  const sealed = await lower.mkdir!(lower.root, bytes("sealed"), 0o300); await lower.forget(sealed.ino, 1);
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const parent = await fs.lookup(fs.root, bytes("parent"));
+    await assert.rejects(fs.rmdir!(parent.ino, bytes("dir")), { code: "ENOTEMPTY" });
+    await assert.rejects(upper.lookup(upper.root, bytes("parent")), { code: "ENOENT" });
+    await assert.rejects(fs.rmdir!(fs.root, bytes("sealed")), { code: "EACCES" });
+    const retained = await fs.lookup(fs.root, bytes("sealed")); await fs.forget(retained.ino, 1); await fs.forget(parent.ino, 1);
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });

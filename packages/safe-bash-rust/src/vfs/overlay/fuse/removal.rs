@@ -89,23 +89,24 @@ impl OverlayFuse {
             let (owner, target) = {
                 let state = self.state.lock().unwrap(); (state.nodes[&parent.id].clone(), state.nodes[&entry.ino.id].clone())
             };
-            self.check_access(parent.id, &owner, 3, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })?;
+            if !directory { self.check_access(parent.id, &owner, 3, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })?; }
             let mut observed = guards.observations.to_vec();
             let selected_revision = if directory {
                 entry.stat.revision.as_ref().and_then(|revision| revision.backing.as_deref()).cloned()
             } else { entry.stat.revision.clone() };
             if directory {
-                if let Some(lower) = target.lower {
-                    let stat = self.layers[1].getattr(lower, None, &controls)?;
-                    observed.push(self.layers[1].observe(FuseAtomicCondition::Revision {
-                        ino: lower, expected: stat.revision.as_ref().ok_or("ENOTSUP: merged directory removal requires lower revisions")?,
-                    })?);
-                }
+                let lower_before = target.lower.map(|lower| self.layers[1].getattr(lower, None, &controls).map(|stat| (lower, stat))).transpose()?;
                 let dh = self.opendir(entry.ino, &controls)?;
                 let page = self.readdir(entry.ino, dh, 0, 1, &controls);
                 let cleanup = self.releasedir(entry.ino, dh);
                 let page = match page { Ok(page) => { cleanup?; page }, Err(reason) => { self.record(cleanup); return Err(reason); } };
                 if !page.entries.is_empty() { return Err("ENOTEMPTY: overlay directory is not empty".into()); }
+                self.check_access(parent.id, &owner, 3, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })?;
+                if let Some((lower, stat)) = lower_before {
+                    observed.push(self.layers[1].observe(FuseAtomicCondition::Revision {
+                        ino: lower, expected: stat.revision.as_ref().ok_or("ENOTSUP: merged directory removal requires lower revisions")?,
+                    })?);
+                }
             }
             if target.upper.is_none() {
                 let expected = selected_revision.clone().ok_or("ENOTSUP: lower removal requires revisions")?;

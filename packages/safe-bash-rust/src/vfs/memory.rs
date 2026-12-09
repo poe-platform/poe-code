@@ -148,11 +148,11 @@ struct MemoryFile {
 }
 
 impl MemoryFile {
-    fn resize_data(&mut self, size: usize, maximum: usize, exact: bool) -> Result<&mut Allocation, String> {
+    fn resize_data(&mut self, size: usize, limits: &MemoryVfsLimits, logical_bytes: usize, exact: bool) -> Result<&mut Allocation, String> {
         if exact || Arc::get_mut(&mut self.data).is_none() {
             self.data = Arc::new(self.data.detached(size)?);
         } else {
-            Arc::get_mut(&mut self.data).unwrap().resize(size, maximum)?;
+            Arc::get_mut(&mut self.data).unwrap().resize(size, limits, logical_bytes)?;
         }
         Ok(Arc::get_mut(&mut self.data).unwrap())
     }
@@ -1214,7 +1214,7 @@ impl MemoryVfs {
         if let Some(ino) = existing {
             let file = state.files.get_mut(&ino).unwrap();
             if let Some(tail) = suffix {
-                file.resize_data(new_len, state.limits.max_file_bytes, false)?[old_len..].copy_from_slice(tail);
+                file.resize_data(new_len, &state.limits, state.total_bytes, false)?[old_len..].copy_from_slice(tail);
             } else {
                 file.data = Arc::new(Allocation::copy(&state.ledger, data, data.len())?);
             }
@@ -2190,7 +2190,7 @@ impl MemoryVfs {
                             "ENOSPC: inode limit exceeded",
                         ));
                     }
-                    state.create_directory(resolved, 0o40777).map_err(|e| FsError::new(FsErrorCode::NoSpace, e))?;
+                    state.create_directory(resolved, 0o40777).map_err(|e| FsError::new(if e.starts_with("ENOSPC:") { FsErrorCode::NoSpace } else if e.starts_with("EEXIST:") { FsErrorCode::AlreadyExists } else { FsErrorCode::Io }, e))?;
                 }
             }
         }

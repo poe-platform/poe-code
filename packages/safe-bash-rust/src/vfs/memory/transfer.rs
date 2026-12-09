@@ -323,7 +323,7 @@ impl MemoryVfs {
                         check_parent("mkdir")?;
                         dst.admit_new_file(0)
                             .map_err(|e| storage_error(e, "mkdir", &target_name))?;
-                        dst.create_directory(target.to_owned(), 0o40700)?;
+                        dst.create_directory(target.to_owned(), 0o40700).map_err(|e| storage_error(e, "mkdir", &target_name))?;
                         destination.bump_generation();
                     }
                     metadata.push((target, *mode, inspected_atime, *mtime_ms));
@@ -334,16 +334,15 @@ impl MemoryVfs {
                             "ENOTSUP: operation not supported, mv '{target_name}'"
                         ));
                     }
-                    let status = SymlinkStatus::new(0o120777, super::super::now_ms(), link, &dst.ledger)?;
-                    let mut charge = dst.reserve_name(target)?;
+                    if existed { admit(1)?; check_parent("rm")?; }
+                    admit(1)?;
+                    check_parent("symlink")?;
+                    let status = SymlinkStatus::new(0o120777, super::super::now_ms(), link, &dst.ledger).map_err(|e| storage_error(e, "symlink", &target_name))?;
+                    let mut charge = dst.reserve_name(target).map_err(|e| storage_error(e, "symlink", &target_name))?;
                     if existed {
-                        admit(1)?;
-                        check_parent("rm")?;
                         charge = charge.or(Self::unlink_locked(&mut dst, target));
                         destination.bump_generation();
                     }
-                    admit(1)?;
-                    check_parent("symlink")?;
                     dst.admit_new_file(0)
                         .map_err(|e| storage_error(e, "symlink", &target_name))?;
                     let now = super::super::now_ms();

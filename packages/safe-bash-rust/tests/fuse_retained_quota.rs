@@ -304,3 +304,27 @@ fn abandoned_publication_returns_its_private_capacity() {
     fs.release(file.entry.ino, file.fh).unwrap();
     fs.forget(file.entry.ino, 1).unwrap();
 }
+
+#[test]
+fn first_write_preallocation_obeys_retained_and_logical_capacity() {
+    for max_total_bytes in [256 * 1024 * 1024, 20_000] {
+        let storage = MemoryVfs::with_limits(MemoryVfsLimits {
+            max_retained_bytes: 70_000,
+            max_total_bytes,
+            ..Default::default()
+        });
+        let fs = storage.fuse();
+        let data = vec![1; 10_000];
+        write_fuse_file(&fs, b"/a", &data, &Default::default()).unwrap();
+        let second = write_fuse_file(&fs, b"/b", &data, &Default::default());
+        if max_total_bytes == 20_000 {
+            second.unwrap();
+        } else {
+            assert!(second.unwrap_err().starts_with("ENOSPC:"));
+        }
+        assert_eq!(
+            read_fuse_file(&fs, b"/a", &Default::default()).unwrap(),
+            data
+        );
+    }
+}

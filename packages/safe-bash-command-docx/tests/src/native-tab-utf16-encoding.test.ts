@@ -1,7 +1,8 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import * as api from "../../src/sdk.js";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
 import { readPackage } from "../../../safe-bash-docx-engine/tests/assertions.js";
@@ -39,9 +40,9 @@ it(`${route} ${action}s native tabs in ${encoding} ${owner}; declaration=${decla
     expect(retained.position.twips).toBe(2160); await doc.save(sink);
   } else if (route === "sdk") { const batch = await api.applyStyleModelBatch(input, { version: 1, operations }, context); await batch.save(sink); }
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --output /out --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/out", await fs.readFile("/out")); } finally { await shell.dispose(); }
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --output /out --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await readFuseFile(fs, "/input")).toEqual(input); memory.writeFileSync("/out", await readFuseFile(fs, "/out")); } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), after = readPackage(output); expect((await api.validateDocument(output, context)).valid).toBe(true);
   for (const [name, bytes] of parts) if (name !== target) expect(after.get(name), name).toEqual(bytes);

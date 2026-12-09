@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -42,15 +43,15 @@ it(`raw custom XML public boundary ${scenario}; strict=${strict}; kind=${kind}; 
     if (rejected) { await expect(result).rejects.toMatchObject({ code: errorCode }); expect(memory.statSync("/output").size).toBe(0); }
     else expect(await result).toMatchObject({ changed: !noop });
   } else {
-    const fs = new MemoryFileSystem(), destination = encode("Retained destination"); await fs.writeFile("/input", input); await fs.writeFile("/replacement", replacement); await fs.writeFile("/destination", destination);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(), destination = encode("Retained destination"); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/replacement", replacement); await writeFuseFile(fs, "/destination", destination);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const result = await shell.exec(`docx xml set /input --part /${memberName} --file /replacement --output /destination --force --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(rejected ? 1 : 0);
       const envelope = JSON.parse(result.stdout);
-      if (rejected) { expect(envelope).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: errorCode }] }); expect(await fs.readFile("/destination")).toEqual(destination); }
-      else { expect(envelope).toMatchObject({ ok: true, data: { changed: !noop }, errors: [] }); memory.writeFileSync("/output", await fs.readFile("/destination")); }
-      expect(await fs.readFile("/input")).toEqual(input);
+      if (rejected) { expect(envelope).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: errorCode }] }); expect(await readFuseFile(fs, "/destination")).toEqual(destination); }
+      else { expect(envelope).toMatchObject({ ok: true, data: { changed: !noop }, errors: [] }); memory.writeFileSync("/output", await readFuseFile(fs, "/destination")); }
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   if (!rejected) {

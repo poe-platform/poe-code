@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -26,16 +27,16 @@ it(`${route} preserves admitted host ceilings through selection; strict=${strict
   else if (route === "sdk-table") await api.editDocumentTables(original, { operation: "tables.set", options: { table: 1, cell: "A1", text: replacement, limit, output: "-" } }, context);
   else if (route === "sdk-batch") await api.executeDocumentBatch(original, batch, { limit, output: "-" }, context);
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", original);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits: { xmlDepth: 1024 } }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", original);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits: { xmlDepth: 1024 } }) }));
     try {
       const command = route === "cli-text" ? "docx text /input" : route === "cli-table" ? `docx tables set /input --table 1 --cell A1 --text '${replacement}'` : `docx batch /input --ops-json '${JSON.stringify(batch)}'`;
       const result = await shell.exec(command + " --limit xmlDepth=512 --json" + (read ? "" : " --output /output"));
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       const envelope = JSON.parse(result.stdout); expect(envelope.ok).toBe(true); expect(envelope.errors).toEqual([]);
       if (read) expect(envelope.data.text).toBe(text);
-      else memory.writeFileSync("/output", await fs.readFile("/output"));
-      expect(await fs.readFile("/input")).toEqual(original);
+      else memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
+      expect(await readFuseFile(fs, "/input")).toEqual(original);
     } finally { await shell.dispose(); }
   }
   if (!read) {
@@ -69,15 +70,15 @@ it(`${route} applies explicit ${boundary} selection limits; strict=${strict}`, a
       else { expect(data.changed).toBe(true); expect(data.dryRun).toBe(true); expect(data.output).toBe(null); }
     }
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", original); await fs.writeFile("/destination", retained);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits: { xmlDepth: 1024 } }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", original); await writeFuseFile(fs, "/destination", retained);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits: { xmlDepth: 1024 } }) }));
     try {
       const command = route === "cli-text" ? "docx text /input" : route === "cli-table" ? "docx tables set /input --table 1 --cell A1 --text Changed --dry-run --output /destination --force" : `docx batch /input --ops-json '${JSON.stringify(batch)}' --dry-run --output /destination --force`;
       const result = await shell.exec(command + ` --limit xmlDepth=${limit[0]!.value} --json`), envelope = JSON.parse(result.stdout);
       expect(result.exitCode, result.stdout + result.stderr).toBe(code ? 4 : 0);
       if (code) expect(envelope).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code }] });
       else { expect(envelope.ok).toBe(true); expect(envelope.errors).toEqual([]); if (route === "cli-text") expect(envelope.data.text).toBe(text); else expect(route === "cli-batch" ? envelope.data.publication.output : envelope.data.output).toBe(null); }
-      expect(await fs.readFile("/input")).toEqual(original); expect(await fs.readFile("/destination")).toEqual(retained);
+      expect(await readFuseFile(fs, "/input")).toEqual(original); expect(await readFuseFile(fs, "/destination")).toEqual(retained);
     } finally { await shell.dispose(); }
   }
   expect(new Uint8Array(memory.readFileSync("/input") as Buffer)).toEqual(original);

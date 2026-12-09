@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { signatureFixture, signatureRole } from "../../../safe-bash-docx-engine/tests/fixtures/signatures.js";
@@ -30,12 +31,12 @@ it(`signature stripping retains admitted opaque relationship fanout; strict=${st
     const result = route === "sdk" ? await api.stripDocumentSignatures(input, { output: "-" }, io) : (await api.executeDocumentBatch(input, batch, { output: "-" }, io)).results[0]!.data;
     expect(result).toMatchObject({ changed: true, removedRelationships: expect.arrayContaining([expect.objectContaining({ owner: "/", id: "seal" })]) });
   } else {
-    const fs = new MemoryFileSystem(), destination = encode("Retained destination"); await fs.writeFile("/input", input); await fs.writeFile("/destination", destination); await fs.writeFile("/operations", encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
+    const fs = createMemoryFuseFileSystem(), destination = encode("Retained destination"); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", destination); await writeFuseFile(fs, "/operations", encode(JSON.stringify(batch)));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits }) }));
     try {
       const result = await shell.exec((route === "cli" ? "docx signatures remove /input" : "docx batch /input --ops-file /operations") + " --output /destination --force --json");
-      expect(await fs.readFile("/input")).toEqual(input); if (result.exitCode !== 0) expect(await fs.readFile("/destination")).toEqual(destination);
-      expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, errors: [] }); memory.writeFileSync("/output", await fs.readFile("/destination"));
+      expect(await readFuseFile(fs, "/input")).toEqual(input); if (result.exitCode !== 0) expect(await readFuseFile(fs, "/destination")).toEqual(destination);
+      expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, errors: [] }); memory.writeFileSync("/output", await readFuseFile(fs, "/destination"));
     } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), after = readPackage(output, limits);

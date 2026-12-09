@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, validateDocument, inspectDocument, editDocumentParagraphs, createDocxInspectionCommandEngine, writeArchive } from "../../src/sdk.js";
 import { chartFixture, chartContext } from "../../../safe-bash-docx-engine/tests/fixtures/charts.js";
@@ -30,9 +31,9 @@ it(`${route} validates ${owner} ${carrier} reference=${edge} MIME=${JSON.stringi
     const report=await validateDocument(input,chartContext);expect(report.valid,JSON.stringify(report.diagnostics)).toBe(valid); if(!valid)expect(report.diagnostics.some(row=>row.code===(edge==="missing"?"relationship-reference":"relationship-type"))).toBe(true);
     const task=editDocumentParagraphs(input,{operation:"paragraphs.set",options:{paragraph:1,text:"Changed body",output:"-"}},{...chartContext,encoding:{order:"input",compression:"store"},stdout:sink});if(!valid)await expect(task).rejects.toMatchObject({code:"invalid-package"});else await task;
   } else {
-    const fs=new MemoryFileSystem();await fs.writeFile("/input",input);const shell=new Shell({fs: fs.fuse!}).use(docxCommands({engine:createDocxInspectionCommandEngine({limits:chartContext.limits})}));
+    const fs=createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy());await writeFuseFile(fs, "/input",input);const shell=new Shell({fs}).use(docxCommands({engine:createDocxInspectionCommandEngine({limits:chartContext.limits})}));
     const checked=await shell.exec("docx validate /input --json");expect(checked.exitCode,checked.stderr+checked.stdout).toBe(valid?0:1);const envelope=JSON.parse(checked.stdout);if(valid)expect(envelope.data.valid).toBe(true);else{expect(envelope).toMatchObject({ok:false,data:null});expect(envelope.errors.some((row:{code:string;part:string})=>row.code==="invalid-package"&&row.part===part)).toBe(true);}
-    const edited=await shell.exec("docx paragraphs set /input --paragraph 1 --text 'Changed body' --output - > /output");if(!valid){expect(edited.exitCode).not.toBe(0);expect(edited.stderr).toContain("invalid-package");}else expect(edited.exitCode,edited.stderr).toBe(0);memory.writeFileSync("/output",await fs.readFile("/output"));expect(await fs.readFile("/input")).toEqual(input);
+    const edited=await shell.exec("docx paragraphs set /input --paragraph 1 --text 'Changed body' --output - > /output");if(!valid){expect(edited.exitCode).not.toBe(0);expect(edited.stderr).toContain("invalid-package");}else expect(edited.exitCode,edited.stderr).toBe(0);memory.writeFileSync("/output",await readFuseFile(fs, "/output"));expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));if(!valid){expect(memory.readFileSync("/output").length).toBe(0);return;}
   const output=new Uint8Array(memory.readFileSync("/output") as Buffer), saved=readPackage(output);for(const[name,bytes]of parts)if(name!=="word/document.xml")expect(saved.get(name),name).toEqual(bytes);expect([...saved.keys()].sort()).toEqual([...parts.keys()].sort());if(owner==="main")expect(dec(saved.get("word/document.xml")!)).toContain(paragraph);expect((await Document(output,chartContext)).paragraphs[0]!.text).toBe("Changed body");expect((await validateDocument(output,chartContext)).valid).toBe(true);

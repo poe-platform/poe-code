@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocument, createDocumentArchive, createDocxInspectionCommandEngine, editDocumentParagraphs, writeArchive, writeDocumentArchive } from "../../src/sdk.js";
 import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -47,11 +48,11 @@ it(`${route} template ${action} retains ${site} carrier ${carrier}; ${kind} stri
   else if (route === "sdk") await createDocument(options, {output: "-"}, {...textContext, encoding: {order: "input", compression: "store"}, stdout: sink});
   else if (route === "block-sdk") await editDocumentParagraphs(input, action === "paragraph" ? {operation: "paragraphs.add", options: {text: "Added coast", output: "-"}} : {operation: "tables.add", options: {rows: 1, cols: 2, output: "-"}}, {...textContext, encoding: {order: "input", compression: "store"}, stdout: sink});
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
     const quote = (word: string) => "'" + word.split("'").join("'\\''") + "'";
     const command = route === "block-shell" ? "docx " + (action === "paragraph" ? "paragraphs add /input --text 'Added coast'" : "tables add /input --rows 1 --cols 2") + " --output - > /output" : "docx create --template /input --content-json " + quote(JSON.stringify(options.content)) + " --output - > /output";
-    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(command);
-    expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe(""); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(command);
+    expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe(""); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);
   expect([...saved.keys()].sort()).toEqual([...parts.keys()].sort());

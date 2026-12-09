@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, executeDocumentBatch, writeArchive } from "../../src/sdk.js";
 import { paragraph, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -40,12 +41,12 @@ it(`${route} preserves quoted active attribute shells or rejects invalid charact
     if (invalid) { await expect(pending).rejects.toMatchObject({ code: "invalid-xml" }); expect(memory.readFileSync("/output")).toHaveLength(0); }
     else await pending;
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", enc("sentinel")); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx batch /input --ops-file /ops --output /output --force --json");
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/output", enc("sentinel")); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations })));
+    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx batch /input --ops-file /ops --output /output --force --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(invalid ? 1 : 0);
-    if (invalid) { expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-xml" }] }); expect(await fs.readFile("/output")).toEqual(enc("sentinel")); }
-    else memory.writeFileSync("/output", await fs.readFile("/output"));
-    expect(await fs.readFile("/input")).toEqual(input);
+    if (invalid) { expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-xml" }] }); expect(await readFuseFile(fs, "/output")).toEqual(enc("sentinel")); }
+    else memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
+    expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   if (!invalid || route === "model") {
     const output = new Uint8Array(memory.readFileSync("/output") as Buffer), after = readPackage(output);

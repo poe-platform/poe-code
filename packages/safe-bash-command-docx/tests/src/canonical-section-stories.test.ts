@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, applyStyleModelBatch, createDocxInspectionCommandEngine, editDocumentSections, editDocumentStories, inspectDocumentSections, inspectDocumentStories, writeArchive } from "../../src/sdk.js";
 import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -55,11 +56,11 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     const data = await editDocumentStories(input, { operation, options }, context);
     expect(data.changed).toBe(true); expect(data.affectedSections).toEqual(mode === "shared" ? [1, 2, 3] : [section]);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
     const effect = mode === "shared" ? '--shared --text "Updated story"' : mode === "clone" ? "--link-to-previous false" : mode === "clone-text" ? '--link-to-previous false --text "Updated story"' : mode === "relink" ? "--link-to-previous true" : "";
-    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec(`docx ${storyKind} ${mode === "remove" ? "remove" : "set"} /input --section ${section} --variant ${variant} ${effect} --output - > /output`);
+    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec(`docx ${storyKind} ${mode === "remove" ? "remove" : "set"} /input --section ${section} --variant ${variant} ${effect} --output - > /output`);
     expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe("");
-    memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+    memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);
   const sections = (await inspectDocumentSections(output, {}, textContext)).items, bindings = sections.map(item => item[storyKind][variant]);
@@ -108,10 +109,10 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     const result = await editDocumentSections(input, { operation: "sections.set", options: { all: true, evenAndOddHeaders: true, output: "-" } }, context);
     expect(result.changed).toBe(true);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx sections set /input --all --even-and-odd-headers true --output - > /output");
-    expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe(""); memory.writeFileSync("/output", await fs.readFile("/output"));
-    expect(await fs.readFile("/input")).toEqual(input);
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx sections set /input --all --even-and-odd-headers true --output - > /output");
+    expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe(""); memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
+    expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);
   for (const [name, bytes] of parts) if (![setting, "[Content_Types].xml", relationshipName(main)].includes(name)) expect(saved.get(name), name).toEqual(bytes);
@@ -141,9 +142,9 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
   } else if (route === "sdk") {
     const result = await applyStyleModelBatch(input, batch, textContext); expect(result.affected).toBe(1); await result.save(sink);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops.json", encode(JSON.stringify(batch)));
-    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx batch /input --ops-file /ops.json --output - > /output");
-    expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe(""); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops.json", encode(JSON.stringify(batch)));
+    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx batch /input --ops-file /ops.json --output - > /output");
+    expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe(""); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output), sections = (await inspectDocumentSections(output, {}, textContext)).items;
   expect(sections[0]![storyKind][variant].part).toBe("/" + decodeURI(story)); expect(sections[1]![storyKind][variant].linkedToPrevious).toBe(false);

@@ -1,6 +1,7 @@
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished } from 'vitest';
 import { Volume } from 'memfs';
-import { MemoryFileSystem, Shell } from '@poe-platform/safe-bash';
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from '@poe-platform/safe-bash/commands/docx';
 import * as api from "../../src/sdk.js";
 import { textFixture, textContext, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -25,8 +26,8 @@ it(`executes declared utility ${operation} independently; ${route}; ${kind}; str
   if (operation === 'styles.add') batch.operations.unshift({ id: 'format', operation: 'styles.set', arguments: { name: 'Atlas', bold: false } } as typeof batch.operations[number], { id: 'text', operation: 'text.replace', arguments: { find: 'Retain', with: 'Changed', all: true } } as unknown as typeof batch.operations[number]);
   let data: unknown;
   if (route === 'sdk-batch') { const r = await api.executeDocumentBatch(input, batch, read ? {} : { output: '-' }, pub); expect(r.results.at(-1)!.id).toBe('utility'); data = r.results.at(-1)!.data; }
-  else { const fs = new MemoryFileSystem(); await fs.writeFile('/input', input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const r = await shell.exec(`docx batch /input --ops-json '${JSON.stringify(batch)}' ${read ? '' : '--output /out'} --json`); expect(r.exitCode, r.stdout + r.stderr).toBe(0); data = JSON.parse(r.stdout).data.results.at(-1).data; if (!read) volume.writeFileSync('/out', await fs.readFile('/out')); expect(await fs.readFile('/input')).toEqual(input); } finally { await shell.dispose(); }
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, '/input', input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const r = await shell.exec(`docx batch /input --ops-json '${JSON.stringify(batch)}' ${read ? '' : '--output /out'} --json`); expect(r.exitCode, r.stdout + r.stderr).toBe(0); data = JSON.parse(r.stdout).data.results.at(-1).data; if (!read) volume.writeFileSync('/out', await readFuseFile(fs, '/out')); expect(await readFuseFile(fs, '/input')).toEqual(input); } finally { await shell.dispose(); }
   }
   if (read) { const expected = await api.inspectDocumentStyles(input, { ...(Object.hasOwn(args, 'name') ? { name: (args as { name: string }).name } : {}), ...(operation.includes('.latent.') ? { latent: true } : {}) }, textContext); expect(data).toEqual(expected); expect(volume.readFileSync('/out').length).toBe(0); }
   else { const output = new Uint8Array(volume.readFileSync('/out') as Buffer), saved = readPackage(output); assertPackageLinks(saved); for (const [name, bytes] of parts) if (name !== 'word/styles.xml' && !(operation === 'styles.add' && name === 'word/document.xml')) expect(saved.get(name), name).toEqual(bytes); const report = await api.inspectDocumentStyles(output, {}, textContext);

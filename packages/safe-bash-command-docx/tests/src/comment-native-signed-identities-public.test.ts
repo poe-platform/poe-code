@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { readPackage } from "../../../safe-bash-docx-engine/tests/assertions.js";
@@ -19,10 +20,10 @@ it(`rejects native comment IDs outside the declared public domain without rewrit
   else if (route === "model-sdk") await expect(api.applyStyleModelBatch(input, { version: 1, operations }, context)).rejects.toMatchObject({ code: "invalid-package", operationIndex: 0 });
   else if (route === "sdk") await expect(api.inspectDocumentComments(input, { operation: "comments.get", options: { comment: 1 } }, context)).rejects.toMatchObject({ code: "invalid-package" });
   else if (route === "sdk-batch") await expect(api.executeDocumentBatch(input, batch, { dryRun: true }, context)).rejects.toMatchObject({ code: "invalid-package", operationIndex: 0 });
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Retained destination")); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", new TextEncoder().encode("Retained destination")); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const response = await shell.exec((route === "cli" ? "docx comments get /input --comment 1" : `docx batch /input --ops-json '${JSON.stringify(route === "model-cli" ? { version: 1, operations } : batch)}' --dry-run`) + " --json"); expect(response.exitCode, response.stdout + response.stderr).toBe(1); const envelope = JSON.parse(response.stdout); expect(envelope).toMatchObject({ ok: false, data: null, affected: 0, locations: [], errors: [expect.objectContaining({ code: "invalid-package" })] });
-      const rawResult = await shell.exec("docx xml get /input --part /word/comments.xml --raw > /native"); expect(rawResult.exitCode, rawResult.stderr).toBe(0); expect(await fs.readFile("/native")).toEqual(native);
-      expect(await fs.readFile("/input")).toEqual(input); expect(new TextDecoder().decode(await fs.readFile("/destination"))).toBe("Retained destination"); } finally { await shell.dispose(); }
+      const rawResult = await shell.exec("docx xml get /input --part /word/comments.xml --raw > /native"); expect(rawResult.exitCode, rawResult.stderr).toBe(0); expect(await readFuseFile(fs, "/native")).toEqual(native);
+      expect(await readFuseFile(fs, "/input")).toEqual(input); expect(new TextDecoder().decode(await readFuseFile(fs, "/destination"))).toBe("Retained destination"); } finally { await shell.dispose(); }
   }
   expect(memory.statSync("/output").size).toBe(0);
   expect(new Uint8Array(memory.readFileSync("/input") as Buffer)).toEqual(input);

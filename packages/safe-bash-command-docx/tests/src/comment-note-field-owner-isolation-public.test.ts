@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -36,15 +37,15 @@ it(`comment field state stays in its actual note owner; strict=${strict}; kind=$
     else await expect(pending).rejects.toMatchObject({ code: refusalCode });
   }
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const retained = enc("Retained destination"); await fs.writeFile("/destination", retained); await fs.writeFile("/operations", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const retained = enc("Retained destination"); await writeFuseFile(fs, "/destination", retained); await writeFuseFile(fs, "/operations", enc(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const command = route === "utility-cli" ? `docx comments add /input --select '${select}' --text 'Isolated note' --author '' --timestamp ${timestamp}` : `docx batch /input --ops-file /operations --timestamp ${timestamp}`;
       const result = await shell.exec(command + " --output /destination --force --json");
-      expect(await fs.readFile("/input")).toEqual(input);
-      if (result.exitCode !== 0) expect(await fs.readFile("/destination")).toEqual(retained);
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
+      if (result.exitCode !== 0) expect(await readFuseFile(fs, "/destination")).toEqual(retained);
       expect(result.exitCode, result.stdout + result.stderr).toBe(balanced ? 0 : 1);
-      if (balanced) { expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, affected: 1, errors: [] }); memory.writeFileSync("/output", await fs.readFile("/destination")); }
+      if (balanced) { expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, affected: 1, errors: [] }); memory.writeFileSync("/output", await readFuseFile(fs, "/destination")); }
       else expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, affected: 0, errors: [{ code: refusalCode }] });
     } finally { await shell.dispose(); }
   }

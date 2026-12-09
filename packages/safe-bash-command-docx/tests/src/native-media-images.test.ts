@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, inspectDocumentImages, replaceDocumentImage, writeArchive } from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -27,12 +28,12 @@ it(`${route} characterizes native image MIME with ${JSON.stringify(parameter)}; 
     expect(data.warnings.some(warning => warning.code === "unrecognized-image-type")).toBe(false);
     await replaceDocumentImage(input, {operation: "images.replace", options: {image: 1, file: {kind: "bytes", base64: Buffer.from(replacement).toString("base64")}, output: "-"}}, {...textContext, encoding: {order: "input", compression: "store"}, stdout: sink});
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement.png", replacement);
-    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/replacement.png", replacement);
+    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const read = await shell.exec("docx images list /input --json"); expect(read.exitCode, read.stderr).toBe(0);
     const data = JSON.parse(read.stdout); expect(data.data.items[0].details).toMatchObject({mime: "image/png", declaredMime: "image/png" + parameter}); expect(data.warnings.some((warning: {code: string}) => warning.code === "unrecognized-image-type")).toBe(false);
     const result = await shell.exec("docx images replace /input --image 1 --file /replacement.png --output - > /output");
-    expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+    expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   if (route !== "model") {
     const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);

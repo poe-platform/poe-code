@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import * as api from "../../src/sdk.js";
@@ -42,11 +43,11 @@ for (const route of ["sdk", "cli", "batch"] as const)
     let items: api.FontInventoryData["items"];
     if (route === "sdk") items = (await api.inspectDocumentFonts(input, options, textContext)).items;
     else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const operations = { version: 1, operations: [{ operation: "fonts.list", arguments: options }] };
-        await fs.writeFile("/operations", encode(JSON.stringify(operations)));
+        await writeFuseFile(fs, "/operations", encode(JSON.stringify(operations)));
         const command = route === "cli" ? `docx fonts list /input ${selection === "paragraph" ? "--paragraph 1" : ""} --json` : "docx batch /input --ops-file /operations --json";
         const result = await shell.exec(command); expect(result.exitCode, result.stdout + result.stderr).toBe(0);
         const envelope = JSON.parse(result.stdout); expect(envelope.affected).toBe(0);
@@ -54,7 +55,7 @@ for (const route of ["sdk", "cli", "batch"] as const)
         expect(validate(route === "cli" ? envelope : envelope.data.results[0]), JSON.stringify(validate.errors)).toBe(true);
         items = route === "cli" ? envelope.data.items : envelope.data.results[0].data.items;
         if (route === "batch") expect(envelope.data.publication).toBeNull();
-        expect(await fs.readFile("/input")).toEqual(input);
+        expect(await readFuseFile(fs, "/input")).toEqual(input);
       } finally { await shell.dispose(); }
     }
     expect(items.map(item => item.name)).toEqual(selection === "package" ? ["/assets/coast.bin", "/assets/orphan.bin", "/word/fontTable.xml"] : ["/assets/coast.bin", "/word/fontTable.xml"]);
@@ -88,16 +89,16 @@ for (const route of ["sdk", "cli", "batch"] as const)
     const expected = ["/assets/coast.bin", "/word/fontTable.xml"];
     if (route === "sdk") expect((await api.inspectDocumentFonts(input, options, textContext)).items.map(item => item.name)).toEqual(expected);
     else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
-        await fs.writeFile("/ops", encode(JSON.stringify({ version: 1, operations: [{ operation: "fonts.list", arguments: options }] })));
+        await writeFuseFile(fs, "/ops", encode(JSON.stringify({ version: 1, operations: [{ operation: "fonts.list", arguments: options }] })));
         const flags = selection === "section" ? "--section 1" : selection === "section-run" ? "--section 1 --paragraph 1 --run 1" : "--select " + options.select;
         const result = await shell.exec(route === "cli" ? "docx fonts list /input " + flags + " --json" : "docx batch /input --ops-file /ops --json");
         expect(result.exitCode, result.stdout + result.stderr).toBe(0);
         const envelope = JSON.parse(result.stdout);
         expect((route === "cli" ? envelope.data.items : envelope.data.results[0].data.items).map((item: api.FontInventoryRecord) => item.name)).toEqual(expected);
-        expect(await fs.readFile("/input")).toEqual(input);
+        expect(await readFuseFile(fs, "/input")).toEqual(input);
       } finally { await shell.dispose(); }
     }
   });
@@ -143,10 +144,11 @@ for (const selection of ["body", "all-stories", "headers", "all", "header-paragr
     const options = selection === "all" ? { all: true } : selection === "header-paragraph" ? { scope: "headers" as const, paragraph: 1 } : selection === "footnote" || selection === "endnote" ? { scope: selection === "footnote" ? "footnotes" as const : "endnotes" as const, note: 1 } : { scope: selection };
     if (route === "sdk") await expect(api.inspectDocumentFonts(new Uint8Array(), options, textContext)).rejects.toMatchObject({ code: "usage" });
     else {
-      const fs = new MemoryFileSystem();
-      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const fs = createMemoryFuseFileSystem();
+      onTestFinished(() => fs.destroy());
+      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
-        await fs.writeFile("/ops", encode(JSON.stringify({ version: 1, operations: [{ operation: "fonts.list", arguments: options }] })));
+        await writeFuseFile(fs, "/ops", encode(JSON.stringify({ version: 1, operations: [{ operation: "fonts.list", arguments: options }] })));
         const flags = selection === "all" ? "--all" : selection === "header-paragraph" ? "--scope headers --paragraph 1" : selection === "footnote" || selection === "endnote" ? `--scope ${selection === "footnote" ? "footnotes" : "endnotes"} --note 1` : "--scope " + selection;
         const result = await shell.exec(route === "cli" ? "docx fonts list /missing " + flags + " --json" : "docx batch /missing --ops-file /ops --json");
         expect(result.exitCode).toBe(2); expect(JSON.parse(result.stdout).errors[0].code).toBe("usage");
@@ -160,13 +162,13 @@ for (const route of ["sdk", "cli", "batch"] as const)
     const input = await fixture(strict, kind, "", '<w:p><w:bookmarkStart w:id="4" w:name="retained"/><w:r><w:t>Coast</w:t></w:r><w:bookmarkEnd w:id="4"/></w:p>');
     if (route === "sdk") await expect(api.inspectDocumentFonts(input, { revision: 1 }, textContext)).rejects.toMatchObject({ code: "missing-selection" });
     else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
-        await fs.writeFile("/ops", encode(JSON.stringify({ version: 1, operations: [{ operation: "fonts.list", arguments: { revision: 1 } }] })));
+        await writeFuseFile(fs, "/ops", encode(JSON.stringify({ version: 1, operations: [{ operation: "fonts.list", arguments: { revision: 1 } }] })));
         const result = await shell.exec(route === "cli" ? "docx fonts list /input --revision 1 --json" : "docx batch /input --ops-file /ops --json");
         expect(result.exitCode).toBe(1); expect(JSON.parse(result.stdout).errors[0].code).toBe("missing-selection");
-        expect(await fs.readFile("/input")).toEqual(input);
+        expect(await readFuseFile(fs, "/input")).toEqual(input);
       } finally { await shell.dispose(); }
     }
   });
@@ -180,15 +182,15 @@ for (const route of ["sdk", "cli", "batch"] as const) for (const revision of [1,
       if (revision === 2) await expect(api.inspectDocumentFonts(input, { revision }, textContext)).rejects.toMatchObject({ code: "missing-selection" });
       else expect((await api.inspectDocumentFonts(input, { revision }, textContext)).items.map(item => item.name)).toEqual(expected);
     } else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
-        await fs.writeFile("/ops", encode(JSON.stringify({ version: 1, operations: [{ operation: "fonts.list", arguments: { revision } }] })));
+        await writeFuseFile(fs, "/ops", encode(JSON.stringify({ version: 1, operations: [{ operation: "fonts.list", arguments: { revision } }] })));
         const result = await shell.exec(route === "cli" ? `docx fonts list /input --revision ${revision} --json` : "docx batch /input --ops-file /ops --json");
         const envelope = JSON.parse(result.stdout);
         if (revision === 2) { expect(result.exitCode).toBe(1); expect(envelope.errors[0].code).toBe("missing-selection"); }
         else { expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect((route === "cli" ? envelope.data.items : envelope.data.results[0].data.items).map((item: api.FontInventoryRecord) => item.name)).toEqual(expected); }
-        expect(await fs.readFile("/input")).toEqual(input);
+        expect(await readFuseFile(fs, "/input")).toEqual(input);
       } finally { await shell.dispose(); }
     }
   });
@@ -207,15 +209,15 @@ for (const route of ["sdk", "cli", "batch"] as const)
     const expected = ["/assets/coast.bin", "/word/fontTable.xml"];
     if (route === "sdk") expect((await api.inspectDocumentFonts(input, { paragraph: 1 }, textContext)).items.map(item => item.name)).toEqual(expected);
     else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
-        await fs.writeFile("/ops", encode(JSON.stringify({ version: 1, operations: [{ operation: "fonts.list", arguments: { paragraph: 1 } }] })));
+        await writeFuseFile(fs, "/ops", encode(JSON.stringify({ version: 1, operations: [{ operation: "fonts.list", arguments: { paragraph: 1 } }] })));
         const result = await shell.exec(route === "cli" ? "docx fonts list /input --paragraph 1 --json" : "docx batch /input --ops-file /ops --json");
         expect(result.exitCode, result.stdout + result.stderr).toBe(0);
         const envelope = JSON.parse(result.stdout);
         expect((route === "cli" ? envelope.data.items : envelope.data.results[0].data.items).map((item: api.FontInventoryRecord) => item.name)).toEqual(expected);
-        expect(await fs.readFile("/input")).toEqual(input);
+        expect(await readFuseFile(fs, "/input")).toEqual(input);
       } finally { await shell.dispose(); }
     }
   });
@@ -240,14 +242,14 @@ for (const route of ["sdk", "cli", "batch"] as const) for (const ordering of ["p
     let items: api.FontInventoryData["items"];
     if (route === "sdk") items = (await api.inspectDocumentFonts(input, {}, textContext)).items;
     else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
-        await fs.writeFile("/ops", encode(JSON.stringify({ version: 1, operations: [{ operation: "fonts.list", arguments: {} }] })));
+        await writeFuseFile(fs, "/ops", encode(JSON.stringify({ version: 1, operations: [{ operation: "fonts.list", arguments: {} }] })));
         const result = await shell.exec(route === "cli" ? "docx fonts list /input --json" : "docx batch /input --ops-file /ops --json");
         expect(result.exitCode, result.stdout + result.stderr).toBe(0); const envelope = JSON.parse(result.stdout);
         items = route === "cli" ? envelope.data.items : envelope.data.results[0].data.items;
-        expect(await fs.readFile("/input")).toEqual(input);
+        expect(await readFuseFile(fs, "/input")).toEqual(input);
       } finally { await shell.dispose(); }
     }
     const table = items.find(item => item.name === "/word/fontTable.xml")!;

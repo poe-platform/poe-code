@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, inspectDocument, inspectDocumentCharts, inspectDocumentDiagrams, inspectDocumentEquations, inspectDocumentPackageResources, replaceDocumentText, writeArchive } from "../../src/sdk.js";
 import { chartFixture, chartContext, chartSpace, chartMime, sheetMime, series } from "../../../safe-bash-docx-engine/tests/fixtures/charts.js";
@@ -43,9 +44,9 @@ it(`${route} inventories native ${role} with ${JSON.stringify(parameter)}; ${kin
     expect(data).toMatchObject(expected);
     await replaceDocumentText(input, {find: "coast", with: "shore", first: true, output: "-"}, {...chartContext, encoding: {order: "input", compression: "store"}, stdout: {async write(bytes) {memory.appendFileSync("/output", bytes);}}});
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})}));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})}));
     const read = await shell.exec(`docx ${operation.replace(".", " ")} /input --json`); expect(read.exitCode, read.stderr).toBe(0); expect(JSON.parse(read.stdout).data).toMatchObject(expected);
-    const edit = await shell.exec("docx text replace /input --find coast --with shore --first --output - > /output"); expect(edit.exitCode, edit.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+    const edit = await shell.exec("docx text replace /input --find coast --with shore --first --output - > /output"); expect(edit.exitCode, edit.stderr).toBe(0); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   if (role === "chart" || role === "orphan-chart") expect((await inspectDocument(input, chartContext)).features.find(feature => feature.id === "F37")).toMatchObject({detected: true, level: "read"});
   const model = await Document(input, chartContext); model.paragraphs[0]!.runs[0]!.text = "shore"; await model.save({async write(bytes) {memory.appendFileSync("/model", bytes);}});

@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import type * as compiledTypes from "safe-bash-command-docx/sdk";
 import { compiledPublicRuntime } from "../tests/compiled-public-runtime.js";
@@ -89,9 +90,9 @@ it(`exact review feature R${row}; strict=${strict}; kind=${kind}; route=${route}
     const result = await api.executeDocumentBatch(input, { version: 1, operations }, { output: "-", timestamp, author: "Archivist" }, { ...context, stdout: sink });
     observed.push(...result.results.map(result => result.data)); observe(observed);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", enc("Retained destination")); await fs.writeFile("/operations", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
-    try { const result = await shell.exec(`docx batch /input --ops-file /operations --timestamp ${timestamp} --author Archivist --output /destination --force --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); const data = JSON.parse(result.stdout); expect(data).toMatchObject({ ok: true, errors: [] }); observe(data.data.results.map((item: { data: unknown }) => item.data)); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/output", await fs.readFile("/destination")); } finally { await shell.dispose(); }
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", enc("Retained destination")); await writeFuseFile(fs, "/operations", enc(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    try { const result = await shell.exec(`docx batch /input --ops-file /operations --timestamp ${timestamp} --author Archivist --output /destination --force --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); const data = JSON.parse(result.stdout); expect(data).toMatchObject({ ok: true, errors: [] }); observe(data.data.results.map((item: { data: unknown }) => item.data)); expect(await readFuseFile(fs, "/input")).toEqual(input); memory.writeFileSync("/output", await readFuseFile(fs, "/destination")); } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output); assertPackageLinks(saved);
   const dirty = new Set([...(row === 1637 ? ["word/document.xml", "word/comments.xml", "word/styles.xml", "[Content_Types].xml", "word/_rels/document.xml.rels"] : []), ...([1658, 1667].includes(row) ? ["[Content_Types].xml", "word/_rels/document.xml.rels"] : []), ...(row === 1665 ? ["[Content_Types].xml", "_rels/.rels"] : []), ...(row >= 1670 ? ["word/settings.xml"] : []), ...(row === 1664 ? ["metadata/core.xml"] : [])]);

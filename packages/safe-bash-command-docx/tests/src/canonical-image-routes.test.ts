@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, Inches, createDocxInspectionCommandEngine, insertDocumentImage, replaceDocumentImage, setDocumentImageLayout, writeArchive } from "../../src/sdk.js";
 import { replacementPng } from "../../../safe-bash-docx-engine/tests/fixtures/image-replacement.js";
@@ -60,11 +61,11 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     expect(result.changed).toBe(true); expect(result.changes).toHaveLength(1);
     expect(result.changes[0]!.after.value.part).toBe("/" + decodeURI(target));
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/new.png", replacement);
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/new.png", replacement);
     const command = operation === "add" ? "images add --paragraph 1 --file /new.png --width 1in --height 0.5in" : operation === "layout" ? "images set --image 1 --width 1in" : "images replace --image 1 --file /new.png " + (operation === "replace-size" ? "--width 1in --height 0.5in --fit stretch" : "");
-    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx " + command + " /input --scope " + scope + (scope === "headers" && operation === "add" ? " --section 1" : "") + " --output - > /output");
+    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx " + command + " /input --scope " + scope + (scope === "headers" && operation === "add" ? " --section 1" : "") + " --output - > /output");
     expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe("");
-    memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+    memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), parts = readPackage(output);
   for (const [name, bytes] of members) if (name !== target && (operation === "layout" || ![relationship, "[Content_Types].xml"].includes(name))) expect(parts.get(name), name).toEqual(bytes);
@@ -110,17 +111,17 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
       expect(layout.changes).toHaveLength(4);
     }
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/new.png", replacement);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/new.png", replacement);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     const command = mode === "shared" ? "images replace --shared --file /new.png" : "images set --width 2in";
     const result = await shell.exec(`docx ${command} /input --image 1 --scope ${scope} --output - > /output`);
     expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe("");
     if (mode === "shared") {
-      await fs.writeFile("/shared", await fs.readFile("/output"));
+      await writeFuseFile(fs, "/shared", await readFuseFile(fs, "/output"));
       const layout = await shell.exec("docx images set /shared --all --scope all-stories --width 1in --output - > /output");
       expect(layout.exitCode, layout.stderr).toBe(0); expect(layout.stdout).toBe("");
     }
-    memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+    memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), parts = readPackage(output);
   if (mode === "unchanged") {

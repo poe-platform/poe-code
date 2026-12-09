@@ -1,7 +1,8 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
 import * as api from "../../src/sdk.js";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
 import { readPackage, assertPackageLinks } from "../../../safe-bash-docx-engine/tests/assertions.js";
@@ -22,10 +23,10 @@ for (const strict of [false, true]) for (const kind of ["header", "footer"] as c
    const result = route === "sdk" ? api.formatDocumentRuns(input, { ...options, output: "-" }, context) : api.executeDocumentBatch(input, batch, { output: "-" }, context);
    if (binding === "unshared") await result; else await expect(result).rejects.toMatchObject({ code: "ambiguous-selection" });
   } else {
-   const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+   const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
    try { const path = route === "shell-batch" ? `batch /input --ops-json '${JSON.stringify(batch)}'` : `runs set /input --select '${select}' ${action === "text" ? "--text Changed" : "--bold true"}`;
     const result = await shell.exec(`docx ${path} --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(binding === "unshared" ? 0 : 1); if (binding !== "unshared") expect(result.stderr).toContain("ambiguous-selection");
-    expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/out", await fs.readFile("/out"));
+    expect(await readFuseFile(fs, "/input")).toEqual(input); memory.writeFileSync("/out", await readFuseFile(fs, "/out"));
    } finally { await shell.dispose(); }
   }
   if (binding !== "unshared") expect(memory.readFileSync("/out")).toHaveLength(0);

@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import type * as compiledTypes from "safe-bash-command-docx/sdk";
@@ -53,17 +54,17 @@ it(`external signature exact declaration ${scenario}; strict=${strict}; kind=${k
     const stripped = await product.stripDocumentSignatures(input, { output: "-", ...(!signed ? { allowEmpty: true } : {}) }, { ...context, stdout: sink });
     expect(stripped).toMatchObject({ changed: signed, removedParts: [], removedContentTypes: [], removedRelationships: signed ? list.relationships : [] });
   } else {
-    const fs = new MemoryFileSystem(), retained = encode("Retained forced destination"); await fs.writeFile("/input", input); await fs.writeFile("/output", retained);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(), retained = encode("Retained forced destination"); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/output", retained);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const read = await shell.exec("docx signatures list /input --json"); expect(read.exitCode, read.stdout + read.stderr).toBe(0); expect(JSON.parse(read.stdout).data).toEqual(list);
       const ordinary = await shell.exec("docx text replace /input --find Original --with Changed --first --output /output --force --json");
       expect(ordinary.exitCode, ordinary.stdout + ordinary.stderr).toBe(signed ? 1 : 0);
-      if (signed) { expect(JSON.parse(ordinary.stdout)).toMatchObject({ ok: false, affected: 0, data: null, errors: [{ code: "unsupported-edit" }] }); expect(await fs.readFile("/output")).toEqual(retained); }
-      else expect(readPackage(await fs.readFile("/output")).get(relationshipName)).toEqual(parts.get(relationshipName));
+      if (signed) { expect(JSON.parse(ordinary.stdout)).toMatchObject({ ok: false, affected: 0, data: null, errors: [{ code: "unsupported-edit" }] }); expect(await readFuseFile(fs, "/output")).toEqual(retained); }
+      else expect(readPackage(await readFuseFile(fs, "/output")).get(relationshipName)).toEqual(parts.get(relationshipName));
       const strip = await shell.exec(`docx signatures remove /input --output /output --force${signed ? "" : " --allow-empty"} --json`);
       expect(strip.exitCode, strip.stdout + strip.stderr).toBe(0); expect(JSON.parse(strip.stdout)).toMatchObject({ ok: true, data: { changed: signed, removedParts: [], removedContentTypes: [], removedRelationships: signed ? list.relationships : [] } });
-      memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(original);
+      memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(original);
     } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), after = readPackage(output);

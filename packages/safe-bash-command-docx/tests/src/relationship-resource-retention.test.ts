@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, applyStyleModelBatch, createDocxInspectionCommandEngine, editDocumentStories, sanitizeDocument, writeArchive } from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -31,10 +32,10 @@ it(`${route} removes ${resource} in ${carrier} relationships with ${retainedBy} 
   if (resource === "object" && strict) {
     if (route === "sdk") await expect(sanitizeDocument(input, {remove: ["objects"], output: "-"}, context)).rejects.toMatchObject({code: "invalid-package"});
     else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+      const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
       const result = await shell.exec("docx sanitize /input --remove objects --output - > /output");
-      expect(result.exitCode).toBe(1); expect(result.stderr).toContain("invalid-package"); expect(await fs.readFile("/input")).toEqual(input); expect((await fs.readFile("/output")).length).toBe(0);
+      expect(result.exitCode).toBe(1); expect(result.stderr).toContain("invalid-package"); expect(await readFuseFile(fs, "/input")).toEqual(input); expect((await readFuseFile(fs, "/output")).length).toBe(0);
     }
     expect(memory.readFileSync("/output").length).toBe(0); expect(memory.readFileSync("/input")).toEqual(Buffer.from(input)); return;
   }
@@ -50,11 +51,11 @@ it(`${route} removes ${resource} in ${carrier} relationships with ${retainedBy} 
     if (resource.endsWith("object")) await sanitizeDocument(input, {remove: ["objects"], output: "-"}, context);
     else await editDocumentStories(input, {operation: resource === "header" ? "headers.remove" : "footers.remove", options: {section: 1, output: "-"}}, context);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const command = route === "model-shell" ? "batch /input --ops-json " + quote(JSON.stringify(batch)) : resource.endsWith("object") ? "sanitize /input --remove objects" : resource + "s remove /input --section 1";
     const result = await shell.exec("docx " + command + " --output - > /output");
-    expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+    expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output), doc = await Document(output, textContext);
   expect(doc.part.rels.has("bound")).toBe(false); expect(doc.part.rels.has("stored")).toBe(retainedBy === "active");

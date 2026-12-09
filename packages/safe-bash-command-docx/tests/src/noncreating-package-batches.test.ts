@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, PackageView, Inches, Image, applyStyleModelBatch, createDocxInspectionCommandEngine, writeArchive } from "../../src/sdk.js";
 import { textContext, textFixture, paragraph, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -38,14 +39,14 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
   } else if (route === "sdk") {
     const result = await applyStyleModelBatch(input, { version: 1, operations }, textContext); check(result); await result.save(sink);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops.json", encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops.json", encode(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     const result = await shell.exec("docx batch /input --ops-file /ops.json --json"); expect(result.exitCode, result.stderr).toBe(0);
     const envelope = JSON.parse(result.stdout); expect(envelope).toMatchObject({ ok: true, affected: 0, errors: [], data: { publication: null } }); check({ affected: envelope.affected, results: envelope.data.results.map((item: {data: unknown}) => ({value: item.data})) });
-    expect(await fs.readFile("/input")).toEqual(input);
+    expect(await readFuseFile(fs, "/input")).toEqual(input);
     // Outer create-from-template is the documented copy/save route, without
     // invoking a definition-creating getter or a nested sink operation.
-    const copy = await shell.exec("docx create --template /input --output - > /copy"); expect(copy.exitCode, copy.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/copy"));
+    const copy = await shell.exec("docx create --template /input --output - > /copy"); expect(copy.exitCode, copy.stderr).toBe(0); memory.writeFileSync("/output", await readFuseFile(fs, "/copy"));
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer); expect(readPackage(output)).toEqual(parts); expect((await Document(output, textContext)).paragraphs[0]!.text).toBe("Original report");
   expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));

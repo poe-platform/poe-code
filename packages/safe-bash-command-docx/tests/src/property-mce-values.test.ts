@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { createDocxInspectionCommandEngine, editDocumentProperties, inspectDocumentProperties, writeArchive } from "../../src/sdk.js";
 import { chartFixture, chartContext } from "../../../safe-bash-docx-engine/tests/fixtures/charts.js";
@@ -23,7 +24,7 @@ it(`${route} ${action} ${scope} with inner ${carrier}; ${kind} strict=${strict}`
   const input = new Uint8Array(memory.readFileSync("/input") as Buffer);
   expect((await inspectDocumentProperties(input, {name: key}, chartContext)).items[0]!.properties[0]!.value).toBe(before);
   if (route === "sdk") {const pending = editDocumentProperties(input, action === "set" ? {operation: "properties.set", name: key, value: "New dunes", output: "-"} : {operation: "properties.remove", name: key, output: "-"}, {...chartContext, encoding: {order: "input", compression: "store"}, stdout: sink}); if (action === "remove") await expect(pending).rejects.toMatchObject({code: "unsupported-edit"}); else await pending;}
-  else {const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})})); const read = await shell.exec(`docx properties get /input --name ${key} --json`); expect(read.exitCode, read.stderr).toBe(0); expect(JSON.parse(read.stdout).data.item.properties[0].value).toBe(before); const result = await shell.exec(`docx properties ${action} /input --name ${key}${action === "set" ? " --value 'New dunes'" : ""} --output - > /output`); expect(result.exitCode, result.stderr).toBe(action === "remove" ? 1 : 0); if (action === "remove") expect(result.stderr).toContain("unsupported-edit"); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);}
+  else {const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})})); const read = await shell.exec(`docx properties get /input --name ${key} --json`); expect(read.exitCode, read.stderr).toBe(0); expect(JSON.parse(read.stdout).data.item.properties[0].value).toBe(before); const result = await shell.exec(`docx properties ${action} /input --name ${key}${action === "set" ? " --value 'New dunes'" : ""} --output - > /output`); expect(result.exitCode, result.stderr).toBe(action === "remove" ? 1 : 0); if (action === "remove") expect(result.stderr).toContain("unsupported-edit"); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);}
   expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));
   if (action === "remove") {expect(memory.readFileSync("/output").length).toBe(0); return;}
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);

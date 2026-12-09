@@ -1,6 +1,7 @@
 import {Volume} from "memfs";
-import {expect, it} from "vitest";
-import {MemoryFileSystem, Shell} from "@poe-platform/safe-bash";
+import {expect, it, onTestFinished} from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import {docxCommands} from "@poe-platform/safe-bash/commands/docx";
 import {createDocxInspectionCommandEngine, replaceDocumentXmlPart, writeArchive} from "../../src/sdk.js";
 import {textContext, textFixture} from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -28,10 +29,10 @@ it(`${route} retains protected property ${boundary} boundary; ${carrier} ${codec
     await expect(replaceDocumentXmlPart(input, encodeXml(changed), {part: "/word/document.xml", output: "-"}, {...textContext, encoding: {order: "input", compression: "store"}, stdout: {async write(bytes) {memory.appendFileSync("/output", bytes);}}})).rejects.toMatchObject({code: "unsupported-edit"});
     expect(memory.readFileSync("/output")).toHaveLength(0);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", encodeXml(changed)); await fs.writeFile("/output", enc("sentinel"));
-    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx xml set /input --part /word/document.xml --file /replacement --output /output --force --json");
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/replacement", encodeXml(changed)); await writeFuseFile(fs, "/output", enc("sentinel"));
+    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx xml set /input --part /word/document.xml --file /replacement --output /output --force --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ok: false, affected: 0, data: null, errors: [{code: "unsupported-edit"}]});
-    expect(await fs.readFile("/output")).toEqual(enc("sentinel")); expect(await fs.readFile("/input")).toEqual(input);
+    expect(await readFuseFile(fs, "/output")).toEqual(enc("sentinel")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   expect(new Uint8Array(memory.readFileSync("/input") as Buffer)).toEqual(input);
 });

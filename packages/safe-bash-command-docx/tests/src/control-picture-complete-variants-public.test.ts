@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import type * as compiledTypes from "safe-bash-command-docx/sdk";
@@ -50,13 +51,13 @@ it(`complete picture control native variant ${scenario}; strict=${strict}; kind=
     const pending = product.editDocumentControls(input, { control: 1, file: { kind: "bytes", base64: Buffer.from(pictureBytes).toString("base64") }, output: "-" }, { ...context, stdout: { async write(bytes: Uint8Array) { memory.appendFileSync("/output", bytes); } } });
     if (rejected) await expect(pending).rejects.toMatchObject({ code: "unsupported-edit" }); else expect(await pending).toMatchObject({ changed: true });
   } else {
-    const fs = new MemoryFileSystem(), retained = encode("Retained destination"); await fs.writeFile("/input", input); await fs.writeFile("/output", retained); await fs.writeFile("/new pixel.png", pictureBytes);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(), retained = encode("Retained destination"); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/output", retained); await writeFuseFile(fs, "/new pixel.png", pictureBytes);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const response = await shell.exec("docx controls set /input --control 1 --file '/new pixel.png' --output /output --force --json"); expect(response.exitCode, response.stdout + response.stderr).toBe(rejected ? 1 : 0);
-      if (rejected) { expect(JSON.parse(response.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "unsupported-edit" }] }); expect(await fs.readFile("/output")).toEqual(retained); }
-      else { expect(JSON.parse(response.stdout)).toMatchObject({ ok: true, data: { changed: true } }); memory.writeFileSync("/output", await fs.readFile("/output")); }
-      expect(await fs.readFile("/input")).toEqual(original); expect(await fs.readFile("/new pixel.png")).toEqual(pictureBytes);
+      if (rejected) { expect(JSON.parse(response.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "unsupported-edit" }] }); expect(await readFuseFile(fs, "/output")).toEqual(retained); }
+      else { expect(JSON.parse(response.stdout)).toMatchObject({ ok: true, data: { changed: true } }); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); }
+      expect(await readFuseFile(fs, "/input")).toEqual(original); expect(await readFuseFile(fs, "/new pixel.png")).toEqual(pictureBytes);
     } finally { await shell.dispose(); }
   }
   expect(input).toEqual(original); expect(readPackage(input)).toEqual(parts);

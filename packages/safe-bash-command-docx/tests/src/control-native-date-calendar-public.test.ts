@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, run } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -38,15 +39,15 @@ it(`native date control calendar; strict=${strict}; kind=${kind}; operation=${op
     const pending = route === "sdk-batch" ? api.executeDocumentBatch(input, ops, { output: "-" }, context) : operation === "controls.set" ? api.editDocumentControls(input, { control: 1, date, output: "-" }, context) : operation === "controls.repeat" ? api.editDocumentControlRepeats(input, { control: 1, data: [record], output: "-" }, context) : operation === "controls.bind" ? api.editDocumentControlBindings(input, { all: true, binding: "day", valueJson: date, output: "-" }, context) : api.applyDocumentTemplate(input, { data: record, output: "-" }, context);
     if (refusal) await expect(pending).rejects.toMatchObject({ code: "usage" }); else await pending;
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const retained = enc("Retained destination"); await fs.writeFile("/destination", retained);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const retained = enc("Retained destination"); await writeFuseFile(fs, "/destination", retained);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const flags = operation === "controls.set" ? `--control 1 --date ${date}` : operation === "controls.repeat" ? `--control 1 --data-json '${JSON.stringify([record])}'` : operation === "controls.bind" ? `--all --binding day --value-json '"${date}"'` : `--data-json '${JSON.stringify(record)}'`;
       const result = await shell.exec((route === "cli" ? `docx ${operation.split(".").join(" ")} /input ${flags}` : `docx batch /input --ops-json '${JSON.stringify(ops)}'`) + " --output /destination --force --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(refusal ? 2 : 0);
-      if (refusal) { expect(JSON.parse(result.stdout)).toMatchObject({ affected: 0, errors: [{ code: "usage" }] }); expect(await fs.readFile("/destination")).toEqual(retained); }
-      else memory.writeFileSync("/output", await fs.readFile("/destination"));
-      expect(await fs.readFile("/input")).toEqual(input);
+      if (refusal) { expect(JSON.parse(result.stdout)).toMatchObject({ affected: 0, errors: [{ code: "usage" }] }); expect(await readFuseFile(fs, "/destination")).toEqual(retained); }
+      else memory.writeFileSync("/output", await readFuseFile(fs, "/destination"));
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   if (refusal) expect(memory.statSync("/output").size).toBe(0);

@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -57,13 +58,13 @@ it(`${route} classifies ${action} comment ownership, foreign-package=${foreignPa
       try { await api.applyStyleModelBatch(input, batch, { ...context, binaryResolver: { capability: "command", async *open(path) { yield new Uint8Array(volume.readFileSync(path) as Buffer); } } }); } catch (error) { failure = error; }
       expect(failure).toBeInstanceOf(api.OwnershipError); expect(failure).toMatchObject({ code: "conflict", operationIndex });
     } else {
-      const fs = new MemoryFileSystem(); for (const path of ["/input", "/foreign", "/output"]) await fs.writeFile(path, new Uint8Array(volume.readFileSync(path) as Buffer));
-      await fs.writeFile("/ops", encode(JSON.stringify(batch)));
-      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); for (const path of ["/input", "/foreign", "/output"]) await writeFuseFile(fs, path, new Uint8Array(volume.readFileSync(path) as Buffer));
+      await writeFuseFile(fs, "/ops", encode(JSON.stringify(batch)));
+      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const result = await shell.exec("docx batch /input --ops-file /ops --output /output --force --json --timestamp 2026-03-04T05:06:07Z");
         expect(result.exitCode, result.stderr).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "conflict", operationIndex }] });
-        for (const path of ["/input", "/foreign", "/output"]) expect(await fs.readFile(path)).toEqual(new Uint8Array(volume.readFileSync(path) as Buffer));
+        for (const path of ["/input", "/foreign", "/output"]) expect(await readFuseFile(fs, path)).toEqual(new Uint8Array(volume.readFileSync(path) as Buffer));
       } finally { await shell.dispose(); }
     }
   }

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -90,21 +91,21 @@ it(`${route} independently executes exact comments witness R${c.row}; ${kind}; s
     } else await batch.save(sink);
   }
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/out", new TextEncoder().encode("Original destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const creating = c.action === "add" || c.action === "set";
       const r = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --timestamp 2026-01-02T03:04:06Z ${creating ? "--output /out --force" : ""} --json`);
       expect(r.exitCode, r.stdout + r.stderr).toBe(0); observe(JSON.parse(r.stdout).data.results.map((result: { data: unknown }) => result.data));
-      volume.writeFileSync("/out", creating ? await fs.readFile("/out") : input); expect(await fs.readFile("/input")).toEqual(input);
-      if (!creating) expect(new TextDecoder().decode(await fs.readFile("/out"))).toBe("Original destination");
+      volume.writeFileSync("/out", creating ? await readFuseFile(fs, "/out") : input); expect(await readFuseFile(fs, "/input")).toEqual(input);
+      if (!creating) expect(new TextDecoder().decode(await readFuseFile(fs, "/out"))).toBe("Original destination");
       if (malformed) {
         const mutation = { version: 1, operations: [{ operation: "model.document.Document.comments.get", receiver: ref("document"), arguments: {} }] };
         const rejected = await shell.exec(`docx batch /input --ops-json '${JSON.stringify(mutation)}' --output /out --force --json`);
         expect(rejected.exitCode).toBe(1); const envelope = JSON.parse(rejected.stdout);
         expect(envelope.errors[0]).toMatchObject({ code: "invalid-package", operationIndex: 0 });
-        expect(envelope.affected).toBe(0); expect(new TextDecoder().decode(await fs.readFile("/out"))).toBe("Original destination");
-        expect(await fs.readFile("/input")).toEqual(input);
+        expect(envelope.affected).toBe(0); expect(new TextDecoder().decode(await readFuseFile(fs, "/out"))).toBe("Original destination");
+        expect(await readFuseFile(fs, "/input")).toEqual(input);
       }
     } finally { await shell.dispose(); }
   }

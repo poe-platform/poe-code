@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -27,14 +28,14 @@ it(`revision decision selection authority; strict=${strict}; kind=${kind}; opera
   if (route === "sdk") observed = await api.editDocumentRevisionDecisions(input, { operation, options: { ...options, output: "-" } }, context);
   else if (route === "sdk-batch") observed = (await api.executeDocumentBatch(input, batch, { output: "-" }, context)).results[0]!.data;
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const flags = selection === "default-all" ? "--all" : selection === "all-stories" ? "--all --scope all-stories" : selection === "headers" ? "--all --scope headers" : selection === "body-ordinal" ? "--scope body --revision 2" : selection === "paragraph-ordinal" ? "--paragraph 2 --revision 1" : `--select ${options.select}`;
       const result = await shell.exec((route === "cli" ? `docx ${operation.split(".").join(" ")} /input ${flags}` : `docx batch /input --ops-json '${JSON.stringify(batch)}'`) + " --output /destination --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       const data = JSON.parse(result.stdout).data; observed = route === "cli" ? data : data.results[0].data;
-      memory.writeFileSync("/output", await fs.readFile("/destination")); expect(await fs.readFile("/input")).toEqual(input);
+      memory.writeFileSync("/output", await readFuseFile(fs, "/destination")); expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   expect((observed as api.RevisionDecisionData).changes.map(change => change.revision.id)).toEqual(selectedIds);

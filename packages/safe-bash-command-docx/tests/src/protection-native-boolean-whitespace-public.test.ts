@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as source from "../../src/sdk.js";
 import type * as compiledTypes from "safe-bash-command-docx/sdk";
@@ -30,14 +31,14 @@ it(`native protection boolean whitespace ${JSON.stringify(state.raw)}; strict=${
   let data: unknown;
   if (route.includes("sdk")) data = inspection ? await api.inspectDocument(input, context) : route.endsWith("batch") ? (await api.executeDocumentBatch(input, { version: 1, operations }, { dryRun: true }, context)).results[0]!.data : await api.inspectDocumentSettings(input, {}, context, "resource");
   else {
-    const fs = new MemoryFileSystem(), destination = new TextEncoder().encode("Retained destination"); await fs.writeFile("/input", input); await fs.writeFile("/output", destination); await fs.writeFile("/ops", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(), destination = new TextEncoder().encode("Retained destination"); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/output", destination); await writeFuseFile(fs, "/ops", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const response = await shell.exec((inspection ? "docx inspect /input" : route.endsWith("batch") ? "docx batch /input --ops-file /ops --dry-run" : "docx settings list /input") + " --json");
       expect(response.exitCode, response.stdout + response.stderr).toBe(0); const envelope = JSON.parse(response.stdout); data = route.endsWith("batch") ? envelope.data.results[0].data : envelope.data;
       const failure = await shell.exec("docx text replace /input --find Retained --with Changed --first --output /output --force --json");
       expect(failure.exitCode).toBe(1); expect(JSON.parse(failure.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "unsupported-edit" }] });
-      expect(await fs.readFile("/input")).toEqual(original); expect(await fs.readFile("/output")).toEqual(destination);
+      expect(await readFuseFile(fs, "/input")).toEqual(original); expect(await readFuseFile(fs, "/output")).toEqual(destination);
     } finally { await shell.dispose(); }
   }
   if (inspection) expect(data).toMatchObject({ protected: state.value !== false, protection: [{ part: "/word/settings.xml", kind: "documentProtection", enforced: state.value, edit: "readOnly" }] });

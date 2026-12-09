@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, applyStyleModelBatch, createDocument, createDocxInspectionCommandEngine, writeArchive } from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -32,11 +33,11 @@ it(`${route} heading ${level} preserves and reuses ${state}; ${kind} strict=${st
   } else if (route === "model-batch") await (await applyStyleModelBatch(input, batch, textContext)).publish({output: "-"}, context);
   else if (route === "create-sdk") await createDocument({template: input, content}, {output: "-"}, context);
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
     const quote = (word: string) => "'" + word.split("'").join("'\\''") + "'";
     const command = route === "model-shell" ? "docx batch /input --ops-json " + quote(JSON.stringify(batch)) : "docx create --template /input --content-json " + quote(JSON.stringify(content));
-    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(command + " --output - > /output");
-    expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe(""); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(command + " --output - > /output");
+    expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe(""); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);
   expect([...saved.keys()].sort()).toEqual([...parts.keys()].sort());

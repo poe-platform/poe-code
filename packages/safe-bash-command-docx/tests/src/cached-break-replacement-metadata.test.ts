@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -22,15 +23,15 @@ it(`${route} overrides a literal across ${layout} cached metadata preserving ${m
   if (route === "sdk") await api.replaceDocumentText(input, { ...args, output: "-" }, context);
   else if (route === "sdk-batch") await api.executeDocumentBatch(input, batch, { output: "-" }, context);
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "cli" ? `docx text replace /input --paragraph 1 --find '${find}' --with '${replacement}' --all --bold true` : `docx batch /input --ops-json '${JSON.stringify(batch)}'`;
       const result = await shell.exec(command + " --output /out --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       expect(JSON.parse(result.stdout).affected).toBe(1);
-      expect(await fs.readFile("/input")).toEqual(input);
-      volume.writeFileSync("/out", await fs.readFile("/out"));
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
+      volume.writeFileSync("/out", await readFuseFile(fs, "/out"));
     } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(volume.readFileSync("/out") as Buffer), original = readPackage(input), saved = readPackage(output);

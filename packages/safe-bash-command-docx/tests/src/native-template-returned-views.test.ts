@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
@@ -56,8 +57,8 @@ it(`${route} consumes native template DocumentPart.${property} and retains its k
     else expect(result.results[2]!.value).toBe(expected);
     await result.save(sink);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", encode(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const creating = !["document", "inline_shapes"].includes(property);
       const result = await shell.exec("docx batch /input --ops-file /ops --json --timestamp 2026-01-02T03:04:06Z --author 'Estuary reviewer'" + (creating ? " --output /output" : ""));
@@ -65,8 +66,8 @@ it(`${route} consumes native template DocumentPart.${property} and retains its k
       const envelope = JSON.parse(result.stdout); expect(envelope.ok).toBe(true); expect(envelope.errors).toEqual([]); expect(envelope.data.results).toHaveLength(3);
       if (property === "document") expect(envelope.data.results[2].data).toHaveLength(1);
       else expect(envelope.data.results[2].data).toBe(expected);
-      memory.writeFileSync("/output", creating ? await fs.readFile("/output") : input);
-      expect(await fs.readFile("/input")).toEqual(input);
+      memory.writeFileSync("/output", creating ? await readFuseFile(fs, "/output") : input);
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);
@@ -111,13 +112,13 @@ it(`${route} edits separately loaded ${role} returned views in a template owner;
     const result = await api.applyStyleModelBatch(input, { version: 1, operations }, context); expect(result.results).toHaveLength(6);
     expect(result.results[5]!.value).toMatchObject({ kind: "bytes" }); await result.save(sink);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", encode(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const response = await shell.exec("docx batch /input --ops-file /ops --timestamp 2026-01-02T03:04:06Z --output /output --json");
       expect(response.exitCode, response.stdout + response.stderr).toBe(0);
       const envelope = JSON.parse(response.stdout); expect(envelope.data.results).toHaveLength(6); expect(envelope.data.results[5].data).toMatchObject({ kind: "bytes" });
-      memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+      memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);

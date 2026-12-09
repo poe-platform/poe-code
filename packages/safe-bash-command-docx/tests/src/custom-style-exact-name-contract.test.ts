@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textFixture, textContext, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -39,14 +40,14 @@ it(`${route} preserves exact custom style ${name}; action=${action}; carrier=${c
     else if (action === "apply") await api.editDocumentParagraphs(input, { operation: "paragraphs.set", options: { paragraph: 1, style: name, output: "-" } }, context);
     else await api.createDocument({ template: input, content }, { output: "-" }, context);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", enc("retained destination")); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations }))); await fs.writeFile("/content", enc(JSON.stringify(content)));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/out", enc("retained destination")); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations }))); await writeFuseFile(fs, "/content", enc(JSON.stringify(content)));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const cmd = action === "inspect" || action === "alias-refuse" ? `docx styles get /input --name '${action === "alias-refuse" ? "Heading 1" : name}' --json` : action === "add" ? "docx batch /input --ops-file /ops --output /out --force --json" : action === "apply" ? `docx paragraphs set /input --paragraph 1 --style '${name}' --output /out --force --json` : "docx create --template /input --content-file /content --output /out --force --json";
       const r = await shell.exec(cmd); expect(r.exitCode, r.stdout + r.stderr).toBe(action === "alias-refuse" ? 1 : 0); const e = JSON.parse(r.stdout);
       if (action === "alias-refuse") { expect(e.errors[0].code).toBe("missing-selection"); expect(e.affected).toBe(0); }
       else if (action === "inspect") expect(e.data.styles.map((s: { name: string; id: string }) => [s.name, s.id])).toEqual([[name, id]]);
-      else v.writeFileSync("/out", await fs.readFile("/out"));
-      if (action === "inspect" || action === "alias-refuse") expect(await fs.readFile("/out")).toEqual(enc("retained destination")); expect(await fs.readFile("/input")).toEqual(input);
+      else v.writeFileSync("/out", await readFuseFile(fs, "/out"));
+      if (action === "inspect" || action === "alias-refuse") expect(await readFuseFile(fs, "/out")).toEqual(enc("retained destination")); expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   if (v.readFileSync("/out").length) {

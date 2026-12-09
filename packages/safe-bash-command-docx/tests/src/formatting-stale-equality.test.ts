@@ -1,6 +1,7 @@
 import {Volume} from "memfs";
-import {expect,it} from "vitest";
-import {Shell,MemoryFileSystem} from "@poe-platform/safe-bash";
+import {expect,it, onTestFinished} from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import {docxCommands} from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import {textFixture,textContext} from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -16,5 +17,5 @@ it(`${route} rejects removed ${kind}.${method}(null) before type mismatch; stric
  ops.push({operation:`model.${classes[kind]}.${method}.call`,receiver:ref("selected"),arguments:{other:null}});
  if(route==="model"){const d=await api.Document(input,textContext),p=d.paragraphs[0]!,selected=kind==="Font"?p.runs[0]!.font:kind==="ColorFormat"?p.runs[0]!.font.color:kind==="ParagraphFormat"?p.paragraph_format:p.paragraph_format.tab_stops;if(kind==="Font"||kind==="ColorFormat")p.clear();else p.element.remove();expect(()=>method==="__eq__"?selected.equals(null):!selected.equals(null)).toThrowError(expect.objectContaining({code:"stale-selection"}));await d.save(sink);const saved=readPackage(new Uint8Array(volume.readFileSync("/out") as Buffer));for(const[n,b]of readPackage(input))if(n!=="word/document.xml")expect(saved.get(n),n).toEqual(b);expect(d.paragraphs.at(-1)!.text).toBe("Retained");}
  else if(route==="sdk")await expect(api.applyStyleModelBatch(input,{version:1,operations:ops},textContext)).rejects.toMatchObject({code:"stale-selection",operationIndex:ops.length-1});
- else{const fs=new MemoryFileSystem();await fs.writeFile("/input",input);await fs.writeFile("/destination",enc("Retained destination"));const shell=new Shell({fs: fs.fuse!}).use(docxCommands({engine:api.createDocxInspectionCommandEngine({limits:textContext.limits})}));try{const r=await shell.exec(`docx batch /input --ops-json '${JSON.stringify({version:1,operations:ops})}' --output /destination --force --json`);expect(r.exitCode,r.stdout+r.stderr).toBe(1);expect(JSON.parse(r.stdout)).toMatchObject({ok:false,data:null,affected:0,errors:[{code:"stale-selection",operationIndex:ops.length-1}]});expect(await fs.readFile("/input")).toEqual(input);expect(await fs.readFile("/destination")).toEqual(enc("Retained destination"));}finally{await shell.dispose();}}
+ else{const fs=createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy());await writeFuseFile(fs, "/input",input);await writeFuseFile(fs, "/destination",enc("Retained destination"));const shell=new Shell({fs}).use(docxCommands({engine:api.createDocxInspectionCommandEngine({limits:textContext.limits})}));try{const r=await shell.exec(`docx batch /input --ops-json '${JSON.stringify({version:1,operations:ops})}' --output /destination --force --json`);expect(r.exitCode,r.stdout+r.stderr).toBe(1);expect(JSON.parse(r.stdout)).toMatchObject({ok:false,data:null,affected:0,errors:[{code:"stale-selection",operationIndex:ops.length-1}]});expect(await readFuseFile(fs, "/input")).toEqual(input);expect(await readFuseFile(fs, "/destination")).toEqual(enc("Retained destination"));}finally{await shell.dispose();}}
 });

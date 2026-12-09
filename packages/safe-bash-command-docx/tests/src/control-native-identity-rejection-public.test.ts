@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -19,13 +20,13 @@ it(`malformed control identity cloning is atomic; strict=${strict}; kind=${kind}
     const pending = route === "sdk-batch" ? api.executeDocumentBatch(input, batch, { output: "-" }, context) : operation === "controls.repeat" ? api.editDocumentControlRepeats(input, { control: 1, data: records, output: "-" }, context) : api.applyDocumentTemplate(input, { data: records, output: "-" }, context);
     await expect(pending).rejects.toMatchObject({ code: "unsupported-edit" });
   } else {
-    const fs = new MemoryFileSystem(), retained = new TextEncoder().encode("Retained destination"); await fs.writeFile("/input", input); await fs.writeFile("/destination", retained);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(), retained = new TextEncoder().encode("Retained destination"); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", retained);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const result = await shell.exec((route === "cli" ? `docx ${operation.split(".").join(" ")} /input ${operation === "controls.repeat" ? "--control 1 " : ""}--data-json '${JSON.stringify(records)}'` : `docx batch /input --ops-json '${JSON.stringify(batch)}'`) + " --output /destination --force --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(1);
       expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, affected: 0, errors: [{ code: "unsupported-edit" }] });
-      expect(await fs.readFile("/destination")).toEqual(retained); expect(await fs.readFile("/input")).toEqual(input);
+      expect(await readFuseFile(fs, "/destination")).toEqual(retained); expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   expect(memory.statSync("/output").size).toBe(0); expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));

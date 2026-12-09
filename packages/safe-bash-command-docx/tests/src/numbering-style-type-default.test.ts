@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, editDocumentLists, validateDocument, writeArchive } from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -27,10 +28,10 @@ it(`${route} ${action} inherits ${explicit ? "explicit" : "omitted"} paragraph s
   expect((await Document(input, textContext)).paragraphs[0]!.text).toBe("Selected coast");
   if (route === "sdk") await editDocumentLists(input, action === "restart" ? {operation: "lists.set", options: {paragraph: 1, restart: true, start: 5, output: "-"}} : {operation: "lists.add", options: {paragraph: 1, kind: "decimal", text: "Continued dunes", output: "-"}}, {...textContext, encoding: {order: "input", compression: "store"}, stdout: sink});
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const result = await shell.exec(`docx lists ${action === "restart" ? "set /input --paragraph 1 --restart true --start 5" : "add /input --paragraph 1 --kind decimal --text 'Continued dunes'"} --output - > /output`);
-    expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+    expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);
   for (const [name, bytes] of parts) if (name !== "word/document.xml" && (action === "continue" || name !== "word/numbering.xml")) expect(saved.get(name), name).toEqual(bytes);

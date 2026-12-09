@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
 import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { runElementOpen } from "../../../safe-bash-docx-engine/src/run-properties.js";
@@ -11,7 +12,7 @@ for (const carrier of ["plain", "choice", "fallback", "process"] as const)
 for (const inherited of [false, true])
 for (const span of [false, true]) for (const setWidth of [false, true])
 for (const route of ["direct", "utility-batch", "cli"] as const)
-it.concurrent(`direct cell text retains active native properties and inactive carriers; strict=${strict}; kind=${kind}; ${carrier}; span=${span}; setWidth=${setWidth}; ${route}${inherited ? "; inherited=true" : ""}`, async () => {
+it.concurrent(`direct cell text retains active native properties and inactive carriers; strict=${strict}; kind=${kind}; ${carrier}; span=${span}; setWidth=${setWidth}; ${route}${inherited ? "; inherited=true" : ""}`, async ({ onTestFinished }) => {
   const props = `<w:tcPr><w:tcW w:w="1440" w:type="dxa"/><w:vAlign w:val="center"/>${span ? '<w:gridSpan w:val="2"/>' : ''}</w:tcPr>`;
   const inactive = '<f:sealed><f:value>Retain é 日本 עברית 🌊</f:value></f:sealed>';
   const selected = carrier === "plain" ? props : carrier === "process" ? `<f:pass>${props}</f:pass>${inactive}` : `<mc:AlternateContent><mc:Choice Requires="${carrier === "choice" ? "w" : "f"}">${carrier === "choice" ? props : inactive}</mc:Choice><mc:Fallback>${carrier === "fallback" ? props : inactive}</mc:Fallback></mc:AlternateContent>`;
@@ -30,9 +31,9 @@ it.concurrent(`direct cell text retains active native properties and inactive ca
   if (route === "direct") await api.editDocumentTables(input, { operation: "tables.set", options: { ...options, output: "-" } }, context);
   else if (route === "utility-batch") await api.executeDocumentBatch(input, { version: 1, operations: [{ operation: "tables.set", arguments: options }] }, { output: "-" }, context);
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const result = await shell.exec(`docx tables set /input --table 1 --cell A1 --text '${value}' ${setWidth ? '--width 2in ' : ''}--output /output --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input); } finally { await shell.dispose(); }
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const result = await shell.exec(`docx tables set /input --table 1 --cell A1 --text '${value}' ${setWidth ? '--width 2in ' : ''}--output /output --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input); } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output), xml = new TextDecoder().decode(saved.get("word/document.xml"));
   for (const [name, bytes] of parts) if (name !== "word/document.xml") expect(saved.get(name), name).toEqual(bytes);

@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -51,14 +52,14 @@ it(`${route} retains a ${control.name}-only cached-break fragment; preceding=${p
     expect(result.results[4]!.value).toBe(control.text);
     await result.save({ async write(bytes) { memory.appendFileSync("/out", bytes); } });
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /ops --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       const data = JSON.parse(result.stdout); expect(data.ok).toBe(true); expect(data.affected).toBe(0);
       expect(data.data.results[2].data).toBeNull(); expect(data.data.results[3].data).toMatchObject({ type: "Paragraph" }); expect(data.data.results[4].data).toBe(control.text);
-      expect(await fs.readFile("/input")).toEqual(input);
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   if (route !== "cli") expect(readPackage(new Uint8Array(memory.readFileSync("/out") as Buffer))).toEqual(parts);

@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textFixture, textContext, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -28,14 +29,14 @@ it(`reads stored style role or rejects malformed document data; ${String(type)};
     if (malformed) { await expect(run).rejects.toBeInstanceOf(api.InvalidDocumentError); await expect(run).rejects.toMatchObject({ code: "invalid-package", operationIndex: 1 }); }
     else { const applied = await run; expect(applied.affected).toBe(0); expect(applied.results.at(-1)!.value).toMatchObject(expected); await applied.save(sink); }
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", new TextEncoder().encode("Original destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const r = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --output /destination --force --json`);
       expect(r.exitCode, r.stdout + r.stderr).toBe(malformed ? 1 : 0); const result = JSON.parse(r.stdout);
-      if (malformed) { expect(result.errors[0].code).toBe("invalid-package"); expect(new TextDecoder().decode(await fs.readFile("/destination"))).toBe("Original destination"); }
-      else { expect(result.affected).toBe(0); expect(result.data.results.at(-1).data).toMatchObject(expected); volume.writeFileSync("/out", await fs.readFile("/destination")); }
-      expect(await fs.readFile("/input")).toEqual(input);
+      if (malformed) { expect(result.errors[0].code).toBe("invalid-package"); expect(new TextDecoder().decode(await readFuseFile(fs, "/destination"))).toBe("Original destination"); }
+      else { expect(result.affected).toBe(0); expect(result.data.results.at(-1).data).toMatchObject(expected); volume.writeFileSync("/out", await readFuseFile(fs, "/destination")); }
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   if (malformed) expect(volume.readFileSync("/out").length).toBe(0);

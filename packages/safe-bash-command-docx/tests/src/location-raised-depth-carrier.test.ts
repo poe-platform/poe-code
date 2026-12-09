@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, DocumentBudget, applyStyleModelBatch, createDocxInspectionCommandEngine, extractDocumentText, decodeLocation } from "../../src/sdk.js";
 import { textFixture, textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -25,8 +26,8 @@ it(`reads original admitted native carrier paths beyond the default depth; stric
     expect(selected.location.value.path.length).toBeGreaterThan(256);
     expect(decodeLocation(selected.location.token)).toEqual(selected.location.value);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Retain destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits: { xmlDepth: depth + 8 } }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", new TextEncoder().encode("Retain destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits: { xmlDepth: depth + 8 } }) }));
     try {
       const result = await shell.exec("docx text /input --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);
@@ -37,8 +38,8 @@ it(`reads original admitted native carrier paths beyond the default depth; stric
       const selected = envelope.data.segments.find((segment: { text: string }) => segment.text === text);
       expect(selected.formatting.rtl).toBe(true);
       expect(decodeLocation(selected.location.token)).toEqual(selected.location.value);
-      expect(await fs.readFile("/input")).toEqual(input);
-      expect(new TextDecoder().decode(await fs.readFile("/destination"))).toBe("Retain destination");
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
+      expect(new TextDecoder().decode(await readFuseFile(fs, "/destination"))).toBe("Retain destination");
     } finally { await shell.dispose(); }
   }
   expect(new Uint8Array(memory.readFileSync("/input") as Buffer)).toEqual(input);
@@ -97,15 +98,15 @@ it(`honors an explicit exact depth boundary; strict=${strict}; route=${route}; d
     { operation: "model.text.paragraph.Paragraph.text.get", receiver: { resultHandle: "paragraphs", index: 0 }, arguments: {} }
   ];
   if (route === "cli") {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Retain destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", new TextEncoder().encode("Retain destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits }) }));
     try {
       const result = await shell.exec("docx text /input --json"), envelope = JSON.parse(result.stdout);
       expect(result.exitCode, result.stdout + result.stderr).toBe(depth === 250 ? 0 : 4);
       if (depth === 250) expect(envelope.data.text).toBe(text);
       else expect(envelope).toMatchObject({ ok: false, data: null, affected: 0, locations: [], errors: [{ code: "limit-exceeded" }] });
-      expect(await fs.readFile("/input")).toEqual(input);
-      expect(new TextDecoder().decode(await fs.readFile("/destination"))).toBe("Retain destination");
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
+      expect(new TextDecoder().decode(await readFuseFile(fs, "/destination"))).toBe("Retain destination");
     } finally { await shell.dispose(); }
   } else {
     const perform = async () => {

@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, editDocumentParagraphs, writeArchive } from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -19,9 +20,9 @@ it(`${route} inserts stored heading style by ${requested} with ${carrier}; ${kin
   if (route === "model") {const doc = await Document(input, textContext); doc.add_paragraph("Added coast", requested); await doc.save(sink);}
   else if (route === "sdk") await editDocumentParagraphs(input, {operation: "paragraphs.add", options: {text: "Added coast", style: requested, output: "-"}}, {...textContext, encoding: {order: "input", compression: "store"}, stdout: sink});
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(`docx paragraphs add /input --text 'Added coast' --style '${requested}' --output - > /output`);
-    expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe(""); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(`docx paragraphs add /input --text 'Added coast' --style '${requested}' --output - > /output`);
+    expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe(""); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);
   expect([...saved.keys()].sort()).toEqual([...parts.keys()].sort());

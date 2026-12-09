@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
@@ -12,9 +13,9 @@ it(`${route} reports every stored run font slot and hidden state without style-n
   let data: api.TextResourceInspectionData;
   if (route === "sdk") data = await api.inspectDocumentRun(input, { paragraph: 1, run: 1 }, textContext);
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const result = await shell.exec("docx runs get /input --paragraph 1 --run 1 --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); data = JSON.parse(result.stdout).data; expect(await fs.readFile("/input")).toEqual(input); } finally { await shell.dispose(); }
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const result = await shell.exec("docx runs get /input --paragraph 1 --run 1 --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); data = JSON.parse(result.stdout).data; expect(await readFuseFile(fs, "/input")).toEqual(input); } finally { await shell.dispose(); }
   }
   const properties = data.item.properties;
   expect(properties).toContainEqual({ name: "hidden", type: "boolean", value: false, writable: true, cached: false });

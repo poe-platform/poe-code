@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, extractDocumentText, replaceDocumentText, openDocumentLocations, formatDocumentRuns, executeDocumentBatch } from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -24,8 +25,8 @@ for (const strict of [false, true]) for (const carrier of ["choice", "fallback",
   expect((await extractDocumentText(input, textContext)).text).toBe(segmented ? "co\tast" : "coast");
   if (route === "sdk") await replaceDocumentText(input, { find, with: "shore", all: true, bold: false, output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/out", bytes); } } });
   else {
-   const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-   try { const result = await shell.exec(`docx text replace /input --find '${find}' --with shore --all --bold false --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/out", await fs.readFile("/out")); } finally { await shell.dispose(); }
+   const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+   try { const result = await shell.exec(`docx text replace /input --find '${find}' --with shore --all --bold false --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await readFuseFile(fs, "/input")).toEqual(input); memory.writeFileSync("/out", await readFuseFile(fs, "/out")); } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), before = readPackage(input), after = readPackage(output); assertPackageLinks(after);
   for (const [name, bytes] of before) if (name !== "word/document.xml") expect(after.get(name), name).toEqual(bytes);
@@ -43,8 +44,8 @@ for (const strict of [false, true]) for (const carrier of ["choice", "fallback",
   const memory = Volume.fromJSON({ "/out": "" }), context = { ...textContext, encoding: { order: "input" as const, compression: "store" as const }, stdout: { async write(bytes: Uint8Array) { memory.appendFileSync("/out", bytes); } } };
   if (route === "sdk") await replaceDocumentText(input, { ...options, output: "-" }, context);
   else if (route === "sdk-batch") await executeDocumentBatch(input, batch, { output: "-" }, context);
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-   try { const path = route === "shell-batch" ? `batch /input --ops-json '${JSON.stringify(batch)}'` : `text replace /input --find '${find}' --with shore --all --bold false`; const result = await shell.exec(`docx ${path} --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/out", await fs.readFile("/out")); } finally { await shell.dispose(); }
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+   try { const path = route === "shell-batch" ? `batch /input --ops-json '${JSON.stringify(batch)}'` : `text replace /input --find '${find}' --with shore --all --bold false`; const result = await shell.exec(`docx ${path} --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await readFuseFile(fs, "/input")).toEqual(input); memory.writeFileSync("/out", await readFuseFile(fs, "/out")); } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), before = readPackage(input), after = readPackage(output); assertPackageLinks(after); for (const [name, bytes] of before) if (name !== "word/document.xml") expect(after.get(name), name).toEqual(bytes);
   const p = (await Document(output, textContext)).paragraphs[0]!, expected = position === "prefix" ? [["shore", false], ["\tast", true]] : position === "suffix" ? [["co\t", true], ["shore", false]] : position === "middle" ? [["c", true], ["shore", false], ["t", true]] : [["c", true], ["shore", false], ["t c", true], ["shore", false], ["t", true]];
@@ -66,8 +67,8 @@ for (const strict of [false, true]) for (const carrier of ["choice", "fallback",
   expect((await extractDocumentText(input, textContext)).text).toBe(segmented ? "co\tast" : "coast");
   if (route === "sdk") await replaceDocumentText(input, { find, with: "shore", all: true, bold: false, output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/out", bytes); } } });
   else {
-   const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-   try { const result = await shell.exec(`docx text replace /input --find '${find}' --with shore --all --bold false --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/out", await fs.readFile("/out")); } finally { await shell.dispose(); }
+   const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+   try { const result = await shell.exec(`docx text replace /input --find '${find}' --with shore --all --bold false --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await readFuseFile(fs, "/input")).toEqual(input); memory.writeFileSync("/out", await readFuseFile(fs, "/out")); } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), before = readPackage(input), after = readPackage(output); assertPackageLinks(after);
   for (const [name, bytes] of before) if (name !== "word/document.xml") expect(after.get(name), name).toEqual(bytes);
@@ -86,8 +87,8 @@ for (const strict of [false, true]) for (const carrier of ["choice", "fallback",
     const context = { ...textContext, encoding: { order: "input" as const, compression: "store" as const }, stdout: { async write(bytes: Uint8Array) { memory.appendFileSync("/out", bytes); } } };
     if (route === "sdk") await replaceDocumentText(input, { find: "oas", with: "shore", all: true, bold: false, output: "-" }, context);
     else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-      try { const result = await shell.exec("docx text replace /input --find oas --with shore --all --bold false --output - > /out"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/out", await fs.readFile("/out")); } finally { await shell.dispose(); }
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      try { const result = await shell.exec("docx text replace /input --find oas --with shore --all --bold false --output - > /out"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await readFuseFile(fs, "/input")).toEqual(input); memory.writeFileSync("/out", await readFuseFile(fs, "/out")); } finally { await shell.dispose(); }
     }
     const output = new Uint8Array(memory.readFileSync("/out") as Buffer), before = readPackage(input), after = readPackage(output); assertPackageLinks(after); expect(after.size).toBe(before.size);
     for (const [name, bytes] of before) if (name !== "word/document.xml") expect(after.get(name), name).toEqual(bytes);
@@ -100,8 +101,8 @@ for (const strict of [false, true]) for (const carrier of ["choice", "fallback",
     return;
   }
   if (route === "sdk") await expect(replaceDocumentText(input, { find: "oas", with: "shore", all: true, bold: false, output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/out", bytes); } } })).rejects.toMatchObject({ code: "unsupported-edit" });
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-   try { const result = await shell.exec("docx text replace /input --find oas --with shore --all --bold false --output - > /out"); expect(result.exitCode, result.stdout + result.stderr).toBe(1); expect(result.stderr).toContain("unsupported-edit"); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/out", await fs.readFile("/out")); } finally { await shell.dispose(); }
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+   try { const result = await shell.exec("docx text replace /input --find oas --with shore --all --bold false --output - > /out"); expect(result.exitCode, result.stdout + result.stderr).toBe(1); expect(result.stderr).toContain("unsupported-edit"); expect(await readFuseFile(fs, "/input")).toEqual(input); memory.writeFileSync("/out", await readFuseFile(fs, "/out")); } finally { await shell.dispose(); }
   }
   expect(memory.readFileSync("/out")).toHaveLength(0);
  });
@@ -113,7 +114,7 @@ for (const strict of [false, true]) for (const carrier of ["choice", "fallback"]
   const input = await textFixture(`<w:p xmlns:mc="${mc}" xmlns:f="${future}" mc:Ignorable="f"><w:r><w:rPr><w:b/></w:rPr>${wrapped}</w:r></w:p>`, {}, strict), memory = Volume.fromJSON({ "/out": "" });
   const context = { ...textContext, encoding: { order: "input" as const, compression: "store" as const }, stdout: { async write(bytes: Uint8Array) { memory.appendFileSync("/out", bytes); } } };
   if (route === "sdk") await replaceDocumentText(input, { find: "oas", with: "shore", all: true, bold: false, output: "-" }, context);
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try { const result = await shell.exec("docx text replace /input --find oas --with shore --all --bold false --output - > /out"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/out", await fs.readFile("/out")); } finally { await shell.dispose(); } }
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try { const result = await shell.exec("docx text replace /input --find oas --with shore --all --bold false --output - > /out"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await readFuseFile(fs, "/input")).toEqual(input); memory.writeFileSync("/out", await readFuseFile(fs, "/out")); } finally { await shell.dispose(); } }
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), before = readPackage(input), after = readPackage(output); assertPackageLinks(after); for (const [name, bytes] of before) if (name !== "word/document.xml") expect(after.get(name), name).toEqual(bytes);
   const xml = new TextDecoder().decode(after.get("word/document.xml")); expect(xml.split('f:branchIdentity="retained-branch"')).toHaveLength(2); expect(xml).toContain(extension); expect(xml.split('f:identity="retained-extension"')).toHaveLength(2); expect((await Document(output, textContext)).paragraphs[0]!.runs.map(run => [run.text, run.bold])).toEqual([["c", true], ["shore", false], ["t", true]]);
  });
@@ -123,6 +124,6 @@ for (const strict of [false, true]) for (const carrier of ["choice", "fallback",
   const active = '<w:t>coast</w:t>', inactive = '<w:t>Inactive coast</w:t>', wrapped = carrier === "process" ? `<f:pass>${active}</f:pass><f:opaque>${inactive}</f:opaque>` : `<mc:AlternateContent><mc:Choice Requires="${carrier === "choice" ? "w" : "f"}">${carrier === "choice" ? active : inactive}</mc:Choice><mc:Fallback>${carrier === "fallback" ? active : inactive}</mc:Fallback></mc:AlternateContent>`;
   const input = await textFixture(`<w:p xmlns:mc="${mc}" xmlns:f="${future}" mc:Ignorable="f" mc:ProcessContent="f:pass"><w:r><w:rPr><w:b/><f:opaque f:identity="retain">Stored</f:opaque></w:rPr>${wrapped}</w:r></w:p>`, {}, strict), memory = Volume.fromJSON({ "/out": "" });
   if (route === "sdk") { const result = await replaceDocumentText(input, { find: "oas", with: "oas", all: true, bold: true, output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/out", bytes); } } }); expect(result.changed).toBe(false); expect(result.changes).toHaveLength(0); }
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try { const result = await shell.exec("docx text replace /input --find oas --with oas --all --bold true --output - > /out"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/out", await fs.readFile("/out")); } finally { await shell.dispose(); } }
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try { const result = await shell.exec("docx text replace /input --find oas --with oas --all --bold true --output - > /out"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await readFuseFile(fs, "/input")).toEqual(input); memory.writeFileSync("/out", await readFuseFile(fs, "/out")); } finally { await shell.dispose(); } }
   const before = readPackage(input), after = readPackage(new Uint8Array(memory.readFileSync("/out") as Buffer)); assertPackageLinks(after); for (const [name, bytes] of before) expect(after.get(name), name).toEqual(bytes);
  });

@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textFixture, textContext, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -15,7 +16,7 @@ it(`repeat normalizes only cloned comment identities; strict=${strict}; kind=${k
   const parts = readPackage(input), memory = Volume.fromJSON({ "/input": Buffer.from(input), "/output": "" }), sink = { async write(bytes: Uint8Array) { memory.appendFileSync("/output", bytes); } }, context = { ...textContext, encoding: { order: "input", compression: "store" } as const, stdout: sink }, data = [{ values: [] }, { values: [] }];
   if (route === "sdk") await api.editDocumentControlRepeats(input, { control: 1, data, output: "-" }, context);
   else if (route === "sdk-batch") await api.executeDocumentBatch(input, { version: 1, operations: [{ operation: "controls.repeat", arguments: { control: 1, data } }] }, { output: "-" }, context);
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try { const result = await shell.exec((route === "cli" ? `docx controls repeat /input --control 1 --data-json '${JSON.stringify(data)}'` : `docx batch /input --ops-json '${JSON.stringify({ version: 1, operations: [{ operation: "controls.repeat", arguments: { control: 1, data } }] })}'`) + " --output /output --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input); } finally { await shell.dispose(); } }
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try { const result = await shell.exec((route === "cli" ? `docx controls repeat /input --control 1 --data-json '${JSON.stringify(data)}'` : `docx batch /input --ops-json '${JSON.stringify({ version: 1, operations: [{ operation: "controls.repeat", arguments: { control: 1, data } }] })}'`) + " --output /output --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input); } finally { await shell.dispose(); } }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output), doc = await api.Document(output, context), comments = [...doc.comments];
   expect(comments).toHaveLength(3); expect(comments[0]!.comment_id).toBe(id); expect(new Set(comments.map(comment => comment.comment_id)).size).toBe(3); expect(comments.map(comment => comment.text)).toEqual(["Note海🌊", "Note海🌊", "Note海🌊"]);
   const word = strict ? "http://purl.oclc.org/ooxml/wordprocessingml/main" : w, root = api.parseDocumentXml(saved.get("word/document.xml")!).root;

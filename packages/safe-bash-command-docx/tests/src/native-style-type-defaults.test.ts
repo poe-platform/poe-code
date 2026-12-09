@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, ParagraphStyle, WD_STYLE_TYPE, applyStyleModelBatch, openDocumentStyleModel, createDocument, createDocxInspectionCommandEngine, editDocumentParagraphs, editDocumentStyles, inspectDocumentStyles, validateDocument, writeArchive } from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -21,8 +22,8 @@ async function fixture(strict: boolean, kind: "docx" | "dotx", carrier: "direct"
   const sink = {async write(bytes: Uint8Array) {memory.appendFileSync("/output", bytes);}};
   await writeArchive({comment: new Uint8Array(), members: [...parts].map(([name, bytes]) => ({name, bytes, directory: false, modified: new Date("2026-01-02T03:04:06Z")}))}, {async write(bytes) {memory.appendFileSync("/input", bytes);}}, {order: "input", compression: "store"}, textContext);
   const input = new Uint8Array(memory.readFileSync("/input") as Buffer);
-  const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-  const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+  const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+  const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
   return {input, parts, memory, sink, fs, shell, context: {...textContext, stdout: sink, encoding: {order: "input" as const, compression: "store" as const}}, ns: strict ? "http://purl.oclc.org/ooxml/wordprocessingml/main" : w, inactive};
 }
 
@@ -47,7 +48,7 @@ for (const carrier of ["direct", "choice"] as const) for (const explicit of [fal
       expect(data.styles).toHaveLength(1); expect(data.styles[0]).toMatchObject({id: "Coast", type: "paragraph", next: "Coast", direct: {italic: true}});
       expect(data.diagnostics).toEqual([]);
     }
-    expect(await f.fs.readFile("/input")).toEqual(f.input); expect(f.memory.readFileSync("/input")).toEqual(Buffer.from(f.input));
+    expect(await readFuseFile(f.fs, "/input")).toEqual(f.input); expect(f.memory.readFileSync("/input")).toEqual(Buffer.from(f.input));
   });
 
   for (const level of [undefined, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
@@ -71,7 +72,7 @@ for (const carrier of ["direct", "choice"] as const) for (const explicit of [fal
       const command = route === "batch-shell" ? "docx batch /input --ops-json " + quote(JSON.stringify(batch))
         : route === "create-shell" ? "docx create --template /input --content-json " + quote(JSON.stringify(content))
         : "docx paragraphs add /input --text 'Added coast' " + (level === undefined ? "--style " + quote(name) : "--level " + level);
-      const result = await f.shell.exec(command + " --output - > /output"); expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe(""); f.memory.writeFileSync("/output", await f.fs.readFile("/output"));
+      const result = await f.shell.exec(command + " --output - > /output"); expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe(""); f.memory.writeFileSync("/output", await readFuseFile(f.fs, "/output"));
     }
     const output = new Uint8Array(f.memory.readFileSync("/output") as Buffer), saved = readPackage(output);
     expect([...saved.keys()].sort()).toEqual([...f.parts.keys()].sort());
@@ -79,7 +80,7 @@ for (const carrier of ["direct", "choice"] as const) for (const explicit of [fal
     expect(flatten(xmlStructure(saved.get("word/document.xml")!)).filter(n => n.name === `{${f.ns}}pStyle`).map(n => n.attributes[`{${f.ns}}val`])).toEqual([id]);
     assertPackageLinks(saved); const report = await validateDocument(output, textContext); expect(report.valid, JSON.stringify(report.diagnostics)).toBe(true);
     const reopened = await Document(output, textContext); expect(reopened.paragraphs.map(p => p.text)).toEqual(["Original coast", "Added coast"]); expect(reopened.paragraphs[1]!.style?.style_id).toBe(id);
-    expect(await f.fs.readFile("/input")).toEqual(f.input); expect(f.memory.readFileSync("/input")).toEqual(Buffer.from(f.input));
+    expect(await readFuseFile(f.fs, "/input")).toEqual(f.input); expect(f.memory.readFileSync("/input")).toEqual(Buffer.from(f.input));
   });
 }
 
@@ -106,7 +107,7 @@ it(`${route} retains paragraph base/next types with ${omitted} omitted in ${carr
   else if (route === "sdk") await editDocumentStyles(f.input, {operation: "styles.set", name: "Coast", base: "Base", next: "Base", linkedStyle: "Accent", defaultForType: true, output: "-"}, f.context);
   else {
     const command = route === "batch-shell" ? "docx batch /input --ops-json " + quote(JSON.stringify(batch)) : "docx styles set /input --name Coast --base Base --next Base --linked-style Accent --default-for-type true";
-    const result = await f.shell.exec(command + " --output - > /output"); expect(result.exitCode, result.stderr).toBe(0); f.memory.writeFileSync("/output", await f.fs.readFile("/output"));
+    const result = await f.shell.exec(command + " --output - > /output"); expect(result.exitCode, result.stderr).toBe(0); f.memory.writeFileSync("/output", await readFuseFile(f.fs, "/output"));
   }
   const output = new Uint8Array(f.memory.readFileSync("/output") as Buffer), saved = readPackage(output);
   for (const [part, bytes] of f.parts) if (part !== "word/styles.xml") expect(saved.get(part), part).toEqual(bytes);
@@ -117,7 +118,7 @@ it(`${route} retains paragraph base/next types with ${omitted} omitted in ${carr
   if (route === "sdk" || route === "shell") {expect(coast.attributes[`{${f.ns}}default`]).toBe("1"); expect(base.attributes[`{${f.ns}}default`]).toBeUndefined(); expect(flatten(coast).find(n => n.name === `{${f.ns}}link`)?.attributes[`{${f.ns}}val`]).toBe("Accent");}
   const report = await validateDocument(output, textContext); expect(report.valid, JSON.stringify(report.diagnostics)).toBe(true); assertPackageLinks(saved);
   const info = await inspectDocumentStyles(output, {name: "Coast"}, textContext); expect(info.styles[0]).toMatchObject({type: "paragraph", base: "Base", next: "Base", effective: {italic: true}});
-  expect(await f.fs.readFile("/input")).toEqual(f.input); expect(f.memory.readFileSync("/input")).toEqual(Buffer.from(f.input));
+  expect(await readFuseFile(f.fs, "/input")).toEqual(f.input); expect(f.memory.readFileSync("/input")).toEqual(Buffer.from(f.input));
 });
 
 for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const)
@@ -131,5 +132,5 @@ it(`${route} detects explicit plus omitted paragraph defaults in ${carrier}; ${k
     const result = await f.shell.exec("docx validate /input --json"); expect(result.exitCode).toBe(1);
     expect(JSON.parse(result.stdout)).toMatchObject({operation: "validate", ok: false, data: null, affected: 0, locations: [], errors: [expect.objectContaining({code: "invalid-package", message: "A style type has multiple defaults.", part: "/word/styles.xml"})]});
   }
-  expect(await f.fs.readFile("/input")).toEqual(f.input);
+  expect(await readFuseFile(f.fs, "/input")).toEqual(f.input);
 });

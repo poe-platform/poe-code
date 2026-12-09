@@ -1,6 +1,7 @@
-import { expect, expectTypeOf, it } from "vitest";
+import { expect, expectTypeOf, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, applyStyleModelBatch, assertDocxFields, createDocxInspectionCommandEngine, docxOperationSchemas, type DocxOperationArguments, type DocxBatchArgumentMap, type DocxLength, type DocxModelHandle } from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -29,9 +30,9 @@ it(`${route} clears native cell width and retains its span and other members; st
   if (route === "model") {const doc = await Document(input, textContext); doc.tables[0]!.cell(0, 0).width = null; await doc.save(sink);}
   else if (route === "sdk") await (await applyStyleModelBatch(input, batch, textContext)).save(sink);
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", new TextEncoder().encode(JSON.stringify(batch)));
-    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx batch /input --ops-file /ops --output - > /out");
-    expect(result.exitCode, result.stdout + result.stderr).toBe(0); volume.writeFileSync("/out", await fs.readFile("/out")); expect(await fs.readFile("/input")).toEqual(input);
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", new TextEncoder().encode(JSON.stringify(batch)));
+    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx batch /input --ops-file /ops --output - > /out");
+    expect(result.exitCode, result.stdout + result.stderr).toBe(0); volume.writeFileSync("/out", await readFuseFile(fs, "/out")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const output = new Uint8Array(volume.readFileSync("/out") as Buffer), expected = readPackage(input), saved = readPackage(output);
   expected.set("word/document.xml", new TextEncoder().encode(new TextDecoder().decode(expected.get("word/document.xml")).replace(property, "")));

@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, replaceDocumentXmlPart, publishDocumentArchive, readDocumentArchive, writeArchive } from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -26,9 +27,9 @@ it(`${route} refuses native ${role} lock removal with ${JSON.stringify(parameter
   if (route === "sdk") await expect(replaceDocumentXmlPart(input, replacement, {part: "/" + name, output: "-"}, context)).rejects.toMatchObject({code: "unsupported-edit"});
   else if (route === "publisher") {const original = await readDocumentArchive(input, textContext); await expect(publishDocumentArchive({...original, members: original.members.map(member => member.name === name ? {...member, bytes: replacement} : member)}, {output: "-"}, context, original)).rejects.toMatchObject({code: "unsupported-edit"});}
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement.xml", replacement);
-    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
-    const result = await shell.exec(`docx xml set /input --part /${name} --file /replacement.xml --dry-run --json`); expect(result.exitCode, result.stderr).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ok: false, data: null, affected: 0, errors: [{code: "unsupported-edit"}]}); expect(await fs.readFile("/input")).toEqual(input);
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/replacement.xml", replacement);
+    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const result = await shell.exec(`docx xml set /input --part /${name} --file /replacement.xml --dry-run --json`); expect(result.exitCode, result.stderr).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ok: false, data: null, affected: 0, errors: [{code: "unsupported-edit"}]}); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   expect(memory.readFileSync("/output", "utf8")).toBe("sentinel"); expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));
 });

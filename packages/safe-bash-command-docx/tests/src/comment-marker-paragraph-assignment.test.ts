@@ -1,7 +1,8 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
 import * as api from "../../src/sdk.js";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
 import { readPackage, assertPackageLinks } from "../../../safe-bash-docx-engine/tests/assertions.js";
@@ -28,7 +29,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
     ] }, context); await result.save({ async write(bytes) { memory.appendFileSync("/out", bytes); } });
   } else if (route === "sdk") await api.editDocumentParagraphs(input, { operation: op, options: { ...args, output: "-" } }, context);
   else if (route === "sdk-batch") await api.executeDocumentBatch(input, batch, { output: "-" }, context);
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try { const result = await shell.exec(route === "shell" ? `docx paragraphs set /input --select '${select}' --text ${clear ? "''" : "NEW"} --output - > /out` : `docx batch /input --ops-json '${JSON.stringify(batch)}' --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/out", await fs.readFile("/out")); } finally { await shell.dispose(); } }
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try { const result = await shell.exec(route === "shell" ? `docx paragraphs set /input --select '${select}' --text ${clear ? "''" : "NEW"} --output - > /out` : `docx batch /input --ops-json '${JSON.stringify(batch)}' --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await readFuseFile(fs, "/input")).toEqual(input); memory.writeFileSync("/out", await readFuseFile(fs, "/out")); } finally { await shell.dispose(); } }
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), before = readPackage(input), after = readPackage(output), dirty = "word/comments.xml"; assertPackageLinks(after); for (const [name, bytes] of before) if (name !== dirty) expect(after.get(name), name).toEqual(bytes);
   const xml = new TextDecoder().decode(after.get(dirty)); expect(xml.split(marker)).toHaveLength(2); const text = (await api.openDocumentLocations(output, textContext)).text({ scope: "comments" }); expect(text.text).toBe(clear ? "" : "NEW");
   const descendants = (node: api.XmlElement): api.XmlElement[] => [node, ...node.children.flatMap(descendants)], root = api.parseDocumentXml(after.get(dirty)!, {}).root, nodes = descendants(root), owningRuns = nodes.filter(node => node.localName === "r" && descendants(node).some(child => child.localName === "annotationRef"));
@@ -58,12 +59,12 @@ it(`${route} refuses foreign or malformed paragraph annotationRef; owner=${owner
     expect(paragraph.element.serialize()).toEqual(original);
   } else if (route === "sdk") await expect(api.applyStyleModelBatch(input, { version: 1, operations }, textContext)).rejects.toMatchObject({ code: "unsupported-edit", operationIndex: 1 });
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/out", new TextEncoder().encode("Original destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --output /out --force --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ affected: 0, errors: [{ code: "unsupported-edit", operationIndex: 1 }] });
-      expect(await fs.readFile("/input")).toEqual(input); expect(new TextDecoder().decode(await fs.readFile("/out"))).toBe("Original destination");
+      expect(await readFuseFile(fs, "/input")).toEqual(input); expect(new TextDecoder().decode(await readFuseFile(fs, "/out"))).toBe("Original destination");
     } finally { await shell.dispose(); }
   }
   expect(volume.readFileSync("/input")).toEqual(Buffer.from(input)); expect(volume.readFileSync("/out", "utf8")).toBe("Original destination");

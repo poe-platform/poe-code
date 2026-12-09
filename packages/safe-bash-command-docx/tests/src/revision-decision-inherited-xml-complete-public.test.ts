@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import type * as compiledTypes from "safe-bash-command-docx/sdk";
@@ -36,14 +37,14 @@ it(`revision decision complete inherited XML boundary; strict=${strict}; kind=${
     const pending = route.endsWith("batch") ? product.executeDocumentBatch(input, batch, { output: "-" }, io) : product.editDocumentRevisionDecisions(input, { operation, options: { ...arguments_, output: "-" } }, io);
     if (rejected) await expect(pending).rejects.toMatchObject({ code: "unsupported-edit" }); else await pending;
   } else {
-    const fs = new MemoryFileSystem(), destination = new TextEncoder().encode("Retained forced destination"); await fs.writeFile("/input", input); await fs.writeFile("/output", destination); await fs.writeFile("/ops", new TextEncoder().encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(), destination = new TextEncoder().encode("Retained forced destination"); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/output", destination); await writeFuseFile(fs, "/ops", new TextEncoder().encode(JSON.stringify(batch)));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const response = await shell.exec((route.endsWith("batch") ? "docx batch /input --ops-file /ops" : `docx revisions ${action} /input --revision 1`) + " --output /output --force --json");
       expect(response.exitCode, response.stdout + response.stderr).toBe(rejected ? 1 : 0);
-      if (rejected) { expect(JSON.parse(response.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "unsupported-edit" }] }); expect(await fs.readFile("/output")).toEqual(destination); }
-      else { expect(JSON.parse(response.stdout).ok).toBe(true); memory.writeFileSync("/output", await fs.readFile("/output")); }
-      expect(await fs.readFile("/input")).toEqual(original);
+      if (rejected) { expect(JSON.parse(response.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "unsupported-edit" }] }); expect(await readFuseFile(fs, "/output")).toEqual(destination); }
+      else { expect(JSON.parse(response.stdout).ok).toBe(true); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); }
+      expect(await readFuseFile(fs, "/input")).toEqual(original);
     } finally { await shell.dispose(); }
   }
   expect(input).toEqual(original); expect(readPackage(input)).toEqual(parts);

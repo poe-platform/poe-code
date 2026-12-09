@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import type * as compiledTypes from "safe-bash-command-docx/sdk";
 import { compiledPublicRuntime } from "../tests/compiled-public-runtime.js";
@@ -57,15 +58,15 @@ it(`ordered public batch boundary ${scenario.name}; strict=${strict}; kind=${kin
     else await expect(result).rejects.toMatchObject({ code: "usage" });
     expect(writes).toBe(0);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", destination); await fs.writeFile("/operations", encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", destination); await writeFuseFile(fs, "/operations", encode(JSON.stringify(batch)));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /operations " + (scenario.success ? "" : "--output /destination --force ") + "--json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(scenario.success ? 0 : 2);
       const envelope = JSON.parse(result.stdout);
       if (scenario.success) { expect(envelope).toMatchObject({ ok: true, affected: 0, errors: [] }); data = envelope.data; }
       else expect(envelope).toMatchObject({ ok: false, data: null, affected: 0, locations: [], errors: [{ code: "usage" }] });
-      expect(await fs.readFile("/input")).toEqual(input); expect(await fs.readFile("/destination")).toEqual(destination);
+      expect(await readFuseFile(fs, "/input")).toEqual(input); expect(await readFuseFile(fs, "/destination")).toEqual(destination);
     } finally { await shell.dispose(); }
   }
   if (data) {

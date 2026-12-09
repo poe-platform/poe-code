@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, editDocumentParagraphs, inspectDocument, writeArchive } from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -30,9 +31,9 @@ it(`${route} retains generic XML ${label} parameterized=${parameterized}; ${kind
   if (route === "model") {const model = await Document(input, textContext); model.paragraphs[0]!.text = "Changed coast"; await model.save(sink);}
   else if (route === "sdk") {expect((await inspectDocument(input, textContext)).kind).toBe(kind); await editDocumentParagraphs(input, {operation: "paragraphs.set", options: {paragraph: 1, text: "Changed coast", output: "-"}}, {...textContext, encoding: {order: "input", compression: "store"}, stdout: sink});}
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const read = await shell.exec("docx inspect /input --json"); expect(read.exitCode, read.stderr).toBe(0);
-    const edit = await shell.exec("docx paragraphs set /input --paragraph 1 --text 'Changed coast' --output - > /output"); expect(edit.exitCode, edit.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+    const edit = await shell.exec("docx paragraphs set /input --paragraph 1 --text 'Changed coast' --output - > /output"); expect(edit.exitCode, edit.stderr).toBe(0); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);
   for (const [name, bytes] of parts) if (name !== "word/document.xml") expect(saved.get(name), name).toEqual(bytes);

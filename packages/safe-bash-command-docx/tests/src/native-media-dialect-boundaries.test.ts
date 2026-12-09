@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, readDocumentArchive, writeArchive } from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -23,11 +24,11 @@ it(`${route} rejects opposite-dialect ${role} with ${JSON.stringify(parameter)};
   if (route === "model") await expect(Document(input, textContext)).rejects.toMatchObject({code: "invalid-package"});
   else if (route === "sdk") await expect(readDocumentArchive(input, textContext)).rejects.toMatchObject({code: "invalid-package"});
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const result = await shell.exec("docx inspect /input --json");
     expect(result.exitCode, result.stderr).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ok: false, data: null, affected: 0, errors: [{code: "invalid-package"}]});
-    expect(await fs.readFile("/input")).toEqual(input);
+    expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));
 });

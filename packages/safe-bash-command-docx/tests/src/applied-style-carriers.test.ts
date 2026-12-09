@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, applyStyleModelBatch, createDocxInspectionCommandEngine } from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -55,16 +56,16 @@ for (const strict of [false, true]) for (const carrier of ["choice", "fallback",
           expect(result.results.at(-1)!.value).toBe(expected);
           await result.save(sink);
         } else {
-          const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-          const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+          const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
+          const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
           try {
             const result = await shell.exec("docx batch /input --ops-file /ops " + (action === "read" ? "--json" : "--output - > /out"));
             expect(result.exitCode, result.stdout + result.stderr).toBe(0);
-            expect(await fs.readFile("/input")).toEqual(input);
+            expect(await readFuseFile(fs, "/input")).toEqual(input);
             if (action === "read") {
               expect(JSON.parse(result.stdout).data.results.at(-1).data).toBe(expected);
-              memory.writeFileSync("/out", await fs.readFile("/input"));
-            } else memory.writeFileSync("/out", await fs.readFile("/out"));
+              memory.writeFileSync("/out", await readFuseFile(fs, "/input"));
+            } else memory.writeFileSync("/out", await readFuseFile(fs, "/out"));
           } finally { await shell.dispose(); }
         }
         const output = new Uint8Array(memory.readFileSync("/out") as Buffer), before = readPackage(input), after = readPackage(output);

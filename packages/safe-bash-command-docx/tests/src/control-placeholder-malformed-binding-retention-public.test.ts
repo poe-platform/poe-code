@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import type * as compiledTypes from "safe-bash-command-docx/sdk";
@@ -43,8 +44,8 @@ it(`malformed placeholder snapshots retain independently readable binding metada
     const batch = await product.executeDocumentBatch(input, { version: 1, operations }, { dryRun: true }, { ...context, stdout: { async write(bytes: Uint8Array) { memory.appendFileSync("/publication", bytes); } } });
     expect(batch.publication).toBeNull(); result = batch.results[0]!.data as api.ControlReadData;
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/retained", encode("Retained destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/retained", encode("Retained destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: product.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const command = route.endsWith("cli-batch") ? `docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --dry-run --json` : "docx controls list /input --json";
       const response = await shell.exec(command); expect(response.exitCode, response.stdout + response.stderr).toBe(0);
@@ -53,7 +54,7 @@ it(`malformed placeholder snapshots retain independently readable binding metada
       if (route.endsWith("cli-batch")) expect(envelope.data.publication).toBeNull();
       const missingRoute = await shell.exec("docx controls get /input --control 1 --json");
       expect(missingRoute.exitCode).toBe(2); expect(JSON.parse(missingRoute.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "usage" }] });
-      expect(await fs.readFile("/input")).toEqual(original); expect(await fs.readFile("/retained")).toEqual(encode("Retained destination"));
+      expect(await readFuseFile(fs, "/input")).toEqual(original); expect(await readFuseFile(fs, "/retained")).toEqual(encode("Retained destination"));
     } finally { await shell.dispose(); }
   }
   expect(Object.keys(result!)).toEqual(["items"]); expect(result!.items).toHaveLength(rows.length);

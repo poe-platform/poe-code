@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, applyStyleModelBatch, createDocxInspectionCommandEngine, writeArchive } from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -31,11 +32,11 @@ it(`${route} validates native empty URI ${scalar} by ${operation} in ${owner}; $
       await expect(applyStyleModelBatch(input, batch, textContext)).rejects.toMatchObject({ code: "invalid-package" });
       expect(memory.readFileSync("/output")).toHaveLength(0);
     } else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", new TextEncoder().encode("sentinel"));
-      const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx batch /input --ops-json " + quote(JSON.stringify(batch)) + " --output /output --force --json");
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/output", new TextEncoder().encode("sentinel"));
+      const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec("docx batch /input --ops-json " + quote(JSON.stringify(batch)) + " --output /output --force --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(1);
       expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-package" }] });
-      expect(await fs.readFile("/output")).toEqual(new TextEncoder().encode("sentinel")); expect(await fs.readFile("/input")).toEqual(input);
+      expect(await readFuseFile(fs, "/output")).toEqual(new TextEncoder().encode("sentinel")); expect(await readFuseFile(fs, "/input")).toEqual(input);
     }
     expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));
     return;
@@ -47,10 +48,10 @@ it(`${route} validates native empty URI ${scalar} by ${operation} in ${owner}; $
     await doc.save(sink);
   } else if (route === "sdk") await (await applyStyleModelBatch(input, batch, textContext)).save(sink);
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const result = await shell.exec("docx batch /input --ops-json " + quote(JSON.stringify(batch)) + " --output - > /output");
-    expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+    expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output), doc = await Document(output, textContext), rels = owner === "root" ? doc.part.package.rels : doc.part.rels;
   expect(rels.at(id).reltype).toBe(type); expect(rels.at(id).is_external).toBe(external); expect(rels.at(id).target_ref).toBe(external ? "" : owner === "root" ? "word/document.xml" : "document.xml");

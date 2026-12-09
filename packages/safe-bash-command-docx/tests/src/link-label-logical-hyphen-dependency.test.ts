@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w, r } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -25,9 +26,9 @@ it(`${route} logical link ${leaf} agrees with story text; scope=${scope}; carrie
   let items: api.LinkListData["items"];
   if (route === "sdk") items = (await api.inspectDocumentLinks(input, { scope }, textContext)).items;
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", new TextEncoder().encode("retained destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const result = await shell.exec(`docx links list /input --scope ${scope} --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); const envelope = JSON.parse(result.stdout); expect(envelope.affected).toBe(0); expect(envelope.errors).toEqual([]); items = envelope.data.items; expect(await fs.readFile("/input")).toEqual(input); expect(new TextDecoder().decode(await fs.readFile("/out"))).toBe("retained destination"); }
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/out", new TextEncoder().encode("retained destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const result = await shell.exec(`docx links list /input --scope ${scope} --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); const envelope = JSON.parse(result.stdout); expect(envelope.affected).toBe(0); expect(envelope.errors).toEqual([]); items = envelope.data.items; expect(await readFuseFile(fs, "/input")).toEqual(input); expect(new TextDecoder().decode(await readFuseFile(fs, "/out"))).toBe("retained destination"); }
     finally { await shell.dispose(); }
   }
   expect(items).toHaveLength(1); expect(items[0]).toMatchObject({ text: expected, contains_page_break: true, address: "", fragment: "local", url: "", history: true });

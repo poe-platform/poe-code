@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { readPackage } from "../../../safe-bash-docx-engine/tests/assertions.js";
@@ -41,15 +42,15 @@ it(`core string public boundary; strict=${strict}; kind=${kind}; member=${member
     const pending = route === "sdk" ? api.editDocumentProperties(input, { operation: "properties.set", name: "core:" + key, value: sample.value as string, output: "-" }, context) : api.executeDocumentBatch(input, { version: 1, operations: utilityOps }, { output: "-" }, context);
     if (accepted) await pending; else await expect(pending).rejects.toMatchObject({ code: "usage" });
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const retained = enc("Retained forced destination"); await fs.writeFile("/destination", retained);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const retained = enc("Retained forced destination"); await writeFuseFile(fs, "/destination", retained);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "cli" ? `docx properties set /input --name core:${key} --value '${sample.value === null ? "null" : sample.value}'` : `docx batch /input --ops-json '${JSON.stringify({ version: 1, operations: route === "model-cli" ? modelOps : utilityOps })}'`;
       const result = await shell.exec(command + " --output /destination --force --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(accepted ? 0 : 2);
-      if (accepted) { if (route === "model-cli") expect(JSON.parse(result.stdout).data.results.at(-1).data).toBe(expected); memory.writeFileSync("/output", await fs.readFile("/destination")); }
-      else { expect(JSON.parse(result.stdout)).toMatchObject({ affected: 0, errors: [{ code: "usage" }] }); expect(await fs.readFile("/destination")).toEqual(retained); }
-      expect(await fs.readFile("/input")).toEqual(input);
+      if (accepted) { if (route === "model-cli") expect(JSON.parse(result.stdout).data.results.at(-1).data).toBe(expected); memory.writeFileSync("/output", await readFuseFile(fs, "/destination")); }
+      else { expect(JSON.parse(result.stdout)).toMatchObject({ affected: 0, errors: [{ code: "usage" }] }); expect(await readFuseFile(fs, "/destination")).toEqual(retained); }
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   if (accepted) {

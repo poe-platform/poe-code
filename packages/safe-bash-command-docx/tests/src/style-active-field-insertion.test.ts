@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -22,7 +23,7 @@ it(`${route} inserts absent native style ${field.member} before ${carrier} retai
   ];
   if (route === "model") {const doc = await api.Document(input, textContext), style = [...doc.styles][0]!; Reflect.set(style, field.member, field.value); expect(Reflect.get(style, field.member)).toBe(field.value); await doc.save(sink);}
   else if (route === "sdk") await (await api.applyStyleModelBatch(input, {version: 1, operations}, textContext)).save(sink);
-  else {const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: api.createDocxInspectionCommandEngine({limits: textContext.limits})})); try {const r = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({version: 1, operations})}' --output /out --json`); expect(r.exitCode, r.stdout + r.stderr).toBe(0); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/out", await fs.readFile("/out"));} finally {await shell.dispose();}}
+  else {const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({fs}).use(docxCommands({engine: api.createDocxInspectionCommandEngine({limits: textContext.limits})})); try {const r = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({version: 1, operations})}' --output /out --json`); expect(r.exitCode, r.stdout + r.stderr).toBe(0); expect(await readFuseFile(fs, "/input")).toEqual(input); memory.writeFileSync("/out", await readFuseFile(fs, "/out"));} finally {await shell.dispose();}}
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), after = readPackage(output); assertPackageLinks(after); for (const [name, bytes] of parts) if (name !== "word/styles.xml") expect(after.get(name), name).toEqual(bytes);
   const doc = await api.Document(output, textContext), selected = [...doc.styles][0] as api.ParagraphStyle; expect(Reflect.get(selected, field.member)).toBe(field.value); expect(selected.locked).toBe(true); expect(selected.font.italic).toBe(true); expect(doc.paragraphs[0]!.text).toBe("Original é 日本 עברית 🌊");
   const saved = new TextDecoder().decode(after.get("word/styles.xml")); for (const token of ['f:canary="original"', "<!--retain-->", "<?audit keep?>", ...(carrier === "direct" ? [] : ['f:identity="retained"'])]) expect(saved.split(token)).toHaveLength(2);

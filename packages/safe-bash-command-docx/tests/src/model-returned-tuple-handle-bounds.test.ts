@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textFixture, textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -29,13 +30,13 @@ it(`${route} selects ${boundary} from returned ${owner}; ${kind}; strict=${stric
     if (boundary === "index-end") { const pending = api.applyStyleModelBatch(input, batch, textContext); await expect(pending).rejects.toBeInstanceOf(api.BoundsError); await expect(pending).rejects.toMatchObject({ code: "missing-selection", operationIndex: 2 }); }
     else { const result = await api.applyStyleModelBatch(input, batch, textContext), value = result.results.at(-1)!.value; if (owner === "scaled-dimensions") expect(value).toBe(100); else if (owner === "story-image-pair") expect(value).toBe("image/png"); else expect(value).toContain(owner === "header-pair" ? "header" : "footer"); }
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", new TextEncoder().encode("Original destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/out", new TextEncoder().encode("Original destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try { const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify(batch)}' ${owner === "scaled-dimensions" ? "" : "--output /out --force"} --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(boundary === "index-end" ? 1 : 0);
-      if (boundary === "index-end") { expect(JSON.parse(result.stdout).errors[0]).toMatchObject({ code: "missing-selection", operationIndex: 2 }); expect(new TextDecoder().decode(await fs.readFile("/out"))).toBe("Original destination"); }
+      if (boundary === "index-end") { expect(JSON.parse(result.stdout).errors[0]).toMatchObject({ code: "missing-selection", operationIndex: 2 }); expect(new TextDecoder().decode(await readFuseFile(fs, "/out"))).toBe("Original destination"); }
       else { const value = JSON.parse(result.stdout).data.results.at(-1).data; if (owner === "scaled-dimensions") expect(value).toBe(100); else if (owner === "story-image-pair") expect(value).toBe("image/png"); else expect(value).toContain(owner === "header-pair" ? "header" : "footer"); }
-      expect(await fs.readFile("/input")).toEqual(input);
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   expect(volume.readFileSync("/input")).toEqual(Buffer.from(input)); expect(volume.readFileSync("/out", "utf8")).toBe("Original destination");

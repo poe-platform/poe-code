@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, editDocumentParagraphs, inspectDocument, writeArchive, type InspectionData } from "../../src/sdk.js";
 import { textContext, textFixture, w, r } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -29,11 +30,11 @@ it(`${route} resolves ${role} with ${JSON.stringify(parameter)}; ${kind} strict=
     data = await inspectDocument(input, textContext);
     await editDocumentParagraphs(input, {operation: "paragraphs.set", options: {paragraph: 1, text: "Changed coast", output: "-"}}, {...textContext, encoding: {order: "input", compression: "store"}, stdout: sink});
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const read = await shell.exec("docx inspect /input --json"); expect(read.exitCode, read.stderr).toBe(0); data = JSON.parse(read.stdout).data;
     const result = await shell.exec("docx paragraphs set /input --paragraph 1 --text 'Changed coast' --output - > /output");
-    expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+    expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   expect(data.parts.find(part => part.name === "/" + name)!.contentType).toBe(type + parameter);
   expect(data.fontResources.fontTables[0]!.fonts[0]!.embedded[0]).toMatchObject({target: "/word/fonts/coast.bin", status: "resolved"});

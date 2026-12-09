@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textFixture, textContext, w, r } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -55,9 +56,9 @@ it(`${route} ${action === "get" ? "reads" : "lists"} ${resource} from ${carrier}
     else { const result = await (resource === "paragraphs" ? api.inspectDocumentParagraphs : api.inspectDocumentRuns)(input, options, textContext); expect(result.items).toHaveLength(1); data = { item: result.items[0]! }; }
   }
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/source", input);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const result = await shell.exec(`docx ${resource} ${action} /source --scope ${scope}${carrier === "table" ? " --table 1 --cell A1" : ""} --paragraph 1${resource === "runs" ? " --run 1" : ""} --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); const resultData = JSON.parse(result.stdout).data; data = action === "get" ? resultData : { item: resultData.items[0] }; if (action === "list") expect(resultData.items).toHaveLength(1); expect(await fs.readFile("/source")).toEqual(input); } finally { await shell.dispose(); }
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/source", input);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const result = await shell.exec(`docx ${resource} ${action} /source --scope ${scope}${carrier === "table" ? " --table 1 --cell A1" : ""} --paragraph 1${resource === "runs" ? " --run 1" : ""} --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); const resultData = JSON.parse(result.stdout).data; data = action === "get" ? resultData : { item: resultData.items[0] }; if (action === "list") expect(resultData.items).toHaveLength(1); expect(await readFuseFile(fs, "/source")).toEqual(input); } finally { await shell.dispose(); }
   }
   expect(data.item.text).toBe(resource === "paragraphs" ? "Harbor 😀 active" : "Harbor 😀");
   expect(data.item.location.value.part).toBe(owner);

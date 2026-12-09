@@ -1,7 +1,8 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import * as api from "../../src/sdk.js";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
 import { readPackage } from "../../../safe-bash-docx-engine/tests/assertions.js";
@@ -29,9 +30,9 @@ it(`${route} retains the logical Unicode ${leaf} through ${carrier} model views;
     expect(batch.results.slice(2).map(r => r.value)).toEqual([expected, expected, [expected]]);
     await batch.save({ async write(bytes) { memory.appendFileSync("/out", bytes); } });
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout).data.results.slice(2).map((r: { data: unknown }) => r.data)).toEqual([expected, expected, [expected]]); expect(await fs.readFile("/input")).toEqual(input); await (await api.Document(input, textContext)).save({ async write(bytes) { memory.appendFileSync("/out", bytes); } }); } finally { await shell.dispose(); }
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout).data.results.slice(2).map((r: { data: unknown }) => r.data)).toEqual([expected, expected, [expected]]); expect(await readFuseFile(fs, "/input")).toEqual(input); await (await api.Document(input, textContext)).save({ async write(bytes) { memory.appendFileSync("/out", bytes); } }); } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), before = readPackage(input), after = readPackage(output);
   for (const [name, bytes] of before) expect(after.get(name), name).toEqual(bytes);

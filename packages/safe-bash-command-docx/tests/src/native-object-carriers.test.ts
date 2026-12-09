@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, inspectDocumentObjects, writeArchive } from "../../src/sdk.js";
 import { chartFixture, chartContext } from "../../../safe-bash-docx-engine/tests/fixtures/charts.js";
@@ -25,7 +26,7 @@ it(`${route} inventories native ${carrier} and DrawingML preview; ${owner} exter
   const input = new Uint8Array(memory.readFileSync("/input") as Buffer);
   let data;
   if (route === "sdk") data = await inspectDocumentObjects(input, {}, chartContext);
-  else {const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})})); const read = await shell.exec("docx objects list /input --json"); expect(read.exitCode, read.stderr).toBe(0); data = JSON.parse(read.stdout).data; expect(await fs.readFile("/input")).toEqual(input);}
+  else {const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})})); const read = await shell.exec("docx objects list /input --json"); expect(read.exitCode, read.stderr).toBe(0); data = JSON.parse(read.stdout).data; expect(await readFuseFile(fs, "/input")).toEqual(input);}
   const model = await Document(input, chartContext); await model.save({async write(bytes) {memory.appendFileSync("/output", bytes);}});
   expect(readPackage(new Uint8Array(memory.readFileSync("/output") as Buffer))).toEqual(parts);
   expect(data.items).toHaveLength(1); const item = data.items[0]!;

@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, DocumentPartView, NumberingPart, applyStyleModelBatch, createDocxInspectionCommandEngine, readDocumentArchive, writeArchive, type DocxBatchOperation } from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -21,7 +22,7 @@ it(`${route} publishes loaded ${role} part; ${kind} strict=${strict}`, async () 
     ];
     const batch = {version: 1 as const, operations};
     if (route === "sdk") await (await applyStyleModelBatch(input, batch, textContext)).save(sink);
-    else {const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops.json", encode(JSON.stringify(batch))); const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})); const result = await shell.exec("docx batch /input --ops-file /ops.json --output - > /output"); expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);}
+    else {const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops.json", encode(JSON.stringify(batch))); const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})); const result = await shell.exec("docx batch /input --ops-file /ops.json --output - > /output"); expect(result.exitCode, result.stderr).toBe(0); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);}
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output); expect(saved.get("audit/loaded.xml")).toEqual(blob); expect((await readDocumentArchive(output, textContext)).package.getPart("/audit/loaded.xml").content_type).toBe(type);
   for (const [name, bytes] of parts) if (name !== "[Content_Types].xml") expect(saved.get(name), name).toEqual(bytes); expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));

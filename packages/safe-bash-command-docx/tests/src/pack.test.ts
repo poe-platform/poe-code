@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, linkFusePath, mkdirFusePath, readFuseFile, removeFusePath, renameFusePath, statFusePath, symlinkFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { describe, expect, it, onTestFinished } from "vitest";
 import * as sdk from "../../src/sdk.js";
 import { admitPackageInventory } from "../../../safe-bash-docx-engine/src/pack-inventory.js";
 import { textContext, textFixture, paragraph } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -18,26 +18,26 @@ async function input(strict = false) {
   return { bytes: new Uint8Array(Buffer.concat(chunks)), archive };
 }
 async function tree(pretty = false, strict = false) {
-  const fs = new MemoryFileSystem(), source = await input(strict);
-  await fs.writeFile("/keep.txt", encoder.encode("retained"));
-  await sdk.extractDocumentArchive(source.bytes, { outputDir: "/tree", allowPartialOutput: true, pretty }, { ...textContext, filesystem: fs.fuse! });
-  const inventory = JSON.parse(new TextDecoder().decode(await fs.readFile("/tree/manifest.json")));
+  const fs = createMemoryFuseFileSystem(), source = await input(strict); onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/keep.txt", encoder.encode("retained"));
+  await sdk.extractDocumentArchive(source.bytes, { outputDir: "/tree", allowPartialOutput: true, pretty }, { ...textContext, filesystem: fs });
+  const inventory = JSON.parse(new TextDecoder().decode(await readFuseFile(fs, "/tree/manifest.json")));
   return { fs, inventory, ...source };
 }
-const pack = (inventory: unknown, fs: MemoryFileSystem, options: sdk.DocxOperationArguments<"pack"> = { output: "/packed.docx" }, directory: string | null = "/tree", signal = textContext.signal) =>
-  sdk.packDocumentArchive(inventory, options, { ...textContext, signal, filesystem: fs.fuse!, ...(directory === null ? {} : { inventoryDirectory: directory }) });
+const pack = (inventory: unknown, fs: FuseFileSystem, options: sdk.DocxOperationArguments<"pack"> = { output: "/packed.docx" }, directory: string | null = "/tree", signal = textContext.signal) =>
+  sdk.packDocumentArchive(inventory, options, { ...textContext, signal, filesystem: fs, ...(directory === null ? {} : { inventoryDirectory: directory }) });
 
 describe("explicit archive packing", () => {
   it.each([false, true])("extracts edits and packs with independently reopened unaffected payloads; strict %s", async strict => {
     const { fs, inventory, archive } = await tree(false, strict);
     const path = "/tree/word/document.xml";
-    const edited = encoder.encode(new TextDecoder().decode(await fs.readFile(path)).replace("Coastal survey", "Harbor observations"));
-    await fs.writeFile(path, edited);
+    const edited = encoder.encode(new TextDecoder().decode(await readFuseFile(fs, path)).replace("Coastal survey", "Harbor observations"));
+    await writeFuseFile(fs, path, edited);
     const entry = inventory.entries.find((e: { path: string }) => e.path === "word/document.xml");
     entry.bytes = edited.length; entry.sha256 = await hash(edited);
-    await fs.writeFile("/tree/unlisted.bin", encoder.encode("Do not import"));
+    await writeFuseFile(fs, "/tree/unlisted.bin", encoder.encode("Do not import"));
     expect(await pack(inventory, fs)).toMatchObject({ changed: true, dryRun: false, output: { path: "/packed.docx" } });
-    const reopened = await sdk.readDocumentArchive(await fs.readFile("/packed.docx"), textContext);
+    const reopened = await sdk.readDocumentArchive(await readFuseFile(fs, "/packed.docx"), textContext);
     expect(reopened.kind).toBe(archive.kind); expect(reopened.dialect).toBe(strict ? "strict" : "transitional");
     expect(reopened.members.map(m => m.name)).toEqual([...archive.members.map(m => m.name)].sort());
     for (const member of reopened.members) expect(member.bytes).toEqual(member.name === "word/document.xml" ? edited : archive.members.find(m => m.name === member.name)!.bytes);
@@ -47,21 +47,21 @@ describe("explicit archive packing", () => {
   it("retains pretty XML text whitespace and every supplied display payload", async () => {
     const { fs, inventory } = await tree(true);
     await pack(inventory, fs);
-    const reopened = await sdk.readDocumentArchive(await fs.readFile("/packed.docx"), textContext);
-    for (const member of reopened.members) expect(member.bytes).toEqual(await fs.readFile("/tree/" + member.name));
-    expect((await sdk.extractDocumentText(await fs.readFile("/packed.docx"), textContext)).text).toBe("  Coastal survey  ");
+    const reopened = await sdk.readDocumentArchive(await readFuseFile(fs, "/packed.docx"), textContext);
+    for (const member of reopened.members) expect(member.bytes).toEqual(await readFuseFile(fs, "/tree/" + member.name));
+    expect((await sdk.extractDocumentText(await readFuseFile(fs, "/packed.docx"), textContext)).text).toBe("  Coastal survey  ");
   });
   it("rejects a stale hash before publication", async () => {
     const { fs, inventory } = await tree();
-    await fs.writeFile("/tree/word/document.xml", encoder.encode("changed"));
+    await writeFuseFile(fs, "/tree/word/document.xml", encoder.encode("changed"));
     await expect(pack(inventory, fs)).rejects.toThrow();
-    await expect(fs.lstat("/packed.docx")).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(statFusePath(fs, "/packed.docx", { followFinal: false })).rejects.toMatchObject({ code: "ENOENT" });
   });
   it.each(["_rels/.rels", "word/document.xml"])("rejects missing graph payload %s", async name => {
     const { fs, inventory } = await tree();
     inventory.entries = inventory.entries.filter((e: { path: string }) => e.path !== name);
     await expect(pack(inventory, fs)).rejects.toMatchObject({ code: "invalid-package" });
-    await expect(fs.lstat("/packed.docx")).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(statFusePath(fs, "/packed.docx", { followFinal: false })).rejects.toMatchObject({ code: "ENOENT" });
   });
   it.each(["word/../document.xml", "word\\document.xml", "word/%2Fdocument.xml", "/outside.xml"])("rejects unsafe relative VFS path %s", async path => {
     const { fs, inventory } = await tree(); inventory.entries[0].path = path;
@@ -70,24 +70,24 @@ describe("explicit archive packing", () => {
   it("rejects symlink files and ancestors without reading their targets", async () => {
     for (const ancestor of [false, true]) {
       const { fs, inventory } = await tree();
-      await fs.mkdir("/outside");
-      await fs.writeFile("/outside/document.xml", await fs.readFile("/tree/word/document.xml"));
-      if (ancestor) { await fs.rename!("/tree/word", "/saved"); await fs.symlink!("/outside", "/tree/word"); }
-      else { await fs.rm("/tree/word/document.xml"); await fs.symlink!("/outside/document.xml", "/tree/word/document.xml"); }
-      const core = fs.fuse!, read = core.read.bind(core); let targetRead = false;
+      await mkdirFusePath(fs, "/outside");
+      await writeFuseFile(fs, "/outside/document.xml", await readFuseFile(fs, "/tree/word/document.xml"));
+      if (ancestor) { await renameFusePath(fs, "/tree/word", "/saved"); await symlinkFusePath(fs, "/outside", "/tree/word"); }
+      else { await removeFusePath(fs, "/tree/word/document.xml"); await symlinkFusePath(fs, "/outside/document.xml", "/tree/word/document.xml"); }
+      const core = fs, read = core.read.bind(core); let targetRead = false;
       core.read = async (...args) => { targetRead = true; return read(...args); };
       await expect(pack(inventory, fs)).rejects.toThrow(); expect(targetRead).toBe(false);
     }
   });
   it("rejects unsupported VFS kinds", async () => {
-    const { fs, inventory } = await tree(), core = fs.fuse!, lookup = core.lookup.bind(core);
+    const { fs, inventory } = await tree(), core = fs, lookup = core.lookup.bind(core);
     core.lookup = async (...args) => { const entry = await lookup(...args); return new TextDecoder().decode(args[1]) === "document.xml" ? { ...entry, attr: { ...entry.attr, type: "fifo" } } : entry; };
     await expect(pack(inventory, fs)).rejects.toThrow();
   });
   it.each(["/tree/output.docx", "/tree/word/output.docx"])("rejects output inside input tree %s even with force", async output => {
     const { fs, inventory } = await tree();
     await expect(pack(inventory, fs, { output, force: true })).rejects.toMatchObject({ code: "conflict" });
-    await expect(fs.lstat(output)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(statFusePath(fs, output, { followFinal: false })).rejects.toMatchObject({ code: "ENOENT" });
   });
   it("requires sorted unique records and exact content types", async () => {
     for (const change of [(i: { entries: unknown[] }) => i.entries.reverse(), (i: { entries: { contentType: string }[] }) => i.entries.push(i.entries[0]!), (i: { entries: { contentType: string }[] }) => { i.entries[0]!.contentType = "application/octet-stream"; }]) {
@@ -96,22 +96,22 @@ describe("explicit archive packing", () => {
     }
   });
   it("rejects conflicts and abort without changing existing output", async () => {
-    const { fs, inventory } = await tree(); await fs.writeFile("/packed.docx", encoder.encode("keep"));
+    const { fs, inventory } = await tree(); await writeFuseFile(fs, "/packed.docx", encoder.encode("keep"));
     await expect(pack(inventory, fs)).rejects.toMatchObject({ code: "conflict" });
     const controller = new AbortController(); controller.abort();
     await expect(pack(inventory, fs, { output: "/packed.docx", force: true }, "/tree", controller.signal)).rejects.toMatchObject({ code: "cancelled" });
-    expect(new TextDecoder().decode(await fs.readFile("/packed.docx"))).toBe("keep");
+    expect(new TextDecoder().decode(await readFuseFile(fs, "/packed.docx"))).toBe("keep");
   });
   it("dry runs with no mutation and retains template kind", async () => {
     const { fs, inventory } = await tree();
     const types = inventory.entries.find((e: { path: string }) => e.path === "[Content_Types].xml");
-    const changed = encoder.encode(new TextDecoder().decode(await fs.readFile("/tree/[Content_Types].xml")).replace("document.main+xml", "template.main+xml"));
-    await fs.writeFile("/tree/[Content_Types].xml", changed); types.bytes = changed.length; types.sha256 = await hash(changed); inventory.kind = "dotx";
+    const changed = encoder.encode(new TextDecoder().decode(await readFuseFile(fs, "/tree/[Content_Types].xml")).replace("document.main+xml", "template.main+xml"));
+    await writeFuseFile(fs, "/tree/[Content_Types].xml", changed); types.bytes = changed.length; types.sha256 = await hash(changed); inventory.kind = "dotx";
     inventory.entries.find((e: { path: string }) => e.path === "word/document.xml").contentType = "application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml";
     await expect(pack(inventory, fs, { output: "/packed.dotx", kind: "docx" })).rejects.toThrow();
     expect(await pack(inventory, fs, { dryRun: true })).toMatchObject({ dryRun: true, output: null });
     await pack(inventory, fs, { output: "/packed.dotx" });
-    expect((await sdk.readDocumentArchive(await fs.readFile("/packed.dotx"), textContext)).kind).toBe("dotx");
+    expect((await sdk.readDocumentArchive(await readFuseFile(fs, "/packed.dotx"), textContext)).kind).toBe("dotx");
   });
   it("admits stdin records only as explicit absolute VFS paths", async () => {
     const { fs, inventory } = await tree();
@@ -121,7 +121,7 @@ describe("explicit archive packing", () => {
   });
   it("exports CLI packing and schema support with inventory terminology", async () => {
     const { fs } = await tree(), chunks: Uint8Array[] = [];
-    const result = await sdk.createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({ args: ["pack", "tree/manifest.json", "-o", "packed.docx", "--json"].map(w => encoder.encode(w)), cwd: "/", filesystem: fs.fuse!, stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(b) { chunks.push(b.slice()); } }, stderr: { async write() {} }, signal: textContext.signal });
+    const result = await sdk.createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({ args: ["pack", "tree/manifest.json", "-o", "packed.docx", "--json"].map(w => encoder.encode(w)), cwd: "/", filesystem: fs, stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(b) { chunks.push(b.slice()); } }, stderr: { async write() {} }, signal: textContext.signal });
     expect(result.exitCode).toBe(0); expect(JSON.parse(Buffer.concat(chunks).toString())).toMatchObject({ operation: "pack", affected: 1, ok: true });
     expect(sdk.getDocxDiscovery({ operation: "schema", inputs: [], options: { operation: "pack" } })!.data).toMatchObject({ operations: [{ id: "pack", support: "edit", featureIds: ["F01", "F50"] }] });
     expect(sdk.getDocxDiscovery({ operation: "help", inputs: [], options: { operation: "pack" } })!.human).toContain("docx pack INVENTORY");
@@ -141,7 +141,7 @@ it("rejects custom inventory prototypes without invoking callbacks", async () =>
 it("rejects file/directory namespace conflicts before payload reads", async () => {
   const { fs, inventory } = await tree();
   inventory.directories = ["word/document.xml/empty"];
-  let reads = 0; const core = fs.fuse!, read = core.read.bind(core); core.read = async (...args) => { reads++; return read(...args); };
+  let reads = 0; const core = fs, read = core.read.bind(core); core.read = async (...args) => { reads++; return read(...args); };
   await expect(pack(inventory, fs)).rejects.toThrow(); expect(reads).toBe(0);
 });
 
@@ -151,26 +151,26 @@ it("exposes the full packing inventory record schema", () => {
 
 it("rejects force output aliases of every admitted input payload", async () => {
   const { fs, inventory } = await tree();
-  await fs.link!("/tree/word/document.xml", "/alias.docx");
+  await linkFusePath(fs, "/tree/word/document.xml", "/alias.docx");
   await expect(pack(inventory, fs, { output: "/alias.docx", force: true })).rejects.toMatchObject({ code: "conflict" });
 });
 it("rejects inconsistent VFS ancestor spellings before reading", async () => {
   const { fs, inventory } = await tree();
   inventory.entries.find((e: { path: string }) => e.path === "word/document.xml").path = "Word/document.xml";
-  let reads = 0; const core = fs.fuse!, read = core.read.bind(core); core.read = async (...args) => { reads++; return read(...args); };
+  let reads = 0; const core = fs, read = core.read.bind(core); core.read = async (...args) => { reads++; return read(...args); };
   await expect(pack(inventory, fs)).rejects.toThrow(); expect(reads).toBe(0);
 });
 
 it("enforces explicit directory depth before namespace work or payload reads", async () => {
   const { fs, inventory } = await tree(); inventory.directories = ["custom/one/two/three"];
-  let reads = 0; const core = fs.fuse!, read = core.read.bind(core); core.read = async (...args) => { reads++; return read(...args); };
-  await expect(sdk.packDocumentArchive(inventory, { output: "/packed.docx" }, { ...textContext, limits: { ...textContext.limits, maxDepth: 3 }, filesystem: fs.fuse!, inventoryDirectory: "/tree" })).rejects.toMatchObject({ code: "limit-exceeded" });
+  let reads = 0; const core = fs, read = core.read.bind(core); core.read = async (...args) => { reads++; return read(...args); };
+  await expect(sdk.packDocumentArchive(inventory, { output: "/packed.docx" }, { ...textContext, limits: { ...textContext.limits, maxDepth: 3 }, filesystem: fs, inventoryDirectory: "/tree" })).rejects.toMatchObject({ code: "limit-exceeded" });
   expect(reads).toBe(0);
 });
 
 it.each(["symlink", "fifo"] as const)("admits every payload kind before reading any bytes: %s", async kind => {
   const { fs, inventory } = await tree();
-  const core = fs.fuse!, lookup = core.lookup.bind(core), read = core.read.bind(core);
+  const core = fs, lookup = core.lookup.bind(core), read = core.read.bind(core);
   core.lookup = async (...args) => { const entry = await lookup(...args); return new TextDecoder().decode(args[1]) === "document.xml" ? { ...entry, attr: { ...entry.attr, type: kind } } : entry; };
   let reads = 0;
   core.read = async (...args) => { reads++; return read(...args); };

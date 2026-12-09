@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -12,9 +13,9 @@ it(`${route} rejects control U+${control.codePointAt(0)!.toString(16)} in ${fiel
   const memory = Volume.fromJSON({ "/existing": "Retain existing output", "/stdout": "" }), sink = { async write(b: Uint8Array) { memory.appendFileSync("/stdout", b); } };
   if (route === "sdk") await expect(api.createDocument({ dialect, kind, content: content as api.DocxContent }, { output: "-" }, { ...textContext, encoding: { order: "name", compression: "store" }, stdout: sink })).rejects.toMatchObject({ code: "usage" });
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/existing", new TextEncoder().encode("Retain existing output"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const result = await shell.exec(`docx create --kind ${kind} --dialect ${dialect} --content-json '${JSON.stringify(content)}' --output - > /stdout`); expect(result.exitCode, result.stdout + result.stderr).toBe(2); expect(result.stderr).toContain("Invalid content"); expect(result.stdout).toBe(""); memory.writeFileSync("/stdout", await fs.readFile("/stdout")); expect(new TextDecoder().decode(await fs.readFile("/existing"))).toBe("Retain existing output"); } finally { await shell.dispose(); }
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/existing", new TextEncoder().encode("Retain existing output"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const result = await shell.exec(`docx create --kind ${kind} --dialect ${dialect} --content-json '${JSON.stringify(content)}' --output - > /stdout`); expect(result.exitCode, result.stdout + result.stderr).toBe(2); expect(result.stderr).toContain("Invalid content"); expect(result.stdout).toBe(""); memory.writeFileSync("/stdout", await readFuseFile(fs, "/stdout")); expect(new TextDecoder().decode(await readFuseFile(fs, "/existing"))).toBe("Retain existing output"); } finally { await shell.dispose(); }
   }
   expect(memory.readFileSync("/stdout").length).toBe(0); expect(memory.readFileSync("/existing", "utf8")).toBe("Retain existing output");
 });
@@ -37,8 +38,9 @@ it(`${route} ${font ? "retains logical Unicode" : "rejects empty"} ${field} crea
     const run = () => api.createDocument({ dialect, kind, content }, { output: "-" }, { ...textContext, encoding: { order: "name", compression: "store" }, stdout: sink });
     if (font) await run(); else await expect(run()).rejects.toMatchObject({ code: "usage" });
   } else {
-    const fs = new MemoryFileSystem(), shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const result = await shell.exec(`docx create --kind ${kind} --dialect ${dialect} --content-json '${JSON.stringify(content)}' --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(font ? 0 : 2); volume.writeFileSync("/out", await fs.readFile("/out")); } finally { await shell.dispose(); }
+    const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    onTestFinished(() => fs.destroy());
+    try { const result = await shell.exec(`docx create --kind ${kind} --dialect ${dialect} --content-json '${JSON.stringify(content)}' --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(font ? 0 : 2); volume.writeFileSync("/out", await readFuseFile(fs, "/out")); } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(volume.readFileSync("/out") as Buffer);
   if (!font) { expect(output.length).toBe(0); return; }

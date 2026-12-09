@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, InvalidDocumentError, createDocxInspectionCommandEngine, editDocumentParagraphs, writeArchive } from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -26,9 +27,9 @@ it(`${route} rejects ${type === undefined ? "omitted paragraph as run" : "explic
   } else if (route === "sdk") {
     await expect(editDocumentParagraphs(input, {operation: type === undefined ? "runs.add" : "paragraphs.add", options: {text: "Added coast", style: "Coast", ...(type === undefined ? {paragraph: 1} : {}), output: "-"}}, {...textContext, encoding: {order: "input", compression: "store"}, stdout: {async write(bytes) {memory.appendFileSync("/output", bytes);}}})).rejects.toMatchObject({code: "usage"});
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(`docx ${type === undefined ? "runs" : "paragraphs"} add /input --text 'Added coast' --style Coast ${type === undefined ? "--paragraph 1 " : ""}--output -`);
-    expect(result.exitCode).toBe(2); expect(result.stdout).toBe(""); expect(result.stderr).toContain("usage"); expect(await fs.readFile("/input")).toEqual(input);
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(`docx ${type === undefined ? "runs" : "paragraphs"} add /input --text 'Added coast' --style Coast ${type === undefined ? "--paragraph 1 " : ""}--output -`);
+    expect(result.exitCode).toBe(2); expect(result.stdout).toBe(""); expect(result.stderr).toContain("usage"); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   expect(memory.readFileSync("/input")).toEqual(Buffer.from(input)); expect(memory.readFileSync("/output", "utf8")).toBe("sentinel");
 });

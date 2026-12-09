@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
@@ -45,9 +46,9 @@ it(`${route} resolves a ${ownership} native story without guessing a conflicting
     if (ownership === "ambiguous-style") await expect(pending).rejects.toMatchObject({ code: "unsupported-edit" });
     else expect((await pending).results.at(-1)!.value).toBe("Coastal Style");
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const result = await shell.exec("docx batch /input --ops-file /ops --dry-run --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(ownership === "ambiguous-style" ? 1 : 0); const data = JSON.parse(result.stdout); if (ownership === "ambiguous-style") expect(data.errors[0].code).toBe("unsupported-edit"); else expect(data.data.results.at(-1).data).toBe("Coastal Style"); expect(await fs.readFile("/input")).toEqual(input); }
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const result = await shell.exec("docx batch /input --ops-file /ops --dry-run --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(ownership === "ambiguous-style" ? 1 : 0); const data = JSON.parse(result.stdout); if (ownership === "ambiguous-style") expect(data.errors[0].code).toBe("unsupported-edit"); else expect(data.data.results.at(-1).data).toBe("Coastal Style"); expect(await readFuseFile(fs, "/input")).toEqual(input); }
     finally { await shell.dispose(); }
   }
 });

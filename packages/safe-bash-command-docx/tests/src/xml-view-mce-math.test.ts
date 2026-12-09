@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, executeDocumentBatch, writeArchive, type XmlElementView } from "../../src/sdk.js";
 import { equationFixture, equationContext, equationNamespace, inlineEquation } from "../../../safe-bash-docx-engine/tests/fixtures/equations.js";
@@ -42,11 +43,11 @@ it(`${route} protects stored math from generic ${action} with unchanged unrelate
     const result = executeDocumentBatch(input, {version: 1, operations}, {output: "-"}, {...equationContext, encoding: {order: "input", compression: "store"}, stdout: sink});
     if (action === "unrelated") expect((await result).publication?.changed).toBe(true); else {await expect(result).rejects.toMatchObject({code: "unsupported-edit"}); expect(memory.readFileSync("/output")).toHaveLength(0);}
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({version: 1, operations}))); await fs.writeFile("/output", enc("sentinel"));
-    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: equationContext.limits})})).exec("docx batch /input --ops-file /ops --output /output --force --json");
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", enc(JSON.stringify({version: 1, operations}))); await writeFuseFile(fs, "/output", enc("sentinel"));
+    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: equationContext.limits})})).exec("docx batch /input --ops-file /ops --output /output --force --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(action === "unrelated" ? 0 : 1);
-    if (action === "unrelated") memory.writeFileSync("/output", await fs.readFile("/output")); else {expect(JSON.parse(result.stdout)).toMatchObject({ok: false, data: null, affected: 0, errors: [{code: "unsupported-edit"}]}); expect(await fs.readFile("/output")).toEqual(enc("sentinel"));}
-    expect(await fs.readFile("/input")).toEqual(input);
+    if (action === "unrelated") memory.writeFileSync("/output", await readFuseFile(fs, "/output")); else {expect(JSON.parse(result.stdout)).toMatchObject({ok: false, data: null, affected: 0, errors: [{code: "unsupported-edit"}]}); expect(await readFuseFile(fs, "/output")).toEqual(enc("sentinel"));}
+    expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   if (route === "model" || action === "unrelated") expect(readPackage(new Uint8Array(memory.readFileSync("/output") as Buffer))).toEqual(new Map([...parts].map(([name, bytes]) => [name, name === "word/document.xml" && action === "unrelated" ? encode(source.replace(">coast<", ">shore<")) : bytes])));
   expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));

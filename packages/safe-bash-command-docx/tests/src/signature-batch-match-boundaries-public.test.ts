@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as source from "../../src/sdk.js";
 import { compiledPublicRuntime } from "../tests/compiled-public-runtime.js";
@@ -40,16 +41,17 @@ it(`signature ordered inventories retain cumulative match capacity; runtime=${ru
     if (scenario === "exact-capacity") { data = await pending; expect(budget.usage.matches).toBe(8); }
     else await expect(pending).rejects.toMatchObject({ code: "limit-exceeded", operationIndex: 2, operationId: "step3" });
   } else {
-    const fs = new MemoryFileSystem(), destination = new TextEncoder().encode("Retained destination");
-    await fs.writeFile("/input", input); await fs.writeFile("/destination", destination); await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(), destination = new TextEncoder().encode("Retained destination");
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", destination); await writeFuseFile(fs, "/operations", new TextEncoder().encode(JSON.stringify(batch)));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const response = await shell.exec("docx batch /input --ops-file /operations --limit matches=8 --json");
       expect(response.exitCode, response.stdout + response.stderr).toBe(scenario === "exact-capacity" ? 0 : 4);
       const envelope = JSON.parse(response.stdout);
       if (scenario === "exact-capacity") { expect(envelope).toMatchObject({ ok: true, affected: 0, errors: [] }); data = envelope.data; }
       else expect(envelope).toMatchObject({ ok: false, data: null, affected: 0, locations: [], errors: [{ code: "limit-exceeded", operationIndex: 2 }] });
-      expect(await fs.readFile("/input")).toEqual(original); expect(await fs.readFile("/destination")).toEqual(destination);
+      expect(await readFuseFile(fs, "/input")).toEqual(original); expect(await readFuseFile(fs, "/destination")).toEqual(destination);
     } finally { await shell.dispose(); }
   }
   if (data) {

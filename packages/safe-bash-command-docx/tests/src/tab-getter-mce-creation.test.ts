@@ -1,6 +1,7 @@
 import {Volume} from "memfs";
-import {expect, it} from "vitest";
-import {MemoryFileSystem, Shell} from "@poe-platform/safe-bash";
+import {expect, it, onTestFinished} from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import {docxCommands} from "@poe-platform/safe-bash/commands/docx";
 import {Document, createDocxInspectionCommandEngine, executeDocumentBatch, writeArchive} from "../../src/sdk.js";
 import {textContext, textFixture} from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -24,14 +25,15 @@ it(`${route} tab getter creates only missing active properties; ${carrier} ${enc
   parts.set("word/document.xml", encode(source));
   const memory = Volume.fromJSON({"/input": "", "/output": ""});
   await writeArchive({comment: new Uint8Array(), members: [...parts].map(([name, bytes]) => ({name, bytes, directory: false, modified: new Date("2026-01-02T03:04:06Z")}))}, {async write(bytes) {memory.appendFileSync("/input", bytes);}}, {order: "input", compression: "store"}, textContext);
-  const input = new Uint8Array(memory.readFileSync("/input") as Buffer), fs = new MemoryFileSystem();
+  const input = new Uint8Array(memory.readFileSync("/input") as Buffer), fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
   const batch = {version: 1, operations: [
     {operation: "model.document.Document.paragraphs.get", receiver: ref("document"), arguments: {}, resultHandle: "paragraphs"},
     {operation: "model.text.paragraph.Paragraph.paragraph_format.get", receiver: ref("paragraphs", 0), arguments: {}, resultHandle: "format"},
     {operation: "model.text.parfmt.ParagraphFormat.tab_stops.get", receiver: ref("format"), arguments: {}},
     {operation: "model.text.parfmt.ParagraphFormat.tab_stops.get", receiver: ref("format"), arguments: {}}
   ]};
-  await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify(batch)));
+  await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", enc(JSON.stringify(batch)));
   const sink = {async write(bytes: Uint8Array) {memory.appendFileSync("/output", bytes);}};
   if (route === "model") {
     const doc = await Document(input, textContext), format = doc.paragraphs[0]!.paragraph_format;
@@ -42,10 +44,10 @@ it(`${route} tab getter creates only missing active properties; ${carrier} ${enc
     expect(result.results.map(item => item.affected)).toEqual([0, 0, 1, 0]);
     expect(result.publication?.changed).toBe(true);
   } else {
-    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx batch /input --ops-file /ops --output /output --json");
+    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx batch /input --ops-file /ops --output /output --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(0);
     expect(JSON.parse(result.stdout).data.results.map((item: {affected: number}) => item.affected)).toEqual([0, 0, 1, 0]);
-    memory.writeFileSync("/output", await fs.readFile("/output"));
+    memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), actual = readPackage(output), word = strict ? "http://purl.oclc.org/ooxml/wordprocessingml/main" : "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
   const insertion = `<fmt:pPr xmlns:fmt="${word}"/>`;
@@ -54,5 +56,5 @@ it(`${route} tab getter creates only missing active properties; ${carrier} ${enc
   const reloaded = await Document(output, textContext);
   expect(reloaded.paragraphs[0]!.paragraph_format.tab_stops.length).toBe(0);
   expect(reloaded.paragraphs[0]!.text).toBe("Tab owner");
-  expect(await fs.readFile("/input")).toEqual(input);
+  expect(await readFuseFile(fs, "/input")).toEqual(input);
 });

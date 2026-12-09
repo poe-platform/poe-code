@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
@@ -61,16 +62,16 @@ it(`${route} independently executes exact story part witness R${c.row}; owner=${
     if (c.action === "inline") { const xml = new TextDecoder().decode(new Uint8Array(Buffer.from((result.results.at(-1)!.value as { base64: string }).base64, "base64"))); expect(xml).toContain('cx="100"'); expect(xml).toContain('cy="200"'); expect(xml).toContain('id="24"'); expect(xml).toContain('name="bar.png"'); expect(xml).toContain('rId42'); }
     await result.save(sink);
   } else {
-    const fs = new MemoryFileSystem(); await fs.mkdir("/work"); await fs.mkdir("/foo"); await fs.writeFile("/input", input); await fs.writeFile("/out", enc("Original destination")); await fs.writeFile("/work/image.png", rasterPng()); await fs.writeFile("/foo/bar.png", rasterPng());
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await mkdirFusePath(fs, "/work"); await mkdirFusePath(fs, "/foo"); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/out", enc("Original destination")); await writeFuseFile(fs, "/work/image.png", rasterPng()); await writeFuseFile(fs, "/foo/bar.png", rasterPng());
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const creating = ["image", "inline", "style", "style-id"].includes(c.action), response = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' ${creating ? "--output /out --force" : ""} --json`);
       expect(response.exitCode, response.stdout + response.stderr).toBe(0); const value = JSON.parse(response.stdout).data.results.at(-1).data;
       if (c.action === "id") expect(value).toBe(c.expected); if (c.action === "style" || c.action === "style-id") expect(value).toBe("BodyText"); if (c.action === "image") expect(value[0]).toBe("rId42");
       if (c.action === "document-owner") expect(value).toBe("/word/document.xml");
       if (c.action === "inline") { const xml = new TextDecoder().decode(new Uint8Array(Buffer.from(value.base64, "base64"))); expect(xml).toContain('cx="100"'); expect(xml).toContain('cy="200"'); expect(xml).toContain('id="24"'); expect(xml).toContain('name="bar.png"'); expect(xml).toContain('rId42'); }
-      if (!creating) expect(new TextDecoder().decode(await fs.readFile("/out"))).toBe("Original destination");
-      prepared.writeFileSync("/out", creating ? await fs.readFile("/out") : input); expect(await fs.readFile("/input")).toEqual(input);
+      if (!creating) expect(new TextDecoder().decode(await readFuseFile(fs, "/out"))).toBe("Original destination");
+      prepared.writeFileSync("/out", creating ? await readFuseFile(fs, "/out") : input); expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   const saved = readPackage(new Uint8Array(prepared.readFileSync("/out") as Buffer)); assertPackageLinks(saved);

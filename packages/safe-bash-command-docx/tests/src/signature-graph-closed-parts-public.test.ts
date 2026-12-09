@@ -1,7 +1,8 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Ajv2020 } from "ajv/dist/2020.js";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as source from "../../src/sdk.js";
 import { compiledPublicRuntime } from "../tests/compiled-public-runtime.js";
@@ -49,9 +50,10 @@ it(`signature graph parts carry exact closed metadata and public schemas; runtim
     const result = await api.executeDocumentBatch(input, batch, {}, { ...textContext, stdout: { async write(bytes: Uint8Array) { memory.appendFileSync("/output", bytes); } } });
     expect(result.publication).toBeNull(); data = result.results[0]!.data;
   } else {
-    const fs = new MemoryFileSystem(), destination = new TextEncoder().encode("Retained destination");
-    await fs.writeFile("/input", input); await fs.writeFile("/destination", destination); await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify(batch)));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(), destination = new TextEncoder().encode("Retained destination");
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", destination); await writeFuseFile(fs, "/operations", new TextEncoder().encode(JSON.stringify(batch)));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const discovered = await shell.exec("docx schema --operation signatures.list --json");
       expect(discovered.exitCode, discovered.stdout + discovered.stderr).toBe(0);
@@ -65,8 +67,8 @@ it(`signature graph parts carry exact closed metadata and public schemas; runtim
       expect(human.exitCode, human.stdout + human.stderr).toBe(0);
       expect(human.stdout).toContain("Cryptographic validity: unknown (not verified)");
       expect(human.stdout).not.toContain("undefined");
-      expect(await fs.readFile("/input")).toEqual(original);
-      expect(await fs.readFile("/destination")).toEqual(destination);
+      expect(await readFuseFile(fs, "/input")).toEqual(original);
+      expect(await readFuseFile(fs, "/destination")).toEqual(destination);
     } finally { await shell.dispose(); }
   }
   const result = data as { items: { name: string; location: source.Location; details: unknown }[]; verified: unknown; relationships: unknown[] };

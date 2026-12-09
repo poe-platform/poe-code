@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, paragraph } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -31,7 +32,7 @@ it(`${route} rejects ambiguous ${placement} ${property} ${action} ${carrier} ${s
   const pub = {...textContext,encoding:{order:"input" as const,compression:"store" as const},stdout:{async write(bytes:Uint8Array){memory.appendFileSync("/output",bytes);}}};
   if(route === "sdk-direct") await expect(api.editDocumentStyles(input,{operation:"styles.defaults.set",...args,output:"-"},pub)).rejects.toMatchObject({code:"unsupported-edit"});
   else if(route === "sdk-batch") await expect(api.executeDocumentBatch(input,batch,{output:"-"},pub)).rejects.toMatchObject({code:"unsupported-edit"});
-  else {const fs = new MemoryFileSystem();await fs.writeFile("/input",input);await fs.writeFile("/output",encode("retained"));const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine:api.createDocxInspectionCommandEngine({limits:textContext.limits})}));
-    try {const flags = property === "font" ? `--font '${args.font}'` : `--left-indent ${action === "patch" ? "72pt" : "36pt"}`,command = route === "cli-direct" ? `docx styles defaults set /input ${flags} --output /output --force --json` : `docx batch /input --ops-json '${JSON.stringify(batch)}' --output /output --force --json`,r = await shell.exec(command);expect(r.exitCode,r.stdout+r.stderr).toBe(1);const result = JSON.parse(r.stdout);expect(result.errors[0].code).toBe("unsupported-edit");expect(result.affected).toBe(0);expect(result.data).toBe(null);expect(await fs.readFile("/output")).toEqual(encode("retained"));expect(await fs.readFile("/input")).toEqual(input);}finally{await shell.dispose();}}
+  else {const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy());await writeFuseFile(fs, "/input",input);await writeFuseFile(fs, "/output",encode("retained"));const shell = new Shell({fs}).use(docxCommands({engine:api.createDocxInspectionCommandEngine({limits:textContext.limits})}));
+    try {const flags = property === "font" ? `--font '${args.font}'` : `--left-indent ${action === "patch" ? "72pt" : "36pt"}`,command = route === "cli-direct" ? `docx styles defaults set /input ${flags} --output /output --force --json` : `docx batch /input --ops-json '${JSON.stringify(batch)}' --output /output --force --json`,r = await shell.exec(command);expect(r.exitCode,r.stdout+r.stderr).toBe(1);const result = JSON.parse(r.stdout);expect(result.errors[0].code).toBe("unsupported-edit");expect(result.affected).toBe(0);expect(result.data).toBe(null);expect(await readFuseFile(fs, "/output")).toEqual(encode("retained"));expect(await readFuseFile(fs, "/input")).toEqual(input);}finally{await shell.dispose();}}
   expect(memory.readFileSync("/output","utf8")).toBe("retained");expect(new Uint8Array(memory.readFileSync("/input") as Buffer)).toEqual(input);
 });

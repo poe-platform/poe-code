@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import type * as compiledTypes from "safe-bash-command-docx/sdk";
@@ -51,11 +52,11 @@ for (const route of ["sdk", "cli", "batch"] as const)
     let items: compiledTypes.FontInventoryData["items"];
     if (route === "sdk") items = (await api.inspectDocumentFonts(input, options, textContext)).items;
     else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const operations = { version: 1, operations: [{ operation: "fonts.list", arguments: options }] };
-        await fs.writeFile("/operations", encode(JSON.stringify(operations)));
+        await writeFuseFile(fs, "/operations", encode(JSON.stringify(operations)));
         const command = route === "cli" ? `docx fonts list /input ${selection === "paragraph" ? "--paragraph 1" : ""} --json` : "docx batch /input --ops-file /operations --json";
         const result = await shell.exec(command); expect(result.exitCode, result.stdout + result.stderr).toBe(0);
         const envelope = JSON.parse(result.stdout); expect(envelope.affected).toBe(0);
@@ -63,7 +64,7 @@ for (const route of ["sdk", "cli", "batch"] as const)
         expect(validate(route === "cli" ? envelope : envelope.data.results[0]), JSON.stringify(validate.errors)).toBe(true);
         items = route === "cli" ? envelope.data.items : envelope.data.results[0].data.items;
         if (route === "batch") expect(envelope.data.publication).toBeNull();
-        expect(await fs.readFile("/input")).toEqual(input);
+        expect(await readFuseFile(fs, "/input")).toEqual(input);
       } finally { await shell.dispose(); }
     }
     expect(items.map(item => item.name)).toEqual(selection === "package" ? ["/assets/coast.bin", "/assets/orphan.bin", "/word/fontTable.xml"] : ["/assets/coast.bin", "/word/fontTable.xml"]);

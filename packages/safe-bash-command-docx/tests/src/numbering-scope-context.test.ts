@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, editDocumentLists, writeArchive } from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -29,13 +30,13 @@ async function edit(input: Uint8Array, route: "sdk" | "shell", action: "restart"
     if (rejection) await expect(result).rejects.toMatchObject({ code: "unsupported-edit" });
     else expect((await result).changes).toHaveLength(1);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     const result = await shell.exec(`docx lists ${action === "restart" ? 'set /input --paragraph 1 --restart true --start 5' : 'add /input --paragraph 1 --kind decimal --text Continued'} --output - > /out`);
     expect(result.exitCode, result.stderr).toBe(rejection ? 1 : 0);
     if (rejection) expect(result.stderr).toContain("unsupported-edit");
-    expect(result.stdout).toBe(""); expect(await fs.readFile("/input")).toEqual(input);
-    memory.writeFileSync("/out", await fs.readFile("/out"));
+    expect(result.stdout).toBe(""); expect(await readFuseFile(fs, "/input")).toEqual(input);
+    memory.writeFileSync("/out", await readFuseFile(fs, "/out"));
   }
   expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer);

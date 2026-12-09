@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -24,8 +25,8 @@ for (const route of ["sdk", "cli"] as const)
       data = await api.inspectDocumentPackageResources(input, "glossary.list", {}, textContext);
       await api.replaceDocumentText(input, { find: "Retained body", with: "Changed body", first: true, output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/output", bytes); } } });
     } else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const read = await shell.exec("docx glossary list /input --json");
         expect(read.exitCode, read.stdout + read.stderr).toBe(0);
@@ -34,8 +35,8 @@ for (const route of ["sdk", "cli"] as const)
         data = envelope.data;
         const changed = await shell.exec("docx text replace /input --find 'Retained body' --with 'Changed body' --first --output /output --json");
         expect(changed.exitCode, changed.stdout + changed.stderr).toBe(0);
-        memory.writeFileSync("/output", await fs.readFile("/output"));
-        expect(await fs.readFile("/input")).toEqual(input);
+        memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
+        expect(await readFuseFile(fs, "/input")).toEqual(input);
       } finally { await shell.dispose(); }
     }
     expect(data.items).toHaveLength(1);

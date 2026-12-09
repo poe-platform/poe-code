@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
@@ -38,11 +39,11 @@ it(`${route} removes only the unshared header and its outgoing relationships; st
     await reopened.save(sink);
   } else if (route === "sdk") await (await api.applyStyleModelBatch(input, { version: 1, operations }, textContext)).save(sink);
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /ops --output /output --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0);
-      memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+      memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   const after = readPackage(new Uint8Array(memory.readFileSync("/output") as Buffer));
@@ -78,12 +79,12 @@ it(`${route} creates and looks up distinct native ${role} parts; strict=${strict
     const result = await api.applyStyleModelBatch(input, { version: 1, operations }, textContext);
     expect(result.results.at(-1)!.value).toBe(`/word/${role}2.xml`); await result.save(sink);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /ops --output /output --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout).data.results.at(-1).data).toBe(`/word/${role}2.xml`);
-      memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+      memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), after = readPackage(output);
@@ -113,11 +114,11 @@ it(`${route} drops an unreferenced native header without touching the body; stri
     expect(part.drop_header_part).toBeTypeOf("function"); part.drop_header_part("native"); expect(part.rels.has("native")).toBe(false); await doc.save(sink);
   } else if (route === "sdk") await (await api.applyStyleModelBatch(fixture.input, { version: 1, operations }, textContext)).save(sink);
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", fixture.input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", fixture.input); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /ops --output /output --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0);
-      memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(fixture.input);
+      memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(fixture.input);
     } finally { await shell.dispose(); }
   }
   const after = readPackage(new Uint8Array(memory.readFileSync("/output") as Buffer));
@@ -179,14 +180,14 @@ it(`retains native header ownership under ${scenario}; strict=${strict}; kind=${
     if (rejected) { await expect(pending).rejects.toBeInstanceOf(api.UnsupportedEditError); memory.writeFileSync("/output", input); }
     else await (await pending).save(sink);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", enc("sentinel")); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/output", enc("sentinel")); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /ops --output /output --force --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(rejected ? 1 : 0);
-      if (rejected) { expect(JSON.parse(result.stdout).errors[0].code).toBe("unsupported-edit"); expect(await fs.readFile("/output")).toEqual(enc("sentinel")); memory.writeFileSync("/output", input); }
-      else memory.writeFileSync("/output", await fs.readFile("/output"));
-      expect(await fs.readFile("/input")).toEqual(input);
+      if (rejected) { expect(JSON.parse(result.stdout).errors[0].code).toBe("unsupported-edit"); expect(await readFuseFile(fs, "/output")).toEqual(enc("sentinel")); memory.writeFileSync("/output", input); }
+      else memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   const after = readPackage(new Uint8Array(memory.readFileSync("/output") as Buffer));
@@ -224,12 +225,12 @@ it(`rejects ${scenario} ${method} without changing package ownership; strict=${s
   } else if (route === "sdk") {
     await expect(api.applyStyleModelBatch(fixture.input, { version: 1, operations }, textContext)).rejects.toMatchObject({ code: scenario === "missing" ? "missing-selection" : "usage" });
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", fixture.input); await fs.writeFile("/sentinel", enc("keep")); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", fixture.input); await writeFuseFile(fs, "/sentinel", enc("keep")); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx batch /input --ops-file /ops --json${method === "drop_header_part" ? " --output /sentinel --force" : ""}`);
       expect(result.exitCode).toBe(scenario === "missing" ? 1 : 2); expect(JSON.parse(result.stdout).errors[0].code).toBe(scenario === "missing" ? "missing-selection" : "usage");
-      expect(await fs.readFile("/sentinel")).toEqual(enc("keep")); expect(await fs.readFile("/input")).toEqual(fixture.input);
+      expect(await readFuseFile(fs, "/sentinel")).toEqual(enc("keep")); expect(await readFuseFile(fs, "/input")).toEqual(fixture.input);
     } finally { await shell.dispose(); }
   }
 });
@@ -259,11 +260,11 @@ it(`${route} binds a native ${role} to the actual loaded document owner; strict=
     const result = await api.applyStyleModelBatch(fixture.input, { version: 1, operations }, textContext);
     expect(result.results.at(-1)!.value).toBe(`${role}1.xml`); await result.save(sink);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", fixture.input); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", fixture.input); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /ops --output /output --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(0);
-      expect(JSON.parse(result.stdout).data.results.at(-1).data).toBe(`${role}1.xml`); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(fixture.input);
+      expect(JSON.parse(result.stdout).data.results.at(-1).data).toBe(`${role}1.xml`); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(fixture.input);
     } finally { await shell.dispose(); }
   }
   const after = readPackage(new Uint8Array(memory.readFileSync("/output") as Buffer));

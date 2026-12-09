@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import * as api from "../../src/sdk.js";
@@ -38,8 +39,8 @@ for (const selection of ["package", "paragraph", "run", "section", "comment", "r
     if (route === "sdk-batch") {
       await expect(api.executeDocumentBatch(new Uint8Array(), batch, {}, { ...textContext, encoding: { order: "input", compression: "store" } })).rejects.toMatchObject({ code: "usage" });
     } else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", encode("Retained destination")); await fs.writeFile("/ops", encode(JSON.stringify(batch)));
-      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", encode("Retained destination")); await writeFuseFile(fs, "/ops", encode(JSON.stringify(batch)));
+      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const flags = Object.entries(options).map(([key, value]) => `--${key} ${value}`).join(" ");
         const result = await shell.exec(route === "cli" ? `docx inspect /input ${flags} --json` : "docx batch /missing --ops-file /ops --json");
@@ -48,7 +49,7 @@ for (const selection of ["package", "paragraph", "run", "section", "comment", "r
         else
         if (expectedFailure) expect(envelope).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "missing-selection" }] });
         else observe(envelope);
-        expect(await fs.readFile("/input")).toEqual(input); expect(await fs.readFile("/destination")).toEqual(encode("Retained destination"));
+        expect(await readFuseFile(fs, "/input")).toEqual(input); expect(await readFuseFile(fs, "/destination")).toEqual(encode("Retained destination"));
       } finally { await shell.dispose(); }
     }
     const memory = Volume.fromJSON({ "/input": Buffer.from(input) }); expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));

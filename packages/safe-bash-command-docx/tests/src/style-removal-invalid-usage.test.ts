@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -15,8 +16,8 @@ it(`${route} rejects preexisting mismatched ${type} style usage in ${carrier}; s
   const volume = Volume.fromJSON({ "/out": "" });
   if (route === "sdk") await expect(api.editDocumentStyles(input, { operation: "styles.remove", name: "Original Selected", output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } } })).rejects.toMatchObject({ code: "invalid-package" });
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/dest", new TextEncoder().encode("Existing destination")); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const result = await shell.exec("docx styles remove /input --name 'Original Selected' --output /dest --force --json"); expect(result.exitCode).toBe(1); expect(JSON.parse(result.stdout).errors[0].code).toBe("invalid-package"); expect(await fs.readFile("/input")).toEqual(input); expect(new TextDecoder().decode(await fs.readFile("/dest"))).toBe("Existing destination"); } finally { await shell.dispose(); }
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/dest", new TextEncoder().encode("Existing destination")); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const result = await shell.exec("docx styles remove /input --name 'Original Selected' --output /dest --force --json"); expect(result.exitCode).toBe(1); expect(JSON.parse(result.stdout).errors[0].code).toBe("invalid-package"); expect(await readFuseFile(fs, "/input")).toEqual(input); expect(new TextDecoder().decode(await readFuseFile(fs, "/dest"))).toBe("Existing destination"); } finally { await shell.dispose(); }
   }
   expect(volume.readFileSync("/out")).toHaveLength(0);
 });

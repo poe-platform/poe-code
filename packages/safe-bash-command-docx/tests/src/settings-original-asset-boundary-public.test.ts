@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -54,9 +55,9 @@ it(`retains six original supplied settings children and explicitly authored defa
     expect(xmlStructure(part.settings.element.serialize())).toEqual(xmlStructure(new TextEncoder().encode(markup))); await document.save(sink);
   } else if (route === "sdk") { const batch = await api.applyStyleModelBatch(input, { version: 1, operations }, textContext); observe(batch.results.map(result => result.value)); await batch.save(sink); }
   else {
-    const fs = new MemoryFileSystem(), destination = new TextEncoder().encode("Retained destination"); await fs.writeFile("/input", input); await fs.writeFile("/output", destination); await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const response = await shell.exec("docx batch /input --ops-file /operations --output /output --force --json"); expect(response.exitCode, response.stdout + response.stderr).toBe(0); observe(JSON.parse(response.stdout).data.results.map((result: { data: unknown }) => result.data)); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/output", await fs.readFile("/output")); } finally { await shell.dispose(); }
+    const fs = createMemoryFuseFileSystem(), destination = new TextEncoder().encode("Retained destination"); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/output", destination); await writeFuseFile(fs, "/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const response = await shell.exec("docx batch /input --ops-file /operations --output /output --force --json"); expect(response.exitCode, response.stdout + response.stderr).toBe(0); observe(JSON.parse(response.stdout).data.results.map((result: { data: unknown }) => result.data)); expect(await readFuseFile(fs, "/input")).toEqual(input); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); } finally { await shell.dispose(); }
   }
   const after = readPackage(new Uint8Array(memory.readFileSync("/output") as Buffer));
   expect(after.get("supplied/settings.xml")).toEqual(supplied); const suppliedRoot = xmlStructure(new TextEncoder().encode(markup)).children.find(value => typeof value !== "string"); if (!suppliedRoot || typeof suppliedRoot === "string") throw new Error("Missing native settings root");

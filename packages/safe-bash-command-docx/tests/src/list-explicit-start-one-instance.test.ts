@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
@@ -21,11 +22,11 @@ it(`${route} ${explicit ? "restarts with concrete start one" : "continues withou
   if (route === "sdk") await api.editDocumentLists(first, { operation: "lists.add", options: { ...args, output: "-" } }, context("/second"));
   else if (route === "ordered-sdk") await api.executeDocumentBatch(first, batch, { output: "-" }, context("/second"));
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", first);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", first);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "cli" ? `docx lists add /input --kind decimal --level ${level}${explicit ? " --start 1" : ""} --text 'Second explicit one'` : `docx batch /input --ops-json '${JSON.stringify(batch)}'`;
-      const result = await shell.exec(command + " --output - > /second"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await fs.readFile("/input")).toEqual(first); memory.writeFileSync("/second", await fs.readFile("/second"));
+      const result = await shell.exec(command + " --output - > /second"); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await readFuseFile(fs, "/input")).toEqual(first); memory.writeFileSync("/second", await readFuseFile(fs, "/second"));
     } finally { await shell.dispose(); }
   }
   const second = new Uint8Array(memory.readFileSync("/second") as Buffer), saved = readPackage(second), story = nodes(xmlStructure(saved.get("word/document.xml")!)), ids = story.filter(node => node.name === `{${w}}numId`).reverse().map(node => node.attributes[`{${w}}val`]);

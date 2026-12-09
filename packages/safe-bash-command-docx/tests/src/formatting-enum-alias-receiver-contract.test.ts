@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textFixture, textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -25,6 +26,6 @@ it(`${route} treats declared MSO_THEME_COLOR_INDEX receiver as canonical getter 
     ...["name.get", "value.get", "toString.call"].map(suffix => ({ operation: `model.enum.dml.MSO_THEME_COLOR_INDEX.${suffix}`, receiver: ref("enum"), arguments: {} }))
   ], batch = { version: 1 as const, operations }, reject = state !== "theme";
   if (route === "sdk") { if (reject) await expect(api.applyStyleModelBatch(input, batch, textContext)).rejects.toMatchObject({ code: "usage" }); else { const r = await api.applyStyleModelBatch(input, batch, textContext); expect(r.affected).toBe(0); expect(r.results.slice(-3).map(r => r.value)).toEqual(["ACCENT_1", 5, "ACCENT_1 (5)"]); } }
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", enc("retained destination")); await fs.writeFile("/ops", enc(JSON.stringify(batch))); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try { const r = await shell.exec("docx batch /input --ops-file /ops --json"); expect(r.exitCode, r.stdout + r.stderr).toBe(reject ? 2 : 0); const e = JSON.parse(r.stdout); expect(e.affected).toBe(0); if (reject) { expect(e.errors[0].code).toBe("usage"); expect(e.data).toBeNull(); } else { expect(e.data.publication).toBeNull(); expect(e.data.results.slice(-3).map((r: { data: unknown }) => r.data)).toEqual(["ACCENT_1", 5, "ACCENT_1 (5)"]); } expect(await fs.readFile("/input")).toEqual(input); expect(await fs.readFile("/destination")).toEqual(enc("retained destination")); } finally { await shell.dispose(); } }
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", enc("retained destination")); await writeFuseFile(fs, "/ops", enc(JSON.stringify(batch))); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try { const r = await shell.exec("docx batch /input --ops-file /ops --json"); expect(r.exitCode, r.stdout + r.stderr).toBe(reject ? 2 : 0); const e = JSON.parse(r.stdout); expect(e.affected).toBe(0); if (reject) { expect(e.errors[0].code).toBe("usage"); expect(e.data).toBeNull(); } else { expect(e.data.publication).toBeNull(); expect(e.data.results.slice(-3).map((r: { data: unknown }) => r.data)).toEqual(["ACCENT_1", 5, "ACCENT_1 (5)"]); } expect(await readFuseFile(fs, "/input")).toEqual(input); expect(await readFuseFile(fs, "/destination")).toEqual(enc("retained destination")); } finally { await shell.dispose(); } }
   expect(readPackage(input)).toEqual(parts); expect(v.readFileSync("/input")).toEqual(Buffer.from(input)); expect((await api.Document(input, textContext)).paragraphs[0]!.text).toBe("Retain é 日本 עברית 🌊");
 });

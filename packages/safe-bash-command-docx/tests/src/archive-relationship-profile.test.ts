@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, DocumentArchiveEditor, createDocxInspectionCommandEngine, documentCompatibilityProfile, readDocumentArchive, writeArchive, type CompatibilityContent, type CompatibilityProfile } from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -16,8 +17,8 @@ it(`archive XML editor uses the native relationship profile; ${kind} strict=${st
   await writeArchive({comment: new Uint8Array(), members: [...parts].map(([name, bytes]) => ({name, bytes, directory: false, modified: new Date("2026-01-02T03:04:06Z")}))}, {async write(bytes) {memory.appendFileSync("/input", bytes);}}, {order: "input", compression: "store"}, textContext);
   const input = new Uint8Array(memory.readFileSync("/input") as Buffer), archive = await readDocumentArchive(input, textContext);
   expect([...((await Document(input, textContext)).part.rels.keys())]).toEqual(["audit"]);
-  const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-  const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+  const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+  const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
   const result = await shell.exec("docx inspect /input --json"); expect(result.exitCode, result.stderr).toBe(0);
   expect(JSON.parse(result.stdout).data.relationships.filter((edge: {owner: string}) => edge.owner === "/word/document.xml").map((edge: {id: string}) => edge.id)).toEqual(["audit"]);
   const editor = new DocumentArchiveEditor(archive), relationshipXml = editor.xml("word/_rels/document.xml.rels");
@@ -30,5 +31,5 @@ it(`archive XML editor uses the native relationship profile; ${kind} strict=${st
   visit(explicit.compatibility.content);
   expect(ids).toEqual(["wrong"]); expect(explicit.serialize()).toEqual(parts.get("word/_rels/document.xml.rels"));
   expect(() => new DocumentArchiveEditor(archive, {}, null as unknown as CompatibilityProfile)).toThrowError(expect.objectContaining({code: "usage"}));
-  expect(memory.readFileSync("/input")).toEqual(Buffer.from(input)); expect(await fs.readFile("/input")).toEqual(input);
+  expect(memory.readFileSync("/input")).toEqual(Buffer.from(input)); expect(await readFuseFile(fs, "/input")).toEqual(input);
 });

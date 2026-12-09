@@ -1,7 +1,8 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
 import * as api from "../../src/sdk.js";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
 import { readPackage, assertPackageLinks } from "../../../safe-bash-docx-engine/tests/assertions.js";
@@ -55,8 +56,8 @@ it(`${route} independently executes exact shared witness R${c.row}; variant=${c.
   if(c.error)await expect(api.applyStyleModelBatch(input,{version:1,operations},textContext)).rejects.toMatchObject({code:"usage"});
   else{const batch=await api.applyStyleModelBatch(input,{version:1,operations},textContext);observe(batch.results.map(r=>r.value));expect(batch.affected).toBe(0);await batch.save(sink);}
  }else{
-  const fs=new MemoryFileSystem();await fs.writeFile("/input",input);await fs.writeFile("/out",new TextEncoder().encode("Original destination"));const shell=new Shell({fs: fs.fuse!}).use(docxCommands({engine:api.createDocxInspectionCommandEngine({limits:textContext.limits})}));
-  try{const result=await shell.exec(`docx batch /input --ops-json '${JSON.stringify({version:1,operations})}' --json`);expect(result.exitCode,result.stdout+result.stderr).toBe(c.error?2:0);const envelope=JSON.parse(result.stdout);if(c.error){expect(envelope.ok).toBe(false);expect(envelope.errors[0].code).toBe("usage");}else observe(envelope.data.results.map((r:{data:unknown})=>r.data));expect(envelope.affected).toBe(0);expect(await fs.readFile("/input")).toEqual(input);expect(new TextDecoder().decode(await fs.readFile("/out"))).toBe("Original destination");}finally{await shell.dispose();}
+  const fs=createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy());await writeFuseFile(fs, "/input",input);await writeFuseFile(fs, "/out",new TextEncoder().encode("Original destination"));const shell=new Shell({fs}).use(docxCommands({engine:api.createDocxInspectionCommandEngine({limits:textContext.limits})}));
+  try{const result=await shell.exec(`docx batch /input --ops-json '${JSON.stringify({version:1,operations})}' --json`);expect(result.exitCode,result.stdout+result.stderr).toBe(c.error?2:0);const envelope=JSON.parse(result.stdout);if(c.error){expect(envelope.ok).toBe(false);expect(envelope.errors[0].code).toBe("usage");}else observe(envelope.data.results.map((r:{data:unknown})=>r.data));expect(envelope.affected).toBe(0);expect(await readFuseFile(fs, "/input")).toEqual(input);expect(new TextDecoder().decode(await readFuseFile(fs, "/out"))).toBe("Original destination");}finally{await shell.dispose();}
  }
  if((volume.readFileSync("/out") as Buffer).length){const after=readPackage(new Uint8Array(volume.readFileSync("/out") as Buffer));assertPackageLinks(after);expect(after.size).toBe(parts.size);for(const[name,bytes]of parts)expect(after.get(name),name).toEqual(bytes);}
  expect(volume.readFileSync("/input")).toEqual(Buffer.from(input));

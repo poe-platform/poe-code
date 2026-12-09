@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import * as api from "../../src/sdk.js";
@@ -78,15 +79,15 @@ for (const route of ["sdk", "cli"] as const)
       if (failed) { await expect(execution).rejects.toMatchObject({ code: errorCode, operationIndex: scenario === "strip-then-failure" ? 1 : 0, operationId: scenario === "shared-strip-refusal" ? "strip" : "edit" }); expect(writes).toBe(0); }
       else { data = await execution; expect(writes).toBe(scenario === "signed-read" ? 0 : 1); }
     } else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/operations", encode(JSON.stringify({ version: 1, operations }))); await fs.writeFile("/output", encode("Existing destination"));
-      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/operations", encode(JSON.stringify({ version: 1, operations }))); await writeFuseFile(fs, "/output", encode("Existing destination"));
+      const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try {
         const result = await shell.exec(`docx batch /input --ops-file /operations ${scenario === "signed-read" ? "" : "--output /output --force"} --json`);
         expect(result.exitCode, result.stdout + result.stderr).toBe(failed ? 1 : 0);
         const envelope = JSON.parse(result.stdout);
-        if (failed) { expect(envelope).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: errorCode, operationIndex: scenario === "strip-then-failure" ? 1 : 0, operationId: scenario === "shared-strip-refusal" ? "strip" : "edit" }] }); expect(await fs.readFile("/output")).toEqual(encode("Existing destination")); }
-        else { data = envelope.data; if (scenario !== "signed-read") memory.writeFileSync("/output", await fs.readFile("/output")); else expect(await fs.readFile("/output")).toEqual(encode("Existing destination")); }
-        expect(await fs.readFile("/input")).toEqual(input);
+        if (failed) { expect(envelope).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: errorCode, operationIndex: scenario === "strip-then-failure" ? 1 : 0, operationId: scenario === "shared-strip-refusal" ? "strip" : "edit" }] }); expect(await readFuseFile(fs, "/output")).toEqual(encode("Existing destination")); }
+        else { data = envelope.data; if (scenario !== "signed-read") memory.writeFileSync("/output", await readFuseFile(fs, "/output")); else expect(await readFuseFile(fs, "/output")).toEqual(encode("Existing destination")); }
+        expect(await readFuseFile(fs, "/input")).toEqual(input);
       } finally { await shell.dispose(); }
     }
     if (data) {

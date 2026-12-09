@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { readPackage } from "../../../safe-bash-docx-engine/tests/assertions.js";
@@ -60,7 +61,7 @@ it(`review public member view; strict=${strict}; kind=${kind}; route=${route}; m
     if (route !== "model") {
       const invalid = { version: 1 as const, operations: [...operations, { operation: "model.comments.Comment.id.get", receiver: ref("comment"), arguments: {} }] };
       if (route === "sdk") await expect(api.applyStyleModelBatch(input, invalid, context)).rejects.toMatchObject({ code: "usage" });
-      else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try { const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify(invalid)}' --dry-run --json`); expect(result.exitCode).toBe(2); expect(JSON.parse(result.stdout)).toMatchObject({ affected: 0, errors: [{ code: "usage" }] }); expect(await fs.readFile("/input")).toEqual(input); } finally { await shell.dispose(); } }
+      else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try { const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify(invalid)}' --dry-run --json`); expect(result.exitCode).toBe(2); expect(JSON.parse(result.stdout)).toMatchObject({ affected: 0, errors: [{ code: "usage" }] }); expect(await readFuseFile(fs, "/input")).toEqual(input); } finally { await shell.dispose(); } }
     }
     await doc.save(sink);
   } else if (route === "model") {
@@ -85,7 +86,7 @@ it(`review public member view; strict=${strict}; kind=${kind}; route=${route}; m
   } else {
     operations.push(targets[member]!);
     if (route === "sdk") { const batch = await api.applyStyleModelBatch(input, { version: 1, operations }, context); observe(batch.results.at(-1)!.value); expect(batch.affected).toBe(0); await batch.save(sink); }
-    else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const retained = enc("Retained destination"); await fs.writeFile("/destination", retained); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try { const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --dry-run --output /destination --force --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); const envelope = JSON.parse(result.stdout); observe(envelope.data.results.at(-1).data); expect(envelope.affected).toBe(0); expect(await fs.readFile("/destination")).toEqual(retained); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/output", input); } finally { await shell.dispose(); } }
+    else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const retained = enc("Retained destination"); await writeFuseFile(fs, "/destination", retained); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try { const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}' --dry-run --output /destination --force --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); const envelope = JSON.parse(result.stdout); observe(envelope.data.results.at(-1).data); expect(envelope.affected).toBe(0); expect(await readFuseFile(fs, "/destination")).toEqual(retained); expect(await readFuseFile(fs, "/input")).toEqual(input); memory.writeFileSync("/output", input); } finally { await shell.dispose(); } }
   }
   expect(new Uint8Array(memory.readFileSync("/output") as Buffer)).toEqual(input);
   expect(readPackage(new Uint8Array(memory.readFileSync("/output") as Buffer))).toEqual(readPackage(input));

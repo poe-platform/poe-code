@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, extractDocumentText, replaceDocumentText, openDocumentLocations, formatDocumentRuns } from "../../src/sdk.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -31,13 +32,13 @@ for (const strict of [false, true]) for (const route of ["sdk", "shell"] as cons
           });
           expect(result.changes).toHaveLength(1);
         } else {
-          const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-          const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+          const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+          const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
           const result = await shell.exec("docx text replace /input --find 'é日本' --with 'עברית' --all --output - > /out");
           expect(result.exitCode, result.stderr).toBe(0);
           expect(result.stdout).toBe("");
-          expect(await fs.readFile("/input")).toEqual(input);
-          memory.writeFileSync("/out", await fs.readFile("/out"));
+          expect(await readFuseFile(fs, "/input")).toEqual(input);
+          memory.writeFileSync("/out", await readFuseFile(fs, "/out"));
         }
         expect(input).toEqual(original);
         const output = new Uint8Array(memory.readFileSync("/out") as Buffer);
@@ -117,11 +118,11 @@ for (const strict of [false, true]) for (const route of ["sdk", "shell"] as cons
       ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/out", bytes); } }
     });
     else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-      const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+      const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
       try { const result = await shell.exec("docx text replace /input --find coast --with shore --all --bold false --output - > /out");
         expect(result.exitCode, result.stdout + result.stderr).toBe(0);
-        expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/out", await fs.readFile("/out"));
+        expect(await readFuseFile(fs, "/input")).toEqual(input); memory.writeFileSync("/out", await readFuseFile(fs, "/out"));
       } finally { await shell.dispose(); }
     }
     const output = new Uint8Array(memory.readFileSync("/out") as Buffer), document = await Document(output, textContext);

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textFixture, textContext, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -44,8 +45,8 @@ it(`reads XML whitespace in style flags, latent settings and custom/default mark
     let data: api.StyleInspectionData;
     if (route === "sdk") data = await api.inspectDocumentStyles(input, {}, textContext);
     else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-      try { const r = await shell.exec("docx styles list /input --json"); expect(r.exitCode, r.stdout + r.stderr).toBe(0); data = JSON.parse(r.stdout).data; expect(await fs.readFile("/input")).toEqual(input); } finally { await shell.dispose(); }
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+      try { const r = await shell.exec("docx styles list /input --json"); expect(r.exitCode, r.stdout + r.stderr).toBe(0); data = JSON.parse(r.stdout).data; expect(await readFuseFile(fs, "/input")).toEqual(input); } finally { await shell.dispose(); }
     }
     const s = data.styles[0]!; expect(s).toMatchObject({ name, builtin: !expected, defaultForType: expected, hidden: expected, locked: expected, quickStyle: expected, unhideWhenUsed: expected });
     for (const key of [...Object.keys(styleFontFlags), "keepWithNext", "keepTogether", "widowControl", "pageBreakBefore"]) expect(Reflect.get(s.direct, key), key).toBe(expected);
@@ -69,8 +70,8 @@ if (scenario.read !== null || route !== "model") it(`rejects non-XML whitespace 
   const { input } = await fixture(scenario.markup(`${whitespace}7${whitespace}`), strict, kind, carrier);
   if (route === "model") { await expect((async () => { const d = await api.Document(input, textContext); return scenario.read!(d); })()).rejects.toMatchObject({ code: "invalid-package" }); }
   else if (route === "sdk") await expect(api.inspectDocumentStyles(input, {}, textContext)).rejects.toMatchObject({ code: "invalid-package" });
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const r = await shell.exec("docx styles list /input --json"); expect(r.exitCode, r.stdout + r.stderr).toBe(1); expect(JSON.parse(r.stdout).errors[0].code).toBe("invalid-package"); expect(await fs.readFile("/input")).toEqual(input); } finally { await shell.dispose(); }
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const r = await shell.exec("docx styles list /input --json"); expect(r.exitCode, r.stdout + r.stderr).toBe(1); expect(JSON.parse(r.stdout).errors[0].code).toBe("invalid-package"); expect(await readFuseFile(fs, "/input")).toEqual(input); } finally { await shell.dispose(); }
   }
 });
 
@@ -90,8 +91,8 @@ it(`independently classifies spaced style custom/default markers without other f
     expect(() => d.styles.add_style(name, api.WD_STYLE_TYPE.PARAGRAPH)).toThrowError(api.InvalidValueError);
   } else if (route === "sdk") expect((await api.inspectDocumentStyles(input, { name }, textContext)).styles[0]).toMatchObject({ id: "Atlas", name, builtin: !expected, defaultForType: expected });
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const r = await shell.exec(`docx styles get /input --name '${name}' --json`); expect(r.exitCode, r.stdout + r.stderr).toBe(0); expect(JSON.parse(r.stdout).data.styles[0]).toMatchObject({ id: "Atlas", name, builtin: !expected, defaultForType: expected }); expect(await fs.readFile("/input")).toEqual(input); } finally { await shell.dispose(); }
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const r = await shell.exec(`docx styles get /input --name '${name}' --json`); expect(r.exitCode, r.stdout + r.stderr).toBe(0); expect(JSON.parse(r.stdout).data.styles[0]).toMatchObject({ id: "Atlas", name, builtin: !expected, defaultForType: expected }); expect(await readFuseFile(fs, "/input")).toEqual(input); } finally { await shell.dispose(); }
   }
 });
 
@@ -103,8 +104,8 @@ it(`creates distinct builtin heading beside spaced-true custom heading name; ${r
   const sink = { async write(bytes: Uint8Array) { volume.appendFileSync("/out", bytes); } };
   if (route === "model") { const d = await api.Document(input, textContext); const p = d.add_heading("Created", 1); expect(p.style?.style_id).toBe("Heading11"); expect(p.style?.name).toBe("Heading 1"); await d.save(sink); }
   else if (route === "sdk") await api.createDocument({ template: input, content: { version: 1, blocks: [{ kind: "paragraph", level: 1, text: "Created" }] } }, { output: "-" }, { ...textContext, stdout: sink, encoding: { order: "input", compression: "store" } });
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const r = await shell.exec(`docx create --template /input --content-json '{"version":1,"blocks":[{"kind":"paragraph","level":1,"text":"Created"}]}' --output /out`); expect(r.exitCode, r.stdout + r.stderr).toBe(0); volume.writeFileSync("/out", await fs.readFile("/out")); expect(await fs.readFile("/input")).toEqual(input); } finally { await shell.dispose(); }
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const r = await shell.exec(`docx create --template /input --content-json '{"version":1,"blocks":[{"kind":"paragraph","level":1,"text":"Created"}]}' --output /out`); expect(r.exitCode, r.stdout + r.stderr).toBe(0); volume.writeFileSync("/out", await readFuseFile(fs, "/out")); expect(await readFuseFile(fs, "/input")).toEqual(input); } finally { await shell.dispose(); }
   }
   const saved = readPackage(new Uint8Array(volume.readFileSync("/out") as Buffer));
   for (const [name, bytes] of parts) if (name !== "word/document.xml" && name !== "word/styles.xml") expect(saved.get(name), name).toEqual(bytes);

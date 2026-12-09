@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textFixture, textContext, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -17,8 +18,8 @@ it(`exposes reusable public ${field} names beside exact custom collisions; ${rou
   const batch = { version: 1, operations: [{ operation: "styles.get", arguments: { name: selected } }] };
   if (route === "sdk") info = await api.inspectDocumentStyles(input, { name: selected }, textContext);
   else if (route === "sdk-batch") { const r = await api.executeDocumentBatch(input, batch, {}, { ...textContext, encoding: { order: "input", compression: "store" } }); expect(r.publication).toBeNull(); info = r.results[0]!.data as api.StyleInspectionData; }
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Retained")); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try {
-    const command = route === "cli" ? `docx styles get /input --name '${selected}' --json` : `docx batch /input --ops-json '${JSON.stringify(batch)}' --json`, r = await shell.exec(command); expect(r.exitCode, r.stdout + r.stderr).toBe(0); const envelope = JSON.parse(r.stdout); expect(envelope.affected).toBe(0); info = route === "cli" ? envelope.data : envelope.data.results[0].data; expect(await fs.readFile("/input")).toEqual(original); expect(new TextDecoder().decode(await fs.readFile("/destination"))).toBe("Retained");
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", new TextEncoder().encode("Retained")); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try {
+    const command = route === "cli" ? `docx styles get /input --name '${selected}' --json` : `docx batch /input --ops-json '${JSON.stringify(batch)}' --json`, r = await shell.exec(command); expect(r.exitCode, r.stdout + r.stderr).toBe(0); const envelope = JSON.parse(r.stdout); expect(envelope.affected).toBe(0); info = route === "cli" ? envelope.data : envelope.data.results[0].data; expect(await readFuseFile(fs, "/input")).toEqual(original); expect(new TextDecoder().decode(await readFuseFile(fs, "/destination"))).toBe("Retained");
   } finally { await shell.dispose(); } }
   expect(info.styles[0]![property]).toBe("Heading 1"); expect(document.styles.at(info.styles[0]![property]!).style_id).toBe("Head");
   const memory = Volume.fromJSON({ "/out": "" }), result = await api.editDocumentStyles(input, { operation: "styles.set", name: selected, [property]: info.styles[0]![property], output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/out", bytes); } } });

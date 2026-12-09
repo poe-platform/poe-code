@@ -1,7 +1,8 @@
 import { Volume } from "memfs";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import * as source from "../../src/sdk.js";
 import { compiledPublicRuntime } from "../tests/compiled-public-runtime.js";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -90,19 +91,20 @@ it(`retained property width mutation/native64; runtime=${runtime}; strict=${stri
       }
     }
   } else {
-    const fs = new MemoryFileSystem(), retained = new TextEncoder().encode("Retained destination");
-    await fs.writeFile("/input", input);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(), retained = new TextEncoder().encode("Retained destination");
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const read = await shell.exec("docx properties get /input --name custom:Audit --json");
       expect(read.exitCode, read.stdout + read.stderr).toBe(0); expect(JSON.parse(read.stdout).data.item.properties[0].value).toBe(item.valid ? Number(item.raw) : null);
       for (const action of ["same", "dirty", "remove"] as const) {
-        await fs.writeFile("/destination", retained);
+        await writeFuseFile(fs, "/destination", retained);
         const result = await shell.exec(`docx properties ${action === "remove" ? "remove" : "set"} /input --name custom:Audit${action === "remove" ? "" : ` --value ${action === "same" && item.valid ? Number(item.raw) : 8}`} --output /destination --force --json`);
         expect(result.exitCode, result.stdout + result.stderr).toBe(item.valid ? 0 : 1);
-        if (!item.valid) { expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "unsupported-edit" }] }); expect(await fs.readFile("/destination")).toEqual(retained); }
-        else { expect(JSON.parse(result.stdout).affected).toBe(action === "same" ? 0 : 1); const bytes = await fs.readFile("/destination"); if (action === "same") expect(bytes).toEqual(input); verify(bytes, action === "remove" ? xml.replace(selected, "") : action === "dirty" ? xml.replace(`>${item.raw}</v:${item.variant}>`, `>8</v:${item.variant}>`) : xml); }
-        expect(await fs.readFile("/input")).toEqual(input);
+        if (!item.valid) { expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "unsupported-edit" }] }); expect(await readFuseFile(fs, "/destination")).toEqual(retained); }
+        else { expect(JSON.parse(result.stdout).affected).toBe(action === "same" ? 0 : 1); const bytes = await readFuseFile(fs, "/destination"); if (action === "same") expect(bytes).toEqual(input); verify(bytes, action === "remove" ? xml.replace(selected, "") : action === "dirty" ? xml.replace(`>${item.raw}</v:${item.variant}>`, `>8</v:${item.variant}>`) : xml); }
+        expect(await readFuseFile(fs, "/input")).toEqual(input);
       }
     } finally { await shell.dispose(); }
   }

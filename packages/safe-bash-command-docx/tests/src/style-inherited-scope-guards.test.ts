@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -21,8 +22,8 @@ it(`${route} ${action === "set" ? "preserves" : "rejects discarding"} inherited 
     const operation = api.editDocumentStyles(input, { operation: action === "set" ? "styles.set" : "styles.remove", name: "Original Selected", ...(action === "set" ? { bold: false } : {}), output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } } });
     if (action === "remove") await expect(operation).rejects.toMatchObject({ code: "unsupported-edit" }); else await operation;
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const result = await shell.exec(`docx styles ${action} /input --name 'Original Selected' ${action === "set" ? "--bold false " : ""}--output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(action === "set" ? 0 : 1); if (action === "remove") expect(result.stderr).toContain("unsupported-edit"); expect(await fs.readFile("/input")).toEqual(input); volume.writeFileSync("/out", await fs.readFile("/out")); } finally { await shell.dispose(); }
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const result = await shell.exec(`docx styles ${action} /input --name 'Original Selected' ${action === "set" ? "--bold false " : ""}--output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(action === "set" ? 0 : 1); if (action === "remove") expect(result.stderr).toContain("unsupported-edit"); expect(await readFuseFile(fs, "/input")).toEqual(input); volume.writeFileSync("/out", await readFuseFile(fs, "/out")); } finally { await shell.dispose(); }
   }
   if (action === "remove") { expect(volume.readFileSync("/out")).toHaveLength(0); return; }
   const output = new Uint8Array(volume.readFileSync("/out") as Buffer), before = readPackage(input), after = readPackage(output); assertPackageLinks(after); expect(after.size).toBe(before.size);

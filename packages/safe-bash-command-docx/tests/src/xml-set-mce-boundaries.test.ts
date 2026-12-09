@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { createDocxInspectionCommandEngine, replaceDocumentXmlPart, writeArchive } from "../../src/sdk.js";
 import { paragraph, textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -36,14 +37,14 @@ it(`${route} preserves ${boundary} boundary during raw MCE XML replacement; ${en
     expect(await replaceDocumentXmlPart(input, encodeXml(original), {part: "/word/document.xml", dryRun: true}, {...textContext, encoding: {order: "input", compression: "store"}})).toMatchObject({changed: false, changes: []});
     await expect(replaceDocumentXmlPart(input, encodeXml(replacementText), {part: "/word/document.xml", output: "-"}, {...textContext, encoding: {order: "input", compression: "store"}, stdout: {async write(bytes) {volume.writeFileSync("/output", bytes);}}})).rejects.toMatchObject({code: "unsupported-edit"});
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", encodeXml(original)); await fs.writeFile("/output", enc("sentinel"));
-    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/replacement", encodeXml(original)); await writeFuseFile(fs, "/output", enc("sentinel"));
+    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const noop = await shell.exec("docx xml set /input --part /word/document.xml --file /replacement --dry-run --json");
     expect(noop.exitCode, noop.stdout + noop.stderr).toBe(0); expect(JSON.parse(noop.stdout)).toMatchObject({ok: true, affected: 0, data: {changed: false}});
-    await fs.writeFile("/replacement", encodeXml(replacementText));
+    await writeFuseFile(fs, "/replacement", encodeXml(replacementText));
     const result = await shell.exec("docx xml set /input --part /word/document.xml --file /replacement --output /output --force --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(1); expect(JSON.parse(result.stdout)).toMatchObject({ok: false, data: null, affected: 0, errors: [{code: "unsupported-edit"}]});
-    expect(await fs.readFile("/input")).toEqual(input); expect(await fs.readFile("/output")).toEqual(enc("sentinel"));
+    expect(await readFuseFile(fs, "/input")).toEqual(input); expect(await readFuseFile(fs, "/output")).toEqual(enc("sentinel"));
   }
   expect(volume.readFileSync("/output")).toEqual(Buffer.from("sentinel")); expect(volume.readFileSync("/input")).toEqual(Buffer.from(input));
 });

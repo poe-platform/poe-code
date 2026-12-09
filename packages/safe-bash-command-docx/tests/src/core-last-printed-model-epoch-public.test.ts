@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { readPackage } from "../../../safe-bash-docx-engine/tests/assertions.js";
@@ -16,6 +17,6 @@ it(`core lastPrinted model rejects native invalid assigned epoch; strict=${stric
  const ops={version:1 as const,operations:[{operation:"model.document.Document.core_properties.get",receiver:ref("document"),arguments:{},resultHandle:"core"},{operation:"model.opc.coreprops.CoreProperties.last_printed.set",receiver:ref("core"),arguments:{value:"0000-03-01T00:00:00Z"}}]};
  if(route==="model"){const doc=await api.Document(input,context),core=doc.core_properties,before=core.part.blob;expect(()=>{core.last_printed=new Date("0000-03-01T00:00:00Z");}).toThrowError(expect.objectContaining({code:"usage"}));expect(core.part.blob).toEqual(before);}
  else if(route==="model-sdk")await expect(api.applyStyleModelBatch(input,ops,context)).rejects.toMatchObject({code:"usage"});
- else{const fs=new MemoryFileSystem();await fs.writeFile("/input",input);await fs.writeFile("/destination",enc("Retained destination"));const shell=new Shell({fs: fs.fuse!}).use(docxCommands({engine:api.createDocxInspectionCommandEngine({limits:context.limits})}));try{const result=await shell.exec(`docx batch /input --ops-json '${JSON.stringify(ops)}' --output /destination --force --json`);expect(result.exitCode,result.stdout+result.stderr).toBe(2);expect(JSON.parse(result.stdout)).toMatchObject({affected:0,errors:[{code:"usage"}]});expect(await fs.readFile("/input")).toEqual(input);expect(await fs.readFile("/destination")).toEqual(enc("Retained destination"));}finally{await shell.dispose();}}
+ else{const fs=createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy());await writeFuseFile(fs, "/input",input);await writeFuseFile(fs, "/destination",enc("Retained destination"));const shell=new Shell({fs}).use(docxCommands({engine:api.createDocxInspectionCommandEngine({limits:context.limits})}));try{const result=await shell.exec(`docx batch /input --ops-json '${JSON.stringify(ops)}' --output /destination --force --json`);expect(result.exitCode,result.stdout+result.stderr).toBe(2);expect(JSON.parse(result.stdout)).toMatchObject({affected:0,errors:[{code:"usage"}]});expect(await readFuseFile(fs, "/input")).toEqual(input);expect(await readFuseFile(fs, "/destination")).toEqual(enc("Retained destination"));}finally{await shell.dispose();}}
  expect(memory.readFileSync("/output")).toHaveLength(0);
 });

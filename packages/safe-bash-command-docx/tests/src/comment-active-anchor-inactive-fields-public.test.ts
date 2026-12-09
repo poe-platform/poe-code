@@ -1,7 +1,8 @@
 import { Volume } from "memfs";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import * as source from "../../src/sdk.js";
 import { compiledPublicRuntime } from "../tests/compiled-public-runtime.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -42,15 +43,16 @@ it(`active existing comment retains inactive field and marker semantics; runtime
     const pending = route === "sdk-batch" ? api.executeDocumentBatch(input, { version: 1, operations }, { output: "-" }, publication) : action === "set" ? api.editDocumentComments(input, { operation: "comments.set", options: { comment: 1, text: "Updated海🌊", output: "-" } }, publication) : api.editDocumentComments(input, { operation: "comments.remove", options: { comment: 1, output: "-" } }, publication);
     if (rejected) { await expect(pending).rejects.toMatchObject({ code: "unsupported-edit", ...(route === "sdk-batch" ? { operationIndex: 0 } : {}) }); expect(memory.statSync("/output").size).toBe(0); } else await pending;
   } else {
-    const fs = new MemoryFileSystem(), retained = new TextEncoder().encode("Retained destination");
-    await fs.writeFile("/input", input); await fs.writeFile("/destination", retained); await fs.writeFile("/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(), retained = new TextEncoder().encode("Retained destination");
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", retained); await writeFuseFile(fs, "/operations", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "cli-batch" ? "docx batch /input --ops-file /operations" : `docx comments ${action} /input --comment ${argumentsValue.comment}` + (action === "set" ? " --text 'Updated海🌊'" : "");
       const result = await shell.exec(command + " --output /destination --force --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(rejected ? 1 : 0);
-      if (rejected) { expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "unsupported-edit", ...(route === "cli-batch" ? { operationIndex: 0 } : {}) }] }); expect(await fs.readFile("/destination")).toEqual(retained); } else memory.writeFileSync("/output", await fs.readFile("/destination"));
-      expect(await fs.readFile("/input")).toEqual(original);
+      if (rejected) { expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "unsupported-edit", ...(route === "cli-batch" ? { operationIndex: 0 } : {}) }] }); expect(await readFuseFile(fs, "/destination")).toEqual(retained); } else memory.writeFileSync("/output", await readFuseFile(fs, "/destination"));
+      expect(await readFuseFile(fs, "/input")).toEqual(original);
     } finally { await shell.dispose(); }
   }
   if (!rejected) {

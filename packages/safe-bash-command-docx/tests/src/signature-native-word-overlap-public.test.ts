@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as source from "../../src/sdk.js";
 import { compiledPublicRuntime } from "../tests/compiled-public-runtime.js";
@@ -49,9 +50,10 @@ it(`signature declarations inventory native Word targets but cannot strip docume
     await expect(api.executeDocumentBatch(input, stripBatch, { output: "-" }, io)).rejects.toMatchObject({ code: "unsupported-edit", operationIndex: 0, operationId: "step1" });
     const result = await api.executeDocumentBatch(input, listBatch, {}, io); expect(result.publication).toBeNull(); data = result.results[0]!.data;
   } else {
-    const fs = new MemoryFileSystem(), destination = new TextEncoder().encode("Retained destination");
-    await fs.writeFile("/input", input); await fs.writeFile("/destination", destination); await fs.writeFile("/strip", new TextEncoder().encode(JSON.stringify(stripBatch))); await fs.writeFile("/list", new TextEncoder().encode(JSON.stringify(listBatch)));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(), destination = new TextEncoder().encode("Retained destination");
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", destination); await writeFuseFile(fs, "/strip", new TextEncoder().encode(JSON.stringify(stripBatch))); await writeFuseFile(fs, "/list", new TextEncoder().encode(JSON.stringify(listBatch)));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const strip = await shell.exec((route === "cli" ? "docx signatures remove /input" : "docx batch /input --ops-file /strip") + " --output /destination --force --json");
       expect(strip.exitCode, strip.stdout + strip.stderr).toBe(1); expect(JSON.parse(strip.stdout)).toMatchObject({ ok: false, data: null, affected: 0, locations: [], errors: [{ code: "unsupported-edit" }] });
@@ -59,7 +61,7 @@ it(`signature declarations inventory native Word targets but cannot strip docume
       expect(listed.exitCode, listed.stdout + listed.stderr).toBe(0); const envelope = JSON.parse(listed.stdout); expect(envelope).toMatchObject({ ok: true, affected: 0, errors: [] });
       data = route === "cli" ? envelope.data : envelope.data.results[0].data;
       if (route === "cli-batch") expect(envelope.data.publication).toBeNull();
-      expect(await fs.readFile("/input")).toEqual(original); expect(await fs.readFile("/destination")).toEqual(destination);
+      expect(await readFuseFile(fs, "/input")).toEqual(original); expect(await readFuseFile(fs, "/destination")).toEqual(destination);
     } finally { await shell.dispose(); }
   }
   const result = data as { items: { name: string; details: unknown }[]; relationships: unknown; verified: unknown };

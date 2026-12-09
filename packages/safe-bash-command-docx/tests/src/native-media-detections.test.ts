@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, inspectDocument, writeArchive, type InspectionData } from "../../src/sdk.js";
 import { chartFixture, chartContext } from "../../../safe-bash-docx-engine/tests/fixtures/charts.js";
@@ -18,7 +19,7 @@ it(`${route} derives ${role} feature presence from media essence ${JSON.stringif
   await writeArchive({comment: new Uint8Array(), members: [...parts].map(([name, bytes]) => ({name, bytes, directory: false, modified: new Date("2026-01-02T03:04:06Z")}))}, {async write(bytes) {memory.appendFileSync("/input", bytes);}}, {order: "input", compression: "store"}, chartContext);
   const input = new Uint8Array(memory.readFileSync("/input") as Buffer); let data: InspectionData;
   if (route === "sdk") data = await inspectDocument(input, chartContext);
-  else {const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})})); const result = await shell.exec("docx inspect /input --json"); expect(result.exitCode, result.stderr).toBe(0); data = JSON.parse(result.stdout).data; expect(await fs.readFile("/input")).toEqual(input);}
+  else {const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})})); const result = await shell.exec("docx inspect /input --json"); expect(result.exitCode, result.stderr).toBe(0); data = JSON.parse(result.stdout).data; expect(await readFuseFile(fs, "/input")).toEqual(input);}
   expect(data.features.find(feature => feature.id === "F41")!.detected).toBe(role === "glossary" || role === "custom-xml-properties");
   expect(data.features.find(feature => feature.id === "F42")!.detected).toBe(role === "settings" || role === "fontTable");
   expect(data.fonts.embedded).toEqual([]); expect(data.parts.find(part => part.name === "/audit/declared.bin")!.contentType).toBe(type + parameter);

@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
@@ -52,15 +53,15 @@ it(`${route} reserves physical ${owner} IDs for ${item.name}; ${kind} strict=${s
     if (item.expected === null) await expect(pending).rejects.toMatchObject({ code: "limit-exceeded" });
     else { const result = await pending; expect(result.results.at(-1)!.data).toBe(item.expected); expect(result.publication).toBeNull(); expect(result.results.every(result => result.affected === 0)).toBe(true); }
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/sentinel", enc("retained")); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations })));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/sentinel", enc("retained")); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations })));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const response = await shell.exec("docx batch /input --ops-file /ops --json"), envelope = JSON.parse(response.stdout);
       expect(response.exitCode, response.stdout + response.stderr).toBe(item.expected === null ? 4 : 0);
       expect(envelope.affected).toBe(0);
       if (item.expected === null) expect(envelope).toMatchObject({ ok: false, data: null, errors: [{ code: "limit-exceeded" }] });
       else { expect(envelope.data.results.at(-1).data).toBe(item.expected); expect(envelope.data.publication).toBeNull(); }
-      expect(await fs.readFile("/input")).toEqual(input); expect(await fs.readFile("/sentinel")).toEqual(enc("retained"));
+      expect(await readFuseFile(fs, "/input")).toEqual(input); expect(await readFuseFile(fs, "/sentinel")).toEqual(enc("retained"));
     } finally { await shell.dispose(); }
   }
   expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));

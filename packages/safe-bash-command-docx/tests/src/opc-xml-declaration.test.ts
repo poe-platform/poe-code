@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, getDocumentXml, inspectDocument, writeArchive } from "../../src/sdk.js";
 import { textFixture, textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -47,12 +48,12 @@ it(`${route} validates OPC ${owner} XML declaration ${codec}; ${kind} strict=${s
     if (!admitted) await expect(result).rejects.toMatchObject({ code: "invalid-package" });
     else { expect((await result).counts.paragraphs).toBe(1); expect(await getDocumentXml(input, textContext, { part: "/" + name, raw: true })).toEqual(bytes); }
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/sentinel", enc("retain"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/sentinel", enc("retain"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     const result = await shell.exec("docx inspect /input --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(admitted ? 0 : 1);
     if (!admitted) expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "invalid-package" }] });
-    else { const raw = await shell.exec(`docx xml get /input --part '/${name}' --raw > /raw`); expect(raw.exitCode, raw.stderr).toBe(0); expect(await fs.readFile("/raw")).toEqual(bytes); }
-    expect(await fs.readFile("/input")).toEqual(input); expect(await fs.readFile("/sentinel")).toEqual(enc("retain"));
+    else { const raw = await shell.exec(`docx xml get /input --part '/${name}' --raw > /raw`); expect(raw.exitCode, raw.stderr).toBe(0); expect(await readFuseFile(fs, "/raw")).toEqual(bytes); }
+    expect(await readFuseFile(fs, "/input")).toEqual(input); expect(await readFuseFile(fs, "/sentinel")).toEqual(enc("retain"));
   }
   expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));
 });

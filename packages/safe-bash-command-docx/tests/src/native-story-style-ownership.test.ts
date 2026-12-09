@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
@@ -26,12 +27,12 @@ it(`${route} rejects native ${owner} foreign style handles atomically; ${kind} s
   if (route === "sdk") {
     await expect(api.executeDocumentBatch(fixture.input, batch, { output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/output", bytes); } }, binaryResolver: { capability: "command", async *open(path) { yield new Uint8Array(memory.readFileSync(path) as Buffer); } } })).rejects.toMatchObject({ name: "OwnershipError", code: "conflict", operationIndex });
   } else {
-    const fs = new MemoryFileSystem(); for (const path of ["/input", "/foreign", "/output"]) await fs.writeFile(path, new Uint8Array(memory.readFileSync(path) as Buffer)); await fs.writeFile("/ops", enc(JSON.stringify(batch)));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); for (const path of ["/input", "/foreign", "/output"]) await writeFuseFile(fs, path, new Uint8Array(memory.readFileSync(path) as Buffer)); await writeFuseFile(fs, "/ops", enc(JSON.stringify(batch)));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec("docx batch /input --ops-file /ops --output /output --force --json"); expect(result.exitCode, result.stdout + result.stderr).toBe(1);
       expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, affected: 0, data: null, errors: [{ code: "conflict", operationIndex }] });
-      for (const path of ["/input", "/foreign", "/output"]) expect(await fs.readFile(path)).toEqual(new Uint8Array(memory.readFileSync(path) as Buffer));
+      for (const path of ["/input", "/foreign", "/output"]) expect(await readFuseFile(fs, path)).toEqual(new Uint8Array(memory.readFileSync(path) as Buffer));
     } finally { await shell.dispose(); }
   }
   expect(memory.readFileSync("/input")).toEqual(Buffer.from(fixture.input)); expect(memory.readFileSync("/foreign")).toEqual(Buffer.from(foreign.input)); expect(memory.readFileSync("/output", "utf8")).toBe("Retained destination");

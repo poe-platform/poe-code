@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, inspectDocumentSignatures, stripDocumentSignatures, writeArchive } from "../../src/sdk.js";
 import { signatureFixture, signatureRole } from "../../../safe-bash-docx-engine/tests/fixtures/signatures.js";
@@ -31,12 +32,12 @@ it(`${route} handles signature removal in ${carrier} relationships with ${retain
     if (retainedBy === "inactive") await expect(result).rejects.toMatchObject({code: "unsupported-edit"});
     else expect((await result).removedRelationships).toHaveLength(4);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})}));
     const result = await shell.exec("docx signatures remove /input --output - > /output");
     expect(result.exitCode, result.stderr).toBe(retainedBy === "inactive" ? 1 : 0);
     if (retainedBy === "inactive") expect(result.stderr).toContain("unsupported-edit");
-    memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+    memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));
   if (retainedBy === "inactive") {expect(memory.readFileSync("/output").length).toBe(0); return;}

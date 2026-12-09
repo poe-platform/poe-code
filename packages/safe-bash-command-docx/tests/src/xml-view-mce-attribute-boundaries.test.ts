@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, executeDocumentBatch } from "../../src/sdk.js";
 import { paragraph, textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -41,12 +42,12 @@ it(`${route} retains the ${carrier}/${attribute} XML attribute authority boundar
     if (allowedNoop) { const result = await pending; expect(result.publication).toMatchObject({changed: false, changes: []}); expect(result.results.every(item => item.affected === 0)).toBe(true); }
     else { await expect(pending).rejects.toMatchObject({code: "unsupported-edit"}); expect(memory.readFileSync("/output")).toEqual(Buffer.alloc(0)); }
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/output", enc("sentinel")); await fs.writeFile("/ops", enc(JSON.stringify({version: 1, operations})));
-    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx batch /input --ops-file /ops --output /output --force --json");
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/output", enc("sentinel")); await writeFuseFile(fs, "/ops", enc(JSON.stringify({version: 1, operations})));
+    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx batch /input --ops-file /ops --output /output --force --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(allowedNoop ? 0 : 1);
     const envelope = JSON.parse(result.stdout); expect(envelope.affected).toBe(0);
-    if (allowedNoop) { expect(envelope.data.publication).toMatchObject({changed: false, changes: []}); expect(readPackage(await fs.readFile("/output"))).toEqual(readPackage(input)); }
-    else { expect(envelope).toMatchObject({ok: false, data: null, errors: [{code: "unsupported-edit"}]}); expect(await fs.readFile("/output")).toEqual(enc("sentinel")); }
-    expect(await fs.readFile("/input")).toEqual(input);
+    if (allowedNoop) { expect(envelope.data.publication).toMatchObject({changed: false, changes: []}); expect(readPackage(await readFuseFile(fs, "/output"))).toEqual(readPackage(input)); }
+    else { expect(envelope).toMatchObject({ok: false, data: null, errors: [{code: "unsupported-edit"}]}); expect(await readFuseFile(fs, "/output")).toEqual(enc("sentinel")); }
+    expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
 });

@@ -1,6 +1,7 @@
 import {Volume} from "memfs";
-import {expect, it} from "vitest";
-import {MemoryFileSystem, Shell} from "@poe-platform/safe-bash";
+import {expect, it, onTestFinished} from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import {docxCommands} from "@poe-platform/safe-bash/commands/docx";
 import {Document, createDocxInspectionCommandEngine, inspectDocument, readArchive, writeArchive} from "../../src/sdk.js";
 import {textContext, textFixture} from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -31,12 +32,12 @@ it(`${route} enforces OPC central header ${headerBytes} bytes; ${kind} strict=${
   else view.setUint32(end + commentBytes + 12, old.getUint32(end + 12, true) + commentBytes, true);
   const admitted = headerBytes <= 65535, before = input.slice();
   if (route === "shell") {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/sentinel", enc("retain"));
-    const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: context.limits})})).exec("docx inspect /input --json");
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/sentinel", enc("retain"));
+    const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: context.limits})})).exec("docx inspect /input --json");
     expect(result.exitCode, result.stdout + result.stderr).toBe(admitted ? 0 : 1);
     if (!admitted) expect(JSON.parse(result.stdout)).toMatchObject({ok: false, data: null, affected: 0, errors: [{code: "invalid-container"}]});
     else expect(JSON.parse(result.stdout).data).toMatchObject({kind, dialect: strict ? "strict" : "transitional"});
-    expect(await fs.readFile("/input")).toEqual(input); expect(await fs.readFile("/sentinel")).toEqual(enc("retain"));
+    expect(await readFuseFile(fs, "/input")).toEqual(input); expect(await readFuseFile(fs, "/sentinel")).toEqual(enc("retain"));
   } else {
     const pending = route === "archive" ? readArchive(input, context) : route === "model" ? Document(input, context) : inspectDocument(input, context);
     if (!admitted) await expect(pending).rejects.toMatchObject({code: "invalid-container"});

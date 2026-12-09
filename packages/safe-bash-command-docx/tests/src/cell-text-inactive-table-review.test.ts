@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
 import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textFixture, textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -37,14 +38,14 @@ async function fixture(strict: boolean, kind: "docx" | "dotx", carrier: string, 
 for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const)
 for (const carrier of ["choice", "fallback", "process"]) for (const marker of markers)
 for (const route of ["model", "direct", "sdk-batch", "cli", "cli-batch"] as const) for (const dry of [false, true])
-it.concurrent(`whole cell text preserves inert native table history; ${strict}; ${kind}; ${carrier}; ${marker}; ${route}; dry=${dry}`, async () => {
+it.concurrent(`whole cell text preserves inert native table history; ${strict}; ${kind}; ${carrier}; ${marker}; ${route}; dry=${dry}`, async ({ onTestFinished }) => {
   const input = await fixture(strict, kind, carrier, marker, false), original = input.slice(), parts = readPackage(input), memory = Volume.fromJSON({ "/output": "" }), sink = { async write(bytes: Uint8Array) { memory.appendFileSync("/output", bytes); } }, value = "Revised 日本 עברית é 🌊", args = { table: 1, cell: "A1", text: value }, batch = { version: 1, operations: [{ operation: "tables.set", arguments: args }] }, context = { ...textContext, encoding: { order: "input" as const, compression: "store" as const }, stdout: sink };
   if (route === "model") { const doc = await api.Document(input, textContext); doc.tables[0]!.cell(0, 0).text = value; expect(doc.tables[0]!.cell(0, 0).text).toBe(value); if (!dry) await doc.save(sink); }
   else if (route === "direct") await api.editDocumentTables(input, { operation: "tables.set", options: { ...args, output: "-", dryRun: dry } }, context);
   else if (route === "sdk-batch") await api.executeDocumentBatch(input, batch, { output: "-", dryRun: dry }, context);
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Retained destination")); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try {
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", new TextEncoder().encode("Retained destination")); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try {
     const command = route === "cli" ? `docx tables set /input --table 1 --cell A1 --text '${value}'` : `docx batch /input --ops-json '${JSON.stringify(batch)}'`;
-    const result = await shell.exec(command + " --output /destination --force --json" + (dry ? " --dry-run" : "")); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, affected: 1, errors: [] }); expect(await fs.readFile("/input")).toEqual(original); if (dry) expect(await fs.readFile("/destination")).toEqual(new TextEncoder().encode("Retained destination")); else memory.writeFileSync("/output", await fs.readFile("/destination"));
+    const result = await shell.exec(command + " --output /destination --force --json" + (dry ? " --dry-run" : "")); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, affected: 1, errors: [] }); expect(await readFuseFile(fs, "/input")).toEqual(original); if (dry) expect(await readFuseFile(fs, "/destination")).toEqual(new TextEncoder().encode("Retained destination")); else memory.writeFileSync("/output", await readFuseFile(fs, "/destination"));
   } finally { await shell.dispose(); } }
   expect(input).toEqual(original);
   if (dry) { expect(memory.statSync("/output").size).toBe(0); return; }

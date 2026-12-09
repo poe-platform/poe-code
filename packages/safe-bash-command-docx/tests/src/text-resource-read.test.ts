@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { nativeStoryFixture } from "../../../safe-bash-docx-engine/tests/fixtures/native-parts.js";
@@ -19,11 +20,11 @@ it(`${route} reads the explicitly selected ${resource} resource; strict=${strict
     expect(method).toBeTypeOf("function");
     ({ item } = await method(input, { paragraph: 1, ...(resource === "runs" ? { run: 1 } : {}) }, textContext));
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx ${resource} get /input --paragraph 1${resource === "runs" ? " --run 1" : ""} --json`);
-      expect(result.exitCode, result.stdout + result.stderr).toBe(0); const envelope = JSON.parse(result.stdout); item = envelope.data.item; expect(envelope.affected).toBe(0); expect(await fs.readFile("/input")).toEqual(input);
+      expect(result.exitCode, result.stdout + result.stderr).toBe(0); const envelope = JSON.parse(result.stdout); item = envelope.data.item; expect(envelope.affected).toBe(0); expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   expect(item.text).toBe("Harbor reading"); expect(item.location.token).toBeTypeOf("string"); expect(item.properties).toBeInstanceOf(Array); expect(item.references).toEqual([]);

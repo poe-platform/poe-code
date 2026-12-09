@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { beforeAll, expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { beforeAll, expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import type * as compiledTypes from "safe-bash-command-docx/sdk";
 import { compiledPublicRuntime } from "../tests/compiled-public-runtime.js";
@@ -89,13 +90,13 @@ it(`exact whole-part encoding ancillary resource details; runtime=${runtime}; st
   if (route === "sdk") data = operation === "properties.list" ? await api.inspectDocumentProperties(input, {}, context) : operation === "fonts.list" ? await api.inspectDocumentFonts(input, {}, context) : await api.inspectDocumentPackageResources(input, operation, {}, context);
   else if (route === "sdk-batch") data = (await api.executeDocumentBatch(input, batch, {}, context)).results[0]!.data;
   else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
     try {
       const result = await shell.exec((route === "cli" ? `docx ${operation.split(".").join(" ")} /input` : `docx batch /input --ops-json '${JSON.stringify(batch)}'`) + " --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       const envelope = JSON.parse(result.stdout); data = route === "cli" ? envelope.data : envelope.data.results[0].data;
-      expect(await fs.readFile("/input")).toEqual(input);
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   const items = (data as { items: { details: unknown; location: compiledTypes.Location; references: unknown[] }[] }).items;

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textFixture, textContext, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -22,11 +23,11 @@ it(`${route} allocates collision-free ${type} style ID around ${carrier} native 
   else if (route === "create-sdk") {
     if (type === "numbering") { await expect(api.createDocument({ template: input, content: { ...content, styles: [{ name: "Added", type: "numbering" as never }] } }, { output: "-" }, pub)).rejects.toMatchObject({ code: "usage" }); expect(v.readFileSync("/out")).toHaveLength(0); expect(v.readFileSync("/input")).toEqual(Buffer.from(input)); return; }
     await api.createDocument({ template: input, content }, { output: "-" }, pub);
-  } else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/out", enc("retained destination")); await fs.writeFile("/ops", enc(JSON.stringify({ version: 1, operations }))); await fs.writeFile("/content", enc(JSON.stringify(type === "numbering" ? { ...content, styles: [{ name: "Added", type }] } : content))); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try {
+  } else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/out", enc("retained destination")); await writeFuseFile(fs, "/ops", enc(JSON.stringify({ version: 1, operations }))); await writeFuseFile(fs, "/content", enc(JSON.stringify(type === "numbering" ? { ...content, styles: [{ name: "Added", type }] } : content))); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) })); try {
     const r = await shell.exec(route === "shell-direct" ? `docx styles add /input --name Added --type ${type} --output /out --force --json` : route === "create-shell" ? "docx create --template /input --content-file /content --output /out --force --json" : "docx batch /input --ops-file /ops --output /out --force --json");
-    if (route === "shell-direct" && type === "numbering") { expect(r.exitCode, r.stdout + r.stderr).toBe(1); expect(JSON.parse(r.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "unsupported-edit" }] }); expect(await fs.readFile("/out")).toEqual(enc("retained destination")); expect(await fs.readFile("/input")).toEqual(input); return; }
-    if (route === "create-shell" && type === "numbering") { expect(r.exitCode, r.stdout + r.stderr).toBe(2); expect(JSON.parse(r.stdout).errors[0].code).toBe("usage"); expect(await fs.readFile("/out")).toEqual(enc("retained destination")); expect(await fs.readFile("/input")).toEqual(input); return; }
-    expect(r.exitCode, r.stdout + r.stderr).toBe(0); v.writeFileSync("/out", await fs.readFile("/out")); expect(await fs.readFile("/input")).toEqual(input);
+    if (route === "shell-direct" && type === "numbering") { expect(r.exitCode, r.stdout + r.stderr).toBe(1); expect(JSON.parse(r.stdout)).toMatchObject({ ok: false, data: null, affected: 0, errors: [{ code: "unsupported-edit" }] }); expect(await readFuseFile(fs, "/out")).toEqual(enc("retained destination")); expect(await readFuseFile(fs, "/input")).toEqual(input); return; }
+    if (route === "create-shell" && type === "numbering") { expect(r.exitCode, r.stdout + r.stderr).toBe(2); expect(JSON.parse(r.stdout).errors[0].code).toBe("usage"); expect(await readFuseFile(fs, "/out")).toEqual(enc("retained destination")); expect(await readFuseFile(fs, "/input")).toEqual(input); return; }
+    expect(r.exitCode, r.stdout + r.stderr).toBe(0); v.writeFileSync("/out", await readFuseFile(fs, "/out")); expect(await readFuseFile(fs, "/input")).toEqual(input);
   } finally { await shell.dispose(); } }
   const output = new Uint8Array(v.readFileSync("/out") as Buffer), saved = readPackage(output); assertPackageLinks(saved); for (const [n, bytes] of parts) if (n !== "word/styles.xml") expect(saved.get(n), n).toEqual(bytes);
   const doc = await api.Document(output, textContext); expect(doc.styles.at("Added").style_id).toBe("Style3"); expect(doc.paragraphs[0]!.style!.style_id).toBe("Style1"); expect(doc.paragraphs[0]!.text).toBe("Retain é 日本 עברית 🌊"); expect(new TextDecoder().decode(saved.get("word/styles.xml"))).toContain(inactive); expect(v.readFileSync("/input")).toEqual(Buffer.from(input));

@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, inspectDocument, replaceDocumentText, replaceDocumentXmlPart, writeArchive, type XmlElementView } from "../../src/sdk.js";
 import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -26,17 +27,17 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
   if (route.startsWith("inspect")) {
     let data;
     if (route === "inspect-sdk") data = await inspectDocument(input, context);
-    else {const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: context.limits})})).exec("docx inspect /input --json"); expect(result.exitCode, result.stderr).toBe(0); data = JSON.parse(result.stdout).data; expect(await fs.readFile("/input")).toEqual(original);}
+    else {const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: context.limits})})).exec("docx inspect /input --json"); expect(result.exitCode, result.stderr).toBe(0); data = JSON.parse(result.stdout).data; expect(await readFuseFile(fs, "/input")).toEqual(original);}
     expect(data).toMatchObject({protected: active, protection: active ? [{part: "/reports/body.xml", kind: "lock", enforced: true, edit: "sdtContentLocked"}] : []});
   } else for (const unrelated of [false, true]) {
     memory.writeFileSync("/output", "");
     // Raw/model XML uses the contract's lock-closed route without a preservation baseline.
     const find = unrelated ? "Unrelated" : "Harbor survey", replacement = encode(main.replace(find, "Changed")), reject = active && (!unrelated || route.endsWith("xml"));
     if (route.startsWith("shell")) {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", replacement);
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/replacement", replacement);
       const command = route === "shell-edit" ? `text replace /input --find '${find}' --with Changed --first --output -` : "xml set /input --part /reports/body.xml --file /replacement --output -";
-      const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: context.limits})})).exec("docx " + command + " > /output");
-      expect(result.exitCode, result.stderr).toBe(reject ? 1 : 0); expect(result.stdout).toBe(""); if (reject) expect(result.stderr).toContain("unsupported-edit"); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(original);
+      const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: context.limits})})).exec("docx " + command + " > /output");
+      expect(result.exitCode, result.stderr).toBe(reject ? 1 : 0); expect(result.stdout).toBe(""); if (reject) expect(result.stderr).toContain("unsupported-edit"); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(original);
     } else {
       const pending = route === "model-xml" ? (async () => {
         const doc = await Document(input, context);

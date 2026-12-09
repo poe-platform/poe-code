@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { readPackage } from "../../../safe-bash-docx-engine/tests/assertions.js";
@@ -47,14 +48,14 @@ it(`native property scalar; strict=${strict}; kind=${kind}; group=${field.group}
     if (valid && !field.cached) { const result = await pending; expect(result.changed).toBe(false); expect(new Uint8Array(memory.readFileSync("/output") as Buffer)).toEqual(input); }
     else await expect(pending).rejects.toMatchObject({ code: field.cached ? "usage" : "unsupported-edit" });
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const retained = enc("Retained destination"); await fs.writeFile("/destination", retained);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const retained = enc("Retained destination"); await writeFuseFile(fs, "/destination", retained);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const read = await shell.exec(`docx properties get /input --name ${key} --json`); expect(read.exitCode, read.stdout + read.stderr).toBe(0); expect(JSON.parse(read.stdout).data.item.properties[0].value).toBe(expected);
       const result = await shell.exec(`docx properties set /input --name ${key} --value ${assigned} --output /destination --force --json`); expect(result.exitCode, result.stdout + result.stderr).toBe(valid && !field.cached ? 0 : field.cached ? 2 : 1);
-      if (valid && !field.cached) { expect(JSON.parse(result.stdout).affected).toBe(0); memory.writeFileSync("/output", await fs.readFile("/destination")); expect(new Uint8Array(memory.readFileSync("/output") as Buffer)).toEqual(input); }
-      else { expect(JSON.parse(result.stdout)).toMatchObject({ affected: 0, errors: [{ code: field.cached ? "usage" : "unsupported-edit" }] }); expect(await fs.readFile("/destination")).toEqual(retained); }
-      expect(await fs.readFile("/input")).toEqual(input);
+      if (valid && !field.cached) { expect(JSON.parse(result.stdout).affected).toBe(0); memory.writeFileSync("/output", await readFuseFile(fs, "/destination")); expect(new Uint8Array(memory.readFileSync("/output") as Buffer)).toEqual(input); }
+      else { expect(JSON.parse(result.stdout)).toMatchObject({ affected: 0, errors: [{ code: field.cached ? "usage" : "unsupported-edit" }] }); expect(await readFuseFile(fs, "/destination")).toEqual(retained); }
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await shell.dispose(); }
   }
   if (!valid || field.cached) expect(memory.statSync("/output").size).toBe(0);

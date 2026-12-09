@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { createDocxInspectionCommandEngine, editDocumentBookmarks, writeArchive } from "../../src/sdk.js";
 import { chartFixture, chartContext } from "../../../safe-bash-docx-engine/tests/fixtures/charts.js";
@@ -24,7 +25,7 @@ for (const route of ["sdk", "shell"] as const) {
   await writeArchive({comment: new Uint8Array(), members: [...parts].map(([name, bytes]) => ({name, bytes, directory: false, modified: new Date("2026-01-02T03:04:06Z")}))}, {async write(bytes) {memory.appendFileSync("/input", bytes);}}, {order: "input", compression: "store"}, chartContext);
   const input = new Uint8Array(memory.readFileSync("/input") as Buffer), rejected = !native || carrier === "unknown-attribute" || carrier === "opaque-host";
   if (route === "sdk") {const pending = editDocumentBookmarks(input, {operation: "bookmarks.set", options: {bookmark: 1, name: "Bay", references: "update", output: "-"}}, {...chartContext, encoding: {order: "input", compression: "store"}, stdout: sink}); if (rejected) await expect(pending).rejects.toMatchObject({code: "unsupported-edit"}); else await pending;}
-  else {const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})})).exec("docx bookmarks set /input --bookmark 1 --name Bay --references update --output - > /output"); expect(result.exitCode, result.stderr).toBe(rejected ? 1 : 0); if (rejected) expect(result.stderr).toContain("unsupported-edit"); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);}
+  else {const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: chartContext.limits})})).exec("docx bookmarks set /input --bookmark 1 --name Bay --references update --output - > /output"); expect(result.exitCode, result.stderr).toBe(rejected ? 1 : 0); if (rejected) expect(result.stderr).toContain("unsupported-edit"); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);}
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer); if (rejected) expect(output.length).toBe(0); else {const saved = readPackage(output); for (const [name, bytes] of parts) expect(saved.get(name), name).toEqual(name === "word/document.xml" ? enc(dec(bytes).replace('w:name="Coast"', 'w:name="Bay"').replace('w:anchor="Coast"', 'w:anchor="Bay"')) : bytes);}
   expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));
  });

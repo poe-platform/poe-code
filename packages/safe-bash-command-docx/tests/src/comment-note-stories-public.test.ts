@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -26,23 +27,23 @@ it(`classic comment lifecycle in admitted note story; strict=${strict}; kind=${k
   expect(paragraph.value.part).toBe("/word/notes.xml");
   expect(locations.text({ select: paragraph.token }).text).toBe("Coastal 🌊 survey");
   const select = locations.range(paragraph.token, 0, [..."Coastal 🌊 survey"].length).token;
-  const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", enc("Retained destination"));
-  const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
+  const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", enc("Retained destination"));
+  const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: context.limits }) }));
   const sink = { async write(bytes: Uint8Array) { memory.appendFileSync("/output", bytes); } };
   const execute = async (bytes: Uint8Array, operation: "comments.add" | "comments.set" | "comments.remove", arguments_: Record<string, unknown>) => {
     memory.writeFileSync("/output", "");
     if (route === "sdk") await api.editDocumentComments(bytes, { operation, options: { ...arguments_, output: "-" } } as api.CommentEditRequest, { ...context, stdout: sink });
     else if (route === "sdk-batch") await api.executeDocumentBatch(bytes, { version: 1, operations: [{ operation, arguments: arguments_ }] }, { output: "-" }, { ...context, stdout: sink });
     else {
-      await fs.writeFile("/current", bytes); await fs.writeFile("/destination", enc("Retained destination"));
+      await writeFuseFile(fs, "/current", bytes); await writeFuseFile(fs, "/destination", enc("Retained destination"));
       const batch = { version: 1, operations: [{ operation, arguments: arguments_ }] };
-      await fs.writeFile("/operations", enc(JSON.stringify(batch)));
+      await writeFuseFile(fs, "/operations", enc(JSON.stringify(batch)));
       const command = route === "cli-batch" ? "docx batch /current --ops-file /operations" : `docx ${operation.split(".").join(" ")} /current --select '${String(arguments_.select)}'` + (operation === "comments.add" ? ` --text 'Added note' --author '' --initials null --timestamp ${timestamp}` : operation === "comments.set" ? " --text 'Updated note'" : "");
       const result = await shell.exec(command + " --output /destination --force --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, affected: 1, errors: [] });
-      expect(await fs.readFile("/current")).toEqual(bytes);
-      memory.writeFileSync("/output", await fs.readFile("/destination"));
+      expect(await readFuseFile(fs, "/current")).toEqual(bytes);
+      memory.writeFileSync("/output", await readFuseFile(fs, "/destination"));
     }
     return new Uint8Array(memory.readFileSync("/output") as Buffer);
   };
@@ -67,7 +68,7 @@ it(`classic comment lifecycle in admitted note story; strict=${strict}; kind=${k
     const remaining = (await api.inspectDocumentComments(removed, { operation: "comments.list", options: {} }, context)).items;
     expect(remaining.map(value => [value.comment_id, value.text])).toEqual([[2, "Unselected comment"]]);
     for (const [name, bytes] of before) if (name !== "word/comments.xml") expect(final.get(name), name).toEqual(bytes);
-    expect(await fs.readFile("/input")).toEqual(input); expect(new Uint8Array(memory.readFileSync("/input") as Buffer)).toEqual(input);
+    expect(await readFuseFile(fs, "/input")).toEqual(input); expect(new Uint8Array(memory.readFileSync("/input") as Buffer)).toEqual(input);
   } finally { await shell.dispose(); }
 });
 
@@ -91,14 +92,14 @@ it(`shared note comment anchor refuses atomically; strict=${strict}; kind=${kind
     await expect(pending).rejects.toMatchObject({ code: "ambiguous-selection" });
     expect(memory.statSync("/output").size).toBe(0);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const retained = enc("Retained destination"); await fs.writeFile("/destination", retained); await fs.writeFile("/operations", enc(JSON.stringify(batch)));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const retained = enc("Retained destination"); await writeFuseFile(fs, "/destination", retained); await writeFuseFile(fs, "/operations", enc(JSON.stringify(batch)));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const command = route === "cli" ? `docx comments add /input --select '${select}' --author '' --timestamp ${timestamp} --text 'Unsafe shared annotation'` : "docx batch /input --ops-file /operations";
       const result = await shell.exec(command + " --output /destination --force --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(1);
       expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, affected: 0, errors: [{ code: "ambiguous-selection" }] });
-      expect(await fs.readFile("/input")).toEqual(input); expect(await fs.readFile("/destination")).toEqual(retained);
+      expect(await readFuseFile(fs, "/input")).toEqual(input); expect(await readFuseFile(fs, "/destination")).toEqual(retained);
     } finally { await shell.dispose(); }
   }
   expect(new Uint8Array(memory.readFileSync("/input") as Buffer)).toEqual(input);

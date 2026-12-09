@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import * as api from "../../src/sdk.js";
 import { textFixture, textContext, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -22,8 +23,8 @@ it(`restarts one list through legal XML whitespace in ${axis}; ${route}; ${carri
   await api.writeArchive({ comment: new Uint8Array(), members: [...parts].map(([name, bytes]) => ({ name, bytes, directory: false, modified: new Date("2026-01-02T03:04:06Z") })) }, { async write(bytes) { memory.appendFileSync("/input", bytes); } }, { order: "input", compression: "store" }, textContext);
   const input = new Uint8Array(memory.readFileSync("/input") as Buffer);
   if (route === "sdk") await api.editDocumentLists(input, { operation: "lists.set", options: { paragraph: 1, restart: true, start: 5, output: "-" } }, { ...textContext, stdout: sink, encoding: { order: "input", compression: "store" } });
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-    try { const r = await shell.exec("docx lists set /input --paragraph 1 --restart true --start 5 --output /out --json"); expect(r.exitCode, r.stdout + r.stderr).toBe(0); memory.writeFileSync("/out", await fs.readFile("/out")); expect(await fs.readFile("/input")).toEqual(input); } finally { await shell.dispose(); }
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    try { const r = await shell.exec("docx lists set /input --paragraph 1 --restart true --start 5 --output /out --json"); expect(r.exitCode, r.stdout + r.stderr).toBe(0); memory.writeFileSync("/out", await readFuseFile(fs, "/out")); expect(await readFuseFile(fs, "/input")).toEqual(input); } finally { await shell.dispose(); }
   }
   const saved = readPackage(new Uint8Array(memory.readFileSync("/out") as Buffer)); assertPackageLinks(saved);
   for (const [name, bytes] of parts) if (name !== "word/document.xml" && name !== "word/numbering.xml") expect(saved.get(name), name).toEqual(bytes);

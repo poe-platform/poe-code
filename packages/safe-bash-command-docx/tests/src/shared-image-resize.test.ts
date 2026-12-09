@@ -1,6 +1,7 @@
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { createDocxInspectionCommandEngine, replaceDocumentImage, writeArchive } from "../../src/sdk.js";
 import { replacementPng } from "../../../safe-bash-docx-engine/tests/fixtures/image-replacement.js";
@@ -44,13 +45,13 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
   if (route === "sdk") {
     await expect(replaceDocumentImage(input, { operation: "images.replace", options: { scope, image: 1, shared: true, file: { kind: "bytes", base64: btoa(String.fromCharCode(...replacement)) }, ...dimensions, output: "-" } }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/output", bytes); } } })).rejects.toMatchObject({ code: "usage", message: "Shared replacement cannot resize occurrences." });
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/new.png", replacement); await fs.writeFile("/output", encode("unchanged"));
+    const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/new.png", replacement); await writeFuseFile(fs, "/output", encode("unchanged"));
     const size = sizing === "width" ? "--width 1in" : sizing === "height" ? "--height 0.5in" : `--width 1in --height 0.5in --fit ${sizing}`;
-    const result = await new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec(`docx images replace /input --image 1 --scope ${scope} --shared --file /new.png ${size} --output - >> /output`);
+    const result = await new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })).exec(`docx images replace /input --image 1 --scope ${scope} --shared --file /new.png ${size} --output - >> /output`);
     expect(result.exitCode, result.stderr).toBe(2); expect(result.stdout).toBe("");
     expect(result.stderr).toContain("Shared replacement cannot resize occurrences.");
-    expect(await fs.readFile("/output")).toEqual(new TextEncoder().encode("unchanged"));
-    expect(await fs.readFile("/input")).toEqual(input);
+    expect(await readFuseFile(fs, "/output")).toEqual(new TextEncoder().encode("unchanged"));
+    expect(await readFuseFile(fs, "/input")).toEqual(input);
   }
   expect(memory.readFileSync("/output", "utf8")).toBe("unchanged");
   expect(memory.readFileSync("/input")).toEqual(Buffer.from(input));

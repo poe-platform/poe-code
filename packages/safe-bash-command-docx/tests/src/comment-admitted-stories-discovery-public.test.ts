@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { createDocxInspectionCommandEngine } from "../../src/sdk.js";
 import { getDocxDiscovery, type DocxCapabilitiesData, type DocxHelpData } from "../../src/discovery.js";
@@ -11,7 +12,9 @@ it(`describes ordinary footnote/endnote comment anchors through ${route} ${surfa
   if (route === "sdk") {
     data = getDocxDiscovery({ operation: surface, inputs: [], options: surface === "help" ? { operation: "comments.add" } : {} })!.data as typeof data;
   } else {
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(surface === "help" ? "docx help comments add --json" : "docx capabilities --json");
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);

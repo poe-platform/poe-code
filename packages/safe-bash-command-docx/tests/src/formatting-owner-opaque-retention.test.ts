@@ -1,6 +1,7 @@
 import {Volume} from "memfs";
-import {expect, it} from "vitest";
-import {MemoryFileSystem, Shell} from "@poe-platform/safe-bash";
+import {expect, it, onTestFinished} from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import {docxCommands} from "@poe-platform/safe-bash/commands/docx";
 import {Document, createDocxInspectionCommandEngine, editDocumentParagraphs, formatDocumentRuns, replaceDocumentXmlPart, writeArchive} from "../../src/sdk.js";
 import {textContext, textFixture} from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -35,10 +36,10 @@ it(`${route} ${action}s native ${owner} property container beside opaque ${posit
     const replacement = enc(action === "remove" ? original.replace(properties, "") : original.replace(inner, properties + inner));
     if (route === "xml-sdk") await replaceDocumentXmlPart(input, replacement, {part: "/word/document.xml", output: "-"}, context);
     else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/replacement", replacement);
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/replacement", replacement);
       const command = route === "xml-shell" ? "xml set /input --part /word/document.xml --file /replacement" : (owner === "paragraph" ? "paragraphs set /input --paragraph 1 --keep-with-next " : "runs set /input --paragraph 1 --run 1 --bold ") + value;
-      const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(`docx ${command} --output - > /output`);
-      expect(result.exitCode, result.stdout + result.stderr).toBe(0); memory.writeFileSync("/output", await fs.readFile("/output")); expect(await fs.readFile("/input")).toEqual(input);
+      const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec(`docx ${command} --output - > /output`);
+      expect(result.exitCode, result.stdout + result.stderr).toBe(0); memory.writeFileSync("/output", await readFuseFile(fs, "/output")); expect(await readFuseFile(fs, "/input")).toEqual(input);
     }
   }
   const output = new Uint8Array(memory.readFileSync("/output") as Buffer), saved = readPackage(output);

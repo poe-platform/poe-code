@@ -820,7 +820,7 @@ impl FuseFileSystem for MountFuse {
             .ok_or_else(|| error("EISDIR", "synthetic directory"))?;
         let id = state.allocate()?;
         let core = &self.mounts[node.mount].core;
-        if open.sync && !core.supports_fsync() {
+        if open.synchronization.is_some() && !core.supports_fsync() {
             return Err(error("ENOTSUP", "synchronization unavailable"));
         }
         let handle = core.open(backing, open, options)?;
@@ -1204,7 +1204,7 @@ impl FuseFileSystem for MountFuse {
         let node = self.mutation_parent(&state, parent, name)?;
         let (entries, ancestors) = self.guards(&state, node.mount, &options.mutation)?;
         let mapped = FuseCreateOptions {
-            sync: options.sync,
+            synchronization: options.synchronization,
             mutation: FuseMutationOptions {
                 operation: options.mutation.operation.clone(),
                 entries: &entries,
@@ -1219,7 +1219,7 @@ impl FuseFileSystem for MountFuse {
         };
         let id = state.allocate()?;
         let core = &self.mounts[node.mount].core;
-        if options.sync && !core.supports_fsync() {
+        if options.synchronization.is_some() && !core.supports_fsync() {
             return Err(error("ENOTSUP", "synchronization unavailable"));
         }
         let created = core.create(node.backing.unwrap(), name, &mapped)?;

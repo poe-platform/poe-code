@@ -65,7 +65,7 @@ pub(super) fn open_resolved<'a>(
     controls: &FuseOptions<'_>,
 ) -> Result<OpenedFuseFile<'a>, String> {
     let open = FuseOpenOptions {
-        sync: open.sync,
+        synchronization: open.synchronization,
         write_operation: open.write_operation,
         access: open.access,
         special: open.special.or_else(|| {
@@ -78,7 +78,7 @@ pub(super) fn open_resolved<'a>(
         if path.entry.stat.metadata.kind == VfsEntryKind::Symlink {
             return Err("ELOOP: cannot open an unfollowed symlink".into());
         }
-        if open.sync && !fs.supports_fsync() {
+        if open.synchronization.is_some() && !fs.supports_fsync() {
             return Err("ENOTSUP: synchronization unavailable".into());
         }
         fs.open(path.entry.ino, &open, controls)
@@ -230,7 +230,7 @@ fn read_chunks<'a>(
         fs,
         resolved,
         &FuseOpenOptions {
-            sync: false,
+            synchronization: None,
             access: FuseAccess::Read,
             write_operation: None,
             special: None,

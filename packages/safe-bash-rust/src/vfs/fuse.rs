@@ -364,9 +364,12 @@ pub struct FuseRemoveOptions<'a> {
 /// lease first to preserve data. Leases may outlive a dropped borrowed view.
 /// Dropping the caller's Arc does not settle a registered lease: its retained
 /// bytes remain charged until close, remove or explicit filesystem destruction.
+/// Concurrent calls share the first settlement. Dropping a pending future keeps
+/// the lease active for another call or destruction to resume. Providers keep
+/// required authority across suspension and subscribe to cancellation wakeups.
 pub trait FuseTreeCleanup: std::fmt::Debug + Send + Sync {
-    fn remove(&self, options: &FuseOptions<'_>) -> Result<(), String>;
-    fn close(&self) -> Result<(), String>;
+    fn remove<'a>(&'a self, options: &'a FuseOptions<'a>) -> FuseFuture<'a, ()>;
+    fn close(&self) -> FuseFuture<'_, ()>;
 }
 
 /// One-shot restoration of the acquired directory's mode. Restoration ignores

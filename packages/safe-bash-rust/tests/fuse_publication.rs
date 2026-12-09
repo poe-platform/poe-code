@@ -1,14 +1,14 @@
 #[path = "support/fuse_async.rs"]
 mod fuse_async;
-use safe_bash_rust::CancellationToken;
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::{MemoryVfs, SafeBashFs};
+use safe_bash_rust::CancellationToken;
 use std::collections::VecDeque;
 use std::future::Future;
 use std::pin::pin;
 use std::sync::{
-    Arc,
     atomic::{AtomicUsize, Ordering},
+    Arc,
 };
 use std::task::{Context, Poll, Wake, Waker};
 
@@ -97,11 +97,7 @@ fn publication_is_private_and_keeps_replaced_handles_alive() {
     );
     assert_eq!(polls.load(Ordering::Relaxed), 3);
     assert_eq!(closes.load(Ordering::Relaxed), 1);
-    published
-        .cleanup
-        .unwrap()
-        .remove(&Default::default())
-        .unwrap();
+    fuse_async::block_on(published.cleanup.unwrap().remove(&Default::default())).unwrap();
     assert!(storage.lstat("/file").is_err());
 }
 
@@ -712,10 +708,7 @@ fn owned_publication_refuses_foreign_writes_and_detached_parent_without_deleting
         }
         storage.write_file("/parent/file", b"foreign").unwrap();
         assert!(
-            result
-                .cleanup
-                .unwrap()
-                .remove(&Default::default())
+            fuse_async::block_on(result.cleanup.unwrap().remove(&Default::default()))
                 .unwrap_err()
                 .starts_with("EAGAIN:")
         );

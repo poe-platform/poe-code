@@ -296,9 +296,9 @@ async fn finish_output(
     }
     let result = if let Some(cleanup) = &file.cleanup {
         let retiring = if result.is_ok() {
-            cleanup.close()
+            cleanup.close().await
         } else {
-            cleanup.remove(&Default::default())
+            cleanup.remove(&Default::default()).await
         };
         combine_cleanup(result, retiring)
     } else {

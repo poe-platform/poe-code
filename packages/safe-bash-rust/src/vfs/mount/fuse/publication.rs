@@ -81,25 +81,23 @@ impl MountFuse {
         let published = publication
             .await_backing(core.publish(node.backing.unwrap(), name, source, &mapped))
             .await?;
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| error("EIO", "mount state poisoned"))?;
         let backing = published.entry.ino;
-        match self.acquired(&mut state, &node, published.entry) {
+        let acquired = {
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| error("EIO", "mount state poisoned"))?;
+            self.acquired(&mut state, &node, published.entry)
+        };
+        match acquired {
             Ok(entry) => Ok(FusePublishedEntry {
                 entry,
                 cleanup: published.cleanup,
             }),
             Err(reason) => {
-                drop(state);
+                self.record_cleanup(core.forget(backing, 1));
                 if let Some(lease) = published.cleanup {
-                    if let Err(cleanup) = lease.remove(&Default::default()) {
-                        self.record_cleanup(Err(cleanup));
-                    }
-                }
-                if let Err(cleanup) = core.forget(backing, 1) {
-                    self.record_cleanup(Err(cleanup));
+                    self.remove_failed_cleanup(lease).await;
                 }
                 Err(reason)
             }

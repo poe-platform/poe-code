@@ -36,11 +36,18 @@ impl Drop for Attempt<'_> {
         state.running = false;
         // A dropped future releases its attempt for the next caller. A panic
         // settles a terminal error so destruction cannot wait forever.
-        state.result = self.result.take().or_else(|| {
-            std::thread::panicking().then(|| Err(error("EIO", "mount restoration interrupted")))
-        });
+        if let Some(result) = self.result.take() {
+            state.result = Some(result);
+        } else if std::thread::panicking() {
+            // A completed restoration means the panic came from cleanup. Do
+            // not retry that callback; retain its failure for destruction.
+            if state.result.is_some() {
+                state.cleanup = None;
+            }
+            state.result = Some(Err(error("EIO", "mount restoration interrupted")));
+        }
         let done = state.done.clone();
-        let settled = state.result.is_some();
+        let settled = state.result.is_some() && state.cleanup.is_none();
         drop(state);
         if settled && !std::thread::panicking() {
             if let Some(registry) = self.lease.registry.upgrade() {
@@ -84,9 +91,14 @@ impl MountModeRestore {
             Some(result) => result,
             None => self.backing.restore().await,
         };
-        let cleanup = self.state.lock().unwrap().cleanup.take();
+        let cleanup = {
+            let mut state = self.state.lock().unwrap();
+            state.result = Some(result.clone());
+            state.cleanup.clone()
+        };
         if let Some(cleanup) = cleanup {
-            let removed = cleanup.remove(&Default::default());
+            let removed = cleanup.remove(&Default::default()).await;
+            self.state.lock().unwrap().cleanup = None;
             result = result.and(removed);
         }
         attempt.result = Some(result.clone());
@@ -190,12 +202,75 @@ mod tests {
     #[derive(Debug)]
     struct OwnedCleanup(std::sync::atomic::AtomicUsize);
     impl FuseTreeCleanup for OwnedCleanup {
-        fn remove(&self, _: &FuseOptions<'_>) -> Result<(), String> {
-            self.0.fetch_add(1, Ordering::Relaxed);
-            Ok(())
+        fn remove<'a>(&'a self, _: &'a FuseOptions<'a>) -> FuseFuture<'a, ()> {
+            Box::pin(async move {
+                self.0.fetch_add(1, Ordering::Relaxed);
+                Ok(())
+            })
         }
-        fn close(&self) -> Result<(), String> {
+        fn close(&self) -> FuseFuture<'_, ()> {
             panic!("failed creation must be removed")
+        }
+    }
+    struct PendingCleanup {
+        ready: crate::CancellationToken,
+        attempts: std::sync::atomic::AtomicUsize,
+    }
+    impl std::fmt::Debug for PendingCleanup {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("PendingCleanup")
+        }
+    }
+    impl FuseTreeCleanup for PendingCleanup {
+        fn remove<'a>(&'a self, _: &'a FuseOptions<'a>) -> FuseFuture<'a, ()> {
+            Box::pin(async move {
+                self.attempts.fetch_add(1, Ordering::Relaxed);
+                self.ready.cancelled().await;
+                Ok(())
+            })
+        }
+        fn close(&self) -> FuseFuture<'_, ()> {
+            panic!("failed creation must be removed")
+        }
+    }
+    #[test]
+    fn pending_cleanup_survives_dropped_restoration_without_repeating_restore() {
+        for fail in [false, true] {
+            let fs = MountFuse::new(vec![FuseMount {
+                path: "/".into(),
+                core: Arc::new(crate::MemoryVfs::new().fuse()),
+                read_only: false,
+            }])
+            .unwrap();
+            let restored = crate::CancellationToken::new();
+            restored.cancel();
+            let backing = Arc::new(PendingRestore {
+                ready: restored,
+                attempts: std::sync::atomic::AtomicUsize::new(0),
+                fail,
+            });
+            let cleanup = Arc::new(PendingCleanup {
+                ready: crate::CancellationToken::new(),
+                attempts: std::sync::atomic::AtomicUsize::new(0),
+            });
+            let lease = fs.own_restore(1, backing.clone(), Some(cleanup.clone()));
+            let mut first = lease.restore();
+            let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+            assert!(first.as_mut().poll(&mut cx).is_pending());
+            drop(first);
+            let mut destruction = fs.destroy();
+            assert!(destruction.as_mut().poll(&mut cx).is_pending());
+            drop(destruction);
+            assert_eq!(backing.attempts.load(Ordering::Relaxed), 1);
+            cleanup.ready.cancel();
+            let expected = if fail {
+                Err("EIO: pending restore failed".into())
+            } else {
+                Ok(())
+            };
+            assert_eq!(fuse_async::block_on(fs.destroy()), expected);
+            assert_eq!(cleanup.attempts.load(Ordering::Relaxed), 3);
+            assert_eq!(backing.attempts.load(Ordering::Relaxed), 1);
         }
     }
     struct WakeCount(std::sync::atomic::AtomicUsize);

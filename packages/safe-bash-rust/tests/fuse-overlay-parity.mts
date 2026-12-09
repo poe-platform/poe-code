@@ -1052,3 +1052,32 @@ test("overlay rename does not read upper-only subtrees", async () => {
     } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
   }
 });
+
+test("overlay owned cleanup removes upper entries and hides borrowed lower trees", async () => {
+  for (const kind of ["create", "publish", "mkdir", "prepare"]) {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    if (kind === "prepare") {
+      const dir = await lower.mkdir!(lower.root, bytes("owned"), 0o755); await lower.forget(dir.ino, 1);
+      await writeFuseFile(lower, "/owned/file", bytes("lower"));
+    } else if (kind === "create" || kind === "publish") await writeFuseFile(lower, "/owned", bytes("lower"));
+    const fs = createOverlayFuseFileSystem({ lower, upper });
+    try {
+      let entry, cleanup;
+      if (kind === "prepare") { entry = await fs.lookup(fs.root, bytes("owned")); cleanup = await fs.prepareTreeCleanup!(fs.root, bytes("owned"), entry.ino); }
+      else if (kind === "mkdir") { entry = await fs.mkdir!(fs.root, bytes("owned"), 0o755, { ownCleanup: true }); cleanup = entry.cleanup; }
+      else if (kind === "create") {
+        entry = await fs.create!(fs.root, bytes("owned"), { flag: "w", access: "write", ownCleanup: true }); cleanup = entry.cleanup;
+        await fs.write!(entry.ino, entry.fh, 0n, bytes("owned")); await fs.release(entry.ino, entry.fh);
+      } else {
+        const existing = await fs.lookup(fs.root, bytes("owned"));
+        entry = await fs.publish!(fs.root, bytes("owned"), (async function* () { yield bytes("owned"); })(), { expected: existing.attr.revision!, ownCleanup: true });
+        await fs.forget(existing.ino, 1); cleanup = entry.cleanup;
+      }
+      assert.ok(cleanup); await fs.checkTreeCleanup!(cleanup, entry.ino);
+      await fs.forget(entry.ino, 1); await cleanup.remove(); await cleanup.remove();
+      await assert.rejects(fs.lookup(fs.root, bytes("owned")), { code: "ENOENT" });
+      await assert.rejects(upper.lookup(upper.root, bytes("owned")), { code: "ENOENT" });
+      if (kind !== "mkdir") assert.deepEqual(await readFuseFile(lower, kind === "prepare" ? "/owned/file" : "/owned"), bytes("lower"));
+    } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+  }
+});

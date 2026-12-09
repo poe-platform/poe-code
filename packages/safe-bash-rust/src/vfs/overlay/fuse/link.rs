@@ -21,18 +21,18 @@ impl OverlayFuse {
                 self.operation(&mut state, pins, None)?
             };
             let cancel = CancellationToken::linked(
-                [Some(&self.abort), options.mutation.operation.cancel].into_iter().flatten(),
+                [Some(&self.shared.abort), options.mutation.operation.cancel].into_iter().flatten(),
             );
             let controls = FuseOptions { cancel: Some(&cancel), removal: options.mutation.operation.removal.clone() };
             let _mutation = self.mutation(&controls).await?;
             let guards = FuseMutationOptions { operation: controls.clone(), ..options.mutation };
             self.observations(&guards)?;
             let (source, destination) = {
-                let state = self.state.lock().unwrap();
+                let state = self.shared.state.lock().unwrap();
                 (state.nodes[&ino.id].clone(), state.nodes[&parent.id].clone())
             };
             let (layer, backing) = source.selected();
-            let before = self.layers[layer].getattr(backing, None, &controls)?;
+            let before = self.shared.layers[layer].getattr(backing, None, &controls)?;
             match before.metadata.kind {
                 VfsEntryKind::Directory => return Err("EPERM: directory hardlinks are forbidden".into()),
                 VfsEntryKind::File | VfsEntryKind::Symlink => (),
@@ -61,21 +61,21 @@ impl OverlayFuse {
                     return Err("ENOTSUP: overlay copy-up cannot split a lower hardlink group".into());
                 }
                 let source_parent = source.parent.ok_or("ENOENT: overlay source has no name")?;
-                let owner = self.state.lock().unwrap().nodes[&source_parent].clone();
+                let owner = self.shared.state.lock().unwrap().nodes[&source_parent].clone();
                 if owner.children.get(&source.name) != Some(&ino.id) {
                     return Err("ENOENT: overlay source name replaced".into());
                 }
                 self.check_access(source_parent, &owner, 3, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })?;
                 let revision = before.revision.clone().ok_or("ENOTSUP: overlay source revisions unavailable")?;
-                observations.push(self.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding {
+                observations.push(self.shared.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding {
                     parent: owner.lower.ok_or("ENOENT: overlay source parent missing")?, name: source.name.clone(), expected: Some(revision),
                 }))?);
             }
-            let original_upper = existing.as_ref().and_then(|(_, entry)| self.state.lock().unwrap().nodes[&entry.ino.id].upper);
+            let original_upper = existing.as_ref().and_then(|(_, entry)| self.shared.state.lock().unwrap().nodes[&entry.ino.id].upper);
             if original_upper.is_none() && self.lower_visible(parent.id, name) {
                 if let Some(lower) = destination.lower {
                     let expected = existing.as_ref().map(|(_, entry)| entry.stat.revision.clone().ok_or("ENOTSUP: overlay destination revisions unavailable")).transpose()?;
-                    observations.push(self.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding { parent: lower, name: name.to_vec(), expected }))?);
+                    observations.push(self.shared.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding { parent: lower, name: name.to_vec(), expected }))?);
                 }
             }
             let guards = FuseMutationOptions { observations: &observations, ..guards };
@@ -88,17 +88,17 @@ impl OverlayFuse {
                 _ => FuseExpected::Absent,
             };
             let observations = self.observations(&guards)?;
-            let linked = self.layers[0].link(upper_source, upper_parent, name, &FuseLinkOptions {
+            let linked = self.shared.layers[0].link(upper_source, upper_parent, name, &FuseLinkOptions {
                 mutation: FuseMutationOptions { operation: controls, observations: &observations, ..Default::default() }, expected,
             }).await?;
             let backing = linked.ino;
             match self.adopt_upper(parent, name, linked) {
                 Ok(entry) => Ok(entry),
-                Err(reason) => { self.record(self.layers[0].forget(backing, 1)); Err(reason) }
+                Err(reason) => { self.record(self.shared.layers[0].forget(backing, 1)); Err(reason) }
             }
         }.await;
         result.map_err(|reason: String| {
-            if self.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") { "EBADF: overlay destroyed".into() } else { reason }
+            if self.shared.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") { "EBADF: overlay destroyed".into() } else { reason }
         })
     }
 }

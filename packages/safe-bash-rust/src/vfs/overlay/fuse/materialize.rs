@@ -15,13 +15,13 @@ pub(super) struct Copy {
 pub(super) struct Copying<'a>(pub &'a OverlayFuse);
 impl Drop for Copying<'_> {
     fn drop(&mut self) {
-        self.0.state.lock().unwrap().copying = false;
+        self.0.shared.state.lock().unwrap().copying = false;
     }
 }
 
 impl OverlayFuse {
     pub(super) fn settle_copy(&self, copied: &Copy, remove: bool) {
-        let mut state = self.state.lock().unwrap();
+        let mut state = self.shared.state.lock().unwrap();
         let node = state.nodes.get_mut(&copied.node).unwrap();
         let detached = remove && node.upper == Some(copied.ino);
         if detached {
@@ -34,7 +34,7 @@ impl OverlayFuse {
         self.collect(&mut state, copied.node, &mut retired);
         drop(state);
         if detached {
-            self.record(self.layers[0].forget(copied.ino, 1));
+            self.record(self.shared.layers[0].forget(copied.ino, 1));
         }
         self.record(self.forget_backing(retired));
     }
@@ -42,14 +42,14 @@ impl OverlayFuse {
     pub(super) async fn rollback_copies(&self) -> Result<(), String> {
         let mut failure = None;
         loop {
-            let Some(copied) = self.state.lock().unwrap().copies.last().cloned() else {
+            let Some(copied) = self.shared.state.lock().unwrap().copies.last().cloned() else {
                 break;
             };
             let result = async {
                 let expected = if copied.directory {
                     // Only an empty directory may be rolled back. The inode
                     // guard refuses a replacement; rmdir preserves new children.
-                    self.layers[0]
+                    self.shared.layers[0]
                         .getattr(copied.ino, None, &Default::default())?
                         .revision
                 } else {
@@ -69,11 +69,11 @@ impl OverlayFuse {
                     ..Default::default()
                 };
                 if copied.directory {
-                    self.layers[0]
+                    self.shared.layers[0]
                         .rmdir(copied.parent, &copied.name, &options)
                         .await
                 } else {
-                    self.layers[0]
+                    self.shared.layers[0]
                         .unlink(copied.parent, &copied.name, &options)
                         .await
                 }
@@ -97,7 +97,7 @@ impl OverlayFuse {
 
     pub(super) fn keep_copies(&self) {
         loop {
-            let Some(copied) = self.state.lock().unwrap().copies.last().cloned() else {
+            let Some(copied) = self.shared.state.lock().unwrap().copies.last().cloned() else {
                 break;
             };
             self.settle_copy(&copied, false);
@@ -115,18 +115,18 @@ impl OverlayFuse {
         let mut retained_bytes = 0usize;
         while let Some((ino, _lookup)) = pending.pop() {
             controls.check()?;
-            let node = self.state.lock().unwrap().nodes[&ino.id].clone();
+            let node = self.shared.state.lock().unwrap().nodes[&ino.id].clone();
             let (layer, backing) = node.selected();
-            let stat = self.layers[layer].getattr(backing, None, controls)?;
+            let stat = self.shared.layers[layer].getattr(backing, None, controls)?;
             if let Some(lower) = node
                 .lower
                 .filter(|_| node.upper.is_none() || stat.metadata.kind == VfsEntryKind::Directory)
             {
-                let stat = self.layers[1].getattr(lower, None, controls)?;
-                let parent = self.state.lock().unwrap().nodes[&node.parent.unwrap()]
+                let stat = self.shared.layers[1].getattr(lower, None, controls)?;
+                let parent = self.shared.state.lock().unwrap().nodes[&node.parent.unwrap()]
                     .lower
                     .ok_or("EAGAIN: materialization lower parent detached")?;
-                observations.push(self.layers[1].observe(
+                observations.push(self.shared.layers[1].observe(
                     FuseAtomicCondition::Entry(
                         &FuseEntryBinding {
                             parent,
@@ -185,7 +185,7 @@ impl OverlayFuse {
             for name in children {
                 let child = self.lookup_pinned(ino, &name, controls)?;
                 if child.boundary
-                    != self.state.lock().unwrap().nodes[&root.id]
+                    != self.shared.state.lock().unwrap().nodes[&root.id]
                         .boundary
                         .map(|id| self.inode(id))
                 {

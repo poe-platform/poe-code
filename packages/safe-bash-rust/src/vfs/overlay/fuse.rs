@@ -1,4 +1,5 @@
 mod copy_up;
+mod cleanup;
 mod materialize;
 mod create;
 mod link;
@@ -116,12 +117,17 @@ struct State {
     mutating: Option<CancellationToken>,
     copying: bool,
     copies: Vec<materialize::Copy>,
+    cleanups: HashMap<u64, Arc<cleanup::Cleanup>>,
+    failed_cleanups: Vec<Arc<dyn FuseTreeCleanup>>,
     destroying: bool,
     destroyed: Option<Result<(), String>>,
 }
 
 /// A retained inode view of an upper layer and its borrowed lower layer.
 pub struct OverlayFuse {
+    shared: Arc<Shared>,
+}
+struct Shared {
     scope: u64,
     layers: [Arc<dyn FuseFileSystem>; 2],
     state: Mutex<State>,
@@ -144,7 +150,7 @@ struct Completion<'a> {
 }
 impl Drop for Completion<'_> {
     fn drop(&mut self) {
-        let mut state = self.fs.state.lock().unwrap_or_else(|p| p.into_inner());
+        let mut state = self.fs.shared.state.lock().unwrap_or_else(|p| p.into_inner());
         if std::thread::panicking() {
             state
                 .failure
@@ -164,7 +170,7 @@ impl Drop for Operation<'_> {
     fn drop(&mut self) {
         let fs = self.completion.fs;
         let (held, mut retired) = {
-            let mut state = fs.state.lock().unwrap();
+            let mut state = fs.shared.state.lock().unwrap();
             for id in &self.pins {
                 state.nodes.get_mut(id).unwrap().pending -= 1;
             }
@@ -185,7 +191,7 @@ impl Drop for Operation<'_> {
         };
         if let Some(held) = held {
             fs.record(fs.close_backing(&held));
-            let mut state = fs.state.lock().unwrap();
+            let mut state = fs.shared.state.lock().unwrap();
             state.nodes.get_mut(&held.node()).unwrap().closing -= 1;
             fs.collect(&mut state, held.node(), &mut retired);
         }
@@ -200,7 +206,7 @@ struct Lookup<'a> {
 }
 impl Drop for Lookup<'_> {
     fn drop(&mut self) {
-        let mut state = self.fs.state.lock().unwrap();
+        let mut state = self.fs.shared.state.lock().unwrap();
         state.nodes.get_mut(&self.ino.id).unwrap().references -= 1;
         let mut retired = Vec::new();
         self.fs.collect(&mut state, self.ino.id, &mut retired);
@@ -216,11 +222,11 @@ struct Destruction<'a> {
 impl Drop for Destruction<'_> {
     fn drop(&mut self) {
         self.fs
-            .state
+            .shared.state
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .destroyed = Some(self.result.clone());
-        self.fs.destroyed.cancel();
+        self.fs.shared.destroyed.cancel();
     }
 }
 impl OverlayFuse {
@@ -262,18 +268,18 @@ impl OverlayFuse {
                 children: HashMap::new(),
             },
         );
-        Ok(Self {
+        Ok(Self { shared: Arc::new(Shared {
             scope: next_fuse_scope(),
             layers: [upper, lower],
             state: Mutex::new(state),
             closing: AtomicBool::new(false),
             abort: CancellationToken::new(),
             destroyed: CancellationToken::new(),
-        })
+        }) })
     }
     fn inode(&self, id: u64) -> FuseInode {
         FuseInode {
-            scope: self.scope,
+            scope: self.shared.scope,
             id,
         }
     }
@@ -281,7 +287,7 @@ impl OverlayFuse {
         let node = state
             .nodes
             .get(&ino.id)
-            .filter(|_| ino.scope == self.scope)
+            .filter(|_| ino.scope == self.shared.scope)
             .ok_or("EBADF: foreign or retired overlay inode")?;
         if ino.id != 1 && node.references == 0 && node.opens == 0 && node.dependents == 0 {
             return Err("EBADF: overlay inode no longer retained".into());
@@ -290,10 +296,10 @@ impl OverlayFuse {
     }
     fn live(&self) -> Result<MutexGuard<'_, State>, String> {
         let state = self
-            .state
+            .shared.state
             .lock()
             .map_err(|_| "EIO: overlay state poisoned")?;
-        if self.closing.load(Ordering::Acquire) {
+        if self.shared.closing.load(Ordering::Acquire) {
             return Err("EBADF: overlay destroyed".into());
         }
         Ok(state)
@@ -337,7 +343,7 @@ impl OverlayFuse {
         Ok((node, operation))
     }
     fn file(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(File, Operation<'_>), String> {
-        if fh.scope != self.scope {
+        if fh.scope != self.shared.scope {
             return Err("EBADF: foreign overlay file handle".into());
         }
         let mut state = self.live()?;
@@ -382,7 +388,7 @@ impl OverlayFuse {
         for node in nodes {
             for (layer, ino) in [node.upper, node.lower].into_iter().enumerate() {
                 if let Some(ino) = ino {
-                    let next = self.layers[layer].forget(ino, 1);
+                    let next = self.shared.layers[layer].forget(ino, 1);
                     result = result.and(next);
                 }
             }
@@ -391,17 +397,17 @@ impl OverlayFuse {
     }
     fn record(&self, result: Result<(), String>) {
         if let Err(reason) = result {
-            self.state.lock().unwrap().failure.get_or_insert(reason);
+            self.shared.state.lock().unwrap().failure.get_or_insert(reason);
         }
     }
     fn close_backing(&self, held: &Held) -> Result<(), String> {
         match held {
-            Held::File(file) => self.layers[file.layer].release(file.ino, file.fh),
+            Held::File(file) => self.shared.layers[file.layer].release(file.ino, file.fh),
             Held::Directory(dir) => {
                 let mut result = Ok(());
                 for (layer, held) in dir.layers.iter().enumerate() {
                     if let Some((ino, dh)) = held {
-                        let next = self.layers[layer].releasedir(*ino, *dh);
+                        let next = self.shared.layers[layer].releasedir(*ino, *dh);
                         result = result.and(next);
                     }
                 }
@@ -427,7 +433,7 @@ impl OverlayFuse {
         drop(state);
         let result = self.close_backing(&held);
         let retired = {
-            let mut state = self.state.lock().unwrap();
+            let mut state = self.shared.state.lock().unwrap();
             state.nodes.get_mut(&held.node()).unwrap().closing -= 1;
             let mut retired = Vec::new();
             self.collect(&mut state, held.node(), &mut retired);
@@ -444,14 +450,14 @@ impl OverlayFuse {
     fn qualify(&self, id: u64, mut stat: FuseStat) -> FuseStat {
         if stat.metadata.kind == VfsEntryKind::Directory {
             stat.metadata.identity = Some(EntryIdentity::OverlayDirectory {
-                scope: self.scope,
+                scope: self.shared.scope,
                 dev: 0,
                 ino: id,
             });
             stat.revision = stat.revision.map(|backing| FuseRevision {
-                scope: self.scope,
+                scope: self.shared.scope,
                 identity: stat.metadata.identity.clone().unwrap(),
-                version: self.state.lock().unwrap().generation,
+                version: self.shared.state.lock().unwrap().generation,
                 backing: Some(Arc::new(backing)),
             });
         }
@@ -468,7 +474,7 @@ impl OverlayFuse {
         let Some(parent) = parent else {
             return Ok(None);
         };
-        match self.layers[layer].lookup(parent, name, options) {
+        match self.shared.layers[layer].lookup(parent, name, options) {
             Ok(entry) => Ok(Some(entry)),
             Err(reason) if reason.starts_with("ENOENT:") || reason.starts_with("ENOTDIR:") => {
                 Ok(None)
@@ -490,7 +496,7 @@ impl OverlayFuse {
                 cursor.next_layer();
                 continue;
             };
-            let page = self.layers[cursor.phase].readdir(ino, dh, cursor.offset, 1, options)?;
+            let page = self.shared.layers[cursor.phase].readdir(ino, dh, cursor.offset, 1, options)?;
             if page.entries.len() > 1 || page.entries.is_empty() && !page.eof {
                 return Err("EIO: invalid overlay backing directory page".into());
             }
@@ -501,7 +507,7 @@ impl OverlayFuse {
                     if !self.lower_visible(dir.node, &entry.name) { continue; }
                     if let Some((parent, _)) = dir.layers[0] {
                         if let Some(high) = self.maybe(0, Some(parent), &entry.name, options)? {
-                            self.layers[0].forget(high.ino, 1)?;
+                            self.shared.layers[0].forget(high.ino, 1)?;
                             continue;
                         }
                     }
@@ -534,12 +540,12 @@ impl OverlayFuse {
         }
         let (layer, backing) = node.selected();
         if layer == 0 || mask & 2 == 0 && options.write_operation.is_none() {
-            return self.layers[layer].access(backing, mask, options);
+            return self.shared.layers[layer].access(backing, mask, options);
         }
         // Copy-up writes into the nearest retained upper directory. Capability
         // and destination permission checks must precede ancestor creation.
         let (destination, parents) = {
-            let state = self.state.lock().unwrap();
+            let state = self.shared.state.lock().unwrap();
             let mut current = id;
             let mut parents = Vec::new();
             loop {
@@ -553,11 +559,11 @@ impl OverlayFuse {
                 current = node.parent.ok_or("EBADF: overlay copy-up has no parent")?;
             }
         };
-        if options.synchronization.is_some() && !self.layers[0].supports_fsync() {
+        if options.synchronization.is_some() && !self.shared.layers[0].supports_fsync() {
             return Err("ENOTSUP: upper synchronization unavailable".into());
         }
-        self.layers[0].access(destination, 3, options)?;
-        self.layers[1].access(
+        self.shared.layers[0].access(destination, 3, options)?;
+        self.shared.layers[1].access(
             backing,
             mask & !2,
             &FuseAccessOptions {
@@ -565,12 +571,12 @@ impl OverlayFuse {
                 ..Default::default()
             },
         )?;
-        let stat = self.layers[1].getattr(backing, None, &options.operation)?;
+        let stat = self.shared.layers[1].getattr(backing, None, &options.operation)?;
         if (stat.metadata.mode >> 6) & mask != mask {
             return Err("EACCES: overlay access denied".into());
         }
         for parent in parents {
-            self.layers[1].access(
+            self.shared.layers[1].access(
                 parent,
                 1,
                 &FuseAccessOptions {
@@ -578,7 +584,7 @@ impl OverlayFuse {
                     ..Default::default()
                 },
             )?;
-            let stat = self.layers[1].getattr(parent, None, &options.operation)?;
+            let stat = self.shared.layers[1].getattr(parent, None, &options.operation)?;
             if (stat.metadata.mode >> 6) & 3 != 3 {
                 return Err("EACCES: overlay copy-up parent denied".into());
             }
@@ -597,7 +603,7 @@ impl OverlayFuse {
         loop {
             options.check()?;
             let (node, generation) = {
-                let state = self.state.lock().unwrap();
+                let state = self.shared.state.lock().unwrap();
                 let path = Self::child_path(&state, parent.id, name);
                 if state.removing.iter().any(|removing| path.starts_with(removing)) {
                     return Err("EAGAIN: overlay entry removal pending".into());
@@ -605,7 +611,7 @@ impl OverlayFuse {
                 (state.nodes[&parent.id].clone(), state.generation)
             };
             let (layer, ino) = node.selected();
-            if self.layers[layer]
+            if self.shared.layers[layer]
                 .getattr(ino, None, options)?
                 .metadata
                 .kind
@@ -613,7 +619,7 @@ impl OverlayFuse {
             {
                 return Err("ENOTDIR: overlay lookup parent is not a directory".into());
             }
-            self.layers[layer].access(
+            self.shared.layers[layer].access(
                 ino,
                 1,
                 &FuseAccessOptions {
@@ -630,7 +636,7 @@ impl OverlayFuse {
                     Ok(low) => low,
                     Err(reason) => {
                         if let Some(high) = high {
-                            self.record(self.layers[0].forget(high.ino, 1));
+                            self.record(self.shared.layers[0].forget(high.ino, 1));
                         }
                         return Err(reason);
                     }
@@ -645,8 +651,8 @@ impl OverlayFuse {
                     .as_ref()
                     .is_some_and(|entry| entry.stat.metadata.kind != VfsEntryKind::Directory)
             {
-                if let Err(reason) = self.layers[1].forget(low.take().unwrap().ino, 1) {
-                    self.record(self.layers[0].forget(high.ino, 1));
+                if let Err(reason) = self.shared.layers[1].forget(low.take().unwrap().ino, 1) {
+                    self.record(self.shared.layers[0].forget(high.ino, 1));
                     return Err(reason);
                 }
             }
@@ -658,7 +664,7 @@ impl OverlayFuse {
             let side = usize::from(high.is_none());
             let backing = selected.ino;
             let acquired: Result<Option<(u64, Option<u64>, bool)>, String> = (|| {
-                let mut state = self.state.lock().unwrap();
+                let mut state = self.shared.state.lock().unwrap();
                 if state.generation != generation {
                     return Ok(None);
                 }
@@ -739,14 +745,14 @@ impl OverlayFuse {
                 let mut cleanup = Ok(());
                 for (layer, entry) in [high, low].into_iter().enumerate() {
                     if let Some(entry) = entry {
-                        let next = self.layers[layer].forget(entry.ino, 1);
+                        let next = self.shared.layers[layer].forget(entry.ino, 1);
                         cleanup = cleanup.and(next);
                     }
                 }
                 if let Err(reason) = cleanup {
                     if let Ok(Some((id, _, _))) = &acquired {
                         let retired = {
-                            let mut state = self.state.lock().unwrap();
+                            let mut state = self.shared.state.lock().unwrap();
                             state.nodes.get_mut(id).unwrap().references -= 1;
                             let mut retired = Vec::new();
                             self.collect(&mut state, *id, &mut retired);
@@ -774,11 +780,11 @@ impl FuseFileSystem for OverlayFuse {
         self.inode(1)
     }
     fn destroy(&self) -> FuseFuture<'_, ()> {
-        self.closing.store(true, Ordering::Release);
-        self.abort.cancel();
+        self.shared.closing.store(true, Ordering::Release);
+        self.shared.abort.cancel();
         Box::pin(async move {
             let pending: Vec<_> = self
-                .state
+                .shared.state
                 .lock()
                 .unwrap()
                 .operations
@@ -788,9 +794,15 @@ impl FuseFileSystem for OverlayFuse {
             for done in pending {
                 done.cancelled().await;
             }
+            let mutation = self.mutation(&Default::default()).await?;
+            drop(mutation);
+            let failed = self.shared.state.lock().unwrap().failed_cleanups.clone();
+            for cleanup in failed { self.discard_cleanup(cleanup).await; }
+            let cleanups: Vec<_> = self.shared.state.lock().unwrap().cleanups.values().cloned().collect();
+            for cleanup in cleanups { self.record(cleanup.remove(&Default::default()).await); }
             let _mutation = self.mutation(&Default::default()).await?;
             let work = {
-                let mut state = self.state.lock().unwrap();
+                let mut state = self.shared.state.lock().unwrap();
                 if let Some(result) = &state.destroyed {
                     return result.clone();
                 }
@@ -809,9 +821,9 @@ impl FuseFileSystem for OverlayFuse {
                 }
             };
             let Some((files, directories, mut nodes, failure)) = work else {
-                self.destroyed.cancelled().await;
+                self.shared.destroyed.cancelled().await;
                 return self
-                    .state
+                    .shared.state
                     .lock()
                     .unwrap()
                     .destroyed
@@ -838,6 +850,16 @@ impl FuseFileSystem for OverlayFuse {
             completion.result = result.clone();
             result
         })
+    }
+    fn prepare_tree_cleanup<'a>(&'a self, parent: FuseInode, name: &'a [u8], ino: FuseInode, options: &'a FuseMutationOptions<'a>) -> FuseFuture<'a, Arc<dyn FuseTreeCleanup>> {
+        Box::pin(self.prepare_cleanup(parent, name, ino, options))
+    }
+    fn check_tree_cleanup(&self, cleanup: &Arc<dyn FuseTreeCleanup>, ino: FuseInode, options: &FuseOptions<'_>) -> Result<(), String> {
+        options.check()?;
+        let state = self.live()?;
+        self.node(&state, ino)?;
+        if state.cleanups.values().any(|lease| lease.ino == ino && Arc::ptr_eq(&(lease.clone() as Arc<dyn FuseTreeCleanup>), cleanup)) { Ok(()) }
+        else { Err("EAGAIN: foreign or settled overlay cleanup".into()) }
     }
     fn lookup(
         &self,
@@ -885,11 +907,11 @@ impl FuseFileSystem for OverlayFuse {
         options.check()?;
         let stat = if let Some(fh) = fh {
             let (file, _operation) = self.file(ino, fh)?;
-            self.layers[file.layer].getattr(file.ino, Some(file.fh), options)?
+            self.shared.layers[file.layer].getattr(file.ino, Some(file.fh), options)?
         } else {
             let (node, _operation) = self.admit(ino)?;
             let (layer, backing) = node.selected();
-            self.layers[layer].getattr(backing, None, options)?
+            self.shared.layers[layer].getattr(backing, None, options)?
         };
         Ok(self.qualify(ino.id, stat))
     }
@@ -904,14 +926,14 @@ impl FuseFileSystem for OverlayFuse {
                 options.check()?;
                 let (_, _operation) = self.admit(ino)?;
                 let cancel = CancellationToken::linked(
-                    [Some(&self.abort), options.cancel].into_iter().flatten(),
+                    [Some(&self.shared.abort), options.cancel].into_iter().flatten(),
                 );
                 let controls = FuseOptions {
                     cancel: Some(&cancel),
                     removal: options.removal.clone(),
                 };
                 let _mutation = self.mutation(&controls).await?;
-                let node = self.state.lock().unwrap().nodes[&ino.id].clone();
+                let node = self.shared.state.lock().unwrap().nodes[&ino.id].clone();
                 self.check_access(
                     ino.id,
                     &node,
@@ -927,7 +949,7 @@ impl FuseFileSystem for OverlayFuse {
                     },
                 )?;
                 if open.access.writable() && node.upper.is_none() {
-                    let kind = self.layers[1]
+                    let kind = self.shared.layers[1]
                         .getattr(node.lower.unwrap(), None, &controls)?
                         .metadata
                         .kind;
@@ -949,13 +971,13 @@ impl FuseFileSystem for OverlayFuse {
                 } else {
                     node.selected()
                 };
-                let fh = self.layers[layer].open(backing, open, &controls).await?;
+                let fh = self.shared.layers[layer].open(backing, open, &controls).await?;
                 if let Err(reason) = controls.check() {
-                    self.record(self.layers[layer].release(backing, fh));
+                    self.record(self.shared.layers[layer].release(backing, fh));
                     return Err(reason);
                 }
                 let id = {
-                    let mut state = self.state.lock().unwrap();
+                    let mut state = self.shared.state.lock().unwrap();
                     match state.allocate() {
                         Ok(id) => {
                             state.nodes.get_mut(&ino.id).unwrap().opens += 1;
@@ -972,19 +994,19 @@ impl FuseFileSystem for OverlayFuse {
                         }
                         Err(reason) => {
                             drop(state);
-                            self.record(self.layers[layer].release(backing, fh));
+                            self.record(self.shared.layers[layer].release(backing, fh));
                             return Err(reason);
                         }
                     }
                 };
                 Ok(FuseFileHandle {
-                    scope: self.scope,
+                    scope: self.shared.scope,
                     id,
                 })
             }
             .await;
             result.map_err(|reason: String| {
-                if self.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") {
+                if self.shared.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") {
                     "EBADF: overlay destroyed".into()
                 } else {
                     reason
@@ -1099,7 +1121,7 @@ impl FuseFileSystem for OverlayFuse {
     ) -> Result<FuseFileInfo, String> {
         options.check()?;
         let (file, _operation) = self.file(ino, fh)?;
-        self.layers[file.layer].file_info(file.ino, file.fh, options)
+        self.shared.layers[file.layer].file_info(file.ino, file.fh, options)
     }
     fn seek_end(
         &self,
@@ -1109,7 +1131,7 @@ impl FuseFileSystem for OverlayFuse {
     ) -> Result<u64, String> {
         options.check()?;
         let (file, _operation) = self.file(ino, fh)?;
-        self.layers[file.layer].seek_end(file.ino, file.fh, options)
+        self.shared.layers[file.layer].seek_end(file.ino, file.fh, options)
     }
     fn probe_read(
         &self,
@@ -1119,7 +1141,7 @@ impl FuseFileSystem for OverlayFuse {
     ) -> Result<FuseReadiness, String> {
         options.check()?;
         let (file, _operation) = self.file(ino, fh)?;
-        self.layers[file.layer].probe_read(file.ino, file.fh, options)
+        self.shared.layers[file.layer].probe_read(file.ino, file.fh, options)
     }
     fn read(
         &self,
@@ -1131,7 +1153,7 @@ impl FuseFileSystem for OverlayFuse {
     ) -> Result<Vec<u8>, String> {
         options.check()?;
         let (file, _operation) = self.file(ino, fh)?;
-        self.layers[file.layer].read(file.ino, file.fh, offset, size, options)
+        self.shared.layers[file.layer].read(file.ino, file.fh, offset, size, options)
     }
     fn write(
         &self,
@@ -1143,7 +1165,7 @@ impl FuseFileSystem for OverlayFuse {
     ) -> Result<usize, String> {
         options.check()?;
         let (file, _operation) = self.file(ino, fh)?;
-        self.layers[file.layer].write(file.ino, file.fh, offset, bytes, options)
+        self.shared.layers[file.layer].write(file.ino, file.fh, offset, bytes, options)
     }
     fn append(
         &self,
@@ -1154,7 +1176,7 @@ impl FuseFileSystem for OverlayFuse {
     ) -> Result<FuseAppendResult, String> {
         options.check()?;
         let (file, _operation) = self.file(ino, fh)?;
-        self.layers[file.layer].append(file.ino, file.fh, bytes, options)
+        self.shared.layers[file.layer].append(file.ino, file.fh, bytes, options)
     }
     fn flush(
         &self,
@@ -1164,10 +1186,10 @@ impl FuseFileSystem for OverlayFuse {
     ) -> Result<(), String> {
         options.check()?;
         let (file, _operation) = self.file(ino, fh)?;
-        self.layers[file.layer].flush(file.ino, file.fh, options)
+        self.shared.layers[file.layer].flush(file.ino, file.fh, options)
     }
     fn supports_fsync(&self) -> bool {
-        self.layers.iter().any(|layer| layer.supports_fsync())
+        self.shared.layers.iter().any(|layer| layer.supports_fsync())
     }
     fn fsync(
         &self,
@@ -1178,12 +1200,12 @@ impl FuseFileSystem for OverlayFuse {
     ) -> Result<(), String> {
         options.check()?;
         let (file, _operation) = self.file(ino, fh)?;
-        self.layers[file.layer].fsync(file.ino, file.fh, data_only, options)
+        self.shared.layers[file.layer].fsync(file.ino, file.fh, data_only, options)
     }
     fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String> {
         let mut state = self.live()?;
         self.node(&state, ino)?;
-        if fh.scope != self.scope
+        if fh.scope != self.shared.scope
             || !state
                 .files
                 .get(&fh.id)
@@ -1199,7 +1221,7 @@ impl FuseFileSystem for OverlayFuse {
         options.check()?;
         let (node, _operation) = self.admit(ino)?;
         let (layer, backing) = node.selected();
-        self.layers[layer].readlink(backing, options)
+        self.shared.layers[layer].readlink(backing, options)
     }
     fn opendir(
         &self,
@@ -1208,17 +1230,17 @@ impl FuseFileSystem for OverlayFuse {
     ) -> Result<FuseDirectoryHandle, String> {
         options.check()?;
         let (node, _operation) = self.admit(ino)?;
-        if !self.state.lock().unwrap().removing.is_empty() { return Err("EAGAIN: overlay removal pending".into()); }
+        if !self.shared.state.lock().unwrap().removing.is_empty() { return Err("EAGAIN: overlay removal pending".into()); }
         let mut directory = Directory {
             node: ino.id,
-            generation: self.state.lock().unwrap().generation,
+            generation: self.shared.state.lock().unwrap().generation,
             layers: [None, None],
             cursor: Cursor::default(),
             high_water: 0,
         };
         for (layer, backing) in [node.upper, node.lower].into_iter().enumerate() {
             if let Some(backing) = backing {
-                match self.layers[layer].opendir(backing, options) {
+                match self.shared.layers[layer].opendir(backing, options) {
                     Ok(dh) => directory.layers[layer] = Some((backing, dh)),
                     Err(reason) => {
                         self.record(self.close_backing(&Held::Directory(directory)));
@@ -1227,7 +1249,7 @@ impl FuseFileSystem for OverlayFuse {
                 }
             }
         }
-        let mut state = self.state.lock().unwrap();
+        let mut state = self.shared.state.lock().unwrap();
         let id = match state.allocate() {
             Ok(id) => id,
             Err(reason) => {
@@ -1239,7 +1261,7 @@ impl FuseFileSystem for OverlayFuse {
         state.nodes.get_mut(&ino.id).unwrap().opens += 1;
         state.directories.insert(id, directory);
         Ok(FuseDirectoryHandle {
-            scope: self.scope,
+            scope: self.shared.scope,
             id,
         })
     }
@@ -1252,7 +1274,7 @@ impl FuseFileSystem for OverlayFuse {
         options: &FuseOptions<'_>,
     ) -> Result<FuseDirectoryPage, String> {
         options.check()?;
-        if dh.scope != self.scope {
+        if dh.scope != self.shared.scope {
             return Err("EBADF: foreign overlay directory handle".into());
         }
         let (held, _operation) = {
@@ -1268,14 +1290,14 @@ impl FuseFileSystem for OverlayFuse {
             (held, operation)
         };
         {
-            let state = self.state.lock().unwrap();
+            let state = self.shared.state.lock().unwrap();
             if held.generation != state.generation || !state.removing.is_empty() {
                 return Err("EAGAIN: overlay directory changed".into());
             }
         }
         for (layer, backing) in held.layers.iter().enumerate() {
             if let Some((ino, dh)) = backing {
-                self.layers[layer].readdir(*ino, *dh, 0, 0, options)?;
+                self.shared.layers[layer].readdir(*ino, *dh, 0, 0, options)?;
             }
         }
         if offset > held.high_water {
@@ -1301,7 +1323,7 @@ impl FuseFileSystem for OverlayFuse {
         }
         let entries = self.page(&held, &mut cursor, maximum, options)?;
         {
-            let mut state = self.state.lock().unwrap();
+            let mut state = self.shared.state.lock().unwrap();
             if held.generation != state.generation || !state.removing.is_empty() {
                 return Err("EAGAIN: overlay directory changed".into());
             }
@@ -1318,7 +1340,7 @@ impl FuseFileSystem for OverlayFuse {
     fn releasedir(&self, ino: FuseInode, dh: FuseDirectoryHandle) -> Result<(), String> {
         let mut state = self.live()?;
         self.node(&state, ino)?;
-        if dh.scope != self.scope
+        if dh.scope != self.shared.scope
             || !state
                 .directories
                 .get(&dh.id)
@@ -1333,17 +1355,21 @@ impl FuseFileSystem for OverlayFuse {
 }
 
 
-impl Drop for OverlayFuse {
+
+impl Drop for Shared {
     fn drop(&mut self) {
-        // Dropping a borrowed view retires its tokens. Async rollback and its
-        // errors require explicit destroy, as with the other composed views.
         let Ok(state) = self.state.get_mut() else { return; };
-        let files = std::mem::take(&mut state.files);
-        let directories = std::mem::take(&mut state.directories);
-        let mut nodes = std::mem::take(&mut state.nodes);
-        for file in files.into_values() { let _ = self.close_backing(&Held::File(file)); }
-        for directory in directories.into_values() { let _ = self.close_backing(&Held::Directory(directory)); }
-        nodes.remove(&1);
-        let _ = self.forget_backing(nodes.into_values().collect());
+        for file in state.files.values() { let _ = self.layers[file.layer].release(file.ino, file.fh); }
+        for directory in state.directories.values() {
+            for (layer, backing) in directory.layers.iter().enumerate() {
+                if let Some((ino, dh)) = backing { let _ = self.layers[layer].releasedir(*ino, *dh); }
+            }
+        }
+        for (id, node) in &state.nodes {
+            if *id == 1 { continue; }
+            for (layer, ino) in [node.upper, node.lower].into_iter().enumerate() {
+                if let Some(ino) = ino { let _ = self.layers[layer].forget(ino, 1); }
+            }
+        }
     }
 }

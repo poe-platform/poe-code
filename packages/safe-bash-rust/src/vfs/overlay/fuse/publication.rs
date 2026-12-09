@@ -67,7 +67,7 @@ impl OverlayFuse {
                     return Err("ENOTSUP: symlink identity publication unavailable".into());
                 }
             }
-            if options.backup.is_some() || !options.remove.is_empty() || options.own_cleanup {
+            if options.backup.is_some() || !options.remove.is_empty() || options.own_cleanup && matches!(content, Content::Symlink(_)) {
                 return Err("ENOTSUP: overlay publication cleanup and companion mutations unavailable".into());
             }
             options.mutation.operation.check()?;
@@ -80,7 +80,7 @@ impl OverlayFuse {
                 self.operation(&mut state, pins, None)?
             };
             let cancel = CancellationToken::linked(
-                [Some(&self.abort), options.mutation.operation.cancel].into_iter().flatten(),
+                [Some(&self.shared.abort), options.mutation.operation.cancel].into_iter().flatten(),
             );
             let controls = FuseOptions {
                 cancel: Some(&cancel), removal: options.mutation.operation.removal.clone(),
@@ -104,8 +104,8 @@ impl OverlayFuse {
             }) {
                 return Err("EINVAL: invalid publication target kind".into());
             }
-            let parent_node = self.state.lock().unwrap().nodes[&parent.id].clone();
-            let existing_node = existing.as_ref().map(|(_, entry)| self.state.lock().unwrap().nodes[&entry.ino.id].clone());
+            let parent_node = self.shared.state.lock().unwrap().nodes[&parent.id].clone();
+            let existing_node = existing.as_ref().map(|(_, entry)| self.shared.state.lock().unwrap().nodes[&entry.ino.id].clone());
             let original_upper = existing_node.as_ref().and_then(|node| node.upper);
             if options.preserve_identity {
                 let Some((_, entry)) = &existing else { return Err("ENOTSUP: preserve-identity requires an existing file".into()); };
@@ -119,7 +119,7 @@ impl OverlayFuse {
             let mut observations = guards.observations.to_vec();
             if original_upper.is_none() && self.lower_visible(parent.id, name) {
                 if let Some(lower) = parent_node.lower {
-                    observations.push(self.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding {
+                    observations.push(self.shared.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding {
                         parent: lower, name: name.to_vec(), expected: options.expected.clone(),
                     }))?);
                 }
@@ -133,7 +133,7 @@ impl OverlayFuse {
                 expected: original_upper.and(options.expected.clone()),
                 max_bytes: options.max_bytes, mode: options.mode,
                 atime_ns: options.atime_ns, mtime_ns: options.mtime_ns,
-                preserve_identity: options.preserve_identity,
+                preserve_identity: options.preserve_identity, own_cleanup: options.own_cleanup,
                 ..Default::default()
             };
             let committing = RefCell::new(None);
@@ -145,27 +145,34 @@ impl OverlayFuse {
                         source: Some(source), held: &committing, eof: false, closed: false,
                         acquire: Box::pin(async {
                             let mutation = self.mutation(&mapped.mutation.operation).await?;
-                            if expected_node.is_some() && self.state.lock().unwrap().nodes[&parent.id].children.get(name).copied() != expected_node {
+                            if expected_node.is_some() && self.shared.state.lock().unwrap().nodes[&parent.id].children.get(name).copied() != expected_node {
                                 return Err("EAGAIN: overlay publication binding changed".into());
                             }
                             Ok(mutation)
                         }),
                     };
-                    self.layers[0].publish(upper, name, Box::new(source), &mapped).await?
+                    self.shared.layers[0].publish(upper, name, Box::new(source), &mapped).await?
                 },
                 Content::Symlink(target) => FusePublishedEntry {
-                    entry: self.layers[0].publish_symlink(upper, name, target, &mapped).await?,
+                    entry: self.shared.layers[0].publish_symlink(upper, name, target, &mapped).await?,
                     cleanup: None,
                 },
             };
             let backing = published.entry.ino;
             match self.adopt_upper(parent, name, published.entry) {
-                Ok(entry) => Ok(FusePublishedEntry { entry, cleanup: None }),
-                Err(reason) => { self.record(self.layers[0].forget(backing, 1)); Err(reason) }
+                Ok(entry) => {
+                    let cleanup = published.cleanup.map(|cleanup| self.own_cleanup(_operation.completion.id, parent, name, &entry, cleanup));
+                    Ok(FusePublishedEntry { entry, cleanup })
+                },
+                Err(reason) => {
+                    self.record(self.shared.layers[0].forget(backing, 1));
+                    if let Some(cleanup) = published.cleanup { self.discard_cleanup(cleanup).await; }
+                    Err(reason)
+                }
             }
         }.await;
         result.map_err(|reason: String| {
-            if self.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") {
+            if self.shared.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") {
                 "EBADF: overlay destroyed".into()
             } else { reason }
         })

@@ -5,6 +5,26 @@ import semver from "semver";
 
 const dependencyFields = ["dependencies", "peerDependencies", "optionalDependencies"];
 
+export function selectLockstepVersion(versions, targetMajor = "") {
+  if (!versions.length || versions.some(version => !semver.valid(version))) {
+    throw new Error("Expected valid published versions.");
+  }
+  const highest = semver.rsort([...versions])[0];
+  const next = semver.inc(highest, "patch");
+  if (!next) throw new Error("Cannot increment the shared package version.");
+  if (targetMajor === "") return next;
+
+  const target = `${targetMajor}.0.0`;
+  if (semver.valid(target) !== target) {
+    throw new Error(`Invalid target major: ${targetMajor}`);
+  }
+  if (semver.major(highest) > Number(targetMajor)) {
+    throw new Error(`Target major ${targetMajor} is older than published ${highest}.`);
+  }
+  // Retrying a partial publication stays within the requested major.
+  return semver.gt(target, next) ? target : next;
+}
+
 function assertManifest(manifest, packageDir) {
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
     throw new Error(`Expected ${packageDir}/package.json to contain an object.`);

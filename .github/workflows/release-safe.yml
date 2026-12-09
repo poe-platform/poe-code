@@ -1,6 +1,12 @@
 name: Release scoped safe packages
 on:
-  workflow_dispatch: null
+  workflow_dispatch:
+    inputs:
+      major:
+        description: Target major version (for example 1); empty selects the next patch
+        required: false
+        type: string
+        default: ""
 permissions:
   contents: write
   id-token: write
@@ -86,11 +92,13 @@ jobs:
         shell: bash
         env:
           PUBLISHED_VERSION: ${{ steps.queue-check.outputs.version }}
+          TARGET_MAJOR: ${{ inputs.major }}
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
           import { appendFileSync } from "node:fs";
           import semver from "semver";
+          import { selectLockstepVersion } from "./scripts/prepare-lockstep-release.mjs";
           const versions = [];
           if (process.env.PUBLISHED_VERSION) {
             if (!semver.valid(process.env.PUBLISHED_VERSION)) throw new Error("Invalid completed-publication version");
@@ -131,7 +139,7 @@ jobs:
             if (!published.length || published.some(version => !semver.valid(version))) throw new Error(`${fullName}: invalid registry versions`);
             versions.push(...published);
           }
-          let next = semver.inc(versions.sort(semver.rcompare)[0], "patch");
+          let next = selectLockstepVersion(versions, process.env.TARGET_MAJOR);
           // A cached history may omit a recent partial publication. Check every package
           // at the exact candidate before packaging; never reuse an occupied artifact.
           for (let attempt = 0; attempt < 100; attempt++) {

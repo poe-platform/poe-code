@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { prepareLockstepRelease } from "./prepare-lockstep-release.mjs";
+import { prepareLockstepRelease, selectLockstepVersion } from "./prepare-lockstep-release.mjs";
 
 describe("prepareLockstepRelease", () => {
   it("sets every package version and exact intra-group dependency range", () => {
@@ -38,5 +38,43 @@ describe("prepareLockstepRelease", () => {
     ]);
 
     expect(() => prepareLockstepRelease(manifests, "1.2.3")).toThrow("Duplicate package name");
+  });
+});
+
+describe("selectLockstepVersion", () => {
+  it("keeps ordinary releases at the next shared patch", () => {
+    expect(selectLockstepVersion(["0.1.909", "0.1.911", "0.1.910"])).toBe("0.1.912");
+  });
+
+  it("starts the requested major across packages at different versions", () => {
+    expect(selectLockstepVersion(["0.1.910", "0.1.911"], "1")).toBe("1.0.0");
+  });
+
+  it("advances a partial major publication without another major bump", () => {
+    expect(selectLockstepVersion(["0.1.911", "1.0.0"], "1")).toBe("1.0.1");
+    expect(selectLockstepVersion(["0.1.911", "1.0.0", "1.0.1"], "1")).toBe("1.0.2");
+  });
+
+  it("uses the latest patch within the requested major", () => {
+    expect(selectLockstepVersion(["1.2.9", "1.2.10"], "1")).toBe("1.2.11");
+  });
+
+  it("graduates a prerelease without skipping its major", () => {
+    expect(selectLockstepVersion(["0.1.911", "1.0.0-rc.1"], "1")).toBe("1.0.0");
+  });
+
+  it("rejects a major older than published artifacts", () => {
+    expect(() => selectLockstepVersion(["2.0.0"], "1")).toThrow("older than");
+  });
+
+  it.each(["major", "-1", "01", "1.2", "1.0.0", "1e2", " 1", "9007199254740992"])(
+    "rejects an invalid target major %s", (major) => {
+      expect(() => selectLockstepVersion(["0.1.911"], major)).toThrow("target major");
+    }
+  );
+
+  it("rejects missing or malformed published versions", () => {
+    expect(() => selectLockstepVersion([], "1")).toThrow("published versions");
+    expect(() => selectLockstepVersion(["invalid"], "1")).toThrow("published versions");
   });
 });

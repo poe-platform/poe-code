@@ -206,9 +206,9 @@ test("native stream does not forward mutable caller controls to the backend", as
   finally { await stream.return(undefined); }
 });
 
-test("whole-file reads ignore undeclared stream and resolver options", async () => {
+test("whole-file reads ignore undeclared stream options", async () => {
   const core = await fixture();
-  const value = await Reflect.apply(readFuseFile, undefined, [core, "/file", { start: 4, endExclusive: 6, root: {} }]);
+  const value = await Reflect.apply(readFuseFile, undefined, [core, "/file", { start: 4, endExclusive: 6 }]);
   assert.equal(new TextDecoder().decode(value), "abcdef");
 });
 
@@ -217,4 +217,15 @@ test("native path validation reports EINVAL for invalid path values", async () =
   for (const value of [42, null, undefined, {}, new Uint8Array([102])]) {
     await assert.rejects(Reflect.apply(resolveFusePath, undefined, [core, value]), { code: "EINVAL" });
   }
+});
+
+
+test("finite nonseekable files collect to EOF while preserving read caps and positioned-read refusal", async () => {
+  const raw = await fixture();
+  const fs = { ...raw, async fileInfo() { return { seekable: false, wholeFile: true }; } };
+  try {
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file")), "abcdef");
+    await assert.rejects(readFuseFile(fs, "/file", { maxBytes: 5 }), { code: "EFBIG" });
+    await assert.rejects(readFuseFileStream(fs, "/file", { start: 1 }).next(), { code: "ESPIPE" });
+  } finally { await raw.destroy(); }
 });

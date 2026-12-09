@@ -121,6 +121,7 @@ export interface FileSystemCapabilities {
 }
 
 export interface FsOptions {
+  readonly removal?: import("./fuse.js").FuseRemovalContext;
   /** Optional virtual device path traversal quotas; disabled by default. */
   readonly pathLimits?: import("./virtual-path.js").PathLimits;
   readonly signal?: AbortSignal;

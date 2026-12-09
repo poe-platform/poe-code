@@ -275,9 +275,8 @@ pub extern "C" fn safe_bash_create_session(
     max_file_bytes: f64,
     max_retained_bytes: f64,
     max_metadata_units: f64,
-    max_files: f64,
 ) -> u32 {
-    if [max_bytes, max_file_bytes, max_retained_bytes, max_metadata_units, max_files]
+    if [max_bytes, max_file_bytes, max_retained_bytes, max_metadata_units]
         .iter().any(|value| *value != f64::INFINITY && (!value.is_finite() || *value < 0. || value.fract() != 0. || *value > 9_007_199_254_740_991.)) {
         return 0;
     }
@@ -286,7 +285,6 @@ pub extern "C" fn safe_bash_create_session(
         max_file_bytes: max_file_bytes as usize,
         max_retained_bytes: max_retained_bytes as usize,
         max_metadata_units: max_metadata_units as usize,
-        max_entries: max_files as usize,
         ..Default::default()
     }) else { return 0 };
     vfs.set_devices(crate::vfs::memory::Devices::Null);
@@ -1916,10 +1914,10 @@ mod tests {
     #[test]
     fn memory_limits_admit_the_initial_namespace_before_creating_a_session() {
         let unlimited = f64::INFINITY;
-        assert_eq!(safe_bash_create_session(unlimited, unlimited, unlimited, 0., unlimited), 0);
-        assert_eq!(safe_bash_create_session(unlimited, unlimited, unlimited, 8., unlimited), 0);
-        assert_eq!(safe_bash_create_session(unlimited, unlimited, 39., unlimited, unlimited), 0);
-        let id = safe_bash_create_session(unlimited, unlimited, 40., 9., unlimited);
+        assert_eq!(safe_bash_create_session(unlimited, unlimited, unlimited, 0.), 0);
+        assert_eq!(safe_bash_create_session(unlimited, unlimited, unlimited, 8.), 0);
+        assert_eq!(safe_bash_create_session(unlimited, unlimited, 39., unlimited), 0);
+        let id = safe_bash_create_session(unlimited, unlimited, 40., 9.);
         assert_ne!(id, 0);
         let map = sessions().lock().unwrap();
         let session = map.get(&id).unwrap();
@@ -1931,7 +1929,7 @@ mod tests {
 
     #[test]
     fn unit_wasm_ffi_session_lifecycle_limits_and_exec() {
-        let id = safe_bash_create_session(256. * 1024. * 1024., f64::INFINITY, f64::INFINITY, f64::INFINITY, 100_000.);
+        let id = safe_bash_create_session(f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::INFINITY);
         assert!(id > 0);
 
         let path = b"/workspace/ffi.txt";
@@ -1978,7 +1976,7 @@ mod tests {
 
     #[test]
     fn unit_wasm_ffi_mkdir_symlink_export_vfs_and_elapsed_ms() {
-        let id = safe_bash_create_session(256. * 1024. * 1024., f64::INFINITY, f64::INFINITY, f64::INFINITY, 100_000.);
+        let id = safe_bash_create_session(f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::INFINITY);
         unsafe {
             let dir = b"/workspace/sub";
             assert_eq!(safe_bash_mkdir_all(id, dir.as_ptr(), dir.len()), 0);

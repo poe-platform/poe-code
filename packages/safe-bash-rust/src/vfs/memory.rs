@@ -263,11 +263,11 @@ pub struct MemoryVfsLimits {
 impl Default for MemoryVfsLimits {
     fn default() -> Self {
         Self {
-            max_total_bytes: 256 * 1024 * 1024,
+            max_total_bytes: usize::MAX,
             max_file_bytes: usize::MAX,
             max_retained_bytes: usize::MAX,
             max_metadata_units: usize::MAX,
-            max_entries: 100_000,
+            max_entries: usize::MAX,
             max_symlink_hops: 32,
             max_path_bytes: usize::MAX,
             max_path_components: usize::MAX,

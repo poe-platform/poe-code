@@ -959,6 +959,15 @@ impl FuseFileSystem for OverlayFuse {
     ) -> FuseFuture<'a, FuseDirectoryCreation> {
         Box::pin(self.make_directory(parent, name, mode, options))
     }
+    fn symlink<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &'a [u8],
+        target: &'a [u8],
+        options: &'a FuseMutationOptions<'a>,
+    ) -> FuseFuture<'a, FuseEntry> {
+        Box::pin(self.make_symlink(parent, name, target, options))
+    }
     fn file_info(
         &self,
         ino: FuseInode,

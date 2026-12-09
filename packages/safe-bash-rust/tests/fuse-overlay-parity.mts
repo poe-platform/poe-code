@@ -347,3 +347,35 @@ test("overlay mkdir rejects a stale lower ancestor before copy-up", async () => 
     await fs.forget(parent.ino, 1);
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+test("overlay symlink copies parent, preserves target and invalidates directory", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const original = await lower.mkdir!(lower.root, bytes("parent"), 0o755);
+  await lower.forget(original.ino, 1);
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const parent = await fs.lookup(fs.root, bytes("parent"));
+    const dh = await fs.opendir(parent.ino);
+    const link = await fs.symlink!(parent.ino, bytes("link"), bytes("../missing/target"));
+    assert.deepEqual(await fs.readlink(link.ino), bytes("../missing/target"));
+    const same = await fs.lookup(parent.ino, bytes("link"));
+    assert.equal(same.ino, link.ino);
+    await assert.rejects(fs.readdir(parent.ino, dh, 0n, 10), { code: "EAGAIN" });
+    await fs.releasedir(parent.ino, dh);
+    const source = await lower.lookup(lower.root, bytes("parent"));
+    await assert.rejects(lower.lookup(source.ino, bytes("link")), { code: "ENOENT" });
+    await lower.forget(source.ino, 1);
+    await fs.forget(link.ino, 2); await fs.forget(parent.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay symlink refuses existing lower entries", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/exists", bytes("original"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    await assert.rejects(fs.symlink!(fs.root, bytes("exists"), bytes("target")), { code: "EEXIST" });
+    assert.deepEqual(await readFuseFile(fs, "/exists"), bytes("original"));
+    await assert.rejects(upper.lookup(upper.root, bytes("exists")), { code: "ENOENT" });
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});

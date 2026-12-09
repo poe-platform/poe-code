@@ -25,7 +25,7 @@ function fixture(authentication: { maxResponseBytes?: number } = {}) {
     return Response.json({ jsonrpc: "2.0", id: request.id, result: { protocolVersion: "2025-03-26", capabilities: {}, serverInfo: { name: "private-token", version: "1" } } },
       { headers: { "Mcp-Session-Id": "owned-session" } });
   });
-  const shell = new Shell({ fs: createMemoryFileSystem(), env: { TOKEN: "private-token" }, commands: new CommandRegistry([
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: { TOKEN: "private-token" }, commands: new CommandRegistry([
     createRemoteMcpManagementCommand([server], { authentication: { fetch, ...authentication } }) ]) });
   return { shell, fetch, requests };
 }
@@ -76,7 +76,7 @@ it.each(["--max-response-bytes=0", "--max-response-bytes=1.5", "--max-response-b
 
 it("selects a literal leading-dash server name while retaining the host request deadline", async () => {
   const f = fixture();
-  const shell = new Shell({ fs: createMemoryFileSystem(), env: { TOKEN: "private-token" }, commands: new CommandRegistry([
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: { TOKEN: "private-token" }, commands: new CommandRegistry([
     createRemoteMcpManagementCommand([{ ...server, name: "-catalog" }], { authentication: { fetch: f.fetch, requestTimeoutMs: 100 } }) ]) });
   const deadline = vi.spyOn(AbortSignal, "timeout");
   try {
@@ -88,7 +88,7 @@ it("selects a literal leading-dash server name while retaining the host request 
 
 it("fails missing credentials before making a connection", async () => {
   const f = fixture();
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry([
     createRemoteMcpManagementCommand([server], { authentication: { fetch: f.fetch } }) ]) });
   try {
     const result = await shell.exec("mcp auth catalog");
@@ -154,7 +154,7 @@ function oauthFixture(args = ["auth", "catalog", "--json"], tokenFailures = 0) {
   const carrier = createCommandArguments(args), controller = new AbortController();
   const context: CommandContext = { command: "mcp", args: carrier.args, argumentValues: carrier,
     signal: controller.signal, stdin: toByteSource(""), stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
-    stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }, cwd: "/", env: { ID: "shell-client" }, fs: createMemoryFileSystem() };
+    stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }, cwd: "/", env: { ID: "shell-client" }, fs: createMemoryFileSystem().fuse! };
   return { context, servers, binding, fetch, observer, opener, controller, output: () => ({ stdout, stderr }) };
 }
 
@@ -289,7 +289,7 @@ it("propagates a cached connection summary sink failure without writing a mislea
   try {
     await expect(command.execute({ command: "mcp", args: carrier.args, argumentValues: carrier, signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { write: async () => { throw failure; } }, stderr: { write: errors },
-      cwd: "/", env: { TOKEN: "private-token" }, fs: createMemoryFileSystem() })).rejects.toBe(failure);
+      cwd: "/", env: { TOKEN: "private-token" }, fs: createMemoryFileSystem().fuse! })).rejects.toBe(failure);
     expect(errors).not.toHaveBeenCalled();
   } finally { await f.shell.dispose(); }
 });

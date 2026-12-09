@@ -22,7 +22,7 @@ it.each((["sdk", "management"] as const).flatMap(route => (["maxArtifactBytes", 
     Object.defineProperty(options, field, { enumerable: false });
     const run = async () => {
       if (route === "sdk") return (await generateRemoteMcpArtifact(initRemoteMcpConfiguration([entry]).configuration, options)).artifact;
-      const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([createRemoteMcpManagementCommand([entry], { generation: options })]) });
+      const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry([createRemoteMcpManagementCommand([entry], { generation: options })]) });
       try { const result = await shell.exec("mcp generate"); if (result.exitCode) throw new Error(result.stderr); return JSON.parse(result.stdout); }
       finally { await shell.dispose(); }
     };

@@ -17,7 +17,7 @@ vi.mock("./artifact.js", () => ({ generateRemoteMcpArtifact: vi.fn(async () => (
 it.each([" ", "="])("retains all management host ceilings with %j CLI values", async separator => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input.json", new TextEncoder().encode("{}"));
-  const shell = new Shell({ fs, commands: new CommandRegistry([createRemoteMcpManagementCommand([
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([createRemoteMcpManagementCommand([
     { name: "catalog", url: "https://catalog.example/mcp", tools: [] }
   ], {
     resources: { maxInputBytes: 200, requestTimeoutMs: 100, maxResponseBytes: 300 },
@@ -50,7 +50,7 @@ it.each([" ", "="])("retains all management host ceilings with %j CLI values", a
 it("imports with an unlimited host deadline without creating a timer", async () => {
   const fs = createMemoryFileSystem();
   await fs.writeFile("/input.json", new TextEncoder().encode("{}"));
-  const shell = new Shell({ fs, commands: new CommandRegistry([createRemoteMcpManagementCommand([
+  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([createRemoteMcpManagementCommand([
     { name: "catalog", url: "https://catalog.example/mcp", tools: [] }
   ], { credentialImport: { requestTimeoutMs: Infinity } })]) });
   const deadline = vi.spyOn(AbortSignal, "timeout");

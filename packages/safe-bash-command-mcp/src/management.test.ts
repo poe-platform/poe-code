@@ -13,7 +13,7 @@ const servers = [{ name: "catalog", url: "https://catalog.example/mcp", auth: {
 async function run(script: string, env: Record<string, string> = {}) {
   const fs = createMemoryFileSystem();
   const command = createRemoteMcpManagementCommand(servers);
-  const shell = new Shell({ fs, env, commands: new CommandRegistry([command]) });
+  const shell = new Shell({ fs: fs.fuse!, env, commands: new CommandRegistry([command]) });
   try { return await shell.exec(script); }
   finally { await shell.dispose(); }
 }
@@ -24,7 +24,7 @@ describe("remote MCP management init command", () => {
     const readCredential = vi.fn(() => { throw new Error("must remain unread"); });
     const binding = { env: Object.defineProperty({}, "GOOGLE_APP_ID", { enumerable: true, get: readCredential }) };
     const definition = createRemoteMcpManagementCommand(servers, { generation: { binding, schema: { fetch } }, resources: { binding, fetch } });
-    const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([definition]) });
+    const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry([definition]) });
     try {
       for (const command of ["generate", "resource catalog"]) {
         for (const flags of ["--timeout-ms", "--timeout-ms=", "--timeout-ms=0", "--timeout-ms=-1", "--timeout-ms=1.5",
@@ -49,7 +49,7 @@ describe("remote MCP management init command", () => {
       generation: { binding, schema: { fetch } }, authentication: { binding, fetch },
       credentialImport: { binding, fetch }, reset: { binding }, resources: { binding, fetch }
     });
-    const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([definition]) });
+    const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry([definition]) });
     try {
       for (const script of ["mcp", "mcp --help", ...["init", "generate", "auth", "import", "reset", "resource"].map(command => `mcp ${command} --help`)]) {
         const result = await shell.exec(script);
@@ -105,7 +105,7 @@ describe("remote MCP management init command", () => {
     });
 
   it("supports a host-selected management command name", async () => {
-    const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([createRemoteMcpManagementCommand(servers, { name: "remote-tools" })]) });
+    const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry([createRemoteMcpManagementCommand(servers, { name: "remote-tools" })]) });
     try {
       const result = await shell.exec("remote-tools init --format env");
       expect(result.exitCode).toBe(0);
@@ -125,7 +125,7 @@ describe("remote MCP management init command", () => {
     const carrier = createCommandArguments(["init"]);
     const context: CommandContext = { command: "mcp", args: carrier.args, argumentValues: carrier,
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { write: output }, stderr: { write: errors },
-      cwd: "/", env: {}, fs: createMemoryFileSystem() };
+      cwd: "/", env: {}, fs: createMemoryFileSystem().fuse! };
     await expect(definition.execute(context)).rejects.toBe(failure);
     expect(errors).not.toHaveBeenCalled();
     const invalid = carrier.withValues([Uint8Array.of(0xff)]);

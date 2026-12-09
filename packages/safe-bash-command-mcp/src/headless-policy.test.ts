@@ -34,7 +34,7 @@ it.each(["discovery", "command", "artifact", "resource", "resource-command"] as 
   } else {
     const commands = path === "command" ? new CommandRegistry(await createRemoteMcpCommands(bindRemoteMcpConfiguration(configuration, binding), { fetch }))
       : path === "resource-command" ? new CommandRegistry([createRemoteMcpManagementCommand(servers, { resources: { binding, fetch } })]) : undefined;
-    const shell = new Shell({ fs: createMemoryFileSystem(), commands });
+    const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands });
     try {
       if (path === "artifact") shell.use(await remoteMcpArtifactPlugin((await generateRemoteMcpArtifact(configuration)).artifact, { binding, commands: { fetch } }));
       expect(fetch).not.toHaveBeenCalled();

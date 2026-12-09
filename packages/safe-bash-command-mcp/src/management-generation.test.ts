@@ -8,7 +8,7 @@ const server = { name: "catalog", url: "https://catalog.example/mcp", protocolVe
   tools: [{ name: "search_items", inputSchema: { type: "object" } }], auth: { type: "bearer" as const, env: "TOKEN" } };
 async function run(script: string, options: RemoteMcpManagementOptions = {}, provided: InitRemoteMcpServer = server) {
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs, env: { TOKEN: "private-runtime-token" }, commands: new CommandRegistry([createRemoteMcpManagementCommand([provided], options)]) });
+  const shell = new Shell({ fs: fs.fuse!, env: { TOKEN: "private-runtime-token" }, commands: new CommandRegistry([createRemoteMcpManagementCommand([provided], options)]) });
   try { return await shell.exec(script); } finally { await shell.dispose(); }
 }
 
@@ -24,7 +24,7 @@ it("prints reproducible SDK artifacts from mcp generate without touching provide
 });
 
 it("prints an importable module through virtual shell redirection", async () => {
-  const fs = createMemoryFileSystem(), shell = new Shell({ fs, commands: new CommandRegistry([createRemoteMcpManagementCommand([server])]) });
+  const fs = createMemoryFileSystem(), shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([createRemoteMcpManagementCommand([server])]) });
   try {
     const result = await shell.exec("mcp generate --format module > /catalog.mjs");
     expect(result.exitCode).toBe(0); expect(result.stdout).toBe("");

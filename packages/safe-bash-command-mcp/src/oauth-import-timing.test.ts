@@ -38,7 +38,7 @@ it.each((["schema", "command", "resource"] as const).flatMap(route =>
       const commands = await createRemoteMcpCommands([{ ...server, tools: [tool] }], { fetch });
       expect(now).not.toHaveBeenCalled();
       Object.defineProperty(tokens, field, { value: 100_000 });
-      const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry(commands) });
+      const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry(commands) });
       try { const result = await shell.exec("catalog echo"); expect(result.exitCode).toBe(0); }
       finally { await shell.dispose(); }
     }

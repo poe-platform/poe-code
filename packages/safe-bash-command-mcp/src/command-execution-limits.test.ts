@@ -25,7 +25,7 @@ async function fixture(options: RemoteMcpCommandOptions = {}, selected = tool, l
     { headers: { "Mcp-Session-Id": "owned" } });
   });
   const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs }).use(await remoteMcpCommands([
+  const shell = new Shell({ fs: fs.fuse! }).use(await remoteMcpCommands([
     { name: "catalog", url: "https://mcp.invalid/limits", protocolVersion: "2025-03-26", tools: [selected] }
   ], { ...options, fetch }));
   return { shell, fs, fetch, methods, inputs, called: called.promise };

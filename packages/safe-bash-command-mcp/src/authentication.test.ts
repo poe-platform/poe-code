@@ -91,7 +91,7 @@ it("retains management's selected authorization observer before host binding mut
   const sessionStore = f.binding.oauth.sessionStore;
   settings.binding = { ...f.binding, oauth: { ...f.binding.oauth, sessionStore: () => { settings.onAuthorizationUrl = replacement; return sessionStore(); } } };
   const entry = { name: "catalog", url: resource, tools: [], protocolVersion: "2025-03-26" as const, auth: { type: "oauth" as const, clientMode: "static" as const, env: { clientId: "ID" }, redirectUri: "http://127.0.0.1:39141/callback" } };
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([createRemoteMcpManagementCommand([entry], { authentication: settings })]) });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry([createRemoteMcpManagementCommand([entry], { authentication: settings })]) });
   try { const result = await shell.exec("mcp auth catalog --json"); expect(result.exitCode).toBe(0); expect(f.observed).toHaveBeenCalledOnce(); expect(replacement).not.toHaveBeenCalled(); }
   finally { await shell.dispose(); }
 });
@@ -107,7 +107,7 @@ it("preserves the management authorization observer's original private receiver"
   }
   const host = new Host(), entry = { name: "catalog", url: resource, tools: [], protocolVersion: "2025-03-26" as const,
     auth: { type: "oauth" as const, clientMode: "static" as const, env: { clientId: "ID" }, redirectUri: "http://127.0.0.1:39141/callback" } };
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([createRemoteMcpManagementCommand([entry], { authentication: host })]) });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry([createRemoteMcpManagementCommand([entry], { authentication: host })]) });
   try { expect((await shell.exec("mcp auth catalog --json")).exitCode).toBe(0); expect(host.count).toBe(1); expect(f.observed).toHaveBeenCalledOnce(); }
   finally { await shell.dispose(); }
 });

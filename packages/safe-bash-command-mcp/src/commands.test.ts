@@ -497,7 +497,7 @@ describe("generated remote MCP safe-bash commands", () => {
     const fixture = remote();
     const fs = createMemoryFileSystem();
     await fs.writeFile("/input.json", new TextEncoder().encode('{"query":"005930"}'));
-    const shell = new Shell({ fs }).use(await remoteMcpCommands([server], { fetch: fixture.fetch }));
+    const shell = new Shell({ fs: fs.fuse! }).use(await remoteMcpCommands([server], { fetch: fixture.fetch }));
     try {
       const result = await shell.exec("catalog search_items --raw - </input.json >/result.json");
       expect(result.exitCode).toBe(0);

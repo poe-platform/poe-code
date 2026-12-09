@@ -22,7 +22,7 @@ it.each((["binding", "auth", "artifact", "management"] as const).flatMap(route =
       return Response.json({ jsonrpc: "2.0", id: rpc.id, result: { protocolVersion: "2025-03-26", capabilities: {}, serverInfo: { name: "synthetic", version: "1" } } });
     });
     if (route === "management") {
-      const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([createRemoteMcpManagementCommand([entry], { authentication: { binding, fetch } })]) });
+      const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry([createRemoteMcpManagementCommand([entry], { authentication: { binding, fetch } })]) });
       try { const result = await shell.exec("mcp auth catalog --json"); expect(result.exitCode).toBe(expected === undefined ? 0 : 1);
         if (expected !== undefined) { expect(result.stderr).toContain(expected); expect(result.stdout).toBe(""); } }
       finally { await shell.dispose(); }

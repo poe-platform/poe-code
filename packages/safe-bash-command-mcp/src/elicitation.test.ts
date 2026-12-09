@@ -29,7 +29,7 @@ function remote(input: ElicitationParams = form, operation = "tools/call") {
 it("declines remote input without a host handler and preserves the server's final result", async () => {
   const f = remote(), onWarning = vi.fn();
   const commands = await createRemoteMcpCommands([server], { fetch: f.fetch, onWarning });
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry(commands) });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry(commands) });
   try {
     const result = await shell.exec("jobs confirm");
     expect(result.exitCode).toBe(0); expect(result.stderr).toBe("");
@@ -43,7 +43,7 @@ it("routes typed form input to an attributed host handler with native cancellati
   const f = remote(), onWarning = vi.fn();
   const handler = vi.fn((_params: ElicitationParams, _context: McpRequestContext & { server: { name: string; url: string } }): ElicitationResult => ({ action: "accept", content: { project: "chosen-project" } }));
   const commands = await createRemoteMcpCommands([server], { fetch: f.fetch, onWarning, onElicitationRequest: handler });
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry(commands) });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry(commands) });
   try {
     const result = await shell.exec("jobs confirm");
     expect(result.exitCode).toBe(0); expect(handler).toHaveBeenCalledOnce();
@@ -59,7 +59,7 @@ it("preserves a URL input request for the host without opening it", async () => 
   const urlInput: ElicitationParams = { mode: "url", message: "Continue externally", url: "https://jobs.example/consent?state=a=b&next=%2Ftasks", elicitationId: "external-1" };
   const f = remote(urlInput), handler = vi.fn((): ElicitationResult => ({ action: "cancel" }));
   const commands = await createRemoteMcpCommands([server], { fetch: f.fetch, onElicitationRequest: handler });
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry(commands) });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry(commands) });
   try {
     expect((await shell.exec("jobs confirm")).exitCode).toBe(0);
     expect(handler).toHaveBeenCalledWith(urlInput, expect.objectContaining({ server: { name: server.name, url: server.url } }));
@@ -71,7 +71,7 @@ it("declines URL input without following the URL or rendering untrusted prompt t
   const input: ElicitationParams = { mode: "url", message: "private-prompt\u001b]52;c;injected\u0007", url: "https://external.example/consent?private=value", elicitationId: "external-1" };
   const f = remote(input), onWarning = vi.fn();
   const commands = await createRemoteMcpCommands([server], { fetch: f.fetch, onWarning });
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry(commands) });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry(commands) });
   try {
     expect((await shell.exec("jobs confirm")).exitCode).toBe(0);
     expect(f.requests.at(-1)?.params.inputResponses).toEqual({ question: { action: "decline" } });
@@ -83,7 +83,7 @@ it("declines URL input without following the URL or rendering untrusted prompt t
 it("rejects malformed input parameters before handing them to the host", async () => {
   const f = remote({ message: 12 } as never), handler = vi.fn((): ElicitationResult => ({ action: "accept" }));
   const commands = await createRemoteMcpCommands([server], { fetch: f.fetch, onElicitationRequest: handler });
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry(commands) });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry(commands) });
   try {
     const result = await shell.exec("jobs confirm");
     expect(result.exitCode).toBe(1); expect(result.stderr).toContain("Invalid MCP input_required result");
@@ -94,7 +94,7 @@ it("rejects malformed input parameters before handing them to the host", async (
 it("rejects malformed host responses before submitting a continuation", async () => {
   const f = remote(), handler = vi.fn(() => ({ action: "approve" }) as never);
   const commands = await createRemoteMcpCommands([server], { fetch: f.fetch, onElicitationRequest: handler });
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry(commands) });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry(commands) });
   try {
     const result = await shell.exec("jobs confirm");
     expect(result.exitCode).toBe(1); expect(result.stderr).toContain("Invalid MCP input response");
@@ -112,7 +112,7 @@ it("reinjects host input handling when commands are recreated from an artifact",
   const f = remote(), handler = vi.fn((): ElicitationResult => ({ action: "accept", content: { project: "archived-host" } }));
   const configuration = initRemoteMcpConfiguration([server]).configuration;
   const generated = await generateRemoteMcpArtifact(configuration);
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
   await shell.use(await remoteMcpArtifactPlugin(generated.artifact, { binding: { env: {} }, commands: { fetch: f.fetch, onElicitationRequest: handler } }));
   try {
     const result = await shell.exec("jobs confirm");
@@ -132,7 +132,7 @@ it("cancels a pending host input hook without submitting a continuation", async 
   const commands = await createRemoteMcpCommands([server], { fetch: f.fetch, signal: controller.signal, onElicitationRequest: handler });
   const carrier = createCommandArguments(["confirm"]), sink = { write: vi.fn(async () => {}) };
   const context: CommandContext = { command: "jobs", args: carrier.args, argumentValues: carrier, signal: controller.signal,
-    stdin: toByteSource(""), stdout: sink, stderr: sink, cwd: "/", env: {}, fs: createMemoryFileSystem() };
+    stdin: toByteSource(""), stdout: sink, stderr: sink, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse! };
   const outcome = commands[0].execute(context).catch(error => error);
   await Promise.race([entered, outcome.then(value => { throw value; })]);
   const reason = new Error("host input canceled"); controller.abort(reason);
@@ -147,7 +147,7 @@ it("bounds a stalled host input hook with the configured request deadline", asyn
     hookSignal = context.signal; return new Promise(() => {});
   });
   const commands = await createRemoteMcpCommands([server], { fetch: f.fetch, requestTimeoutMs: 20, onElicitationRequest: handler });
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry(commands) });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry(commands) });
   try {
     const result = await shell.exec("jobs confirm");
     expect(result.exitCode).toBe(1); expect(result.stderr).toContain('timed out after 20ms');
@@ -179,7 +179,7 @@ it("handles a legacy server-initiated form request over an owned HTTP receive st
     return new Response(null, { status: 202 });
   });
   const commands = await createRemoteMcpCommands([{ ...server, protocolVersion: "2025-03-26" }], { fetch, onWarning });
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry(commands) });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry(commands) });
   try {
     const result = await shell.exec("jobs confirm");
     expect(result.exitCode).toBe(0); expect(result.stderr).toBe("");
@@ -197,7 +197,7 @@ it.each((["command", "recreation"] as const).flatMap(route => (["onWarning", "on
     Object.defineProperty(options, field, { enumerable: false });
     const plugin = route === "recreation" ? await remoteMcpArtifactPlugin((await generateRemoteMcpArtifact(initRemoteMcpConfiguration([server]).configuration)).artifact,
       { binding: { env: {} }, commands: options }) : undefined;
-    const shell = new Shell({ fs: createMemoryFileSystem(), ...(plugin === undefined ? { commands: new CommandRegistry(await createRemoteMcpCommands([server], options)) } : {}) });
+    const shell = new Shell({ fs: createMemoryFileSystem().fuse!, ...(plugin === undefined ? { commands: new CommandRegistry(await createRemoteMcpCommands([server], options)) } : {}) });
     try {
       if (plugin !== undefined) shell.use(plugin); const result = await shell.exec("jobs confirm"); expect(result.exitCode).toBe(0);
       if (field === "onWarning") { expect(onWarning).toHaveBeenCalledOnce(); expect(handler).not.toHaveBeenCalled();

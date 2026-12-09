@@ -44,7 +44,7 @@ it.each((["schema", "command", "resource"] as const).flatMap(route => fields.map
       expect(fetch).not.toHaveBeenCalled();
       Object.defineProperty(browser, field, { value: undefined });
       if (field === "signal") controller.abort(canceled);
-      const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry(commands) });
+      const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry(commands) });
       try { expect((await shell.exec("catalog echo")).exitCode).toBe(field === "signal" ? 1 : 0); }
       finally { await shell.dispose(); }
     } else {

@@ -21,7 +21,7 @@ function fixture() {
   return { cursors, fetch };
 }
 async function run(script: string, options: RemoteMcpManagementOptions = {}, supplied = false) {
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry([
     createRemoteMcpManagementCommand([{ ...server, ...(supplied ? { tools } : {}) }], options)
   ]) });
   try { return await shell.exec(script); } finally { await shell.dispose(); }
@@ -73,7 +73,7 @@ it("rejects malformed/repeated generation limits before credential binding or ne
   const fetch = vi.fn<HttpTransportFetch>();
   const read = vi.fn(() => { throw new Error("credentials must remain unread"); });
   const binding = { env: Object.defineProperty({}, "TOKEN", { enumerable: true, get: read }) };
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry([
     createRemoteMcpManagementCommand([{ ...server, auth: { type: "bearer", env: "TOKEN" } }], { generation: { binding, schema: { fetch } } })
   ]) });
   try {

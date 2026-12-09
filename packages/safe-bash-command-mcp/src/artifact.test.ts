@@ -11,7 +11,7 @@ const server = { name: "catalog", url: "https://catalog.example/mcp", protocolVe
 it("prints a complete selected tool schema from a recreated artifact without discovery", async () => {
   const generated = await generateRemoteMcpArtifact(initRemoteMcpConfiguration([{ ...server, tools: [tool] }]).configuration);
   const fetch = vi.fn<HttpTransportFetch>();
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
   try {
     await shell.use(await remoteMcpArtifactPlugin(generated.json, { binding: { env: {} }, commands: { fetch } }));
     const result = await shell.exec("catalog search_items --schema");
@@ -32,7 +32,7 @@ it("keeps an explicit empty registry authoritative despite unrelated environment
   const generated = await generateRemoteMcpArtifact(configuration, { binding: { env }, schema: { fetch } });
   expect(generated.artifact.configuration.servers).toEqual([]);
   expect(generated.artifact.schemas).toEqual([]);
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
   try {
     await shell.use(await remoteMcpArtifactPlugin(generated.artifact, { binding: { env }, commands: { fetch } }));
     expect((await shell.exec("catalog --help")).exitCode).not.toBe(0);
@@ -61,7 +61,7 @@ it("surfaces archived discovered instructions in help after host recreation with
   const { digest: ignoredDigest, ...payload } = generated.artifact;
   generated.artifact.digest = createHash("sha256").update(JSON.stringify(payload)).digest("hex");
   f.fetch.mockClear();
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
   try {
     await shell.use(await remoteMcpArtifactPlugin(generated.artifact, { binding: { env: {} }, commands: { fetch: f.fetch } }));
     for (const source of ["catalog --help", "catalog search_items --help"]) {
@@ -161,7 +161,7 @@ it("imports a dependency-free ESM artifact and runs it in a real Shell using run
   const f = remote(), { configuration } = initRemoteMcpConfiguration([{ ...server, tools: [tool], auth: { type: "bearer", env: "TOKEN" } }]);
   const generated = await generateRemoteMcpArtifact(configuration);
   const module = await import(`data:text/javascript;base64,${Buffer.from(generated.module).toString("base64")}`);
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
   shell.use(await remoteMcpArtifactPlugin(module.default, { binding: { env: { TOKEN: "runtime-secret" } }, commands: { fetch: f.fetch } }));
   try {
     const result = await shell.exec("catalog search_items --query '005930'");
@@ -205,7 +205,7 @@ it("preserves typed, nested, array and raw inputs through an imported artifact a
   } } };
   const generated = await generateRemoteMcpArtifact(initRemoteMcpConfiguration([{ ...server, tools: [rich] }]).configuration);
   const module = await import(`data:text/javascript;base64,${Buffer.from(generated.module).toString("base64")}`);
-  const shell = new Shell({ fs: createMemoryFileSystem() });
+  const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
   shell.use(await remoteMcpArtifactPlugin(module.default, { binding: { env: {} }, commands: { fetch: f.fetch } }));
   try {
     const scripts = [
@@ -243,7 +243,7 @@ it("archives external input and output documents for a dependency-free imported 
   expect(generated.artifact.schemaRegistry).toEqual(registry);
   registry[id].properties.query.type = "integer";
   const module = await import(`data:text/javascript;base64,${Buffer.from(generated.module).toString("base64")}`);
-  const f = remote(), shell = new Shell({ fs: createMemoryFileSystem() });
+  const f = remote(), shell = new Shell({ fs: createMemoryFileSystem().fuse! });
   shell.use(await remoteMcpArtifactPlugin(module.default, { binding: { env: {} }, commands: { fetch: f.fetch } }));
   try {
     const result = await shell.exec("catalog search_items --query 005930");
@@ -290,7 +290,7 @@ it("rejects conflicting host registry overrides before consulting runtime creden
   const generated = await generateRemoteMcpArtifact(configuration, { schemaRegistry: registry });
   const env = { get TOKEN(): string { throw new Error("read secret"); } };
   await expect(remoteMcpArtifactPlugin(generated.artifact, { binding: { env }, commands: { schemaValidation: { registry: { [id]: false } } } })).rejects.toThrow("registry conflict");
-  const f = remote(), shell = new Shell({ fs: createMemoryFileSystem() });
+  const f = remote(), shell = new Shell({ fs: createMemoryFileSystem().fuse! });
   shell.use(await remoteMcpArtifactPlugin(generated.artifact, { binding: { env: { TOKEN: "runtime-secret" } }, commands: { fetch: f.fetch, schemaValidation: { registry } } }));
   try { expect((await shell.exec("catalog search_items --query x")).exitCode).toBe(0); }
   finally { await shell.dispose(); }
@@ -347,7 +347,7 @@ it("keeps older version-one artifacts compatible with host external registration
   const { digest: ignoredDigest, ...payload } = legacy;
   legacy.digest = createHash("sha256").update(JSON.stringify(payload)).digest("hex");
   expect((await parseRemoteMcpArtifact(legacy)).schemaRegistry).toBeUndefined();
-  const f = remote(), shell = new Shell({ fs: createMemoryFileSystem() });
+  const f = remote(), shell = new Shell({ fs: createMemoryFileSystem().fuse! });
   shell.use(await remoteMcpArtifactPlugin(legacy, { binding: { env: {} }, commands: { fetch: f.fetch, schemaValidation: { registry: { [id]: tool.inputSchema } } } }));
   try { expect((await shell.exec("catalog search_items --query 005930")).exitCode).toBe(0); }
   finally { await shell.dispose(); }

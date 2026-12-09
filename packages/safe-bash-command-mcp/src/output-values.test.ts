@@ -20,8 +20,8 @@ it.each([0, false, null, ["001", 0, false, null]])("preserves modern structured 
   });
   const artifact = await generateRemoteMcpArtifact(initRemoteMcpConfiguration([server]).configuration);
   const module = await import(`data:text/javascript;base64,${Buffer.from(artifact.module).toString("base64")}`);
-  const direct = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry(await createRemoteMcpCommands([server], { fetch })) });
-  const recreated = new Shell({ fs: createMemoryFileSystem() });
+  const direct = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry(await createRemoteMcpCommands([server], { fetch })) });
+  const recreated = new Shell({ fs: createMemoryFileSystem().fuse! });
   try {
     await recreated.use(await remoteMcpArtifactPlugin(module.default, { binding: { env: {} }, commands: { fetch } }));
     expect(fetch).not.toHaveBeenCalled();

@@ -58,7 +58,7 @@ it.each((["schema", "command", "resource"] as const).flatMap(route => fields.map
       expect(fetch).not.toHaveBeenCalled(); expect(now).not.toHaveBeenCalled();
       // Policy is captured offline; selected dependencies remain the original handles.
       Object.defineProperty(oauth, field, { value: field === "now" ? () => 9999 : field === "allowInteractive" ? true : undefined });
-      const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry(commands) });
+      const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry(commands) });
       try { const result = await shell.exec("catalog echo"); expect(result.exitCode).toBe(error === undefined ? 0 : 1);
         if (error !== undefined) expect(result.stderr).toContain(error); }
       finally { await shell.dispose(); }
@@ -99,7 +99,7 @@ it.each(["schema", "command", "resource"] as const)("retains a private native op
   const server = { name: "catalog", url, protocolVersion: "2025-03-26" as const, oauth: new Host() };
   if (route === "command") {
     const commands = await createRemoteMcpCommands([{ ...server, tools: [tool] }], { fetch }); expect(fetch).not.toHaveBeenCalled();
-    const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry(commands) });
+    const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands: new CommandRegistry(commands) });
     try { expect((await shell.exec("catalog echo")).exitCode).toBe(0); } finally { await shell.dispose(); }
   } else if (route === "schema") await fetchRemoteMcpSchema(server, { fetch });
   else await accessRemoteMcpResources(server, { operation: "read", uri: "memo://005930" }, { fetch });

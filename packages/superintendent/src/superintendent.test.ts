@@ -41,8 +41,7 @@ function createDoc(
     ownerPrompt?: string;
   } = {}
 ): string {
-  const tasks =
-    options.tasks ?? [options.tasksChecked ?? false, options.tasksChecked ?? false];
+  const tasks = options.tasks ?? [options.tasksChecked ?? false, options.tasksChecked ?? false];
 
   return [
     "---",
@@ -67,7 +66,8 @@ function createDoc(
           `    agent: ${options.manualQaAgent ?? "claude-code"}`,
           "    prompt: |",
           ...formatPromptBlock(
-            options.manualQaPrompt ?? "Manual QA for {{plan.path}} after {{inspectors.code-quality}}",
+            options.manualQaPrompt ??
+              "Manual QA for {{plan.path}} after {{inspectors.code-quality}}",
             "      "
           )
         ]
@@ -213,10 +213,7 @@ describe("createSuperintendentSimulation", () => {
             });
           },
           output: {
-            stdout:
-              "workflow_transition(" +
-              JSON.stringify({ action: "approve_completion" }) +
-              ")",
+            stdout: "workflow_transition(" + JSON.stringify({ action: "approve_completion" }) + ")",
             exitCode: 0
           }
         }
@@ -236,12 +233,7 @@ describe("createSuperintendentSimulation", () => {
     expect(prompts[2]).toContain(builderSummary);
     expect(prompts[2]).toContain(inspectorSummary);
     expect(prompts[3]).toContain(superintendentSummary);
-    expect(runs.map((run) => run.agent)).toEqual([
-      "claude-code",
-      "codex",
-      "codex",
-      "claude-code"
-    ]);
+    expect(runs.map((run) => run.agent)).toEqual(["claude-code", "codex", "codex", "claude-code"]);
     expect(runs[0]?.mode).toBe("yolo");
     expect(finalDoc.frontmatter.status).toEqual({
       state: "completed",
@@ -286,10 +278,9 @@ describe("createSuperintendentSimulation", () => {
           "Quality: {{inspectors.code-quality}}",
           "DX: {{inspectors.dx}}"
         ].join("\n"),
-        ownerPrompt: [
-          "Plan: {{plan.path}}",
-          "Superintendent: {{superintendent.summary}}"
-        ].join("\n")
+        ownerPrompt: ["Plan: {{plan.path}}", "Superintendent: {{superintendent.summary}}"].join(
+          "\n"
+        )
       }),
       turns: [
         {
@@ -666,10 +657,7 @@ describe("createSuperintendentSimulation", () => {
             });
           },
           output: {
-            stdout:
-              "workflow_transition(" +
-              JSON.stringify({ action: "approve_completion" }) +
-              ")",
+            stdout: "workflow_transition(" + JSON.stringify({ action: "approve_completion" }) + ")",
             exitCode: 0
           }
         }
@@ -1096,13 +1084,7 @@ describe("createSuperintendentSimulation", () => {
     const round1BuilderSummary = "Checked off Task 1";
     const round1InspectorSummary = "Looks good";
     const round1SuperintendentSummary = "Ready for owner review";
-    const reviewFeedback = [
-      "fix formatting",
-      "still not right",
-      "nope",
-      "try again",
-      "no"
-    ];
+    const reviewFeedback = ["fix formatting", "still not right", "nope", "try again", "no"];
     const reviewPhaseSuperintendentSummaries = [
       "Re-requesting owner review 1",
       "Re-requesting owner review 2",
@@ -1437,10 +1419,7 @@ describe("createSuperintendentSimulation", () => {
             });
           },
           output: {
-            stdout:
-              "workflow_transition(" +
-              JSON.stringify({ action: "approve_completion" }) +
-              ")",
+            stdout: "workflow_transition(" + JSON.stringify({ action: "approve_completion" }) + ")",
             exitCode: 0
           }
         }
@@ -1537,9 +1516,11 @@ describe("createSuperintendentSimulation", () => {
     const finalDoc = await error!.readDoc!();
     const finalTaskBoard = parseTaskBoard(finalDoc.body);
 
-    const backups = (await readFuseDirectory(error!.fs!, "/repo/.poe-code/superintendent").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).filter((name) =>
-      name.endsWith(".bak")
-    );
+    const backups = (
+      await readFuseDirectory(error!.fs!, "/repo/.poe-code/superintendent").then((entries) =>
+        entries.map((entry) => new TextDecoder().decode(entry.name))
+      )
+    ).filter((name) => name.endsWith(".bak"));
     expect(backups).toHaveLength(1);
     expect(await error!.readFile!(`.poe-code/superintendent/${backups[0]}`)).toBe(initialDoc);
     expect(finalDoc.frontmatter.status).toEqual({

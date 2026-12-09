@@ -1,7 +1,5 @@
-import type {
-  FileSystem,
-  MutationObservers
-} from "@poe-code/config-mutations";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { MutationObservers } from "@poe-code/config-mutations";
 
 export interface McpStdioServer {
   transport: "stdio";
@@ -25,7 +23,7 @@ export interface McpServerEntry {
 }
 
 export interface ApplyOptions {
-  fs: FileSystem;
+  fs: FuseFileSystem;
   homeDir: string;
   platform: "darwin" | "linux" | "win32";
   dryRun?: boolean;

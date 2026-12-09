@@ -5,12 +5,7 @@ import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { createCompleteCommand } from "../commands/complete.js";
 import { transitionState } from "../document/write.js";
-import {
-  runLoop,
-  type AgentRunInput,
-  type AgentRunResult,
-  type LoopCallbacks
-} from "./loop.js";
+import { runLoop, type AgentRunInput, type AgentRunResult, type LoopCallbacks } from "./loop.js";
 
 const docPath = "/repo/docs/plans/manual-completion.md";
 const reason = "Owner finished this work elsewhere";
@@ -70,9 +65,9 @@ async function fixture(state = "in_progress", allDone = false) {
   const options = { docPath, cwd: "/repo", homeDir: "/home/fixture", fs };
   const content = async () => String(await readText(fs, docPath));
   const complete = async (dryRun = false) => {
-    const result = await createCompleteCommand({ fs, cwd: "/repo", homeDir: "/home/fixture" }).handler!({
-      params: { path: docPath, reason, dryRun },
-
+    const result = await createCompleteCommand({ fs, cwd: "/repo", homeDir: "/home/fixture" })
+      .handler!({
+      params: { path: docPath, reason, dryRun }
     } as never);
     return { result, content: await content() };
   };
@@ -155,7 +150,11 @@ describe("manual completion during live roles", () => {
           stateChanges.slice(changesAtCompletion).every((state) => state === "completed")
         ).toBe(true);
         expect(failed).not.toHaveBeenCalled();
-        expect(await readFuseDirectory(current.fs, "/repo/docs/plans").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).toEqual(["manual-completion.md"]);
+        expect(
+          await readFuseDirectory(current.fs, "/repo/docs/plans").then((entries) =>
+            entries.map((entry) => new TextDecoder().decode(entry.name))
+          )
+        ).toEqual(["manual-completion.md"]);
       });
     }
   }

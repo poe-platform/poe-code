@@ -1,3 +1,14 @@
+import {
+  writeFuseFile,
+  removeFusePath,
+  statFusePath,
+  renameFusePath,
+  mkdirFusePath,
+  readFuseDirectory,
+  readFuseFile,
+  setattrFusePath
+} from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { posixPath as defaultPath } from "@poe-code/safe-fs/contracts";
 import { renderTemplate } from "toolcraft-design/components/template";
 import type {
@@ -7,29 +18,20 @@ import type {
   MutationDetails,
   ConfigObject,
   MutationOptions,
-  ValueResolver,
-  FileSystem
+  ValueResolver
 } from "../types.js";
 import { isConfigObject } from "../types.js";
 import { getConfigFormat, detectFormat } from "../formats/index.js";
 import { cloneConfigObject, setConfigEntry } from "../formats/object.js";
 import { resolvePath } from "./path-utils.js";
-import {
-  isNotFound,
-  readFileIfExists,
-  pathExists,
-  createTimestamp
-} from "../fs-utils.js";
+import { isNotFound, readFileIfExists, pathExists, createTimestamp } from "../fs-utils.js";
 import { hasOwnErrorCode } from "../error-codes.js";
 
 // ============================================================================
 // Helper Functions
 // ============================================================================
 
-function resolveValue<T>(
-  resolver: ValueResolver<T>,
-  options: MutationOptions
-): T {
+function resolveValue<T>(resolver: ValueResolver<T>, options: MutationOptions): T {
   if (typeof resolver === "function") {
     return (resolver as (ctx: MutationOptions) => T)(options);
   }
@@ -52,11 +54,13 @@ async function backupInvalidDocument(
     const backupPath = attempt === 0 ? baseBackupPath : `${baseBackupPath}-${attempt}`;
     await assertRegularWriteTarget(context, backupPath);
     try {
-      await context.fs.writeFile(backupPath, content, { encoding: "utf8", flag: "wx" });
+      await writeFuseFile(context.fs, backupPath, new TextEncoder().encode(content), {
+        flag: "wx"
+      });
       return;
     } catch (error) {
       if (!isAlreadyExists(error)) {
-        await context.fs.unlink(backupPath).catch(() => undefined);
+        await removeFusePath(context.fs, backupPath).catch(() => undefined);
         throw error;
       }
       attempt += 1;
@@ -81,7 +85,9 @@ async function assertRegularWriteTarget(
   let currentPath = path.resolve(targetPath);
   while (currentPath !== boundary) {
     try {
-      if ((await context.fs.lstat(currentPath)).isSymbolicLink()) {
+      if (
+        (await statFusePath(context.fs, currentPath, { followFinal: false })).type === "symlink"
+      ) {
         throw new Error(`Refusing mutation write through symbolic link: ${currentPath}`);
       }
     } catch (error) {
@@ -109,16 +115,16 @@ async function writeAtomically(
     let tempCreated = false;
     try {
       await assertRegularWriteTarget(context, tempPath);
-      await context.fs.writeFile(tempPath, content, { encoding: "utf8", flag: "wx" });
+      await writeFuseFile(context.fs, tempPath, new TextEncoder().encode(content), { flag: "wx" });
       tempCreated = true;
-      await context.fs.rename(tempPath, targetPath);
+      await renameFusePath(context.fs, tempPath, targetPath);
       tempCreated = false;
       return;
     } catch (error) {
       const alreadyExists = isAlreadyExists(error);
       if (tempCreated || !alreadyExists) {
         try {
-          await context.fs.unlink(tempPath);
+          await removeFusePath(context.fs, tempPath);
         } catch (cleanupError) {
           if (!isNotFound(cleanupError)) {
             void cleanupError;
@@ -165,10 +171,7 @@ function describeMutation(kind: string, targetPath?: string): string {
   }
 }
 
-function mutationTargetPath(
-  mutation: Mutation,
-  options: MutationOptions
-): string | undefined {
+function mutationTargetPath(mutation: Mutation, options: MutationOptions): string | undefined {
   switch (mutation.kind) {
     case "ensureDirectory":
     case "removeDirectory":
@@ -225,10 +228,7 @@ export function resolveMutationDetails(
   }
 }
 
-function pruneKeysByPrefix(
-  table: ConfigObject,
-  prefix: string
-): ConfigObject {
+function pruneKeysByPrefix(table: ConfigObject, prefix: string): ConfigObject {
   const result: ConfigObject = {};
   for (const [key, value] of Object.entries(table)) {
     if (!key.startsWith(prefix)) {
@@ -357,7 +357,7 @@ async function applyEnsureDirectory(
   const existed = await pathExists(context.fs, targetPath);
 
   if (!context.dryRun) {
-    await context.fs.mkdir(targetPath, { recursive: true });
+    await mkdirFusePath(context.fs, targetPath, { recursive: true });
   }
 
   return {
@@ -392,7 +392,7 @@ async function applyRemoveDirectory(
     };
   }
 
-  if (typeof context.fs.rm !== "function") {
+  if (typeof context.fs.rmdir !== "function") {
     return {
       outcome: { changed: false, effect: "none", detail: "noop" },
       details
@@ -401,7 +401,7 @@ async function applyRemoveDirectory(
 
   if (mutation.force) {
     if (!context.dryRun) {
-      await context.fs.rm(targetPath, { recursive: true, force: true });
+      await removeFusePath(context.fs, targetPath, { recursive: true, force: true });
     }
     return {
       outcome: { changed: true, effect: "delete", detail: "delete" },
@@ -409,7 +409,9 @@ async function applyRemoveDirectory(
     };
   }
 
-  const entries = await context.fs.readdir(targetPath);
+  const entries = await readFuseDirectory(context.fs, targetPath).then((entries) =>
+    entries.map((entry) => new TextDecoder().decode(entry.name))
+  );
   if (entries.length > 0) {
     return {
       outcome: { changed: false, effect: "none", detail: "noop" },
@@ -418,7 +420,7 @@ async function applyRemoveDirectory(
   }
 
   if (!context.dryRun) {
-    await context.fs.rm(targetPath, { recursive: true, force: true });
+    await removeFusePath(context.fs, targetPath, { recursive: true, force: true });
   }
 
   return {
@@ -442,7 +444,9 @@ async function applyRemoveFile(
   };
 
   try {
-    const content = await context.fs.readFile(targetPath, "utf8");
+    const content = await new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+      await readFuseFile(context.fs, targetPath)
+    );
     const trimmed = content.trim();
 
     // Check whenContentMatches guard
@@ -465,7 +469,7 @@ async function applyRemoveFile(
     }
 
     if (!context.dryRun) {
-      await context.fs.unlink(targetPath);
+      await removeFusePath(context.fs, targetPath);
     }
 
     return {
@@ -497,7 +501,7 @@ async function applyChmod(
     targetPath
   };
 
-  if (typeof context.fs.chmod !== "function") {
+  if (typeof context.fs.setattr !== "function") {
     return {
       outcome: { changed: false, effect: "none", detail: "noop" },
       details
@@ -506,7 +510,7 @@ async function applyChmod(
 
   try {
     await assertRegularWriteTarget(context, targetPath);
-    const stat = await context.fs.stat(targetPath);
+    const stat = await statFusePath(context.fs, targetPath);
     const currentMode = typeof stat.mode === "number" ? stat.mode & 0o777 : null;
 
     if (currentMode === mutation.mode) {
@@ -517,7 +521,7 @@ async function applyChmod(
     }
 
     if (!context.dryRun) {
-      await context.fs.chmod(targetPath, mutation.mode);
+      await setattrFusePath(context.fs, targetPath, { mode: mutation.mode });
     }
 
     return {
@@ -572,11 +576,13 @@ async function applyBackup(
       const backupPath = attempt === 0 ? baseBackupPath : `${baseBackupPath}-${attempt}`;
       try {
         await assertRegularWriteTarget(context, backupPath);
-        await context.fs.writeFile(backupPath, content ?? "", { encoding: "utf8", flag: "wx" });
+        await writeFuseFile(context.fs, backupPath, new TextEncoder().encode(content ?? ""), {
+          flag: "wx"
+        });
         break;
       } catch (error) {
         if (!isAlreadyExists(error)) {
-          await context.fs.unlink(backupPath).catch(() => undefined);
+          await removeFusePath(context.fs, backupPath).catch(() => undefined);
           throw error;
         }
         attempt += 1;
@@ -612,24 +618,26 @@ async function applyRestoreBackup(
     await assertRegularWriteTarget(context, backup.path);
     if (backup.originallyMissing) {
       try {
-        await context.fs.unlink(targetPath);
+        await removeFusePath(context.fs, targetPath);
       } catch (error) {
         if (!isNotFound(error)) {
           throw error;
         }
       }
     } else {
-      const content = await context.fs.readFile(backup.path, "utf8");
+      const content = await new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+        await readFuseFile(context.fs, backup.path)
+      );
       await writeAtomically(context, targetPath, content);
     }
-    await context.fs.unlink(backup.path);
+    await removeFusePath(context.fs, backup.path);
   }
 
   return { outcome: { changed: true, effect: "copy", detail: "restore" }, details };
 }
 
 async function findLatestGeneratedBackup(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   targetPath: string
 ): Promise<{ path: string; originallyMissing: boolean } | null> {
   const separatorIndex = targetPath.lastIndexOf("/");
@@ -638,7 +646,9 @@ async function findLatestGeneratedBackup(
   let entries: string[];
 
   try {
-    entries = await fs.readdir(directoryPath);
+    entries = await readFuseDirectory(fs, directoryPath).then((entries) =>
+      entries.map((entry) => new TextDecoder().decode(entry.name))
+    );
   } catch (error) {
     if (isNotFound(error)) {
       return null;
@@ -666,7 +676,16 @@ function isGeneratedBackupName(entry: string, targetName: string): boolean {
 
   const suffix = entry.slice(prefix.length);
   const timestamp = suffix.slice(0, 24);
-  if (timestamp.length !== 24 || timestamp[4] !== "-" || timestamp[7] !== "-" || timestamp[10] !== "T" || timestamp[13] !== "-" || timestamp[16] !== "-" || timestamp[19] !== "-" || timestamp[23] !== "Z") {
+  if (
+    timestamp.length !== 24 ||
+    timestamp[4] !== "-" ||
+    timestamp[7] !== "-" ||
+    timestamp[10] !== "T" ||
+    timestamp[13] !== "-" ||
+    timestamp[16] !== "-" ||
+    timestamp[19] !== "-" ||
+    timestamp[23] !== "Z"
+  ) {
     return false;
   }
   const parsedTimestamp = `${timestamp.slice(0, 13)}:${timestamp.slice(14, 16)}:${timestamp.slice(17, 19)}.${timestamp.slice(20)}`;
@@ -680,7 +699,11 @@ function isGeneratedBackupName(entry: string, targetName: string): boolean {
   if (collisionSuffix === ".missing") {
     return true;
   }
-  return collisionSuffix[0] === "-" && collisionSuffix.slice(1).length > 0 && [...collisionSuffix.slice(1)].every((character) => character >= "0" && character <= "9");
+  return (
+    collisionSuffix[0] === "-" &&
+    collisionSuffix.slice(1).length > 0 &&
+    [...collisionSuffix.slice(1)].every((character) => character >= "0" && character <= "9")
+  );
 }
 
 // ============================================================================
@@ -815,7 +838,7 @@ async function applyConfigPrune(
   // Delete file if empty
   if (Object.keys(result).length === 0) {
     if (!context.dryRun) {
-      await context.fs.unlink(targetPath);
+      await removeFusePath(context.fs, targetPath);
     }
     return {
       outcome: { changed: true, effect: "delete", detail: "delete" },
@@ -887,7 +910,7 @@ async function applyConfigTransform(
       };
     }
     if (!context.dryRun) {
-      await context.fs.unlink(targetPath);
+      await removeFusePath(context.fs, targetPath);
     }
     return {
       outcome: { changed: true, effect: "delete", detail: "delete" },
@@ -944,9 +967,7 @@ async function applyTemplateWrite(
   };
 
   const template = await context.templates(mutation.templateId);
-  const templateContext = mutation.context
-    ? resolveValue(mutation.context, options)
-    : {};
+  const templateContext = mutation.context ? resolveValue(mutation.context, options) : {};
   const rendered = renderTemplate(template, templateContext);
 
   const current = await readFileIfExists(context.fs, targetPath);
@@ -992,9 +1013,7 @@ async function applyTemplateMerge(
 
   // Load and render template
   const template = await context.templates(mutation.templateId);
-  const templateContext = mutation.context
-    ? resolveValue(mutation.context, options)
-    : {};
+  const templateContext = mutation.context ? resolveValue(mutation.context, options) : {};
   const rendered = renderTemplate(template, templateContext);
 
   // Parse rendered template

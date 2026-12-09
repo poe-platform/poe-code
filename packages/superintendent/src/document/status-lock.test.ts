@@ -8,8 +8,8 @@ const docPath = "/repo/plan.md";
 const lockPath = "/repo/.plan.md.status.lock";
 
 async function fixture() {
- const raw = await createFs({ [docPath]: "Original plan" });
- return { raw, file: { ...raw, mkdir: undefined, rmdir: undefined }, directory: raw };
+  const raw = await createFs({ [docPath]: "Original plan" });
+  return { raw, file: { ...raw, mkdir: undefined, rmdir: undefined }, directory: raw };
 }
 
 for (const firstKind of ["file", "directory"] as const) {
@@ -44,7 +44,11 @@ for (const firstKind of ["file", "directory"] as const) {
     release();
     await expect(Promise.all([first, second])).resolves.toEqual(["first result", "second result"]);
     expect(calls).toEqual(["first", "second"]);
-    expect(await readFuseDirectory(current.raw, "/repo").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).toEqual(["plan.md"]);
+    expect(
+      await readFuseDirectory(current.raw, "/repo").then((entries) =>
+        entries.map((entry) => new TextDecoder().decode(entry.name))
+      )
+    ).toEqual(["plan.md"]);
   });
 }
 
@@ -59,7 +63,11 @@ it("releases status ownership when the operation fails", async () => {
   await expect(
     withDocumentStatusLock(docPath, current.directory, async () => "retry")
   ).resolves.toBe("retry");
-  expect(await readFuseDirectory(current.raw, "/repo").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).toEqual(["plan.md"]);
+  expect(
+    await readFuseDirectory(current.raw, "/repo").then((entries) =>
+      entries.map((entry) => new TextDecoder().decode(entry.name))
+    )
+  ).toEqual(["plan.md"]);
 });
 
 it("reports both the operation and lock cleanup failures", async () => {

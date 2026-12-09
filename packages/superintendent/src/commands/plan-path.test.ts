@@ -32,10 +32,14 @@ afterEach(() => {
 describe("superintendent plan-path command", () => {
   it("reads configuration without triggering repair writes", async () => {
     process.env.HOME = "/home/test";
-    
+
     const { createPlanPathCommand } = await import("./plan-path.js");
 
-    await expect(createPlanPathCommand({ fs: await createFs(), cwd: "/repo", homeDir: "/home/test" }).handler({} as never)).resolves.toEqual({
+    await expect(
+      createPlanPathCommand({ fs: await createFs(), cwd: "/repo", homeDir: "/home/test" }).handler(
+        {} as never
+      )
+    ).resolves.toEqual({
       planDirectory: "/repo/docs/plans"
     });
     expect(readMergedDocumentReadonlyMock).toHaveBeenCalledOnce();

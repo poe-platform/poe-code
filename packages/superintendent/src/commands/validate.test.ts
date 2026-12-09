@@ -2,7 +2,11 @@ import { createFs } from "../../testing/filesystem.js";
 import { posixPath } from "@poe-code/safe-fs/contracts";
 import { UserError } from "toolcraft";
 import { describe, expect, it, vi } from "vitest";
-import { type ValidationResult, validateCommand, createValidateCommand } from "./superintendent-group.js";
+import {
+  type ValidationResult,
+  validateCommand,
+  createValidateCommand
+} from "./superintendent-group.js";
 
 const validDocument = `---
 kind: superintendent
@@ -43,11 +47,15 @@ status:
 `;
 
 async function runValidate(content: string, path = "plans/feature.md"): Promise<ValidationResult> {
-  return createValidateCommand({ fs: await createFs({ [posixPath.resolve(process.cwd(), path)]: content }), cwd: process.cwd(), homeDir: "/home/test" }).handler({
+  return createValidateCommand({
+    fs: await createFs({ [posixPath.resolve(process.cwd(), path)]: content }),
+    cwd: process.cwd(),
+    homeDir: "/home/test"
+  }).handler({
     params: { path },
     secrets: {},
     fetch: globalThis.fetch,
-    
+
     env: {
       get: vi.fn(() => undefined)
     },
@@ -122,11 +130,18 @@ owner:
 ---
 `;
 
-    const result = await createValidateCommand({ fs: await createFs({ [posixPath.resolve(process.cwd(), path)]: document, [posixPath.resolve(process.cwd(), basePath)]: base }), cwd: process.cwd(), homeDir: "/home/test" }).handler({
+    const result = await createValidateCommand({
+      fs: await createFs({
+        [posixPath.resolve(process.cwd(), path)]: document,
+        [posixPath.resolve(process.cwd(), basePath)]: base
+      }),
+      cwd: process.cwd(),
+      homeDir: "/home/test"
+    }).handler({
       params: { path },
       secrets: {},
       fetch: globalThis.fetch,
-      
+
       env: {
         get: vi.fn(() => undefined)
       },

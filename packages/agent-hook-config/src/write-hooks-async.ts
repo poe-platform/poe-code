@@ -1,9 +1,16 @@
+import {
+  readFuseFile,
+  mkdirFusePath,
+  renameFusePath,
+  removeFusePath,
+  writeFuseFile
+} from "@poe-code/safe-fs/runtime-core";
 import { assertNoSymbolicLink } from "./path-safety-async.js";
 import { posixPath as path } from "@poe-code/safe-fs";
 import { hasOwnErrorCode } from "./error-codes.js";
 import type { SourceHookEntry } from "./read-hooks-async.js";
 import type { GeneratedHookEntry } from "./transform-hooks.js";
-import { hookOperations, type HookOperations, type HookRuntimeOptions } from "./filesystem.js";
+import { type HookRuntimeOptions } from "./filesystem.js";
 
 export interface WriteResult {
   path: string;
@@ -42,11 +49,16 @@ function isGeneratedHandler(handler: SourceHookEntry["handler"], runId?: string)
   return handler.statusMessage?.startsWith(`[generated:poe-code:${runId ?? ""}`) ?? false;
 }
 
-async function parseHooksFile(targetPath: string, io: HookOperations): Promise<{ file: CodexHooksFile; fileCreated: boolean }> {
+async function parseHooksFile(
+  targetPath: string,
+  io: HookRuntimeOptions
+): Promise<{ file: CodexHooksFile; fileCreated: boolean }> {
   let content: string;
 
   try {
-    content = (await io.readFile(targetPath, "utf8"));
+    content = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+      await readFuseFile(io.fs, targetPath, { signal: io.signal })
+    );
   } catch (error) {
     if (hasOwnErrorCode(error, "ENOENT")) {
       return { file: { hooks: {} }, fileCreated: true };
@@ -122,22 +134,28 @@ export async function writeCodexHooks(
   targetPath: string,
   entries: GeneratedHookEntry[],
   runId: string,
-  opts: { preserveGenerated?: boolean } | undefined, runtime: HookRuntimeOptions
+  opts: { preserveGenerated?: boolean } | undefined,
+  runtime: HookRuntimeOptions
 ): Promise<WriteResult> {
-  const io = hookOperations(runtime);
+  const io = runtime;
   await assertNoSymbolicLink(targetPath, undefined, io);
-  const { file, fileCreated } = (await parseHooksFile(targetPath, io));
+  const { file, fileCreated } = await parseHooksFile(targetPath, io);
   validateEntries(entries, runId);
   const previousGeneratedRemoved = opts?.preserveGenerated ? 0 : removeGeneratedHandlers(file);
   appendEntries(file, entries);
 
-  (await io.mkdir(path.dirname(targetPath), { recursive: true }));
-  const temporaryPath = (await writeTemporaryFile(targetPath, runId, `${JSON.stringify(file, null, 2)}\n`, io));
+  await mkdirFusePath(io.fs, path.dirname(targetPath), { signal: io.signal, recursive: true });
+  const temporaryPath = await writeTemporaryFile(
+    targetPath,
+    runId,
+    `${JSON.stringify(file, null, 2)}\n`,
+    io
+  );
   try {
-    (await io.rename(temporaryPath, targetPath));
+    await renameFusePath(io.fs, temporaryPath, targetPath, { signal: io.signal });
   } catch (error) {
     try {
-      (await io.unlink(temporaryPath));
+      await removeFusePath(io.fs, temporaryPath);
     } catch (cleanupError) {
       void cleanupError;
     }
@@ -152,16 +170,24 @@ export async function writeCodexHooks(
   };
 }
 
-async function writeTemporaryFile(targetPath: string, runId: string, content: string, io: HookOperations): Promise<string> {
+async function writeTemporaryFile(
+  targetPath: string,
+  runId: string,
+  content: string,
+  io: HookRuntimeOptions
+): Promise<string> {
   for (let index = 0; ; index += 1) {
     const temporaryPath = `${targetPath}.tmp-${runId}-${index}`;
     try {
-      (await io.writeFile(temporaryPath, content, { flag: "wx" }));
+      await writeFuseFile(io.fs, temporaryPath, new TextEncoder().encode(content), {
+        signal: io.signal,
+        flag: "wx"
+      });
       return temporaryPath;
     } catch (error) {
       if (!hasOwnErrorCode(error, "EEXIST")) {
         try {
-          (await io.unlink(temporaryPath));
+          await removeFusePath(io.fs, temporaryPath);
         } catch (cleanupError) {
           void cleanupError;
         }

@@ -1,8 +1,9 @@
 import { build } from "esbuild";
-import { createFsFromVolume, Volume } from "memfs";
+import { createFs, readText, readTree } from "../testing/native.js";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { runInNewContext } from "node:vm";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 
 async function loadPortableRuntime(entry = "./index.ts") {
   const result = await build({
@@ -15,10 +16,18 @@ async function loadPortableRuntime(entry = "./index.ts") {
     globalName: "runtime",
     logLevel: "silent",
     alias: {
-      "@poe-code/safe-fs/contracts": fileURLToPath(new URL("../../safe-fs/src/contracts/index.ts", import.meta.url)),
-      "toolcraft-design/components/template": fileURLToPath(new URL("../../toolcraft-design/src/components/template.ts", import.meta.url)),
-      "@poe-code/frontmatter": fileURLToPath(new URL("../../frontmatter/src/index.ts", import.meta.url)),
-      "@poe-code/user-error": fileURLToPath(new URL("../../user-error/src/index.ts", import.meta.url))
+      "@poe-code/safe-fs/contracts": fileURLToPath(
+        new URL("../../safe-fs/src/contracts/index.ts", import.meta.url)
+      ),
+      "toolcraft-design/components/template": fileURLToPath(
+        new URL("../../toolcraft-design/src/components/template.ts", import.meta.url)
+      ),
+      "@poe-code/frontmatter": fileURLToPath(
+        new URL("../../frontmatter/src/index.ts", import.meta.url)
+      ),
+      "@poe-code/user-error": fileURLToPath(
+        new URL("../../user-error/src/index.ts", import.meta.url)
+      )
     }
   });
   return runInNewContext(`${result.outputFiles[0].text}; runtime`, {
@@ -26,31 +35,38 @@ async function loadPortableRuntime(entry = "./index.ts") {
     Error,
     TextEncoder,
     TextDecoder,
-    setTimeout
+    Uint8Array,
+    ArrayBuffer,
+    AbortController,
+    AbortSignal,
+    setTimeout,
+    clearTimeout
   });
 }
 
 describe("portable config mutations", () => {
   it("merges and atomically publishes a config without Node globals or built-ins", async () => {
     const runtime = await loadPortableRuntime();
-    const volume = Volume.fromJSON({ "/home/agent/config.json": '{"existing":true}' });
-    const fs = createFsFromVolume(volume).promises;
-    const result = await runtime.runMutations([
-      runtime.configMutation.merge({ target: "~/config.json", value: { added: "portable" } })
-    ], { fs, homeDir: "/home/agent" });
+    const fs = await createFs({ "/home/agent/config.json": '{"existing":true}' });
+    const result = await runtime.runMutations(
+      [runtime.configMutation.merge({ target: "~/config.json", value: { added: "portable" } })],
+      { fs, homeDir: "/home/agent" }
+    );
     expect(result.changed).toBe(true);
-    expect(JSON.parse(await fs.readFile("/home/agent/config.json", "utf8"))).toEqual({
-      existing: true, added: "portable"
+    expect(JSON.parse(await readText(fs, "/home/agent/config.json"))).toEqual({
+      existing: true,
+      added: "portable"
     });
-    expect(Object.keys(volume.toJSON())).toEqual(["/home/agent/config.json"]);
+    expect(Object.keys(await readTree(fs))).toEqual(["/home/agent/config.json"]);
   });
 });
 
 it("reads and writes UTF-8 bytes through the portable testing filesystem", async () => {
   const runtime = await loadPortableRuntime("./testing/index.ts");
-  const fs = runtime.createMockFs({ "~/text": "héllo" });
-  expect(new TextDecoder().decode(await fs.readFile("~/text"))).toBe("héllo");
+  const fs = await runtime.createMockFs({ "~/text": "héllo" });
+  onTestFinished(() => fs.destroy());
+  expect(new TextDecoder().decode(await readFuseFile(fs, "/home/test/text"))).toBe("héllo");
   const bytes = new TextEncoder().encode("!π!");
-  await fs.writeFile("~/text", bytes.subarray(1, bytes.length - 1));
-  expect(await fs.readFile("~/text", "utf8")).toBe("π");
+  await writeFuseFile(fs, "/home/test/text", bytes.subarray(1, bytes.length - 1));
+  expect(await readText(fs, "/home/test/text")).toBe("π");
 });

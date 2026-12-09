@@ -34,6 +34,7 @@
     "github-review": "*",
     "toolcraft": "*",
     "toolcraft-schema": "*",
-    "yaml": "^2.8.2"
+    "yaml": "^2.8.2",
+    "@poe-code/safe-fs": "*"
   }
 }

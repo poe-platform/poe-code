@@ -1,8 +1,9 @@
-import type { FileSystem, MutationObservers } from "@poe-code/config-mutations";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { MutationObservers } from "@poe-code/config-mutations";
 import type { SkillScope } from "./configs.js";
 
 export interface ApplyOptions {
-  fs: FileSystem;
+  fs: FuseFileSystem;
   homeDir: string;
   cwd: string;
   scope?: SkillScope;
@@ -16,4 +17,3 @@ export interface SkillFile {
   /** Content to write to SKILL.md */
   content: string;
 }
-

@@ -1,4 +1,8 @@
-import { posixPath as path, type FuseFileSystem, type ResolvedFusePath } from "@poe-code/safe-fs/contracts";
+import {
+  posixPath as path,
+  type FuseFileSystem,
+  type ResolvedFusePath
+} from "@poe-code/safe-fs/contracts";
 import { resolveFusePath, rootFuseFileSystem, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { openDefaultFileSystem } from "#config-filesystem";
 import type { ResolvedConfig, SchemaField, ScopeDefinition } from "./types.js";
@@ -58,7 +62,11 @@ export interface RuntimeResolveResult {
   buildContext: string | null;
 }
 
-type RuntimeResolver = (input: { cwd: string; runtime: RuntimeConfig; fs?: FuseFileSystem }) => Promise<RuntimeResolveResult>;
+type RuntimeResolver = (input: {
+  cwd: string;
+  runtime: RuntimeConfig;
+  fs?: FuseFileSystem;
+}) => Promise<RuntimeResolveResult>;
 
 export const runtimeConfigScope = deepFreeze({
   scope: "runtime",
@@ -222,7 +230,7 @@ const runtimeResolvers: Record<RuntimeConfig["type"], RuntimeResolver> = {
     }
 
     const { dockerfilePath, buildContext } = resolveRuntimeBuildPaths(cwd, dockerRuntime);
-    const filesystem = fs ?? await openDefaultFileSystem("/");
+    const filesystem = fs ?? (await openDefaultFileSystem("/"));
     let failed = false;
     let failure: unknown;
     let result!: RuntimeResolveResult;
@@ -231,15 +239,25 @@ const runtimeResolvers: Record<RuntimeConfig["type"], RuntimeResolver> = {
       root = await resolveFusePath(filesystem, path.resolve(cwd));
       const view = rootFuseFileSystem(filesystem, root);
       for (const [field, targetPath, missing] of [
-        ["runtime.dockerfile", dockerfilePath, `Docker runtime requires image or a Dockerfile at ${dockerfilePath}.`],
-        ["runtime.build_context", buildContext, `runtime.build_context does not exist: ${buildContext}.`]
+        [
+          "runtime.dockerfile",
+          dockerfilePath,
+          `Docker runtime requires image or a Dockerfile at ${dockerfilePath}.`
+        ],
+        [
+          "runtime.build_context",
+          buildContext,
+          `runtime.build_context does not exist: ${buildContext}.`
+        ]
       ]) {
         const outside = `${field} must remain inside runtime cwd ${path.resolve(cwd)}.`;
         if (!isPathInsideOrEqual(path.resolve(cwd), targetPath)) throw new Error(outside);
-        try { await statFusePath(view, "/" + path.relative(path.resolve(cwd), targetPath)); }
-        catch (error) {
+        try {
+          await statFusePath(view, "/" + path.relative(path.resolve(cwd), targetPath));
+        } catch (error) {
           if (typeof error === "object" && error !== null && "code" in error) {
-            if (error.code === "ENOENT" || error.code === "ENOTDIR") throw new Error(missing, { cause: error });
+            if (error.code === "ENOENT" || error.code === "ENOTDIR")
+              throw new Error(missing, { cause: error });
             if (error.code === "EACCES") throw new Error(outside, { cause: error });
           }
           throw error;
@@ -250,10 +268,15 @@ const runtimeResolvers: Record<RuntimeConfig["type"], RuntimeResolver> = {
       failed = true;
       failure = error;
     }
-    const cleaned: PromiseSettledResult<void>[] = await Promise.allSettled(root ? [root.forget()] : []);
-    if (!fs) cleaned.push(...await Promise.allSettled([Promise.resolve().then(() => filesystem.destroy())]));
+    const cleaned: PromiseSettledResult<void>[] = await Promise.allSettled(
+      root ? [root.forget()] : []
+    );
+    if (!fs)
+      cleaned.push(
+        ...(await Promise.allSettled([Promise.resolve().then(() => filesystem.destroy())]))
+      );
     if (failed) throw failure;
-    const cleanupFailure = cleaned.find(result => result.status === "rejected");
+    const cleanupFailure = cleaned.find((result) => result.status === "rejected");
     if (cleanupFailure?.status === "rejected") throw cleanupFailure.reason;
     return result;
   }
@@ -319,8 +342,10 @@ function parseRunnerWorkspace(value: unknown): RunnerScope["workspace"] {
   }
 
   return {
-    exclude: parseOptionalStringArray(getOwnEntry(record, "exclude"), "runner.workspace.exclude") ??
-      [...defaultWorkspaceExclude]
+    exclude: parseOptionalStringArray(
+      getOwnEntry(record, "exclude"),
+      "runner.workspace.exclude"
+    ) ?? [...defaultWorkspaceExclude]
   };
 }
 
@@ -388,11 +413,7 @@ function parseMounts(value: unknown): RuntimeMount[] {
     if (typeof target !== "string") {
       throw new Error(`mounts[${index}].target: expected a string.`);
     }
-    if (
-      target.trim().length === 0 ||
-      target !== target.trim() ||
-      !path.isAbsolute(target)
-    ) {
+    if (target.trim().length === 0 || target !== target.trim() || !path.isAbsolute(target)) {
       throw new Error(`mounts[${index}].target: expected a non-empty absolute sandbox path.`);
     }
 

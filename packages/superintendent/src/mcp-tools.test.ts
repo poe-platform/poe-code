@@ -94,12 +94,15 @@ describe("superintendent MCP tool surface", () => {
   });
 
   function buildServer() {
-    const group = createSuperintendentMcpGroup({
-      runLoop: runLoopMock,
-      runBuilder: runBuilderMock,
-      runInspector: runInspectorMock,
-      runAllInspectors: runAllInspectorsMock
-    }, { fs, cwd: "/repo", homeDir: "/home/test", env: {} });
+    const group = createSuperintendentMcpGroup(
+      {
+        runLoop: runLoopMock,
+        runBuilder: runBuilderMock,
+        runInspector: runInspectorMock,
+        runAllInspectors: runAllInspectorsMock
+      },
+      { fs, cwd: "/repo", homeDir: "/home/test", env: {} }
+    );
     return createMCPServer([group], {
       name: "superintendent",
       version: "0.0.1"
@@ -108,13 +111,15 @@ describe("superintendent MCP tool surface", () => {
 
   it("starts the MCP server without errors", async () => {
     const server = buildServer();
-    const { client, cleanup } = await createSdkTestPair(server, () =>
-      new McpClient({
-        clientInfo: {
-          name: "test-client",
-          version: "1.0.0"
-        }
-      })
+    const { client, cleanup } = await createSdkTestPair(
+      server,
+      () =>
+        new McpClient({
+          clientInfo: {
+            name: "test-client",
+            version: "1.0.0"
+          }
+        })
     );
 
     try {
@@ -129,13 +134,15 @@ describe("superintendent MCP tool surface", () => {
 
   it("lists the expected superintendent MCP tool names", async () => {
     const server = buildServer();
-    const { client, cleanup } = await createSdkTestPair(server, () =>
-      new McpClient({
-        clientInfo: {
-          name: "test-client",
-          version: "1.0.0"
-        }
-      })
+    const { client, cleanup } = await createSdkTestPair(
+      server,
+      () =>
+        new McpClient({
+          clientInfo: {
+            name: "test-client",
+            version: "1.0.0"
+          }
+        })
     );
 
     try {
@@ -150,13 +157,15 @@ describe("superintendent MCP tool surface", () => {
 
   it("exposes all superintendent commands through MCP", async () => {
     const server = buildServer();
-    const { client, cleanup } = await createSdkTestPair(server, () =>
-      new McpClient({
-        clientInfo: {
-          name: "test-client",
-          version: "1.0.0"
-        }
-      })
+    const { client, cleanup } = await createSdkTestPair(
+      server,
+      () =>
+        new McpClient({
+          clientInfo: {
+            name: "test-client",
+            version: "1.0.0"
+          }
+        })
     );
 
     try {

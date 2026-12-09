@@ -122,9 +122,10 @@ export async function reconcile(
         currentPages
           .filter((page) => page.currentMarkdown !== page.nextMarkdown)
           .map((page) =>
-            writeFileAtomically(path.join(root, page.relPath), page.currentMarkdown, { ...runtime, signal: undefined }).catch(
-              () => undefined
-            )
+            writeFileAtomically(path.join(root, page.relPath), page.currentMarkdown, {
+              ...runtime,
+              signal: undefined
+            }).catch(() => undefined)
           )
       );
       await restoreGeneratedFile(path.join(root, MEMORY_INDEX_RELPATH), originalIndex, runtime);

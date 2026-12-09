@@ -56,14 +56,18 @@ describe("superintendent inspector commands", () => {
   });
 
   it("lists configured inspectors from the document", async () => {
-    const { inspectorListCommand, createInspectorListCommand } = await import("./inspector-group.js");
+    const { createInspectorListCommand } = await import("./inspector-group.js");
     const targetPath = "docs/plans/feature.md";
 
-    const result = await createInspectorListCommand({ fs: await createFs({ [path.resolve("docs/plans/feature.md")]: document }), cwd: process.cwd(), homeDir: "/home/test" }).handler({
+    const result = await createInspectorListCommand({
+      fs: await createFs({ [path.resolve("docs/plans/feature.md")]: document }),
+      cwd: process.cwd(),
+      homeDir: "/home/test"
+    }).handler({
       params: { path: targetPath },
       secrets: {},
       fetch: globalThis.fetch,
-      
+
       env: {
         get: vi.fn(() => undefined)
       },
@@ -82,14 +86,18 @@ describe("superintendent inspector commands", () => {
       { name: "manual-qa", summary: "qa-ok" }
     ]);
 
-    const { inspectorRunCommand, createInspectorRunCommand } = await import("./inspector-group.js");
+    const { createInspectorRunCommand } = await import("./inspector-group.js");
     const targetPath = "docs/plans/feature.md";
 
-    const result = await createInspectorRunCommand(undefined, { fs: await createFs({ [path.resolve("docs/plans/feature.md")]: document }), cwd: process.cwd(), homeDir: "/home/test" }).handler({
+    const result = await createInspectorRunCommand(undefined, {
+      fs: await createFs({ [path.resolve("docs/plans/feature.md")]: document }),
+      cwd: process.cwd(),
+      homeDir: "/home/test"
+    }).handler({
       params: { path: targetPath, name: undefined },
       secrets: {},
       fetch: globalThis.fetch,
-      
+
       env: {
         get: vi.fn(() => undefined)
       },
@@ -113,14 +121,18 @@ describe("superintendent inspector commands", () => {
       summary: "qa-ok"
     });
 
-    const { inspectorRunCommand, createInspectorRunCommand } = await import("./inspector-group.js");
+    const { createInspectorRunCommand } = await import("./inspector-group.js");
     const targetPath = "docs/plans/feature.md";
 
-    const result = await createInspectorRunCommand(undefined, { fs: await createFs({ [path.resolve("docs/plans/feature.md")]: document }), cwd: process.cwd(), homeDir: "/home/test" }).handler({
+    const result = await createInspectorRunCommand(undefined, {
+      fs: await createFs({ [path.resolve("docs/plans/feature.md")]: document }),
+      cwd: process.cwd(),
+      homeDir: "/home/test"
+    }).handler({
       params: { path: targetPath, name: "manual-qa" },
       secrets: {},
       fetch: globalThis.fetch,
-      
+
       env: {
         get: vi.fn(() => undefined)
       },
@@ -141,40 +153,50 @@ describe("superintendent inspector commands", () => {
   });
 
   it("previews a dry-run inspector without launching the agent", async () => {
-    const { inspectorRunCommand, createInspectorRunCommand } = await import("./inspector-group.js");
+    const { createInspectorRunCommand } = await import("./inspector-group.js");
 
-    const result = await createInspectorRunCommand(undefined, { fs: await createFs({ [path.resolve("docs/plans/feature.md")]: document }), cwd: process.cwd(), homeDir: "/home/test" }).handler({
+    const result = await createInspectorRunCommand(undefined, {
+      fs: await createFs({ [path.resolve("docs/plans/feature.md")]: document }),
+      cwd: process.cwd(),
+      homeDir: "/home/test"
+    }).handler({
       params: { path: "docs/plans/feature.md", name: "manual-qa", dryRun: true },
       secrets: {},
       fetch: globalThis.fetch,
-      
+
       env: { get: vi.fn(() => undefined) },
       progress: vi.fn()
     });
 
     expect(runInspectorMock).not.toHaveBeenCalled();
-    expect(result).toEqual([{ name: "manual-qa", summary: "Would run inspector agent claude-code." }]);
+    expect(result).toEqual([
+      { name: "manual-qa", summary: "Would run inspector agent claude-code." }
+    ]);
   });
 
   it("throws a user-facing error when the named inspector does not exist", async () => {
-    const { inspectorRunCommand, createInspectorRunCommand } = await import("./inspector-group.js");
+    const { createInspectorRunCommand } = await import("./inspector-group.js");
 
     await expect(
-      createInspectorRunCommand(undefined, { fs: await createFs({ [path.resolve("docs/plans/feature.md")]: document }), cwd: process.cwd(), homeDir: "/home/test" }).handler({
+      createInspectorRunCommand(undefined, {
+        fs: await createFs({ [path.resolve("docs/plans/feature.md")]: document }),
+        cwd: process.cwd(),
+        homeDir: "/home/test"
+      }).handler({
         params: { path: "docs/plans/feature.md", name: "missing" },
         secrets: {},
         fetch: globalThis.fetch,
-        
+
         env: {
           get: vi.fn(() => undefined)
         },
         progress: vi.fn()
       })
-    ).rejects.toThrow('Inspector not found: missing');
+    ).rejects.toThrow("Inspector not found: missing");
   });
 
   it("renders a friendly rich empty state when listing no inspectors", async () => {
-    const { inspectorListCommand, createInspectorListCommand } = await import("./inspector-group.js");
+    const { inspectorListCommand } = await import("./inspector-group.js");
     const logger = {
       message: vi.fn(),
       success: vi.fn(),
@@ -192,7 +214,7 @@ describe("superintendent inspector commands", () => {
   });
 
   it("renders a friendly rich empty state when running with no inspectors", async () => {
-    const { inspectorRunCommand, createInspectorRunCommand } = await import("./inspector-group.js");
+    const { inspectorRunCommand } = await import("./inspector-group.js");
     const logger = {
       message: vi.fn(),
       success: vi.fn(),

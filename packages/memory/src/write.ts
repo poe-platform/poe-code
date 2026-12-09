@@ -140,9 +140,7 @@ export async function clearMemory(root: MemoryRoot, runtime: MemoryRuntime = {})
       await renameFusePath(fs, stagedRoot, root, { signal: runtime.signal });
     } catch (error) {
       if (originalMoved) {
-        await renameFusePath(fs, backupRoot, root).catch(
-          () => undefined
-        );
+        await renameFusePath(fs, backupRoot, root).catch(() => undefined);
       }
       await removeFusePath(fs, stagedRoot, {
         recursive: true,

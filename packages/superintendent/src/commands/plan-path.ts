@@ -1,4 +1,3 @@
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { openDefaultFileSystem } from "#superintendent-filesystem";
 import { type SuperintendentCommandRuntime } from "../filesystem.js";
 import { host } from "#superintendent-command-platform";

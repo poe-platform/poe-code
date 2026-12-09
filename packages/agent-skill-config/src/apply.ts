@@ -1,3 +1,4 @@
+import { statFusePath, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { fileMutation, runMutations, templateMutation } from "@poe-code/config-mutations";
 import { UserError } from "@poe-code/user-error";
 import { resolveAgentSupport } from "./configs.js";
@@ -17,9 +18,7 @@ function toHomeRelative(localSkillDir: string): string {
     return localSkillDir;
   }
 
-  const normalized = localSkillDir.startsWith("./")
-    ? localSkillDir.slice(2)
-    : localSkillDir;
+  const normalized = localSkillDir.startsWith("./") ? localSkillDir.slice(2) : localSkillDir;
 
   return `~/${normalized}`;
 }
@@ -28,7 +27,7 @@ const bundledSkillTemplateIds = ["poe-generate.md"] as const;
 
 async function pathExists(fs: ApplyOptions["fs"], targetPath: string): Promise<boolean> {
   try {
-    await fs.stat(targetPath);
+    await statFusePath(fs, targetPath);
     return true;
   } catch (error) {
     if (hasOwnErrorCode(error, "ENOENT")) {
@@ -55,7 +54,9 @@ export async function configure(agentId: string, options: ApplyOptions): Promise
   for (const templateId of bundledSkillTemplateIds) {
     const targetPath = `${scope === "global" ? options.homeDir : options.cwd}/${skillDir.slice(2)}/${templateId}`;
     if (await pathExists(options.fs, targetPath)) {
-      const existing = await options.fs.readFile(targetPath, "utf8");
+      const existing = await new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+        await readFuseFile(options.fs, targetPath)
+      );
       if (existing !== (await templateLoader(templateId))) {
         throw new UserError(
           `Skill already exists and differs from the bundled ${templateId}: ${targetPath}\nMove or delete it, then re-run this command to install the poe-code version.`
@@ -112,7 +113,9 @@ export async function unconfigure(
     if (!(await pathExists(options.fs, targetPath))) {
       continue;
     }
-    const existing = await options.fs.readFile(targetPath, "utf8");
+    const existing = await new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+      await readFuseFile(options.fs, targetPath)
+    );
     if (options.force || existing === (await templateLoader(templateId))) {
       removeBundledSkills.push(
         fileMutation.remove({

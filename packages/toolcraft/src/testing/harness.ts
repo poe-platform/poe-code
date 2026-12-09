@@ -288,6 +288,7 @@ function createTaskList(): TaskList {
     }
   };
   return {
+    async close() {},
     list: () => tasks,
     async lists() {
       return ["approvals"];
@@ -385,10 +386,14 @@ export function createCommandTestHarness<TServices extends object = EmptyHarness
           diagnostics,
           progress(): void {}
         };
-        await assertCommandRequirements(command, { ...baseContext, params: undefined }, {
-          apiVersion: options.apiVersion,
-          env: sealedEnv
-        });
+        await assertCommandRequirements(
+          command,
+          { ...baseContext, params: undefined },
+          {
+            apiVersion: options.apiVersion,
+            env: sealedEnv
+          }
+        );
         const schema = filterSchemaForScope(command.params, "sdk");
         if (schema === undefined || schema.kind !== "object") {
           throw new ToolcraftBugError(

@@ -1,5 +1,12 @@
-import { createMockFs } from "@poe-code/config-mutations/testing";
-import { Volume, createFsFromVolume } from "memfs";
+import {
+  writeFuseFile,
+  mkdirFusePath,
+  readFuseDirectory,
+  symlinkFusePath
+} from "@poe-code/safe-fs/runtime-core";
+import { createFs as createMockFs } from "../../config-mutations/testing/native.js";
+import { readFileIfExists } from "@poe-code/config-mutations";
+
 import { describe, expect, it } from "vitest";
 import {
   loadProviderShapeBaseUrls,
@@ -39,7 +46,7 @@ async function withObjectPrototypeProperties<T>(
 
 describe("provider config", () => {
   it("treats a missing providers section as an empty map", async () => {
-    const fs = createMockFs(undefined, homeDir);
+    const fs = await createMockFs(undefined, homeDir);
 
     await expect(
       loadProviderShapeBaseUrls({
@@ -51,7 +58,7 @@ describe("provider config", () => {
   });
 
   it("saves shape base URLs under the provider entry", async () => {
-    const fs = createMockFs(undefined, homeDir);
+    const fs = await createMockFs(undefined, homeDir);
 
     await saveProviderShapeBaseUrls({
       fs,
@@ -62,7 +69,8 @@ describe("provider config", () => {
       }
     });
 
-    expect(fs.getContent("~/.config/poe-code/services.json")).toMatchInlineSnapshot(`
+    expect(await readFileIfExists(fs, "/home/test/.config/poe-code/services.json"))
+      .toMatchInlineSnapshot(`
       "{
         "providers": {
           "poe": {
@@ -77,7 +85,7 @@ describe("provider config", () => {
   });
 
   it("merges new shape base URLs with existing provider config", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.config/poe-code/services.json": `${JSON.stringify(
           {
@@ -118,7 +126,7 @@ describe("provider config", () => {
   });
 
   it("ignores inherited provider metadata while loading and saving", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.config/poe-code/services.json": "{}\n"
       },
@@ -155,7 +163,11 @@ describe("provider config", () => {
       }
     );
 
-    expect(JSON.parse(fs.getContent("~/.config/poe-code/services.json") as string)).toEqual({
+    expect(
+      JSON.parse(
+        (await readFileIfExists(fs, "/home/test/.config/poe-code/services.json")) as string
+      )
+    ).toEqual({
       providers: {
         poe: {
           shapeBaseUrls: {
@@ -167,7 +179,7 @@ describe("provider config", () => {
   });
 
   it("ignores inherited provider entries in an own providers scope", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.config/poe-code/services.json": '{"providers":{}}\n'
       },
@@ -195,7 +207,7 @@ describe("provider config", () => {
   });
 
   it("does not recover invalid services config when loading in read-only mode", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.config/poe-code/services.json": "{invalid json"
       },
@@ -210,20 +222,30 @@ describe("provider config", () => {
         readOnly: true
       })
     ).rejects.toThrow(SyntaxError);
-    expect(fs.getContent("~/.config/poe-code/services.json")).toBe("{invalid json");
-    await expect(fs.readdir("/home/test/.config/poe-code")).resolves.toEqual(["services.json"]);
+    expect(await readFileIfExists(fs, "/home/test/.config/poe-code/services.json")).toBe(
+      "{invalid json"
+    );
+    await expect(
+      readFuseDirectory(fs, "/home/test/.config/poe-code").then((entries) =>
+        entries.map((entry) => new TextDecoder().decode(entry.name))
+      )
+    ).resolves.toEqual(["services.json"]);
   });
 
   it("rejects provider metadata reads through a symlinked services directory", async () => {
-    const volume = new Volume();
-    volume.mkdirSync(`${homeDir}/.config`, { recursive: true });
-    volume.mkdirSync("/outside", { recursive: true });
-    volume.symlinkSync("/outside", `${homeDir}/.config/poe-code`);
-    volume.writeFileSync(
+    const fs = await createMockFs({});
+    await mkdirFusePath(fs, `${homeDir}/.config`, { recursive: true });
+    await mkdirFusePath(fs, "/outside", { recursive: true });
+    await symlinkFusePath(fs, "/outside", `${homeDir}/.config/poe-code`);
+    await writeFuseFile(
+      fs,
       "/outside/services.json",
-      JSON.stringify({ providers: { cloudflare: { shapeBaseUrls: { "openai-responses": "https://outside" } } } })
+      new TextEncoder().encode(
+        JSON.stringify({
+          providers: { cloudflare: { shapeBaseUrls: { "openai-responses": "https://outside" } } }
+        })
+      )
     );
-    const fs = createFsFromVolume(volume).promises as any;
 
     await expect(
       loadProviderShapeBaseUrls({

@@ -46,7 +46,11 @@ async function createFixture() {
   };
   const run = () => runLoop({ docPath, cwd: "/repo", homeDir: "/home/test", fs, runners });
   const recoveryFiles = async () =>
-    (await readFuseDirectory(fs, path.dirname(docPath)).then(entries => entries.map(entry => new TextDecoder().decode(entry.name))))
+    (
+      await readFuseDirectory(fs, path.dirname(docPath)).then((entries) =>
+        entries.map((entry) => new TextDecoder().decode(entry.name))
+      )
+    )
       .map(String)
       .filter((name) => name.startsWith("feature.md.recovery-") && name.endsWith(".bak"));
   return { fs, runners, run, recoveryFiles };
@@ -152,13 +156,11 @@ describe("failed-role document recovery", () => {
     await expect(run()).rejects.toThrow("builder failed");
     const backups = await recoveryFiles();
     expect(backups).toHaveLength(2);
-    expect(
-      String(await readText(fs, path.join(path.dirname(docPath), firstBackup)))
-    ).toBe(original);
+    expect(String(await readText(fs, path.join(path.dirname(docPath), firstBackup)))).toBe(
+      original
+    );
     const secondBackup = backups.find((name) => name !== firstBackup)!;
-    expect(
-      String(await readText(fs, path.join(path.dirname(docPath), secondBackup)))
-    ).toBe(edited);
+    expect(String(await readText(fs, path.join(path.dirname(docPath), secondBackup)))).toBe(edited);
   });
 
   it("does not overwrite edits made while the recovery snapshot is being saved", async () => {

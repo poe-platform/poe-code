@@ -1,4 +1,6 @@
-import type { FileSystem } from "./types.js";
+import { readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+
 import { hasOwnErrorCode } from "./error-codes.js";
 
 /**
@@ -11,12 +13,11 @@ export function isNotFound(error: unknown): boolean {
 /**
  * Read a file if it exists, returning null if not found.
  */
-export async function readFileIfExists(
-  fs: FileSystem,
-  target: string
-): Promise<string | null> {
+export async function readFileIfExists(fs: FuseFileSystem, target: string): Promise<string | null> {
   try {
-    return await fs.readFile(target, "utf8");
+    return await new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+      await readFuseFile(fs, target)
+    );
   } catch (error) {
     if (isNotFound(error)) {
       return null;
@@ -28,12 +29,9 @@ export async function readFileIfExists(
 /**
  * Check if a path exists (file or directory).
  */
-export async function pathExists(
-  fs: FileSystem,
-  target: string
-): Promise<boolean> {
+export async function pathExists(fs: FuseFileSystem, target: string): Promise<boolean> {
   try {
-    await fs.stat(target);
+    await statFusePath(fs, target);
     return true;
   } catch (error) {
     if (isNotFound(error)) {

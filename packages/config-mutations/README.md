@@ -2,12 +2,12 @@
 
 Composable file and config mutation engine.
 
-The runtime works without Node built-ins: paths default to portable POSIX semantics, atomic writes use Web Crypto IDs, and filesystem access is injected. The testing filesystem returns `Uint8Array` bytes when no encoding is requested.
+The runtime works without Node built-ins: paths default to portable POSIX semantics, atomic writes use Web Crypto IDs, and filesystem access is injected. Callers supply a native `FuseFileSystem`; reads and writes use bytes.
 
 This package applies ordered filesystem, JSON, TOML, YAML, and template
 mutations with dry-run support and observer hooks. Callers inject the filesystem
-so tests can use in-memory adapters and production flows can use
-`node:fs/promises`.
+so tests can use `createMemoryFuseFileSystem()` and production flows can use
+`await createRealFuseFileSystem("/")`. Injected cores remain caller-owned.
 
 ## Usage
 
@@ -35,6 +35,7 @@ await runMutations(
 - `templateMutation`: builders for template writes and template-backed config merges.
 - `renderTemplate(template, variables)`: renders template variables.
 - Filesystem helpers: `isNotFound`, `readFileIfExists`, `pathExists`, and `createTimestamp`.
+- `await createMockFs(initialFiles?, homeDir?)` from `/testing` seeds native memory storage. Inspect it with native filesystem helpers and call `await fs.destroy()` when finished.
 
 ## Config Options
 
@@ -42,7 +43,7 @@ await runMutations(
 
 | Option       | Type                | Description                                             |
 | ------------ | ------------------- | ------------------------------------------------------- |
-| `fs`         | `FileSystem`        | Required filesystem adapter.                            |
+| `fs`         | `FuseFileSystem`    | Required native filesystem core.                            |
 | `homeDir`    | `string`            | Required home directory for `~` expansion.              |
 | `dryRun`     | `boolean`           | Reports changes without writing them.                   |
 | `observers`  | `MutationObservers` | Receives mutation lifecycle events.                     |

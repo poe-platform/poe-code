@@ -1,4 +1,5 @@
-import type { FileSystem } from "@poe-code/config-mutations";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+
 import type { RunnerScope, RuntimeConfig } from "./runtime.js";
 
 export type PrimitiveConfigFieldType = "string" | "number" | "boolean";
@@ -89,7 +90,7 @@ export interface ConfigStore {
 }
 
 export interface ConfigStoreOptions {
-  fs: FileSystem;
+  fs: FuseFileSystem;
   filePath: string;
   projectFilePath?: string;
   env?: Record<string, string | undefined>;

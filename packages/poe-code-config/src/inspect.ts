@@ -1,5 +1,7 @@
+import { mkdirFusePath, writeFuseFile, removeFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import path from "node:path";
-import { pathExists, type FileSystem } from "@poe-code/config-mutations";
+import { pathExists } from "@poe-code/config-mutations";
 import { hasOwnErrorCode } from "./errors.js";
 import { assertConfigPathSafe } from "./store.js";
 import type { ConfigDocument, ConfigFieldType, ScopeDefinition, ScopeSchema } from "./types.js";
@@ -35,7 +37,7 @@ export function collectEnvOverrides(
 }
 
 export async function resolveEditTarget(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   configPath: string,
   projectConfigPath: string,
   options: EditTargetOptions
@@ -57,7 +59,7 @@ export async function resolveEditTarget(
 }
 
 export async function initProjectConfig(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   targetPath: string
 ): Promise<"created" | "already-exists"> {
   await assertConfigPathSafe(fs, targetPath);
@@ -65,16 +67,16 @@ export async function initProjectConfig(
     return "already-exists";
   }
 
-  await fs.mkdir(path.dirname(targetPath), { recursive: true });
+  await mkdirFusePath(fs, path.dirname(targetPath), { recursive: true });
   await assertConfigPathSafe(fs, targetPath);
   try {
-    await fs.writeFile(targetPath, EMPTY_DOCUMENT, { encoding: "utf8", flag: "wx" });
+    await writeFuseFile(fs, targetPath, new TextEncoder().encode(EMPTY_DOCUMENT), { flag: "wx" });
     return "created";
   } catch (error) {
     if (isAlreadyExists(error)) {
       return "already-exists";
     }
-    await fs.unlink(targetPath).catch(() => undefined);
+    await removeFusePath(fs, targetPath).catch(() => undefined);
     throw error;
   }
 }
@@ -121,10 +123,7 @@ function defineDataProperty(object: Record<string, unknown>, key: string, value:
   });
 }
 
-function coerceEnvValue(
-  type: ConfigFieldType,
-  raw: string | undefined
-): unknown {
+function coerceEnvValue(type: ConfigFieldType, raw: string | undefined): unknown {
   if (raw === undefined) {
     return undefined;
   }

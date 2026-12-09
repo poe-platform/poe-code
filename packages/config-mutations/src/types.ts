@@ -1,3 +1,4 @@
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 // ============================================================================
 // Config Object Types
 // ============================================================================
@@ -13,30 +14,6 @@ export function isConfigObject(value: unknown): value is ConfigObject {
   return (
     typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof Date)
   );
-}
-
-// ============================================================================
-// FileSystem Interface
-// ============================================================================
-
-export interface FileSystem {
-  readFile(path: string, encoding: "utf8"): Promise<string>;
-  writeFile(
-    path: string,
-    content: string,
-    options?: { encoding: "utf8"; flag?: string }
-  ): Promise<void>;
-  mkdir(path: string, options?: { recursive: boolean }): Promise<unknown>;
-  rename(oldPath: string, newPath: string): Promise<void>;
-  unlink(path: string): Promise<void>;
-  rm?(
-    path: string,
-    options?: { recursive?: boolean; force?: boolean }
-  ): Promise<void>;
-  stat(path: string): Promise<{ mode?: number }>;
-  lstat(path: string): Promise<{ isSymbolicLink(): boolean }>;
-  readdir(path: string): Promise<string[]>;
-  chmod?(path: string, mode: number): Promise<void>;
 }
 
 // ============================================================================
@@ -57,20 +34,13 @@ export interface ConfigFormat {
   serialize(obj: ConfigObject): string;
 
   /** Serialize an update against original content while preserving comments when possible */
-  serializeUpdate?(
-    content: string,
-    current: ConfigObject,
-    next: ConfigObject
-  ): string;
+  serializeUpdate?(content: string, current: ConfigObject, next: ConfigObject): string;
 
   /** Deep merge patch into base, returning new object */
   merge(base: ConfigObject, patch: ConfigObject): ConfigObject;
 
   /** Remove keys matching shape from object, returning new object */
-  prune(
-    obj: ConfigObject,
-    shape: ConfigObject
-  ): { changed: boolean; result: ConfigObject };
+  prune(obj: ConfigObject, shape: ConfigObject): { changed: boolean; result: ConfigObject };
 }
 
 // ============================================================================
@@ -93,7 +63,7 @@ export interface MutationContext {
     "join" | "resolve" | "relative" | "isAbsolute" | "dirname" | "basename"
   > & { readonly sep: string };
   /** Filesystem interface - required */
-  fs: FileSystem;
+  fs: FuseFileSystem;
 
   /** Home directory for ~ expansion - required */
   homeDir: string;
@@ -233,21 +203,9 @@ export type Mutation =
 // Mutation Result
 // ============================================================================
 
-export type MutationEffect =
-  | "none"
-  | "mkdir"
-  | "write"
-  | "delete"
-  | "chmod"
-  | "copy";
+export type MutationEffect = "none" | "mkdir" | "write" | "delete" | "chmod" | "copy";
 
-export type MutationDetail =
-  | "create"
-  | "update"
-  | "delete"
-  | "noop"
-  | "backup"
-  | "restore";
+export type MutationDetail = "create" | "update" | "delete" | "noop" | "backup" | "restore";
 
 export interface MutationOutcome {
   changed: boolean;

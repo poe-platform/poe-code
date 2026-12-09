@@ -1,5 +1,4 @@
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { createFsBridge } from "@poe-code/safe-fs/bridge";
 import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
 import { readMergedDocumentReadonly } from "@poe-code/poe-code-config/memory";
 import { resolveMemoryRoot } from "./paths.js";
@@ -18,22 +17,20 @@ export interface ResolveConfiguredMemoryRootOptions {
 export async function resolveConfiguredMemoryRoot(
   options: ResolveConfiguredMemoryRootOptions
 ): Promise<MemoryRoot> {
-  const fs = createFsBridge(options.fs, {
-    cwd: options.cwd,
-    root: "/",
-    codec: {
-      isEncoding: (encoding) => encoding === "utf8" || encoding === "utf-8",
-      encode: (text) => new TextEncoder().encode(text),
-      decode: (bytes) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
-    }
-  });
+  const fs = options.fs;
   const envOverride = readOptionalString(options.env, MEMORY_ROOT_ENV_VAR)?.trim();
   if (envOverride && envOverride.length > 0) {
     return resolveAgainstCwd(options.cwd, envOverride);
   }
 
   const configOverride = readMemoryRoot(
-    await readMergedDocumentReadonly(fs, options.configPath, options.projectConfigPath)
+    await readMergedDocumentReadonly(
+      fs,
+      path.resolve(options.cwd, options.configPath),
+      options.projectConfigPath === undefined
+        ? undefined
+        : path.resolve(options.cwd, options.projectConfigPath)
+    )
   )?.trim();
   if (configOverride && configOverride.length > 0) {
     return resolveAgainstCwd(options.cwd, configOverride);

@@ -1,7 +1,13 @@
-import { createMockFs } from "@poe-code/config-mutations/testing";
-import type { FileSystem } from "@poe-code/config-mutations";
+import { resolveFusePath, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { createFs as createMockFs, readText } from "../../config-mutations/testing/native.js";
+import { readFileIfExists } from "@poe-code/config-mutations";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { describe, expect, it, vi } from "vitest";
-import { loadConfiguredServices, saveConfiguredService, unconfigureService } from "./configured-services.js";
+import {
+  loadConfiguredServices,
+  saveConfiguredService,
+  unconfigureService
+} from "./configured-services.js";
 
 const homeDir = "/home/test";
 const configPath = `${homeDir}/.poe-code/config.json`;
@@ -35,7 +41,7 @@ async function withObjectPrototypeProperties<T>(
 
 describe("configured services", () => {
   it("derives apiShape when saving a new service entry", async () => {
-    const fs = createMockFs(undefined, homeDir);
+    const fs = await createMockFs(undefined, homeDir);
 
     await saveConfiguredService({
       fs,
@@ -47,7 +53,7 @@ describe("configured services", () => {
       }
     });
 
-    expect(fs.getContent("~/.poe-code/config.json")).toMatchInlineSnapshot(`
+    expect(await readFileIfExists(fs, "/home/test/.poe-code/config.json")).toMatchInlineSnapshot(`
       "{
         "configured_services": {
           "claude-code": {
@@ -64,7 +70,7 @@ describe("configured services", () => {
   });
 
   it("preserves non-secret configuration preferences for isolated repair", async () => {
-    const fs = createMockFs(undefined, homeDir);
+    const fs = await createMockFs(undefined, homeDir);
 
     await saveConfiguredService({
       fs,
@@ -92,7 +98,7 @@ describe("configured services", () => {
   });
 
   it("saves a configured service named __proto__", async () => {
-    const fs = createMockFs(undefined, homeDir);
+    const fs = await createMockFs(undefined, homeDir);
 
     await saveConfiguredService({
       fs,
@@ -105,7 +111,11 @@ describe("configured services", () => {
       warn: () => undefined
     });
 
-    const services = await loadConfiguredServices({ fs, filePath: configPath, warn: () => undefined });
+    const services = await loadConfiguredServices({
+      fs,
+      filePath: configPath,
+      warn: () => undefined
+    });
     expect(Object.hasOwn(services, "__proto__")).toBe(true);
     expect(services.__proto__).toEqual({
       provider: "poe",
@@ -114,7 +124,7 @@ describe("configured services", () => {
   });
 
   it("ignores inherited legacy credential document fields", async () => {
-    const fs = createMockFs({ "~/.poe-code/credentials.json": "{}\n" }, homeDir);
+    const fs = await createMockFs({ "~/.poe-code/credentials.json": "{}\n" }, homeDir);
 
     await withObjectPrototypeProperties(
       {
@@ -131,12 +141,12 @@ describe("configured services", () => {
       }
     );
 
-    expect(fs.getContent("~/.poe-code/config.json")).toBeUndefined();
-    expect(fs.getContent("~/.poe-code/credentials.json")).toBeUndefined();
+    expect(await readFileIfExists(fs, "/home/test/.poe-code/config.json")).toBeNull();
+    expect(await readFileIfExists(fs, "/home/test/.poe-code/credentials.json")).toBeNull();
   });
 
   it("ignores inherited configured service metadata fields", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": '{"configured_services":{"codex":{}}}\n'
       },
@@ -154,7 +164,9 @@ describe("configured services", () => {
         shapeBaseUrl: ["openai-responses=https://polluted.example.test"]
       },
       async () => {
-        await expect(loadConfiguredServices({ fs, filePath: configPath, readOnly: true })).resolves.toEqual({
+        await expect(
+          loadConfiguredServices({ fs, filePath: configPath, readOnly: true })
+        ).resolves.toEqual({
           codex: {
             provider: "poe",
             files: []
@@ -165,19 +177,24 @@ describe("configured services", () => {
   });
 
   it("does not unconfigure an absent inherited constructor service", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
-        "~/.poe-code/config.json": '{"configured_services":{"codex":{"provider":"poe","files":[]}}}\n'
+        "~/.poe-code/config.json":
+          '{"configured_services":{"codex":{"provider":"poe","files":[]}}}\n'
       },
       homeDir
     );
 
-    await expect(unconfigureService({ fs, filePath: configPath, service: "constructor" })).resolves.toBe(false);
-    await expect(loadConfiguredServices({ fs, filePath: configPath })).resolves.toHaveProperty("codex");
+    await expect(
+      unconfigureService({ fs, filePath: configPath, service: "constructor" })
+    ).resolves.toBe(false);
+    await expect(loadConfiguredServices({ fs, filePath: configPath })).resolves.toHaveProperty(
+      "codex"
+    );
   });
 
   it("migrates missing apiShape on read and preserves it on save", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": `${JSON.stringify(
           {
@@ -203,7 +220,7 @@ describe("configured services", () => {
       metadata: services["claude-code"]!
     });
 
-    expect(fs.getContent("~/.poe-code/config.json")).toMatchInlineSnapshot(`
+    expect(await readFileIfExists(fs, "/home/test/.poe-code/config.json")).toMatchInlineSnapshot(`
       "{
         "configured_services": {
           "claude-code": {
@@ -220,7 +237,7 @@ describe("configured services", () => {
   });
 
   it("migrates existing service entries before saving another service", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": `${JSON.stringify(
           {
@@ -248,7 +265,9 @@ describe("configured services", () => {
       }
     });
 
-    expect(JSON.parse(fs.getContent("~/.poe-code/config.json") as string)).toEqual({
+    expect(
+      JSON.parse((await readFileIfExists(fs, "/home/test/.poe-code/config.json")) as string)
+    ).toEqual({
       configured_services: {
         "claude-code": {
           provider: "poe",
@@ -267,32 +286,34 @@ describe("configured services", () => {
   it("rolls back layered migrations when a project migration cannot be committed", async () => {
     const globalPath = "/home/test/.poe-code/config.json";
     const projectPath = "/workspace/.poe-code/config.json";
-    const base = createMockFs(
+    const base = await createMockFs(
       {
         "~/.poe-code/config.json": '{"configured_services":{"codex":{"files":["/global"]}}}\n',
-        "/workspace/.poe-code/config.json": '{"configured_services":{"opencode":{"files":["/project"]}}}\n'
+        "/workspace/.poe-code/config.json":
+          '{"configured_services":{"opencode":{"files":["/project"]}}}\n'
       },
       homeDir
     );
-    const fs = {
+    const projectParent = await resolveFusePath(base, "/workspace/.poe-code");
+    const fs: FuseFileSystem = {
       ...base,
-      async rename(oldPath: string, newPath: string) {
-        if (newPath === projectPath) {
+      async rename(parent, name, destination, newName, options) {
+        if (await base.sameInode!(destination, projectParent.ino))
           throw new Error("project write offline");
-        }
-        await base.rename(oldPath, newPath);
+        await base.rename!(parent, name, destination, newName, options);
       }
     };
 
-    await expect(loadConfiguredServices({ fs, filePath: globalPath, projectFilePath: projectPath })).rejects.toThrow(
-      "project write offline"
-    );
-    expect(JSON.parse(await base.readFile(globalPath, "utf8"))).toEqual({
+    await expect(
+      loadConfiguredServices({ fs, filePath: globalPath, projectFilePath: projectPath })
+    ).rejects.toThrow("project write offline");
+    expect(JSON.parse(await readText(base, globalPath))).toEqual({
       configured_services: { codex: { files: ["/global"] } }
     });
-    expect(JSON.parse(await base.readFile(projectPath, "utf8"))).toEqual({
+    expect(JSON.parse(await readText(base, projectPath))).toEqual({
       configured_services: { opencode: { files: ["/project"] } }
     });
+    await projectParent.forget();
   });
 
   it("keeps separate invalid legacy credential backups created in the same millisecond", async () => {
@@ -300,26 +321,32 @@ describe("configured services", () => {
     vi.setSystemTime(new Date("2026-03-23T12:34:56.789Z"));
 
     try {
-      const fs = createMockFs({ "~/.poe-code/credentials.json": "first invalid\n" }, homeDir);
+      const fs = await createMockFs({ "~/.poe-code/credentials.json": "first invalid\n" }, homeDir);
 
       await expect(loadConfiguredServices({ fs, filePath: configPath })).resolves.toEqual({});
-      await fs.writeFile(`${homeDir}/.poe-code/credentials.json`, "second invalid\n", {
-        encoding: "utf8"
-      });
-      await expect(loadConfiguredServices({ fs, filePath: configPath })).resolves.toEqual({});
-
-      const backups = (await fs.readdir(`${homeDir}/.poe-code`)).filter((entry) =>
-        entry.includes(".invalid-")
+      await writeFuseFile(
+        fs,
+        `${homeDir}/.poe-code/credentials.json`,
+        new TextEncoder().encode("second invalid\n")
       );
+      await expect(loadConfiguredServices({ fs, filePath: configPath })).resolves.toEqual({});
+
+      const backups = (
+        await readFuseDirectory(fs, `${homeDir}/.poe-code`).then((entries) =>
+          entries.map((entry) => new TextDecoder().decode(entry.name))
+        )
+      ).filter((entry) => entry.includes(".invalid-"));
       expect(backups).toEqual(
         expect.arrayContaining([
           "credentials.json.invalid-2026-03-23T12-34-56-789Z.json",
           "credentials.json.invalid-2026-03-23T12-34-56-789Z-1.json"
         ])
       );
-      expect(backups.map((entry) => fs.getContent(`${homeDir}/.poe-code/${entry}`))).toEqual(
-        expect.arrayContaining(["first invalid\n", "second invalid\n"])
-      );
+      expect(
+        await Promise.all(
+          backups.map(async (entry) => await readFileIfExists(fs, `${homeDir}/.poe-code/${entry}`))
+        )
+      ).toEqual(expect.arrayContaining(["first invalid\n", "second invalid\n"]));
     } finally {
       vi.useRealTimers();
     }
@@ -327,15 +354,24 @@ describe("configured services", () => {
 
   it("cleans a partial legacy credential reset temp file when invalid recovery fails", async () => {
     const legacyPath = `${homeDir}/.poe-code/credentials.json`;
-    const base = createMockFs({ "~/.poe-code/credentials.json": "not json\n" }, homeDir);
-    const fs: FileSystem = {
+    const base = await createMockFs({ "~/.poe-code/credentials.json": "not json\n" }, homeDir);
+    let failingHandle: unknown;
+    const fs: FuseFileSystem = {
       ...base,
-      async writeFile(targetPath, content, options) {
+      async create(parent, name, options) {
+        const opened = await base.create!(parent, name, options);
+        const targetPath = "/home/test/.poe-code/" + new TextDecoder().decode(name);
         if (targetPath.startsWith(`${legacyPath}.`) && targetPath.endsWith(".tmp")) {
-          await base.writeFile(targetPath, "partial\n", options);
+          failingHandle = opened.fh;
+        }
+        return opened;
+      },
+      async write(ino, fh, offset, bytes, options) {
+        if (fh === failingHandle) {
+          await base.write!(ino, fh, offset, new TextEncoder().encode("partial\n"), options);
           throw new Error("legacy reset disk full");
         }
-        await base.writeFile(targetPath, content, options);
+        return base.write!(ino, fh, offset, bytes, options);
       }
     };
 
@@ -343,25 +379,35 @@ describe("configured services", () => {
       "legacy reset disk full"
     );
 
-    const entries = await base.readdir(`${homeDir}/.poe-code`);
+    const entries = await readFuseDirectory(base, `${homeDir}/.poe-code`).then((entries) =>
+      entries.map((entry) => new TextDecoder().decode(entry.name))
+    );
     expect(entries.some((entry) => entry.includes(".tmp"))).toBe(false);
-    await expect(base.readFile(legacyPath, "utf8")).resolves.toBe("not json\n");
+    await expect(readText(base, legacyPath)).resolves.toBe("not json\n");
   });
 
   it("cleans partial legacy credential reset temps after inherited existing-path errors", async () => {
     const legacyPath = `${homeDir}/.poe-code/credentials.json`;
-    const base = createMockFs({ "~/.poe-code/credentials.json": "not json\n" }, homeDir);
+    const base = await createMockFs({ "~/.poe-code/credentials.json": "not json\n" }, homeDir);
     let tempPath: string | undefined;
-    const fs: FileSystem = {
+    let failingHandle: unknown;
+    const fs: FuseFileSystem = {
       ...base,
-      async writeFile(targetPath, content, options) {
+      async create(parent, name, options) {
+        const opened = await base.create!(parent, name, options);
+        const targetPath = "/home/test/.poe-code/" + new TextDecoder().decode(name);
         if (targetPath.startsWith(`${legacyPath}.`) && targetPath.endsWith(".tmp")) {
+          failingHandle = opened.fh;
           tempPath = targetPath;
-          await base.writeFile(targetPath, "partial\n", options);
+        }
+        return opened;
+      },
+      async write(ino, fh, offset, bytes, options) {
+        if (fh === failingHandle) {
+          await base.write!(ino, fh, offset, new TextEncoder().encode("partial\n"), options);
           throw new Error("legacy reset temp exists");
         }
-
-        await base.writeFile(targetPath, content, options);
+        return base.write!(ino, fh, offset, bytes, options);
       }
     };
 
@@ -372,23 +418,32 @@ describe("configured services", () => {
     });
 
     expect(tempPath).toBeDefined();
-    expect(base.getContent(tempPath ?? "")).toBeUndefined();
-    await expect(base.readFile(legacyPath, "utf8")).resolves.toBe("not json\n");
+    expect(await readFileIfExists(base, tempPath ?? "")).toBeNull();
+    await expect(readText(base, legacyPath)).resolves.toBe("not json\n");
   });
 
   it("cleans a partial invalid legacy credential backup when recovery fails", async () => {
     const legacyPath = `${homeDir}/.poe-code/credentials.json`;
-    const base = createMockFs({ "~/.poe-code/credentials.json": "not json\n" }, homeDir);
+    const base = await createMockFs({ "~/.poe-code/credentials.json": "not json\n" }, homeDir);
     let backupPath: string | undefined;
-    const fs: FileSystem = {
+    let failingHandle: unknown;
+    const fs: FuseFileSystem = {
       ...base,
-      async writeFile(targetPath, content, options) {
+      async create(parent, name, options) {
+        const opened = await base.create!(parent, name, options);
+        const targetPath = "/home/test/.poe-code/" + new TextDecoder().decode(name);
         if (targetPath.includes(".invalid-")) {
+          failingHandle = opened.fh;
           backupPath = targetPath;
-          await base.writeFile(targetPath, "partial backup\n", options);
+        }
+        return opened;
+      },
+      async write(ino, fh, offset, bytes, options) {
+        if (fh === failingHandle) {
+          await base.write!(ino, fh, offset, new TextEncoder().encode("partial backup\n"), options);
           throw new Error("legacy backup disk full");
         }
-        await base.writeFile(targetPath, content, options);
+        return base.write!(ino, fh, offset, bytes, options);
       }
     };
 
@@ -397,12 +452,12 @@ describe("configured services", () => {
     );
 
     expect(backupPath).toBeDefined();
-    expect(base.getContent(backupPath ?? "")).toBeUndefined();
-    await expect(base.readFile(legacyPath, "utf8")).resolves.toBe("not json\n");
+    expect(await readFileIfExists(base, backupPath ?? "")).toBeNull();
+    await expect(readText(base, legacyPath)).resolves.toBe("not json\n");
   });
 
   it("does not rewrite or warn when apiShape already exists", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": `${JSON.stringify(
           {
@@ -421,7 +476,7 @@ describe("configured services", () => {
       homeDir
     );
     const warn = vi.fn();
-    const writeSpy = vi.spyOn(fs, "writeFile");
+    const writeSpy = vi.spyOn(fs, "write");
 
     await expect(loadConfiguredServices({ fs, filePath: configPath, warn })).resolves.toEqual({
       codex: {
@@ -436,9 +491,10 @@ describe("configured services", () => {
   });
 
   it("does not load an arbitrary apiShape string as typed metadata", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
-        "~/.poe-code/config.json": '{"configured_services":{"codex":{"provider":"poe","apiShape":"attacker-shape","files":[]}}}\n'
+        "~/.poe-code/config.json":
+          '{"configured_services":{"codex":{"provider":"poe","apiShape":"attacker-shape","files":[]}}}\n'
       },
       homeDir
     );
@@ -453,7 +509,7 @@ describe("configured services", () => {
   });
 
   it("does not rewrite or warn after apiShape migration has already run", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": `${JSON.stringify(
           {
@@ -473,7 +529,7 @@ describe("configured services", () => {
     const warn = vi.fn();
 
     await loadConfiguredServices({ fs, filePath: configPath, warn });
-    const writeSpy = vi.spyOn(fs, "writeFile");
+    const writeSpy = vi.spyOn(fs, "write");
     await loadConfiguredServices({ fs, filePath: configPath, warn });
 
     expect(warn).not.toHaveBeenCalled();
@@ -481,7 +537,7 @@ describe("configured services", () => {
   });
 
   it("warns and leaves apiShape unset when compatibility cannot be resolved", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": `${JSON.stringify(
           {
@@ -509,7 +565,11 @@ describe("configured services", () => {
     expect(warn).toHaveBeenCalledWith(
       'Unable to derive apiShape for configured service "claude-code" with provider "legacy-provider".'
     );
-    expect(fs.getContent("~/.poe-code/config.json")).toContain('"provider": "legacy-provider"');
-    expect(fs.getContent("~/.poe-code/config.json")).not.toContain("apiShape");
+    expect(await readFileIfExists(fs, "/home/test/.poe-code/config.json")).toContain(
+      '"provider": "legacy-provider"'
+    );
+    expect(await readFileIfExists(fs, "/home/test/.poe-code/config.json")).not.toContain(
+      "apiShape"
+    );
   });
 });

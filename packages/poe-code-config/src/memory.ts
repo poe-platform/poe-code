@@ -1,13 +1,15 @@
-import type { FileSystem } from "@poe-code/config-mutations";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+
 import { readMergedDocument } from "./store.js";
 
 /** Memory context budget used when memory.query.defaultBudgetTokens is unset. */
 export const DEFAULT_QUERY_BUDGET_TOKENS = 4_096;
 
 export interface MemoryConfigOptions {
-  fs: FileSystem;
+  fs: FuseFileSystem;
   filePath: string;
   projectFilePath?: string;
+  signal?: AbortSignal;
 }
 
 interface ResolvedMemoryConfig {
@@ -49,20 +51,21 @@ export async function defaultQueryBudget(options: MemoryConfigOptions): Promise<
   return (await resolveMemoryConfig(options)).defaultQueryBudget;
 }
 
-async function resolveMemoryConfig(
-  options: MemoryConfigOptions
-): Promise<ResolvedMemoryConfig> {
-  const document = await readMergedDocument(options.fs, options.filePath, options.projectFilePath);
+async function resolveMemoryConfig(options: MemoryConfigOptions): Promise<ResolvedMemoryConfig> {
+  const document = await readMergedDocument(options.fs, options.filePath, options.projectFilePath, {
+    signal: options.signal
+  });
   const memory = getOwnRecordEntry(document, "memory");
   const cache = readOptionalRecord(getOwnEntry(memory, "cache"), "memory.cache");
   const mcp = readOptionalRecord(getOwnEntry(memory, "mcp"), "memory.mcp");
   const query = readOptionalRecord(getOwnEntry(memory, "query"), "memory.query");
   const ingestTimeoutMs =
-    readOptionalNumber(getOwnEntry(memory, "ingestTimeoutMs"), "memory.ingestTimeoutMs") ??
-    300_000;
+    readOptionalNumber(getOwnEntry(memory, "ingestTimeoutMs"), "memory.ingestTimeoutMs") ?? 300_000;
   const defaultQueryBudget =
-    readOptionalNumber(getOwnEntry(query, "defaultBudgetTokens"), "memory.query.defaultBudgetTokens") ??
-    DEFAULT_QUERY_BUDGET_TOKENS;
+    readOptionalNumber(
+      getOwnEntry(query, "defaultBudgetTokens"),
+      "memory.query.defaultBudgetTokens"
+    ) ?? DEFAULT_QUERY_BUDGET_TOKENS;
 
   if (ingestTimeoutMs < 0) {
     throw new Error("memory.ingestTimeoutMs: expected a non-negative finite number.");
@@ -75,7 +78,8 @@ async function resolveMemoryConfig(
     root: readOptionalString(getOwnEntry(memory, "root"), "memory.root"),
     ingestAgent: readOptionalString(getOwnEntry(memory, "ingestAgent"), "memory.ingestAgent"),
     ingestTimeoutMs,
-    cacheEnabled: readOptionalBoolean(getOwnEntry(cache, "enabled"), "memory.cache.enabled") ?? true,
+    cacheEnabled:
+      readOptionalBoolean(getOwnEntry(cache, "enabled"), "memory.cache.enabled") ?? true,
     mcpWritesAllowed:
       readOptionalBoolean(getOwnEntry(mcp, "allowWrites"), "memory.mcp.allowWrites") ?? false,
     defaultQueryBudget

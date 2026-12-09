@@ -1,5 +1,5 @@
+import { statFusePath, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
-import { skillOperations } from "./filesystem.js";
 import { hasOwnErrorCode } from "./error-codes.js";
 import type { SkillRuntimeOptions } from "./resolve-skill-reference-async.js";
 
@@ -15,7 +15,7 @@ export async function discoverSkillsAsync(
   options: SkillRuntimeOptions
 ): Promise<DiscoveredSkill[]> {
   const paths = path;
-  const fs = skillOperations(options);
+  const fs = options.fs;
   const skills: DiscoveredSkill[] = [];
   const seen = new Set<string>();
   for (const directory of directories) {
@@ -24,10 +24,12 @@ export async function discoverSkillsAsync(
       options.signal?.throwIfAborted();
       let names: string[];
       try {
-        const stat = await fs.lstat(root);
-        const symbolic = stat.isSymbolicLink();
+        const stat = await statFusePath(fs, root, { signal: options.signal, followFinal: false });
+        const symbolic = stat.type === "symlink";
         if (symbolic) throw new Error(`Skill directory must not be a symbolic link: ${root}`);
-        const entries = await fs.readdir(root);
+        const entries = await (
+          await readFuseDirectory(fs, root, { signal: options.signal })
+        ).map((entry) => new TextDecoder().decode(entry.name));
         names = entries;
       } catch (error) {
         if (hasOwnErrorCode(error, "ENOENT")) continue;
@@ -36,16 +38,19 @@ export async function discoverSkillsAsync(
       for (const name of names.sort()) {
         options.signal?.throwIfAborted();
         const folder = paths.join(root, name);
-        const stat = await fs.lstat(folder);
-        const isDirectory = stat.isDirectory();
+        const stat = await statFusePath(fs, folder, { signal: options.signal, followFinal: false });
+        const isDirectory = stat.type === "directory";
         if (!isDirectory) continue;
         const file = paths.join(folder, "SKILL.md");
         if (seen.has(file)) continue;
         try {
-          const fileStat = await fs.lstat(file);
-          const isFile = fileStat.isFile();
+          const fileStat = await statFusePath(fs, file, {
+            signal: options.signal,
+            followFinal: false
+          });
+          const isFile = fileStat.type === "file";
           if (!isFile) throw new Error(`Skill file must be a regular file: ${file}`);
-          const raw = await fs.readFile(file);
+          const raw = await readFuseFile(fs, file, { signal: options.signal });
           options.signal?.throwIfAborted();
           const content = new TextDecoder().decode(raw);
           skills.push({ name, file, content });

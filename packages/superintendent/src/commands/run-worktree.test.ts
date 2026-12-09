@@ -1,5 +1,4 @@
 import { Volume, createFsFromVolume } from "memfs";
-import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createFs } from "../../testing/filesystem.js";
 import type { CreateWorktreeOptions } from "@poe-code/worktree";
@@ -52,8 +51,6 @@ function createDoc(builderAgent: string): string {
     ""
   ].join("\n");
 }
-
-
 
 describe("superintendent run worktree mode", () => {
   beforeEach(() => {
@@ -261,14 +258,29 @@ describe("superintendent run worktree mode", () => {
     const deps = {
       fs,
       exec: vi.fn(async (command: string) => ({
-        stdout: command === "git rev-parse HEAD" ? "new-head\n" : " M src/feature.ts\0", stderr: ""
+        stdout: command === "git rev-parse HEAD" ? "new-head\n" : " M src/feature.ts\0",
+        stderr: ""
       }))
     };
     const { runSuperintendentCommand } = await import("./run.js");
     const result = await runSuperintendentCommand({
-      cwd: "/repo", homeDir: "/home/test", docs: ["plan.md"], afterEachPlan: ["Review", "Verify"],
-      assumeYes: true, useDashboard: false, fs, worktree: true, worktreeDeps: deps as never,
-      runLoop: async () => ({ state: "completed", round: 1, reviewTurn: 0, maxRounds: 2, maxReviewTurns: 5, stopReason: "completed" }),
+      cwd: "/repo",
+      homeDir: "/home/test",
+      docs: ["plan.md"],
+      afterEachPlan: ["Review", "Verify"],
+      assumeYes: true,
+      useDashboard: false,
+      fs,
+      worktree: true,
+      worktreeDeps: deps as never,
+      runLoop: async () => ({
+        state: "completed",
+        round: 1,
+        reviewTurn: 0,
+        maxRounds: 2,
+        maxReviewTurns: 5,
+        stopReason: "completed"
+      }),
       executeAgent: async () => ({ stdout: "", stderr: "Review failed", exitCode: 1 })
     });
     expect(result.queue?.status).toBe("failed");

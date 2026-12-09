@@ -1,4 +1,3 @@
-import { createFsBridge } from "@poe-code/safe-fs/bridge";
 import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type { MemoryRuntime } from "./filesystem.js";
 import { openDefaultFileSystem } from "#memory-platform";
@@ -58,16 +57,8 @@ export async function ingest(
       signal: runtime.signal
     });
     const configOptions = {
-      fs: createFsBridge(fs, {
-        cwd: "/",
-        root: "/",
-        signal: runtime.signal,
-        codec: {
-          isEncoding: (encoding) => encoding === "utf8" || encoding === "utf-8",
-          encode: (text) => new TextEncoder().encode(text),
-          decode: (bytes) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
-        }
-      }),
+      fs,
+      signal: runtime.signal,
       filePath: path.join(inferRepoRoot(root), "poe-code.json"),
       projectFilePath: path.join(inferRepoRoot(root), ".poe-code", "config.json")
     } satisfies MemoryConfigOptions;

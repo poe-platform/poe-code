@@ -1,4 +1,5 @@
-import { createMockFs } from "@poe-code/config-mutations/testing";
+import { createFs as createMockFs } from "../../config-mutations/testing/native.js";
+
 import { describe, expect, it } from "vitest";
 import {
   cacheEnabled,
@@ -42,7 +43,7 @@ async function withObjectPrototypeProperties<T>(
 
 describe("memory config readers", () => {
   it("reads nested memory settings from merged global and project config", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": `${JSON.stringify(
           {
@@ -92,7 +93,7 @@ describe("memory config readers", () => {
   });
 
   it("reads memory.root from merged config", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": `${JSON.stringify(
           {
@@ -126,7 +127,7 @@ describe("memory config readers", () => {
   });
 
   it("returns undefined memory.root when unset", async () => {
-    const fs = createMockFs(undefined, homeDir);
+    const fs = await createMockFs(undefined, homeDir);
     const options = {
       fs,
       filePath: configPath,
@@ -137,7 +138,7 @@ describe("memory config readers", () => {
   });
 
   it("falls back to defaults when memory settings are missing", async () => {
-    const fs = createMockFs(undefined, homeDir);
+    const fs = await createMockFs(undefined, homeDir);
     const options = {
       fs,
       filePath: configPath,
@@ -152,7 +153,7 @@ describe("memory config readers", () => {
   });
 
   it("ignores inherited top-level memory scope values", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": "{}\n"
       },
@@ -186,7 +187,7 @@ describe("memory config readers", () => {
   });
 
   it("ignores inherited nested memory values", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": '{"memory":{}}\n'
       },
@@ -263,10 +264,13 @@ describe("memory config readers", () => {
 
 async function expectMemoryConfigError(
   document: Record<string, unknown>,
-  selectReader: () => (options: { fs: ReturnType<typeof createMockFs>; filePath: string }) => Promise<unknown>,
+  selectReader: () => (options: {
+    fs: ReturnType<typeof createMockFs>;
+    filePath: string;
+  }) => Promise<unknown>,
   message: string
 ): Promise<void> {
-  const fs = createMockFs(
+  const fs = await createMockFs(
     {
       "~/.poe-code/config.json": `${JSON.stringify(document, null, 2)}\n`
     },

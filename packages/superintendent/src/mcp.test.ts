@@ -23,13 +23,16 @@ const {
     listen: mcpListenMock
   }));
   const serverListenMock = vi.fn<() => Promise<void>>();
-  const serverToolMock = vi.fn<(
-    name: string,
-    description: string,
-    schema: unknown,
-    handler: unknown,
-    outputSchema?: unknown
-  ) => unknown>();
+  const serverToolMock =
+    vi.fn<
+      (
+        name: string,
+        description: string,
+        schema: unknown,
+        handler: unknown,
+        outputSchema?: unknown
+      ) => unknown
+    >();
   const createServerMock = vi.fn(() => {
     const server = {
       tool(
@@ -87,7 +90,6 @@ vi.mock("tiny-stdio-mcp-server", () => ({
   createServer: createServerMock
 }));
 
-
 const PAYLOAD: SuperintendentToolsPayload = {
   docPath: "/repo/docs/plans/feature.md",
   state: "in_progress",
@@ -135,12 +137,15 @@ describe("superintendent MCP entry point", () => {
   });
 
   it("registers workflow_transition, builder_run, and inspector_run on the superintendent-tools server", async () => {
-    await mcpModule.main([
-      "node",
-      "/repo/packages/superintendent/dist/mcp.js",
-      "superintendent-tools",
-      encodePayload(PAYLOAD)
-    ], { runners });
+    await mcpModule.main(
+      [
+        "node",
+        "/repo/packages/superintendent/dist/mcp.js",
+        "superintendent-tools",
+        encodePayload(PAYLOAD)
+      ],
+      { runners }
+    );
 
     expect(createMCPServerMock).not.toHaveBeenCalled();
     expect(mcpListenMock).not.toHaveBeenCalled();
@@ -182,12 +187,15 @@ describe("superintendent MCP entry point", () => {
   });
 
   it("workflow_transition handler records allowed actions and rejects others", async () => {
-    await mcpModule.main([
-      "node",
-      "/repo/packages/superintendent/dist/mcp.js",
-      "superintendent-tools",
-      encodePayload(PAYLOAD)
-    ], { runners });
+    await mcpModule.main(
+      [
+        "node",
+        "/repo/packages/superintendent/dist/mcp.js",
+        "superintendent-tools",
+        encodePayload(PAYLOAD)
+      ],
+      { runners }
+    );
 
     const workflowHandler = serverToolMock.mock.calls[0]?.[3] as (
       input: unknown
@@ -210,12 +218,15 @@ describe("superintendent MCP entry point", () => {
       log_path: "/tmp/builder.jsonl"
     });
 
-    await mcpModule.main([
-      "node",
-      "/repo/packages/superintendent/dist/mcp.js",
-      "superintendent-tools",
-      encodePayload(PAYLOAD)
-    ], { runners });
+    await mcpModule.main(
+      [
+        "node",
+        "/repo/packages/superintendent/dist/mcp.js",
+        "superintendent-tools",
+        encodePayload(PAYLOAD)
+      ],
+      { runners }
+    );
 
     const builderHandler = serverToolMock.mock.calls[1]?.[3] as (
       input: unknown
@@ -224,10 +235,14 @@ describe("superintendent MCP entry point", () => {
     const result = await builderHandler({ prompt: "Fix the failing test in foo.test.ts" });
 
     expect(parseSuperintendentDocMock).toHaveBeenCalledWith(PAYLOAD.docPath, "doc-content");
-    expect(runBuilderMock).toHaveBeenCalledWith(freshDoc, {}, {
-      promptOverride: "Fix the failing test in foo.test.ts",
-      defaultCwd: process.cwd()
-    });
+    expect(runBuilderMock).toHaveBeenCalledWith(
+      freshDoc,
+      {},
+      {
+        promptOverride: "Fix the failing test in foo.test.ts",
+        defaultCwd: process.cwd()
+      }
+    );
     expect(result).toEqual({
       summary: "Builder summary",
       log: "log",
@@ -251,12 +266,15 @@ describe("superintendent MCP entry point", () => {
       summary: "Looks good"
     });
 
-    await mcpModule.main([
-      "node",
-      "/repo/packages/superintendent/dist/mcp.js",
-      "superintendent-tools",
-      encodePayload(PAYLOAD)
-    ], { runners });
+    await mcpModule.main(
+      [
+        "node",
+        "/repo/packages/superintendent/dist/mcp.js",
+        "superintendent-tools",
+        encodePayload(PAYLOAD)
+      ],
+      { runners }
+    );
 
     const inspectorHandler = serverToolMock.mock.calls[2]?.[3] as (
       input: unknown
@@ -281,12 +299,15 @@ describe("superintendent MCP entry point", () => {
   });
 
   it("inspector_run handler rejects unknown inspector names", async () => {
-    await mcpModule.main([
-      "node",
-      "/repo/packages/superintendent/dist/mcp.js",
-      "superintendent-tools",
-      encodePayload(PAYLOAD)
-    ], { runners });
+    await mcpModule.main(
+      [
+        "node",
+        "/repo/packages/superintendent/dist/mcp.js",
+        "superintendent-tools",
+        encodePayload(PAYLOAD)
+      ],
+      { runners }
+    );
 
     const inspectorHandler = serverToolMock.mock.calls[2]?.[3] as (
       input: unknown
@@ -299,12 +320,10 @@ describe("superintendent MCP entry point", () => {
 
   it("fails when the superintendent-tools payload is invalid", async () => {
     await expect(
-      mcpModule.main([
-        "node",
-        "/repo/packages/superintendent/dist/mcp.js",
-        "superintendent-tools",
-        "not-base64"
-      ], { runners })
+      mcpModule.main(
+        ["node", "/repo/packages/superintendent/dist/mcp.js", "superintendent-tools", "not-base64"],
+        { runners }
+      )
     ).rejects.toThrow("Invalid superintendent-tools payload");
     expect(createMCPServerMock).not.toHaveBeenCalled();
     expect(mcpListenMock).not.toHaveBeenCalled();
@@ -315,12 +334,10 @@ describe("superintendent MCP entry point", () => {
     const ownerTool = createWorkflowTool("owner", "review");
     const encodedTool = Buffer.from(JSON.stringify(ownerTool), "utf8").toString("base64");
 
-    await mcpModule.main([
-      "node",
-      "/repo/packages/superintendent/dist/mcp.js",
-      "workflow-transition",
-      encodedTool
-    ], { runners });
+    await mcpModule.main(
+      ["node", "/repo/packages/superintendent/dist/mcp.js", "workflow-transition", encodedTool],
+      { runners }
+    );
 
     expect(createMCPServerMock).not.toHaveBeenCalled();
     expect(mcpListenMock).not.toHaveBeenCalled();
@@ -343,12 +360,10 @@ describe("superintendent MCP entry point", () => {
     const ownerTool = createWorkflowTool("owner", "review");
     const encodedTool = Buffer.from(JSON.stringify(ownerTool), "utf8").toString("base64");
 
-    await mcpModule.main([
-      "node",
-      "/repo/packages/superintendent/dist/mcp.js",
-      "workflow-transition",
-      encodedTool
-    ], { runners });
+    await mcpModule.main(
+      ["node", "/repo/packages/superintendent/dist/mcp.js", "workflow-transition", encodedTool],
+      { runners }
+    );
 
     const handler = serverToolMock.mock.calls[0]?.[3] as (input: unknown) => Promise<unknown>;
 
@@ -358,21 +373,17 @@ describe("superintendent MCP entry point", () => {
     await expect(
       handler({ action: "request_changes", feedback: "Task 2 not done" })
     ).resolves.toEqual({ recorded: { action: "request_changes" } });
-    await expect(
-      handler({ action: "request_review", summary: "ready" })
-    ).rejects.toThrow(
+    await expect(handler({ action: "request_review", summary: "ready" })).rejects.toThrow(
       'workflow_transition action "request_review" is not allowed for this role/state'
     );
   });
 
   it("fails when the workflow-transition payload is invalid", async () => {
     await expect(
-      mcpModule.main([
-        "node",
-        "/repo/packages/superintendent/dist/mcp.js",
-        "workflow-transition",
-        "not-base64"
-      ], { runners })
+      mcpModule.main(
+        ["node", "/repo/packages/superintendent/dist/mcp.js", "workflow-transition", "not-base64"],
+        { runners }
+      )
     ).rejects.toThrow("Invalid workflow-transition payload");
     expect(createMCPServerMock).not.toHaveBeenCalled();
     expect(createServerMock).not.toHaveBeenCalled();

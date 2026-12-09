@@ -42,7 +42,10 @@ async function withObjectPrototypeCode<T>(code: string, callback: () => Promise<
 
 describe("superintendent install command", () => {
   it("ships canonical superintendent frontmatter instructions in the skill template", async () => {
-    const template = await readFile(new URL("../templates/SKILL_superintendent.md", import.meta.url), "utf8");
+    const template = await readFile(
+      new URL("../templates/SKILL_superintendent.md", import.meta.url),
+      "utf8"
+    );
 
     expect(template).toContain("<plan-directory>/<name>.md");
     expect(template).toContain("$schema:");
@@ -151,7 +154,9 @@ describe("superintendent install command", () => {
     const fs = await createFs({ "/outside/.keep": "" });
     await mkdirFusePath(fs, "/repo/docs", { recursive: true });
     await symlinkFusePath(fs, "/outside", "/repo/docs/plans");
-    await expect(ensurePlanDirectory("/repo/docs/plans/superintendent-new", fs)).rejects.toThrow(/symbolic link/i);
+    await expect(ensurePlanDirectory("/repo/docs/plans/superintendent-new", fs)).rejects.toThrow(
+      /symbolic link/i
+    );
     await expect(statFusePath(fs, "/outside/superintendent-new")).rejects.toThrow();
   });
 

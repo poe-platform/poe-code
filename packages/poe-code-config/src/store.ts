@@ -1,28 +1,46 @@
+import {
+  readFuseFile,
+  mkdirFusePath,
+  statFusePath,
+  writeFuseFile,
+  removeFusePath,
+  renameFusePath
+} from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem, FsOptions } from "@poe-code/safe-fs/contracts";
 import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
 import { resolveDocuments } from "@poe-code/config-extends";
-import { createTimestamp, isNotFound, type FileSystem } from "@poe-code/config-mutations";
+import { createTimestamp, isNotFound } from "@poe-code/config-mutations";
 import { hasOwnErrorCode } from "./errors.js";
 import type { ConfigDocument } from "./types.js";
 
-export async function readDocument(fs: FileSystem, filePath: string): Promise<ConfigDocument> {
-  await assertConfigPathSafe(fs, filePath);
-  const document = await readStoredDocument(fs, filePath);
+export async function readDocument(
+  fs: FuseFileSystem,
+  filePath: string,
+  options: FsOptions = {}
+): Promise<ConfigDocument> {
+  await assertConfigPathSafe(fs, filePath, options);
+  const document = await readStoredDocument(fs, filePath, true, options);
   return document.data;
 }
 
-export async function readDocumentReadonly(fs: FileSystem, filePath: string): Promise<ConfigDocument> {
-  await assertConfigPathSafe(fs, filePath);
-  const document = await readStoredDocument(fs, filePath, false);
+export async function readDocumentReadonly(
+  fs: FuseFileSystem,
+  filePath: string,
+  options: FsOptions = {}
+): Promise<ConfigDocument> {
+  await assertConfigPathSafe(fs, filePath, options);
+  const document = await readStoredDocument(fs, filePath, false, options);
   return document.data;
 }
 
 export async function writeScope(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   filePath: string,
   scope: string,
-  values: Record<string, unknown>
+  values: Record<string, unknown>,
+  options: FsOptions = {}
 ): Promise<void> {
-  const document = await readDocument(fs, filePath);
+  const document = await readDocument(fs, filePath, options);
   const normalizedValues = normalizeScopeValues(values);
 
   if (Object.keys(normalizedValues).length === 0) {
@@ -31,39 +49,42 @@ export async function writeScope(
     defineDataProperty(document, scope, normalizedValues);
   }
 
-  await writeDocument(fs, filePath, document);
+  await writeDocument(fs, filePath, document, options);
 }
 
 export async function readMergedDocument(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   globalPath: string,
-  projectPath?: string
+  projectPath?: string,
+  options: FsOptions = {}
 ): Promise<ConfigDocument> {
-  return readMergedStoredDocument(fs, globalPath, projectPath, true);
+  return readMergedStoredDocument(fs, globalPath, projectPath, true, options);
 }
 
 export async function readMergedDocumentReadonly(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   globalPath: string,
-  projectPath?: string
+  projectPath?: string,
+  options: FsOptions = {}
 ): Promise<ConfigDocument> {
-  return readMergedStoredDocument(fs, globalPath, projectPath, false);
+  return readMergedStoredDocument(fs, globalPath, projectPath, false, options);
 }
 
 async function readMergedStoredDocument(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   globalPath: string,
   projectPath: string | undefined,
-  recoverInvalid: boolean
+  recoverInvalid: boolean,
+  options: FsOptions = {}
 ): Promise<ConfigDocument> {
-  await assertConfigPathSafe(fs, globalPath);
-  const globalDocument = await readStoredDocument(fs, globalPath, recoverInvalid);
+  await assertConfigPathSafe(fs, globalPath, options);
+  const globalDocument = await readStoredDocument(fs, globalPath, recoverInvalid, options);
   if (!projectPath || projectPath === globalPath) {
     return globalDocument.data;
   }
 
-  await assertConfigPathSafe(fs, projectPath);
-  const projectDocument = await readStoredDocument(fs, projectPath, recoverInvalid);
+  await assertConfigPathSafe(fs, projectPath, options);
+  const projectDocument = await readStoredDocument(fs, projectPath, recoverInvalid, options);
   const resolved = await resolveDocuments(
     [
       {
@@ -77,9 +98,12 @@ async function readMergedStoredDocument(
       }
     ],
     {
-      readDocument: filePath => filePath === globalPath
-        ? Promise.resolve(globalDocument.content)
-        : fs.readFile(filePath, "utf8"),
+      readDocument: async (filePath) =>
+        filePath === globalPath
+          ? globalDocument.content
+          : new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+              await readFuseFile(fs, filePath, options)
+            ),
       autoExtend: true
     }
   );
@@ -88,14 +112,18 @@ async function readMergedStoredDocument(
 }
 
 async function readStoredDocument(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   filePath: string,
-  recoverInvalid = true
+  recoverInvalid = true,
+  options: FsOptions = {}
 ): Promise<{ content: string; data: ConfigDocument }> {
   try {
-    const raw = await fs.readFile(filePath, "utf8");
-    return await parseStoredDocument(fs, filePath, raw, recoverInvalid);
+    const raw = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+      await readFuseFile(fs, filePath, options)
+    );
+    return await parseStoredDocument(fs, filePath, raw, recoverInvalid, options);
   } catch (error) {
+    options.signal?.throwIfAborted();
     if (isNotFound(error)) {
       return {
         content: EMPTY_DOCUMENT,
@@ -108,10 +136,11 @@ async function readStoredDocument(
 }
 
 async function parseStoredDocument(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   filePath: string,
   raw: string,
-  recoverInvalid: boolean
+  recoverInvalid: boolean,
+  options: FsOptions = {}
 ): Promise<{ content: string; data: ConfigDocument }> {
   try {
     return {
@@ -123,7 +152,7 @@ async function parseStoredDocument(
       if (!recoverInvalid) {
         throw error;
       }
-      await recoverInvalidDocument(fs, filePath, raw);
+      await recoverInvalidDocument(fs, filePath, raw, options);
       return {
         content: EMPTY_DOCUMENT,
         data: {}
@@ -174,32 +203,38 @@ function defineDataProperty(object: Record<string, unknown>, key: string, value:
 }
 
 export async function writeDocument(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   filePath: string,
-  document: ConfigDocument
+  document: ConfigDocument,
+  options: FsOptions = {}
 ): Promise<void> {
-  await assertConfigPathSafe(fs, filePath);
-  await fs.mkdir(path.dirname(filePath), { recursive: true });
-  await assertConfigPathSafe(fs, filePath);
-  await writeFileAtomically(fs, filePath, `${JSON.stringify(document, null, 2)}\n`);
+  await assertConfigPathSafe(fs, filePath, options);
+  await mkdirFusePath(fs, path.dirname(filePath), { ...options, recursive: true });
+  await assertConfigPathSafe(fs, filePath, options);
+  await writeFileAtomically(fs, filePath, `${JSON.stringify(document, null, 2)}\n`, options);
 }
 
 async function recoverInvalidDocument(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   filePath: string,
-  content: string
+  content: string,
+  options: FsOptions = {}
 ): Promise<void> {
-  await assertConfigPathSafe(fs, filePath);
-  await fs.mkdir(path.dirname(filePath), { recursive: true });
-  await assertConfigPathSafe(fs, filePath);
-  await writeInvalidBackup(fs, filePath, content);
-  await writeFileAtomically(fs, filePath, EMPTY_DOCUMENT);
+  await assertConfigPathSafe(fs, filePath, options);
+  await mkdirFusePath(fs, path.dirname(filePath), { ...options, recursive: true });
+  await assertConfigPathSafe(fs, filePath, options);
+  await writeInvalidBackup(fs, filePath, content, options);
+  await writeFileAtomically(fs, filePath, EMPTY_DOCUMENT, options);
 }
 
-export async function assertConfigPathSafe(fs: FileSystem, filePath: string): Promise<void> {
+export async function assertConfigPathSafe(
+  fs: FuseFileSystem,
+  filePath: string,
+  options: FsOptions = {}
+): Promise<void> {
   for (const target of [path.dirname(filePath), filePath]) {
     try {
-      if ((await fs.lstat(target)).isSymbolicLink()) {
+      if ((await statFusePath(fs, target, { ...options, followFinal: false })).type === "symlink") {
         throw new Error(`Refusing configuration access through symbolic link: ${target}`);
       }
     } catch (error) {
@@ -216,7 +251,12 @@ function createInvalidBackupPath(filePath: string): string {
   return path.join(directory, `${baseName}.invalid-${createTimestamp()}.json`);
 }
 
-async function writeInvalidBackup(fs: FileSystem, filePath: string, content: string): Promise<void> {
+async function writeInvalidBackup(
+  fs: FuseFileSystem,
+  filePath: string,
+  content: string,
+  options: FsOptions = {}
+): Promise<void> {
   const backupPath = createInvalidBackupPath(filePath);
   const backupStem = backupPath.slice(0, -".json".length);
 
@@ -224,28 +264,39 @@ async function writeInvalidBackup(fs: FileSystem, filePath: string, content: str
     const candidate = suffix === 0 ? backupPath : `${backupStem}-${suffix}.json`;
 
     try {
-      await fs.writeFile(candidate, content, { encoding: "utf8", flag: "wx" });
+      await writeFuseFile(fs, candidate, new TextEncoder().encode(content), {
+        ...options,
+        flag: "wx"
+      });
       return;
     } catch (error) {
       if (!isAlreadyExists(error)) {
-        await fs.unlink(candidate).catch(() => undefined);
+        await removeFusePath(fs, candidate).catch(() => undefined);
         throw error;
       }
     }
   }
 }
 
-async function writeFileAtomically(fs: FileSystem, filePath: string, content: string): Promise<void> {
+async function writeFileAtomically(
+  fs: FuseFileSystem,
+  filePath: string,
+  content: string,
+  options: FsOptions = {}
+): Promise<void> {
   const tempPath = `${filePath}.${crypto.randomUUID()}.tmp`;
   let tempCreated = false;
 
   try {
-    await fs.writeFile(tempPath, content, { encoding: "utf8", flag: "wx" });
+    await writeFuseFile(fs, tempPath, new TextEncoder().encode(content), {
+      ...options,
+      flag: "wx"
+    });
     tempCreated = true;
-    await fs.rename(tempPath, filePath);
+    await renameFusePath(fs, tempPath, filePath, options);
   } catch (error) {
     if (tempCreated || !isAlreadyExists(error)) {
-      await fs.unlink(tempPath).catch(() => undefined);
+      await removeFusePath(fs, tempPath).catch(() => undefined);
     }
     throw error;
   }

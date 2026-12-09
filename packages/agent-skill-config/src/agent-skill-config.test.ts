@@ -1,9 +1,15 @@
+import {
+  mkdirFusePath,
+  statFusePath,
+  writeFuseFile,
+  readFuseDirectory
+} from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
 import { beforeEach, describe, expect, it } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
-import type { FileSystem } from "@poe-code/config-mutations";
+import { createFs as createMockFs, readText } from "../../config-mutations/testing/native.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import * as agentSkillConfig from "@poe-code/agent-skill-config";
 import {
   getAgentConfig,
@@ -13,12 +19,6 @@ import {
 } from "./configs.js";
 import { configure, installSkill, unconfigure, UnsupportedAgentError } from "./apply.js";
 import { loadTemplate, createTemplateLoader } from "./templates.js";
-
-function createMemFs(): { fs: FileSystem; vol: Volume } {
-  const vol = new Volume();
-  const fsMem = createFsFromVolume(vol).promises as unknown as FileSystem;
-  return { fs: fsMem, vol };
-}
 
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
@@ -265,13 +265,12 @@ describe("@poe-code/agent-skill-config", () => {
 describe("configure", () => {
   const homeDir = "/home/test";
   const cwd = "/project";
-  let memFs: FileSystem;
-  let vol: Volume;
+  let memFs: FuseFileSystem;
 
-  beforeEach(() => {
-    ({ fs: memFs, vol } = createMemFs());
-    vol.mkdirSync(homeDir, { recursive: true });
-    vol.mkdirSync(cwd, { recursive: true });
+  beforeEach(async () => {
+    memFs = await createMockFs({}, homeDir);
+    await mkdirFusePath(memFs, homeDir, { recursive: true });
+    await mkdirFusePath(memFs, cwd, { recursive: true });
   });
 
   it("throws UnsupportedAgentError for unknown agent", async () => {
@@ -283,10 +282,8 @@ describe("configure", () => {
   it("creates global skill directory by default and writes bundled skills", async () => {
     await configure("claude-code", { fs: memFs, homeDir, cwd });
 
-    await expect(memFs.stat(`${homeDir}/.claude/skills`)).resolves.toBeDefined();
-    const content = await memFs.readFile(`${homeDir}/.claude/skills/poe-generate.md`, {
-      encoding: "utf8"
-    });
+    await expect(statFusePath(memFs, `${homeDir}/.claude/skills`)).resolves.toBeDefined();
+    const content = await readText(memFs, `${homeDir}/.claude/skills/poe-generate.md`);
     expect(content).toContain("name: poe-generate");
     expect(content).toContain("# Poe Code Prompting");
   });
@@ -294,33 +291,35 @@ describe("configure", () => {
   it("creates local skill directory in cwd and writes bundled skills", async () => {
     await configure("claude-code", { fs: memFs, homeDir, cwd, scope: "local" });
 
-    await expect(memFs.stat(`${cwd}/.claude/skills`)).resolves.toBeDefined();
-    const content = await memFs.readFile(`${cwd}/.claude/skills/poe-generate.md`, {
-      encoding: "utf8"
-    });
+    await expect(statFusePath(memFs, `${cwd}/.claude/skills`)).resolves.toBeDefined();
+    const content = await readText(memFs, `${cwd}/.claude/skills/poe-generate.md`);
     expect(content).toContain("name: poe-generate");
     expect(content).toContain("# Poe Code Prompting");
   });
 
   it("does not overwrite a user-authored bundled filename", async () => {
-    vol.mkdirSync(`${homeDir}/.claude/skills`, { recursive: true });
-    await memFs.writeFile(`${homeDir}/.claude/skills/poe-generate.md`, "user skill", {
-      encoding: "utf8"
-    });
+    await mkdirFusePath(memFs, `${homeDir}/.claude/skills`, { recursive: true });
+    await writeFuseFile(
+      memFs,
+      `${homeDir}/.claude/skills/poe-generate.md`,
+      new TextEncoder().encode("user skill")
+    );
 
     await expect(configure("claude-code", { fs: memFs, homeDir, cwd })).rejects.toThrow(
       "already exists"
     );
-    await expect(memFs.readFile(`${homeDir}/.claude/skills/poe-generate.md`, "utf8")).resolves.toBe(
+    await expect(readText(memFs, `${homeDir}/.claude/skills/poe-generate.md`)).resolves.toBe(
       "user skill"
     );
   });
 
   it("reports a diverging bundled skill as a user error naming the path and next step", async () => {
-    vol.mkdirSync(`${homeDir}/.claude/skills`, { recursive: true });
-    await memFs.writeFile(`${homeDir}/.claude/skills/poe-generate.md`, "user skill", {
-      encoding: "utf8"
-    });
+    await mkdirFusePath(memFs, `${homeDir}/.claude/skills`, { recursive: true });
+    await writeFuseFile(
+      memFs,
+      `${homeDir}/.claude/skills/poe-generate.md`,
+      new TextEncoder().encode("user skill")
+    );
 
     const error = await configure("claude-code", { fs: memFs, homeDir, cwd }).catch(
       (thrown: unknown) => thrown as Error
@@ -332,17 +331,16 @@ describe("configure", () => {
   });
 
   it("does not treat inherited stat error codes as missing bundled skills", async () => {
-    const targetPath = `${homeDir}/.claude/skills/poe-generate.md`;
+    await mkdirFusePath(memFs, `${homeDir}/.claude/skills`, { recursive: true });
     let denied = false;
-    const fsWithDeniedStat: FileSystem = {
+    const fsWithDeniedStat: FuseFileSystem = {
       ...memFs,
-      stat: async (filePath) => {
-        if (filePath === targetPath && !denied) {
+      lookup: async (parent, name, options) => {
+        if (new TextDecoder().decode(name) === "poe-generate.md" && !denied) {
           denied = true;
           throw new Error("stat denied");
         }
-
-        return memFs.stat(filePath);
+        return memFs.lookup(parent, name, options);
       }
     };
 
@@ -362,15 +360,11 @@ describe("configure", () => {
     await configure("goose", { fs: memFs, homeDir, cwd });
     await configure("goose", { fs: memFs, homeDir, cwd, scope: "local" });
 
-    await expect(memFs.stat(`${homeDir}/.agents/skills`)).resolves.toBeDefined();
-    await expect(memFs.stat(`${cwd}/.agents/skills`)).resolves.toBeDefined();
+    await expect(statFusePath(memFs, `${homeDir}/.agents/skills`)).resolves.toBeDefined();
+    await expect(statFusePath(memFs, `${cwd}/.agents/skills`)).resolves.toBeDefined();
 
-    const globalContent = await memFs.readFile(`${homeDir}/.agents/skills/poe-generate.md`, {
-      encoding: "utf8"
-    });
-    const localContent = await memFs.readFile(`${cwd}/.agents/skills/poe-generate.md`, {
-      encoding: "utf8"
-    });
+    const globalContent = await readText(memFs, `${homeDir}/.agents/skills/poe-generate.md`);
+    const localContent = await readText(memFs, `${cwd}/.agents/skills/poe-generate.md`);
 
     expect(globalContent).toContain("name: poe-generate");
     expect(localContent).toContain("name: poe-generate");
@@ -380,13 +374,12 @@ describe("configure", () => {
 describe("unconfigure", () => {
   const homeDir = "/home/test";
   const cwd = "/project";
-  let memFs: FileSystem;
-  let vol: Volume;
+  let memFs: FuseFileSystem;
 
-  beforeEach(() => {
-    ({ fs: memFs, vol } = createMemFs());
-    vol.mkdirSync(homeDir, { recursive: true });
-    vol.mkdirSync(cwd, { recursive: true });
+  beforeEach(async () => {
+    memFs = await createMockFs({}, homeDir);
+    await mkdirFusePath(memFs, homeDir, { recursive: true });
+    await mkdirFusePath(memFs, cwd, { recursive: true });
   });
 
   it("throws UnsupportedAgentError for unknown agent", async () => {
@@ -400,52 +393,68 @@ describe("unconfigure", () => {
 
     await unconfigure("claude-code", { fs: memFs, homeDir, cwd, force: true });
 
-    await expect(memFs.stat(`${homeDir}/.claude/skills`)).rejects.toThrow("ENOENT");
+    await expect(statFusePath(memFs, `${homeDir}/.claude/skills`)).rejects.toThrow("ENOENT");
   });
 
   it("never removes unmanaged files from the global skills root when force is set", async () => {
-    vol.mkdirSync(`${homeDir}/.claude/skills`, { recursive: true });
-    await memFs.writeFile(`${homeDir}/.claude/skills/a.txt`, "hello", { encoding: "utf8" });
+    await mkdirFusePath(memFs, `${homeDir}/.claude/skills`, { recursive: true });
+    await writeFuseFile(
+      memFs,
+      `${homeDir}/.claude/skills/a.txt`,
+      new TextEncoder().encode("hello")
+    );
 
     await unconfigure("claude-code", { fs: memFs, homeDir, cwd, force: true });
 
-    await expect(memFs.readFile(`${homeDir}/.claude/skills/a.txt`, "utf8")).resolves.toBe("hello");
+    await expect(readText(memFs, `${homeDir}/.claude/skills/a.txt`)).resolves.toBe("hello");
   });
 
   it("does nothing for non-empty global skill directory without force", async () => {
-    vol.mkdirSync(`${homeDir}/.claude/skills`, { recursive: true });
-    await memFs.writeFile(`${homeDir}/.claude/skills/a.txt`, "hello", { encoding: "utf8" });
+    await mkdirFusePath(memFs, `${homeDir}/.claude/skills`, { recursive: true });
+    await writeFuseFile(
+      memFs,
+      `${homeDir}/.claude/skills/a.txt`,
+      new TextEncoder().encode("hello")
+    );
 
     await unconfigure("claude-code", { fs: memFs, homeDir, cwd });
 
-    await expect(memFs.stat(`${homeDir}/.claude/skills`)).resolves.toBeDefined();
-    await expect(memFs.readdir(`${homeDir}/.claude/skills`)).resolves.toContain("a.txt");
+    await expect(statFusePath(memFs, `${homeDir}/.claude/skills`)).resolves.toBeDefined();
+    await expect(
+      readFuseDirectory(memFs, `${homeDir}/.claude/skills`).then((entries) =>
+        entries.map((entry) => new TextDecoder().decode(entry.name))
+      )
+    ).resolves.toContain("a.txt");
   });
 
   it("removes empty global skill directory without force", async () => {
-    vol.mkdirSync(`${homeDir}/.claude/skills`, { recursive: true });
+    await mkdirFusePath(memFs, `${homeDir}/.claude/skills`, { recursive: true });
 
     await unconfigure("claude-code", { fs: memFs, homeDir, cwd });
 
-    await expect(memFs.stat(`${homeDir}/.claude/skills`)).rejects.toThrow("ENOENT");
+    await expect(statFusePath(memFs, `${homeDir}/.claude/skills`)).rejects.toThrow("ENOENT");
   });
 
   it("removes its bundled skill during ordinary unconfigure", async () => {
     await configure("claude-code", { fs: memFs, homeDir, cwd });
     await unconfigure("claude-code", { fs: memFs, homeDir, cwd });
 
-    await expect(memFs.stat(`${homeDir}/.claude/skills/poe-generate.md`)).rejects.toThrow("ENOENT");
+    await expect(statFusePath(memFs, `${homeDir}/.claude/skills/poe-generate.md`)).rejects.toThrow(
+      "ENOENT"
+    );
   });
 
   it("preserves an unowned skill during ordinary unconfigure", async () => {
-    vol.mkdirSync(`${homeDir}/.claude/skills`, { recursive: true });
-    await memFs.writeFile(`${homeDir}/.claude/skills/poe-generate.md`, "user skill", {
-      encoding: "utf8"
-    });
+    await mkdirFusePath(memFs, `${homeDir}/.claude/skills`, { recursive: true });
+    await writeFuseFile(
+      memFs,
+      `${homeDir}/.claude/skills/poe-generate.md`,
+      new TextEncoder().encode("user skill")
+    );
 
     await unconfigure("claude-code", { fs: memFs, homeDir, cwd });
 
-    await expect(memFs.readFile(`${homeDir}/.claude/skills/poe-generate.md`, "utf8")).resolves.toBe(
+    await expect(readText(memFs, `${homeDir}/.claude/skills/poe-generate.md`)).resolves.toBe(
       "user skill"
     );
   });
@@ -455,54 +464,64 @@ describe("unconfigure", () => {
 
     await unconfigure("claude-code", { fs: memFs, homeDir, cwd, scope: "local", force: true });
 
-    await expect(memFs.stat(`${cwd}/.claude/skills`)).rejects.toThrow("ENOENT");
+    await expect(statFusePath(memFs, `${cwd}/.claude/skills`)).rejects.toThrow("ENOENT");
   });
 
   it("keeps the global skills root and unmanaged skills when force is set", async () => {
     await configure("claude-code", { fs: memFs, homeDir, cwd });
-    vol.mkdirSync(`${homeDir}/.claude/skills/poe-code-pipeline-plan`, { recursive: true });
-    await memFs.writeFile(
+    await mkdirFusePath(memFs, `${homeDir}/.claude/skills/poe-code-pipeline-plan`, {
+      recursive: true
+    });
+    await writeFuseFile(
+      memFs,
       `${homeDir}/.claude/skills/poe-code-pipeline-plan/SKILL.md`,
-      "user authored",
-      { encoding: "utf8" }
+      new TextEncoder().encode("user authored")
     );
 
     await unconfigure("claude-code", { fs: memFs, homeDir, cwd, force: true });
 
     await expect(
-      memFs.readFile(`${homeDir}/.claude/skills/poe-code-pipeline-plan/SKILL.md`, "utf8")
+      readText(memFs, `${homeDir}/.claude/skills/poe-code-pipeline-plan/SKILL.md`)
     ).resolves.toBe("user authored");
-    await expect(memFs.stat(`${homeDir}/.claude/skills`)).resolves.toBeDefined();
-    await expect(memFs.stat(`${homeDir}/.claude/skills/poe-generate.md`)).rejects.toThrow("ENOENT");
+    await expect(statFusePath(memFs, `${homeDir}/.claude/skills`)).resolves.toBeDefined();
+    await expect(statFusePath(memFs, `${homeDir}/.claude/skills/poe-generate.md`)).rejects.toThrow(
+      "ENOENT"
+    );
   });
 
   it("keeps the local skills root and unmanaged skills when force is set", async () => {
-    vol.mkdirSync(`${cwd}/.claude/skills/terminal-pilot`, { recursive: true });
-    await memFs.writeFile(`${cwd}/.claude/skills/terminal-pilot/SKILL.md`, "user authored", {
-      encoding: "utf8"
-    });
+    await mkdirFusePath(memFs, `${cwd}/.claude/skills/terminal-pilot`, { recursive: true });
+    await writeFuseFile(
+      memFs,
+      `${cwd}/.claude/skills/terminal-pilot/SKILL.md`,
+      new TextEncoder().encode("user authored")
+    );
 
     await unconfigure("claude-code", { fs: memFs, homeDir, cwd, scope: "local", force: true });
 
-    await expect(
-      memFs.readFile(`${cwd}/.claude/skills/terminal-pilot/SKILL.md`, "utf8")
-    ).resolves.toBe("user authored");
-    await expect(memFs.stat(`${cwd}/.claude/skills`)).resolves.toBeDefined();
+    await expect(readText(memFs, `${cwd}/.claude/skills/terminal-pilot/SKILL.md`)).resolves.toBe(
+      "user authored"
+    );
+    await expect(statFusePath(memFs, `${cwd}/.claude/skills`)).resolves.toBeDefined();
   });
 
   it("removes a locally modified bundled skill only when force is set", async () => {
     await configure("claude-code", { fs: memFs, homeDir, cwd });
-    await memFs.writeFile(`${homeDir}/.claude/skills/poe-generate.md`, "edited by user", {
-      encoding: "utf8"
-    });
+    await writeFuseFile(
+      memFs,
+      `${homeDir}/.claude/skills/poe-generate.md`,
+      new TextEncoder().encode("edited by user")
+    );
 
     await unconfigure("claude-code", { fs: memFs, homeDir, cwd });
-    await expect(memFs.readFile(`${homeDir}/.claude/skills/poe-generate.md`, "utf8")).resolves.toBe(
+    await expect(readText(memFs, `${homeDir}/.claude/skills/poe-generate.md`)).resolves.toBe(
       "edited by user"
     );
 
     await unconfigure("claude-code", { fs: memFs, homeDir, cwd, force: true });
-    await expect(memFs.stat(`${homeDir}/.claude/skills/poe-generate.md`)).rejects.toThrow("ENOENT");
+    await expect(statFusePath(memFs, `${homeDir}/.claude/skills/poe-generate.md`)).rejects.toThrow(
+      "ENOENT"
+    );
   });
 
   it("labels local scope mutations with project-relative paths", async () => {
@@ -528,10 +547,12 @@ describe("unconfigure", () => {
   });
 
   it("resolves local scope removals inside the project, never the home directory", async () => {
-    vol.mkdirSync(`${homeDir}/.claude/skills`, { recursive: true });
-    await memFs.writeFile(`${homeDir}/.claude/skills/poe-generate.md`, "home skill", {
-      encoding: "utf8"
-    });
+    await mkdirFusePath(memFs, `${homeDir}/.claude/skills`, { recursive: true });
+    await writeFuseFile(
+      memFs,
+      `${homeDir}/.claude/skills/poe-generate.md`,
+      new TextEncoder().encode("home skill")
+    );
     await configure("claude-code", { fs: memFs, homeDir, cwd, scope: "local" });
     const targets: string[] = [];
 
@@ -551,7 +572,7 @@ describe("unconfigure", () => {
     });
 
     expect(targets.every((target) => target.startsWith(cwd))).toBe(true);
-    await expect(memFs.readFile(`${homeDir}/.claude/skills/poe-generate.md`, "utf8")).resolves.toBe(
+    await expect(readText(memFs, `${homeDir}/.claude/skills/poe-generate.md`)).resolves.toBe(
       "home skill"
     );
   });
@@ -560,13 +581,12 @@ describe("unconfigure", () => {
 describe("installSkill", () => {
   const homeDir = "/home/test";
   const cwd = "/project";
-  let memFs: FileSystem;
-  let vol: Volume;
+  let memFs: FuseFileSystem;
 
-  beforeEach(() => {
-    ({ fs: memFs, vol } = createMemFs());
-    vol.mkdirSync(homeDir, { recursive: true });
-    vol.mkdirSync(cwd, { recursive: true });
+  beforeEach(async () => {
+    memFs = await createMockFs({}, homeDir);
+    await mkdirFusePath(memFs, homeDir, { recursive: true });
+    await mkdirFusePath(memFs, cwd, { recursive: true });
   });
 
   it("installs the bundled terminal-pilot template into the agent skill directory", async () => {
@@ -583,9 +603,7 @@ describe("installSkill", () => {
       displayPath: ".claude/skills/terminal-pilot/SKILL.md"
     });
 
-    const content = await memFs.readFile(`${cwd}/.claude/skills/terminal-pilot/SKILL.md`, {
-      encoding: "utf8"
-    });
+    const content = await readText(memFs, `${cwd}/.claude/skills/terminal-pilot/SKILL.md`);
     expect(content).toContain("name: terminal-pilot");
     expect(content).toContain("# Terminal Pilot");
     expect(content).toContain("terminal-pilot create-session");
@@ -614,11 +632,9 @@ describe("installSkill", () => {
       displayPath: ".agents/skills/terminal-pilot/SKILL.md"
     });
 
-    await expect(
-      memFs.readFile(`${cwd}/.agents/skills/terminal-pilot/SKILL.md`, {
-        encoding: "utf8"
-      })
-    ).resolves.toBe("# Goose skill");
+    await expect(readText(memFs, `${cwd}/.agents/skills/terminal-pilot/SKILL.md`)).resolves.toBe(
+      "# Goose skill"
+    );
   });
 
   it("rejects skill names that escape the configured skill directory", async () => {
@@ -642,8 +658,12 @@ describe("installSkill", () => {
   });
 
   it("does not overwrite an existing user-installed skill", async () => {
-    vol.mkdirSync(`${cwd}/.claude/skills/existing`, { recursive: true });
-    await memFs.writeFile(`${cwd}/.claude/skills/existing/SKILL.md`, "user", { encoding: "utf8" });
+    await mkdirFusePath(memFs, `${cwd}/.claude/skills/existing`, { recursive: true });
+    await writeFuseFile(
+      memFs,
+      `${cwd}/.claude/skills/existing/SKILL.md`,
+      new TextEncoder().encode("user")
+    );
 
     await expect(
       installSkill(
@@ -652,14 +672,16 @@ describe("installSkill", () => {
         { fs: memFs, cwd, homeDir, scope: "local" }
       )
     ).rejects.toThrow("already exists");
-    await expect(memFs.readFile(`${cwd}/.claude/skills/existing/SKILL.md`, "utf8")).resolves.toBe(
-      "user"
-    );
+    await expect(readText(memFs, `${cwd}/.claude/skills/existing/SKILL.md`)).resolves.toBe("user");
   });
 
   it("reports an existing skill as a user error naming the path and the force recovery", async () => {
-    vol.mkdirSync(`${cwd}/.claude/skills/existing`, { recursive: true });
-    await memFs.writeFile(`${cwd}/.claude/skills/existing/SKILL.md`, "user", { encoding: "utf8" });
+    await mkdirFusePath(memFs, `${cwd}/.claude/skills/existing`, { recursive: true });
+    await writeFuseFile(
+      memFs,
+      `${cwd}/.claude/skills/existing/SKILL.md`,
+      new TextEncoder().encode("user")
+    );
 
     const error = await installSkill(
       "claude-code",
@@ -673,8 +695,12 @@ describe("installSkill", () => {
   });
 
   it("overwrites an existing skill when force is set", async () => {
-    vol.mkdirSync(`${cwd}/.claude/skills/existing`, { recursive: true });
-    await memFs.writeFile(`${cwd}/.claude/skills/existing/SKILL.md`, "user", { encoding: "utf8" });
+    await mkdirFusePath(memFs, `${cwd}/.claude/skills/existing`, { recursive: true });
+    await writeFuseFile(
+      memFs,
+      `${cwd}/.claude/skills/existing/SKILL.md`,
+      new TextEncoder().encode("user")
+    );
 
     const result = await installSkill(
       "claude-code",
@@ -683,14 +709,18 @@ describe("installSkill", () => {
     );
 
     expect(result.displayPath).toBe(".claude/skills/existing/SKILL.md");
-    await expect(memFs.readFile(`${cwd}/.claude/skills/existing/SKILL.md`, "utf8")).resolves.toBe(
+    await expect(readText(memFs, `${cwd}/.claude/skills/existing/SKILL.md`)).resolves.toBe(
       "generated"
     );
   });
 
   it("keeps an existing skill when force is set while dry running", async () => {
-    vol.mkdirSync(`${cwd}/.claude/skills/existing`, { recursive: true });
-    await memFs.writeFile(`${cwd}/.claude/skills/existing/SKILL.md`, "user", { encoding: "utf8" });
+    await mkdirFusePath(memFs, `${cwd}/.claude/skills/existing`, { recursive: true });
+    await writeFuseFile(
+      memFs,
+      `${cwd}/.claude/skills/existing/SKILL.md`,
+      new TextEncoder().encode("user")
+    );
 
     await installSkill(
       "claude-code",
@@ -698,9 +728,7 @@ describe("installSkill", () => {
       { fs: memFs, cwd, homeDir, scope: "local", force: true, dryRun: true }
     );
 
-    await expect(memFs.readFile(`${cwd}/.claude/skills/existing/SKILL.md`, "utf8")).resolves.toBe(
-      "user"
-    );
+    await expect(readText(memFs, `${cwd}/.claude/skills/existing/SKILL.md`)).resolves.toBe("user");
   });
 });
 

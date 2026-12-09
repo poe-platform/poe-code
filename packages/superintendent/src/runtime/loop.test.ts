@@ -1,4 +1,10 @@
-import { writeFuseFile, removeFusePath, symlinkFusePath, statFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import {
+  writeFuseFile,
+  removeFusePath,
+  symlinkFusePath,
+  statFusePath,
+  readFuseDirectory
+} from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createFs, readText } from "../../testing/filesystem.js";
@@ -41,10 +47,6 @@ async function withObjectPrototypeCode<T>(code: string, callback: () => Promise<
     }
   }
 }
-
-
-
-
 
 type InspectorSpec = {
   name: string;
@@ -385,7 +387,11 @@ describe("runLoop", () => {
     let plantedSymlink = false;
     vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
       const opened = await create(parent, name, options);
-      if (!plantedSymlink && new TextDecoder().decode(name).startsWith(".feature.md.") && new TextDecoder().decode(name).endsWith(".tmp")) {
+      if (
+        !plantedSymlink &&
+        new TextDecoder().decode(name).startsWith(".feature.md.") &&
+        new TextDecoder().decode(name).endsWith(".tmp")
+      ) {
         plantedSymlink = true;
         await removeFusePath(fs, docPath);
         await symlinkFusePath(fs, outsidePath, docPath);
@@ -420,7 +426,9 @@ describe("runLoop", () => {
 
     expect(result.stopReason).toBe("completed");
     expect(plantedSymlink).toBe(true);
-    expect((await statFusePath(fs, docPath, { followFinal: false })).type === "symlink").toBe(false);
+    expect((await statFusePath(fs, docPath, { followFinal: false })).type === "symlink").toBe(
+      false
+    );
     expect((await readText(fs, outsidePath)).toString()).toBe("outside-state\n");
   });
 
@@ -434,7 +442,11 @@ describe("runLoop", () => {
     let partialHandle: unknown;
     vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
       const opened = await create(parent, name, options);
-      if (!partialTempPath && new TextDecoder().decode(name).startsWith(".feature.md.") && new TextDecoder().decode(name).endsWith(".tmp")) {
+      if (
+        !partialTempPath &&
+        new TextDecoder().decode(name).startsWith(".feature.md.") &&
+        new TextDecoder().decode(name).endsWith(".tmp")
+      ) {
         partialTempPath = path.join(path.dirname(docPath), new TextDecoder().decode(name));
         partialHandle = opened.fh;
       }
@@ -467,10 +479,7 @@ describe("runLoop", () => {
 
     expect(runBuilderMock).not.toHaveBeenCalled();
     expect(partialTempPath).toBeDefined();
-    await expect(readText(fs, partialTempPath ?? "")).rejects.toHaveProperty(
-      "code",
-      "ENOENT"
-    );
+    await expect(readText(fs, partialTempPath ?? "")).rejects.toHaveProperty("code", "ENOENT");
     expect((await readText(fs, docPath)).toString()).toBe(original);
   });
 
@@ -623,14 +632,14 @@ describe("runLoop", () => {
     expect(runSuperintendentMock).not.toHaveBeenCalled();
     expect(runOwnerReviewMock).not.toHaveBeenCalled();
     expect((await readText(fs, docPath)).toString()).toContain("- [x] Task 1");
-    const backups = (await readFuseDirectory(fs, path.dirname(docPath)).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).filter((name) =>
-      String(name).endsWith(".bak")
-    );
+    const backups = (
+      await readFuseDirectory(fs, path.dirname(docPath)).then((entries) =>
+        entries.map((entry) => new TextDecoder().decode(entry.name))
+      )
+    ).filter((name) => String(name).endsWith(".bak"));
     expect(backups).toHaveLength(1);
     expect(
-      (
-        await readText(fs, path.join(path.dirname(docPath), String(backups[0])))
-      ).toString()
+      (await readText(fs, path.join(path.dirname(docPath), String(backups[0])))).toString()
     ).toBe(original);
   });
 
@@ -679,9 +688,11 @@ describe("runLoop", () => {
     const finalDoc = await readDoc(fs, docPath);
     expect(finalDoc.body).toContain("- [x] Task 1");
     expect(finalDoc.body).toContain("- [x] Task 2");
-    const backups = (await readFuseDirectory(fs, path.dirname(docPath)).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).filter((name) =>
-      String(name).endsWith(".bak")
-    );
+    const backups = (
+      await readFuseDirectory(fs, path.dirname(docPath)).then((entries) =>
+        entries.map((entry) => new TextDecoder().decode(entry.name))
+      )
+    ).filter((name) => String(name).endsWith(".bak"));
     expect(backups).toHaveLength(1);
     const snapshot = (
       await readText(fs, path.join(path.dirname(docPath), String(backups[0])))
@@ -770,23 +781,40 @@ describe("runLoop", () => {
 
   it("resumes the same round after a live pause without rerunning the builder or spending another round", async () => {
     const docPath = "/repo/docs/plans/feature.md";
-    const fs = await createFs({ [docPath]: createDocument({ withInspectors: false, maxRounds: 1 }) });
+    const fs = await createFs({
+      [docPath]: createDocument({ withInspectors: false, maxRounds: 1 })
+    });
     let paused = false;
-    const onPause = vi.fn(async () => { paused = false; });
+    const onPause = vi.fn(async () => {
+      paused = false;
+    });
     runBuilderMock.mockImplementation(async () => {
       paused = true;
       return { summary: "Builder result survives pause", log: "builder log" };
     });
-    runSuperintendentMock.mockResolvedValue({ summary: "Ready", transition: { action: "request_review", summary: "Ready for review" } });
+    runSuperintendentMock.mockResolvedValue({
+      summary: "Ready",
+      transition: { action: "request_review", summary: "Ready for review" }
+    });
     runOwnerReviewMock.mockResolvedValue({ transition: { action: "approve_completion" } });
     const result = await runLoop({
-      docPath, cwd: "/repo", homeDir: "/home/test", fs, runners,
+      docPath,
+      cwd: "/repo",
+      homeDir: "/home/test",
+      fs,
+      runners,
       callbacks: { shouldPause: () => paused, onPause }
     });
     expect(onPause).toHaveBeenCalledTimes(1);
     expect(result).toMatchObject({ stopReason: "completed", round: 1 });
     expect(runBuilderMock).toHaveBeenCalledTimes(1);
-    expect(runSuperintendentMock).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ builder: expect.objectContaining({ summary: "Builder result survives pause" }) }), expect.anything());
+    expect(runSuperintendentMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        builder: expect.objectContaining({ summary: "Builder result survives pause" })
+      }),
+      expect.anything()
+    );
     expect(runOwnerReviewMock).toHaveBeenCalledTimes(1);
   });
 
@@ -795,8 +823,18 @@ describe("runLoop", () => {
     const fs = await createFs({ [docPath]: createDocument({ withInspectors: false }) });
     let stopped = false;
     const result = await runLoop({
-      docPath, cwd: "/repo", homeDir: "/home/test", fs, runners,
-      callbacks: { shouldPause: () => true, shouldStop: () => stopped, onPause: async () => { stopped = true; } }
+      docPath,
+      cwd: "/repo",
+      homeDir: "/home/test",
+      fs,
+      runners,
+      callbacks: {
+        shouldPause: () => true,
+        shouldStop: () => stopped,
+        onPause: async () => {
+          stopped = true;
+        }
+      }
     });
     expect(result.stopReason).toBe("stopped");
     expect(runBuilderMock).not.toHaveBeenCalled();

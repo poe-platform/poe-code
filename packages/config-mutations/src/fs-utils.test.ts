@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { isNotFound, pathExists, readFileIfExists } from "./fs-utils.js";
-import type { FileSystem } from "./types.js";
+import { createFs as seed } from "../testing/native.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
@@ -29,18 +30,9 @@ async function withObjectPrototypeProperties<T>(
   }
 }
 
-function createFs(overrides: Partial<FileSystem>): FileSystem {
-  return {
-    readFile: vi.fn(async () => ""),
-    writeFile: vi.fn(async () => undefined),
-    mkdir: vi.fn(async () => undefined),
-    rename: vi.fn(async () => undefined),
-    unlink: vi.fn(async () => undefined),
-    stat: vi.fn(async () => ({})),
-    lstat: vi.fn(async () => ({ isSymbolicLink: () => false })),
-    readdir: vi.fn(async () => []),
-    ...overrides
-  };
+async function createFs(overrides: Partial<FuseFileSystem>): Promise<FuseFileSystem> {
+  const fs = await seed({ "/config.json": "" });
+  return { ...fs, ...overrides };
 }
 
 describe("fs-utils", () => {
@@ -51,22 +43,20 @@ describe("fs-utils", () => {
   });
 
   it("does not hide read errors with inherited not-found codes", async () => {
-    const fs = createFs({
-      readFile: vi.fn(async () => {
+    const fs = await createFs({
+      read: vi.fn(async () => {
         throw new Error("read permission denied");
       })
     });
 
     await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
-      await expect(readFileIfExists(fs, "/config.json")).rejects.toThrow(
-        "read permission denied"
-      );
+      await expect(readFileIfExists(fs, "/config.json")).rejects.toThrow("read permission denied");
     });
   });
 
   it("does not hide stat errors with inherited not-found codes", async () => {
-    const fs = createFs({
-      stat: vi.fn(async () => {
+    const fs = await createFs({
+      getattr: vi.fn(async () => {
         throw new Error("stat permission denied");
       })
     });

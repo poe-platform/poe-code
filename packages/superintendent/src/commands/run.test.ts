@@ -1,5 +1,4 @@
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SpawnResult } from "@poe-code/agent-spawn";
 import { createFs } from "../../testing/filesystem.js";
@@ -68,10 +67,6 @@ function createDocWithBuilderSection(builderSection: string[]): string {
   ].join("\n");
 }
 
-
-
-
-
 function createDashboardMock(): {
   dashboard: Dashboard;
   appendOutput: ReturnType<typeof vi.fn>;
@@ -131,7 +126,10 @@ describe("superintendent run command", () => {
   });
 
   it("keeps one dashboard through live follow-ups and appended plans", async () => {
-    const fs = await createFs({ "/repo/one.md": createDoc("codex"), "/repo/two.md": createDoc("goose") });
+    const fs = await createFs({
+      "/repo/one.md": createDoc("codex"),
+      "/repo/two.md": createDoc("goose")
+    });
     const queue = createRunQueue({ plans: ["/repo/one.md"], cwd: "/repo" });
     const ui = createDashboardMock();
     const factory = vi.fn((_options?: DashboardOptions) => ui.dashboard);
@@ -140,20 +138,45 @@ describe("superintendent run command", () => {
       calls.push(options.docPath);
       if (calls.length === 1) {
         const submit = factory.mock.calls[0]![0]!.onSubmit!;
-        await submit({ kind: "message", text: "Review the API", afterPlanId: queue.getSnapshot().activePlanId });
-        await submit({ kind: "message", text: "Check docs", afterPlanId: queue.getSnapshot().activePlanId });
+        await submit({
+          kind: "message",
+          text: "Review the API",
+          afterPlanId: queue.getSnapshot().activePlanId
+        });
+        await submit({
+          kind: "message",
+          text: "Check docs",
+          afterPlanId: queue.getSnapshot().activePlanId
+        });
         await submit({ kind: "plan", text: "two.md" });
       }
-      return { state: "completed" as const, round: 1, reviewTurn: 0, maxRounds: 100, maxReviewTurns: 5, stopReason: "completed" as const };
+      return {
+        state: "completed" as const,
+        round: 1,
+        reviewTurn: 0,
+        maxRounds: 100,
+        maxReviewTurns: 5,
+        stopReason: "completed" as const
+      };
     });
-    const executeAgent = vi.fn(async (_agent: string, input: import("../runtime/loop.js").AgentRunInput) => {
-      calls.push(input.prompt.split("\n\n").at(-1)!);
-      return { stdout: "Done", stderr: "", exitCode: 0 };
-    });
+    const executeAgent = vi.fn(
+      async (_agent: string, input: import("../runtime/loop.js").AgentRunInput) => {
+        calls.push(input.prompt.split("\n\n").at(-1)!);
+        return { stdout: "Done", stderr: "", exitCode: 0 };
+      }
+    );
     const { runSuperintendentCommand } = await import("./run.js");
     const result = await runSuperintendentCommand({
-      cwd: "/repo", homeDir: "/home/test", docPath: "one.md", queue, fs,
-      useDashboard: true, assumeYes: true, createDashboard: factory, runLoop: runLoopMock, executeAgent
+      cwd: "/repo",
+      homeDir: "/home/test",
+      docPath: "one.md",
+      queue,
+      fs,
+      useDashboard: true,
+      assumeYes: true,
+      createDashboard: factory,
+      runLoop: runLoopMock,
+      executeAgent
     });
     expect(factory).toHaveBeenCalledTimes(1);
     expect(calls).toEqual(["/repo/one.md", "Review the API", "Check docs", "/repo/two.md"]);
@@ -164,32 +187,58 @@ describe("superintendent run command", () => {
     expect(result.queue?.status).toBe("completed");
   });
 
-  it.each(["paused", "failed", "cancelled"] as const)("reports a %s sequence and its pending work without a success claim", async (status) => {
-    const queue = createRunQueue({ plans: ["one.md", "two.md"], afterEachPlan: ["Review"] });
-    const snapshot = await queue.run({ execute: async () => status });
-    const { runCommand } = await import("./run.js");
-    const logger = { success: vi.fn(), error: vi.fn(), warn: vi.fn(), message: vi.fn() };
-    runCommand.render!.rich!({
-      state: "in_progress", round: 2, reviewTurn: 0, maxRounds: 2, maxReviewTurns: 5,
-      stopReason: "max_rounds", docPath: "one.md", builderAgent: "codex", queue: snapshot
-    }, { logger } as unknown as import("toolcraft").RenderPrimitives);
-    expect(logger.success).not.toHaveBeenCalled();
-    expect(status === "failed" ? logger.error : logger.warn).toHaveBeenCalled();
-    expect(logger.message).toHaveBeenCalledWith("0/2 plans · 0/2 messages · 3 pending");
-  });
+  it.each(["paused", "failed", "cancelled"] as const)(
+    "reports a %s sequence and its pending work without a success claim",
+    async (status) => {
+      const queue = createRunQueue({ plans: ["one.md", "two.md"], afterEachPlan: ["Review"] });
+      const snapshot = await queue.run({ execute: async () => status });
+      const { runCommand } = await import("./run.js");
+      const logger = { success: vi.fn(), error: vi.fn(), warn: vi.fn(), message: vi.fn() };
+      runCommand.render!.rich!(
+        {
+          state: "in_progress",
+          round: 2,
+          reviewTurn: 0,
+          maxRounds: 2,
+          maxReviewTurns: 5,
+          stopReason: "max_rounds",
+          docPath: "one.md",
+          builderAgent: "codex",
+          queue: snapshot
+        },
+        { logger } as unknown as import("toolcraft").RenderPrimitives
+      );
+      expect(logger.success).not.toHaveBeenCalled();
+      expect(status === "failed" ? logger.error : logger.warn).toHaveBeenCalled();
+      expect(logger.message).toHaveBeenCalledWith("0/2 plans · 0/2 messages · 3 pending");
+    }
+  );
 
   it("previews every selected plan and follow-up without starting the queue", async () => {
-    const fs = await createFs({ "/repo/one.md": createDoc("codex"), "/repo/two.md": createDoc("goose") });
+    const fs = await createFs({
+      "/repo/one.md": createDoc("codex"),
+      "/repo/two.md": createDoc("goose")
+    });
     const mkdir = vi.spyOn(fs, "mkdir");
     const writeFile = vi.spyOn(fs, "write");
     const executeAgent = vi.fn();
     const factory = vi.fn();
     const { runSuperintendentCommand } = await import("./run.js");
     const result = await runSuperintendentCommand({
-      cwd: "/repo", homeDir: "/home/test", docs: ["one.md", "two.md"], afterEachPlan: ["Review"],
-      dryRun: true, fs, useDashboard: true, createDashboard: factory, executeAgent
+      cwd: "/repo",
+      homeDir: "/home/test",
+      docs: ["one.md", "two.md"],
+      afterEachPlan: ["Review"],
+      dryRun: true,
+      fs,
+      useDashboard: true,
+      createDashboard: factory,
+      executeAgent
     });
-    expect(result.plans?.map((plan) => [plan.docPath, plan.builderAgent])).toEqual([["/repo/one.md", "codex"], ["/repo/two.md", "goose"]]);
+    expect(result.plans?.map((plan) => [plan.docPath, plan.builderAgent])).toEqual([
+      ["/repo/one.md", "codex"],
+      ["/repo/two.md", "goose"]
+    ]);
     expect(result.queue?.status).toBe("idle");
     expect(result.queue?.items).toHaveLength(4);
     expect(result.queue?.items.every((item) => item.status === "pending")).toBe(true);
@@ -210,37 +259,73 @@ describe("superintendent run command", () => {
     const ui = createDashboardMock();
     const roleError = new Error("Builder disconnected");
     const { runSuperintendentCommand } = await import("./run.js");
-    await expect(runSuperintendentCommand({
-      cwd: "/repo", homeDir: "/home/test", docPath: "one.md", fs, useDashboard: true,
-      createDashboard: () => ui.dashboard,
-      stderr: { write: vi.fn() } as unknown as NodeJS.WritableStream,
-      runLoop: async (options) => {
-        await options.callbacks!.runRole!("builder", undefined, async () => {
-          await writeFuseFile(fs, "/repo/one.md", new TextEncoder().encode("Incomplete document"));
-          throw roleError;
-        });
-        throw new Error("Unreachable");
-      }
-    })).rejects.toBe(roleError);
-    expect(ui.appendOutput).toHaveBeenCalledWith(expect.objectContaining({ text: expect.stringContaining("Task list could not refresh") }));
+    await expect(
+      runSuperintendentCommand({
+        cwd: "/repo",
+        homeDir: "/home/test",
+        docPath: "one.md",
+        fs,
+        useDashboard: true,
+        createDashboard: () => ui.dashboard,
+        stderr: { write: vi.fn() } as unknown as NodeJS.WritableStream,
+        runLoop: async (options) => {
+          await options.callbacks!.runRole!("builder", undefined, async () => {
+            await writeFuseFile(
+              fs,
+              "/repo/one.md",
+              new TextEncoder().encode("Incomplete document")
+            );
+            throw roleError;
+          });
+          throw new Error("Unreachable");
+        }
+      })
+    ).rejects.toBe(roleError);
+    expect(ui.appendOutput).toHaveBeenCalledWith(
+      expect.objectContaining({ text: expect.stringContaining("Task list could not refresh") })
+    );
   });
 
   it("finishes the active follow-up and retains pending work after graceful stop", async () => {
-    const fs = await createFs({ "/repo/one.md": createDoc("codex"), "/repo/two.md": createDoc("codex") });
+    const fs = await createFs({
+      "/repo/one.md": createDoc("codex"),
+      "/repo/two.md": createDoc("codex")
+    });
     const ui = createDashboardMock();
-    const runLoop = vi.fn(async () => ({ state: "completed" as const, round: 1, reviewTurn: 0, maxRounds: 2, maxReviewTurns: 5, stopReason: "completed" as const }));
+    const runLoop = vi.fn(async () => ({
+      state: "completed" as const,
+      round: 1,
+      reviewTurn: 0,
+      maxRounds: 2,
+      maxReviewTurns: 5,
+      stopReason: "completed" as const
+    }));
     const executeAgent = vi.fn(async () => {
       ui.onCommand.mock.calls[0]![0]("quit");
       return { stdout: "Done", stderr: "", exitCode: 0 };
     });
     const { runSuperintendentCommand } = await import("./run.js");
     const result = await runSuperintendentCommand({
-      cwd: "/repo", homeDir: "/home/test", docs: ["one.md", "two.md"], afterEachPlan: ["Review", "Check"],
-      fs, useDashboard: true, createDashboard: () => ui.dashboard, runLoop, executeAgent
+      cwd: "/repo",
+      homeDir: "/home/test",
+      docs: ["one.md", "two.md"],
+      afterEachPlan: ["Review", "Check"],
+      fs,
+      useDashboard: true,
+      createDashboard: () => ui.dashboard,
+      runLoop,
+      executeAgent
     });
     expect(result.stopReason).toBe("stopped");
     expect(result.queue?.status).toBe("paused");
-    expect(result.queue?.items.map((item) => item.status)).toEqual(["completed", "completed", "pending", "pending", "pending", "pending"]);
+    expect(result.queue?.items.map((item) => item.status)).toEqual([
+      "completed",
+      "completed",
+      "pending",
+      "pending",
+      "pending",
+      "pending"
+    ]);
     expect(runLoop).toHaveBeenCalledTimes(1);
     expect(executeAgent).toHaveBeenCalledTimes(1);
   });
@@ -251,13 +336,25 @@ describe("superintendent run command", () => {
     const controller = new AbortController();
     const { runSuperintendentCommand } = await import("./run.js");
     const result = await runSuperintendentCommand({
-      cwd: "/repo", homeDir: "/home/test", docPath: "one.md", fs,
-      signal: controller.signal, useDashboard: true, createDashboard: () => ui.dashboard,
+      cwd: "/repo",
+      homeDir: "/home/test",
+      docPath: "one.md",
+      fs,
+      signal: controller.signal,
+      useDashboard: true,
+      createDashboard: () => ui.dashboard,
       runLoop: async (options) => {
         const paused = options.callbacks!.onPause!();
         controller.abort();
         await paused;
-        return { state: "in_progress", round: 1, reviewTurn: 0, maxRounds: 2, maxReviewTurns: 5, stopReason: "aborted" };
+        return {
+          state: "in_progress",
+          round: 1,
+          reviewTurn: 0,
+          maxRounds: 2,
+          maxReviewTurns: 5,
+          stopReason: "aborted"
+        };
       }
     });
     expect(result.stopReason).toBe("aborted");
@@ -671,23 +768,21 @@ describe("superintendent run command", () => {
   });
 
   it("threads core.defaultAgent through runCommand", async () => {
-    const rawFs = await createFs(
-      {
-        "/repo/docs/plans/plan-a.md": createDocWithBuilderSection([
-          "  prompt: |",
-          "    Build {{plan.path}}"
-        ]),
-        "/repo/docs/plans/plan-b.md": createDocWithBuilderSection([
-          "  prompt: |",
-          "    Build {{plan.path}}"
-        ]),
-        "/home/test/.poe-code/config.json": JSON.stringify(
-          { core: { defaultAgent: "codex" } },
-          null,
-          2
-        )
-      }
-    );
+    const rawFs = await createFs({
+      "/repo/docs/plans/plan-a.md": createDocWithBuilderSection([
+        "  prompt: |",
+        "    Build {{plan.path}}"
+      ]),
+      "/repo/docs/plans/plan-b.md": createDocWithBuilderSection([
+        "  prompt: |",
+        "    Build {{plan.path}}"
+      ]),
+      "/home/test/.poe-code/config.json": JSON.stringify(
+        { core: { defaultAgent: "codex" } },
+        null,
+        2
+      )
+    });
     const runLoopMock = vi.fn(async () => ({
       state: "completed" as const,
       round: 0,
@@ -704,7 +799,11 @@ describe("superintendent run command", () => {
     process.env.HOME = "/home/test";
 
     vi.resetModules();
-    vi.doMock("#superintendent-filesystem", () => ({ openDefaultFileSystem: async () => rawFs, defaultCwd: () => "/repo", defaultHome: () => "/home/test" }));
+    vi.doMock("#superintendent-filesystem", () => ({
+      openDefaultFileSystem: async () => rawFs,
+      defaultCwd: () => "/repo",
+      defaultHome: () => "/home/test"
+    }));
     vi.doMock("../runtime/loop.js", async () => {
       const actual =
         await vi.importActual<typeof import("../runtime/loop.js")>("../runtime/loop.js");
@@ -744,26 +843,28 @@ describe("superintendent run command", () => {
   });
 
   it("threads core.defaultAgent through createRunMcpCommand", async () => {
-    const rawFs = await createFs(
-      {
-        "/repo/docs/plans/plan.md": createDocWithBuilderSection([
-          "  prompt: |",
-          "    Build {{plan.path}}"
-        ]),
-        "/home/test/.poe-code/config.json": JSON.stringify(
-          { core: { defaultAgent: "codex" } },
-          null,
-          2
-        )
-      }
-    );
+    const rawFs = await createFs({
+      "/repo/docs/plans/plan.md": createDocWithBuilderSection([
+        "  prompt: |",
+        "    Build {{plan.path}}"
+      ]),
+      "/home/test/.poe-code/config.json": JSON.stringify(
+        { core: { defaultAgent: "codex" } },
+        null,
+        2
+      )
+    });
     const cwdSpy = vi.spyOn(process, "cwd").mockReturnValue("/repo");
     const originalHome = process.env.HOME;
 
     process.env.HOME = "/home/test";
 
     vi.resetModules();
-    vi.doMock("#superintendent-filesystem", () => ({ openDefaultFileSystem: async () => rawFs, defaultCwd: () => "/repo", defaultHome: () => "/home/test" }));
+    vi.doMock("#superintendent-filesystem", () => ({
+      openDefaultFileSystem: async () => rawFs,
+      defaultCwd: () => "/repo",
+      defaultHome: () => "/home/test"
+    }));
 
     try {
       const { createRunMcpCommand } = await import("./run.js");
@@ -813,7 +914,11 @@ describe("superintendent run command", () => {
 
     process.env.HOME = "/home/test";
     vi.resetModules();
-    vi.doMock("#superintendent-filesystem", () => ({ openDefaultFileSystem: async () => rawFs, defaultCwd: () => "/repo", defaultHome: () => "/home/test" }));
+    vi.doMock("#superintendent-filesystem", () => ({
+      openDefaultFileSystem: async () => rawFs,
+      defaultCwd: () => "/repo",
+      defaultHome: () => "/home/test"
+    }));
     vi.doMock("@poe-code/agent-spawn", async () => {
       const actual =
         await vi.importActual<typeof import("@poe-code/agent-spawn")>("@poe-code/agent-spawn");
@@ -864,15 +969,13 @@ describe("superintendent run command", () => {
   });
 
   it("rejects invalid config instead of falling back to defaults", async () => {
-    const rawFs = await createFs(
-      {
-        "/repo/docs/plans/plan.md": createDocWithBuilderSection([
-          "  prompt: |",
-          "    Build {{plan.path}}"
-        ]),
-        "/repo/.poe-code/config.json": "{"
-      }
-    );
+    const rawFs = await createFs({
+      "/repo/docs/plans/plan.md": createDocWithBuilderSection([
+        "  prompt: |",
+        "    Build {{plan.path}}"
+      ]),
+      "/repo/.poe-code/config.json": "{"
+    });
     const cwdSpy = vi.spyOn(process, "cwd").mockReturnValue("/repo");
     const originalArgv = process.argv;
     const originalHome = process.env.HOME;
@@ -880,7 +983,11 @@ describe("superintendent run command", () => {
     process.argv = ["node", "poe-code", "superintendent", "run", "--yes", "--dry-run"];
     process.env.HOME = "/home/test";
     vi.resetModules();
-    vi.doMock("#superintendent-filesystem", () => ({ openDefaultFileSystem: async () => rawFs, defaultCwd: () => "/repo", defaultHome: () => "/home/test" }));
+    vi.doMock("#superintendent-filesystem", () => ({
+      openDefaultFileSystem: async () => rawFs,
+      defaultCwd: () => "/repo",
+      defaultHome: () => "/home/test"
+    }));
 
     try {
       const { runCommand } = await import("./run.js");
@@ -904,145 +1011,154 @@ describe("superintendent run command", () => {
     }
   });
 
-  it.each([false, true])("captures structured actions, logs and usage with tui=%s", async (useDashboard) => {
-    const ui = createDashboardMock();
-    const applyMiddlewaresMock = vi.fn(async (middlewares, ctx) => {
-      let index = -1;
-      const dispatch = async (position: number): Promise<void> => {
-        if (position <= index) throw new Error("next called multiple times");
-        index = position;
-        if (position === middlewares.length) return;
-        await middlewares[position](ctx, () => dispatch(position + 1));
-      };
-      await dispatch(0);
-    });
-    const renderAcpStreamMock = vi.fn(async (events: AsyncIterable<unknown>) => {
-      for await (const ignoredEvent of events) {
-        void ignoredEvent;
-        // exhaust stream
-      }
-    });
-    const spawnStreamingMock = vi.fn(() =>
-      createStreamingResult(
-        [
-          { event: "session_start", threadId: "thread-123" },
-          { event: "agent_message", text: "builder summary" },
+  it.each([false, true])(
+    "captures structured actions, logs and usage with tui=%s",
+    async (useDashboard) => {
+      const ui = createDashboardMock();
+      const applyMiddlewaresMock = vi.fn(async (middlewares, ctx) => {
+        let index = -1;
+        const dispatch = async (position: number): Promise<void> => {
+          if (position <= index) throw new Error("next called multiple times");
+          index = position;
+          if (position === middlewares.length) return;
+          await middlewares[position](ctx, () => dispatch(position + 1));
+        };
+        await dispatch(0);
+      });
+      const renderAcpStreamMock = vi.fn(async (events: AsyncIterable<unknown>) => {
+        for await (const ignoredEvent of events) {
+          void ignoredEvent;
+          // exhaust stream
+        }
+      });
+      const spawnStreamingMock = vi.fn(() =>
+        createStreamingResult(
+          [
+            { event: "session_start", threadId: "thread-123" },
+            { event: "agent_message", text: "builder summary" },
+            {
+              event: "tool_start",
+              id: "tool-1",
+              kind: "execute",
+              title: "cat plan.md",
+              input: { command: "cat plan.md" }
+            },
+            {
+              event: "tool_complete",
+              id: "tool-1",
+              kind: "execute",
+              path: "plan.md"
+            },
+            {
+              event: "usage",
+              inputTokens: 21,
+              outputTokens: 8,
+              cachedTokens: 5
+            }
+          ],
           {
-            event: "tool_start",
-            id: "tool-1",
-            kind: "execute",
-            title: "cat plan.md",
-            input: { command: "cat plan.md" }
-          },
-          {
-            event: "tool_complete",
-            id: "tool-1",
-            kind: "execute",
-            path: "plan.md"
-          },
-          {
-            event: "usage",
+            stdout: "builder stdout\n",
+            stderr: "",
+            exitCode: 0,
+            logFile: "/logs/builder.jsonl"
+          }
+        )
+      );
+
+      vi.resetModules();
+      vi.doMock("@poe-code/agent-spawn", async () => {
+        const actual =
+          await vi.importActual<typeof import("@poe-code/agent-spawn")>("@poe-code/agent-spawn");
+        return {
+          ...actual,
+          spawnStreaming: spawnStreamingMock,
+          applyMiddlewares: applyMiddlewaresMock,
+          renderAcpStream: renderAcpStreamMock
+        };
+      });
+
+      const { runSuperintendentCommand } = await import("./run.js");
+      const runLoopMock = vi.fn(async (options) => {
+        const result = await options.runAgent!({
+          agent: "claude-code",
+          prompt: "Build the plan",
+          cwd: "/repo",
+          mode: "auto",
+          logPath: "/logs/builder.jsonl"
+        });
+        expect(result).toMatchObject({
+          exitCode: 0,
+          stdout: "builder stdout\n",
+          summary: "builder summary",
+          logFile: "/logs/builder.jsonl",
+          usage: {
             inputTokens: 21,
             outputTokens: 8,
             cachedTokens: 5
-          }
-        ],
-        {
-          stdout: "builder stdout\n",
-          stderr: "",
-          exitCode: 0,
-          logFile: "/logs/builder.jsonl"
-        }
-      )
-    );
-
-    vi.resetModules();
-    vi.doMock("@poe-code/agent-spawn", async () => {
-      const actual =
-        await vi.importActual<typeof import("@poe-code/agent-spawn")>("@poe-code/agent-spawn");
-      return {
-        ...actual,
-        spawnStreaming: spawnStreamingMock,
-        applyMiddlewares: applyMiddlewaresMock,
-        renderAcpStream: renderAcpStreamMock
-      };
-    });
-
-    const { runSuperintendentCommand } = await import("./run.js");
-    const runLoopMock = vi.fn(async (options) => {
-      const result = await options.runAgent!({
-        agent: "claude-code",
-        prompt: "Build the plan",
-        cwd: "/repo",
-        mode: "auto",
-        logPath: "/logs/builder.jsonl"
+          },
+          toolCalls: [{ title: "cat plan.md", input: { command: "cat plan.md" } }]
+        });
+        return {
+          state: "completed" as const,
+          round: 1,
+          reviewTurn: 0,
+          maxRounds: 100,
+          maxReviewTurns: 5,
+          stopReason: "completed" as const
+        };
       });
+
+      const result = await runSuperintendentCommand({
+        cwd: "/repo",
+        homeDir: "/home/test",
+        docPath: "/repo/.poe-code/superintendent/plan.md",
+        interactive: false,
+        useDashboard,
+        createDashboard: () => ui.dashboard,
+        fs: await createFs({
+          "/repo/.poe-code/superintendent/plan.md": createDoc("claude-code")
+        }),
+        runLoop: runLoopMock,
+        now: () => 0,
+        stderr: { write: vi.fn() } as unknown as NodeJS.WritableStream,
+        env: {}
+      });
+
+      expect(spawnStreamingMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agentId: "claude-code",
+          prompt: "Build the plan",
+          cwd: "/repo",
+          useStdin: true,
+          mode: "auto"
+        })
+      );
+      expect(applyMiddlewaresMock).toHaveBeenCalledTimes(1);
+      expect(applyMiddlewaresMock).toHaveBeenCalledWith(
+        expect.any(Array),
+        expect.objectContaining({
+          logPath: "/logs/builder.jsonl"
+        })
+      );
+      expect(renderAcpStreamMock).toHaveBeenCalledTimes(useDashboard ? 0 : 1);
+      if (useDashboard) {
+        expect(ui.appendOutput).toHaveBeenCalledWith(
+          expect.objectContaining({ role: "agent", text: "builder summary" })
+        );
+        expect(ui.appendOutput).toHaveBeenCalledWith(
+          expect.objectContaining({ role: "action", kind: "success", text: "Read plan.md" })
+        );
+        expect(ui.updateStats).toHaveBeenCalledWith(
+          expect.objectContaining({ run: expect.objectContaining({ activity: "Read plan.md" }) })
+        );
+      }
       expect(result).toMatchObject({
-        exitCode: 0,
-        stdout: "builder stdout\n",
-        summary: "builder summary",
-        logFile: "/logs/builder.jsonl",
-        usage: {
-          inputTokens: 21,
-          outputTokens: 8,
-          cachedTokens: 5
-        },
-        toolCalls: [{ title: "cat plan.md", input: { command: "cat plan.md" } }]
+        docPath: "/repo/.poe-code/superintendent/plan.md",
+        builderAgent: "claude-code",
+        stopReason: "completed"
       });
-      return {
-        state: "completed" as const,
-        round: 1,
-        reviewTurn: 0,
-        maxRounds: 100,
-        maxReviewTurns: 5,
-        stopReason: "completed" as const
-      };
-    });
-
-    const result = await runSuperintendentCommand({
-      cwd: "/repo",
-      homeDir: "/home/test",
-      docPath: "/repo/.poe-code/superintendent/plan.md",
-      interactive: false,
-      useDashboard,
-      createDashboard: () => ui.dashboard,
-      fs: await createFs({
-        "/repo/.poe-code/superintendent/plan.md": createDoc("claude-code")
-      }),
-      runLoop: runLoopMock,
-      now: () => 0,
-      stderr: { write: vi.fn() } as unknown as NodeJS.WritableStream,
-      env: {}
-    });
-
-    expect(spawnStreamingMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        agentId: "claude-code",
-        prompt: "Build the plan",
-        cwd: "/repo",
-        useStdin: true,
-        mode: "auto"
-      })
-    );
-    expect(applyMiddlewaresMock).toHaveBeenCalledTimes(1);
-    expect(applyMiddlewaresMock).toHaveBeenCalledWith(
-      expect.any(Array),
-      expect.objectContaining({
-        logPath: "/logs/builder.jsonl"
-      })
-    );
-    expect(renderAcpStreamMock).toHaveBeenCalledTimes(useDashboard ? 0 : 1);
-    if (useDashboard) {
-      expect(ui.appendOutput).toHaveBeenCalledWith(expect.objectContaining({ role: "agent", text: "builder summary" }));
-      expect(ui.appendOutput).toHaveBeenCalledWith(expect.objectContaining({ role: "action", kind: "success", text: "Read plan.md" }));
-      expect(ui.updateStats).toHaveBeenCalledWith(expect.objectContaining({ run: expect.objectContaining({ activity: "Read plan.md" }) }));
     }
-    expect(result).toMatchObject({
-      docPath: "/repo/.poe-code/superintendent/plan.md",
-      builderAgent: "claude-code",
-      stopReason: "completed"
-    });
-  });
+  );
 
   it("wires loop callbacks to the dashboard", async () => {
     const fs = await createFs({
@@ -1398,9 +1514,7 @@ describe("superintendent run command", () => {
     expect(builderComplete).toBeTypeOf("function");
 
     const outputs = dashboardMock.appendOutput.mock.calls.map(([item]) => item);
-    expect(
-      outputs.some((item: { text: string }) => item.text.includes("thinking..."))
-    ).toBe(true);
+    expect(outputs.some((item: { text: string }) => item.text.includes("thinking..."))).toBe(true);
     expect(dashboardMock.updateStats).toHaveBeenCalledWith(
       expect.objectContaining({
         tokensIn: 12,

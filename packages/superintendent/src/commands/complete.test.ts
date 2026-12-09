@@ -104,7 +104,7 @@ async function runComplete(
   result: RunResult<CompleteResult>;
   updatedContent: string;
 }> {
-  const fs = options.fs ?? await createFs({ [targetPath]: options.content ?? document });
+  const fs = options.fs ?? (await createFs({ [targetPath]: options.content ?? document }));
   const command = createCompleteCommand({ fs, cwd: "/repo", homeDir: "/home/test" });
   const harness = createCommandTestHarness(defineGroup({ name: "test", children: [command] }));
   const result = await harness.run<CompleteResult>(["complete"], {
@@ -162,7 +162,8 @@ describe("superintendent complete command", () => {
   it("previews completion without writing during dry run", async () => {
     const fs = await createFs({ [targetPath]: document });
     const create = vi.spyOn(fs, "create");
-    const { result } = await runComplete({ fs,
+    const { result } = await runComplete({
+      fs,
       params: { reason: "operator override", dryRun: true }
     });
     expect(create).not.toHaveBeenCalled();
@@ -204,7 +205,12 @@ describe("superintendent complete command", () => {
 
   it("reports a domain not-found error for missing documents", async () => {
     const fs = await createFs();
-    const harness = createCommandTestHarness(defineGroup({ name: "test", children: [createCompleteCommand({ fs, cwd: "/repo", homeDir: "/home/test" })] }));
+    const harness = createCommandTestHarness(
+      defineGroup({
+        name: "test",
+        children: [createCompleteCommand({ fs, cwd: "/repo", homeDir: "/home/test" })]
+      })
+    );
     const result = await harness.run(["complete"], {
       path: "docs/plans/missing.md",
       dryRun: true
@@ -220,7 +226,10 @@ describe("superintendent complete command", () => {
 
   it("does not follow a preexisting legacy temp path symlink", async () => {
     const outsidePath = "/outside/target.md";
-    const fs = await createFs({ [targetPath]: document, [outsidePath]: "outside stays unchanged\n" });
+    const fs = await createFs({
+      [targetPath]: document,
+      [outsidePath]: "outside stays unchanged\n"
+    });
     await symlinkFusePath(fs, outsidePath, `${targetPath}.tmp`);
     const { result } = await runComplete({ fs });
     expect(result.ok).toBe(true);
@@ -231,7 +240,10 @@ describe("superintendent complete command", () => {
 
   it("does not remove a colliding completion temp symlink it did not create", async () => {
     const outsidePath = "/outside/target.md";
-    const fs = await createFs({ [targetPath]: document, [outsidePath]: "outside stays unchanged\n" });
+    const fs = await createFs({
+      [targetPath]: document,
+      [outsidePath]: "outside stays unchanged\n"
+    });
     const create = fs.create!.bind(fs);
     let temporaryPath: string | undefined;
     vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
@@ -262,6 +274,10 @@ describe("superintendent complete command", () => {
     expect(result.failedAt).toBe("handler");
     expect(result.error).toHaveProperty("message", "disk full");
     expect(await readText(fs, targetPath)).toBe(document);
-    expect((await readFuseDirectory(fs, "/repo/docs/plans")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["feature.md"]);
+    expect(
+      (await readFuseDirectory(fs, "/repo/docs/plans")).map((entry) =>
+        new TextDecoder().decode(entry.name)
+      )
+    ).toEqual(["feature.md"]);
   });
 });

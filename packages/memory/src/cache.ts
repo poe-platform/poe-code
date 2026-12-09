@@ -202,7 +202,10 @@ export async function clearCache(
     } catch (error) {
       await Promise.all(
         expiredEntries.map((entry) =>
-          writeFileAtomically(entry.filePath, entry.content, { ...runtime, signal: undefined }).catch(() => undefined)
+          writeFileAtomically(entry.filePath, entry.content, {
+            ...runtime,
+            signal: undefined
+          }).catch(() => undefined)
         )
       );
       throw error;

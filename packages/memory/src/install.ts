@@ -1,10 +1,9 @@
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { createFsBridge } from "@poe-code/safe-fs/bridge";
-import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
+import { removeFusePath, posixPath as path } from "@poe-code/safe-fs/runtime-core";
 import { installSkill } from "@poe-code/agent-skill-config/runtime";
 import { configure, resolveAgentSupport } from "@poe-code/agent-mcp-config";
 import type { ApplyOptions as McpApplyOptions } from "@poe-code/agent-mcp-config";
-import type { FileSystem, MutationObservers } from "@poe-code/config-mutations";
+import type { MutationObservers } from "@poe-code/config-mutations";
 import type { MemoryInstallResult } from "./types.js";
 
 export type MemoryInstallOptions = {
@@ -27,15 +26,7 @@ export type MemoryInstallOptions = {
 const SKILL_NAME = "poe-code-memory";
 
 export async function installMemory(options: MemoryInstallOptions): Promise<MemoryInstallResult> {
-  const fs = createFsBridge(options.fs, {
-    cwd: options.cwd,
-    root: "/",
-    codec: {
-      isEncoding: (encoding) => encoding === "utf8" || encoding === "utf-8",
-      encode: (text) => new TextEncoder().encode(text),
-      decode: (bytes) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
-    }
-  });
+  const fs = options.fs;
   if (options.skillOnly && options.mcpOnly) {
     throw new Error("--skill-only and --mcp-only cannot be combined.");
   }
@@ -122,17 +113,12 @@ function resolveMcpConfigPath(
 }
 
 async function removeInstalledSkill(
-  options: Pick<MemoryInstallOptions, "cwd" | "homeDir" | "scope"> & { fs: FileSystem },
+  options: Pick<MemoryInstallOptions, "cwd" | "homeDir" | "scope" | "fs">,
   skillPath: string
 ): Promise<void> {
   const baseDir = options.scope === "global" ? options.homeDir : options.cwd;
   const displayPath = skillPath.startsWith("~/") ? skillPath.slice(2) : skillPath;
   const skillDirectory = path.join(baseDir, path.dirname(displayPath));
 
-  if (options.fs.rm !== undefined) {
-    await options.fs.rm(skillDirectory, { recursive: true, force: true });
-    return;
-  }
-
-  await options.fs.unlink(path.join(skillDirectory, "SKILL.md"));
+  await removeFusePath(options.fs, skillDirectory, { recursive: true, force: true });
 }

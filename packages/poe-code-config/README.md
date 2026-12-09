@@ -2,6 +2,9 @@
 
 Utilities for reading and writing scoped `poe-code` configuration.
 
+Document and store APIs take a native `FuseFileSystem` owned by the caller.
+They borrow the supplied core; keep it alive until operations finish, then destroy it.
+
 ## Config resolution order
 
 For a resolved field, values are applied in this order:
@@ -131,7 +134,9 @@ const store = createConfigStore({
 
 For callers that work with whole scopes directly, use `readMergedDocument(fs, globalPath, projectPath)`.
 
-This returns the same merged view used by `createConfigStore`.
+This returns the same merged view used by `createConfigStore`. Pass `{ signal }` as
+the fourth argument to cancel reads and recovery. Memory configuration helpers
+also accept `signal`; cleanup completes even after cancellation.
 
 ## Write behavior
 

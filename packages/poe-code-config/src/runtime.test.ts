@@ -3,12 +3,18 @@ import { mkdirFusePath, writeFuseFile, removeFusePath } from "@poe-code/safe-fs/
 import path from "node:path";
 import { describe, expect, it, afterAll } from "vitest";
 import { deepMergeDocuments } from "./merge.js";
-import { parseRunner, parseRuntime, resolveRuntime as resolveRuntimeWithFs, runtimeConfigScope } from "./runtime.js";
+import {
+  parseRunner,
+  parseRuntime,
+  resolveRuntime as resolveRuntimeWithFs,
+  runtimeConfigScope
+} from "./runtime.js";
 import { resolveScope } from "./resolve.js";
 
 const memory = createMemoryFuseFileSystem();
 afterAll(() => memory.destroy());
-const resolveRuntime = (options: Parameters<typeof resolveRuntimeWithFs>[0]) => resolveRuntimeWithFs({ ...options, fs: memory });
+const resolveRuntime = (options: Parameters<typeof resolveRuntimeWithFs>[0]) =>
+  resolveRuntimeWithFs({ ...options, fs: memory });
 
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
@@ -49,9 +55,7 @@ describe("runtime config", () => {
   it("rejects invalid runtime values", () => {
     expect(() => parseRuntime(null)).toThrow("runtime: expected an object.");
     expect(() => parseRuntime("docker")).toThrow("runtime: expected an object.");
-    expect(() => parseRuntime({ type: "container" })).toThrow(
-      'type: expected "host" or "docker".'
-    );
+    expect(() => parseRuntime({ type: "container" })).toThrow('type: expected "host" or "docker".');
   });
 
   it("defaults runner scope values when runtime scope is absent", () => {
@@ -77,7 +81,9 @@ describe("runtime config", () => {
     const first = resolveScope(runtimeConfigScope.schema, undefined, {}).runner;
     first.workspace?.exclude?.push("secret.txt");
 
-    expect(resolveScope(runtimeConfigScope.schema, undefined, {}).runner.workspace?.exclude).not.toContain("secret.txt");
+    expect(
+      resolveScope(runtimeConfigScope.schema, undefined, {}).runner.workspace?.exclude
+    ).not.toContain("secret.txt");
   });
 
   it("parses runner scope fields", () => {
@@ -257,22 +263,21 @@ describe("runtime config", () => {
           build_args: {},
           mounts: []
         });
-
       }
     );
   });
 
   it("rejects empty docker mount sources", () => {
-    expect(() => parseRuntime({ type: "docker", mounts: [{ source: "", target: "/workspace" }] })).toThrow(
-      "mounts[0].source: expected a non-empty string."
-    );
+    expect(() =>
+      parseRuntime({ type: "docker", mounts: [{ source: "", target: "/workspace" }] })
+    ).toThrow("mounts[0].source: expected a non-empty string.");
   });
 
   it("rejects invalid docker mount targets", () => {
     for (const target of ["", "   ", "relative/path", "/workspace "]) {
-      expect(() =>
-        parseRuntime({ type: "docker", mounts: [{ source: ".", target }] })
-      ).toThrow("mounts[0].target: expected a non-empty absolute sandbox path.");
+      expect(() => parseRuntime({ type: "docker", mounts: [{ source: ".", target }] })).toThrow(
+        "mounts[0].target: expected a non-empty absolute sandbox path."
+      );
     }
   });
 
@@ -292,7 +297,9 @@ describe("runtime config", () => {
   });
 
   it("preserves __proto__ build argument keys", () => {
-    const runtime = parseRuntime(JSON.parse('{"type":"docker","build_args":{"__proto__":"value"}}'));
+    const runtime = parseRuntime(
+      JSON.parse('{"type":"docker","build_args":{"__proto__":"value"}}')
+    );
 
     expect(Object.hasOwn(runtime.build_args, "__proto__")).toBe(true);
     expect(runtime.build_args.__proto__).toBe("value");
@@ -318,7 +325,9 @@ describe("runtime config", () => {
       await mkdirFusePath(memory, path.dirname(dockerfilePath), { recursive: true });
       await writeFuseFile(memory, dockerfilePath, new TextEncoder().encode("FROM scratch\n"));
 
-      expect(await resolveRuntime({ cwd, config: { runtime: parseRuntime({ type: "docker" }) } })).toEqual({
+      expect(
+        await resolveRuntime({ cwd, config: { runtime: parseRuntime({ type: "docker" }) } })
+      ).toEqual({
         runtime: {
           type: "docker",
           build_args: {},
@@ -343,7 +352,9 @@ describe("runtime config", () => {
           template_id: "tmpl_polluted"
         },
         async () => {
-          expect(await resolveRuntime({ cwd, config: { runtime: parseRuntime({ type: "docker" }) } })).toEqual({
+          expect(
+            await resolveRuntime({ cwd, config: { runtime: parseRuntime({ type: "docker" }) } })
+          ).toEqual({
             runtime: {
               type: "docker",
               build_args: {},
@@ -389,7 +400,11 @@ describe("runtime config", () => {
       const outsideDockerfilePath = path.join(root, "outside", "Dockerfile");
       await mkdirFusePath(memory, path.dirname(outsideDockerfilePath), { recursive: true });
       await writeFuseFile(memory, dockerfilePath, new TextEncoder().encode("FROM scratch\n"));
-      await writeFuseFile(memory, outsideDockerfilePath, new TextEncoder().encode("FROM scratch\n"));
+      await writeFuseFile(
+        memory,
+        outsideDockerfilePath,
+        new TextEncoder().encode("FROM scratch\n")
+      );
 
       await expect(
         resolveRuntime({
@@ -589,7 +604,9 @@ describe("runtime config", () => {
   });
 });
 
-async function withTempProject(fn: (project: { root: string; cwd: string }) => Promise<void>): Promise<void> {
+async function withTempProject(
+  fn: (project: { root: string; cwd: string }) => Promise<void>
+): Promise<void> {
   const root = `/projects/${crypto.randomUUID()}`;
   const cwd = path.join(root, "project");
   await mkdirFusePath(memory, cwd, { recursive: true });

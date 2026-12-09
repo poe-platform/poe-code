@@ -1184,7 +1184,8 @@ fn run_head_or_tail(
     raw_args: &[String],
     stdin: CommandInput,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let norm = head_tail_normalize_args(name, raw_args);
     let mut last_mode = 'n';
@@ -1348,24 +1349,11 @@ fn run_head_or_tail(
     let mut input = None;
     let mut consumed = 0;
     for file in &names {
-        let path = if file == "-" {
+        let mut source = if file == "-" {
             None
         } else {
-            let p = absolute_operand(cwd, file);
-            let inspected = fs
-                .inspect_command_entry(&p, true, "capabilitiesFor")
-                .map_err(|error| stream_file_error(error, "stat", &p))
-                .and_then(|(resolved, st)| {
-                    if st.kind == crate::vfs::VfsEntryKind::Directory {
-                        Err(format!("EISDIR: illegal operation on a directory '{p}'"))
-                    } else if st.mode & 0o400 == 0 {
-                        Err(format!("EACCES: permission denied, access '{p}'"))
-                    } else {
-                        Ok(resolved)
-                    }
-                });
-            match inspected {
-                Ok(resolved) => Some(resolved),
+            match open_record_input(file, cwd, fs, budget, true) {
+                Ok(input) => Some(input),
                 Err(error) => {
                     stderr.push_str(&format!("{name}: {error}\n"));
                     exit_code = 1;
@@ -1391,10 +1379,10 @@ fn run_head_or_tail(
         if prefix && remaining == 0 && !skip {
             continue;
         }
-        let limits = fs.shell_limits();
+        let limits = &budget.limits;
         let mut write = |bytes: &[u8]| {
             if out_bytes.len().saturating_add(bytes.len()) > limits.max_output_bytes {
-                return Err(fs.limit_error("maxOutputBytes", limits.max_output_bytes));
+                return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", limits.max_output_bytes)));
             }
             out_bytes.extend_from_slice(bytes);
             Ok(())
@@ -1456,15 +1444,17 @@ fn run_head_or_tail(
             Ok((true, chunk.len()))
         };
 
-        let result = if let Some(ref path) = path {
-            let mut available = limits.max_input_bytes;
-            fs.read_chunks(path, &mut |chunk| {
-                available = available
-                    .checked_sub(chunk.len())
-                    .ok_or_else(|| fs.limit_error("maxInputBytes", limits.max_input_bytes))?;
-                copy(chunk, false).map(|(more, _)| more)
-            })
-            .and_then(|()| copy(&[], true).map(|_| ()))
+        let result = if let Some(next) = &mut source {
+            (|| {
+                let mut chunk = Vec::new();
+                loop {
+                    next(&mut chunk)?;
+                    if chunk.is_empty() || !copy(&chunk, false)?.0 {
+                        break;
+                    }
+                }
+                copy(&[], true).map(|_| ())
+            })()
         } else if let Some(source) = stdin.file {
             let admission = if prefix && !skip {
                 source.admit_bounded_read()
@@ -1479,7 +1469,7 @@ fn run_head_or_tail(
             })
         };
         if let Err(err) = result {
-            if path.is_some() && err.starts_with("EIO:") {
+            if source.is_some() && err.starts_with("EIO:") {
                 let operand = absolute_operand(cwd, file);
                 stderr.push_str(&format!(
                     "{name}: EIO: input/output error, readStream '{operand}'\n"
@@ -4948,7 +4938,8 @@ fn cmd_tee(
     mut input: CommandInput,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     write: &mut super::CommandWriter,
 ) -> BuiltinOutcome {
     let mut append = false;
@@ -5016,11 +5007,32 @@ fn cmd_tee(
     let mut out = ok_out("");
     for f in files {
         let path = absolute_operand(cwd, &f);
-        match fs.open_command_stream(&path, append, false, mode, None) {
+        let opened = budget.fuse_path_options(&path).and_then(|resolution| {
+            let flag = if append {
+                crate::vfs::fuse::FuseCreateFlag::Append
+            } else {
+                crate::vfs::fuse::FuseCreateFlag::Write
+            };
+            let options = crate::vfs::fuse_runtime::OpenFuseOutputOptions {
+                flag,
+                mode,
+                resolution,
+                ..Default::default()
+            };
+            crate::vfs::fuse_runtime::run_fuse_future(
+                crate::vfs::fuse_runtime::FuseOutputStream::open(
+                    fs,
+                    &stream_string_to_bytes(&path),
+                    options,
+                ),
+            )
+        });
+        match opened {
             Ok(target) => targets.push((path, target)),
             Err(e) => {
                 out.exit_code = 1;
-                if !write(2, &format!("tee: {e}\n"), &mut out) || exit_on_error {
+                let message = stream_file_error(e, "writeStream", &path);
+                if !write(2, &format!("tee: {message}\n"), &mut out) || exit_on_error {
                     return out;
                 }
             }
@@ -5032,27 +5044,31 @@ fn cmd_tee(
             stopped = true;
             return false;
         }
-        targets.retain_mut(|(path, target)| {
-            if stopped {
-                return true;
-            }
-            if let Err(e) = target(Some(chunk)) {
-                out.exit_code = 1;
-                let message = stream_file_error(e, "writeStream", path);
-                stopped = !write(2, &format!("tee: {message}\n"), &mut out) || exit_on_error;
-                false
+        let mut index = 0;
+        while !stopped && index < targets.len() {
+            let result = budget
+                .add_output_bytes(chunk.len())
+                .and_then(|()| targets[index].1.push(chunk));
+            if let Err(error) = result {
+                let (path, target) = targets.remove(index);
+                let finished = crate::vfs::fuse_runtime::run_fuse_future(target.finish(Err(error)));
+                if let Err(error) = finished {
+                    out.exit_code = 1;
+                    let message = stream_file_error(error, "writeStream", &path);
+                    stopped = !write(2, &format!("tee: {message}\n"), &mut out) || exit_on_error;
+                }
             } else {
-                true
+                index += 1;
             }
-        });
+        }
         !stopped
     });
     if let Err(e) = read {
         out.exit_code = 1;
         write(2, &format!("tee: {e}\n"), &mut out);
     } else if !stopped {
-        for (path, mut target) in targets {
-            if let Err(e) = target(None) {
+        for (path, target) in targets {
+            if let Err(e) = crate::vfs::fuse_runtime::run_fuse_future(target.finish(Ok(()))) {
                 out.exit_code = 1;
                 let message = stream_file_error(e, "writeStream", &path);
                 if !write(2, &format!("tee: {message}\n"), &mut out) {
@@ -9797,7 +9813,8 @@ fn cmd_date(
     mut stdin: CommandInput,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Result<BuiltinOutcome, CommandFailure> {
     let mut utc = false;
     let mut ended = false;
@@ -10027,7 +10044,7 @@ fn cmd_date(
     if let Some(fpath) = batch_file {
         let mut output = ok_out("");
         let mut format_failed = false;
-        let result = stdin.read_records(&fpath, cwd, fs, false, b'\n', |line| {
+        let result = stdin.read_records(&fpath, cwd, fs, budget, false, b'\n', |line| {
             let line = line.strip_prefix(b"\xef\xbb\xbf").unwrap_or(line);
             let text = String::from_utf8_lossy(line);
             let (sec, ns) = match parse_date_spec_full(text.trim_end_matches('\r'), tz_offset, now)
@@ -10075,7 +10092,7 @@ fn cmd_date(
         }
     } else if let Some((ref rval, allow_epoch)) = ref_spec {
         let path = absolute_operand(cwd, rval);
-        match fs.access_path(&path, true).and_then(|p| fs.stat(&p)) {
+        match super::operand_stat(fs, budget, &path, true).map(|stat| stat.metadata) {
             Ok(st) => match super::fs::calendar_instant(st.mtime_ms, false) {
                 Some(instant) => instant,
                 None => return Ok(err_out("date: invalid clock or modification time\n", 1)),
@@ -12453,7 +12470,8 @@ fn cmd_less_more(
     args: &[String],
     mut stdin: CommandInput,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     write: &mut super::CommandWriter,
 ) -> BuiltinOutcome {
     let mut number_lines = false;
@@ -12577,67 +12595,50 @@ fn cmd_less_more(
         && start_pat.as_deref().unwrap_or("").is_empty();
     let mut result = ok_out("");
     let mut combined = String::new();
-    let limit = fs.max_input_bytes();
+    let limit = budget.limits.max_input_bytes;
     let mut remaining = limit;
     let mut admit = |size| {
         remaining = remaining
             .checked_sub(size)
-            .ok_or_else(|| fs.limit_error("maxInputBytes", limit))?;
+            .ok_or_else(|| budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)))?;
         Ok::<(), String>(())
     };
     for file in &files {
-        if file == "-" {
-            let mut bytes = Vec::new();
-            let mut status = Ok(());
-            let mut writable = true;
-            let read = stdin.read_stdin(|chunk| {
-                status = admit(chunk.len());
-                if status.is_err() {
-                    return false;
-                }
-                if pass_through {
-                    writable = write(1, &crate::vfs::bytes_to_stream_string(chunk), &mut result);
-                } else {
-                    bytes.extend_from_slice(chunk);
-                }
-                writable
-            });
-            if let Err(e) = read.and(status) {
-                result.exit_code = 1;
-                write(2, &format!("{cmd}: {e}\n"), &mut result);
+        let mut bytes = Vec::new();
+        let mut writable = true;
+        let mut status = Ok(());
+        let read = stdin.read_operand(file, cwd, fs, budget, false, |chunk| {
+            status = admit(chunk.len());
+            if status.is_err() {
+                return false;
+            }
+            if pass_through {
+                writable = write(1, &crate::vfs::bytes_to_stream_string(chunk), &mut result);
+            } else {
+                bytes.extend_from_slice(chunk);
+            }
+            writable
+        });
+        if let Err(error) = status {
+            result.exit_code = 1;
+            write(2, &format!("{cmd}: {error}\n"), &mut result);
+            return result;
+        }
+        if let Err(error) = read {
+            result.exit_code = 1;
+            if file == "-" {
+                write(2, &format!("{cmd}: {error}\n"), &mut result);
                 return result;
             }
-            if !writable {
+            let path = absolute_operand(cwd, file);
+            let message = stream_file_error(error, "readFile", &path);
+            if !write(2, &format!("{cmd}: {file}: {message}\n"), &mut result) {
                 return result;
             }
-            if !pass_through {
-                combined.push_str(&String::from_utf8_lossy(&bytes));
-            }
-        } else {
-            let path = resolve_posix_path(cwd, file);
-            match fs.read_single_chunk_input(&path, None) {
-                Ok(raw) => {
-                    if let Err(e) = admit(raw.len()) {
-                        result.exit_code = 1;
-                        write(2, &format!("{cmd}: {e}\n"), &mut result);
-                        return result;
-                    }
-                    if pass_through {
-                        if !write(1, &crate::vfs::bytes_to_stream_string(&raw), &mut result) {
-                            return result;
-                        }
-                    } else {
-                        combined.push_str(&String::from_utf8_lossy(&raw));
-                    }
-                }
-                Err(e) => {
-                    result.exit_code = 1;
-                    let message = stream_file_error(e, "readFile", &path);
-                    if !write(2, &format!("{cmd}: {file}: {message}\n"), &mut result) {
-                        return result;
-                    }
-                }
-            }
+        } else if !writable {
+            return result;
+        } else if !pass_through {
+            combined.push_str(&String::from_utf8_lossy(&bytes));
         }
     }
     if combined.is_empty() {
@@ -15666,7 +15667,8 @@ fn cmd_pr(
     mut stdin: CommandInput,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     write: &mut super::CommandWriter,
 ) -> BuiltinOutcome {
     let mut opts = PrOptions {
@@ -16195,9 +16197,12 @@ fn cmd_pr(
                 }
                 col_reader_indices.push(0);
             } else {
-                let path = resolve_posix_path(cwd, name);
-                let stat = match fs.stat(&path) {
-                    Ok(st) => st,
+                let path = absolute_operand(cwd, name);
+                let lookup = budget.fuse_path_options(&path).and_then(|options| {
+                    crate::vfs::fuse_runtime::resolve_fuse_path(fs, &stream_string_to_bytes(&path), &options)
+                });
+                let entry = match lookup {
+                    Ok(entry) => entry,
                     Err(e) => {
                         exit_code = 1;
                         if !opts.quiet
@@ -16217,27 +16222,34 @@ fn cmd_pr(
                 };
                 if first_name.is_empty() {
                     first_name = name.clone();
-                    first_mtime_ms = Some(stat.mtime_ms);
+                    first_mtime_ms = Some(entry.entry.stat.metadata.mtime_ms);
                 }
                 col_reader_indices.push(io.readers.len());
                 let label = fmt_quote::filename(name, false);
-                let mut next = None;
+                let is_directory = entry.entry.stat.metadata.kind == crate::vfs::VfsEntryKind::Directory;
+                let mut unopened = Some(entry);
+                let mut stream = None;
                 io.readers.push(PrReader::new(Box::new(move |chunk| {
-                    if stat.kind == crate::vfs::VfsEntryKind::Directory {
+                    if is_directory {
                         return Err(format!("pr: {label}: Is a directory\n"));
                     }
                     let detail = |e: String| format!("pr: {label}: {}\n", pr_fs_reason(&e));
-                    let reader = match &mut next {
-                        Some(reader) => reader,
-                        None => next.insert(
-                            fs.open_chunks_sized(
-                                &path,
-                                std::num::NonZeroUsize::new(16384).unwrap(),
-                            )
-                            .map_err(detail)?,
-                        ),
+                    if let Some(entry) = unopened.take() {
+                        let options = crate::vfs::fuse_runtime::FuseReadOptions {
+                            resolution: budget.fuse_path_options(&path).map_err(detail)?,
+                            chunk_size: 16384,
+                            ..Default::default()
+                        };
+                        stream = Some(crate::vfs::fuse_runtime::run_fuse_future(
+                            crate::vfs::fuse_runtime::read_resolved_fuse_file_stream(fs, entry, &options),
+                        ).map_err(detail)?);
+                    }
+                    budget.check_cancelled().map_err(detail)?;
+                    *chunk = match stream.as_mut().and_then(Iterator::next) {
+                        Some(bytes) => bytes.map_err(detail)?,
+                        None => Vec::new(),
                     };
-                    reader(chunk).map_err(detail)
+                    Ok(())
                 })));
             }
         }

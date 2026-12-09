@@ -170,15 +170,16 @@ impl OverlayFuse {
             }
             {
                 let mut state = self.state.lock().unwrap();
+                if let Some(boundary) = node.boundary { state.nodes.get_mut(&boundary).unwrap().dependents += 1; }
                 state.nodes.insert(id, Node {
-                    parent: None, name: Vec::new(), upper: Some(created.entry.ino), lower: None,
-                    boundary: None, references: 1, opens: 1, closing: 0, dependents: 0, pending: 0,
+                    parent: node.boundary, name: Vec::new(), upper: Some(created.entry.ino), lower: None,
+                    boundary: node.boundary, references: 1, opens: 1, closing: 0, dependents: 0, pending: 0,
                     children: HashMap::new(),
                 });
                 state.files.insert(handle, File { node: id, layer: 0, ino: created.entry.ino, fh: created.fh });
             }
             Ok(FuseCreatedEntry {
-                entry: FuseEntry { ino: self.inode(id), stat: self.qualify(id, created.entry.stat), boundary: None },
+                entry: FuseEntry { ino: self.inode(id), stat: self.qualify(id, created.entry.stat), boundary: node.boundary.map(|id| self.inode(id)) },
                 fh: FuseFileHandle { scope: self.scope, id: handle },
                 creation: created.creation, cleanup: created.cleanup,
             })

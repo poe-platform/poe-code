@@ -722,6 +722,10 @@ impl MemoryVfs {
         }
     }
 
+    pub(crate) fn limits(&self) -> MemoryVfsLimits {
+        self.state.read().unwrap().limits.clone()
+    }
+
     pub(crate) fn max_entries(&self) -> usize {
         self.state.read().unwrap().limits.max_entries
     }

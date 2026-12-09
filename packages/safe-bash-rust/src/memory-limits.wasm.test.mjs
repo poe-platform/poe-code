@@ -1,0 +1,104 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { RustWasmBash, createRustWasmBash } from "./index.js";
+
+test("Wasm memory quotas admit initialization and seeds before publishing a session", () => {
+  for (const memoryFsOptions of [{maxMetadataUnits: 8}, {maxRetainedBytes: 39}]) {
+    assert.throws(() => new RustWasmBash({memoryFsOptions}), {code: "ENOSPC"});
+  }
+  for (const maxMetadataUnits of [0, -1, 1.5, NaN, null, true]) {
+    assert.throws(() => new RustWasmBash({memoryFsOptions: {maxMetadataUnits}}), RangeError);
+  }
+  for (const memoryFsOptions of [{maxMetadataUnits: 10}, {maxRetainedBytes: 42}]) {
+    assert.throws(() => new RustWasmBash({memoryFsOptions, files: {"/a": "x"}}), {code: "ENOSPC"});
+  }
+  assert.throws(() => new RustWasmBash({memoryFsOptions: {maxFileBytes: 0}, files: {"/a": "x"}}), {code: "EFBIG"});
+  const bash = new RustWasmBash({memoryFsOptions: {maxMetadataUnits: 11, maxRetainedBytes: 43}, files: {"/a": "x"}});
+  try {
+    assert.equal(new TextDecoder().decode(bash.readFile("/a")), "x");
+    assert.throws(() => bash.writeFile("/b", ""), {code: "ENOSPC"});
+    assert.throws(() => bash.mkdirAll("/new"), {code: "ENOSPC"});
+  } finally { bash.dispose(); }
+});
+
+test("Wasm overlay upper preserves configured metadata quota", async () => {
+  const bash = new RustWasmBash({profile: "overlay-cow-fs", memoryFsOptions: {maxMetadataUnits: 11}});
+  try {
+    for (const name of ["a", "b", "c", "d", "e"]) await bash.fs.mkdir(`/${name}`);
+    await assert.rejects(bash.fs.mkdir("/f"), {code: "ENOSPC"});
+  } finally { bash.dispose(); }
+});
+
+test("Wasm handle admission refunds capacity on close", async () => {
+  const bash = new RustWasmBash({memoryFsOptions: {maxMetadataUnits: 12}, files: {"/a": "data"}});
+  try {
+    const first = await bash.fs.openReadFile("/a");
+    await assert.rejects(bash.fs.openReadFile("/a"), {code: "ENOSPC"});
+    await first.close();
+    const next = await bash.fs.openReadFile("/a");
+    await next.close();
+  } finally { bash.dispose(); }
+});
+
+test("Wasm failed seed admission retires the allocated session", () => {
+  const owner = new RustWasmBash();
+  const x = owner.instance.exports;
+  let next;
+  try {
+    assert.throws(() => new RustWasmBash({memoryFsOptions: {maxMetadataUnits: 10}, files: {"/a": "x"}}, owner.instance), {code: "ENOSPC"});
+    next = x.safe_bash_create_session(Infinity, Infinity, Infinity, Infinity, Infinity);
+    assert.ok(next > owner.sessionId);
+    assert.equal(x.safe_bash_session_snapshot(next - 1, 0), -1);
+    assert.ok(x.safe_bash_session_snapshot(owner.sessionId, 0) > 0);
+  } finally { if (next) x.safe_bash_destroy_session(next); owner.dispose(); }
+});
+
+
+test("a running command cannot restore its session after a host callback destroys it", t => {
+  const bash = new RustWasmBash({ deviceView: "provided" });
+  bash.mountDevices();
+  const x = bash.instance.exports, old = bash.sessionId;
+  let next = 0;
+  t.mock.method(globalThis.crypto, "getRandomValues", view => {
+    x.safe_bash_destroy_session(old);
+    next = x.safe_bash_create_session(256 * 1024 * 1024, Infinity, Infinity, Infinity, 100_000);
+    return view.fill(0);
+  });
+  try {
+    bash.execSync("head -c1 /dev/random");
+    assert.ok(next > 0);
+    assert.equal(x.safe_bash_session_snapshot(old, 0), -1);
+    assert.ok(x.safe_bash_session_snapshot(next, 0) > 0);
+  } finally { x.safe_bash_destroy_session(next); bash.dispose(); }
+});
+
+test("a destroyed session handle cannot read or destroy a later session", () => {
+  const bash = new RustWasmBash();
+  const x = bash.instance.exports;
+  try {
+    const stale = x.safe_bash_fork_session(bash.sessionId);
+    x.safe_bash_destroy_session(stale);
+    for (const create of [() => x.safe_bash_fork_session(bash.sessionId), () => x.safe_bash_create_session(256 * 1024 * 1024, Infinity, Infinity, Infinity, 100_000)]) {
+      const next = create();
+      assert.equal(x.safe_bash_session_snapshot(stale, 0), -1);
+      x.safe_bash_destroy_session(stale);
+      assert.ok(x.safe_bash_session_snapshot(next, 0) > 0);
+      x.safe_bash_destroy_session(next);
+    }
+  } finally { bash.dispose(); }
+});
+
+test("WASM Bash forceNative enforces memoryFsOptions quotas and execution limits", async () => {
+  const bash = createRustWasmBash({
+    forceNative: true,
+    cwd: "/work",
+    memoryFsOptions: { maxFileBytes: 32, maxMetadataUnits: 16 },
+    limits: { maxLoopIterations: 25 },
+  });
+  await bash.fs.mkdir("/work", { recursive: true });
+
+  const bigWrite = await bash.exec("head -c 64 /dev/zero > /work/too_big.bin; echo ec=$?");
+  assert.match(bigWrite.stdout, /ec=[1-9]/);
+
+  await assert.rejects(() => bash.exec("i=0; while [ $i -lt 100 ]; do i=$((i + 1)); done"), /maxLoopIterations/);
+});

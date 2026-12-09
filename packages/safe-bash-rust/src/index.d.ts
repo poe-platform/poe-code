@@ -19,7 +19,13 @@ export interface RustWasmBashOptions<F extends RustWasmFileSystem = RustWasmFile
   readonly files?: Readonly<Record<string, string | Uint8Array | RustWasmFileInit>>;
   readonly symlinks?: Readonly<Record<string, string>>;
   readonly limits?: Readonly<Record<string, number | undefined>> | object;
-  readonly memoryFsOptions?: Readonly<Record<string, unknown>>;
+  readonly memoryFsOptions?: Readonly<{
+    maxBytes?: number;
+    maxFileBytes?: number;
+    maxRetainedBytes?: number;
+    maxMetadataUnits?: number;
+    maxFiles?: number;
+  }>;
   readonly forceNative?: boolean;
   readonly deviceView?: "default" | "provided";
   readonly companionFactory?: () => { shell: unknown; fs: unknown };

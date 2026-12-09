@@ -1,3 +1,4 @@
+import "./memory-limits.wasm.test.mjs";
 import "./special-metadata.test.mjs";
 import "./awk-fieldwidths.wasm.test.mjs";
 import "./truncate-sizes.wasm.test.mjs";
@@ -940,40 +941,10 @@ test("entropy reads survive WASM memory growth inside the host callback", t => {
 });
 
 
-test("a running command cannot restore its session after a host callback destroys it", t => {
-  const bash = new RustWasmBash({ deviceView: "provided" });
-  bash.mountDevices();
-  const x = bash.instance.exports, old = bash.sessionId;
-  let next = 0;
-  t.mock.method(globalThis.crypto, "getRandomValues", view => {
-    x.safe_bash_destroy_session(old);
-    next = x.safe_bash_create_session();
-    return view.fill(0);
-  });
-  try {
-    bash.execSync("head -c1 /dev/random");
-    assert.ok(next > 0);
-    assert.equal(x.safe_bash_session_snapshot(old, 0), -1);
-    assert.ok(x.safe_bash_session_snapshot(next, 0) > 0);
-  } finally { x.safe_bash_destroy_session(next); bash.dispose(); }
-});
 
 
-test("a destroyed session handle cannot read or destroy a later session", () => {
-  const bash = new RustWasmBash();
-  const x = bash.instance.exports;
-  try {
-    const stale = x.safe_bash_fork_session(bash.sessionId);
-    x.safe_bash_destroy_session(stale);
-    for (const create of [() => x.safe_bash_fork_session(bash.sessionId), () => x.safe_bash_create_session()]) {
-      const next = create();
-      assert.equal(x.safe_bash_session_snapshot(stale, 0), -1);
-      x.safe_bash_destroy_session(stale);
-      assert.ok(x.safe_bash_session_snapshot(next, 0) > 0);
-      x.safe_bash_destroy_session(next);
-    }
-  } finally { bash.dispose(); }
-});
+
+
 
 
 test("find -exec children inherit the caller's stdin in both execution modes", async () => {
@@ -5743,20 +5714,7 @@ test("in2csv admits JSON table storage under the shell memory limit", () => {
 });
 
 
-test("WASM Bash forceNative enforces memoryFsOptions quotas and execution limits", async () => {
-  const bash = createRustWasmBash({
-    forceNative: true,
-    cwd: "/work",
-    memoryFsOptions: { maxFileBytes: 32, maxMetadataUnits: 6 },
-    limits: { maxLoopIterations: 25 },
-  });
-  await bash.fs.mkdir("/work", { recursive: true });
 
-  const bigWrite = await bash.exec("head -c 64 /dev/zero > /work/too_big.bin; echo ec=$?");
-  assert.match(bigWrite.stdout, /ec=[1-9]/);
-
-  await assert.rejects(() => bash.exec("i=0; while [ $i -lt 100 ]; do i=$((i + 1)); done"), /maxLoopIterations/);
-});
 
 
 test("WASM Bash forceNative supports env -i, -u, -C, and -S split-string execution", async () => {

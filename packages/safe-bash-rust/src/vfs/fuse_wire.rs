@@ -3,15 +3,45 @@ pub(crate) mod wire;
 use crate::CancellationToken;
 use crate::vfs::fuse::*;
 use crate::vfs::fuse_runtime::{combine_cleanup, run_fuse_future};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::hash::Hash;
 use std::sync::{Arc, Mutex};
 use wire::kind_byte;
 use wire::{Input, Output};
 
 #[derive(Default)]
 pub(crate) struct Resources {
+    lookups: HashMap<FuseInode, u64>,
+    files: HashMap<(FuseInode, FuseFileHandle), u64>,
+    directories: HashMap<(FuseInode, FuseDirectoryHandle), u64>,
     cleanups: BTreeMap<u64, Arc<dyn FuseTreeCleanup>>,
     restores: BTreeMap<u64, Arc<dyn FuseModeRestore>>,
+}
+
+fn acquire<K: Eq + Hash>(table: &mut HashMap<K, u64>, key: K) -> Result<(), String> {
+    let n = table.entry(key).or_default();
+    *n = n
+        .checked_add(1)
+        .ok_or("ENOSPC: too many retained references")?;
+    Ok(())
+}
+
+fn retire<K: Eq + Hash>(table: &mut HashMap<K, u64>, key: K, count: u64) -> Result<(), String> {
+    let held = table
+        .get_mut(&key)
+        .ok_or("EBADF: reference does not belong to this invocation")?;
+    *held = held
+        .checked_sub(count)
+        .ok_or("EINVAL: excess forget count")?;
+    if *held == 0 {
+        table.remove(&key);
+    }
+    Ok(())
+}
+
+fn entry(resources: &Mutex<Resources>, out: &mut Output, entry: &FuseEntry) -> Result<(), String> {
+    acquire(&mut resources.lock().unwrap().lookups, entry.ino)?;
+    out.entry(entry)
 }
 
 impl Resources {
@@ -21,13 +51,29 @@ impl Resources {
         NEXT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
             .map_err(|_| "ENOSPC: FUSE lease IDs exhausted".into())
     }
-    pub(crate) async fn destroy(self) -> Result<(), String> {
+    pub(crate) async fn destroy(self, fs: &dyn FuseFileSystem) -> Result<(), String> {
         let mut status = Ok(());
+        for ((ino, fh), count) in self.files {
+            for _ in 0..count {
+                status = combine_cleanup(
+                    status,
+                    fs.release(ino, fh, &FuseReleaseOptions { discard: true }),
+                );
+            }
+        }
+        for ((ino, dh), count) in self.directories {
+            for _ in 0..count {
+                status = combine_cleanup(status, fs.releasedir(ino, dh));
+            }
+        }
         for (_, lease) in self.restores.into_iter().rev() {
             status = combine_cleanup(status, lease.restore().await);
         }
         for (_, lease) in self.cleanups.into_iter().rev() {
             status = combine_cleanup(status, lease.remove(&Default::default()).await);
+        }
+        for (ino, count) in self.lookups {
+            status = combine_cleanup(status, fs.forget(ino, count));
         }
         status
     }
@@ -50,7 +96,11 @@ fn created(
     entry: FuseCreatedEntry,
     resources: &Mutex<Resources>,
 ) -> Result<(), String> {
-    out.entry(&entry.entry)?;
+    acquire(
+        &mut resources.lock().unwrap().files,
+        (entry.entry.ino, entry.fh),
+    )?;
+    self::entry(resources, out, &entry.entry)?;
     out.fh(entry.fh);
     out.byte(match entry.creation {
         FuseCreation::Created => 0,
@@ -105,17 +155,21 @@ pub(crate) fn dispatch<'source>(
             let parent = r.ino()?;
             let name = r.bytes()?;
             r.end()?;
-            out.entry(&fs.lookup(parent, name, &controls)?)?;
+            entry(resources, &mut out, &fs.lookup(parent, name, &controls)?)?;
         }
         "forget" => {
             let ino = r.ino()?;
             let count = r.u64()?;
             r.end()?;
+            retire(&mut resources.lock().unwrap().lookups, ino, count)?;
             fs.forget(ino, count)?;
         }
         "getattr" => {
             let ino = r.ino()?;
             let fh = r.optional(Input::fh)?;
+            if fh.is_some_and(|fh| !resources.lock().unwrap().files.contains_key(&(ino, fh))) {
+                return Err("EBADF: unknown file handle".into());
+            }
             r.end()?;
             out.stat(&fs.getattr(ino, fh, &controls)?)?;
         }
@@ -160,11 +214,16 @@ pub(crate) fn dispatch<'source>(
             };
             let guards = r.guards()?;
             r.end()?;
-            out.fh(run_fuse_future(fs.open(ino, &open, &mutation!(guards)))?);
+            let fh = run_fuse_future(fs.open(ino, &open, &mutation!(guards)))?;
+            acquire(&mut resources.lock().unwrap().files, (ino, fh))?;
+            out.fh(fh);
         }
         "fileInfo" => {
             let ino = r.ino()?;
             let fh = r.fh()?;
+            if !resources.lock().unwrap().files.contains_key(&(ino, fh)) {
+                return Err("EBADF: unknown file handle".into());
+            }
             r.end()?;
             let info = fs.file_info(ino, fh, &controls)?;
             out.byte(match info.publication {
@@ -179,12 +238,18 @@ pub(crate) fn dispatch<'source>(
         "seekEnd" => {
             let ino = r.ino()?;
             let fh = r.fh()?;
+            if !resources.lock().unwrap().files.contains_key(&(ino, fh)) {
+                return Err("EBADF: unknown file handle".into());
+            }
             r.end()?;
             out.u64(fs.seek_end(ino, fh, &controls)?);
         }
         "probeRead" => {
             let ino = r.ino()?;
             let fh = r.fh()?;
+            if !resources.lock().unwrap().files.contains_key(&(ino, fh)) {
+                return Err("EBADF: unknown file handle".into());
+            }
             r.end()?;
             out.byte(match fs.probe_read(ino, fh, &controls)? {
                 FuseReadiness::Ready => 0,
@@ -195,6 +260,9 @@ pub(crate) fn dispatch<'source>(
         "read" => {
             let ino = r.ino()?;
             let fh = r.fh()?;
+            if !resources.lock().unwrap().files.contains_key(&(ino, fh)) {
+                return Err("EBADF: unknown file handle".into());
+            }
             let offset = r.u64()?;
             let size = r.u32()? as usize;
             r.end()?;
@@ -203,6 +271,9 @@ pub(crate) fn dispatch<'source>(
         "write" => {
             let ino = r.ino()?;
             let fh = r.fh()?;
+            if !resources.lock().unwrap().files.contains_key(&(ino, fh)) {
+                return Err("EBADF: unknown file handle".into());
+            }
             let offset = r.u64()?;
             let bytes = r.bytes()?;
             let guards = r.guards()?;
@@ -216,6 +287,9 @@ pub(crate) fn dispatch<'source>(
         "append" => {
             let ino = r.ino()?;
             let fh = r.fh()?;
+            if !resources.lock().unwrap().files.contains_key(&(ino, fh)) {
+                return Err("EBADF: unknown file handle".into());
+            }
             let bytes = r.bytes()?;
             let guards = r.guards()?;
             r.end()?;
@@ -236,12 +310,18 @@ pub(crate) fn dispatch<'source>(
         "flush" => {
             let ino = r.ino()?;
             let fh = r.fh()?;
+            if !resources.lock().unwrap().files.contains_key(&(ino, fh)) {
+                return Err("EBADF: unknown file handle".into());
+            }
             r.end()?;
             fs.flush(ino, fh, &controls)?;
         }
         "fsync" => {
             let ino = r.ino()?;
             let fh = r.fh()?;
+            if !resources.lock().unwrap().files.contains_key(&(ino, fh)) {
+                return Err("EBADF: unknown file handle".into());
+            }
             let data_only = r.flag()?;
             r.end()?;
             fs.fsync(ino, fh, data_only, &controls)?;
@@ -249,8 +329,12 @@ pub(crate) fn dispatch<'source>(
         "release" => {
             let ino = r.ino()?;
             let fh = r.fh()?;
+            if !resources.lock().unwrap().files.contains_key(&(ino, fh)) {
+                return Err("EBADF: unknown file handle".into());
+            }
             let discard = r.flag()?;
             r.end()?;
+            retire(&mut resources.lock().unwrap().files, (ino, fh), 1)?;
             fs.release(ino, fh, &FuseReleaseOptions { discard })?;
         }
         "readlink" => {
@@ -261,11 +345,21 @@ pub(crate) fn dispatch<'source>(
         "opendir" => {
             let ino = r.ino()?;
             r.end()?;
-            out.dh(fs.opendir(ino, &controls)?);
+            let dh = fs.opendir(ino, &controls)?;
+            acquire(&mut resources.lock().unwrap().directories, (ino, dh))?;
+            out.dh(dh);
         }
         "readdir" => {
             let ino = r.ino()?;
             let dh = r.dh()?;
+            if !resources
+                .lock()
+                .unwrap()
+                .directories
+                .contains_key(&(ino, dh))
+            {
+                return Err("EBADF: unknown directory handle".into());
+            }
             let offset = r.u64()?;
             let size = r.u32()? as usize;
             r.end()?;
@@ -284,7 +378,16 @@ pub(crate) fn dispatch<'source>(
         "releasedir" => {
             let ino = r.ino()?;
             let dh = r.dh()?;
+            if !resources
+                .lock()
+                .unwrap()
+                .directories
+                .contains_key(&(ino, dh))
+            {
+                return Err("EBADF: unknown directory handle".into());
+            }
             r.end()?;
+            retire(&mut resources.lock().unwrap().directories, (ino, dh), 1)?;
             fs.releasedir(ino, dh)?;
         }
         "create" => {
@@ -349,7 +452,7 @@ pub(crate) fn dispatch<'source>(
                 expected,
             };
             let e = run_fuse_future(fs.mkdir(parent, name, mode, &options))?;
-            out.entry(&e.entry)?;
+            entry(resources, &mut out, &e.entry)?;
             let mut leases = resources.lock().unwrap();
             out.optional(leases.cleanup(e.cleanup)?, Output::u64);
             out.optional(leases.restore(e.mode_restore)?, Output::u64);
@@ -357,6 +460,9 @@ pub(crate) fn dispatch<'source>(
         "setattr" => {
             let ino = r.ino()?;
             let fh = r.optional(Input::fh)?;
+            if fh.is_some_and(|fh| !resources.lock().unwrap().files.contains_key(&(ino, fh))) {
+                return Err("EBADF: unknown file handle".into());
+            }
             let attrs = r.attributes()?;
             let expected = r.optional(Input::revision)?;
             let guards = r.guards()?;
@@ -378,15 +484,19 @@ pub(crate) fn dispatch<'source>(
             let expected = r.expected()?;
             let guards = r.guards()?;
             r.end()?;
-            out.entry(&run_fuse_future(fs.link(
-                ino,
-                parent,
-                name,
-                &FuseLinkOptions {
-                    expected,
-                    mutation: mutation!(guards),
-                },
-            ))?)?;
+            entry(
+                resources,
+                &mut out,
+                &run_fuse_future(fs.link(
+                    ino,
+                    parent,
+                    name,
+                    &FuseLinkOptions {
+                        expected,
+                        mutation: mutation!(guards),
+                    },
+                ))?,
+            )?;
         }
         "symlink" => {
             let parent = r.ino()?;
@@ -394,12 +504,11 @@ pub(crate) fn dispatch<'source>(
             let target = r.bytes()?;
             let guards = r.guards()?;
             r.end()?;
-            out.entry(&run_fuse_future(fs.symlink(
-                parent,
-                name,
-                target,
-                &mutation!(guards),
-            ))?)?;
+            entry(
+                resources,
+                &mut out,
+                &run_fuse_future(fs.symlink(parent, name, target, &mutation!(guards)))?,
+            )?;
         }
         "rename" => {
             let parent = r.ino()?;

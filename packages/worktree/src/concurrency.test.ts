@@ -1,12 +1,27 @@
-import { createFsFromVolume, Volume } from "memfs";
+import { createFs } from "../../pipeline/testing/filesystem.js";
+import { entryPath } from "../../task-list/src/backends/test-helpers.js";
+import { BytePath, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { mkdirFusePath, rmdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile, removeFusePath, renameFusePath, symlinkFusePath, statFusePath, readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse, stringify } from "yaml";
 import * as api from "./index.js";
 import { addWorktreeEntry, removeWorktreeEntry, writeRegistry } from "./registry.js";
-import type { ExecFn, Worktree, WorktreeFileSystem } from "./types.js";
+import type { ExecFn, Worktree } from "./types.js";
 
 const REGISTRY = "/repo/.poe-code/worktrees.yaml";
 const WORKTREES = "/repo/.poe-code/worktrees";
+
+async function snapshot(fs: FuseFileSystem, directory = "/"): Promise<Record<string, unknown>> {
+  const result: Record<string, unknown> = {};
+  for (const entry of await readFuseDirectory(fs, directory)) {
+    const path = `${directory === "/" ? "" : directory}/${new TextDecoder().decode(entry.name)}`;
+    result[path] = entry.type === "symlink" ? { type: entry.type, target: await readlinkFusePath(fs, path) }
+      : entry.type === "file" ? { type: entry.type, bytes: await readFuseFile(fs, path) }
+      : { type: entry.type };
+    if (entry.type === "directory") Object.assign(result, await snapshot(fs, path));
+  }
+  return result;
+}
 
 function signal() {
   let resolve!: () => void;
@@ -35,11 +50,10 @@ function entry(name: string): Worktree {
   };
 }
 
-function fixture(names: string[] = []) {
-  const volume = Volume.fromJSON({
+async function fixture(names: string[] = []) {
+  const base = await createFs({
     [REGISTRY]: stringify({ worktrees: names.map(entry) })
   });
-  const base = createFsFromVolume(volume).promises;
   const contended = signal();
   const checkouts = new Set(names);
   const exec = vi.fn<ExecFn>(async (command) => {
@@ -53,12 +67,13 @@ function fixture(names: string[] = []) {
     }
     return { stdout: command === "git rev-parse --is-inside-work-tree" ? "true\n" : "", stderr: "" };
   });
-  function wrapper(): WorktreeFileSystem {
+  function wrapper(): FuseFileSystem {
     return {
       ...base,
-      mkdir: async (path, options) => {
+      mkdir: async (parent, name, mode, options) => {
+        const path = await entryPath(base, parent, name);
         try {
-          await base.mkdir(path, options);
+          return await base.mkdir!(parent, name, mode, options);
         } catch (error) {
           if (path === `${REGISTRY}.lock` && (error as NodeJS.ErrnoException).code === "EEXIST") {
             contended.resolve();
@@ -66,7 +81,7 @@ function fixture(names: string[] = []) {
           throw error;
         }
       }
-    } as WorktreeFileSystem;
+    } as FuseFileSystem;
   }
   const createOptions = (name: string, fs = wrapper(), run = exec) => ({
     cwd: "/repo", name, baseBranch: "main", source: "test", agent: "test",
@@ -85,12 +100,12 @@ function fixture(names: string[] = []) {
     }
     return second;
   }
-  return { base, volume, wrapper, exec, checkouts, createOptions, removeOptions, overlap };
+  return { base, wrapper, exec, checkouts, createOptions, removeOptions, overlap };
 }
 
 describe("registry lifecycle concurrency", () => {
   it("preserves overlapping creates across separately loaded APIs and fs wrappers", async () => {
-    const setup = fixture();
+    const setup = await fixture();
     const held = gate();
     const firstExec = vi.fn<ExecFn>(async (command, options) => {
       if (command.startsWith("git worktree add")) await held.wait();
@@ -106,13 +121,13 @@ describe("registry lifecycle concurrency", () => {
   });
 
   it.each(["alpha", "beta"])("preserves status and reconciliation updates on %s", async (updatedName) => {
-    const setup = fixture(["alpha", "beta"]);
+    const setup = await fixture(["alpha", "beta"]);
     const held = gate();
     const fs = setup.wrapper();
-    const readFile = fs.readFile;
-    fs.readFile = async (path, encoding) => {
-      const content = await readFile(path, encoding);
-      if (path === REGISTRY) await held.wait();
+    const read = fs.read;
+    fs.read = async (ino, handle, offset, length, options) => {
+      const content = await read(ino, handle, offset, length, options);
+      if (offset === 0n) await held.wait();
       return content;
     };
     const first = api.updateWorktreeStatus(REGISTRY, "alpha", "done", { fs });
@@ -132,16 +147,16 @@ describe("registry lifecycle concurrency", () => {
   });
 
   it.each(["add", "remove"])("serializes overlapping %s helpers", async (operation) => {
-    const setup = fixture(operation === "remove" ? ["alpha", "beta"] : []);
+    const setup = await fixture(operation === "remove" ? ["alpha", "beta"] : []);
     const held = gate();
     const fs = setup.wrapper();
-    const readFile = fs.readFile;
-    fs.readFile = async (path, encoding) => {
-      const content = await readFile(path, encoding);
-      if (path === REGISTRY) await held.wait();
+    const read = fs.read;
+    fs.read = async (ino, handle, offset, length, options) => {
+      const content = await read(ino, handle, offset, length, options);
+      if (offset === 0n) await held.wait();
       return content;
     };
-    const mutate = (name: string, target: WorktreeFileSystem) => operation === "add"
+    const mutate = (name: string, target: FuseFileSystem) => operation === "add"
       ? addWorktreeEntry(REGISTRY, entry(name), target)
       : removeWorktreeEntry(REGISTRY, name, target);
     const first = mutate("alpha", fs);
@@ -152,7 +167,7 @@ describe("registry lifecycle concurrency", () => {
   });
 
   it("does not restore an entry removed during another create", async () => {
-    const setup = fixture(["beta"]);
+    const setup = await fixture(["beta"]);
     const held = gate();
     const firstExec = vi.fn<ExecFn>(async (command, options) => {
       if (command.startsWith("git worktree add")) await held.wait();
@@ -166,14 +181,14 @@ describe("registry lifecycle concurrency", () => {
   });
 
   it("does not resurrect simultaneous removals", async () => {
-    const setup = fixture(["alpha", "beta"]);
+    const setup = await fixture(["alpha", "beta"]);
     const held = gate();
     const fs = setup.wrapper();
-    const readFile = fs.readFile;
+    const read = fs.read;
     let reads = 0;
-    fs.readFile = async (path, encoding) => {
-      const content = await readFile(path, encoding);
-      if (path === REGISTRY && ++reads === 1) await held.wait();
+    fs.read = async (ino, handle, offset, length, options) => {
+      const content = await read(ino, handle, offset, length, options);
+      if (offset === 0n && ++reads === 1) await held.wait();
       return content;
     };
     const first = api.removeWorktree(setup.removeOptions("alpha", fs));
@@ -183,16 +198,16 @@ describe("registry lifecycle concurrency", () => {
   });
 
   it.each(["git", "registry"])("keeps successful entries through create %s compensation", async (failure) => {
-    const setup = fixture(["alpha"]);
+    const setup = await fixture(["alpha"]);
     const held = gate();
     const fs = setup.wrapper();
-    const rename = fs.rename;
-    fs.rename = async (source, destination) => {
-      const registry = parse(await fs.readFile(source, "utf8"));
+    const rename = fs.rename!;
+    fs.rename = async (parent, name, destination, target, options) => {
+      const registry = parse(new TextDecoder().decode(await readFuseFile(fs, new BytePath(name), { root: parent })));
       if (failure === "registry" && registry.worktrees.some((worktree: Worktree) => worktree.name === "alpha" && worktree.status === "active")) {
         throw new Error("registry failure");
       }
-      await rename(source, destination);
+      return await rename(parent, name, destination, target, options);
     };
     const firstExec = vi.fn<ExecFn>(async (command, options) => {
       if (command.startsWith("git worktree add")) {
@@ -210,7 +225,7 @@ describe("registry lifecycle concurrency", () => {
   });
 
   it("keeps successful creates through remove compensation", async () => {
-    const setup = fixture(["alpha"]);
+    const setup = await fixture(["alpha"]);
     const held = gate();
     const firstExec = vi.fn<ExecFn>(async () => {
       await held.wait();
@@ -224,7 +239,7 @@ describe("registry lifecycle concurrency", () => {
   });
 
   it("finishes same-name rollback before the next creator owns the checkout", async () => {
-    const setup = fixture();
+    const setup = await fixture();
     const held = gate();
     const fs = setup.wrapper();
     fs.rename = async () => { throw new Error("registry failure"); };
@@ -244,7 +259,7 @@ describe("registry lifecycle concurrency", () => {
   });
 
   it("serializes same-name create/remove rather than reporting a missing in-flight create", async () => {
-    const setup = fixture();
+    const setup = await fixture();
     const held = gate();
     const firstExec = vi.fn<ExecFn>(async (command, options) => {
       if (command.startsWith("git worktree add")) await held.wait();
@@ -260,13 +275,13 @@ describe("registry lifecycle concurrency", () => {
   });
 
   it("coordinates direct registry replacement with field mutators", async () => {
-    const setup = fixture(["alpha"]);
+    const setup = await fixture(["alpha"]);
     const held = gate();
     const fs = setup.wrapper();
-    const rename = fs.rename;
-    fs.rename = async (source, destination) => {
+    const rename = fs.rename!;
+    fs.rename = async (parent, name, destination, target, options) => {
       await held.wait();
-      await rename(source, destination);
+      return await rename(parent, name, destination, target, options);
     };
     const first = writeRegistry(REGISTRY, { worktrees: [entry("alpha"), entry("beta")] }, fs);
     await setup.overlap(held, () => api.updateWorktreeStatus(REGISTRY, "alpha", "done", { fs: setup.wrapper() }));
@@ -284,19 +299,19 @@ describe("registry lock safety", () => {
   });
 
   it("holds a filesystem owner marker until the transaction finishes", async () => {
-    const setup = fixture(["alpha"]);
+    const setup = await fixture(["alpha"]);
     const held = gate();
     const fs = setup.wrapper();
-    const readFile = fs.readFile;
-    fs.readFile = async (path, encoding) => {
-      if (path === REGISTRY) await held.wait();
-      return readFile(path, encoding);
+    const read = fs.read;
+    fs.read = async (ino, handle, offset, length, options) => {
+      if (offset === 0n) await held.wait();
+      return read(ino, handle, offset, length, options);
     };
     const operation = api.updateWorktreeStatus(REGISTRY, "alpha", "done", { fs });
     await held.entered;
     let owners: unknown;
     try {
-      owners = await setup.base.readdir(`${REGISTRY}.lock`);
+      owners = await readFuseDirectory(setup.base, `${REGISTRY}.lock`).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)));
     } catch (error) {
       owners = error;
     } finally {
@@ -304,70 +319,72 @@ describe("registry lock safety", () => {
     }
     await operation;
     expect(owners).toHaveLength(1);
-    await expect(setup.base.lstat(`${REGISTRY}.lock`)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(statFusePath(setup.base, `${REGISTRY}.lock`, { followFinal: false })).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it.each(["empty", "abandoned", "live"])("never steals a contended %s lock", async (owner) => {
-    const setup = fixture(["alpha"]);
-    await setup.base.mkdir(`${REGISTRY}.lock`);
-    if (owner !== "empty") await setup.base.mkdir(`${REGISTRY}.lock/${owner}`);
-    const original = setup.volume.toJSON();
+    const setup = await fixture(["alpha"]);
+    await mkdirFusePath(setup.base, `${REGISTRY}.lock`);
+    if (owner !== "empty") await mkdirFusePath(setup.base, `${REGISTRY}.lock/${owner}`);
+    const original = await snapshot(setup.base);
     let time = 0;
     vi.spyOn(Date, "now").mockImplementation(() => { time += 60_000; return time; });
     await expect(api.removeWorktree(setup.removeOptions("alpha"))).rejects.toThrow("lock");
     expect(setup.exec).not.toHaveBeenCalled();
-    expect(setup.volume.toJSON()).toEqual(original);
+    expect(await snapshot(setup.base)).toEqual(original);
   });
 
   it.each(["empty", "marked"])("does not remove a replaced owner's %s lock during release", async (replacement) => {
-    const setup = fixture(["alpha"]);
+    const setup = await fixture(["alpha"]);
     const fs = setup.wrapper();
-    const rename = fs.rename;
-    fs.rename = async (source, destination) => {
-      await rename(source, destination);
-      const owners = await setup.base.readdir(`${REGISTRY}.lock`);
-      for (const owner of owners) await setup.base.rmdir(`${REGISTRY}.lock/${owner}`);
-      await setup.base.rmdir(`${REGISTRY}.lock`);
-      await setup.base.mkdir(`${REGISTRY}.lock`);
-      if (replacement === "marked") await setup.base.mkdir(`${REGISTRY}.lock/replacement-owner`);
+    const rename = fs.rename!;
+    fs.rename = async (parent, name, destination, target, options) => {
+      await rename(parent, name, destination, target, options);
+      const owners = await readFuseDirectory(setup.base, `${REGISTRY}.lock`).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)));
+      for (const owner of owners) await rmdirFusePath(setup.base, `${REGISTRY}.lock/${owner}`);
+      await rmdirFusePath(setup.base, `${REGISTRY}.lock`);
+      await mkdirFusePath(setup.base, `${REGISTRY}.lock`);
+      if (replacement === "marked") await mkdirFusePath(setup.base, `${REGISTRY}.lock/replacement-owner`);
     };
     await expect(api.updateWorktreeStatus(REGISTRY, "alpha", "done", { fs })).rejects.toThrow();
-    expect(await setup.base.readdir(`${REGISTRY}.lock`)).toEqual(replacement === "marked" ? ["replacement-owner"] : []);
+    expect(await readFuseDirectory(setup.base, `${REGISTRY}.lock`).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).toEqual(replacement === "marked" ? ["replacement-owner"] : []);
   });
 
   it("does not remove unexpected files placed in the lock directory", async () => {
-    const setup = fixture(["alpha"]);
+    const setup = await fixture(["alpha"]);
     const fs = setup.wrapper();
-    const rename = fs.rename;
-    fs.rename = async (source, destination) => {
-      await rename(source, destination);
-      await setup.base.writeFile(`${REGISTRY}.lock/keep`, "user data");
+    const rename = fs.rename!;
+    fs.rename = async (parent, name, destination, target, options) => {
+      await rename(parent, name, destination, target, options);
+      await writeFuseFile(setup.base, `${REGISTRY}.lock/keep`, new TextEncoder().encode("user data"));
     };
     await expect(api.updateWorktreeStatus(REGISTRY, "alpha", "done", { fs })).rejects.toThrow();
-    expect(await setup.base.readFile(`${REGISTRY}.lock/keep`, "utf8")).toBe("user data");
+    expect(await readFuseFile(setup.base, `${REGISTRY}.lock/keep`).then(bytes => new TextDecoder().decode(bytes))).toBe("user data");
   });
 
   it("releases a lock when creating its owner marker fails", async () => {
-    const setup = fixture(["alpha"]);
+    const setup = await fixture(["alpha"]);
     const fs = setup.wrapper();
-    const mkdir = fs.mkdir;
-    fs.mkdir = async (path, options) => {
+    const mkdir = fs.mkdir!;
+    fs.mkdir = async (parent, name, mode, options) => {
+      const path = await entryPath(setup.base, parent, name);
       if (path.startsWith(`${REGISTRY}.lock/`)) throw new Error("owner marker failure");
-      await mkdir(path, options);
+      return mkdir(parent, name, mode, options);
     };
     await expect(api.updateWorktreeStatus(REGISTRY, "alpha", "done", { fs })).rejects.toThrow("owner marker failure");
-    await expect(setup.base.lstat(`${REGISTRY}.lock`)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(statFusePath(setup.base, `${REGISTRY}.lock`, { followFinal: false })).rejects.toMatchObject({ code: "ENOENT" });
     await api.updateWorktreeStatus(REGISTRY, "alpha", "done", { fs: setup.wrapper() });
   });
 
   it("waits while the owner is still initializing an empty lock", async () => {
-    const setup = fixture(["alpha", "beta"]);
+    const setup = await fixture(["alpha", "beta"]);
     const held = gate();
     const fs = setup.wrapper();
-    const mkdir = fs.mkdir;
-    fs.mkdir = async (path, options) => {
+    const mkdir = fs.mkdir!;
+    fs.mkdir = async (parent, name, mode, options) => {
+      const path = await entryPath(setup.base, parent, name);
       if (path.startsWith(`${REGISTRY}.lock/`)) await held.wait();
-      await mkdir(path, options);
+      return mkdir(parent, name, mode, options);
     };
     const first = api.updateWorktreeStatus(REGISTRY, "alpha", "done", { fs });
     await setup.overlap(held, () => api.updateWorktreeStatus(REGISTRY, "beta", "failed", { fs: setup.wrapper() }));
@@ -375,14 +392,14 @@ describe("registry lock safety", () => {
     expect((await api.readRegistry(REGISTRY, setup.wrapper())).worktrees).toMatchObject([
       { name: "alpha", status: "done" }, { name: "beta", status: "failed" }
     ]);
-    await expect(setup.base.lstat(`${REGISTRY}.lock`)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(statFusePath(setup.base, `${REGISTRY}.lock`, { followFinal: false })).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("makes simultaneous abandoned-lock contenders fail without removing the owner", async () => {
-    const setup = fixture(["alpha", "beta"]);
-    await setup.base.mkdir(`${REGISTRY}.lock`);
-    await setup.base.mkdir(`${REGISTRY}.lock/abandoned`);
-    const original = setup.volume.toJSON();
+    const setup = await fixture(["alpha", "beta"]);
+    await mkdirFusePath(setup.base, `${REGISTRY}.lock`);
+    await mkdirFusePath(setup.base, `${REGISTRY}.lock/abandoned`);
+    const original = await snapshot(setup.base);
     let time = 0;
     vi.spyOn(Date, "now").mockImplementation(() => { time += 60_000; return time; });
     vi.resetModules();
@@ -393,17 +410,17 @@ describe("registry lock safety", () => {
     ]);
     expect(results).toMatchObject([{ status: "rejected" }, { status: "rejected" }]);
     expect(setup.exec).not.toHaveBeenCalled();
-    expect(setup.volume.toJSON()).toEqual(original);
+    expect(await snapshot(setup.base)).toEqual(original);
   });
 
   it("coordinates normalized path aliases without a shared wrapper", async () => {
-    const setup = fixture(["alpha", "beta"]);
+    const setup = await fixture(["alpha", "beta"]);
     const held = gate();
     const fs = setup.wrapper();
-    const readFile = fs.readFile;
-    fs.readFile = async (path, encoding) => {
-      const content = await readFile(path, encoding);
-      if (path === REGISTRY) await held.wait();
+    const read = fs.read;
+    fs.read = async (ino, handle, offset, length, options) => {
+      const content = await read(ino, handle, offset, length, options);
+      if (offset === 0n) await held.wait();
       return content;
     };
     const first = api.updateWorktreeStatus(REGISTRY, "alpha", "done", { fs });
@@ -417,19 +434,20 @@ describe("registry lock safety", () => {
   });
 
   it("preserves operation and cleanup errors and leaves an unreleasable lock closed", async () => {
-    const setup = fixture(["alpha"]);
+    const setup = await fixture(["alpha"]);
     const fs = setup.wrapper();
-    const rmdir = fs.rmdir;
-    fs.rmdir = async (path) => {
+    const rmdir = fs.rmdir!;
+    fs.rmdir = async (parent, name, options) => {
+      const path = await entryPath(setup.base, parent, name);
       if (path === `${REGISTRY}.lock`) throw new Error("release denied");
-      await rmdir(path);
+      return rmdir(parent, name, options);
     };
     const result = await api.updateWorktreeEntry(REGISTRY, "alpha", () => {
       throw new Error("callback failure");
     }, { fs }).catch((error: unknown) => error);
     expect(result).toBeInstanceOf(AggregateError);
     expect((result as AggregateError).errors).toEqual([new Error("callback failure"), new Error("release denied")]);
-    expect(await setup.base.readdir(`${REGISTRY}.lock`)).toEqual([]);
+    expect(await readFuseDirectory(setup.base, `${REGISTRY}.lock`).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).toEqual([]);
     let time = 0;
     vi.spyOn(Date, "now").mockImplementation(() => { time += 60_000; return time; });
     await expect(api.removeWorktree(setup.removeOptions("alpha"))).rejects.toThrow("lock");
@@ -437,49 +455,50 @@ describe("registry lock safety", () => {
   });
 
   it("does not treat acquisition permission errors as contention", async () => {
-    const setup = fixture(["alpha"]);
+    const setup = await fixture(["alpha"]);
     const fs = setup.wrapper();
-    const mkdir = fs.mkdir;
-    fs.mkdir = async (path, options) => {
+    const mkdir = fs.mkdir!;
+    fs.mkdir = async (parent, name, mode, options) => {
+      const path = await entryPath(setup.base, parent, name);
       if (path === `${REGISTRY}.lock`) throw Object.assign(new Error("lock denied"), { code: "EACCES" });
-      await mkdir(path, options);
+      return mkdir(parent, name, mode, options);
     };
     await expect(api.removeWorktree(setup.removeOptions("alpha", fs))).rejects.toThrow("lock denied");
     expect(setup.exec).not.toHaveBeenCalled();
-    await expect(setup.base.lstat(`${REGISTRY}.lock`)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(statFusePath(setup.base, `${REGISTRY}.lock`, { followFinal: false })).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it.each(["read", "callback", "write"])("releases ownership after a %s failure", async (failure) => {
-    const setup = fixture(["alpha"]);
+    const setup = await fixture(["alpha"]);
     const fs = setup.wrapper();
-    if (failure === "read") fs.readFile = async () => { throw new Error("read failure"); };
+    if (failure === "read") fs.read = async () => { throw new Error("read failure"); };
     if (failure === "write") fs.rename = async () => { throw new Error("write failure"); };
     await expect(api.updateWorktreeEntry(REGISTRY, "alpha", (current) => {
       if (failure === "callback") throw new Error("callback failure");
       return { ...current, status: "done" };
     }, { fs })).rejects.toThrow(`${failure} failure`);
-    await expect(setup.base.lstat(`${REGISTRY}.lock`)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(statFusePath(setup.base, `${REGISTRY}.lock`, { followFinal: false })).rejects.toMatchObject({ code: "ENOENT" });
     await api.updateWorktreeStatus(REGISTRY, "alpha", "done", { fs: setup.wrapper() });
-    expect(await setup.base.readdir("/repo/.poe-code")).toEqual(["worktrees.yaml"]);
+    expect(await readFuseDirectory(setup.base, "/repo/.poe-code").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).toEqual(["worktrees.yaml"]);
   });
 
   it.each(["lock", "registry", "parent"])("rejects a symlinked %s before Git or mutation", async (target) => {
-    const setup = fixture(["alpha"]);
-    await setup.base.mkdir("/outside");
-    await setup.base.writeFile("/outside/keep", "user data");
-    if (target === "lock") await setup.base.symlink("/outside", `${REGISTRY}.lock`);
+    const setup = await fixture(["alpha"]);
+    await mkdirFusePath(setup.base, "/outside");
+    await writeFuseFile(setup.base, "/outside/keep", new TextEncoder().encode("user data"));
+    if (target === "lock") await symlinkFusePath(setup.base, "/outside", `${REGISTRY}.lock`);
     if (target === "registry") {
-      await setup.base.unlink(REGISTRY);
-      await setup.base.symlink("/outside/keep", REGISTRY);
+      await removeFusePath(setup.base, REGISTRY);
+      await symlinkFusePath(setup.base, "/outside/keep", REGISTRY);
     }
     if (target === "parent") {
-      await setup.base.rename("/repo/.poe-code", "/repo/original");
-      await setup.base.symlink("/outside", "/repo/.poe-code");
+      await renameFusePath(setup.base, "/repo/.poe-code", "/repo/original");
+      await symlinkFusePath(setup.base, "/outside", "/repo/.poe-code");
     }
-    const original = setup.volume.toJSON();
+    const original = await snapshot(setup.base);
     await expect(api.createWorktree(setup.createOptions("alpha"))).rejects.toThrow("symbolic link");
     expect(setup.exec).not.toHaveBeenCalled();
-    expect(setup.volume.toJSON()).toEqual(original);
-    expect(await setup.base.readFile("/outside/keep", "utf8")).toBe("user data");
+    expect(await snapshot(setup.base)).toEqual(original);
+    expect(await readFuseFile(setup.base, "/outside/keep").then(bytes => new TextDecoder().decode(bytes))).toBe("user data");
   });
 });

@@ -2,7 +2,7 @@
 
 Git worktree lifecycle helpers with a YAML registry.
 
-The runtime uses portable POSIX paths and Web Crypto, with no Node built-in imports. Supply absolute POSIX roots and inject filesystem and Git execution capabilities when running in Workers.
+The runtime uses portable POSIX paths and Web Crypto, with no Node built-in imports. Supply absolute POSIX roots, a shared safe-fs `FuseFileSystem` as `deps.fs`, and a Git command executor. The filesystem remains caller-owned.
 
 This package creates, lists, reconciles, removes, and tracks poe-code managed worktrees. Callers provide filesystem and command-execution dependencies so the package can be tested without touching the real filesystem.
 
@@ -51,7 +51,7 @@ await reconcileWorktree({
 - `readRegistry(registryFile, fs)`: reads the raw registry.
 - `updateWorktreeEntry(registryFile, name, update, options)`: updates one registry entry.
 - `updateWorktreeStatus(registryFile, name, status, options)`: updates one registry entry status.
-- Types: `Worktree`, `WorktreeStatus`, `WorktreeReconciliationSummary`, `WorktreeRegistry`, `WorktreeDeps`, `WorktreeFileSystem`, `ExecFn`, and `ExecResult`.
+- Types: `Worktree`, `WorktreeStatus`, `WorktreeReconciliationSummary`, `WorktreeRegistry`, `WorktreeDeps`, `ExecFn`, and `ExecResult`.
 
 ## CLI
 

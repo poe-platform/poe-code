@@ -1,3 +1,4 @@
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 export type WorktreeStatus =
   | "active"
   | "reconciling"
@@ -38,20 +39,6 @@ export type WorktreeRegistry = {
   worktrees: Worktree[];
 };
 
-export type WorktreeFileSystem = {
-  readFile(path: string, encoding: "utf8"): Promise<string>;
-  writeFile(
-    path: string,
-    data: string,
-    options?: { encoding?: "utf8"; flag?: string }
-  ): Promise<void>;
-  mkdir(path: string, options?: { recursive?: boolean }): Promise<void>;
-  rmdir(path: string): Promise<void>;
-  rename(oldPath: string, newPath: string): Promise<void>;
-  unlink(path: string): Promise<void>;
-  lstat(path: string): Promise<{ isSymbolicLink(): boolean }>;
-};
-
 export type ExecResult = {
   stdout: string;
   stderr: string;
@@ -63,6 +50,6 @@ export type ExecFn = (
 ) => Promise<ExecResult>;
 
 export type WorktreeDeps = {
-  fs: WorktreeFileSystem;
+  fs: FuseFileSystem;
   exec: ExecFn;
 };

@@ -103,6 +103,7 @@ impl OverlayFuse {
                     expected: options.expected.clone(), return_receipt: options.return_receipt,
                 }).await?;
                 self.hide_entry(parent, name, entry.ino, whiteout);
+                drop(_removing);
                 Ok(receipt.map(|receipt| FuseRemovalReceipt { entry: self.qualify(entry.ino.id, receipt.entry), parent: self.qualify(parent.id, receipt.parent) }))
             } else {
                 observations.push(self.layers[0].observe(FuseAtomicCondition::Entry(&FuseEntryBinding { parent: upper, name: name.to_vec(), expected: None }))?);
@@ -112,6 +113,7 @@ impl OverlayFuse {
                     Some(stat)
                 } else { None };
                 FuseAtomicObservation::commit(&observations, &controls, || { self.hide_entry(parent, name, entry.ino, whiteout); Ok(()) })?;
+                drop(_removing);
                 Ok(parent_stat.map(|parent_stat| {
                     let mut stat = entry.stat; stat.metadata.nlink = Some(0);
                     FuseRemovalReceipt { entry: stat, parent: self.qualify(parent.id, parent_stat) }

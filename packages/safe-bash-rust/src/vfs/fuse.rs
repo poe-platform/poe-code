@@ -121,8 +121,9 @@ impl FuseOptions<'_> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FuseRevision {
     pub(crate) scope: u64,
-    identity: EntryIdentity,
-    version: u64,
+    pub(super) identity: EntryIdentity,
+    pub(super) version: u64,
+    pub(super) backing: Option<std::sync::Arc<FuseRevision>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -152,6 +153,7 @@ impl FuseStat {
                     scope,
                     identity,
                     version,
+                    backing: None,
                 });
         let nanoseconds = |milliseconds: f64| {
             if !milliseconds.is_finite() {
@@ -179,6 +181,7 @@ impl FuseStat {
 impl FuseRevision {
     pub(crate) fn matches(&self, scope: u64, stat: &FileStat) -> bool {
         self.scope == scope
+            && self.backing.is_none()
             && stat.identity.as_ref() == Some(&self.identity)
             && stat.revision == Some(self.version)
     }

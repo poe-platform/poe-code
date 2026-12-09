@@ -47,22 +47,19 @@ impl OverlayFuse {
             let node = self.state.lock().unwrap().nodes[&ino.id].clone();
             let (layer, backing) = node.selected();
             let mut observations = options.mutation.observations.to_vec();
-            if let Some(expected) = &options.expected {
-                if self.layers[layer]
-                    .getattr(backing, None, &controls)?
-                    .revision
-                    .as_ref()
-                    != Some(expected)
-                {
+            let expected_backing = if let Some(expected) = &options.expected {
+                let before = self.layers[layer].getattr(backing, None, &controls)?;
+                if self.qualify(ino.id, before.clone()).revision.as_ref() != Some(expected) {
                     return Err("EAGAIN: overlay metadata changed".into());
                 }
                 if layer == 1 {
                     observations.push(self.layers[1].observe(FuseAtomicCondition::Revision {
                         ino: backing,
-                        expected,
+                        expected: before.revision.as_ref().ok_or("ENOTSUP: overlay source revisions unavailable")?,
                     })?);
                 }
-            }
+                before.revision
+            } else { None };
             let guards = FuseMutationOptions {
                 operation: controls.clone(),
                 observations: &observations,
@@ -73,7 +70,7 @@ impl OverlayFuse {
             let expected = if options.expected.is_some() && layer == 1 {
                 Some(copied_revision.ok_or("ENOTSUP: overlay upper revisions unavailable")?)
             } else {
-                options.expected.clone()
+                expected_backing
             };
             let observations = self.observations(&guards)?;
             let stat = self.layers[0]

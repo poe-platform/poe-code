@@ -444,7 +444,12 @@ impl OverlayFuse {
                 dev: 0,
                 ino: id,
             });
-            stat.revision = None;
+            stat.revision = stat.revision.map(|backing| FuseRevision {
+                scope: self.scope,
+                identity: stat.metadata.identity.clone().unwrap(),
+                version: self.state.lock().unwrap().generation,
+                backing: Some(Arc::new(backing)),
+            });
         }
         stat.recursive_removal = false;
         stat

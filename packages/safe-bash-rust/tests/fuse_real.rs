@@ -658,6 +658,8 @@ fn real_destroy_settles_all_mode_restores_and_caches_failure() {
     assert_eq!(bad.mode_restore.unwrap().restore().unwrap_err(), error);
 }
 
+// This fault injection requires a dynamic loader; static binaries ignore LD_PRELOAD.
+#[cfg(not(target_feature = "crt-static"))]
 #[test]
 fn real_missing_procfs_never_reports_existing_entries_as_absent() {
     if std::env::var_os("FUSE_NO_PROC_CHILD").is_none() {

@@ -74,15 +74,14 @@ pub(super) fn dispatch<'source>(
     };
     if let Some(id) = source {
         let e = run_fuse_future(fs.publish(parent, name, source_for(id), &options))?;
-        out.entry(&e.entry)?;
+        super::entry(resources, out, &e.entry)?;
         out.optional(resources.lock().unwrap().cleanup(e.cleanup)?, Output::u64);
     } else {
-        out.entry(&run_fuse_future(fs.publish_symlink(
-            parent,
-            name,
-            target.unwrap(),
-            &options,
-        ))?)?;
+        super::entry(
+            resources,
+            out,
+            &run_fuse_future(fs.publish_symlink(parent, name, target.unwrap(), &options))?,
+        )?;
     }
     Ok(())
 }

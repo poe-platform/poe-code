@@ -1,4 +1,4 @@
-import type { FuseFileSystem } from "@poe-code/safe-fs/core";
+import { readFuseFile, type FuseFileSystem } from "@poe-code/safe-fs/core";
 import { openHostSourceFileSystem } from "#safe-js-platform";
 
 /** Borrow supplied storage; own host storage only for the admitted operation. */
@@ -17,4 +17,8 @@ export async function withFileSystem<T>(
   }
   if (failure) throw failure.reason;
   return result;
+}
+
+export async function readTextFile(fs: FuseFileSystem, filepath: string): Promise<string> {
+  return new TextDecoder("utf-8", { ignoreBOM: true }).decode(await readFuseFile(fs, filepath));
 }

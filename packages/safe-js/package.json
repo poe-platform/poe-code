@@ -4,13 +4,6 @@
   "private": true,
   "type": "module",
   "imports": {
-    "#safe-fs-native-seek": {
-      "types": "./dist/native/fs-seek/loader.d.ts",
-      "workerd": null,
-      "browser": null,
-      "worker": null,
-      "default": "./dist/native/fs-seek/loader.mjs"
-    },
     "#safe-js-platform": {
       "types": {
         "workerd": "./dist/platform/workerd.d.ts",

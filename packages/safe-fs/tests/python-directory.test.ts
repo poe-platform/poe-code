@@ -72,3 +72,28 @@ it('Python directory close drains a pending read after cancellation and retires 
  const retired=service.dispatch({op:'close',args:[id]});
  expect(closed).toBe(0);release();await rejected;await retired;await service.close();expect(closed).toBe(1);
 });
+
+for(const reason of [false,null,0,'',new Error('cancelled cursor')])for(const route of ['guest','teardown'])it(`Python ${route} closes a parked cancelled cursor: ${String(reason)}`,async()=>{
+ const fs=createMemoryFuseFileSystem(),controller=new AbortController();
+ await writeFuseFile(fs,'/entry',new Uint8Array());
+ const released=vi.spyOn(fs,'releasedir');
+ const service=new PythonFileSystem(fs,{cwd:'/',signal:controller.signal});
+ const id=await service.dispatch({op:'directoryOpen',args:['/']});
+ controller.abort(reason);
+ if(route==='guest')await service.dispatch({op:'close',args:[id]});
+ await service.close();
+ expect(released).toHaveBeenCalledTimes(1);
+ await fs.destroy();
+});
+
+for(const failure of [false,null,0,new Error('release failed')])it(`Python cursor disposal preserves a cleanup failure: ${String(failure)}`,async()=>{
+ const fs=createMemoryFuseFileSystem();
+ await writeFuseFile(fs,'/entry',new Uint8Array());
+ const release=fs.releasedir;
+ vi.spyOn(fs,'releasedir').mockImplementation(async(...args)=>{await release(...args);throw failure;});
+ const service=new PythonFileSystem(fs,{cwd:'/'});
+ await service.dispatch({op:'directoryOpen',args:['/']});
+ await expect(service.close()).rejects.toBe(failure);
+ await expect(service.close()).rejects.toBe(failure);
+ await fs.destroy();
+});

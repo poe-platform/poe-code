@@ -79,6 +79,34 @@ describe("native FUSE guest filesystem", () => {
     await expect(statFusePath(memory, "/output")).rejects.toMatchObject({ code: "ENOENT" });
   });
 
+  it("streams asynchronous input to the retained destination before requesting more", async () => {
+    const memory = createMemoryFuseFileSystem();
+    const fs = makeFsModule({ adapter: memory });
+    try {
+      const chunks = (async function* () {
+        yield "first";
+        expect(await fs.readFile("/file", "utf8")).toBe("first");
+        yield new TextEncoder().encode(" second");
+      })();
+      await fs.writeFile("/file", chunks);
+      expect(await fs.readFile("/file", "utf8")).toBe("first second");
+      await fs.appendFile("/file", new Set([" third", " fourth"]));
+      expect(await fs.readFile("/file", "utf8")).toBe("first second third fourth");
+    } finally { await memory.destroy(); }
+  });
+
+  it("rejects oversized source chunks before publishing a copy", async () => {
+    const memory = createMemoryFuseFileSystem();
+    const fs = makeFsModule({ adapter: memory });
+    try {
+      await fs.writeFile("/source", "source");
+      await fs.writeFile("/target", "original");
+      vi.spyOn(memory, "read").mockImplementationOnce(async (_ino, _fh, _offset, size) => new Uint8Array(size + 1));
+      await expect(fs.copyFile("/source", "/target")).rejects.toMatchObject({ code: "EIO" });
+      expect(await fs.readFile("/target", "utf8")).toBe("original");
+    } finally { await memory.destroy(); }
+  });
+
   it("rejects unsupported retry requests and invalid metadata before mutations", async () => {
     const memory = createMemoryFuseFileSystem();
     await writeFuseFile(memory, "/input", new TextEncoder().encode("bytes"));

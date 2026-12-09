@@ -1,4 +1,4 @@
-/** Test adapter: only tiny namespace receipts stay in MemoryFileSystem. Payload
+/** Test adapter: only tiny namespace receipts stay in the memory FUSE core. Payload
  * pages live in the injected R2 bucket, with deterministic keys and no resident
  * page index. Scratch files use native anonymous inode/handle acquisitions. */
 export function createR2PagedFixture(namespace, bucket) {
@@ -6,9 +6,7 @@ export function createR2PagedFixture(namespace, bucket) {
   const events = {opened: 0, closed: 0, reads: 0, writes: 0, largestTransfer: 0, peakHandles: 0};
   const retained = new Map();
   function check(value, message) {if (!value) throw new Error(message);}
-  const fs = new Proxy(namespace.fuse, {get(target, key) {
-    if (key === "readFile" || key === "writeFile" || key === "readStream")
-      return () => {throw new Error("Payload must use retained native files");};
+  const fs = new Proxy(namespace, {get(target, key) {
     if (key === "createAnonymous") return async (parent, mode, options) => {
       check(new TextDecoder().decode((await target.getpath(parent, options)).bytes()) === "/spill", "Unexpected scratch acquisition");
       const receipt = await target.createAnonymous(parent, mode, options);

@@ -8,14 +8,14 @@ it.each(['dump','limit','cancel','pipe'])('streams SQLite dumps through external
  const bundle=await build({stdin:{resolveDir:fileURLToPath(new URL('../',import.meta.url)),contents:`
  export {createSqlite3Command} from "safe-bash-command-sqlite3";
  export {createCommandArguments} from "safe-bash-contracts/command";
- export {MemoryFileSystem} from "@poe-code/safe-fs/core";
+ export {createMemoryFuseFileSystem, mkdirFusePath} from "@poe-code/safe-fs/core";
  export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
  `},bundle:true,platform:'browser',conditions:['workerd'],format:'cjs',write:false,metafile:true,logLevel:'silent'});
  expect(Object.keys(bundle.metafile!.inputs).filter(path=>path.includes('/src/')||path.startsWith('node:'))).toEqual([]);
  const runtime=new Miniflare({modules:true,compatibilityDate:'2026-07-01',cf:false,r2Buckets:['PAGES'],script:`
  const api=(()=>{const module={exports:{}};${bundle.outputFiles[0]!.text};return module.exports;})();
  export default {async fetch(request,env){
-  const mode=new URL(request.url).pathname.slice(1),namespace=new api.MemoryFileSystem();await namespace.mkdir('/spill');
+  const mode=new URL(request.url).pathname.slice(1),namespace=api.createMemoryFuseFileSystem();await api.mkdirFusePath(namespace,'/spill');
   const {fs,events}=api.createR2PagedFixture(namespace,env.PAGES),controller=new AbortController(),reason=new Error('stopped');
   const text="é😀'".repeat(170000),blob=new Uint8Array(1048577);for(let i=0;i<blob.length;i++)blob[i]=i%251;
   const engine={executeStatement(){return null;},tables:new Map([['t',{name:'t',sql:'CREATE TABLE t(x)',columns:[{name:'x'}],rows:[{data:{x:text}},{data:{x:blob}}]}]])};

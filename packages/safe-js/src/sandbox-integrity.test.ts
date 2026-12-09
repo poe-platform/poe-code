@@ -1,3 +1,4 @@
+import { createFs } from "../test/native-files.js";
 import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
@@ -329,8 +330,7 @@ describe("filesystem access at the sandbox boundary", () => {
 
     const exitCode = await runCli(["script.ajs"], {
       cwd: "/repo",
-      readFile: async () => readFileSource("fs"),
-      stat: async () => ({ isFile: () => true }),
+      adapter: await createFs({ "/repo/script.ajs": readFileSource("fs") }),
       stderr,
       stdout
     });
@@ -362,8 +362,7 @@ describe("filesystem access at the sandbox boundary", () => {
 
     const exitCode = await runCli(["script.ajs"], {
       cwd: "/repo",
-      readFile: async () => readFileSource("node:fs"),
-      stat: async () => ({ isFile: () => true }),
+      adapter: await createFs({ "/repo/script.ajs": readFileSource("node:fs") }),
       stderr,
       stdout
     });

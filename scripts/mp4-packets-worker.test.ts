@@ -21,12 +21,12 @@ const fixtures={classic:fixture(false),fragmented:fixture(true)};
 const packets=Array.from({length:count},(_,i)=>({codec_type:'video',stream_index:0,pts:i*2,pts_time:(i*2/1000).toFixed(6),dts:i*2,dts_time:(i*2/1000).toFixed(6),duration:2,duration_time:'0.002000',size:'3',pos:String(i*3),flags:i%2?'___':'K__'}));
 let runtime:Miniflare;
 beforeAll(async()=>{
-  const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`export {createFfprobeCommand} from 'safe-bash-command-ffprobe';export {createCommandArguments} from 'safe-bash-contracts/command';export {MemoryFileSystem} from '@poe-code/safe-fs/core';export {createR2PagedFixture} from './scripts/pandoc-r2-storage.fixture.mjs';`},bundle:true,platform:'browser',conditions:['workerd'],format: "esm", loader: {".wasm": "copy"}, outdir: "out/workerd-fixture",write:false,metafile:true,logLevel:'silent'});
+  const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`export {createFfprobeCommand} from 'safe-bash-command-ffprobe';export {createCommandArguments} from 'safe-bash-contracts/command';export {createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile} from '@poe-code/safe-fs/core';export {createR2PagedFixture} from './scripts/pandoc-r2-storage.fixture.mjs';`},bundle:true,platform:'browser',conditions:['workerd'],format: "esm", loader: {".wasm": "copy"}, outdir: "out/workerd-fixture",write:false,metafile:true,logLevel:'silent'});
   for(const output of Object.values(bundle.metafile!.outputs))expect(output.imports.filter(entry => entry.external || !entry.path.endsWith(".wasm"))).toEqual([]);expect(Object.keys(bundle.metafile!.inputs).some(path=>path.startsWith('node:'))).toBe(false);
   runtime=new Miniflare({compatibilityDate:'2026-07-01',cf:false,r2Buckets:['PAGES'],...workerdBundle(bundle, `
     export default {async fetch(request,env){
       const [kind,route,mode,writer]=new URL(request.url).pathname.slice(1).split('/'),headSize=kind==='classic'?${fixtures.classic.head.length}:${fixtures.fragmented.head.length},physical=headSize+100000;
-      const namespace=new api.MemoryFileSystem();await namespace.mkdir('/spill');await namespace.writeFile('/input.mp4',new Uint8Array());
+      const namespace=api.createMemoryFuseFileSystem();await api.mkdirFusePath(namespace,'/spill');await api.writeFuseFile(namespace,'/input.mp4',new Uint8Array());
       const backing=api.createR2PagedFixture(namespace,env.PAGES),controller=new AbortController();let inputClosed=0,reads=0,largest=0,total=0,hash=2166136261,diagnostic='',error;
       async function read(offset,length){reads++;if(length>16384)throw new Error('unbounded read');if(mode==='source'&&reads>20)throw new Error('source failed');const object=await env.PAGES.get('input/'+kind,{range:{offset,length}});return new Uint8Array(await object.arrayBuffer());}
       const inputs=new Set();

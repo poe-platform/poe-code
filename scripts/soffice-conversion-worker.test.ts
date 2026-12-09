@@ -23,7 +23,7 @@ beforeAll(async () => {
   const bundle = await build({ stdin: { resolveDir: fileURLToPath(new URL("../", import.meta.url)), contents: `
     export * as soffice from "safe-bash-command-soffice";
     export { createCommandArguments } from "safe-bash-contracts/command";
-    export { MemoryFileSystem } from "@poe-code/safe-fs/core";
+    export { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory, statFusePath } from "@poe-code/safe-fs/core";
     export { createR2PagedFixture } from "./scripts/pandoc-r2-storage.fixture.mjs";
   ` }, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", outdir: "/memory/soffice", loader: { ".wasm": "copy" }, write: false, metafile: true, logLevel: "silent" });
   expect(Object.keys(bundle.metafile!.inputs).filter(path => path.includes("/src/") || path.startsWith("node:"))).toEqual([]);
@@ -48,14 +48,14 @@ beforeAll(async () => {
           controller.enqueue(bytes);
         }}));
       }
-      const rawMode=new URL(request.url).pathname.slice(1),pptxInput=rawMode.startsWith('pptx-input-'),docxRich=pptxInput||rawMode.startsWith('docx-input-'),docxInput=docxRich||rawMode.startsWith('docx-text-'),textKind=rawMode.split('-')[0],csvInput=['csv','txt','md'].includes(textKind),mode=docxRich?rawMode.replace(pptxInput?'pptx-input-':'docx-input-','odt-'):docxInput?rawMode.replace('docx-text-','xlsx-'):csvInput?'xlsx-'+rawMode.slice(textKind.length+1):rawMode,copy=mode==='copy',xlsx=mode.startsWith('xlsx-'),xlsxHtml=mode.startsWith('xlsx-html-'),csv=mode.startsWith('xlsx-csv-'),rewrite=mode.startsWith('xlsx-rewrite-'),odt=mode.startsWith('odt-'),odtHtml=mode.startsWith('odt-html-'),plain=mode.includes('plain'),docx=mode.includes('docx'),pdf=mode.includes('pdf'),cancel=mode.endsWith('cancel'),namespace=new api.MemoryFileSystem();
-      await namespace.mkdir('/spill');await namespace.mkdir('/out');
+      const rawMode=new URL(request.url).pathname.slice(1),pptxInput=rawMode.startsWith('pptx-input-'),docxRich=pptxInput||rawMode.startsWith('docx-input-'),docxInput=docxRich||rawMode.startsWith('docx-text-'),textKind=rawMode.split('-')[0],csvInput=['csv','txt','md'].includes(textKind),mode=docxRich?rawMode.replace(pptxInput?'pptx-input-':'docx-input-','odt-'):docxInput?rawMode.replace('docx-text-','xlsx-'):csvInput?'xlsx-'+rawMode.slice(textKind.length+1):rawMode,copy=mode==='copy',xlsx=mode.startsWith('xlsx-'),xlsxHtml=mode.startsWith('xlsx-html-'),csv=mode.startsWith('xlsx-csv-'),rewrite=mode.startsWith('xlsx-rewrite-'),odt=mode.startsWith('odt-'),odtHtml=mode.startsWith('odt-html-'),plain=mode.includes('plain'),docx=mode.includes('docx'),pdf=mode.includes('pdf'),cancel=mode.endsWith('cancel'),namespace=api.createMemoryFuseFileSystem();
+      await api.mkdirFusePath(namespace,'/spill');await api.mkdirFusePath(namespace,'/out');
       const {fs:backing,events}=api.createR2PagedFixture(namespace,env.PAGES);
       const controller=new AbortController(),reason=new Error('cancelled'),operation={cancel:false};active=operation;
       // Abort in the owning request: workerd cannot dispatch native signal listeners across requests.
       const watch=(async()=>{while(active===operation){await scheduler.wait(10);if(operation.cancel){controller.abort(reason);return;}}})();
       let published,created=0,removed=0,closed=0,largestWrite=0,inputClosed=0,largestAllocation=0;
-      const inputPath=pptxInput?'/input.pptx':docxInput?'/input.docx':copy||plain?'/input.txt':odt?'/input.odt':xlsx?(pptxInput?'/input.pptx':docxInput?'/input.docx':csvInput?'/input.'+textKind:'/input.xlsx'):'/input.rtf';await namespace.writeFile(inputPath,new Uint8Array());
+      const inputPath=pptxInput?'/input.pptx':docxInput?'/input.docx':copy||plain?'/input.txt':odt?'/input.odt':xlsx?(pptxInput?'/input.pptx':docxInput?'/input.docx':csvInput?'/input.'+textKind:'/input.xlsx'):'/input.rtf';await api.writeFuseFile(namespace,inputPath,new Uint8Array());
       const input=await backing.lookup(backing.root,new TextEncoder().encode(inputPath.slice(1))),meta=await env.PAGES.head('input');
       const fs=new Proxy(backing,{get(target,key){
         if(key==='fileInfo')return (ino,fh,options)=>ino===input.ino?Promise.resolve({seekable:false}):target.fileInfo(ino,fh,options);
@@ -102,12 +102,12 @@ beforeAll(async () => {
           await env.PAGES.delete(Array.from({length:index-first+1},(_,offset)=>published.prefix+(first+offset)));
         }
       }
-      const outputs=await namespace.readdir('/out');
-      for(const entry of outputs)if((await namespace.stat('/out/'+entry.name)).size!==0)throw new Error('Resident output payload');
+      const outputs=(await api.readFuseDirectory(namespace,'/out')).map(({name,type})=>({name:new TextDecoder().decode(name),type}));
+      for(const entry of outputs)if((await api.statFusePath(namespace,'/out/'+entry.name)).size!==0n)throw new Error('Resident output payload');
       await backing.forget(input.ino,1);
       await env.PAGES.delete('input');
       return Response.json({publication:binary&&published?{prefix:published.prefix,count:published.count}:undefined,result,cancelled,length,hash,created,removed,closed,largestWrite,inputClosed,largestAllocation,events,
-        remaining:(await env.PAGES.list({limit:1})).objects.length,scratch:await namespace.readdir('/spill'),outputs,hostGlobals:[typeof process,typeof Buffer,typeof require]});
+        remaining:(await env.PAGES.list({limit:1})).objects.length,scratch:await api.readFuseDirectory(namespace,'/spill'),outputs,hostGlobals:[typeof process,typeof Buffer,typeof require]});
     }};
   `) });
   await runtime.ready;

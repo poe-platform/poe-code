@@ -16,7 +16,7 @@ beforeAll(async () => {
   const bundle = await build({ stdin: { resolveDir: fileURLToPath(new URL("../", import.meta.url)), contents: `
     export * as soffice from "safe-bash-command-soffice";
     export { createCommandArguments } from "safe-bash-contracts/command";
-    export { MemoryFileSystem } from "@poe-code/safe-fs/core";
+    export { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
     export { createR2PagedFixture } from "./scripts/pandoc-r2-storage.fixture.mjs";
   ` }, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", outdir: "/memory/soffice", loader: { ".wasm": "copy" }, write: false, metafile: true, logLevel: "silent",
     plugins: [{ name: "reject-node-builtins", setup(builder) { builder.onResolve({ filter: /.*/ }, args =>
@@ -26,10 +26,10 @@ beforeAll(async () => {
     let activeRequest;
     export default {async fetch(request,env){
       if(new URL(request.url).pathname==='/abort'){if(activeRequest)activeRequest.cancel=true;return new Response(null);}
-      const variant=new URL(request.url).pathname.slice(1),docx=variant.startsWith('docx-'),rtf=variant.startsWith('rtf-'),odt=variant.startsWith('odt-'),xlsx=variant.startsWith('xlsx-'),mode=variant.split('-').at(-1),namespace=new api.MemoryFileSystem();await namespace.mkdir('/spill');
+      const variant=new URL(request.url).pathname.slice(1),docx=variant.startsWith('docx-'),rtf=variant.startsWith('rtf-'),odt=variant.startsWith('odt-'),xlsx=variant.startsWith('xlsx-'),mode=variant.split('-').at(-1),namespace=api.createMemoryFuseFileSystem();await api.mkdirFusePath(namespace,'/spill');
       const {fs:backing,events}=api.createR2PagedFixture(namespace,env.PAGES);
       let inputClosed=0,inputReads=0,largestInput=0,largestAllocation=0;
-      const inputPath=docx?'/input.docx':rtf?'/input.rtf':odt?'/input.odt':xlsx?'/input.xlsx':'/input';await namespace.writeFile(inputPath,new Uint8Array());
+      const inputPath=docx?'/input.docx':rtf?'/input.rtf':odt?'/input.odt':xlsx?'/input.xlsx':'/input';await api.writeFuseFile(namespace,inputPath,new Uint8Array());
       const input=await backing.lookup(backing.root,new TextEncoder().encode(inputPath.slice(1))),meta=await env.PAGES.head('input');
       const fs=new Proxy(backing,{get(target,key){
         if(key==='fileInfo')return (ino,fh,options)=>ino===input.ino?Promise.resolve({seekable:false}):target.fileInfo(ino,fh,options);
@@ -59,7 +59,7 @@ beforeAll(async () => {
       await backing.forget(input.ino,1);
       await env.PAGES.delete('input');
       return Response.json({result,cancelled,length,largest,peak,inputClosed,inputReads,largestInput,largestAllocation,events,
-        remaining:(await env.PAGES.list({limit:1})).objects.length,namespace:await namespace.readdir('/spill'),hostGlobals:[typeof process,typeof Buffer,typeof require]});
+        remaining:(await env.PAGES.list({limit:1})).objects.length,namespace:await api.readFuseDirectory(namespace,'/spill'),hostGlobals:[typeof process,typeof Buffer,typeof require]});
     }};
   `) });
   await runtime.ready;

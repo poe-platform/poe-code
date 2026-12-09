@@ -33,20 +33,20 @@ beforeAll(async () => {
   const bundle = await build({ stdin: { resolveDir: process.cwd(), contents: `
     export {createFfprobeCommand} from 'safe-bash-command-ffprobe';
     export {createCommandArguments} from 'safe-bash-contracts/command';
-    export {MemoryFileSystem} from '@poe-code/safe-fs/core';
+    export {createMemoryFuseFileSystem, writeFuseFile} from '@poe-code/safe-fs/core';
   ` }, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: {".wasm": "copy"}, outdir: "out/workerd-fixture", write: false, metafile: true, logLevel: "silent" });
   for (const output of Object.values(bundle.metafile!.outputs)) expect(output.imports.filter(entry => entry.external || !entry.path.endsWith(".wasm"))).toEqual([]);
   expect(Object.keys(bundle.metafile!.inputs).some(path => path.startsWith("node:"))).toBe(false);
   runtime = new Miniflare({ compatibilityDate: "2026-07-01", cf: false, ...workerdBundle(bundle, `
     export default {async fetch(request){
-      const [selection,route,mode]=new URL(request.url).pathname.slice(1).split('/'),base=new api.MemoryFileSystem(),controller=new AbortController();
-      const mp3Bytes=${mp3Bytes.toString()},header=mp3Bytes(0,12);await base.writeFile('/input.mp3',header);
+      const [selection,route,mode]=new URL(request.url).pathname.slice(1).split('/'),base=api.createMemoryFuseFileSystem(),controller=new AbortController();
+      const mp3Bytes=${mp3Bytes.toString()},header=mp3Bytes(0,12);await api.writeFuseFile(base,'/input.mp3',header);
       let closed=0,read=0,output='',diagnostic='',thrown,largestAllocation=0,admitted=0;
       async function* source(){try{yield header;
         for(let offset=12;offset<${size};offset+=16384){read++;if(mode==='source'&&read===10)throw new Error('reader failed');if(mode==='cancel'&&read===10)controller.abort(new Error('cancelled input'));yield mp3Bytes(offset,Math.min(16384,${size}-offset));}
       }finally{closed++;}}
       let input;
-      const fs=new Proxy(base.fuse,{get(target,key){
+      const fs=new Proxy(base,{get(target,key){
         if(key==='lookup')return async(...args)=>{const entry=await target.lookup(...args);return {...entry,attr:{...entry.attr,size:BigInt(${size})}};};
         if(key==='getattr')return async(...args)=>{const stat=await target.getattr(...args);return stat.type==='file'?{...stat,size:BigInt(${size})}:stat;};
         if(key==='open')return async(...args)=>{const fh=await target.open(...args);if(route==='stream')input=source();return fh;};

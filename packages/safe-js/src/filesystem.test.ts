@@ -32,22 +32,58 @@ it.each(["success", "script", "validation"])("owns native --fs authority through
   const fs = createMemoryFuseFileSystem();
   await mkdirFusePath(fs, "/workspace");
   await writeFuseFile(fs, "/workspace/marker.txt", new TextEncoder().encode("native content"));
+  if (outcome !== "validation") {
+    const source = outcome === "script" ? 'throw Error("script failed");' : 'import { readFile } from "fs"; return await readFile("marker.txt", "utf8");';
+    await writeFuseFile(fs, "/workspace/script.ajs", new TextEncoder().encode(source));
+  }
   const destroy = vi.spyOn(fs, "destroy");
   vi.mocked(openHostSourceFileSystem).mockResolvedValueOnce(fs);
   const stdout = createSink(), stderr = createSink();
-  const result = await runCli(["--fs", "script.ajs"], {
-    cwd: "/workspace", stdout, stderr,
-    stat: async () => { if (outcome === "validation") throw new Error("validation failed"); return { isFile: () => true }; },
-    readFile: async () => outcome === "script" ? 'throw Error("script failed");' : 'import { readFile } from "fs"; return await readFile("marker.txt", "utf8");'
-  });
+  const result = await runCli(["--fs", "script.ajs"], { cwd: "/workspace", stdout, stderr });
   expect(result === 0).toBe(outcome === "success");
   expect(destroy).toHaveBeenCalledOnce();
   if (outcome === "success") expect(stdout.output()).toContain("native content");
-  else expect(stderr.output()).toContain(`${outcome} failed`);
+  else expect(stderr.output()).toContain(outcome === "validation" ? "File not found" : "script failed");
 });
 it("reports an owned close failure after a successful operation", async () => {
   const fs = createMemoryFuseFileSystem(), reason = new Error("close failed");
   vi.spyOn(fs, "destroy").mockRejectedValue(reason);
   vi.mocked(openHostSourceFileSystem).mockResolvedValueOnce(fs);
   await expect(withFileSystem(undefined, async () => "ok")).rejects.toBe(reason);
+});
+
+it("retires an owned source grant after an interrupted read settles", async () => {
+  const { EventEmitter } = await import("node:events");
+  const { createFs } = await import("../test/native-files.js");
+  const { createSink } = await import("../test/sinks.js");
+  const { runCli } = await import("./cli.js");
+  const entry = 'export { value } from "./value.ajs";';
+  const fs = await createFs({ "/entry.ajs": entry, "/value.ajs": "export const value = 1;" });
+  const source = { ...fs, destroy: vi.fn(async () => {}) };
+  const cliFs = { ...fs, destroy: vi.fn(async () => {}) };
+  vi.mocked(openHostSourceFileSystem).mockResolvedValueOnce(cliFs).mockResolvedValueOnce(source);
+  let entered!: () => void, resume!: () => void, disposed!: () => void;
+  const reading = new Promise<void>(resolve => { entered = resolve; });
+  const stalled = new Promise<void>(resolve => { resume = resolve; });
+  const cleanup = new Promise<void>(resolve => { disposed = resolve; });
+  source.destroy.mockImplementation(async () => { disposed(); });
+  vi.spyOn(source, "read").mockImplementationOnce(async (...args) => {
+    entered();
+    await stalled;
+    return fs.read(...args);
+  });
+  const process = new EventEmitter();
+  const run = runCli(["--source-type", "module", "--source-root", "/", "entry.ajs"], {
+    process, cwd: "/", stdout: createSink(), stderr: createSink()
+  });
+  try {
+    await reading;
+    process.emit("SIGINT");
+    expect(await run).toBe(130);
+    expect(cliFs.destroy).toHaveBeenCalledOnce();
+    expect(source.destroy).not.toHaveBeenCalled();
+  } finally {
+    resume();
+    await cleanup;
+  }
 });

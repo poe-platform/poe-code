@@ -18,7 +18,7 @@ export const rejectNodeImports = {
 };
 
 const shell = `import { Shell } from "@poe-platform/safe-bash/shell";
-import { MemoryFileSystem } from "@poe-platform/safe-fs/core";`;
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-platform/safe-fs/core";`;
 const pdf = `import { pdfinfoCommands } from "@poe-platform/safe-bash/commands/pdfinfo";`;
 const csv = `import { ssconvertCommands } from "@poe-platform/safe-bash/ssconvert/commands";
 import { csvFormat } from "@poe-platform/safe-bash/ssconvert/formats/csv";`;
@@ -41,17 +41,17 @@ import { pdftotextCommands } from "@poe-platform/safe-bash/commands/pdftotext";
 import { qpdfCommands } from "@poe-platform/safe-bash/commands/qpdf";
 import { PdfDocument } from "@poe-platform/safe-bash/pdf-ast";`,
     setup: "shell.use(pdfinfoCommands()).use(pdftotextCommands()).use(qpdfCommands());",
-    smoke: `const document = PdfDocument.create(); document.addPage([612, 792]); await fs.writeFile("/input.pdf", document.save());
+    smoke: `const document = PdfDocument.create(); document.addPage([612, 792]); await writeFuseFile(fs, "/input.pdf", document.save());
 check((await shell.exec("pdfinfo /input.pdf")).stdout.includes("Pages:"), "PDF inspection");
 for (const command of ["pdftotext", "qpdf"]) check((await shell.exec(command + " --help")).exitCode === 0, command);`, forbidden: ["spreadsheet", "ffmpeg", "git", "op"] },
-  csv: { imports: shell + csv, setup: "shell.use(ssconvertCommands({ formats: [csvFormat] }));", smoke: `await fs.writeFile("/input.csv", new TextEncoder().encode("Name,Value\\nOffice,7\\n"));
+  csv: { imports: shell + csv, setup: "shell.use(ssconvertCommands({ formats: [csvFormat] }));", smoke: `await writeFuseFile(fs, "/input.csv", new TextEncoder().encode("Name,Value\\nOffice,7\\n"));
 check((await shell.exec("ssconvert /input.csv /output.csv")).exitCode === 0, "CSV conversion");
-check(new TextDecoder().decode(await fs.readFile("/output.csv")) === "Name,Value\\nOffice,7\\n", "CSV output");
+check(new TextDecoder().decode(await readFuseFile(fs, "/output.csv")) === "Name,Value\\nOffice,7\\n", "CSV output");
 check((await shell.exec("ssconvert /input.csv /refused.xlsx")).exitCode !== 0, "unselected XLSX rejected");`, forbidden: ["pdf", "xlsx", "ods", "xls", "ffmpeg", "git", "op"] },
-  csvXlsx: { imports: shell + csv + '\nimport { xlsxFormat } from "@poe-platform/safe-bash/ssconvert/formats/xlsx";', setup: "shell.use(ssconvertCommands({ formats: [csvFormat, xlsxFormat] }));", smoke: `await fs.writeFile("/input.csv", new TextEncoder().encode("Name,Value\\nOffice,7\\n"));
+  csvXlsx: { imports: shell + csv + '\nimport { xlsxFormat } from "@poe-platform/safe-bash/ssconvert/formats/xlsx";', setup: "shell.use(ssconvertCommands({ formats: [csvFormat, xlsxFormat] }));", smoke: `await writeFuseFile(fs, "/input.csv", new TextEncoder().encode("Name,Value\\nOffice,7\\n"));
 check((await shell.exec("ssconvert /input.csv /output.xlsx")).exitCode === 0, "XLSX writer");
 check((await shell.exec("ssconvert /output.xlsx /roundtrip.csv")).exitCode === 0, "XLSX reader");
-check(new TextDecoder().decode(await fs.readFile("/roundtrip.csv")) === "Name,Value\\nOffice,7\\n", "XLSX round trip");`, forbidden: ["pdf", "ods", "xls", "ffmpeg", "git", "op"] },
+check(new TextDecoder().decode(await readFuseFile(fs, "/roundtrip.csv")) === "Name,Value\\nOffice,7\\n", "XLSX round trip");`, forbidden: ["pdf", "ods", "xls", "ffmpeg", "git", "op"] },
   git: { imports: shell + '\nimport { gitCommands } from "@poe-platform/safe-bash/commands/git";',
     setup: "shell.use(gitCommands());",
     smoke: `check((await shell.exec("git init /repo")).exitCode === 0, "Git initialization");
@@ -168,23 +168,23 @@ export async function verifySafeBashProfiles(consumer, { budgets = reviewedBudge
     const source = `${profile.imports}
 const check = (ok, message) => { if (!ok) throw new Error(message); };
 export default { async fetch() {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs });
   try {
     shell.use({ name: "profile-stream", setup(host) { host.commands.register({ name: "probe", async execute(context) {
       for await (const chunk of context.stdin) { context.signal.throwIfAborted(); await context.stdout.write(chunk); }
       return { exitCode: 0 };
     } }); } });
     ${profile.setup}
-    await fs.writeFile("/retained", new TextEncoder().encode("retained"));
+    await writeFuseFile(fs, "/retained", new TextEncoder().encode("retained"));
     check((await shell.exec("probe < /retained | probe > /copied")).exitCode === 0, "pipeline");
-    check(new TextDecoder().decode(await fs.readFile("/copied")) === "retained", "streaming VFS output");
+    check(new TextDecoder().decode(await readFuseFile(fs, "/copied")) === "retained", "streaming VFS output");
     const controller = new AbortController(); const reason = new Error("cancelled profile"); controller.abort(reason);
     let cancelled = false;
     try { await shell.exec("probe", { signal: controller.signal }); } catch (error) { cancelled = error === reason; }
     check(cancelled, "cancellation identity");
     ${profile.smoke}
-    check(new TextDecoder().decode(await fs.readFile("/retained")) === "retained", "canonical VFS");
+    check(new TextDecoder().decode(await readFuseFile(fs, "/retained")) === "retained", "canonical VFS");
     return new Response("ok");
   } catch (error) { return new Response(String(error?.stack ?? error), { status: 500 }); }
   finally { await shell.dispose(); }

@@ -10,12 +10,12 @@ it.each(["json", "rtf"])("runs shipped %s Lua SDK with caller R2 pages and no No
   const bundle=await build({stdin:{resolveDir:root,contents:`
     export {convertToOutput,createLuaFilterCapability} from "./packages/safe-bash-command-pandoc/dist/index.js";
     export {createPandocCommand} from "./packages/safe-bash-command-pandoc/dist/command.js";
-    export {MemoryFileSystem} from "./packages/safe-fs/src/core.ts";
+    export {createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory} from "./packages/safe-fs/src/core.ts";
     export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
   `},bundle:true,platform:"browser",conditions:["workerd"],format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture",write:false,logLevel:"silent"});
   const runtime=new Miniflare({compatibilityDate:"2026-07-01",cf:false,r2Buckets:["PAGES"],...workerdBundle(bundle, `
     export default {async fetch(request,env){
-      const namespace=new api.MemoryFileSystem();await namespace.mkdir('/spill');
+      const namespace=api.createMemoryFuseFileSystem();await api.mkdirFusePath(namespace,'/spill');
       const {fs,events}=api.createR2PagedFixture(namespace,env.PAGES),encoder=new TextEncoder();
       const command=new URL(request.url).pathname==='/command';
       const failure=new URL(request.url).pathname==='/error',borrowed=new URL(request.url).pathname==='/borrowed';
@@ -33,7 +33,7 @@ it.each(["json", "rtf"])("runs shipped %s Lua SDK with caller R2 pages and no No
       const filters=api.createLuaFilterCapability({...cancelled?cancelledReader:borrowed?{readFile(){const source=encoder.encode("function Str(el) return pandoc.Str(string.upper(el.text)) end");queueMicrotask(()=>queueMicrotask(()=>{source.fill(0);reused=true;}));return Promise.resolve(source);}}:{readStream:async function*(path){if(path!==sourcePath)throw new Error('Reader path changed');yield encoder.encode(sourceError?"error('boom')":failure?"error(string.rep('x',17003),0)":"function Str(el) return pandoc.Str(string.upper(el.text)) end");}},async onError(error,message){delivered=error;for await(const bytes of message){errorBytes+=bytes.length;if(sourceError)errorText+=new TextDecoder().decode(bytes);largest=Math.max(largest,bytes.length);}}});
       filters.apply=async()=>{throw new Error('Resident Lua forbidden');};
       if(command) {
-        await namespace.writeFile('/filter.lua',new Uint8Array());
+        await api.writeFuseFile(namespace,'/filter.lua',new Uint8Array());
         await env.PAGES.put('source',encoder.encode("function Str(el) return pandoc.Str(string.upper(el.text)) end"));
         const input=await fs.lookup(fs.root,encoder.encode('filter.lua')),meta=await env.PAGES.head('source');
         const supplied=new Proxy(fs,{get(target,key){
@@ -51,7 +51,7 @@ it.each(["json", "rtf"])("runs shipped %s Lua SDK with caller R2 pages and no No
         await env.PAGES.delete('source');
       } else try {await api.convertToOutput([{bytes:encoder.encode(${JSON.stringify(input)})}],{from:'${from}',to:'plain',filters:[{kind:'lua',path:sourcePath}]},{signal:controller.signal,workingFiles:{fs,directory:'/spill',cacheBytes:1048576},filters,output:{async write(bytes){length+=bytes.length;largest=Math.max(largest,bytes.length);text+=new TextDecoder().decode(bytes);},async close(){closed++;},async abort(){}}});}
       catch(error){code=error.code;if(!(cancelled && code==='E_CANCELLED') && error!==delivered)throw error;}
-      return Response.json({text,length,largest,errorBytes,errorText,code,closed,reused,pulls,readerClosed,events,remaining:(await env.PAGES.list({limit:1})).objects.length,namespace:await namespace.readdir('/spill')});
+      return Response.json({text,length,largest,errorBytes,errorText,code,closed,reused,pulls,readerClosed,events,remaining:(await env.PAGES.list({limit:1})).objects.length,namespace:await api.readFuseDirectory(namespace,'/spill')});
     }};
   `) });
   try {

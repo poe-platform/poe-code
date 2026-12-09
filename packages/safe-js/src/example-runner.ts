@@ -1,5 +1,5 @@
-import {readFuseFile, writeFuseFile, type FuseFileSystem} from "@poe-code/safe-fs/core";
-import { withFileSystem } from "./filesystem.js";
+import {writeFuseFile, type FuseFileSystem} from "@poe-code/safe-fs/core";
+import { readTextFile, withFileSystem } from "./filesystem.js";
 import { pathToFileURL } from "./modules/paths.js";
 
 import { countLineBreaks, extractBlock, maskSource } from "./loader/extract-block.js";
@@ -23,20 +23,11 @@ import { run } from "./run.js";
 
 type CliStream = OutputStream;
 
-export type ReadMarkdownFile = (filepath: string, encoding: "utf8") => Promise<string>;
-export type WriteMarkdownFile = (
-  filepath: string,
-  source: string,
-  options: { encoding: "utf8" }
-) => Promise<void>;
-
 export type RunExampleFileOptions = {
   adapter?: FuseFileSystem;
   fix?: boolean;
-  readFile?: ReadMarkdownFile;
   stderr?: CliStream;
   stdout?: CliStream;
-  writeFile?: WriteMarkdownFile;
 };
 
 type HarnessMeta = {
@@ -72,87 +63,79 @@ export async function runExampleFile(
   const brokenPipe = createBrokenPipeState();
   const stdout = createSafeOutputStream(options.stdout ?? process.stdout, brokenPipe);
   const stderr = createSafeOutputStream(options.stderr ?? process.stderr, brokenPipe);
-  const readMarkdownFile: ReadMarkdownFile = options.readFile ?? (filepath =>
-    withFileSystem(options.adapter, async fs => new TextDecoder("utf-8", { ignoreBOM: true }).decode(await readFuseFile(fs, filepath))));
-  const writeMarkdownFile: WriteMarkdownFile = options.writeFile ?? ((filepath, content) =>
-    withFileSystem(options.adapter, fs => writeFuseFile(fs, filepath, new TextEncoder().encode(content))));
-
   return withBrokenPipeGuard(
     [options.stdout ?? process.stdout, options.stderr ?? process.stderr],
     brokenPipe,
     async () => {
       try {
-        const rawSource = await readMarkdownFile(filepath, "utf8");
-        const loaded = loadExecutableSource(rawSource);
-        const { frontmatter, hasScriptBlock } = loaded;
-        let executableSource = loaded.executableSource;
-        const meta = {
-          filepath,
-          kind: frontmatter.kind,
-          version: frontmatter.version
-        };
-        const runtime = createExampleRuntime(frontmatter, meta, stdout);
+        return await withFileSystem(options.adapter, async adapter => {
+          const rawSource = await readTextFile(adapter, filepath);
+          const loaded = loadExecutableSource(rawSource);
+          const { frontmatter, hasScriptBlock } = loaded;
+          let executableSource = loaded.executableSource;
+          const meta = {
+            filepath,
+            kind: frontmatter.kind,
+            version: frontmatter.version
+          };
+          const runtime = createExampleRuntime(frontmatter, meta, stdout);
 
-        if (!hasScriptBlock) {
-          const returnValue = await runDemoFallback(frontmatter, runtime);
-          stdout.write(`${JSON.stringify({ ok: true, returnValue })}\n`);
-          return 0;
-        }
-
-        const lintOptions = {
-          allowedExportNames: ["schema"],
-          filename: filepath,
-          modules: createLintModulesFromRuntimeRegistry(runtime.registry)
-        };
-        const lintResult = options.fix
-          ? lint(executableSource, { ...lintOptions, fix: true, fixRanges: loaded.fixRanges })
-          : lint(executableSource, lintOptions);
-        const diagnostics = Array.isArray(lintResult) ? lintResult : lintResult.diagnostics;
-
-        if (!Array.isArray(lintResult)) {
-          executableSource = lintResult.fixed;
-          if (lintResult.fixed !== loaded.executableSource) {
-            await writeMarkdownFile(
-              filepath,
-              replaceExecutableSource(rawSource, loaded, lintResult.fixes),
-              {
-                encoding: "utf8"
-              }
-            );
+          if (!hasScriptBlock) {
+            const returnValue = await runDemoFallback(frontmatter, runtime);
+            stdout.write(`${JSON.stringify({ ok: true, returnValue })}\n`);
+            return 0;
           }
-        }
-        const lintErrors = diagnostics.filter((diagnostic) => diagnostic.severity === "error");
 
-        if (lintErrors.length > 0) {
-          stderr.write(`Lint failed:\n${formatDiagnostics(lintErrors)}\n`);
-          return brokenPipe.closed ? 0 : 1;
-        }
+          const lintOptions = {
+            allowedExportNames: ["schema"],
+            filename: filepath,
+            modules: createLintModulesFromRuntimeRegistry(runtime.registry)
+          };
+          const lintResult = options.fix
+            ? lint(executableSource, { ...lintOptions, fix: true, fixRanges: loaded.fixRanges })
+            : lint(executableSource, lintOptions);
+          const diagnostics = Array.isArray(lintResult) ? lintResult : lintResult.diagnostics;
 
-        const lintWarnings = diagnostics.filter((diagnostic) => diagnostic.severity === "warning");
-        if (lintWarnings.length > 0) {
-          stderr.write(`Lint warnings:\n${formatDiagnostics(lintWarnings)}\n`);
+          if (!Array.isArray(lintResult)) {
+            executableSource = lintResult.fixed;
+            if (lintResult.fixed !== loaded.executableSource) {
+              const fixed = replaceExecutableSource(rawSource, loaded, lintResult.fixes);
+              await writeFuseFile(adapter, filepath, new TextEncoder().encode(fixed));
+            }
+          }
+          const lintErrors = diagnostics.filter((diagnostic) => diagnostic.severity === "error");
+
+          if (lintErrors.length > 0) {
+            stderr.write(`Lint failed:\n${formatDiagnostics(lintErrors)}\n`);
+            return brokenPipe.closed ? 0 : 1;
+          }
+
+          const lintWarnings = diagnostics.filter((diagnostic) => diagnostic.severity === "warning");
+          if (lintWarnings.length > 0) {
+            stderr.write(`Lint warnings:\n${formatDiagnostics(lintWarnings)}\n`);
+            if (brokenPipe.closed) {
+              return 0;
+            }
+          }
+
+          const result = await run(executableSource, {
+            entryPointArgs: hasDefaultExport(executableSource, filepath) ? [] : undefined,
+            filename: filepath,
+            modules: runtime.registry
+          });
+
           if (brokenPipe.closed) {
             return 0;
           }
-        }
 
-        const result = await run(executableSource, {
-          entryPointArgs: hasDefaultExport(executableSource, filepath) ? [] : undefined,
-          filename: filepath,
-          modules: runtime.registry
-        });
+          if (!result.ok) {
+            stderr.write(`${readErrorMessage(result.error)}\n`);
+            return brokenPipe.closed ? 0 : 1;
+          }
 
-        if (brokenPipe.closed) {
+          stdout.write(`${JSON.stringify({ ok: true, returnValue: result.returnValue })}\n`);
           return 0;
-        }
-
-        if (!result.ok) {
-          stderr.write(`${readErrorMessage(result.error)}\n`);
-          return brokenPipe.closed ? 0 : 1;
-        }
-
-        stdout.write(`${JSON.stringify({ ok: true, returnValue: result.returnValue })}\n`);
-        return 0;
+        });
       } catch (error) {
         if (brokenPipe.closed) {
           return 0;

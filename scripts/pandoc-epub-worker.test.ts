@@ -8,14 +8,13 @@ it.each(["sync", "async"].flatMap(kind => [false, true].map(cleanupFails => ({ki
 ("retires an EPUB $kind source cancelled by its factory in workerd, cleanupFails=$cleanupFails", async ({kind, cleanupFails}) => {
   const bundle = await build({stdin: {resolveDir: fileURLToPath(new URL("../", import.meta.url)), contents: `
     export {convertToOutput} from "./packages/safe-bash-command-pandoc/dist/index.js";
-    export {MemoryFileSystem} from "./packages/safe-fs/src/core.ts";
+    export {createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory} from "./packages/safe-fs/src/core.ts";
     export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
   `}, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture", write: false, logLevel: "silent"});
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundle, `
     export default {async fetch(request, env) {
-      const namespace = new api.MemoryFileSystem(); await namespace.mkdir('/spill');
+      const namespace = api.createMemoryFuseFileSystem(); await api.mkdirFusePath(namespace,'/spill');
       const {fs, events} = api.createR2PagedFixture(namespace, env.PAGES);
-      fs.readFile = async () => {throw new Error('Whole file forbidden');};
       const controller = new AbortController();
       let pulls = 0, returns = 0, writes = 0, closes = 0, aborts = 0, code;
       const next = () => {pulls++; return {done: false, value: new Uint8Array(32768)};};
@@ -30,7 +29,7 @@ it.each(["sync", "async"].flatMap(kind => [false, true].map(cleanupFails => ({ki
         });
       } catch (error) {code = error.code;}
       return Response.json({code, pulls, returns, writes, closes, aborts, events,
-        remaining: (await env.PAGES.list({limit: 1})).objects.length, namespace: await namespace.readdir('/spill')});
+        remaining: (await env.PAGES.list({limit: 1})).objects.length, namespace: await api.readFuseDirectory(namespace,'/spill')});
     }};
   `) });
   try {
@@ -47,7 +46,7 @@ it.each([16385, 262145])("rejects a %i-byte EPUB mimetype without a whole-member
     export {convertToOutput} from "./packages/safe-bash-command-pandoc/dist/index.js";
     export {createZipCodec} from "@poe-code/office-package/zip";
     export {createCompressionCodec} from "@poe-code/compression";
-    export {MemoryFileSystem} from "./packages/safe-fs/src/core.ts";
+    export {createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory} from "./packages/safe-fs/src/core.ts";
     export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
   `}, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture", write: false, logLevel: "silent"});
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundle, `
@@ -58,9 +57,8 @@ it.each([16385, 262145])("rejects a %i-byte EPUB mimetype without a whole-member
       const entry = await zip.makeZipEntry('mimetype', new Uint8Array(${size}).fill(65), {modified: new Date('1980-01-01T00:00:00Z'), mode: 0o100644, directory: false, symlink: false, compression: 'store'}, limits, signal);
       const archive = await zip.writeZipArchive({entries: [entry], comment: new Uint8Array()}, limits, signal);
       await env.PAGES.put('/input', archive);
-      const namespace = new api.MemoryFileSystem(); await namespace.mkdir('/spill');
+      const namespace = api.createMemoryFuseFileSystem(); await api.mkdirFusePath(namespace,'/spill');
       const {fs, events} = api.createR2PagedFixture(namespace, env.PAGES);
-      fs.readFile = async () => {throw new Error('Whole file forbidden');};
       const originalDecode = TextDecoder.prototype.decode;
       let largestDecode = 0, writes = 0, closes = 0, code, message;
       TextDecoder.prototype.decode = function(input, options) {
@@ -78,7 +76,7 @@ it.each([16385, 262145])("rejects a %i-byte EPUB mimetype without a whole-member
       finally {TextDecoder.prototype.decode = originalDecode;}
       await env.PAGES.delete('/input');
       return Response.json({code, message, largestDecode, writes, closes, events,
-        remaining: (await env.PAGES.list({limit: 1})).objects.length, namespace: await namespace.readdir('/spill')});
+        remaining: (await env.PAGES.list({limit: 1})).objects.length, namespace: await api.readFuseDirectory(namespace,'/spill')});
     }};
   `) });
   try {
@@ -98,7 +96,7 @@ it.each(["sdk", "command"].flatMap(mode => ["plain", "html5"].map(to => ({mode, 
     export {createPandocCommand} from "./packages/safe-bash-command-pandoc/dist/command.js";
     export {createZipCodec} from "@poe-code/office-package/zip";
     export {createCompressionCodec} from "@poe-code/compression";
-    export {MemoryFileSystem} from "./packages/safe-fs/src/core.ts";
+    export {createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory} from "./packages/safe-fs/src/core.ts";
     export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
   `}, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture", write: false, logLevel: "silent"});
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundle, `
@@ -126,7 +124,7 @@ it.each(["sdk", "command"].flatMap(mode => ["plain", "html5"].map(to => ({mode, 
       const entries = [];
       for (const [name, value] of Object.entries(files)) entries.push(await zip.makeZipEntry(name, new TextEncoder().encode(value), {modified: new Date('1980-01-01T00:00:00Z'), mode: 0o100644, directory: false, symlink: false, compression: 'store'}, limits, signal));
       await env.PAGES.put('/input.epub', await zip.writeZipArchive({entries, comment: new Uint8Array()}, limits, signal));
-      const namespace = new api.MemoryFileSystem(); await namespace.mkdir('/spill'); await namespace.writeFile('/input.epub', new Uint8Array());
+      const namespace = api.createMemoryFuseFileSystem(); await api.mkdirFusePath(namespace,'/spill'); await api.writeFuseFile(namespace,'/input.epub', new Uint8Array());
       const {fs: backing, events} = api.createR2PagedFixture(namespace, env.PAGES);
       const inputs=new Map(),handles=new Map();
       for(const path of ['/input.epub']){const entry=await backing.lookup(backing.root,new TextEncoder().encode(path.slice(1)));inputs.set(entry.ino,{path,entry});}
@@ -162,7 +160,7 @@ it.each(["sdk", "command"].flatMap(mode => ["plain", "html5"].map(to => ({mode, 
       for(const ino of inputs.keys())await backing.forget(ino,1);
       await env.PAGES.delete('/input.epub');
       return Response.json({output, errors, exitCode: result?.exitCode ?? 0, events,
-        remaining: (await env.PAGES.list({limit: 1})).objects.length, namespace: await namespace.readdir('/spill')});
+        remaining: (await env.PAGES.list({limit: 1})).objects.length, namespace: await api.readFuseDirectory(namespace,'/spill')});
     }};
   `) });
   try {

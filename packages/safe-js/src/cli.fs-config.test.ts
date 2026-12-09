@@ -1,4 +1,5 @@
-import { fs, vol } from "memfs";
+import { createFs, seedFiles } from "../test/native-files.js";
+import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createSink } from "../test/sinks.js";
@@ -14,9 +15,9 @@ const sdk = vi.hoisted(() => ({
   configuredDestroy: vi.fn()
 }));
 
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return { ...fs.promises, default: fs.promises };
+vi.mock("@poe-code/safe-fs/core", async importOriginal => {
+  const core = await importOriginal<typeof import("@poe-code/safe-fs/core")>();
+  return { ...core, readFuseFile: vi.fn(core.readFuseFile), statFusePath: vi.fn(core.statFusePath), writeFuseFile: vi.fn(core.writeFuseFile) };
 });
 
 vi.mock("./modules/fs.js", () => ({ makeFsModule: sdk.makeFsModule }));
@@ -38,27 +39,21 @@ const scriptPath = "/repo/scripts/script.ajs";
 const configPath = "/repo/config/filesystem.json";
 const memoryConfig = { adapter: { type: "memory", options: {} } };
 
+let sourceFs: Awaited<ReturnType<typeof createFs>>;
+
 function createInvocation() {
-  const stdout = createSink();
-  const stderr = createSink();
-  const readFile = vi.fn(async (filepath: string, encoding: "utf8") =>
-    String(await fs.promises.readFile(filepath, encoding))
-  );
-  const stat = vi.fn(async (filepath: string) => fs.promises.stat(filepath));
-  const writeFile = vi.fn(async () => undefined);
-  return { cwd: "/repo", stdout, stderr, readFile, stat, writeFile };
+  return { cwd: "/repo", stdout: createSink(), stderr: createSink(), adapter: sourceFs };
 }
 
 describe("SafeJS CLI filesystem configuration", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.resetAllMocks();
-    vol.reset();
-    vol.fromJSON({
+    sourceFs = await createFs({
       [scriptPath]:
         'import { readFile } from "fs";\nreturn await readFile("marker.txt", "utf8");\n',
       [configPath]: JSON.stringify(memoryConfig)
     });
-    sdk.openRealFuseFileSystem.mockResolvedValue({ destroy: sdk.destroy });
+    sdk.openRealFuseFileSystem.mockResolvedValue({ ...sourceFs, destroy: sdk.destroy });
     sdk.parseFsConfig.mockImplementation(JSON.parse);
     sdk.resolveFsConfig.mockResolvedValue({ adapter });
     sdk.readFile.mockResolvedValue("from configured filesystem");
@@ -67,7 +62,6 @@ describe("SafeJS CLI filesystem configuration", () => {
 
   afterEach(() => {
     expect(sdk.createNodeFileSystemAdapterRegistry).not.toHaveBeenCalled();
-    vol.reset();
     vi.restoreAllMocks();
   });
 
@@ -75,7 +69,7 @@ describe("SafeJS CLI filesystem configuration", () => {
     const invocation = createInvocation();
     sdk.readFile.mockRejectedValue(new Error("primary script failure"));
     sdk.destroy.mockRejectedValue(new Error("secondary cleanup failure"));
-    expect(await runCli(["--fs", "scripts/script.ajs"], invocation)).not.toBe(0);
+    expect(await runCli(["--fs", "scripts/script.ajs"], { ...invocation, adapter: undefined })).not.toBe(0);
     expect(invocation.stderr.output()).toContain("primary script failure");
     expect(invocation.stderr.output()).not.toContain("secondary cleanup failure");
     expect(sdk.destroy).toHaveBeenCalledOnce();
@@ -84,7 +78,7 @@ describe("SafeJS CLI filesystem configuration", () => {
   it.each(["success", "script", "validation"])("releases the configured adapter after %s", async outcome => {
     const invocation = createInvocation();
     if (outcome === "script") sdk.readFile.mockRejectedValue(new Error("script failed"));
-    if (outcome === "validation") invocation.stat.mockRejectedValue(new Error("validation failed"));
+    if (outcome === "validation") vi.mocked(statFusePath).mockRejectedValueOnce(new Error("validation failed"));
     const result = await runCli(["--fs-config", configPath, "scripts/script.ajs"], invocation);
     expect(result === 0).toBe(outcome === "success");
     expect(sdk.configuredDestroy).toHaveBeenCalledOnce();
@@ -98,8 +92,8 @@ describe("SafeJS CLI filesystem configuration", () => {
   ])("opens and releases native host authority for $args", async ({ args, root }) => {
     const invocation = createInvocation();
 
-    expect(await runCli([...args, "scripts/script.ajs"], invocation)).toBe(0);
-    expect(sdk.makeFsModule).toHaveBeenCalledExactlyOnceWith({ root, adapter: { destroy: sdk.destroy } });
+    expect(await runCli([...args, "scripts/script.ajs"], { ...invocation, adapter: undefined })).toBe(0);
+    expect(sdk.makeFsModule).toHaveBeenCalledExactlyOnceWith({ root, adapter: expect.objectContaining({ destroy: sdk.destroy }) });
     expect(sdk.openRealFuseFileSystem).toHaveBeenCalledExactlyOnceWith("/", undefined);
     expect(sdk.destroy).toHaveBeenCalledTimes(1);
     expect(sdk.resolveFsConfig).not.toHaveBeenCalled();
@@ -112,13 +106,14 @@ describe("SafeJS CLI filesystem configuration", () => {
   });
 
   it("does not grant filesystem access just because a config file exists", async () => {
-    vol.writeFileSync(scriptPath, 'return "no filesystem requested";');
+    await seedFiles(sourceFs, { [scriptPath]: 'return "no filesystem requested";' });
+    vi.mocked(writeFuseFile).mockClear();
     const invocation = createInvocation();
 
     expect(await runCli(["scripts/script.ajs"], invocation)).toBe(0);
     expect(sdk.makeFsModule).not.toHaveBeenCalled();
     expect(sdk.resolveFsConfig).not.toHaveBeenCalled();
-    expect(invocation.readFile).toHaveBeenCalledExactlyOnceWith(scriptPath, "utf8");
+    expect(readFuseFile).toHaveBeenCalledExactlyOnceWith(sourceFs, scriptPath);
   });
 
   it("still rejects a legacy root without --fs before host reads", async () => {
@@ -126,15 +121,15 @@ describe("SafeJS CLI filesystem configuration", () => {
 
     expect(await runCli(["--fs-root", "roots", "scripts/script.ajs"], invocation)).toBe(1);
     expect(invocation.stderr.output()).toContain("--fs-root requires --fs");
-    expect(invocation.readFile).not.toHaveBeenCalled();
-    expect(invocation.stat).not.toHaveBeenCalled();
+    expect(readFuseFile).not.toHaveBeenCalled();
+    expect(statFusePath).not.toHaveBeenCalled();
   });
 
   it.each([memoryConfig, { adapter: { type: "real", options: { root: "/srv/project" } } }])(
     "resolves $adapter.type through the SDK and exposes its module",
     async (config) => {
       const source = JSON.stringify(config);
-      vol.writeFileSync(configPath, source);
+      await seedFiles(sourceFs, { [configPath]: source });
       const invocation = createInvocation();
 
       const exitCode = await runCli(
@@ -147,7 +142,7 @@ describe("SafeJS CLI filesystem configuration", () => {
       expect(sdk.resolveFsConfig).toHaveBeenCalledExactlyOnceWith(config);
       expect(sdk.makeFsModule).toHaveBeenCalledExactlyOnceWith({ adapter });
       expect(sdk.makeFsModule.mock.calls[0]![0].adapter).toBe(adapter);
-      expect(invocation.readFile).toHaveBeenCalledWith(configPath, "utf8");
+      expect(readFuseFile).toHaveBeenCalledWith(sourceFs, configPath);
       expect(sdk.readFile).toHaveBeenCalledWith("marker.txt", "utf8");
       expect(JSON.parse(invocation.stdout.output())).toEqual({
         ok: true,
@@ -168,7 +163,8 @@ describe("SafeJS CLI filesystem configuration", () => {
     };
     const resolved = { adapter, ...paths };
     sdk.resolveFsConfig.mockResolvedValue(resolved);
-    vol.writeFileSync(configPath, JSON.stringify(config));
+    await seedFiles(sourceFs, { [configPath]: JSON.stringify(config) });
+    vi.mocked(writeFuseFile).mockClear();
     const invocation = createInvocation();
 
     expect(
@@ -185,7 +181,7 @@ describe("SafeJS CLI filesystem configuration", () => {
     "passes opaque %s options to the SDK without CLI backend interpretation",
     async (type) => {
       const config = { adapter: { type, options: { sdkOwned: { nested: [1, "value"] } } } };
-      vol.writeFileSync(configPath, JSON.stringify(config));
+      await seedFiles(sourceFs, { [configPath]: JSON.stringify(config) });
       const invocation = createInvocation();
 
       expect(
@@ -207,9 +203,9 @@ describe("SafeJS CLI filesystem configuration", () => {
     expect(await runCli([...args, "scripts/script.ajs"], invocation)).toBe(1);
     expect(invocation.stderr.output()).toContain("--fs-config");
     expect(invocation.stderr.output()).toContain("cannot be combined");
-    expect(invocation.readFile).not.toHaveBeenCalled();
-    expect(invocation.stat).not.toHaveBeenCalled();
-    expect(invocation.writeFile).not.toHaveBeenCalled();
+    expect(readFuseFile).not.toHaveBeenCalled();
+    expect(statFusePath).not.toHaveBeenCalled();
+    expect(writeFuseFile).not.toHaveBeenCalled();
     expect(sdk.resolveFsConfig).not.toHaveBeenCalled();
     expect(sdk.makeFsModule).not.toHaveBeenCalled();
   });
@@ -225,18 +221,19 @@ describe("SafeJS CLI filesystem configuration", () => {
     ).toBe(1);
     expect(invocation.stderr.output()).toContain("--fs-config");
     expect(invocation.stderr.output()).toContain("only once");
-    expect(invocation.readFile).not.toHaveBeenCalled();
-    expect(invocation.stat).not.toHaveBeenCalled();
+    expect(readFuseFile).not.toHaveBeenCalled();
+    expect(statFusePath).not.toHaveBeenCalled();
   });
 
   it("reports malformed JSON before reading or statting the script", async () => {
-    vol.writeFileSync(configPath, "{");
+    await seedFiles(sourceFs, { [configPath]: "{" });
+    vi.mocked(writeFuseFile).mockClear();
     const invocation = createInvocation();
 
     expect(await runCli(["--fs-config", configPath, "scripts/script.ajs"], invocation)).toBe(1);
     expect(sdk.parseFsConfig).toHaveBeenCalledExactlyOnceWith("{");
-    expect(invocation.readFile).toHaveBeenCalledExactlyOnceWith(configPath, "utf8");
-    expect(invocation.stat).not.toHaveBeenCalled();
+    expect(readFuseFile).toHaveBeenCalledExactlyOnceWith(sourceFs, configPath);
+    expect(statFusePath).not.toHaveBeenCalled();
     expect(sdk.resolveFsConfig).not.toHaveBeenCalled();
     expect(sdk.makeFsModule).not.toHaveBeenCalled();
     expect(invocation.stdout.output()).toBe("");
@@ -253,16 +250,17 @@ describe("SafeJS CLI filesystem configuration", () => {
       message: "root must be an absolute virtual path"
     }
   ])("reports SDK validation failure: $message", async ({ config, message }) => {
-    vol.writeFileSync(configPath, JSON.stringify(config));
+    await seedFiles(sourceFs, { [configPath]: JSON.stringify(config) });
+    vi.mocked(writeFuseFile).mockClear();
     sdk.resolveFsConfig.mockRejectedValue(new TypeError(message));
     const invocation = createInvocation();
 
     expect(await runCli(["--fs-config", configPath, "scripts/script.ajs"], invocation)).toBe(1);
     expect(invocation.stderr.output()).toContain(message);
     expect(sdk.resolveFsConfig).toHaveBeenCalledExactlyOnceWith(config);
-    expect(invocation.readFile).toHaveBeenCalledExactlyOnceWith(configPath, "utf8");
-    expect(invocation.stat).not.toHaveBeenCalled();
-    expect(invocation.writeFile).not.toHaveBeenCalled();
+    expect(readFuseFile).toHaveBeenCalledExactlyOnceWith(sourceFs, configPath);
+    expect(statFusePath).not.toHaveBeenCalled();
+    expect(writeFuseFile).not.toHaveBeenCalled();
     expect(sdk.makeFsModule).not.toHaveBeenCalled();
     expect(invocation.stdout.output()).toBe("");
   });

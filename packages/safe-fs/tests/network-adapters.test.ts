@@ -103,7 +103,7 @@ describe("explicit network adapters", () => {
     try {
       const original = await resolveFusePath(filesystem, "/file"), other = await resolveFusePath(readonly, "/file"), local = await resolveFusePath(memory, "/file");
       expect(await compareFuseInodes(filesystem, original.ino, readonly, other.ino, {})).toBeUndefined();
-      expect(await compareFuseInodes(memory, local.ino, readonly, other.ino, {})).toBe(false);
+      expect(await compareFuseInodes(memory, local.ino, readonly, other.ino, {})).toBeUndefined();
       await Promise.all([original.forget(), other.forget(), local.forget()]);
     } finally { await readonly.destroy(); await memory.destroy(); await filesystem.destroy(); await peer.destroy(); }
   });

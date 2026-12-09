@@ -641,8 +641,13 @@ export function makeFsModule(options: FsModuleOptions): FsModuleExports {
         if (chunk instanceof Uint8Array) return chunk;
         throw new TypeError("File data must contain strings or Uint8Arrays");
       };
-      const bytes = Array.isArray(data)
-        ? (async function* () { for (const chunk of data) yield encodeChunk(chunk); })()
+      const bytes = data !== null && typeof data === "object" && !ArrayBuffer.isView(data) &&
+        (Symbol.asyncIterator in data || Symbol.iterator in data)
+        ? (async function* () {
+            for await (const chunk of data as AsyncIterable<unknown> | Iterable<unknown>) {
+              yield encodeChunk(chunk);
+            }
+          })()
         : encodeChunk(data);
       await writeFuseFile(fs, await path(args[0]), bytes, {
         ...controls,
@@ -686,9 +691,13 @@ export function makeFsModule(options: FsModuleOptions): FsModuleExports {
         const chunks = (async function* () {
           let offset = 0n;
           for (;;) {
+            controls.signal?.throwIfAborted();
             const chunk = await fs.read(input!.ino, handle!, offset, 65536, controls);
-            if (!chunk.length) break;
-            offset += BigInt(chunk.length);
+            controls.signal?.throwIfAborted();
+            if (!(chunk instanceof Uint8Array) || chunk.byteLength > 65536)
+              throw new FsError("EIO", { syscall: "read" });
+            if (!chunk.byteLength) break;
+            offset += BigInt(chunk.byteLength);
             yield chunk;
           }
         })();

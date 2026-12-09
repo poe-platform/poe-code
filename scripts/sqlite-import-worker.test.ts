@@ -7,15 +7,15 @@ it.each(["success", "tail", "negative-skip", "cancel", "read-error", "engine-err
   const bundle = await build({ stdin: { resolveDir: fileURLToPath(new URL("../", import.meta.url)), contents: `
     export { createSqlite3Command } from "safe-bash-command-sqlite3";
     export { createCommandArguments } from "safe-bash-contracts/command";
-    export { MemoryFileSystem } from "@poe-code/safe-fs/core";
+    export { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
     export { createR2PagedFixture } from "./scripts/pandoc-r2-storage.fixture.mjs";
   ` }, bundle: true, platform: "browser", conditions: ["workerd"], format: "cjs", write: false, metafile: true, logLevel: "silent" });
   expect(Object.keys(bundle.metafile!.inputs).filter(path => path.includes("/src/") || path.startsWith("node:"))).toEqual([]);
   const runtime = new Miniflare({ modules: true, compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], script: `
     const api=(()=>{const module={exports:{}};${bundle.outputFiles[0]!.text};return module.exports;})();
     export default {async fetch(request,env){
-      const mode=new URL(request.url).pathname.slice(1),namespace=new api.MemoryFileSystem();
-      await namespace.mkdir('/spill');await namespace.writeFile('/input',new Uint8Array());
+      const mode=new URL(request.url).pathname.slice(1),namespace=api.createMemoryFuseFileSystem();
+      await api.mkdirFusePath(namespace,'/spill');await api.writeFuseFile(namespace,'/input',new Uint8Array());
       const {fs:backing,events}=api.createR2PagedFixture(namespace,env.PAGES),controller=new AbortController(),reason=new Error('interrupted');
       let diagnostic='',returned=0,admitted=0,allocation=0,inserted=0,batches=0,largestStatement=0,lastInsertRows=0;
       const Native=globalThis.Uint8Array;

@@ -18,14 +18,14 @@ let runtime: Miniflare;
 beforeAll(async()=>{
   const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
     export { OggIndex } from './packages/safe-bash-command-ffprobe/src/ogg-index.js';
-    export { MemoryFileSystem } from '@poe-code/safe-fs/core';
+    export { createMemoryFuseFileSystem, mkdirFusePath } from '@poe-code/safe-fs/core';
     export { createR2PagedFixture } from './scripts/pandoc-r2-storage.fixture.mjs';
   `},bundle:true,platform:"browser",conditions:["workerd"],format: "esm", loader: {".wasm": "copy"}, outdir: "out/workerd-fixture",write:false,metafile:true,logLevel:"silent"});
   for(const output of Object.values(bundle.metafile!.outputs))expect(output.imports.filter(entry => entry.external || !entry.path.endsWith(".wasm"))).toEqual([]);
   expect(Object.keys(bundle.metafile!.inputs).some(path=>path.startsWith("node:"))).toBe(false);
   runtime=new Miniflare({compatibilityDate:"2026-07-01",cf:false,r2Buckets:["PAGES"],...workerdBundle(bundle, `
     export default {async fetch(request,env){
-      const mode=new URL(request.url).pathname.slice(1),pages=${JSON.stringify(pages)},namespace=new api.MemoryFileSystem();await namespace.mkdir('/spill');
+      const mode=new URL(request.url).pathname.slice(1),pages=${JSON.stringify(pages)},namespace=api.createMemoryFuseFileSystem();await api.mkdirFusePath(namespace,'/spill');
       const backing=api.createR2PagedFixture(namespace,env.PAGES),controller=new AbortController();
       let scanned=false,streams=0,total=0,largestAllocation=0,largestRead=0,error;
       const source={size:${size},async read(offset,length){

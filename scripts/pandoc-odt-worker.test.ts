@@ -31,13 +31,13 @@ it.each(["png", "jpeg", "progressive"])("retains streamed %s pictures in R2 unde
   const root = fileURLToPath(new URL("../", import.meta.url));
   const bundled = await build({stdin: {resolveDir: root, contents: `
     export {convertToOutput} from "./packages/safe-bash-command-pandoc/dist/index.js";
-    export {MemoryFileSystem} from "./packages/safe-fs/src/core.ts";
+    export {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory} from "./packages/safe-fs/src/core.ts";
     export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
   `}, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture", write: false, logLevel: "silent"});
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundled, `
     export default {async fetch(request, env) {
-      const mode = new URL(request.url).pathname.slice(1), namespace = new api.MemoryFileSystem();
-      await namespace.mkdir("/spill");
+      const mode = new URL(request.url).pathname.slice(1), namespace = api.createMemoryFuseFileSystem();
+      await api.mkdirFusePath(namespace,"/spill");
       const {fs, events} = api.createR2PagedFixture(namespace, env.PAGES), controller = new AbortController();
       let length = 0, hash = 2166136261, closed = 0, aborted = 0, error, largest = 0;
       try {
@@ -59,7 +59,7 @@ it.each(["png", "jpeg", "progressive"])("retains streamed %s pictures in R2 unde
           output: {async write(bytes) {if (mode === "sink-failure") throw new Error("Sink failed"); await scheduler.wait(1); largest = Math.max(largest, bytes.length); length += bytes.length; for(const byte of bytes) hash = Math.imul(hash ^ byte, 16777619) >>> 0;}, async close() {closed++;}, async abort() {aborted++;}}
         });
       } catch (caught) {error = {code: caught.code, message: caught.message};}
-      return Response.json({length, hash, closed, aborted, largest, error, events, remaining: (await env.PAGES.list({limit: 1})).objects.length, namespace: await namespace.readdir("/spill")});
+      return Response.json({length, hash, closed, aborted, largest, error, events, remaining: (await env.PAGES.list({limit: 1})).objects.length, namespace: await api.readFuseDirectory(namespace,"/spill")});
     }};
   `) });
   try {

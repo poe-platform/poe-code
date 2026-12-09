@@ -35,12 +35,12 @@ it("loads the real precompiled converter for DOCX and PDF exports in workerd", a
 it("retains a zero-input SDK filter response in caller R2 storage", async () => {
   const bundle = await build({stdin: {resolveDir: fileURLToPath(new URL("../", import.meta.url)), contents: `
     export {convertToOutput, createJsonFilterCapability} from "./packages/safe-bash-command-pandoc/dist/index.js";
-    export {MemoryFileSystem} from "./packages/safe-fs/src/core.ts";
+    export {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory} from "./packages/safe-fs/src/core.ts";
     export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
   `}, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture", write: false, logLevel: "silent"});
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundle, `
     export default {async fetch(request, env) {
-      const namespace = new api.MemoryFileSystem(); await namespace.mkdir('/spill');
+      const namespace = api.createMemoryFuseFileSystem(); await api.mkdirFusePath(namespace,'/spill');
       const {fs: backing, events} = api.createR2PagedFixture(namespace, env.PAGES);
       const fs = new Proxy(backing, {get(target, key) {
         if (key === 'readFile') return async () => {throw new Error('Whole file forbidden');};
@@ -59,7 +59,7 @@ it("retains a zero-input SDK filter response in caller R2 storage", async () => 
       await api.convertToOutput([], {from: 'commonmark', to: 'plain', filters: [{kind: 'json', path: '/filter'}]}, {
         filters, limits: {retainedBytes: 64000000, references: 10000}, workingFiles: {fs, directory: '/spill', cacheBytes: 16384}, output
       });
-      return Response.json({length, largest, closed, files: await namespace.readdir('/spill'), events});
+      return Response.json({length, largest, closed, files: await api.readFuseDirectory(namespace,'/spill'), events});
     }};
   `) });
   try {

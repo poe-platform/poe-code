@@ -10,15 +10,15 @@ beforeAll(async () => {
   const bundle = await build({ stdin: { resolveDir: process.cwd(), contents: `
     export {createFfprobeCommand} from 'safe-bash-command-ffprobe';
     export {createCommandArguments} from 'safe-bash-contracts/command';
-    export {MemoryFileSystem} from '@poe-code/safe-fs/core';
+    export {createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile} from '@poe-code/safe-fs/core';
     export {createR2PagedFixture} from './scripts/pandoc-r2-storage.fixture.mjs';
   ` }, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: {".wasm": "copy"}, outdir: "out/workerd-fixture", write: false, metafile: true, logLevel: "silent" });
   for (const output of Object.values(bundle.metafile!.outputs)) expect(output.imports.filter(entry => entry.external || !entry.path.endsWith(".wasm"))).toEqual([]);
   expect(Object.keys(bundle.metafile!.inputs).some(path => path.startsWith("node:"))).toBe(false);
   runtime = new Miniflare({ compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundle, `
     export default {async fetch(request,env){
-      const [route,mode]=new URL(request.url).pathname.slice(1).split('/'),namespace=new api.MemoryFileSystem();
-      await namespace.mkdir('/spill');const backing=api.createR2PagedFixture(namespace,env.PAGES),controller=new AbortController();
+      const [route,mode]=new URL(request.url).pathname.slice(1).split('/'),namespace=api.createMemoryFuseFileSystem();
+      await api.mkdirFusePath(namespace,'/spill');const backing=api.createR2PagedFixture(namespace,env.PAGES),controller=new AbortController();
       let sourceClosed=false,reads=0,output='',diagnostic='',thrown,largestAllocation=0;
       const header=new Uint8Array(44),view=new DataView(header.buffer);
       for(const [offset,text] of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])header.set(new TextEncoder().encode(text),offset);
@@ -28,7 +28,7 @@ beforeAll(async () => {
         reads++;yield header;
         for(let offset=0;offset<${payload};offset+=borrowed.length){reads++;if(reads===10&&mode==='source')throw new Error('source failed');if(reads===10&&mode==='cancel')controller.abort(new Error('cancelled input'));borrowed.fill(reads);yield borrowed;}
       }finally{sourceClosed=true;}}
-      await namespace.writeFile('/input.wav',header);
+      await api.writeFuseFile(namespace,'/input.wav',header);
       const inputs=new Map(),scratch=new Set();
       const fs=new Proxy(backing.fs,{get(target,key){
         if(key==='getattr')return async(ino,...args)=>{const stat=await target.getattr(ino,...args);return stat.type==='file'&&stat.nlink>0n?{...stat,size:BigInt(${size})}:stat;};

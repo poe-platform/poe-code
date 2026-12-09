@@ -1,3 +1,4 @@
+import { createFs } from "../test/native-files.js";
 import { describe, expect, it } from "vitest";
 import { createSink } from "../test/sinks.js";
 import { runCli } from "./cli.js";
@@ -16,8 +17,7 @@ describe("dynamic source through the default CLI lint gate", () => {
     const stdout = createSink();
     const stderr = createSink();
     const code = await runCli(["dynamic.ajs"], {
-      readFile: async () => source,
-      stat: async () => ({ isFile: () => true }),
+      cwd: "/", adapter: await createFs({ "/dynamic.ajs": source }),
       stdout,
       stderr
     });

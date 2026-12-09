@@ -1213,3 +1213,39 @@ test("overlay owned cleanup checks lower absence at backing removal", async () =
     assert.deepEqual(await readFuseFile(lower, "/owned"), bytes("concurrent"));
   } finally { upper.create = create; await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+for (const action of ["cleanup", "unlink"]) test(`overlay ${action} retains a marker for a lower without atomic inspection`, async () => {
+  const raw = createMemoryFuseFileSystem(), lower = { ...raw }, upper = createMemoryFuseFileSystem();
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    if (action === "cleanup") {
+      const dir = await upper.mkdir!(upper.root, bytes("file"), 0o755); await upper.forget(dir.ino, 1);
+      const entry = await fs.lookup(fs.root, bytes("file"));
+      const cleanup = await fs.prepareTreeCleanup!(fs.root, bytes("file"), entry.ino); await fs.forget(entry.ino, 1);
+      await cleanup.remove();
+    } else { await writeFuseFile(upper, "/file", bytes("upper")); await fs.unlink!(fs.root, bytes("file")); }
+    await writeFuseFile(raw, "/file", bytes("later"));
+    await assert.rejects(fs.lookup(fs.root, bytes("file")), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(raw, "/file"), bytes("later"));
+  } finally { await fs.destroy(); await raw.destroy(); await upper.destroy(); }
+});
+
+
+test("overlay cleanup keeps its marker when a present lower entry changes", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem(), create = upper.create!;
+  upper.create = async (...args) => {
+    const result = await create(...args), cleanup = result.cleanup!;
+    return { ...result, cleanup: { close: () => cleanup.close(), remove: async (options) => {
+      await writeFuseFile(lower, "/owned", bytes("changed")); await cleanup.remove(options);
+    } } };
+  };
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const entry = await fs.create!(fs.root, bytes("owned"), { flag: "w", access: "write", ownCleanup: true });
+    await fs.release(entry.ino, entry.fh); await fs.forget(entry.ino, 1);
+    await writeFuseFile(lower, "/owned", bytes("old"));
+    await entry.cleanup!.remove();
+    await assert.rejects(fs.lookup(fs.root, bytes("owned")), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(lower, "/owned"), bytes("changed"));
+  } finally { upper.create = create; await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});

@@ -397,7 +397,8 @@ pub struct FuseCleanupOptions<'a> {
 /// Destruction of the owning provider removes its active owned trees; close the
 /// lease first to preserve data. Dropping the caller's Arc does not settle a
 /// registered lease: bytes stay charged until close, remove or owner destruction.
-/// Concurrent calls share the first settlement. Dropping a pending future keeps
+/// Observation conflicts settle the lease without removing the owned tree.
+/// Concurrent calls share that settlement. Dropping a pending future keeps
 /// the lease active for another call or destruction to resume. Providers keep
 /// required authority across suspension and subscribe to cancellation wakeups.
 pub trait FuseTreeCleanup: std::fmt::Debug + Send + Sync {

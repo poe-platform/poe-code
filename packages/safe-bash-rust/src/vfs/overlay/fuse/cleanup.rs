@@ -414,11 +414,12 @@ mod tests {
 
     #[test]
     fn cleanup_rechecks_lower_absence_after_suspension_without_reserving_markers() {
-        for insert in [false, true] {
+        for (present, insert) in [(false, false), (false, true), (true, true)] {
             let upper_storage = crate::MemoryVfs::new();
             let upper = Arc::new(upper_storage.fuse());
             let lower_storage = crate::MemoryVfs::new();
             let lower = Arc::new(lower_storage.fuse());
+            if present { lower_storage.write_file("/owned", b"old").unwrap(); }
             let created = block_on(upper.mkdir(upper.root(), b"owned", 0o755, &FuseMkdirOptions { own_cleanup: true, ..Default::default() })).unwrap();
             let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
             let entry = fs.lookup(fs.root(), b"owned", &Default::default()).unwrap();
@@ -432,7 +433,7 @@ mod tests {
             if insert { lower_storage.write_file("/owned", b"concurrent").unwrap(); }
             gate.cancel();
             let result = block_on(pending);
-            if insert {
+            if insert && !present {
                 assert!(result.unwrap_err().starts_with("EAGAIN:"));
                 assert!(upper_storage.exists("/owned"));
                 assert_eq!(lower_storage.read_file("/owned").unwrap(), b"concurrent");
@@ -440,7 +441,8 @@ mod tests {
                 result.unwrap(); assert!(!upper_storage.exists("/owned"));
             }
             let state = fs.shared.state.lock().unwrap();
-            assert!(state.whiteouts.is_empty()); assert_eq!(state.whiteout_bytes, 0);
+            assert_eq!(state.whiteouts.is_empty(), !present);
+            assert_eq!(state.whiteout_bytes == 0, !present);
             drop(state); block_on(fs.destroy()).unwrap();
         }
     }

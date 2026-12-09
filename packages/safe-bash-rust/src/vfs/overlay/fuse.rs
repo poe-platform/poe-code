@@ -501,21 +501,25 @@ impl OverlayFuse {
         }
         // Copy-up writes into the nearest retained upper directory. Capability
         // and destination permission checks must precede ancestor creation.
-        let destination = {
+        let (destination, parents) = {
             let state = self.state.lock().unwrap();
-            let mut id = id;
+            let mut current = id;
+            let mut parents = Vec::new();
             loop {
-                let node = &state.nodes[&id];
+                let node = &state.nodes[&current];
                 if let Some(upper) = node.upper {
-                    break upper;
+                    break (upper, parents);
                 }
-                id = node.parent.ok_or("EBADF: overlay copy-up has no parent")?;
+                if current != id {
+                    parents.push(node.lower.unwrap());
+                }
+                current = node.parent.ok_or("EBADF: overlay copy-up has no parent")?;
             }
         };
         if options.synchronization.is_some() && !self.layers[0].supports_fsync() {
             return Err("ENOTSUP: upper synchronization unavailable".into());
         }
-        self.layers[0].access(destination, 2, options)?;
+        self.layers[0].access(destination, 3, options)?;
         self.layers[1].access(
             backing,
             mask & !2,
@@ -527,6 +531,20 @@ impl OverlayFuse {
         let stat = self.layers[1].getattr(backing, None, &options.operation)?;
         if (stat.metadata.mode >> 6) & mask != mask {
             return Err("EACCES: overlay access denied".into());
+        }
+        for parent in parents {
+            self.layers[1].access(
+                parent,
+                1,
+                &FuseAccessOptions {
+                    operation: options.operation.clone(),
+                    ..Default::default()
+                },
+            )?;
+            let stat = self.layers[1].getattr(parent, None, &options.operation)?;
+            if (stat.metadata.mode >> 6) & 3 != 3 {
+                return Err("EACCES: overlay copy-up parent denied".into());
+            }
         }
         Ok(())
     }

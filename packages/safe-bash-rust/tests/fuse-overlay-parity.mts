@@ -216,3 +216,46 @@ test("overlay refuses to split a lower hardlink group during copy-up", async () 
     await fs.forget(file.ino, 1);
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+test("overlay copy-up reuses its retained inode on subsequent and racing lookup", async () => {
+  for (const racing of [false, true]) {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    await writeFuseFile(lower, "/file", bytes("original"));
+    const fs = createOverlayFuseFileSystem({ lower, upper });
+    const lookup = lower.lookup;
+    try {
+      const first = await fs.lookup(fs.root, bytes("file"));
+      const copy = async () => {
+        const fh = await fs.open(first.ino, { access: "write", writeOperation: "write" });
+        await fs.write!(first.ino, fh, 0n, bytes("new"));
+        await fs.release(first.ino, fh);
+      };
+      if (racing) {
+        lower.lookup = async (...args) => {
+          lower.lookup = lookup;
+          const entry = await lookup(...args);
+          await copy();
+          return entry;
+        };
+      } else await copy();
+      const same = await fs.lookup(fs.root, bytes("file"));
+      assert.equal(same.ino, first.ino, `racing=${racing}`);
+      const fh = await fs.open(same.ino, { access: "read" });
+      assert.deepEqual(await fs.read(same.ino, fh, 0n, 3), bytes("new"));
+      await fs.release(same.ino, fh); await fs.forget(first.ino, 2);
+    } finally { lower.lookup = lookup; await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+  }
+});
+
+test("overlay rejects a writable directory open before copy-up", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const created = await lower.mkdir!(lower.root, bytes("dir"), 0o755);
+  await lower.forget(created.ino, 1);
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const dir = await fs.lookup(fs.root, bytes("dir"));
+    await assert.rejects(fs.open(dir.ino, { access: "write", writeOperation: "write" }), { code: "EISDIR" });
+    await assert.rejects(upper.lookup(upper.root, bytes("dir")), { code: "ENOENT" });
+    await fs.forget(dir.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});

@@ -94,6 +94,7 @@ struct Borrow {
 #[derive(Default)]
 struct State {
     next: u64,
+    generation: u64,
     nodes: HashMap<u64, Node>,
     files: HashMap<u64, File>,
     directories: HashMap<u64, Directory>,
@@ -606,154 +607,169 @@ impl FuseFileSystem for OverlayFuse {
         validate_name(name)?;
         std::str::from_utf8(name).map_err(|_| "ENOTSUP: overlay names require UTF-8")?;
         options.check()?;
-        let (node, _operation) = self.admit(parent)?;
-        let (layer, ino) = node.selected();
-        if self.layers[layer]
-            .getattr(ino, None, options)?
-            .metadata
-            .kind
-            != VfsEntryKind::Directory
-        {
-            return Err("ENOTDIR: overlay lookup parent is not a directory".into());
-        }
-        self.layers[layer].access(
-            ino,
-            1,
-            &FuseAccessOptions {
-                operation: options.clone(),
-                ..Default::default()
-            },
-        )?;
-        let high = self.maybe(0, node.upper, name, options)?;
-        let mut low = if high
-            .as_ref()
-            .is_none_or(|entry| entry.stat.metadata.kind == VfsEntryKind::Directory)
-        {
-            match self.maybe(1, node.lower, name, options) {
-                Ok(low) => low,
-                Err(reason) => {
-                    if let Some(high) = high {
-                        self.record(self.layers[0].forget(high.ino, 1));
-                    }
-                    return Err(reason);
-                }
-            }
-        } else {
-            None
-        };
-        // Only directories merge. A lower file hidden by an upper directory
-        // contributes neither children nor retained directory authority.
-        if let Some(high) = &high
-            && low
-                .as_ref()
-                .is_some_and(|entry| entry.stat.metadata.kind != VfsEntryKind::Directory)
-        {
-            if let Err(reason) = self.layers[1].forget(low.take().unwrap().ino, 1) {
-                self.record(self.layers[0].forget(high.ino, 1));
-                return Err(reason);
-            }
-        }
-        let Some(selected) = high.as_ref().or(low.as_ref()) else {
-            return Err("ENOENT: overlay entry missing".into());
-        };
-        let stat = selected.stat.clone();
-        let boundary = selected.boundary;
-        let side = usize::from(high.is_none());
-        let backing = selected.ino;
-        let acquired: Result<(u64, Option<u64>, bool), String> = (|| {
-            let mut state = self.state.lock().unwrap();
-            let high_ino = high.as_ref().map(|entry| entry.ino);
-            let low_ino = low.as_ref().map(|entry| entry.ino);
-            if let Some(id) = state.nodes[&parent.id].children.get(name).copied() {
-                let prior = state.nodes.get_mut(&id).unwrap();
-                if prior.upper == high_ino && prior.lower == low_ino {
-                    prior.references = prior
-                        .references
-                        .checked_add(1)
-                        .ok_or("ENOSPC: overlay references exceeded")?;
-                    return Ok((id, prior.boundary, true));
-                }
-            }
-            let id = state.allocate()?;
-            let inherited = node.boundary;
-            let boundary = match boundary {
-                Some(limit)
-                    if limit == backing && stat.metadata.kind == VfsEntryKind::Directory =>
-                {
-                    Some(id)
-                }
-                Some(limit) => {
-                    let mut current = Some(parent.id);
-                    let mut found = None;
-                    while let Some(id) = current {
-                        let ancestor = &state.nodes[&id];
-                        if [ancestor.upper, ancestor.lower][side] == Some(limit) {
-                            found = Some(id);
-                            break;
-                        }
-                        current = ancestor.parent;
-                    }
-                    let found = found.ok_or("ENOTSUP: unqualifiable overlay boundary")?;
-                    let mut current = parent.id;
-                    loop {
-                        if Some(current) == inherited || current == found {
-                            break Some(current);
-                        }
-                        current = state.nodes[&current].parent.unwrap();
-                    }
-                }
-                None => inherited,
+        let (_, _operation) = self.admit(parent)?;
+        loop {
+            options.check()?;
+            let (node, generation) = {
+                let state = self.state.lock().unwrap();
+                (state.nodes[&parent.id].clone(), state.generation)
             };
-            let owner = state.nodes.get_mut(&parent.id).unwrap();
-            owner.children.insert(name.to_vec(), id);
-            owner.dependents += 1;
-            state.nodes.insert(
-                id,
-                Node {
-                    parent: Some(parent.id),
-                    name: name.to_vec(),
-                    upper: high_ino,
-                    lower: low_ino,
-                    boundary,
-                    references: 1,
-                    opens: 0,
-                    closing: 0,
-                    dependents: 0,
-                    pending: 0,
-                    children: HashMap::new(),
-                },
-            );
-            Ok((id, boundary, false))
-        })();
-        if matches!(&acquired, Err(_) | Ok((_, _, true))) {
-            let mut cleanup = Ok(());
-            for (layer, entry) in [high, low].into_iter().enumerate() {
-                if let Some(entry) = entry {
-                    let next = self.layers[layer].forget(entry.ino, 1);
-                    cleanup = cleanup.and(next);
-                }
+            let (layer, ino) = node.selected();
+            if self.layers[layer]
+                .getattr(ino, None, options)?
+                .metadata
+                .kind
+                != VfsEntryKind::Directory
+            {
+                return Err("ENOTDIR: overlay lookup parent is not a directory".into());
             }
-            if let Err(reason) = cleanup {
-                if let Ok((id, _, _)) = &acquired {
-                    let retired = {
-                        let mut state = self.state.lock().unwrap();
-                        state.nodes.get_mut(id).unwrap().references -= 1;
-                        let mut retired = Vec::new();
-                        self.collect(&mut state, *id, &mut retired);
-                        retired
-                    };
-                    self.record(self.forget_backing(retired));
+            self.layers[layer].access(
+                ino,
+                1,
+                &FuseAccessOptions {
+                    operation: options.clone(),
+                    ..Default::default()
+                },
+            )?;
+            let high = self.maybe(0, node.upper, name, options)?;
+            let mut low = if high
+                .as_ref()
+                .is_none_or(|entry| entry.stat.metadata.kind == VfsEntryKind::Directory)
+            {
+                match self.maybe(1, node.lower, name, options) {
+                    Ok(low) => low,
+                    Err(reason) => {
+                        if let Some(high) = high {
+                            self.record(self.layers[0].forget(high.ino, 1));
+                        }
+                        return Err(reason);
+                    }
+                }
+            } else {
+                None
+            };
+            // Only directories merge. A lower file hidden by an upper directory
+            // contributes neither children nor retained directory authority.
+            if let Some(high) = &high
+                && low
+                    .as_ref()
+                    .is_some_and(|entry| entry.stat.metadata.kind != VfsEntryKind::Directory)
+            {
+                if let Err(reason) = self.layers[1].forget(low.take().unwrap().ino, 1) {
+                    self.record(self.layers[0].forget(high.ino, 1));
                     return Err(reason);
                 }
-                self.record(Err(reason));
             }
+            let Some(selected) = high.as_ref().or(low.as_ref()) else {
+                return Err("ENOENT: overlay entry missing".into());
+            };
+            let stat = selected.stat.clone();
+            let boundary = selected.boundary;
+            let side = usize::from(high.is_none());
+            let backing = selected.ino;
+            let acquired: Result<Option<(u64, Option<u64>, bool)>, String> = (|| {
+                let mut state = self.state.lock().unwrap();
+                if state.generation != generation {
+                    return Ok(None);
+                }
+                let high_ino = high.as_ref().map(|entry| entry.ino);
+                let low_ino = low.as_ref().map(|entry| entry.ino);
+                if let Some(id) = state.nodes[&parent.id].children.get(name).copied() {
+                    let prior = state.nodes.get_mut(&id).unwrap();
+                    if prior.upper == high_ino
+                        && (high.is_some() && stat.metadata.kind != VfsEntryKind::Directory
+                            || prior.lower == low_ino)
+                    {
+                        prior.references = prior
+                            .references
+                            .checked_add(1)
+                            .ok_or("ENOSPC: overlay references exceeded")?;
+                        return Ok(Some((id, prior.boundary, true)));
+                    }
+                }
+                let id = state.allocate()?;
+                let inherited = node.boundary;
+                let boundary = match boundary {
+                    Some(limit)
+                        if limit == backing && stat.metadata.kind == VfsEntryKind::Directory =>
+                    {
+                        Some(id)
+                    }
+                    Some(limit) => {
+                        let mut current = Some(parent.id);
+                        let mut found = None;
+                        while let Some(id) = current {
+                            let ancestor = &state.nodes[&id];
+                            if [ancestor.upper, ancestor.lower][side] == Some(limit) {
+                                found = Some(id);
+                                break;
+                            }
+                            current = ancestor.parent;
+                        }
+                        let found = found.ok_or("ENOTSUP: unqualifiable overlay boundary")?;
+                        let mut current = parent.id;
+                        loop {
+                            if Some(current) == inherited || current == found {
+                                break Some(current);
+                            }
+                            current = state.nodes[&current].parent.unwrap();
+                        }
+                    }
+                    None => inherited,
+                };
+                let owner = state.nodes.get_mut(&parent.id).unwrap();
+                owner.children.insert(name.to_vec(), id);
+                owner.dependents += 1;
+                state.nodes.insert(
+                    id,
+                    Node {
+                        parent: Some(parent.id),
+                        name: name.to_vec(),
+                        upper: high_ino,
+                        lower: low_ino,
+                        boundary,
+                        references: 1,
+                        opens: 0,
+                        closing: 0,
+                        dependents: 0,
+                        pending: 0,
+                        children: HashMap::new(),
+                    },
+                );
+                Ok(Some((id, boundary, false)))
+            })();
+            if matches!(&acquired, Err(_) | Ok(None) | Ok(Some((_, _, true)))) {
+                let mut cleanup = Ok(());
+                for (layer, entry) in [high, low].into_iter().enumerate() {
+                    if let Some(entry) = entry {
+                        let next = self.layers[layer].forget(entry.ino, 1);
+                        cleanup = cleanup.and(next);
+                    }
+                }
+                if let Err(reason) = cleanup {
+                    if let Ok(Some((id, _, _))) = &acquired {
+                        let retired = {
+                            let mut state = self.state.lock().unwrap();
+                            state.nodes.get_mut(id).unwrap().references -= 1;
+                            let mut retired = Vec::new();
+                            self.collect(&mut state, *id, &mut retired);
+                            retired
+                        };
+                        self.record(self.forget_backing(retired));
+                        return Err(reason);
+                    }
+                    self.record(Err(reason));
+                }
+            }
+            let Some((id, boundary, _)) = acquired? else {
+                continue;
+            };
+            return Ok(FuseEntry {
+                ino: self.inode(id),
+                stat: self.qualify(id, stat),
+                boundary: boundary.map(|id| self.inode(id)),
+            });
         }
-        let (id, boundary, _) = acquired?;
-        Ok(FuseEntry {
-            ino: self.inode(id),
-            stat: self.qualify(id, stat),
-            boundary: boundary.map(|id| self.inode(id)),
-        })
     }
     fn forget(&self, ino: FuseInode, count: u64) -> Result<(), String> {
         let (retired, _operation) = {
@@ -830,6 +846,24 @@ impl FuseFileSystem for OverlayFuse {
                         write_operation: open.write_operation,
                     },
                 )?;
+                if open.access.writable() && node.upper.is_none() {
+                    let kind = self.layers[1]
+                        .getattr(node.lower.unwrap(), None, &controls)?
+                        .metadata
+                        .kind;
+                    if open.special.is_some() {
+                        return Err("ENOTSUP: special-file copy-up unavailable".into());
+                    }
+                    match kind {
+                        VfsEntryKind::Directory => {
+                            return Err("EISDIR: cannot open a directory for writing".into());
+                        }
+                        VfsEntryKind::Symlink => {
+                            return Err("ELOOP: open does not follow symlinks".into());
+                        }
+                        _ => (),
+                    }
+                }
                 let (layer, backing) = if open.access.writable() {
                     (0, self.copy_up(ino.id, &controls).await?)
                 } else {

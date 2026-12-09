@@ -216,11 +216,13 @@ test("real special metadata and directory entries do not open devices", async ()
   try {
     for (const [name, type] of [["fifo", "fifo"], ["socket", "socket"]]) {
       const entry = await fs.lookup(fs.root, bytes(name)); assert.equal(entry.attr.type, type);
+      await assert.rejects(fs.setattr!(entry.ino, { size: 0n }), { code: "ENOTSUP" });
       await assert.rejects(fs.open(entry.ino), { code: "ENOTSUP" }); await fs.forget(entry.ino, 1);
     }
     assert.equal((await readFuseDirectory(fs, "/")).length, 2);
     await removeFusePath(fs, "/fifo"); await removeFusePath(fs, "/socket");
     const entry = await devices.lookup(devices.root, bytes("null")); assert.equal(entry.attr.type, "character");
+    await assert.rejects(devices.setattr!(entry.ino, { size: 0n }), { code: "ENOTSUP" });
     await assert.rejects(devices.open(entry.ino), { code: "ENOTSUP" }); await devices.forget(entry.ino, 1);
   } finally { await fs.destroy(); await devices.destroy(); await new Promise<void>(resolve => socket.close(() => resolve())); await host.rm(root, { recursive: true }); }
 });

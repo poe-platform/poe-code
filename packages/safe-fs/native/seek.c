@@ -1252,12 +1252,14 @@ __asm__(".symver pthread_join,pthread_join@" SAFE_FUSE_GLIBC_ABI);
 #endif
 
 #define SYMBOLS(X) \
- X(fuse_session_new) X(fuse_session_mount) X(fuse_session_fd) X(fuse_session_exited) \
+ X(fuse_session_mount) X(fuse_session_fd) X(fuse_session_exited) \
  X(fuse_session_receive_buf) X(fuse_session_process_buf) X(fuse_opt_free_args) \
  X(fuse_session_exit) X(fuse_session_unmount) X(fuse_session_destroy) \
  X(fuse_req_userdata) X(fuse_req_interrupt_func) X(fuse_req_interrupted) \
  X(fuse_reply_err) X(fuse_reply_none) X(fuse_reply_entry) X(fuse_reply_attr) \
  X(fuse_reply_open) X(fuse_reply_buf) X(fuse_reply_readlink) X(fuse_add_direntry)
+/* Newer headers wrap fuse_session_new in a macro. Load its stable four-argument ABI. */
+static struct fuse_session *(*p_fuse_session_new)(struct fuse_args *, const struct fuse_lowlevel_ops *, size_t, void *);
 #define DECLARE(name) static __typeof__(&name) p_##name;
 SYMBOLS(DECLARE)
 static pthread_mutex_t library_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -1303,7 +1305,8 @@ static bool load_library(void) {
   if (!library) {
     library = dlopen("libfuse3.so.3", RTLD_NOW | RTLD_LOCAL);
     if (library) {
-#define LOAD(name) do { p_##name = (__typeof__(&name))dlsym(library, #name); if (!p_##name) goto bad; } while (0);
+#define LOAD(name) do { p_##name = (__typeof__(p_##name))dlsym(library, #name); if (!p_##name) goto bad; } while (0);
+      LOAD(fuse_session_new)
       SYMBOLS(LOAD)
     }
   }

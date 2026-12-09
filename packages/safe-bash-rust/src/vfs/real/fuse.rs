@@ -406,6 +406,8 @@ impl RealFuse {
         let mut metadata_stat = RealVfs::file_stat(metadata.clone())?;
         metadata_stat.revision = Some(node.revision);
         let mut stat = FuseStat::new(self.scope, metadata_stat);
+        stat.anonymous_files = stat.metadata.kind == VfsEntryKind::Directory;
+        stat.permissions = true;
         let nanoseconds =
             |seconds: i64, nanos: i64| i128::from(seconds) * 1_000_000_000 + i128::from(nanos);
         stat.atime_ns = Some(nanoseconds(metadata.atime(), metadata.atime_nsec()));

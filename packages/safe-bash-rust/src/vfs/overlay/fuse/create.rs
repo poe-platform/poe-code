@@ -178,7 +178,7 @@ impl OverlayFuse {
                 state.files.insert(handle, File { node: id, layer: 0, ino: created.entry.ino, fh: created.fh });
             }
             Ok(FuseCreatedEntry {
-                entry: FuseEntry { ino: self.inode(id), stat: self.qualify(id, created.entry.stat), boundary: node.boundary.map(|id| self.inode(id)) },
+                entry: FuseEntry { ino: self.inode(id), stat: self.qualify(id, 0, created.entry.stat)?, boundary: node.boundary.map(|id| self.inode(id)) },
                 fh: FuseFileHandle { scope: self.shared.scope, id: handle },
                 creation: created.creation, cleanup: created.cleanup,
             })

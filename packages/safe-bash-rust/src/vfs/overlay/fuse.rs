@@ -450,7 +450,25 @@ impl OverlayFuse {
             cleanup
         }
     }
-    fn qualify(&self, id: u64, mut stat: FuseStat) -> FuseStat {
+    fn qualify(&self, id: u64, layer: usize, mut stat: FuseStat) -> Result<FuseStat, String> {
+        let (node, generation) = {
+            let state = self.shared.state.lock().unwrap();
+            (state.nodes[&id].clone(), state.generation)
+        };
+        let upper = &self.shared.layers[0];
+        let atomic = upper.supports_atomic_observations() && self.shared.layers[1].supports_atomic_observations();
+        let upper_stat = if layer == 0 { Some(stat.clone()) }
+            else if upper.supports_atomic_observations() {
+                Some(upper.getattr(upper.root(), None, &Default::default())?)
+            } else { None };
+        let directory = stat.metadata.kind == VfsEntryKind::Directory;
+        stat.conditional_removal = directory && atomic && upper_stat.as_ref().is_some_and(|st| st.conditional_removal);
+        stat.tree_removal = false;
+        stat.tree_cleanup = directory && upper_stat.as_ref().is_some_and(|st| st.tree_cleanup);
+        stat.anonymous_files = directory && upper_stat.as_ref().is_some_and(|st| st.anonymous_files);
+        stat.atomic_publication = directory && (node.lower.is_none() || atomic) && upper_stat.as_ref().is_some_and(|st| st.atomic_publication);
+        stat.preserve_identity_publication = upper_stat.as_ref().is_some_and(|st| st.preserve_identity_publication)
+            && (layer == 0 || directory || stat.metadata.nlink == Some(1) && node.opens == 0);
         if stat.metadata.kind == VfsEntryKind::Directory {
             stat.metadata.identity = Some(EntryIdentity::OverlayDirectory {
                 scope: self.shared.scope,
@@ -460,12 +478,12 @@ impl OverlayFuse {
             stat.revision = stat.revision.map(|backing| FuseRevision {
                 scope: self.shared.scope,
                 identity: stat.metadata.identity.clone().unwrap(),
-                version: self.shared.state.lock().unwrap().generation,
+                version: generation,
                 backing: Some(Arc::new(backing)),
             });
         }
         stat.recursive_removal = false;
-        stat
+        Ok(stat)
     }
     fn maybe(
         &self,
@@ -770,9 +788,13 @@ impl OverlayFuse {
             let Some((id, boundary, _)) = acquired? else {
                 continue;
             };
+            let stat = match self.qualify(id, side, stat) {
+                Ok(stat) => stat,
+                Err(error) => { self.record(self.forget(self.inode(id), 1)); return Err(error); }
+            };
             return Ok(FuseEntry {
                 ino: self.inode(id),
-                stat: self.qualify(id, stat),
+                stat,
                 boundary: boundary.map(|id| self.inode(id)),
             });
         }
@@ -911,16 +933,18 @@ impl FuseFileSystem for OverlayFuse {
         options: &FuseOptions<'_>,
     ) -> Result<FuseStat, String> {
         options.check()?;
-        let stat = if let Some(fh) = fh {
+        if let Some(fh) = fh {
             let (file, _operation) = self.file(ino, fh)?;
-            self.shared.layers[file.layer].getattr(file.ino, Some(file.fh), options)?
+            let stat = self.shared.layers[file.layer].getattr(file.ino, Some(file.fh), options)?;
+            self.qualify(ino.id, file.layer, stat)
         } else {
             let (node, _operation) = self.admit(ino)?;
             let (layer, backing) = node.selected();
-            self.shared.layers[layer].getattr(backing, None, options)?
-        };
-        Ok(self.qualify(ino.id, stat))
+            let stat = self.shared.layers[layer].getattr(backing, None, options)?;
+            self.qualify(ino.id, layer, stat)
+        }
     }
+
     fn open<'a>(
         &'a self,
         ino: FuseInode,

@@ -68,7 +68,8 @@
     "tiny-http-mcp-server-rust": "dist/cli.js"
   },
   "dependencies": {
-    "mcp-protocol-rust": "*"
+    "mcp-protocol-rust": "*",
+    "@poe-code/safe-fs": "*"
   },
   "imports": {
     "#tiny-mcp-spawn": {

@@ -32,8 +32,7 @@ explicitly when deferred operations must keep the same environment selection.
 Both built-in backends expose `store.withLock(operation, { signal, timeoutMs })`
 for transactions spanning a read, external operation and write. Independent
 instances and processes serialize the same encrypted file or Keychain
-service/account; unrelated identities proceed independently. The default
-acquisition timeout is 30 seconds. Cancellation during acquisition does not
+service/account; unrelated identities proceed independently. Acquisition waits indefinitely unless a timeout is supplied. Cancellation during acquisition does not
 release the active owner's lock. Each acquisition retains its original signal
 and timeout before path checks wait, including nonenumerable declared options;
 replacing the caller's option handles cannot
@@ -45,8 +44,10 @@ and numeric tickets without credentials. Dead-owner claims are recovered;
 live claims are never stolen because of age. Empty directories remain so an
 arriving contender cannot race directory removal. Keychain lock storage defaults
 to `~/.auth-store/keychain-locks`; `keychainStore.lock` can select another
-directory or filesystem adapter. Injected encrypted-file adapters need
-`readdir` support when using transactions.
+directory or native `FuseFileSystem`. Both `fileStore.fs` and `keychainStore.lock.fs`
+borrow the caller’s native filesystem; the caller destroys it after use. When omitted,
+each operation opens and drains its own host filesystem, including the full lock
+transaction. Transaction storage must support native directory enumeration.
 
 ## Workers and portable hosts
 
@@ -59,7 +60,7 @@ API explicitly on any host. It exports `SafeFsSecretStore`, `MigratingSecretStor
 import { SafeFsSecretStore } from "auth-store/portable";
 
 const store = new SafeFsSecretStore({
-  fs, // Host-owned @poe-code/safe-fs FileSystem
+  fs, // Host-owned @poe-code/safe-fs FuseFileSystem
   filePath: "/credentials/service.enc",
   key: encryptionKey, // Host-managed AES-256-GCM CryptoKey; encrypt + decrypt usages
 });

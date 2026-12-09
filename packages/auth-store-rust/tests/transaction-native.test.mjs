@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Volume, createFsFromVolume } from "memfs";
+import { memory as createMemory } from "./native-memory.mjs";
 import { EncryptedFileStore, KeychainStore } from "../dist/index.js";
 import { withSecretStoreFileLock } from "./lock-entry.mjs";
 
 for (const backend of ["file", "keychain", "raw"]) {
   for (const cancelOriginal of [true, false]) {
     test(`${backend} locks capture cancellation before waiting for path checks (${cancelOriginal})`, async () => {
-      const memory = createFsFromVolume(new Volume()).promises;
+      const memory = createMemory();
       const entered = Promise.withResolvers(), resume = Promise.withResolvers();
       let waiting = true, calls = 0;
-      const fs = { ...memory, lstat: async (...args) => {
+      const fs = { ...memory, lookup: async (...args) => {
         if (waiting) { waiting = false; entered.resolve(); await resume.promise; }
-        return memory.lstat(...args);
+        return memory.lookup(...args);
       } };
       const controller = new AbortController(), reason = new Error("original lock cancellation");
       const options = { signal: controller.signal };
@@ -37,14 +37,14 @@ for (const backend of ["file", "keychain", "raw"]) {
 
 for (const backend of ["file", "keychain"]) {
   test(`${backend} transactions accept unlimited lock waits`, async () => {
-    const fs = createFsFromVolume(new Volume()).promises;
+    const fs = createMemory();
     const store = backend === "file"
       ? new EncryptedFileStore({ fs, salt: "lock-fixture", filePath: "/vault/session.enc" })
       : new KeychainStore({ service: "fixture", account: "fixture", lock: { fs, directory: "/locks" }, runCommand: async () => { throw new Error("must not access credentials"); } });
     assert.equal(await store.withLock(async () => "unlimited", { timeoutMs: Infinity }), "unlimited");
   });
   test(`${backend} transactions exclude independent owners and preserve waiter cancellation`, async () => {
-    const fs = createFsFromVolume(new Volume()).promises;
+    const fs = createMemory();
     const make = backend === "file"
       ? () => new EncryptedFileStore({ fs, salt: "lock-fixture", filePath: "/vault/session.enc" })
       : () => new KeychainStore({ service: "fixture", account: "fixture", lock: { fs, directory: "/locks" }, runCommand: async () => { throw new Error("must not access credentials"); } });

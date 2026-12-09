@@ -67,7 +67,10 @@ Runtime state is global to the local machine and lives under `~/.poe-code/state`
 - Template cache: `~/.poe-code/state/templates.json`
 - Runtime jobs: `~/.poe-code/state/jobs/<job_id>.json`
 
-Use `loadStateManager(homeDir)` for node-backed state or `createStateManager(homeDir, fs)` when tests need an injected filesystem.
+Use `loadStateManager(homeDir)` for host state or `createStateManager(homeDir, fs)`
+with a native `FuseFileSystem`. Each default registry operation opens and drains
+its own host filesystem, including queued mutations. Injected filesystems remain
+owned by the caller.
 
 ## Runtime Scope
 

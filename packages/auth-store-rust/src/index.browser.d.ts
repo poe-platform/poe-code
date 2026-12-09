@@ -1,4 +1,4 @@
-import type { FileSystem } from "@poe-code/safe-fs/core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 export interface SecretStoreLockOptions { signal?: AbortSignal; timeoutMs?: number; }
 export interface SecretStore {
   withLock?<T>(operation: () => Promise<T>, options?: SecretStoreLockOptions): Promise<T>;
@@ -6,7 +6,7 @@ export interface SecretStore {
   set(value: string): Promise<void>;
   delete(): Promise<void>;
 }
-export interface SafeFsSecretStoreInput { fs: FileSystem; filePath: string; key: CryptoKey; }
+export interface SafeFsSecretStoreInput { fs: FuseFileSystem; filePath: string; key: CryptoKey; }
 export declare class SafeFsSecretStore implements SecretStore {
   private readonly fs;
   private readonly filePath;

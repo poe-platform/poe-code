@@ -2,7 +2,7 @@
   "name": "@poe-code/config-mutations-rust",
   "version": "0.1.0",
   "private": true,
-  "description": "Additive own Rust configuration codecs and file mutations with zero npm runtime dependencies",
+  "description": "Rust configuration codecs and native FUSE file mutations",
   "type": "module",
   "license": "MIT",
   "exports": {
@@ -43,7 +43,6 @@
     "typescript": "5.9.3",
     "smol-toml": "1.7.0",
     "yaml": "^2.9.0",
-    "memfs": "4.56.10",
     "@poe-code/config-mutations": "*",
     "vitest": "4.1.11",
     "toolcraft-template-rust": "*"
@@ -65,5 +64,8 @@
     "directory": "packages/config-mutations-rust"
   },
   "main": "dist/index.js",
-  "types": "dist/index.d.ts"
+  "types": "dist/index.d.ts",
+  "dependencies": {
+    "@poe-code/safe-fs": "*"
+  }
 }

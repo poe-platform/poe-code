@@ -1,5 +1,6 @@
+import { readFuseDirectory, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { createFs } from "../../testing/native.js";
 import { createAuthStoreClientStore, createAuthStoreSessionStore } from "./auth-store-session-store.js";
 import { createDefaultOAuthClientProvider } from "./default-oauth-client-provider.js";
 import type { StoredOAuthSession } from "./types.js";
@@ -16,7 +17,7 @@ const session: StoredOAuthSession = { resource, authorizationServer: issuer, cli
     issuer, authorization_endpoint: `${issuer}/authorize`, token_endpoint: `${issuer}/token`, response_types_supported: ["code"], code_challenge_methods_supported: ["S256"]
   } } };
 function fixture() {
-  const fs = createFsFromVolume(new Volume()).promises;
+  const fs = createFs();
   return { fs, options: { backend: "file" as const, fileStore: { fs, salt: "namespace-fixture", filePath: "/home/test/session.enc",
     getMachineIdentity: () => ({ hostname: "host", username: "user" }) } } };
 }
@@ -27,8 +28,8 @@ it("isolates session records and initial-import tombstones across named profiles
   expect(await createAuthStoreSessionStore(f.options, "profile-b").load(resource)).toBeNull();
   expect(await createAuthStoreSessionStore(f.options).load(resource)).toBeNull();
   expect(await createAuthStoreSessionStore(f.options, "profile-a").load("HTTPS://RESOURCE.EXAMPLE:443/mcp")).toEqual(session);
-  expect(await f.fs.readdir("/home/test")).toHaveLength(1);
-  expect((await f.fs.readdir("/home/test")).join(" ")).not.toContain("profile-a");
+  expect(await readFuseDirectory(f.fs, "/home/test").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).toHaveLength(1);
+  expect((await readFuseDirectory(f.fs, "/home/test").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).join(" ")).not.toContain("profile-a");
 });
 
 it("isolates stored dynamic clients across profiles sharing an issuer", async () => {
@@ -74,17 +75,17 @@ it("keeps transaction writes on the originally locked credential record", async 
     await expect(createAuthStoreSessionStore(original, "profile-a").withLock!(resource, async () => "bypassed", { timeoutMs: 0 })).rejects.toThrow("lock");
     await store.save(resource, session);
     expect(await createAuthStoreSessionStore(original, "profile-a").load(resource)).toEqual(session);
-    expect(await f.fs.readdir("/home/test")).toHaveLength(2);
+    expect(await readFuseDirectory(f.fs, "/home/test").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).toHaveLength(2);
   }, { timeoutMs: 1000 });
-  const names = await f.fs.readdir("/home/test");
+  const names = await readFuseDirectory(f.fs, "/home/test").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)));
   expect(names.filter(name => name.endsWith(".enc"))).toHaveLength(1);
-  expect(await f.fs.readdir(`/home/test/${names.find(name => name.endsWith(".lock"))}`)).toEqual([]);
+  expect(await readFuseDirectory(f.fs, `/home/test/${names.find(name => name.endsWith(".lock"))}`).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).toEqual([]);
 });
 
 it("retains the original host filesystem dependency after option-handle replacement", async () => {
   const f = fixture(), original = { ...f.options, fileStore: { ...f.options.fileStore } };
   const store = createAuthStoreSessionStore(f.options, "profile-a");
-  f.options.fileStore.fs = createFsFromVolume(new Volume()).promises;
+  f.options.fileStore.fs = createFs();
   await store.save(resource, session);
   expect(await createAuthStoreSessionStore(original, "profile-a").load(resource)).toEqual(session);
 });
@@ -167,7 +168,7 @@ it("uses distinct Keychain accounts for profiles sharing the configured service/
 });
 
 it("captures Keychain identity, lock location and command dependency at creation", async () => {
-  const values = new Map<string, string>(), fs = createFsFromVolume(new Volume()).promises;
+  const values = new Map<string, string>(), fs = createFs();
   const runCommand = vi.fn(async (_command: string, args: string[]) => {
     const key = JSON.stringify([args[args.indexOf("-s") + 1], args[args.indexOf("-a") + 1]]);
     if (args[0] === "add-generic-password") { values.set(key, args[args.indexOf("-w") + 1]); return { stdout: "", stderr: "", exitCode: 0 }; }
@@ -182,7 +183,7 @@ it("captures Keychain identity, lock location and command dependency at creation
   options.keychainStore.lock.directory = "/locks/replacement";
   options.keychainStore.runCommand = vi.fn(async () => { throw new Error("replacement command invoked"); });
   await store.withLock!(resource, async () => {
-    expect(await fs.readdir("/locks/original")).toHaveLength(1);
+    expect(await readFuseDirectory(fs, "/locks/original").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).toHaveLength(1);
     await store.save(resource, session);
   }, { timeoutMs: 1000 });
   expect(await createAuthStoreSessionStore(original, "profile-a").load(resource)).toEqual(session);
@@ -213,11 +214,11 @@ it.each(["session", "client"] as const)("owns %s persistence settings before rea
     expect(await createAuthStoreClientStore(original, "profile-a").load(issuer)).toEqual(client);
   }
   expect(selected).toHaveBeenCalledTimes(1);
-  await expect(f.fs.stat("/replacement")).rejects.toMatchObject({ code: "ENOENT" });
+  await expect(statFusePath(f.fs, "/replacement")).rejects.toMatchObject({ code: "ENOENT" });
 });
 
 it("owns Keychain identity, lock and command settings before backend environment callbacks", async () => {
-  const fs = createFsFromVolume(new Volume()).promises, values = new Map<string, string>();
+  const fs = createFs(), values = new Map<string, string>();
   const runCommand = vi.fn(async (_command: string, args: string[]) => {
     const key = JSON.stringify([args[args.indexOf("-s") + 1], args[args.indexOf("-a") + 1]]);
     if (args[0] === "add-generic-password") { values.set(key, args[args.indexOf("-w") + 1]); return { stdout: "", stderr: "", exitCode: 0 }; }
@@ -234,10 +235,10 @@ it("owns Keychain identity, lock and command settings before backend environment
   } });
   const store = createAuthStoreSessionStore(options, "profile-a");
   await store.withLock!(resource, async () => {
-    expect(await fs.readdir("/locks/original")).toHaveLength(1);
+    expect(await readFuseDirectory(fs, "/locks/original").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).toHaveLength(1);
     await store.save(resource, session);
   }, { timeoutMs: 1000 });
   expect(await createAuthStoreSessionStore(original, "profile-a").load(resource)).toEqual(session);
   expect(replacement).not.toHaveBeenCalled();
-  await expect(fs.stat("/locks/replacement")).rejects.toMatchObject({ code: "ENOENT" });
+  await expect(statFusePath(fs, "/locks/replacement")).rejects.toMatchObject({ code: "ENOENT" });
 });

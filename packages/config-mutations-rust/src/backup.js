@@ -1,3 +1,4 @@
+import {statFusePath,readFuseDirectory,readFuseFile,writeFuseFile,removeFusePath} from '@poe-code/safe-fs/runtime-core';
 import {native} from './native.js';
 import {writeWalk} from './path.js';
 import {writeAtomically} from './io.js';
@@ -9,17 +10,17 @@ export async function applyBackup(mutation,context,target,content){
   if(request.kind==='error'){if(Object.hasOwn(request,'token'))throw pendingError;throw Error(request.message);}
   let response;
   try{switch(request.kind){
-   case 'lstat':response={kind:'link',flag:(await context.fs.lstat(request.path)).isSymbolicLink()};break;
+   case 'lstat':response={kind:'link',flag:(await statFusePath(context.fs,request.path,{followFinal:false})).type === "symlink"};break;
    case 'once':response={kind:'bool',flag:!!mutation.once};break;
    case 'dryRun':response={kind:'bool',flag:!!context.dryRun};break;
-   case 'readdir':response={kind:'entries',entries:await context.fs.readdir(request.path)};break;
+   case 'readdir':response={kind:'entries',entries:await (await readFuseDirectory(context.fs,request.path)).map(entry=>new TextDecoder().decode(entry.name))};break;
    case 'validateTimestamp':response={kind:'bool',flag:!Number.isNaN(Date.parse(request.timestamp))};break;
-   case 'readFile':response={kind:'content',content:await context.fs.readFile(request.path,'utf8')};break;
+   case 'readFile':response={kind:'content',content:new TextDecoder("utf-8",{ignoreBOM:true}).decode(await readFuseFile(context.fs,request.path))};break;
    case 'timestamp':response={kind:'timestamp',content:new Date().toISOString()};break;
    case 'walk':response={kind:'walk',walk:writeWalk(request.path,context.homeDir,context.paths)};break;
-   case 'writeFile':await context.fs.writeFile(request.path,request.content,{encoding:'utf8',flag:'wx'});response={kind:'unit'};break;
+   case 'writeFile':await writeFuseFile(context.fs,request.path,new TextEncoder().encode(request.content),{flag:'wx'});response={kind:'unit'};break;
    case 'writeAtomically':await writeAtomically(context,request.path,request.content);response={kind:'unit'};break;
-   case 'unlink':await context.fs.unlink(request.path);response={kind:'unit'};break;
+   case 'unlink':await removeFusePath(context.fs,request.path);response={kind:'unit'};break;
    default:throw Error(`Unknown backup filesystem request: ${request.kind}`);
   }}catch(error){
    const allowsMissing=request.kind==='lstat'||request.kind==='readdir'||request.kind==='readFile'&&request.missingAllowed||request.kind==='unlink'&&request.ignoreMissing;

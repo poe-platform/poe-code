@@ -10,7 +10,6 @@ import {
   type RunResult,
   type RunSpec
 } from "@poe-code/process-runner";
-import { createFsFromVolume, Volume } from "memfs";
 import { describe, expect, it, vi, onTestFinished } from "vitest";
 import type {
   DownloadResult,
@@ -43,9 +42,8 @@ interface MockEnv extends OpenedEnv {
 }
 
 function createRecordingState(): RecordingState {
-  const fs = createFsFromVolume(new Volume()).promises as unknown as NonNullable<
-    Parameters<typeof createStateManager>[1]
-  >;
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
   const state = createStateManager("/home/tester", fs);
   const jobs = state.jobs;
   const statuses: string[] = [];

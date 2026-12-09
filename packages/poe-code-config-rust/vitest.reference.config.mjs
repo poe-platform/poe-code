@@ -17,7 +17,7 @@ export default defineConfig({
           return;
         const modules = new Map([
           ["./schema-compiler.js","compile/schema-compiler"], ["../core.js","core"], ["../index.js","index"], ["../../../../src/config.js","index"],
-          ["./configured-services.js", "configured-services"], ["./config.js", "config"], ["./jobs.js", "state/jobs"], ["./templates.js", "state/templates"], ["./index.js", id.endsWith("/state/state.test.ts")?"state/index":"index"],
+          ["./configured-services.js", "configured-services"], ["./config.js", "config"], ["./jobs.js", "state/jobs"], ["./templates.js", "state/templates"], ["./index.js", id.includes("/state/")?"state/index":"index"],
           ["./inspect.js", "inspect"], ["./merge.js", "merge"],
           ["./resolve.js", "resolve"], ["./schema.js", "schema"],
           ["./store.js", "store"], ["./runtime.js", "runtime"],
@@ -51,7 +51,7 @@ export default defineConfig({
   ],
   test: {
     globals: true,
-    include: [path(new URL("tests/runtime-parity.test.ts",import.meta.url)), ...["compile/schema-compiler.test.ts", "configured-services.test.ts", "state/state.test.ts", "poe-code-config.test.ts", "runtime.test.ts", "memory.test.ts", "merge-callbacks.test.ts", "provider-config.test.ts"
+    include: [path(new URL("tests/runtime-parity.test.ts",import.meta.url)), ...["compile/schema-compiler.test.ts", "configured-services.test.ts", "state/state.test.ts", "state/native-filesystem.test.ts", "poe-code-config.test.ts", "runtime.test.ts", "memory.test.ts", "merge-callbacks.test.ts", "provider-config.test.ts"
     ].map((name) => path(new URL(name, root)))],
     environment: "node",
     fileParallelism: false,

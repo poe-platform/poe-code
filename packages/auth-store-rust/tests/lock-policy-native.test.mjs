@@ -1,7 +1,8 @@
+import { mkdirFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test } from "node:test";
-import { createFsFromVolume, Volume } from "memfs";
+import { memory as createMemory } from "./native-memory.mjs";
 import { withSecretStoreFileLock as own } from "./lock-entry.mjs";
 import { hasLockPredecessor } from "../dist/credential-transaction-lock.js";
 process.env.TSX_DISABLE_CACHE = "1";
@@ -79,7 +80,7 @@ test("native raw locks preserve timeout errors, abort precedence and callback ou
     for (const aborted of [false, true]) {
       const outcomes = [];
       for (const lock of [reference, own]) {
-        const fs = createFsFromVolume(new Volume()).promises;
+        const fs = createMemory();
         let calls = 0;
         try {
           outcomes.push({ result: await lock(fs, "/vault/locks", async () => { calls++; return "callback result"; }, { timeoutMs, signal: aborted ? AbortSignal.abort(invalid) : undefined }), calls });
@@ -98,9 +99,19 @@ test("native lock path admission preserves root handling, symlink diagnostics an
       const outcomes = [];
       for (const lock of [reference, own]) {
         const calls = [], stop = new Error("stop after path admission");
-        const fs = {
-          lstat: async target => { calls.push(["lstat", target]); return { isSymbolicLink: () => symlink }; },
-          mkdir: async (...args) => { calls.push(["mkdir", ...args]); throw stop; }
+        const memory = createMemory();
+        await mkdirFusePath(memory, "/var/tmp", { recursive: true });
+        await mkdirFusePath(memory, "/vault", { recursive: true });
+        if (symlink) {
+          await symlinkFusePath(memory, "/elsewhere", "/locks");
+          await symlinkFusePath(memory, "/elsewhere", "/var/locks");
+          await symlinkFusePath(memory, "/elsewhere", "/var/tmp/locks");
+          await symlinkFusePath(memory, "/elsewhere", "/vault/lock");
+        }
+        const fs = { ...memory,
+          lookup: async (...args) => { const name = new TextDecoder().decode(args[1]); calls.push(["lookup", name.endsWith(".claim") ? "claim" : name]); return memory.lookup(...args); },
+          mkdir: async (...args) => { calls.push(["mkdir", new TextDecoder().decode(args[1])]); throw stop; },
+          create: async () => { calls.push(["create"]); throw stop; }
         };
         let outcome;
         try { await lock(fs, directory, async () => { throw new Error("must not enter"); }); }

@@ -1,3 +1,4 @@
+import {statFusePath,readFuseFile,readFuseDirectory,mkdirFusePath,removeFusePath,setattrFusePath} from '@poe-code/safe-fs/runtime-core';
 import {applyConfig} from './config.js';
 import {isNotFound} from './fs-utils.js';
 import {applyTemplate} from './template.js';
@@ -50,19 +51,19 @@ async function applyFile(mutation,context,options){
   if(request.kind==='done')return {outcome:request.outcome,details};
   let response;
   try{switch(request.kind){
-   case 'chmodSupported':response={kind:'chmodSupported',flag:typeof context.fs.chmod==='function'};break;
-   case 'directoryOptions':{const supported=typeof context.fs.rm==='function';response={kind:'directoryOptions',flag:supported,force:supported?!!mutation.force:false};break;}
+   case 'chmodSupported':response={kind:'chmodSupported',flag:typeof context.fs.setattr==='function'};break;
+   case 'directoryOptions':{const supported=typeof context.fs.rmdir==='function';response={kind:'directoryOptions',flag:supported,force:supported?!!mutation.force:false};break;}
    case 'mode':response={kind:'mode',mode:mutation.mode};break;
    case 'dryRun':response={kind:'dryRun',flag:!!context.dryRun};break;
-   case 'lstat':response={kind:'link',flag:(await context.fs.lstat(request.path)).isSymbolicLink()};break;
-   case 'stat':{const stat=await context.fs.stat(targetPath);response={kind:'stat',mode:typeof stat.mode==='number'?stat.mode:undefined};break;}
-   case 'readFile':response={kind:'content',content:await context.fs.readFile(targetPath,'utf8')};break;
-   case 'readdir':response={kind:'count',count:(await context.fs.readdir(targetPath)).length};break;
+   case 'lstat':response={kind:'link',flag:(await statFusePath(context.fs,request.path,{followFinal:false})).type === "symlink"};break;
+   case 'stat':{const stat=await statFusePath(context.fs,targetPath);response={kind:'stat',mode:typeof stat.mode==='number'?stat.mode:undefined};break;}
+   case 'readFile':response={kind:'content',content:new TextDecoder("utf-8",{ignoreBOM:true}).decode(await readFuseFile(context.fs,targetPath))};break;
+   case 'readdir':response={kind:'count',count:(await (await readFuseDirectory(context.fs,targetPath)).map(entry=>new TextDecoder().decode(entry.name))).length};break;
    case 'guard':{if(mutation.whenContentMatches)mutation.whenContentMatches.lastIndex=0;const matches=!mutation.whenContentMatches||mutation.whenContentMatches.test(request.content);response={kind:'guard',flag:matches,whenEmpty:matches?!!mutation.whenEmpty:false};break;}
-   case 'mkdir':await context.fs.mkdir(targetPath,{recursive:true});response={kind:'unit'};break;
-   case 'rm':await context.fs.rm(targetPath,{recursive:true,force:true});response={kind:'unit'};break;
-   case 'unlink':await context.fs.unlink(targetPath);response={kind:'unit'};break;
-   case 'chmod':await context.fs.chmod(targetPath,mutation.mode);response={kind:'unit'};break;
+   case 'mkdir':await mkdirFusePath(context.fs,targetPath,{recursive:true});response={kind:'unit'};break;
+   case 'rm':await removeFusePath(context.fs,targetPath,{recursive:true,force:true});response={kind:'unit'};break;
+   case 'unlink':await removeFusePath(context.fs,targetPath);response={kind:'unit'};break;
+   case 'chmod':await setattrFusePath(context.fs,targetPath,{mode:mutation.mode});response={kind:'unit'};break;
    default:throw Error(`Unknown native filesystem request: ${request.kind}`);
   }}catch(error){
    if(!isNotFound(error))throw error;

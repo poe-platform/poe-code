@@ -1,3 +1,4 @@
+import {readFuseFile,removeFusePath} from '@poe-code/safe-fs/runtime-core';
 import {native} from './native.js';
 import {jsonFormat} from './json-config.js';
 import {tomlFormat} from './toml.js';
@@ -15,7 +16,7 @@ export function configRequests(mutation,context,options,raw,target,initial={}){
  return async function(request){
   switch(request.kind){
    case 'format':{const selection=native.configSelectFormat(raw,mutation.format);if(selection.error)throw Error(selection.error);format=formats[selection.format];return {kind:'unit'};}
-   case 'readFile':{try{return {kind:'content',content:await context.fs.readFile(target,'utf8')};}catch(error){if(!isNotFound(error))throw error;return {kind:'missing'};}}
+   case 'readFile':{try{return {kind:'content',content:new TextDecoder("utf-8",{ignoreBOM:true}).decode(await readFuseFile(context.fs,target))};}catch(error){if(!isNotFound(error))throw error;return {kind:'missing'};}}
    case 'parse':{try{current=format.parse(request.content);return {kind:'parsed',flag:true};}catch{return {kind:'parsed',flag:false};}}
    case 'fresh':current={};return {kind:'unit'};
    case 'backupInvalid':await applyBackup({kind:'invalidDocument'},context,target,request.content);return {kind:'unit'};
@@ -27,7 +28,7 @@ export function configRequests(mutation,context,options,raw,target,initial={}){
    case 'transform':{const {content,changed}=mutation.transform(current,options);next=content;return {kind:'transformed',changed:!!changed,deleted:content===null};}
    case 'serialize':{const content=request.original!==null&&format.serializeUpdate?format.serializeUpdate(request.original,current,next):format.serialize(next);return {kind:'serialized',content};}
    case 'writeAtomically':await writeAtomically(context,target,request.content);return {kind:'unit'};
-   case 'unlink':await context.fs.unlink(target);return {kind:'unit'};
+   case 'unlink':await removeFusePath(context.fs,target);return {kind:'unit'};
    default:throw Error(`Unknown config mutation request: ${request.kind}`);
   }
  };

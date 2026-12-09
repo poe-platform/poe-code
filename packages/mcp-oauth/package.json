@@ -28,7 +28,8 @@
     "@noble/hashes": "2.4.0"
   },
   "devDependencies": {
-    "tiny-oauth-test-server": "*"
+    "tiny-oauth-test-server": "*",
+    "@poe-code/safe-fs": "*"
   },
   "files": [
     "dist",

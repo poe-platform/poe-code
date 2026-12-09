@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { createFsFromVolume, Volume } from "memfs";
+import { test, afterEach } from "node:test";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { readFuseFile, writeFuseFile, statFusePath, removeFusePath, symlinkFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 process.env.TSX_DISABLE_CACHE = "1";
 const { tsImport } = await import("tsx/esm/api");
 const reference = await tsImport("../../auth-store/src/index.browser.ts", import.meta.url);
 const own = await import("auth-store-rust/portable");
 
+const owned = new Set();
+afterEach(async()=>{for(const fs of owned)await fs.destroy();owned.clear();});
 function memory() {
-  const fs = createFsFromVolume(new Volume()).promises;
-  return { ...fs, async lstat(path) { const stat = await fs.lstat(path); return { type: stat.isSymbolicLink() ? "symlink" : stat.isDirectory() ? "directory" : "file", mode: stat.mode }; } };
+  const fs = createMemoryFuseFileSystem();owned.add(fs);return fs;
 }
+
 const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 
 test("portable entry has the browser namespace and reads interoperable encrypted documents", async () => {
@@ -22,7 +25,7 @@ test("portable entry has the browser namespace and reads interoperable encrypted
       await store.set(value);
       assert.equal(await new own.SafeFsSecretStore({ fs, filePath: "/vault/secret", key }).get(), value.toWellFormed());
       assert.equal(await new reference.SafeFsSecretStore({ fs, filePath: "/vault/secret", key }).get(), value.toWellFormed());
-      assert.equal((await fs.lstat("/vault/secret")).mode & 0o777, 0o600);
+      assert.equal((await statFusePath(fs, "/vault/secret")).mode & 0o777, 0o600);
     }
     await store.delete(); await store.delete(); assert.equal(await store.get(), null);
   }
@@ -49,18 +52,23 @@ test("portable publication preserves staging ownership and failure identities", 
       const fs = memory(), trace = [], failure = { failure: "publication" }, cleanup = { failure: "cleanup" };
       const store = new factory.SafeFsSecretStore({ fs, filePath: "/vault/secret", key });
       await store.set("previous");
-      const write = fs.writeFile.bind(fs), remove = fs.rm.bind(fs);
-      fs.writeFile = async (path, ...args) => {
-        trace.push("write");
-        if (scenario === "write-collision") { await write(path, "another owner's staging"); throw Object.assign(new Error("collision"), { code: "EEXIST" }); }
-        await write(path, ...args); if (scenario === "write-partial") throw failure;
+      const write=fs.write,create=fs.create,unlink=fs.unlink;
+      fs.create=async(...args)=>{
+        if(scenario==="write-collision"){
+          const entry=await create(...args);
+          try {await write(entry.ino,entry.fh,0n,new TextEncoder().encode("another owner's staging"));}
+          finally {await fs.release(entry.ino,entry.fh);await fs.forget(entry.ino,1);}
+          throw Object.assign(new Error("collision"),{code:"EEXIST"});
+        }
+        return create(...args);
       };
-      fs.rename = async () => { trace.push("rename"); throw failure; };
-      fs.rm = async path => { trace.push("cleanup"); if (scenario === "cleanup") throw cleanup; return remove(path); };
-      if (scenario === "symlink") { await remove("/vault/secret"); await fs.symlink("/other", "/vault/secret"); }
+      fs.write=async(...args)=>{trace.push("write");const count=await write(...args);if(scenario==="write-partial")throw failure;return count;};
+      fs.rename=async()=>{trace.push("rename");throw failure;};
+      fs.unlink=async(...args)=>{trace.push("cleanup");if(scenario==="cleanup")throw cleanup;return unlink(...args);};
+      if(scenario==="symlink"){await removeFusePath(fs,"/vault/secret");await symlinkFusePath(fs,"/other","/vault/secret");}
       let outcome;
       try { await store.set("next"); } catch (error) { outcome = error === failure ? "publication" : error instanceof AggregateError ? [error.message, error.errors[0] === failure, error.errors[1] === cleanup] : error.message; }
-      outcomes.push({ outcome, trace, files: (await fs.readdir("/vault")).map(name => name.endsWith(".tmp") ? "staging" : name).sort() });
+      outcomes.push({ outcome, trace, files: (await readFuseDirectory(fs,"/vault")).map(entry=>new TextDecoder().decode(entry.name)).map(name => name.endsWith(".tmp") ? "staging" : name).sort() });
     }
     assert.deepEqual(outcomes[1], outcomes[0], scenario);
   }
@@ -85,10 +93,10 @@ test("portable reads reject malformed documents without modifying storage", asyn
   const valid = { version: 1, iv: btoa("x".repeat(12)), authTag: btoa("x".repeat(16)), ciphertext: "" };
   for (const document of ["{", "null", "[]", "{}", JSON.stringify(valid), ...["version", "iv", "authTag", "ciphertext"].flatMap(field => [JSON.stringify({ ...valid, [field]: null }), JSON.stringify({ ...valid, [field]: "!" })])]) {
     for (const factory of [reference, own]) {
-      const fs = memory(); await fs.writeFile("/secret", document);
+      const fs = memory(); await writeFuseFile(fs,"/secret",new TextEncoder().encode(document));
       const store = new factory.SafeFsSecretStore({ fs, filePath: "/secret", key });
       await assert.rejects(store.get(), { message: "Invalid encrypted credential document; reset the store explicitly to recover" });
-      assert.equal(await fs.readFile("/secret", "utf8"), document);
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs,"/secret")), document);
     }
   }
 });

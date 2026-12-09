@@ -1,10 +1,11 @@
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { promises as nodeFs } from "node:fs";
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
 import { homedir } from "node:os";
 import path from "node:path";
 import type { SecretStore } from "./types.js";
-import { withSecretStoreFileLock, type SecretStoreLockFileSystem, type SecretStoreLockOptions } from "./transaction-lock.js";
+import { withSecretStoreFileLock, type SecretStoreLockOptions } from "./transaction-lock.js";
 
 const SECURITY_CLI = "security";
 const KEYCHAIN_ITEM_NOT_FOUND_EXIT_CODE = 44;
@@ -29,22 +30,23 @@ export interface KeychainStoreInput {
   runCommand?: KeychainCommandRunner;
   service: string;
   account: string;
-  lock?: { fs?: SecretStoreLockFileSystem; directory?: string };
+  lock?: { fs?: FuseFileSystem; directory?: string };
 }
 
 export class KeychainStore implements SecretStore {
   private readonly runCommand: KeychainCommandRunner;
   private readonly service: string;
   private readonly account: string;
-  private readonly lockFs: SecretStoreLockFileSystem;
+  private readonly lockFs?: FuseFileSystem;
   private readonly lockDirectory: string;
 
   constructor(input: KeychainStoreInput) {
     this.runCommand = input.runCommand ?? runSecurityCommand;
     this.service = input.service.trim();
     this.account = input.account.trim();
-    this.lockFs = input.lock?.fs ?? nodeFs;
-    this.lockDirectory = input.lock?.directory ?? path.join(homedir(), ".auth-store", "keychain-locks");
+    this.lockFs = input.lock?.fs;
+    this.lockDirectory =
+      input.lock?.directory ?? path.join(homedir(), ".auth-store", "keychain-locks");
     if (this.service.length === 0) {
       throw new Error("Keychain service must not be empty");
     }
@@ -71,8 +73,28 @@ export class KeychainStore implements SecretStore {
   }
 
   async withLock<T>(operation: () => Promise<T>, options: SecretStoreLockOptions = {}): Promise<T> {
-    const identity = createHash("sha256").update(JSON.stringify([this.service, this.account])).digest("hex");
-    return withSecretStoreFileLock(this.lockFs, path.join(this.lockDirectory, identity), operation, options);
+    options = { ...options, signal: options.signal, timeoutMs: options.timeoutMs };
+    const fs = this.lockFs ?? (await openRealFuseFileSystem("/"));
+    let failed = false;
+    try {
+      const identity = createHash("sha256")
+        .update(JSON.stringify([this.service, this.account]))
+        .digest("hex");
+      return await withSecretStoreFileLock(
+        fs,
+        path.join(this.lockDirectory, identity),
+        operation,
+        options
+      );
+    } catch (error) {
+      failed = true;
+      throw error;
+    } finally {
+      if (!this.lockFs)
+        await fs.destroy().catch((error) => {
+          if (!failed) throw error;
+        });
+    }
   }
 
   async set(value: string): Promise<void> {
@@ -81,16 +103,7 @@ export class KeychainStore implements SecretStore {
     }
 
     const result = await this.executeSecurityCommand(
-      [
-        "add-generic-password",
-        "-s",
-        this.service,
-        "-a",
-        this.account,
-        "-U",
-        "-w",
-        value
-      ],
+      ["add-generic-password", "-s", this.service, "-a", this.account, "-U", "-w", value],
       "store secret in macOS Keychain"
     );
 
@@ -143,9 +156,8 @@ function runSecurityCommand(
     let stderr = "";
     let stdinErrorMessage: string | undefined;
     const appendStderr = (message: string): void => {
-      stderr = stderr.length === 0
-        ? message
-        : `${stderr}${stderr.endsWith("\n") ? "" : "\n"}${message}`;
+      stderr =
+        stderr.length === 0 ? message : `${stderr}${stderr.endsWith("\n") ? "" : "\n"}${message}`;
     };
     const appendStdinError = (): void => {
       if (stdinErrorMessage === undefined) {
@@ -174,8 +186,7 @@ function runSecurityCommand(
     }
 
     child.on("error", (error: NodeJS.ErrnoException) => {
-      const message =
-        error instanceof Error ? error.message : String(error ?? "Unknown error");
+      const message = error instanceof Error ? error.message : String(error ?? "Unknown error");
       appendStdinError();
       appendStderr(message);
       resolve({
@@ -212,18 +223,12 @@ function isKeychainEntryNotFound(result: KeychainCommandResult): boolean {
   return getCommandExitCode(result) === KEYCHAIN_ITEM_NOT_FOUND_EXIT_CODE;
 }
 
-function createSecurityCliFailure(
-  operation: string,
-  result: KeychainCommandResult
-): Error {
+function createSecurityCliFailure(operation: string, result: KeychainCommandResult): Error {
   const exitCode = getCommandExitCode(result);
   const details =
-    getCommandOutput(result, "stderr").trim()
-    || getCommandOutput(result, "stdout").trim();
+    getCommandOutput(result, "stderr").trim() || getCommandOutput(result, "stdout").trim();
   if (details) {
-    return new Error(
-      `Failed to ${operation}: security exited with code ${exitCode}: ${details}`
-    );
+    return new Error(`Failed to ${operation}: security exited with code ${exitCode}: ${details}`);
   }
 
   return new Error(`Failed to ${operation}: security exited with code ${exitCode}`);
@@ -234,10 +239,7 @@ function getCommandExitCode(result: KeychainCommandResult): number {
   return typeof value === "number" && Number.isInteger(value) ? value : 1;
 }
 
-function getCommandOutput(
-  result: KeychainCommandResult,
-  key: "stdout" | "stderr"
-): string {
+function getCommandOutput(result: KeychainCommandResult, key: "stdout" | "stderr"): string {
   const value = getOwnEntry(result, key);
   return typeof value === "string" ? value : "";
 }

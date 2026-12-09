@@ -2,7 +2,7 @@
 
 Credential storage with reusable Rust policy, native Node bindings and a portable
 WebAssembly entry point. This private additive package uses the existing safe-fs
-error and filesystem type contracts; it adds no new third-party dependencies.
+error and native `FuseFileSystem` contracts.
 
 - AES-256-GCM encrypted files compatible with `auth-store`.
 - Machine-bound scrypt keys, a bounded key cache, atomic writes and `0600` permissions.
@@ -24,7 +24,7 @@ const secret = await store.get();
 ```
 
 For browsers and Workers, provide an AES-256-GCM key with encrypt/decrypt usages
-and a filesystem supporting exclusive creation and atomic rename:
+and a host-owned `FuseFileSystem` supporting exclusive creation and atomic rename:
 
 ```ts
 import { SafeFsSecretStore } from "auth-store-rust/portable";
@@ -41,7 +41,10 @@ Rust owns document validation, credential and lock path admission, lock timeout
 and owner validation, claim ticket validation, ticket ordering, cleanup ownership,
 wait delays, Keychain command/result policy, backend selection and migration/rollback
 plans. Node supplies filesystem, process, cancellation, JSON and platform cryptography
-operations and preserves original error objects. Existing consumers are unchanged.
+operations and preserves original error objects. `fileStore.fs` and
+`keychainStore.lock.fs` borrow native filesystems owned by the caller. Without an
+injected filesystem, each operation opens and drains its own host filesystem; a
+lock keeps it alive until the transaction and claim cleanup finish.
 
 The completed-key cache retains at most 64 entries with least-recently-used eviction.
 Identity keys exceeding 16,384 UTF-16 units bypass caching. Concurrent derivations

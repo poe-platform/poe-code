@@ -1,6 +1,7 @@
+import { readFuseDirectory, writeFuseFile, readFuseFile, renameFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { setImmediate } from "node:timers/promises";
 import { expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { createFs } from "../../testing/native.js";
 import { createResourceBoundOAuthStores } from "./resource-bound-store.js";
 import { createDefaultOAuthClientProvider } from "./default-oauth-client-provider.js";
 import type { DefaultOAuthClientProviderOptions, OAuthDiscoveryResult } from "./types.js";
@@ -14,7 +15,7 @@ vi.mock("./loopback-authorization.js", async importOriginal => ({ ...await impor
   createLoopbackAuthorizationSession: async () => ({ redirectUri: "http://127.0.0.1:49152/callback", waitForCode: async () => "code", close: vi.fn() }) }));
 const original = "https://resource.example/mcp", changed = "https://other.example/mcp", issuer = "https://auth.example";
 function fixture() {
-  const fs = createFsFromVolume(new Volume()).promises;
+  const fs = createFs();
   const authStore = { backend: "file" as const, fileStore: { fs, filePath: "/home/test/identity.enc", salt: "fixture", getMachineIdentity: () => ({ hostname: "host", username: "user" }) } };
   let registrations = 0;
   const fetch = vi.fn(async (url: string | URL, _init?: RequestInit) => Response.json(String(url).endsWith("/register")
@@ -110,12 +111,12 @@ it("serializes URL transitions behind a rotating refresh for the same logical id
 it("fails closed on corrupt identity persistence before URL changes or imported-grant fallback", async () => {
   const f = fixture();
   expect(await f.login(original)).toEqual({ action: "retry" });
-  const [file] = await f.fs.readdir("/home/test");
-  await f.fs.writeFile(`/home/test/${file}`, "corrupted-private-record");
+  const [file] = await readFuseDirectory(f.fs, "/home/test").then(entries => entries.filter(entry => entry.type === "file").map(entry => new TextDecoder().decode(entry.name)));
+  await writeFuseFile(f.fs, `/home/test/${file}`, new TextEncoder().encode("corrupted-private-record"));
   const extra = { client: { mode: "static" as const, clientId: "imported-client" }, initialGrant: { resource: original,
     tokens: { accessToken: "private-import", tokenType: "Bearer" as const, expiresAt: null } } };
   for (const resource of [original, changed]) await expect(f.authorize(resource, "catalog", extra)).rejects.toThrow();
-  expect(await f.fs.readFile(`/home/test/${file}`, "utf8")).toBe("corrupted-private-record");
+  expect(await readFuseFile(f.fs, `/home/test/${file}`).then(bytes => new TextDecoder().decode(bytes))).toBe("corrupted-private-record");
   expect(f.fetch).toHaveBeenCalledTimes(2);
 });
 
@@ -139,8 +140,8 @@ it("does not retire credentials when a changed-URL challenge is canceled waiting
 it("explicitly resets a corrupt named envelope without reading it and withholds stale environment imports", async () => {
   const f = fixture();
   expect(await f.login(original)).toEqual({ action: "retry" });
-  const [file] = await f.fs.readdir("/home/test");
-  await f.fs.writeFile(`/home/test/${file}`, "corrupt-private-record");
+  const [file] = await readFuseDirectory(f.fs, "/home/test").then(entries => entries.filter(entry => entry.type === "file").map(entry => new TextDecoder().decode(entry.name)));
+  await writeFuseFile(f.fs, `/home/test/${file}`, new TextEncoder().encode("corrupt-private-record"));
   await createResourceBoundOAuthStores(f.authStore, undefined, "catalog").reset(original, { timeoutMs: 1000 });
   const extra = { client: { mode: "static" as const, clientId: "registered-client" }, initialGrant: { resource: original,
     tokens: { accessToken: "stale-environment-access", tokenType: "Bearer" as const, expiresAt: null } } };
@@ -161,12 +162,12 @@ it("recovers an authenticated envelope with invalid session contents without nee
 it("refuses explicit reset through a credential symlink", async () => {
   const f = fixture();
   expect(await f.login(original)).toEqual({ action: "retry" });
-  const [file] = await f.fs.readdir("/home/test");
-  const originalBytes = await f.fs.readFile(`/home/test/${file}`, "utf8");
-  await f.fs.rename(`/home/test/${file}`, "/home/test/target.enc");
-  await f.fs.symlink("/home/test/target.enc", `/home/test/${file}`);
+  const [file] = await readFuseDirectory(f.fs, "/home/test").then(entries => entries.filter(entry => entry.type === "file").map(entry => new TextDecoder().decode(entry.name)));
+  const originalBytes = await readFuseFile(f.fs, `/home/test/${file}`).then(bytes => new TextDecoder().decode(bytes));
+  await renameFusePath(f.fs, `/home/test/${file}`, "/home/test/target.enc");
+  await symlinkFusePath(f.fs, "/home/test/target.enc", `/home/test/${file}`);
   await expect(createResourceBoundOAuthStores(f.authStore, undefined, "catalog").reset(original)).rejects.toThrow("symbolic link");
-  expect(await f.fs.readFile("/home/test/target.enc", "utf8")).toBe(originalBytes);
+  expect(await readFuseFile(f.fs, "/home/test/target.enc").then(bytes => new TextDecoder().decode(bytes))).toBe(originalBytes);
 });
 
 it.each(["", " ", "😀".repeat(257)])("validates the namespace at the public resource store boundary", namespace => {
@@ -207,5 +208,5 @@ it("does not mutate credentials when reset is canceled while waiting for the sta
 it.each(["https://user:private-secret@resource.example/mcp", "https://resource.example/mcp#fragment", "https://resource.example/mcp#", "file:///private/record"])("rejects an unsafe reset resource before mutation", async resource => {
   const f = fixture();
   await expect(createResourceBoundOAuthStores(f.authStore, undefined, "catalog").reset(resource, { timeoutMs: 1000 })).rejects.toThrow("resource");
-  expect(await f.fs.readdir("/home/test").catch(() => [])).toEqual([]);
+  expect(await readFuseDirectory(f.fs, "/home/test").then(entries => entries.map(entry => new TextDecoder().decode(entry.name))).catch(() => [])).toEqual([]);
 });

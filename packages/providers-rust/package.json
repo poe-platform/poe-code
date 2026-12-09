@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "description": "Declarative Rust provider registry and credential policy with no npm runtime dependencies",
+  "description": "Declarative Rust provider registry and credential policy",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
@@ -41,5 +41,8 @@
     "type": "git",
     "url": "git+https://github.com/poe-platform/poe-code.git",
     "directory": "packages/providers-rust"
+  },
+  "dependencies": {
+    "@poe-code/safe-fs": "*"
   }
 }

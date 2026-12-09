@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { createMemFs } from "../../config-extends/testing/filesystem.js";
 import { resolveRuntime, parseRuntime } from "./runtime.js";
-import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+import { resolveFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 
 const { open } = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock("#config-filesystem", () => ({ openDefaultFileSystem: open }));
@@ -74,4 +74,48 @@ it("preserves the path validation failure when releasing its retained root fails
     release.mockRestore();
     await root.forget();
   }
+});
+
+it.each(["/outside", "../outside"])(
+  "rejects Docker input paths escaping cwd through a symlink to %s",
+  async (target) => {
+    const fs = await createMemFs({
+      "/repo/.poe-code/Dockerfile": "FROM scratch",
+      "/outside/Dockerfile": "FROM outside"
+    });
+    await symlinkFusePath(fs, target, "/repo/escape");
+    for (const [field, value] of [
+      ["dockerfile", "escape/Dockerfile"],
+      ["build_context", "escape"]
+    ]) {
+      await expect(
+        resolveRuntime({
+          cwd: "/repo",
+          fs,
+          config: { runtime: parseRuntime({ type: "docker", [field]: value }) }
+        })
+      ).rejects.toThrow(`runtime.${field} must remain inside runtime cwd /repo.`);
+    }
+  }
+);
+
+it("resolves an absolute symlink that stays within the Docker runtime cwd", async () => {
+  const fs = await createMemFs({ "/repo/build/Dockerfile": "FROM scratch" });
+  await symlinkFusePath(fs, "/repo/build", "/repo/source");
+  await expect(
+    resolveRuntime({
+      cwd: "/repo",
+      fs,
+      config: {
+        runtime: parseRuntime({
+          type: "docker",
+          dockerfile: "source/Dockerfile",
+          build_context: "source"
+        })
+      }
+    })
+  ).resolves.toMatchObject({
+    dockerfilePath: "/repo/source/Dockerfile",
+    buildContext: "/repo/source"
+  });
 });

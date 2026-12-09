@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { createFs } from "../../testing/native.js";
 import { createDefaultOAuthClientProvider } from "./default-oauth-client-provider.js";
 import { createAuthStoreClientStore, createAuthStoreSessionStore } from "./auth-store-session-store.js";
 import { normalizeStoredOAuthClient, parseOAuthClientRegistration } from "./client-registration.js";
@@ -49,7 +49,7 @@ it("requests JSON registration responses from content-negotiating issuers", asyn
 });
 
 it("preserves complete registration through the native client store", async () => {
-  const fs = createFsFromVolume(new Volume()).promises;
+  const fs = createFs();
   const store = createAuthStoreClientStore({ backend: "file", fileStore: { fs, filePath: "/home/test/clients.enc", salt: "fixture",
     getMachineIdentity: () => ({ hostname: "host", username: "user" }) } });
   const client = { clientId: "registered", clientSecret: "private-client-secret", requestedRedirectUri: "http://127.0.0.1:49152/callback", registration };
@@ -58,7 +58,7 @@ it("preserves complete registration through the native client store", async () =
 });
 
 it("does not retire a caller-owned native client cache when refresh returns invalid_client", async () => {
-  const fs = createFsFromVolume(new Volume()).promises;
+  const fs = createFs();
   const authStore = { backend: "file" as const, fileStore: { fs, filePath: "/home/test/caller.enc", salt: "fixture",
     getMachineIdentity: () => ({ hostname: "host", username: "user" }) } };
   const client = { clientId: "registered", clientSecret: "private-client-secret", registration, registrationOwnership: "caller" as const };

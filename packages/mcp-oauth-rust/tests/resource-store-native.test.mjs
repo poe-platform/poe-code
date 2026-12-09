@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { Volume, createFsFromVolume } from "memfs";
+import { memory as createMemory } from "./native-memory.mjs";
 import { createResourceBoundOAuthStores } from "../dist/index.js";
 const native = createRequire(import.meta.url)("../dist/mcp-oauth-rust.node");
 test("native identity transitions persist generation history and retire registrations", () => {
@@ -26,7 +26,7 @@ test("native identity transitions persist generation history and retire registra
   assert.equal(cache.find("issuer").found, false);
 });
 test("named identity peeks preserve history and explicit reset writes a replay tombstone", async () => {
-  const fs = createFsFromVolume(new Volume()).promises;
+  const fs = createMemory();
   const options = { backend: "file", fileStore: { fs, filePath: "/home/test/identity.enc", salt: "fixture", getMachineIdentity: () => ({ hostname: "host", username: "user" }) } };
   const stores = createResourceBoundOAuthStores(options, undefined, "catalog"), one = "https://one.example/", two = "https://two.example/";
   await stores.sessionStore.withLock(one, async () => {

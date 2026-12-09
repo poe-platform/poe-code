@@ -1,3 +1,4 @@
+import {statFusePath,writeFuseFile,renameFusePath,removeFusePath} from '@poe-code/safe-fs/runtime-core';
 import {native} from './native.js';
 import {randomUUID} from 'node:crypto';
 import {writeWalk} from './path.js';
@@ -11,11 +12,11 @@ export async function writeAtomically(context,target,content,{temporaryPath=()=>
   if(request.kind==='error'){if(Object.hasOwn(request,'token'))throw errors[request.token];throw Error(request.message);}
   let response;
   try{switch(request.kind){
-   case 'lstat':response={kind:'link',flag:(await context.fs.lstat(request.path)).isSymbolicLink()};break;
+   case 'lstat':response={kind:'link',flag:(await statFusePath(context.fs,request.path,{followFinal:false})).type === "symlink"};break;
    case 'tempPath':{const path=temporaryPath();response={kind:'temp',path,walk:writeWalk(path,context.homeDir,context.paths)};break;}
-   case 'writeFile':await context.fs.writeFile(request.path,request.content,{encoding:'utf8',flag:'wx'});response={kind:'unit'};break;
-   case 'rename':await context.fs.rename(request.from,request.to);response={kind:'unit'};break;
-   case 'unlink':await context.fs.unlink(request.path);response={kind:'unit'};break;
+   case 'writeFile':await writeFuseFile(context.fs,request.path,new TextEncoder().encode(request.content),{flag:'wx'});response={kind:'unit'};break;
+   case 'rename':await renameFusePath(context.fs,request.from,request.to);response={kind:'unit'};break;
+   case 'unlink':await removeFusePath(context.fs,request.path);response={kind:'unit'};break;
    default:throw Error(`Unknown atomic filesystem request: ${request.kind}`);
   }}catch(error){
    if(request.kind==='lstat'&&hasCode(error,'ENOENT'))response={kind:'missing'};

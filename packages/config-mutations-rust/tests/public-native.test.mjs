@@ -1,3 +1,5 @@
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/fs/memory';
+import {writeFuseFile} from '@poe-code/safe-fs/runtime-core';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import * as reference from '../../config-mutations/dist/index.js';
@@ -7,15 +9,18 @@ test('additive config package exposes the current SDK root API',async()=>{
  assert.equal(rust.renderTemplate('{{name}} {{#items}}[{{.}}]{{/items}}',{name:'<K>&',items:['🦀']}),reference.renderTemplate('{{name}} {{#items}}[{{.}}]{{/items}}',{name:'<K>&',items:['🦀']}));
  for(const value of [null,undefined,0,'value',[],new Date(),{},Object.create(null)])assert.equal(rust.isConfigObject(value),reference.isConfigObject(value));
 });
-test('root filesystem helpers preserve own-code boundaries, lazy code getters and IO receivers',async()=>{
+test('root filesystem helpers preserve own-code boundaries, lazy code getters and IO receivers',async t=>{
  const rust=await import('@poe-code/config-mutations-rust');
  const coded=Object.assign(Error('missing'),{code:'ENOENT'}),callable=Object.assign(()=>{},{code:'ENOENT'});
  for(const error of [null,undefined,0,'ENOENT',coded,{code:'ENOENT'},Object.create({code:'ENOENT'}),callable,{code:'EPERM'}])assert.equal(rust.isNotFound(error),reference.isNotFound(error));
  for(const fn of [rust,reference]){const events=[],failure=Error('code getter'),error={get code(){events.push('code');throw failure;}};assert.throws(()=>fn.isNotFound(error),e=>e===failure);assert.deepEqual(events,['code']);
-  const fs={async readFile(path,encoding){assert.equal(this,fs);assert.equal(path,'target');assert.equal(encoding,'utf8');return 'content';},async stat(path){assert.equal(this,fs);assert.equal(path,'target');return {};}};
-  assert.equal(await fn.readFileIfExists(fs,'target'),'content');assert.equal(await fn.pathExists(fs,'target'),true);
-  fs.readFile=fs.stat=async()=>{throw coded;};assert.equal(await fn.readFileIfExists(fs,'target'),null);assert.equal(await fn.pathExists(fs,'target'),false);
-  fs.readFile=fs.stat=async()=>{throw failure;};await assert.rejects(fn.readFileIfExists(fs,'target'),e=>e===failure);await assert.rejects(fn.pathExists(fs,'target'),e=>e===failure);
+  const fs=createMemoryFuseFileSystem();t.after(()=>fs.destroy());
+  await writeFuseFile(fs,'/target',new TextEncoder().encode('content'));
+  const getattr=fs.getattr;
+  fs.getattr=async function(...args){assert.equal(this,fs);return getattr(...args);};
+  assert.equal(await fn.readFileIfExists(fs,'/target'),'content');assert.equal(await fn.pathExists(fs,'/target'),true);
+  fs.getattr=async()=>{throw coded;};assert.equal(await fn.readFileIfExists(fs,'/target'),null);assert.equal(await fn.pathExists(fs,'/target'),false);
+  fs.getattr=async()=>{throw failure;};await assert.rejects(fn.readFileIfExists(fs,'/target'),e=>e===failure);await assert.rejects(fn.pathExists(fs,'/target'),e=>e===failure);
  }
 });
 test('root timestamp helper keeps host clock hooks and extended ISO years',async()=>{

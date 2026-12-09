@@ -44,7 +44,8 @@ results are ignored.
 Rust also owns job/template validation, accepted job statuses, integer exit-code
 checks, safe job identifiers and template hash admission. Node retains registry
 I/O, mutation promises, inherited/getter behavior, array hooks, dates and locale
-ordering.
+ordering. State registries accept a native `FuseFileSystem` owned by the caller;
+without one, each registry operation opens and drains its own host filesystem.
 
 Rust owns stable file deduplication, optional primitive text normalization and
 API shape admission. The owned provider/agent catalogs share the same addon. Node

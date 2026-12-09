@@ -1,19 +1,20 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Volume, createFsFromVolume } from "memfs";
+import { memory as createMemory } from "./native-memory.mjs";
 import * as own from "../dist/index.js";
 process.env.TSX_DISABLE_CACHE="1";
 const { tsImport } = await import("tsx/esm/api");
 const reference = await tsImport("../../auth-store/src/index.ts",import.meta.url);
-function memory() { return createFsFromVolume(new Volume()).promises; }
+function memory() { return createMemory(); }
 function config(fs,filePath="/home/test/.app/credentials.enc") { return {fs,filePath,salt:"rust-conformance-v1",getMachineIdentity:()=>({hostname:"host",username:"user"}),getRandomBytes:size=>Buffer.alloc(size,7)}; }
 const outcome = async action => { try { return {value:await action()}; } catch(error) { return {error:error.message,name:error.name,code:error.code}; } };
 test("native encrypted stores interoperate with original AES-GCM file documents", async () => {
   const fs=memory(); const a=new own.EncryptedFileStore(config(fs)); const b=new reference.EncryptedFileStore(config(fs));
   for(const value of ["","secret +🦊\ud800","line\nline","a".repeat(8192)]) {
     await a.set(value); const expected=Buffer.from(value).toString("utf8");assert.equal(await b.get(),expected);
-    const native=await fs.readFile(config(fs).filePath,"utf8");
-    await b.set(value); assert.equal(await a.get(),expected);assert.equal(await fs.readFile(config(fs).filePath,"utf8"),native);
+    const native=await readFuseFile(fs, config(fs).filePath).then(bytes => new TextDecoder().decode(bytes));
+    await b.set(value); assert.equal(await a.get(),expected);assert.equal(await readFuseFile(fs, config(fs).filePath).then(bytes => new TextDecoder().decode(bytes)),native);
   }
   await a.delete();assert.equal(await b.get(),null);
 });

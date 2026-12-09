@@ -1,4 +1,13 @@
 import {
+  statFusePath,
+  readFuseFile,
+  mkdirFusePath,
+  writeFuseFile,
+  setattrFusePath,
+  renameFusePath,
+  removeFusePath
+} from "@poe-code/safe-fs/runtime-core";
+import {
   createCipheriv,
   createDecipheriv,
   createHash,
@@ -6,7 +15,7 @@ import {
   randomUUID,
   scrypt
 } from "node:crypto";
-import { promises as defaultFs } from "node:fs";
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
 import { homedir, hostname, userInfo } from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -59,7 +68,7 @@ export function createCredentialStoreBindings(native) {
     #keyPromise = null;
     #throwOnInvalidDocument;
     constructor(input) {
-      this.#fs = input.fs ?? defaultFs;
+      this.#fs = input.fs;
       this.#salt = input.salt;
       this.#throwOnInvalidDocument = input.throwOnInvalidDocument ?? false;
       if (input.filePath === undefined) {
@@ -90,7 +99,7 @@ export function createCredentialStoreBindings(native) {
         (() => ({ hostname: hostname(), username: userInfo().username }));
       this.#random = input.getRandomBytes ?? randomBytes;
     }
-    async #assertPath(target) {
+    async #assertPath(fs, target) {
       const resolved = path.resolve(target);
       const relative = this.#start === null ? "" : path.relative(this.#start, resolved);
       const inside = relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
@@ -103,8 +112,8 @@ export function createCredentialStoreBindings(native) {
       );
       for (const current of paths) {
         try {
-          const stats = await this.#fs.lstat(current);
-          if (stats.isSymbolicLink())
+          const stats = await statFusePath(fs, current, { followFinal: false });
+          if (stats.type === "symlink")
             throw new Error(
               `Refusing to use encrypted credential path through symbolic link: ${current}`
             );
@@ -116,10 +125,20 @@ export function createCredentialStoreBindings(native) {
     }
     async withLock(operation, options = {}) {
       options = { ...options, signal: options.signal, timeoutMs: options.timeoutMs };
-      await this.#assertPath(`${this.#filePath}.lock`);
-      if (this.#fs.readdir === undefined)
-        throw new Error("Secret-store transaction locks require filesystem readdir support");
-      return withSecretStoreFileLock(this.#fs, `${this.#filePath}.lock`, operation, options);
+      const fs = this.#fs ?? (await openRealFuseFileSystem("/"));
+      let failed = false;
+      try {
+        await this.#assertPath(fs, `${this.#filePath}.lock`);
+        return await withSecretStoreFileLock(fs, `${this.#filePath}.lock`, operation, options);
+      } catch (error) {
+        failed = true;
+        throw error;
+      } finally {
+        if (!this.#fs)
+          await fs.destroy().catch((error) => {
+            if (!failed) throw error;
+          });
+      }
     }
     #getKey() {
       if (this.#keyPromise === null) {
@@ -151,88 +170,125 @@ export function createCredentialStoreBindings(native) {
       return this.#keyPromise;
     }
     async get() {
-      await this.#assertPath(this.#filePath);
-      let raw;
+      const fs = this.#fs ?? (await openRealFuseFileSystem("/"));
+      let failed = false;
       try {
-        raw = await this.#fs.readFile(this.#filePath, "utf8");
-      } catch (error) {
-        if (ownCode(error, "ENOENT")) return null;
-        throw error;
-      }
-      const document = native.parseDocument(raw);
-      if (document === null) {
-        if (this.#throwOnInvalidDocument)
-          throw new Error(
-            "Invalid encrypted credential document; reset the store explicitly to recover"
+        await this.#assertPath(fs, this.#filePath);
+        let raw;
+        try {
+          raw = await readFuseFile(fs, this.#filePath).then((bytes) =>
+            new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
           );
-        return null;
-      }
-      const key = await this.#getKey();
-      try {
-        const iv = Buffer.from(document.iv, "base64"),
-          tag = Buffer.from(document.authTag, "base64"),
-          ciphertext = Buffer.from(document.ciphertext, "base64");
-        if (iv.byteLength !== 12 || tag.byteLength !== 16) {
+        } catch (error) {
+          if (ownCode(error, "ENOENT")) return null;
+          throw error;
+        }
+        const document = native.parseDocument(raw);
+        if (document === null) {
           if (this.#throwOnInvalidDocument)
             throw new Error(
               "Invalid encrypted credential document; reset the store explicitly to recover"
             );
           return null;
         }
-        const decipher = createDecipheriv("aes-256-gcm", key, iv);
-        decipher.setAuthTag(tag);
-        return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
-      } catch {
-        if (this.#throwOnInvalidDocument)
-          throw new Error(
-            "Invalid encrypted credential document; reset the store explicitly to recover"
-          );
-        return null;
+        const key = await this.#getKey();
+        try {
+          const iv = Buffer.from(document.iv, "base64"),
+            tag = Buffer.from(document.authTag, "base64"),
+            ciphertext = Buffer.from(document.ciphertext, "base64");
+          if (iv.byteLength !== 12 || tag.byteLength !== 16) {
+            if (this.#throwOnInvalidDocument)
+              throw new Error(
+                "Invalid encrypted credential document; reset the store explicitly to recover"
+              );
+            return null;
+          }
+          const decipher = createDecipheriv("aes-256-gcm", key, iv);
+          decipher.setAuthTag(tag);
+          return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
+        } catch {
+          if (this.#throwOnInvalidDocument)
+            throw new Error(
+              "Invalid encrypted credential document; reset the store explicitly to recover"
+            );
+          return null;
+        }
+      } catch (error) {
+        failed = true;
+        throw error;
+      } finally {
+        if (!this.#fs)
+          await fs.destroy().catch((error) => {
+            if (!failed) throw error;
+          });
       }
     }
     async set(value) {
-      await this.#assertPath(this.#filePath);
-      const key = await this.#getKey();
-      const iv = this.#random(12);
-      const cipher = createCipheriv("aes-256-gcm", key, iv);
-      const ciphertext = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
-      const document = {
-        version: 1,
-        iv: iv.toString("base64"),
-        authTag: cipher.getAuthTag().toString("base64"),
-        ciphertext: ciphertext.toString("base64")
-      };
-      await this.#fs.mkdir(path.dirname(this.#filePath), { recursive: true });
-      await this.#assertPath(this.#filePath);
-      const temporary = `${this.#filePath}.${process.pid}.${randomUUID()}.tmp`;
-      let created = false;
+      const fs = this.#fs ?? (await openRealFuseFileSystem("/"));
+      let failed = false;
       try {
-        await this.#assertPath(temporary);
-        await this.#fs.writeFile(temporary, JSON.stringify(document), {
-          encoding: "utf8",
-          flag: "wx",
-          mode: 0o600
-        });
-        created = true;
-        await this.#fs.chmod(temporary, 0o600);
-        await this.#fs.rename(temporary, this.#filePath);
-      } catch (error) {
-        if (created || !ownCode(error, "EEXIST")) {
-          try {
-            await this.#fs.unlink(temporary);
-          } catch {
-            /* Preserve the write failure. */
+        await this.#assertPath(fs, this.#filePath);
+        const key = await this.#getKey();
+        const iv = this.#random(12);
+        const cipher = createCipheriv("aes-256-gcm", key, iv);
+        const ciphertext = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
+        const document = {
+          version: 1,
+          iv: iv.toString("base64"),
+          authTag: cipher.getAuthTag().toString("base64"),
+          ciphertext: ciphertext.toString("base64")
+        };
+        await mkdirFusePath(fs, path.dirname(this.#filePath), { recursive: true });
+        await this.#assertPath(fs, this.#filePath);
+        const temporary = `${this.#filePath}.${process.pid}.${randomUUID()}.tmp`;
+        let created = false;
+        try {
+          await this.#assertPath(fs, temporary);
+          await writeFuseFile(fs, temporary, new TextEncoder().encode(JSON.stringify(document)), {
+            flag: "wx",
+            mode: 0o600
+          });
+          created = true;
+          await setattrFusePath(fs, temporary, { mode: 0o600 });
+          await renameFusePath(fs, temporary, this.#filePath);
+        } catch (error) {
+          if (created || !ownCode(error, "EEXIST")) {
+            try {
+              await removeFusePath(fs, temporary);
+            } catch {
+              /* Preserve the write failure. */
+            }
           }
+          throw error;
         }
+      } catch (error) {
+        failed = true;
         throw error;
+      } finally {
+        if (!this.#fs)
+          await fs.destroy().catch((error) => {
+            if (!failed) throw error;
+          });
       }
     }
     async delete() {
-      await this.#assertPath(this.#filePath);
+      const fs = this.#fs ?? (await openRealFuseFileSystem("/"));
+      let failed = false;
       try {
-        await this.#fs.unlink(this.#filePath);
+        await this.#assertPath(fs, this.#filePath);
+        try {
+          await removeFusePath(fs, this.#filePath);
+        } catch (error) {
+          if (!ownCode(error, "ENOENT")) throw error;
+        }
       } catch (error) {
-        if (!ownCode(error, "ENOENT")) throw error;
+        failed = true;
+        throw error;
+      } finally {
+        if (!this.#fs)
+          await fs.destroy().catch((error) => {
+            if (!failed) throw error;
+          });
       }
     }
   }
@@ -250,7 +306,7 @@ export function createCredentialStoreBindings(native) {
         throw new Error(error.message);
       }
       this.#run = input.runCommand ?? runSecurityCommand;
-      this.#lockFs = input.lock?.fs ?? defaultFs;
+      this.#lockFs = input.lock?.fs;
       this.#lockDirectory =
         input.lock?.directory ?? path.join(homedir(), ".auth-store", "keychain-locks");
       this.#lockIdentity = createHash("sha256")
@@ -258,12 +314,25 @@ export function createCredentialStoreBindings(native) {
         .digest("hex");
     }
     async withLock(operation, options = {}) {
-      return withSecretStoreFileLock(
-        this.#lockFs,
-        path.join(this.#lockDirectory, this.#lockIdentity),
-        operation,
-        options
-      );
+      options = { ...options, signal: options.signal, timeoutMs: options.timeoutMs };
+      const fs = this.#lockFs ?? (await openRealFuseFileSystem("/"));
+      let failed = false;
+      try {
+        return await withSecretStoreFileLock(
+          fs,
+          path.join(this.#lockDirectory, this.#lockIdentity),
+          operation,
+          options
+        );
+      } catch (error) {
+        failed = true;
+        throw error;
+      } finally {
+        if (!this.#lockFs)
+          await fs.destroy().catch((error) => {
+            if (!failed) throw error;
+          });
+      }
     }
     async #execute(operation, value) {
       let args;

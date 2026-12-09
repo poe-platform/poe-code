@@ -1,11 +1,16 @@
+import {
+  readFuseFile,
+  mkdirFusePath,
+  readFuseDirectory,
+  statFusePath,
+  removeFusePath,
+  writeFuseFile,
+  renameFusePath
+} from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import {
-  assertPathHasNoSymbolicLinks,
-  defaultStateFs,
-  isNotFoundError,
-  type StateFileSystem
-} from "./fs.js";
+import { assertPathHasNoSymbolicLinks, withStateFileSystem, isNotFoundError } from "./fs.js";
 import { hasOwnErrorCode } from "../errors.js";
 
 export type JobStatus = "pending" | "running" | "exited" | "killed" | "lost";
@@ -43,10 +48,7 @@ export interface JobRegistry {
   remove(id: string): Promise<void>;
 }
 
-export function createJobRegistry(
-  homeDir: string,
-  fs: StateFileSystem = defaultStateFs
-): JobRegistry {
+export function createJobRegistry(homeDir: string, injectedFs?: FuseFileSystem): JobRegistry {
   const jobsDir = path.join(homeDir, ".poe-code", "state", "jobs");
   let pendingMutation: Promise<void> = Promise.resolve();
 
@@ -55,7 +57,7 @@ export function createJobRegistry(
     return path.join(jobsDir, `${id}.json`);
   }
 
-  async function assertSafeJobsDir(): Promise<void> {
+  async function assertSafeJobsDir(fs: FuseFileSystem): Promise<void> {
     await assertPathHasNoSymbolicLinks(
       fs,
       jobsDir,
@@ -63,7 +65,7 @@ export function createJobRegistry(
     );
   }
 
-  async function assertSafeJobPath(filePath: string): Promise<void> {
+  async function assertSafeJobPath(fs: FuseFileSystem, filePath: string): Promise<void> {
     await assertPathHasNoSymbolicLinks(
       fs,
       filePath,
@@ -71,11 +73,16 @@ export function createJobRegistry(
     );
   }
 
-  async function get(id: string): Promise<JobEntry | null> {
+  async function readJob(fs: FuseFileSystem, id: string): Promise<JobEntry | null> {
     const filePath = jobPath(id);
-    await assertSafeJobPath(filePath);
+    await assertSafeJobPath(fs, filePath);
     try {
-      return parseJobEntry(await fs.readFile(filePath, "utf8"), id);
+      return parseJobEntry(
+        await readFuseFile(fs, filePath).then((bytes) =>
+          new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+        ),
+        id
+      );
     } catch (error) {
       if (isNotFoundError(error)) {
         return null;
@@ -86,100 +93,112 @@ export function createJobRegistry(
   }
 
   async function put(entry: JobEntry): Promise<void> {
-    assertJobEntry(entry);
-    const filePath = jobPath(entry.id);
-    await mutate(async () => {
-      await assertSafeJobsDir();
-      await fs.mkdir(jobsDir, { recursive: true });
-      await assertSafeJobsDir();
-      await writeJobAtomically(filePath, entry);
+    return withStateFileSystem(injectedFs, async (fs) => {
+      assertJobEntry(entry);
+      const filePath = jobPath(entry.id);
+      await mutate(async () => {
+        await assertSafeJobsDir(fs);
+        await mkdirFusePath(fs, jobsDir, { recursive: true });
+        await assertSafeJobsDir(fs);
+        await writeJobAtomically(fs, filePath, entry);
+      });
     });
   }
 
   async function update(id: string, patch: Partial<JobEntry>): Promise<JobEntry | null> {
-    const filePath = jobPath(id);
-    return mutate(async () => {
-      await assertSafeJobsDir();
-      await fs.mkdir(jobsDir, { recursive: true });
-      await assertSafeJobsDir();
-      const current = await get(id);
-      if (current === null) {
-        return null;
-      }
+    return withStateFileSystem(injectedFs, async (fs) => {
+      const filePath = jobPath(id);
+      return mutate(async () => {
+        await assertSafeJobsDir(fs);
+        await mkdirFusePath(fs, jobsDir, { recursive: true });
+        await assertSafeJobsDir(fs);
+        const current = await readJob(fs, id);
+        if (current === null) {
+          return null;
+        }
 
-      const updated = {
-        ...current,
-        ...patch,
-        id: current.id
-      };
-      assertJobEntry(updated);
-      await writeJobAtomically(filePath, updated);
-      return updated;
+        const updated = {
+          ...current,
+          ...patch,
+          id: current.id
+        };
+        assertJobEntry(updated);
+        await writeJobAtomically(fs, filePath, updated);
+        return updated;
+      });
     });
   }
 
   async function list(filter: JobListFilter = {}): Promise<JobEntry[]> {
-    await assertSafeJobsDir();
-    let entries: string[];
+    return withStateFileSystem(injectedFs, async (fs) => {
+      await assertSafeJobsDir(fs);
+      let entries: string[];
 
-    try {
-      entries = await fs.readdir(jobsDir);
-    } catch (error) {
-      if (isNotFoundError(error)) {
-        return [];
-      }
-
-      throw error;
-    }
-
-    const jobs: JobEntry[] = [];
-    for (const entry of entries.sort()) {
-      if (!entry.endsWith(".json")) {
-        continue;
-      }
-
-      const filePath = path.join(jobsDir, entry);
-      await assertSafeJobPath(filePath);
-      const stat = await fs.stat(filePath);
-      if (!stat.isFile()) {
-        continue;
-      }
-
-      const job = parseJobEntry(
-        await fs.readFile(filePath, "utf8"),
-        entry.slice(0, -".json".length)
-      );
-      if (job !== null && matchesFilter(job, filter)) {
-        jobs.push(job);
-      }
-    }
-
-    jobs.sort((left, right) => startedAtTime(right) - startedAtTime(left));
-    return filter.limit === undefined ? jobs : jobs.slice(0, filter.limit);
-  }
-
-  async function remove(id: string): Promise<void> {
-    const filePath = jobPath(id);
-    await mutate(async () => {
-      await assertSafeJobsDir();
       try {
-        await fs.stat(jobsDir);
+        entries = await readFuseDirectory(fs, jobsDir).then((entries) =>
+          entries.map((entry) => new TextDecoder().decode(entry.name))
+        );
       } catch (error) {
         if (isNotFoundError(error)) {
-          return;
+          return [];
         }
 
         throw error;
       }
 
-      try {
-        await assertSafeJobPath(filePath);
-        await fs.unlink(filePath);
-      } catch (error) {
-        if (!isNotFoundError(error)) {
-          throw error;
+      const jobs: JobEntry[] = [];
+      for (const entry of entries.sort()) {
+        if (!entry.endsWith(".json")) {
+          continue;
+        }
+
+        const filePath = path.join(jobsDir, entry);
+        await assertSafeJobPath(fs, filePath);
+        const stat = await statFusePath(fs, filePath);
+        if (stat.type !== "file") {
+          continue;
+        }
+
+        const job = parseJobEntry(
+          await readFuseFile(fs, filePath).then((bytes) =>
+            new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+          ),
+          entry.slice(0, -".json".length)
+        );
+        if (job !== null && matchesFilter(job, filter)) {
+          jobs.push(job);
         }
       }
+
+      jobs.sort((left, right) => startedAtTime(right) - startedAtTime(left));
+      return filter.limit === undefined ? jobs : jobs.slice(0, filter.limit);
+    });
+  }
+
+  async function remove(id: string): Promise<void> {
+    return withStateFileSystem(injectedFs, async (fs) => {
+      const filePath = jobPath(id);
+      await mutate(async () => {
+        await assertSafeJobsDir(fs);
+        try {
+          await statFusePath(fs, jobsDir);
+        } catch (error) {
+          if (isNotFoundError(error)) {
+            return;
+          }
+
+          throw error;
+        }
+
+        try {
+          await assertSafeJobPath(fs, filePath);
+          await removeFusePath(fs, filePath);
+        } catch (error) {
+          if (!isNotFoundError(error)) {
+            throw error;
+          }
+        }
+      });
     });
   }
 
@@ -192,32 +211,38 @@ export function createJobRegistry(
     return mutation;
   }
 
-  async function writeJobAtomically(filePath: string, entry: JobEntry): Promise<void> {
-    await assertSafeJobPath(filePath);
-    await fs.mkdir(path.dirname(filePath), { recursive: true });
+  async function writeJobAtomically(
+    fs: FuseFileSystem,
+    filePath: string,
+    entry: JobEntry
+  ): Promise<void> {
+    await assertSafeJobPath(fs, filePath);
+    await mkdirFusePath(fs, path.dirname(filePath), { recursive: true });
     const tempPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
     let tempCreated = false;
 
     try {
-      await assertSafeJobPath(tempPath);
-      await fs.writeFile(tempPath, `${JSON.stringify(entry, null, 2)}\n`, {
-        encoding: "utf8",
-        flag: "wx"
-      });
+      await assertSafeJobPath(fs, tempPath);
+      await writeFuseFile(
+        fs,
+        tempPath,
+        new TextEncoder().encode(`${JSON.stringify(entry, null, 2)}\n`),
+        { flag: "wx" }
+      );
       tempCreated = true;
-      await assertSafeJobPath(filePath);
-      await fs.rename(tempPath, filePath);
+      await assertSafeJobPath(fs, filePath);
+      await renameFusePath(fs, tempPath, filePath);
     } catch (error) {
       if (tempCreated || !isAlreadyExistsError(error)) {
-        await removeTempFile(tempPath).catch(() => undefined);
+        await removeTempFile(fs, tempPath).catch(() => undefined);
       }
       throw error;
     }
   }
 
-  async function removeTempFile(tempPath: string): Promise<void> {
+  async function removeTempFile(fs: FuseFileSystem, tempPath: string): Promise<void> {
     try {
-      await fs.unlink(tempPath);
+      await removeFusePath(fs, tempPath);
     } catch (error) {
       if (!isNotFoundError(error)) {
         throw error;
@@ -226,7 +251,7 @@ export function createJobRegistry(
   }
 
   return {
-    get,
+    get: (id) => withStateFileSystem(injectedFs, (fs) => readJob(fs, id)),
     put,
     update,
     list,
@@ -323,5 +348,3 @@ function isJobStatus(value: unknown): value is JobStatus {
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
-
-export type { StateFileSystem } from "./fs.js";

@@ -1,6 +1,7 @@
+import { readFuseDirectory, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { setImmediate } from "node:timers/promises";
 import { expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { createFs } from "../../testing/native.js";
 import { createResourceBoundOAuthStores, createDefaultOAuthClientProvider, type StoredOAuthSession } from "../index.js";
 vi.mock("node:crypto", async importOriginal => {
   const actual = await importOriginal<typeof import("node:crypto")>();
@@ -10,7 +11,7 @@ vi.mock("node:crypto", async importOriginal => {
 });
 const resource = "https://resource.example/mcp", issuer = "https://auth.example";
 function fixture() {
-  const fs = createFsFromVolume(new Volume()).promises;
+  const fs = createFs();
   const authStore = { backend: "file" as const, fileStore: { fs, filePath: "/home/test/import.enc", salt: "fixture", getMachineIdentity: () => ({ hostname: "host", username: "user" }) } };
   return { fs, authStore, stores: createResourceBoundOAuthStores(authStore, undefined, "catalog") };
 }
@@ -37,7 +38,7 @@ it("imports the original client and grant atomically for a fresh provider withou
 });
 it("replaces corrupt native documents without decrypting old credentials", async () => {
   const f = fixture(); await f.stores.reset(resource);
-  const [file] = await f.fs.readdir("/home/test"); await f.fs.writeFile(`/home/test/${file}`, "corrupt-private-record");
+  const [file] = await readFuseDirectory(f.fs, "/home/test").then(entries => entries.filter(entry => entry.type === "file").map(entry => new TextDecoder().decode(entry.name))); await writeFuseFile(f.fs, `/home/test/${file}`, new TextEncoder().encode("corrupt-private-record"));
   await f.stores.importSession(grant());
   expect(await f.stores.sessionStore.load(resource)).toEqual(grant());
 });
@@ -164,9 +165,9 @@ it.each(["reset", "import", "transaction"] as const)("retains the original %s si
 
 it("checks original transaction cancellation after an active identity reconciliation write", async () => {
   const f = fixture(), entered = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>();
-  const rename = f.fs.rename.bind(f.fs);
+  const rename = f.fs.rename!.bind(f.fs);
   const intercepted = vi.spyOn(f.fs, "rename").mockImplementation(async (...args) => {
-    if (String(args[1]).endsWith(".enc")) { entered.resolve(); await resume.promise; }
+    if (new TextDecoder().decode(args[3]).endsWith(".enc")) { entered.resolve(); await resume.promise; }
     return rename(...args);
   });
   const controller = new AbortController(), reason = new Error("cancel active identity reconciliation"), options = { signal: controller.signal, timeoutMs: 1000 };
@@ -187,17 +188,17 @@ it.each(["resource", "issuer", "metadata-empty", "metadata-named"])("rejects fra
   if (field === "metadata-empty") session.discovery.resourceMetadata.resource = resource + "#";
   if (field === "metadata-named") session.discovery.resourceMetadata.resource = resource + "#private";
   await expect(f.stores.importSession(session)).rejects.toThrow(new Error("Invalid OAuth import session or resource binding"));
-  expect(await f.fs.readdir("/home/test").catch(() => [])).toEqual([]);
+  expect(await readFuseDirectory(f.fs, "/home/test").then(entries => entries.map(entry => new TextDecoder().decode(entry.name))).catch(() => [])).toEqual([]);
 });
 
 it("rejects an empty-fragment issuer in a stored client map without rewriting the record", async () => {
   const f = fixture();
   await f.stores.reset(resource);
   await f.stores.clientStore.save(issuer + "#", grant().client);
-  const [file] = await f.fs.readdir("/home/test"), before = await f.fs.readFile(`/home/test/${file}`, "utf8");
+  const [file] = await readFuseDirectory(f.fs, "/home/test").then(entries => entries.filter(entry => entry.type === "file").map(entry => new TextDecoder().decode(entry.name))), before = await readFuseFile(f.fs, `/home/test/${file}`).then(bytes => new TextDecoder().decode(bytes));
   const fresh = createResourceBoundOAuthStores(f.authStore, undefined, "catalog");
   await expect(fresh.sessionStore.load(resource)).rejects.toThrow(new Error("Invalid stored OAuth resource client"));
-  expect(await f.fs.readFile(`/home/test/${file}`, "utf8")).toBe(before);
+  expect(await readFuseFile(f.fs, `/home/test/${file}`).then(bytes => new TextDecoder().decode(bytes))).toBe(before);
 });
 
 it("retains escaped hash data through explicit import and reset", async () => {
@@ -218,13 +219,13 @@ it.each(["?", "?private=marker"])("rejects an imported issuer query before repla
   const f = fixture(), session = grant();
   session.authorizationServer += query; session.discovery.authorizationServerMetadata.issuer = session.authorizationServer;
   await expect(f.stores.importSession(session)).rejects.toThrow(new Error("Invalid OAuth import session or resource binding"));
-  expect(await f.fs.readdir("/home/test").catch(() => [])).toEqual([]);
+  expect(await readFuseDirectory(f.fs, "/home/test").then(entries => entries.map(entry => new TextDecoder().decode(entry.name))).catch(() => [])).toEqual([]);
 });
 
 it.each(["?", "?private=marker"])("rejects a stored client-map issuer query without rewriting it: %s", async query => {
   const f = fixture(); await f.stores.reset(resource); await f.stores.clientStore.save(issuer + query, grant().client);
-  const [file] = await f.fs.readdir("/home/test"), before = await f.fs.readFile(`/home/test/${file}`, "utf8");
+  const [file] = await readFuseDirectory(f.fs, "/home/test").then(entries => entries.filter(entry => entry.type === "file").map(entry => new TextDecoder().decode(entry.name))), before = await readFuseFile(f.fs, `/home/test/${file}`).then(bytes => new TextDecoder().decode(bytes));
   await expect(createResourceBoundOAuthStores(f.authStore, undefined, "catalog").sessionStore.load(resource))
     .rejects.toThrow(new Error("Invalid stored OAuth resource client"));
-  expect(await f.fs.readFile(`/home/test/${file}`, "utf8")).toBe(before);
+  expect(await readFuseFile(f.fs, `/home/test/${file}`).then(bytes => new TextDecoder().decode(bytes))).toBe(before);
 });

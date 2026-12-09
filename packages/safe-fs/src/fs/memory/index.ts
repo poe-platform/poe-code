@@ -713,7 +713,6 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         this.permission(directory, 1, "lookup", name);
         const node = directory.entries.get(name);
         if (!node) return fail("ENOENT", "lookup");
-        if (node.type === "directory") this.directoryLocations.set(node, { parent: directory, name });
         return retain(node);
       },
       create: async (parent, bytes, options) => {
@@ -1323,7 +1322,6 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
           if (node === DUMMY_POOL_FILE_NODE) continue;
           const name = entries._keys[index]!;
           const bytes = encoder.encode(name);
-          if (decoder.decode(bytes) !== name) return fail("ENOTSUP", "readdir");
           if (bytes.length > 255) return fail("ENAMETOOLONG", "readdir");
           result.push({ name: bytes, type: node.type, nextOffset: BigInt(position) });
         }

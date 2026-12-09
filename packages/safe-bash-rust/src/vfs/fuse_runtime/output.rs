@@ -236,6 +236,7 @@ pub async fn write_fuse_file(
         ..options.clone()
     };
     let mut file = open_fuse_output(fs, path, &acquisition).await?;
+    file.discard_on_drop = true;
     let mut offset = 0;
     let result = write_output_chunk(&file, bytes, &mut offset, options);
     finish_output(&mut file, offset, result, options).await
@@ -323,12 +324,14 @@ async fn finish_output(
     } else {
         result
     };
-    combine_cleanup(result, file.release(&Default::default()))
+    let release = file.release(&FuseReleaseOptions { discard: result.is_err() });
+    combine_cleanup(result, release)
 }
 
 /// Ordinary streaming output applies backpressure per chunk and retains the
 /// original file through every write. Cancellation stops a pending producer;
-/// prefixes already written remain unless this operation owns exclusive cleanup.
+/// committed prefixes remain unless this operation owns exclusive cleanup.
+/// Failed or dropped writes discard any payload still private to the handle.
 pub fn write_fuse_file_stream<'a>(
     fs: &'a dyn FuseFileSystem,
     path: &'a [u8],
@@ -349,6 +352,7 @@ pub fn write_fuse_file_stream<'a>(
             ..options.clone()
         };
         let mut file = open_fuse_output(fs, path, &acquisition).await?;
+        file.discard_on_drop = true;
         // Retire source resources before the handle if this future is dropped.
         let mut source = source;
         let mut cancel = options

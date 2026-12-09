@@ -281,3 +281,44 @@ for (const view of ["direct", "mount", "overlay"]) test(`failed conditional open
     } finally { await fs.destroy(); await raw.destroy(); await lower.destroy(); }
   }
 });
+
+for (const view of ["direct", "mount", "overlay"]) test(`failed output discards private payload through ${view}`, async () => {
+  for (const action of ["flush", "write", "source", "cancel", "success", "committed"]) {
+    const raw = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+    await writeFuseFile(raw, "/file", bytes("original"));
+    const controller = new AbortController();
+    let pending = new Uint8Array(), releases = 0;
+    const provider = { ...raw,
+      async fileInfo(...args: Parameters<NonNullable<typeof raw.fileInfo>>) { return { ...await raw.fileInfo!(...args), publication: "conditional" as const }; },
+      async append(ino, fh, data: Uint8Array, options) {
+        if (action === "committed") return raw.append!(ino, fh, data, options);
+        if (action === "write" && pending.length) throw new FsError("ENOSPC");
+        const count = action === "write" ? Math.min(2, data.length) : data.length;
+        const position = 8n + BigInt(pending.length);
+        pending = new Uint8Array([...pending, ...data.slice(0, count)]);
+        if (action === "cancel") controller.abort(new Error("cancelled"));
+        return { count, position };
+      },
+      async flush(ino, fh) {
+        if (action === "flush") throw new FsError("EAGAIN");
+        if (pending.length) await raw.append!(ino, fh, pending);
+        pending = new Uint8Array();
+      },
+      async release(ino, fh, options?: { discard?: boolean }) {
+        releases++;
+        if (pending.length && !options?.discard) await raw.append!(ino, fh, pending);
+        pending = new Uint8Array();
+        await raw.release(ino, fh);
+      },
+    };
+    const fs = view === "mount" ? createMountFuseFileSystem([{ path: "/", core: provider }])
+      : view === "overlay" ? createOverlayFuseFileSystem({ lower, upper: provider }) : provider;
+    async function* source() { yield bytes("private"); throw new FsError("EIO"); }
+    try {
+      const result = writeFuseFile(fs, "/file", ["source", "committed"].includes(action) ? source() : bytes("private"), { flag: "a", signal: controller.signal });
+      if (action === "success") await result; else await assert.rejects(result);
+      assert.equal(releases, 1);
+      assert.deepEqual(await readFuseFile(raw, "/file"), bytes(["success", "committed"].includes(action) ? "originalprivate" : "original"), `${view}/${action}`);
+    } finally { await fs.destroy(); await raw.destroy(); await lower.destroy(); }
+  }
+});

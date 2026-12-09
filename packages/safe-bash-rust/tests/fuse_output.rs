@@ -226,6 +226,10 @@ struct PartialFs {
     move_parent: bool,
     conditional: bool,
     publish_on_release: bool,
+    private_payload: bool,
+    pending_payload: std::sync::Mutex<Vec<u8>>,
+    fail_second_append: bool,
+    cancel_after_append: Option<safe_bash_rust::CancellationToken>,
     cancel_after_truncate: Option<safe_bash_rust::CancellationToken>,
     cancel_after_flush: Option<safe_bash_rust::CancellationToken>,
     truncate_gate: Option<safe_bash_rust::CancellationToken>,
@@ -252,6 +256,10 @@ impl PartialFs {
             move_parent: false,
             conditional: false,
             publish_on_release: false,
+            private_payload: false,
+            pending_payload: Default::default(),
+            fail_second_append: false,
+            cancel_after_append: None,
             cancel_after_truncate: None,
             cancel_after_flush: None,
             truncate_gate: None,
@@ -305,6 +313,8 @@ impl FuseFileSystem for PartialFs {
             assert_eq!((pending_ino, pending_fh), (ino, fh));
             fuse_async::block_on(self.inner.setattr(ino, &FuseAttributes { size: Some(0), ..Default::default() }, Some(fh), &Default::default()))?;
         }
+        let pending = std::mem::take(&mut *self.pending_payload.lock().unwrap());
+        if !pending.is_empty() { self.inner.append(ino, fh, &pending, &Default::default())?; }
         self.inner.flush(ino, fh, options)?;
         if let Some(cancel) = &self.cancel_after_flush { cancel.cancel(); }
         Ok(())
@@ -459,6 +469,14 @@ impl FuseFileSystem for PartialFs {
         if self.refuse_payload == Some(FuseWriteOperation::Append) {
             return Err("ENOTSUP: payload unavailable".into());
         }
+        if self.private_payload {
+            let mut pending = self.pending_payload.lock().unwrap();
+            if self.fail_second_append && !pending.is_empty() { return Err("ENOSPC: append failed".into()); }
+            let count = bytes.len().min(self.maximum);
+            pending.extend_from_slice(&bytes[..count]);
+            if let Some(cancel) = &self.cancel_after_append { cancel.cancel(); }
+            return Ok(FuseAppendResult { count, position: Some(self.storage.read_file("/file").unwrap().len() as u64 + pending.len() as u64 - count as u64) });
+        }
         self.writes.lock().unwrap().push(bytes.len());
         self.inner
             .append(ino, fh, &bytes[..bytes.len().min(self.maximum)], options)
@@ -485,6 +503,8 @@ impl FuseFileSystem for PartialFs {
         if !options.discard && self.publish_on_release && pending.is_some() {
             fuse_async::block_on(self.inner.setattr(ino, &FuseAttributes { size: Some(0), ..Default::default() }, Some(fh), &Default::default()))?;
         }
+        let payload = std::mem::take(&mut *self.pending_payload.lock().unwrap());
+        if !options.discard && !payload.is_empty() { self.inner.append(ino, fh, &payload, &Default::default())?; }
         self.releases
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.inner.release(ino, fh, options)
@@ -1230,5 +1250,56 @@ fn failed_and_dropped_conditional_opens_discard_only_private_changes() {
         assert_eq!(storage.read_file("/file").unwrap(), if action == "committed" { b"".as_slice() } else { b"original" }, "{view}/{action} discarded the wrong changes");
         assert_eq!(provider.releases.load(Ordering::Relaxed), 1);
         fuse_async::block_on(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn failed_and_dropped_output_discards_private_payload_through_views() {
+    use safe_bash_rust::vfs::mount::{FuseMount, MountFuse};
+    use safe_bash_rust::vfs::overlay::OverlayFuse;
+    use std::{sync::{Arc, atomic::Ordering}, task::{Context, Poll}};
+    struct Source { first: bool, action: &'static str }
+    impl FuseByteSource for Source {
+        fn poll_next(&mut self, _: &mut Context<'_>) -> Poll<Option<Result<Vec<u8>, String>>> {
+            if self.first { self.first = false; return Poll::Ready(Some(Ok(b"private".to_vec()))); }
+            match self.action {
+                "source" => Poll::Ready(Some(Err("EIO: source failed".into()))),
+                "drop" => Poll::Pending,
+                _ => Poll::Ready(None),
+            }
+        }
+        fn poll_close(&mut self, _: &mut Context<'_>) -> Poll<Result<(), String>> { Poll::Ready(Ok(())) }
+    }
+    for view in ["direct", "mount", "overlay"] {
+        for action in ["flush", "write", "source", "cancel", "drop", "success", "committed"] {
+            let storage = MemoryVfs::new(); storage.write_file("/file", b"original").unwrap();
+            let cancel = safe_bash_rust::CancellationToken::new();
+            let mut provider = PartialFs::new(&storage);
+            provider.conditional = true; provider.private_payload = action != "committed";
+            provider.flush_error = action == "flush";
+            provider.fail_second_append = action == "write";
+            if action == "write" { provider.maximum = 2; }
+            if action == "cancel" { provider.cancel_after_append = Some(cancel.clone()); }
+            let provider = Arc::new(provider);
+            let fs: Arc<dyn FuseFileSystem> = match view {
+                "mount" => Arc::new(MountFuse::new(vec![FuseMount { path: "/".into(), core: provider.clone(), read_only: false }]).unwrap()),
+                "overlay" => Arc::new(OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), provider.clone()).unwrap()),
+                _ => provider.clone(),
+            };
+            let options = OpenFuseOutputOptions { flag: FuseCreateFlag::Append, resolution: ResolveFusePathOptions { operation: FuseOptions { cancel: Some(&cancel), ..Default::default() }, ..Default::default() }, ..Default::default() };
+            let result = if matches!(action, "flush" | "write" | "success") {
+                fuse_async::block_on(write_fuse_file(fs.as_ref(), b"/file", b"private", &options))
+            } else {
+                let mut future = write_fuse_file_stream(fs.as_ref(), b"/file", Box::new(Source { first: true, action: if action == "committed" { "source" } else { action } }), &options);
+                if action == "drop" {
+                    assert!(future.as_mut().poll(&mut Context::from_waker(std::task::Waker::noop())).is_pending());
+                    drop(future); Err("dropped".into())
+                } else { fuse_async::block_on(future) }
+            };
+            assert_eq!(result.is_ok(), action == "success", "{view}/{action}: {result:?}");
+            assert_eq!(storage.read_file("/file").unwrap(), if matches!(action, "success" | "committed") { b"originalprivate".as_slice() } else { b"original" }, "{view}/{action} published rejected private bytes");
+            assert_eq!(provider.releases.load(Ordering::Relaxed), 1);
+            fuse_async::block_on(fs.destroy()).unwrap();
+        }
     }
 }

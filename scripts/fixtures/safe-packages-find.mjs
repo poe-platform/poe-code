@@ -1,5 +1,7 @@
+import { setattrFusePath } from "@poe-platform/safe-fs/core";
+import { mkdirFusePath, writeFuseFile, symlinkFusePath } from '@poe-platform/safe-fs/core';
 import { Shell, createFindCommand as rootCommand, findCommands as rootPlugin } from "@poe-platform/safe-bash";
-import { MemoryFileSystem, FsError as CanonicalFsError } from "@poe-platform/safe-fs/core";
+import { createMemoryFuseFileSystem, FsError as CanonicalFsError } from "@poe-platform/safe-fs/core";
 import { createCommandArguments, getCommandArguments, CommandArgumentIdentityError } from "@poe-platform/safe-bash/contracts/command";
 import { shellValueFromBytes } from "@poe-platform/safe-bash/contracts/value";
 import { FsError } from "@poe-platform/safe-bash/contracts/errors";
@@ -10,13 +12,13 @@ export const verification = (async () => {
   check(rootCommand === createFindCommand && rootPlugin === findCommands, "find public factory identity");
   check(FsError === CanonicalFsError, "find canonical filesystem errors");
   check(JSON.stringify(createFindCommands().map(command => command.name)) === '["find"]', "find inventory");
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const encoder = new TextEncoder();
-  await fs.mkdir("/tree");
-  await fs.writeFile("/tree/file", encoder.encode("content"));
-  await fs.symlink("file", "/tree/link");
-  await fs.writeFile("/run.sh", encoder.encode(`find /tree -type f -exec probe "$1" {} ';' | relay\n`));
-  const shell = new Shell({ fs: fs.fuse }).use(findCommands());
+  await mkdirFusePath(fs, "/tree");
+  await writeFuseFile(fs, "/tree/file", encoder.encode("content"));
+  await symlinkFusePath(fs, "file", "/tree/link");
+  await writeFuseFile(fs, "/run.sh", encoder.encode(`find /tree -type f -exec probe "$1" {} ';' | relay\n`));
+  const shell = new Shell({ fs: fs }).use(findCommands());
   shell.commands.register({ name: "probe", async execute(context) {
     const args = getCommandArguments(context);
     check(args.args[1] === "/tree/file", "find child path");
@@ -34,7 +36,7 @@ export const verification = (async () => {
     }
     const followed = await shell.exec("find -L /tree/link -printf '%y:%f'");
     check(followed.stdout === "f:link" && followed.exitCode === 0, "find logical symlink traversal");
-    await fs.utimes("/tree/file", 0, Date.UTC(2020, 5, 1) + 1);
+    await setattrFusePath(fs, "/tree/file", {atimeNs: 0n, mtimeNs: BigInt(Date.UTC(2020, 5, 1) + 1) * 1_000_000n});
     const calendar = await shell.exec("TZ=America/New_York find /tree/file -newermt '2020-05-31 20:00:00' ! -newermt '@1590969600.001'");
     check(calendar.exitCode === 0 && calendar.stdout === "/tree/file\n" && calendar.stderr === "", "find packaged IANA timezone and daylight saving rules");
     const original = shell.commands.get("find");
@@ -54,7 +56,7 @@ export const verification = (async () => {
   } finally { await shell.dispose(); }
   const carrier = createCommandArguments([".", "-maxdepth", "0", "-printf", shellValueFromBytes(Uint8Array.of(255))]);
   const bytes = [];
-  const context = { command: "find", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse,
+  const context = { command: "find", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs,
     stdin: { async *[Symbol.asyncIterator]() {} }, signal: new AbortController().signal,
     stdout: { async write(chunk) { bytes.push(...chunk); } }, stderr: { async write() {} } };
   check((await createFindCommand().execute(context)).exitCode === 0 && bytes.length === 1 && bytes[0] === 255, "find canonical printf byte value");

@@ -1,3 +1,4 @@
+import { writeFuseFile, mkdirFusePath, readFuseFile, symlinkFusePath, renameFusePath, openFuseFile, statFusePath, readFuseDirectory } from '@poe-platform/safe-fs/core';
 import { createUnzipCommand, unzipCommands } from "@poe-platform/safe-bash/commands/unzip";
 import { createCommandArguments, getCommandArguments, commandRuntimeIdentity } from "@poe-platform/safe-bash/contracts/command";
 import { FsError } from "@poe-platform/safe-bash/contracts/errors";
@@ -54,15 +55,15 @@ export const nullDeviceWorkflows = Object.freeze([
 ]);
 
 export async function verifyCmpCommands(entry = defaultEntry) {
-  const filesystem = new entry.MemoryFileSystem();
-  await filesystem.writeFile("/cmp-left", new Uint8Array([0, 10, 255]));
-  await filesystem.writeFile("/cmp-right", new Uint8Array([0, 10, 254]));
-  await filesystem.writeFile("/cmp-empty", new Uint8Array());
-  await filesystem.writeFile("/cmp-prefixed", new Uint8Array([9, 0, 10, 255]));
-  await filesystem.writeFile("/cmp-long", new Uint8Array(100).fill(1));
-  await filesystem.writeFile("/cmp-shared-input", new TextEncoder().encode("abcdef\n"));
-  await filesystem.writeFile("/cmp-expected-prefix", new TextEncoder().encode("axyz\n"));
-  const shell = new entry.Shell({ fs: filesystem.fuse, env: { LC_ALL: "C" } }).use(entry.agentCommands());
+  const filesystem = entry.createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/cmp-left", new Uint8Array([0, 10, 255]));
+  await writeFuseFile(filesystem, "/cmp-right", new Uint8Array([0, 10, 254]));
+  await writeFuseFile(filesystem, "/cmp-empty", new Uint8Array());
+  await writeFuseFile(filesystem, "/cmp-prefixed", new Uint8Array([9, 0, 10, 255]));
+  await writeFuseFile(filesystem, "/cmp-long", new Uint8Array(100).fill(1));
+  await writeFuseFile(filesystem, "/cmp-shared-input", new TextEncoder().encode("abcdef\n"));
+  await writeFuseFile(filesystem, "/cmp-expected-prefix", new TextEncoder().encode("axyz\n"));
+  const shell = new entry.Shell({ fs: filesystem, env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {
     for (const [script, exitCode, stdout, stderr = ""] of [
       ["cmp /cmp-left /cmp-left", 0, ""],
@@ -95,9 +96,9 @@ export async function verifyCmpCommands(entry = defaultEntry) {
 }
 
 export async function verifyFmtCommands(entry = defaultEntry) {
-  const filesystem = new entry.MemoryFileSystem();
-  await filesystem.writeFile("/fmt-paragraph", new TextEncoder().encode("alpha beta gamma delta epsilon zeta eta theta\n"));
-  const shell = new entry.Shell({ fs: filesystem.fuse, env: { LC_ALL: "C" } }).use(entry.agentCommands());
+  const filesystem = entry.createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/fmt-paragraph", new TextEncoder().encode("alpha beta gamma delta epsilon zeta eta theta\n"));
+  const shell = new entry.Shell({ fs: filesystem, env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {
     for (const [script, stdin, exitCode, stdout, stderr = ""] of [
       ["fmt -w20 /fmt-paragraph", "", 0, "alpha beta gamma\ndelta epsilon zeta\neta theta\n"],
@@ -123,11 +124,11 @@ export async function verifyFmtCommands(entry = defaultEntry) {
 }
 
 export async function verifyShufCommands(entry = defaultEntry) {
-  const filesystem = new entry.MemoryFileSystem();
-  await filesystem.writeFile("/shuf-random", new Uint8Array(64));
-  await filesystem.writeFile("/shuf-sparse-random", new Uint8Array([0, 0, 1, 0, 0]));
-  await filesystem.writeFile("/shuf-lines", new TextEncoder().encode("alpha\nbeta\ngamma\n"));
-  const shell = new entry.Shell({ fs: filesystem.fuse, env: { LC_ALL: "C" } }).use(entry.agentCommands());
+  const filesystem = entry.createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/shuf-random", new Uint8Array(64));
+  await writeFuseFile(filesystem, "/shuf-sparse-random", new Uint8Array([0, 0, 1, 0, 0]));
+  await writeFuseFile(filesystem, "/shuf-lines", new TextEncoder().encode("alpha\nbeta\ngamma\n"));
+  const shell = new entry.Shell({ fs: filesystem, env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {
     for (const [script, stdout, stderr = "", exitCode = 0] of [
       ["shuf --random-source=/shuf-random /shuf-lines", "alpha\nbeta\ngamma\n"],
@@ -158,11 +159,11 @@ export async function verifyShufCommands(entry = defaultEntry) {
 }
 
 export async function verifyNumfmtCommands(entry = defaultEntry) {
-  const filesystem = new entry.MemoryFileSystem();
-  await filesystem.writeFile("/numfmt-numbers", new TextEncoder().encode("1024\n1048576\n"));
-  await filesystem.writeFile("/numfmt-table", new TextEncoder().encode("name,bytes\nalpha,1000\nbeta,2500000\n"));
-  await filesystem.writeFile("/numfmt-script", new TextEncoder().encode("numfmt --header --delimiter=, --field=2 --to=si < /numfmt-table > /numfmt-output\ncat /numfmt-output\n"));
-  const shell = new entry.Shell({ fs: filesystem.fuse, env: { LC_ALL: "C" } }).use(entry.agentCommands());
+  const filesystem = entry.createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/numfmt-numbers", new TextEncoder().encode("1024\n1048576\n"));
+  await writeFuseFile(filesystem, "/numfmt-table", new TextEncoder().encode("name,bytes\nalpha,1000\nbeta,2500000\n"));
+  await writeFuseFile(filesystem, "/numfmt-script", new TextEncoder().encode("numfmt --header --delimiter=, --field=2 --to=si < /numfmt-table > /numfmt-output\ncat /numfmt-output\n"));
+  const shell = new entry.Shell({ fs: filesystem, env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {
     for (const [script, stdout, stderr = "", exitCode = 0] of [
       ["numfmt --to=si 1000 2500000", "1.0k\n2.5M\n"],
@@ -187,64 +188,64 @@ export async function verifyNumfmtCommands(entry = defaultEntry) {
 
 export async function verifyZipCommands(entry = defaultEntry) {
   await verifyUnzipBoundary(entry);
-  const filesystem = new entry.MemoryFileSystem();
-  await filesystem.mkdir("/zip-work");
+  const filesystem = entry.createMemoryFuseFileSystem();
+  await mkdirFusePath(filesystem, "/zip-work");
   const binary = new Uint8Array([0, 255, 128, 10, 13, 65]);
-  await filesystem.writeFile("/zip-work/binary", binary);
-  await filesystem.writeFile("/zip-work/retained", new TextEncoder().encode("retained\n"));
-  await filesystem.writeFile("/zip-work/workflow.sh", new TextEncoder().encode(
+  await writeFuseFile(filesystem, "/zip-work/binary", binary);
+  await writeFuseFile(filesystem, "/zip-work/retained", new TextEncoder().encode("retained\n"));
+  await writeFuseFile(filesystem, "/zip-work/workflow.sh", new TextEncoder().encode(
     "zip archive binary retained\nprintf 'updated\\n' > retained\nzip archive retained\nunzip -o -d extracted archive.zip\n",
   ));
-  const shell = new entry.Shell({ fs: filesystem.fuse, cwd: "/zip-work", env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: filesystem, cwd: "/zip-work", env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands());
   try {
     if (entry.createZipCommand().name !== "zip" || entry.createUnzipCommand().name !== "unzip") throw new Error("Public ZIP factories are missing");
     const result = await shell.exec("sh workflow.sh");
     const expected = "  adding: binary (stored 0%)\n  adding: retained (stored 0%)\nupdating: retained (stored 0%)\nArchive:  archive.zip\n extracting: extracted/binary        \n extracting: extracted/retained      \n";
     if (result.exitCode !== 0 || result.stderr !== "" || result.stdout !== expected) throw new Error(`Public ZIP saved script failed: ${JSON.stringify(result)}`);
-    const restored = await filesystem.readFile("/zip-work/extracted/binary");
+    const restored = await readFuseFile(filesystem, "/zip-work/extracted/binary");
     if (restored.length !== binary.length || restored.some((value, index) => value !== binary[index])) throw new Error("Public ZIP binary content changed");
-    if (new TextDecoder().decode(await filesystem.readFile("/zip-work/extracted/retained")) !== "updated\n") throw new Error("Public ZIP update failed");
+    if (new TextDecoder().decode(await readFuseFile(filesystem, "/zip-work/extracted/retained")) !== "updated\n") throw new Error("Public ZIP update failed");
     const listed = await shell.exec("unzip -l archive.zip");
     if (listed.exitCode !== 0 || listed.stderr !== "" || !listed.stdout.endsWith("---------                     -------\n       14                     2 files\n")) throw new Error(`Public ZIP listing failed: ${JSON.stringify(listed)}`);
   } finally { await shell.dispose(); }
 }
 
 export async function verifyCsplitCommands(entry = defaultEntry) {
-  const filesystem = new entry.MemoryFileSystem();
-  await filesystem.mkdir("/csplit-work");
+  const filesystem = entry.createMemoryFuseFileSystem();
+  await mkdirFusePath(filesystem, "/csplit-work");
   const first = new TextEncoder().encode("alpha\nbeta\n");
   const last = new TextEncoder().encode("gamma\n");
   const binary = new Uint8Array([0, 255, 10, 65, 10]);
-  await filesystem.writeFile("/csplit-work/input", new TextEncoder().encode("alpha\nbeta\ngamma\n"));
-  await filesystem.writeFile("/csplit-work/bytes", binary);
-  await filesystem.writeFile("/csplit-work/workflow.sh", new TextEncoder().encode(
+  await writeFuseFile(filesystem, "/csplit-work/input", new TextEncoder().encode("alpha\nbeta\ngamma\n"));
+  await writeFuseFile(filesystem, "/csplit-work/bytes", binary);
+  await writeFuseFile(filesystem, "/csplit-work/workflow.sh", new TextEncoder().encode(
     "csplit -f piece -b '%02d.dat' input '/beta/+1'\ncsplit -f raw -b '%02d.bin' bytes 2\n",
   ));
-  const shell = new entry.Shell({ fs: filesystem.fuse, cwd: "/csplit-work", env: { LC_ALL: "C" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: filesystem, cwd: "/csplit-work", env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {
     if (entry.createCsplitCommand().name !== "csplit") throw new Error("Public csplit factory is missing");
     if (entry.createCsplitCommand !== createSubpathCsplitCommand) throw new Error("Csplit subpath factory identity differs");
     const result = await shell.exec("sh workflow.sh");
     if (result.exitCode !== 0 || result.stderr !== "" || result.stdout !== "11\n6\n3\n2\n") throw new Error(`Public csplit saved script failed: ${JSON.stringify(result)}`);
     for (const [name, expected] of [["piece00.dat", first], ["piece01.dat", last], ["raw00.bin", binary.slice(0, 3)], ["raw01.bin", binary.slice(3)]]) {
-      const actual = await filesystem.readFile(`/csplit-work/${name}`);
+      const actual = await readFuseFile(filesystem, `/csplit-work/${name}`);
       if (actual.length !== expected.length || actual.some((value, index) => value !== expected[index])) throw new Error(`Public csplit changed ${name}`);
     }
   } finally { await shell.dispose(); }
 }
 
 export async function verifyPrCommands(entry = defaultEntry) {
-  const filesystem = new entry.MemoryFileSystem();
+  const filesystem = entry.createMemoryFuseFileSystem();
   const binary = new Uint8Array([0, 255, 10, 65, 10]);
-  await filesystem.mkdir("/pr-work");
-  await filesystem.symlink("/dev/null", "/pr-work/null-link");
-  await filesystem.writeFile("/pr-work/input", new TextEncoder().encode("alpha\nbeta\n"));
-  await filesystem.writeFile("/pr-work/columns", new TextEncoder().encode("alpha\nbeta\ngamma\ndelta\n"));
-  await filesystem.writeFile("/pr-work/bytes", binary);
-  await filesystem.writeFile("/pr-work/workflow.sh", new TextEncoder().encode(
+  await mkdirFusePath(filesystem, "/pr-work");
+  await symlinkFusePath(filesystem, "/dev/null", "/pr-work/null-link");
+  await writeFuseFile(filesystem, "/pr-work/input", new TextEncoder().encode("alpha\nbeta\n"));
+  await writeFuseFile(filesystem, "/pr-work/columns", new TextEncoder().encode("alpha\nbeta\ngamma\ndelta\n"));
+  await writeFuseFile(filesystem, "/pr-work/bytes", binary);
+  await writeFuseFile(filesystem, "/pr-work/workflow.sh", new TextEncoder().encode(
     "pr -t -n:2 input > numbered\npr -t bytes > copied\npr -t -2 -s'|' columns\n",
   ));
-  const shell = new entry.Shell({ fs: filesystem.fuse, cwd: "/pr-work", env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: filesystem, cwd: "/pr-work", env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands());
   try {
     if (entry.createPrCommand().name !== "pr") throw new Error("Public pr factory is missing");
     if (entry.createPrCommand !== createSubpathPrCommand || entry.createPrCommands !== createSubpathPrCommands || entry.prCommands !== subpathPrCommands) throw new Error("Pr subpath factory identity differs");
@@ -255,7 +256,7 @@ export async function verifyPrCommands(entry = defaultEntry) {
     const result = await shell.exec("sh workflow.sh");
     if (result.exitCode !== 0 || result.stderr !== "" || result.stdout !== "alpha|gamma\nbeta|delta\n") throw new Error(`Public pr saved script failed: ${JSON.stringify(result)}`);
     for (const [name, expected] of [["numbered", new TextEncoder().encode(" 1:alpha\n 2:beta\n")], ["copied", binary]]) {
-      const actual = await filesystem.readFile(`/pr-work/${name}`);
+      const actual = await readFuseFile(filesystem, `/pr-work/${name}`);
       if (actual.length !== expected.length || actual.some((value, index) => value !== expected[index])) throw new Error(`Public pr changed ${name}`);
     }
   } finally { await shell.dispose(); }
@@ -265,8 +266,8 @@ export async function verifyPrCommands(entry = defaultEntry) {
     return { promise, resolve };
   };
   for (const phase of ["owned stdout", "native read getter"]) {
-    const backing = new entry.MemoryFileSystem();
-    await backing.writeFile("/input", Uint8Array.of(65, 10));
+    let backing = entry.createMemoryFuseFileSystem();
+    await writeFuseFile(backing, "/input", Uint8Array.of(65, 10));
     const caller = new AbortController();
     const consumer = new AbortController();
     const entered = deferred();
@@ -278,8 +279,8 @@ export async function verifyPrCommands(entry = defaultEntry) {
     let pulls = 0;
     let returns = 0;
     if (phase === "native read getter") {
-      const native = backing.fuse;
-      Object.defineProperty(backing, "fuse", { value: new Proxy(native, { get(target, key) {
+      const native = backing;
+      backing = new Proxy(native, { get(target, key) {
         if (key === "read") {
           getters++;
           caller.abort(false);
@@ -294,7 +295,7 @@ export async function verifyPrCommands(entry = defaultEntry) {
         };
         const member = Reflect.get(target, key, target);
         return typeof member === "function" ? member.bind(target) : member;
-      } }) });
+      } });
     }
     const sink = {
       async write() { throw new Error("Public pr bypassed enrolled stdout"); },
@@ -308,7 +309,7 @@ export async function verifyPrCommands(entry = defaultEntry) {
         },
       },
     };
-    const candidate = new entry.Shell({ fs: backing.fuse, env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands());
+    const candidate = new entry.Shell({ fs: backing, env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands());
     const execution = candidate.exec("pr -t input", { signal: caller.signal, stdout: sink });
     const outcome = execution.then(
       value => { settled = true; return { ok: true, value }; },
@@ -399,7 +400,7 @@ export async function verifyPrCommands(entry = defaultEntry) {
     const diagnostic = phase === "capability" || phase === "write";
     const outcome = Promise.resolve(command.execute({
       command: name, args: diagnostic ? ["--unknown"] : name === "pr" ? ["-t"] : [],
-      cwd: "/", env: { LC_ALL: "C", TZ: "UTC" }, fs: new entry.MemoryFileSystem().fuse,
+      cwd: "/", env: { LC_ALL: "C", TZ: "UTC" }, fs: entry.createMemoryFuseFileSystem(),
       signal: caller.signal, stdin, stderr,
       stdout: { async write() { throw new Error("Direct canceled command wrote stdout"); } },
     })).then(value => { settled = true; return { ok: true, value }; }, error => { settled = true; return { ok: false, error }; });
@@ -419,17 +420,17 @@ export async function verifyPrCommands(entry = defaultEntry) {
 }
 
 export async function verifyTsortCommands(entry = defaultEntry) {
-  const filesystem = new entry.MemoryFileSystem();
+  const filesystem = entry.createMemoryFuseFileSystem();
   const encoder = new TextEncoder();
-  await filesystem.mkdir("/tsort-work");
-  await filesystem.symlink("/dev/null", "/tsort-work/null-link");
-  await filesystem.writeFile("/tsort-work/workflow.sh", encoder.encode('tsort < "$1"\n'));
+  await mkdirFusePath(filesystem, "/tsort-work");
+  await symlinkFusePath(filesystem, "/dev/null", "/tsort-work/null-link");
+  await writeFuseFile(filesystem, "/tsort-work/workflow.sh", encoder.encode('tsort < "$1"\n'));
   const cases = [
     ["acyclic", encoder.encode("a b z z\n"), 0, encoder.encode("a\nz\nb\n"), new Uint8Array()],
     ["cycle", encoder.encode("a b b a\n"), 1, encoder.encode("a\nb\n"), encoder.encode("tsort: -: input contains a loop:\ntsort: a\ntsort: b\n")],
     ["raw", Uint8Array.of(255, 32, 255, 32, 254, 32, 254, 10), 0, Uint8Array.of(254, 10, 255, 10), new Uint8Array()],
   ];
-  const shell = new entry.Shell({ fs: filesystem.fuse, cwd: "/tsort-work", env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: filesystem, cwd: "/tsort-work", env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands());
   try {
     if (entry.createTsortCommand().name !== "tsort") throw new Error("Public tsort factory is missing");
     if (entry.createTsortCommand !== createSubpathTsortCommand || entry.createTsortCommands !== createSubpathTsortCommands || entry.tsortCommands !== subpathTsortCommands) throw new Error("Tsort subpath factory identity differs");
@@ -438,7 +439,7 @@ export async function verifyTsortCommands(entry = defaultEntry) {
       if (empty.exitCode !== 0 || empty.stdoutBytes.length !== 0 || empty.stderrBytes.length !== 0) throw new Error(`Public tsort null input failed: ${input}: ${JSON.stringify(empty)}`);
     }
     for (const [name, input, status, stdout, stderr] of cases) {
-      await filesystem.writeFile(`/tsort-work/${name}`, input);
+      await writeFuseFile(filesystem, `/tsort-work/${name}`, input);
       const result = await shell.exec(`sh workflow.sh ${name}`);
       if (result.exitCode !== status) throw new Error(`Public tsort ${name} status differs: ${result.exitCode}`);
       for (const [stream, expected] of [["stdoutBytes", stdout], ["stderrBytes", stderr]]) {
@@ -450,11 +451,11 @@ export async function verifyTsortCommands(entry = defaultEntry) {
 }
 
 export async function verifyFactorCommands(entry = defaultEntry) {
-  const filesystem = new entry.MemoryFileSystem();
+  const filesystem = entry.createMemoryFuseFileSystem();
   const encoder = new TextEncoder();
-  await filesystem.mkdir("/factor-work");
-  await filesystem.writeFile("/factor-work/args.sh", encoder.encode('factor -- "$@"\n'));
-  await filesystem.writeFile("/factor-work/stdin.sh", encoder.encode('factor < "$1"\n'));
+  await mkdirFusePath(filesystem, "/factor-work");
+  await writeFuseFile(filesystem, "/factor-work/args.sh", encoder.encode('factor -- "$@"\n'));
+  await writeFuseFile(filesystem, "/factor-work/stdin.sh", encoder.encode('factor < "$1"\n'));
   const cases = [
     ["args", "sh args.sh 0 1 2 12 360 97", "", 0, "0:\n1:\n2: 2\n12: 2 2 3\n360: 2 2 2 3 3 5\n97: 97\n", ""],
     ["stdin", "sh stdin.sh stdin", "\n0 1\t12\n+18 00025  \n", 0, "0:\n1:\n12: 2 2 3\n18: 2 3 3\n25: 5 5\n", ""],
@@ -463,12 +464,12 @@ export async function verifyFactorCommands(entry = defaultEntry) {
     ["ceiling", "sh args.sh 4294967296 12", "", 1, "12: 2 2 3\n", "factor: '4294967296' exceeds supported maximum 4294967295\n"],
   ];
   // The ceiling case qualifies an explicit host limit, independent of defaults.
-  const shell = new entry.Shell({ fs: filesystem.fuse, cwd: "/factor-work", env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands({ factor: { limits: { maxValue: 4_294_967_295 } } }));
+  const shell = new entry.Shell({ fs: filesystem, cwd: "/factor-work", env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands({ factor: { limits: { maxValue: 4_294_967_295 } } }));
   try {
     if (entry.createFactorCommand().name !== "factor") throw new Error("Public factor factory is missing");
     if (entry.createFactorCommand !== createSubpathFactorCommand || entry.createFactorCommands !== createSubpathFactorCommands || entry.factorCommands !== subpathFactorCommands) throw new Error("Factor subpath factory identity differs");
     for (const [name, script, input, status, stdout, stderr] of cases) {
-      await filesystem.writeFile(`/factor-work/${name}`, encoder.encode(input));
+      await writeFuseFile(filesystem, `/factor-work/${name}`, encoder.encode(input));
       const result = await shell.exec(script);
       if (result.exitCode !== status) throw new Error(`Public factor ${name} status differs: ${result.exitCode}`);
       for (const [stream, expected] of [["stdoutBytes", encoder.encode(stdout)], ["stderrBytes", encoder.encode(stderr)]]) {
@@ -493,21 +494,21 @@ export async function verifyFactorCommands(entry = defaultEntry) {
 }
 
 export async function verifyGetoptCommands(entry = defaultEntry) {
-  const filesystem = new entry.MemoryFileSystem();
+  const filesystem = entry.createMemoryFuseFileSystem();
   const encoder = new TextEncoder();
-  await filesystem.mkdir("/getopt-work");
-  await filesystem.writeFile("/getopt-work/normalize.sh", encoder.encode('getopt "$@"\n'));
-  await filesystem.writeFile("/getopt-work/roundtrip.sh", encoder.encode(
+  await mkdirFusePath(filesystem, "/getopt-work");
+  await writeFuseFile(filesystem, "/getopt-work/normalize.sh", encoder.encode('getopt "$@"\n'));
+  await writeFuseFile(filesystem, "/getopt-work/roundtrip.sh", encoder.encode(
     'parsed=$(getopt -o "" -- "$@") || exit "$?"\neval "set -- $parsed"\nshift\nprintf \'<%s>\\n\' "$@"\n',
   ));
-  await filesystem.writeFile("/getopt-work/raw.sh", encoder.encode(
+  await writeFuseFile(filesystem, "/getopt-work/raw.sh", encoder.encode(
     'raw=$(cat raw-second; printf .)\nraw=${raw%.}\ngetopt -o "" -- "$(cat raw-first)" "$raw"\n',
   ));
-  await filesystem.writeFile("/getopt-work/mapfile.sh", encoder.encode(
+  await writeFuseFile(filesystem, "/getopt-work/mapfile.sh", encoder.encode(
     'callback() { sh roundtrip.sh "$2"; }\nmapfile -t -C callback -c 1 rows < raw-first\n',
   ));
-  await filesystem.writeFile("/getopt-work/raw-first", Uint8Array.of(128, 255));
-  await filesystem.writeFile("/getopt-work/raw-second", Uint8Array.of(97, 39, 255, 92, 10));
+  await writeFuseFile(filesystem, "/getopt-work/raw-first", Uint8Array.of(128, 255));
+  await writeFuseFile(filesystem, "/getopt-work/raw-second", Uint8Array.of(97, 39, 255, 92, 10));
   const quotedArguments = "'' 'a b' \"O'Reilly\" 'line\nnext' 'tab\there' '\\$`!\";$(nothing)'";
   const cases = [
     ["enhanced", "sh normalize.sh -o ab:c:: --long alpha,beta:,color:: -- pre --alph -b value --color -- -a ''", 0, " --alpha -b 'value' --color '' -- 'pre' '-a' ''\n", ""],
@@ -516,7 +517,7 @@ export async function verifyGetoptCommands(entry = defaultEntry) {
     ["test", "sh normalize.sh -T", 4, "", ""],
     ["roundtrip", `sh roundtrip.sh ${quotedArguments}`, 0, "<>\n<a b>\n<O'Reilly>\n<line\nnext>\n<tab\there>\n<\\$`!\";$(nothing)>\n", ""],
   ];
-  const shell = new entry.Shell({ fs: filesystem.fuse, cwd: "/getopt-work", env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: filesystem, cwd: "/getopt-work", env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands());
   try {
     if (entry.createGetoptCommand().name !== "getopt") throw new Error("Public getopt factory is missing");
     if (entry.createGetoptCommand !== createSubpathGetoptCommand || entry.createGetoptCommands !== createSubpathGetoptCommands || entry.getoptCommands !== subpathGetoptCommands) throw new Error("Getopt subpath factory identity differs");
@@ -550,11 +551,11 @@ export async function verifyGetoptCommands(entry = defaultEntry) {
 }
 
 export async function verifyTruncateCommands(entry = defaultEntry) {
-  const filesystem = new entry.MemoryFileSystem();
-  await filesystem.writeFile("/truncate-file", new Uint8Array([1, 2, 3, 4, 5, 6]), { mode: 0o620 });
-  await filesystem.writeFile("/truncate-reference", new Uint8Array([7, 8, 9]));
-  await filesystem.writeFile("/truncate-script", new TextEncoder().encode("truncate -r /truncate-reference /truncate-script-output\nstat -c '%a:%s' /truncate-script-output\n"));
-  const shell = new entry.Shell({ fs: filesystem.fuse, env: { LC_ALL: "C" } }).use(entry.agentCommands({ metadata: { umask: 0o027 } }));
+  const filesystem = entry.createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/truncate-file", new Uint8Array([1, 2, 3, 4, 5, 6]), { mode: 0o620 });
+  await writeFuseFile(filesystem, "/truncate-reference", new Uint8Array([7, 8, 9]));
+  await writeFuseFile(filesystem, "/truncate-script", new TextEncoder().encode("truncate -r /truncate-reference /truncate-script-output\nstat -c '%a:%s' /truncate-script-output\n"));
+  const shell = new entry.Shell({ fs: filesystem, env: { LC_ALL: "C" } }).use(entry.agentCommands({ metadata: { umask: 0o027 } }));
   try {
     for (const [script, stdout, stderr = "", exitCode = 0] of [
       ["truncate -s9 /truncate-file /truncate-new; stat -c '%a:%s' /truncate-file /truncate-new", "620:9\n640:9\n"],
@@ -574,55 +575,55 @@ export async function verifyTruncateCommands(entry = defaultEntry) {
       }
     }
     for (const [path, bytes] of [["/truncate-file", [1, 2]], ["/truncate-new", new Array(10).fill(0)], ["/truncate-script-output", [0, 0, 0]], ["/truncate-null-reference", []]]) {
-      if (JSON.stringify(Array.from(await filesystem.readFile(path))) !== JSON.stringify(bytes)) throw new Error(`Public truncate bytes changed: ${path}`);
+      if (JSON.stringify(Array.from(await readFuseFile(filesystem, path))) !== JSON.stringify(bytes)) throw new Error(`Public truncate bytes changed: ${path}`);
     }
-    const retained = await filesystem.openResizeFile("/truncate-file");
+    const retained = await openFuseFile(filesystem, "/truncate-file", { flag: "r", access: "readwrite" });
     try {
-      await filesystem.rename("/truncate-file", "/truncate-moved");
-      await filesystem.writeFile("/truncate-file", new Uint8Array([99]));
-      await retained.truncate(4);
-      if (JSON.stringify(Array.from(await filesystem.readFile("/truncate-moved"))) !== "[1,2,0,0]"
-        || JSON.stringify(Array.from(await filesystem.readFile("/truncate-file"))) !== "[99]") throw new Error("Public retained resize retargeted a replacement pathname");
-    } finally { await retained.close(); }
+      await renameFusePath(filesystem, "/truncate-file", "/truncate-moved");
+      await writeFuseFile(filesystem, "/truncate-file", new Uint8Array([99]));
+      await filesystem.setattr(retained.ino, {size: 4n}, retained.fh);
+      if (JSON.stringify(Array.from(await readFuseFile(filesystem, "/truncate-moved"))) !== "[1,2,0,0]"
+        || JSON.stringify(Array.from(await readFuseFile(filesystem, "/truncate-file"))) !== "[99]") throw new Error("Public retained resize retargeted a replacement pathname");
+    } finally { await retained.release(); }
   } finally { await shell.dispose(); }
-  const backing = new entry.MemoryFileSystem();
-  await backing.writeFile("/quota-file", new Uint8Array([1, 2, 3]));
+  const backing = entry.createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/quota-file", new Uint8Array([1, 2, 3]));
   const failures = [];
-  const limited = new entry.Shell({ fs: createQuotaFuseFileSystem((backing).fuse, { maxBytes: 4 }), onInternalError: error => failures.push(error) }).use(entry.agentCommands());
+  const limited = new entry.Shell({ fs: createQuotaFuseFileSystem((backing), { maxBytes: 4 }), onInternalError: error => failures.push(error) }).use(entry.agentCommands());
   try {
     const result = await limited.exec("truncate -s8 /quota-file");
     if (result.exitCode !== 1 || failures.length !== 0
       || result.stderr !== "truncate: failed to truncate '/quota-file' at 8 bytes: No space left on device\n"
-      || JSON.stringify(Array.from(await backing.readFile("/quota-file"))) !== "[1,2,3]") throw new Error("Public truncate bypassed quota admission or lost its refusal");
+      || JSON.stringify(Array.from(await readFuseFile(backing, "/quota-file"))) !== "[1,2,3]") throw new Error("Public truncate bypassed quota admission or lost its refusal");
   } finally { await limited.dispose(); }
 }
 
 export async function verifyNullDeviceView(filesystem) {
-  const backing = filesystem.createMemoryFileSystem();
-  await backing.mkdir("/dev");
-  await backing.writeFile("/dev/null", new TextEncoder().encode("historical"));
-  await backing.writeFile("/dev/sibling", new TextEncoder().encode("sibling"));
-  const device = filesystem.createDeviceFileSystem(backing);
-  if (device === backing || filesystem.createDeviceFileSystem(device) !== device) {
+  const backing = filesystem.createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/dev");
+  await writeFuseFile(backing, "/dev/null", new TextEncoder().encode("historical"));
+  await writeFuseFile(backing, "/dev/sibling", new TextEncoder().encode("sibling"));
+  const device = filesystem.createDeviceFuseFileSystem(backing);
+  if (device === backing || filesystem.createDeviceFuseFileSystem(device) !== device) {
     throw new Error("Public device view is not an idempotent wrapper");
   }
-  const stat = await device.stat("/dev/null");
-  if (stat.type !== "character" || stat.size !== 0 || stat.allocatedBytes !== 0) {
+  const stat = await statFusePath(device, "/dev/null");
+  if (stat.type !== "character" || stat.size !== 0n || stat.allocatedBytes !== 0n) {
     throw new Error("Public null-device metadata is incorrect");
   }
-  await device.writeFile("/dev/./null", new TextEncoder().encode("discarded"));
-  await device.appendFile("/dev/null", new TextEncoder().encode("discarded"));
-  if ((await device.readFile("/dev/null")).length !== 0) throw new Error("Public null-device read is not EOF");
-  if (new TextDecoder().decode(await backing.readFile("/dev/null")) !== "historical") {
+  await writeFuseFile(device, "/dev/./null", new TextEncoder().encode("discarded"));
+  await writeFuseFile(device, "/dev/null", new TextEncoder().encode("discarded"), {flag: "a"});
+  if ((await readFuseFile(device, "/dev/null")).length !== 0) throw new Error("Public null-device read is not EOF");
+  if (new TextDecoder().decode(await readFuseFile(backing, "/dev/null")) !== "historical") {
     throw new Error("Public device view changed the historical backing row");
   }
-  const entries = await device.readdir("/dev");
-  if (entries.filter(entry => entry.name === "null" && entry.type === "character").length !== 1
-    || !entries.some(entry => entry.name === "sibling" && entry.type === "file")) {
+  const entries = await readFuseDirectory(device, "/dev");
+  if (entries.filter(entry => new TextDecoder().decode(entry.name) === "null" && entry.type === "character").length !== 1
+    || !entries.some(entry => new TextDecoder().decode(entry.name) === "sibling" && entry.type === "file")) {
     throw new Error("Public device directory did not merge and mask entries");
   }
   let exclusiveError;
-  try { await device.writeFile("/dev/null", new Uint8Array(), { flag: "wx" }); }
+  try { await writeFuseFile(device, "/dev/null", new Uint8Array(), { flag: "wx" }); }
   catch (error) { exclusiveError = error; }
   if (exclusiveError?.code !== "EEXIST") throw new Error("Public null-device exclusive creation did not reject");
 }
@@ -630,7 +631,7 @@ export async function verifyNullDeviceView(filesystem) {
 export async function runNestedCommands(entry = defaultEntry, options = {}) {
   const failures = [];
   const shell = new entry.Shell({
-    fs: new defaultEntry.MemoryFileSystem().fuse,
+    fs: defaultEntry.createMemoryFuseFileSystem(),
     onInternalError(error) { failures.push(error.message); },
   }).use(defaultEntry.agentCommands(options));
   try {
@@ -648,20 +649,20 @@ export { defaultEntry };
 export async function verifyHexdumpCommands(entry = defaultEntry) {
   if (entry.createHexdumpCommand !== createSubpathHexdumpCommand || entry.createHdCommand !== createSubpathHdCommand || entry.createHexdumpCommands !== createSubpathHexdumpCommands || entry.hexdumpCommands !== subpathHexdumpCommands) throw new Error("Hexdump subpath factory identity differs");
   if (entry.createHexdumpCommand().name !== "hexdump" || entry.createHdCommand().name !== "hd" || JSON.stringify(entry.createHexdumpCommands().map(command => command.name)) !== '["hexdump","hd"]') throw new Error("Public hexdump factories differ");
-  const filesystem = new entry.MemoryFileSystem();
+  const filesystem = entry.createMemoryFuseFileSystem();
   const encoder = new TextEncoder();
   const input = Uint8Array.of(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
   const source = encoder.encode('hexdump -C "$1" > canonical.txt || exit "$?"\nhd "$1" > alias.txt\n');
   const expected = encoder.encode("00000000  00 01 02 03 04 05 06 07  08 09 0a 0b 0c 0d 0e 0f  |................|\n00000010\n");
-  await filesystem.mkdir("/hexdump-work");
-  await filesystem.writeFile("/hexdump-work/saved.sh", source);
-  await filesystem.writeFile("/hexdump-work/input.bin", input);
-  const shell = new entry.Shell({ fs: filesystem.fuse, cwd: "/hexdump-work", env: { LC_ALL: "C" } }).use(entry.agentCommands());
+  await mkdirFusePath(filesystem, "/hexdump-work");
+  await writeFuseFile(filesystem, "/hexdump-work/saved.sh", source);
+  await writeFuseFile(filesystem, "/hexdump-work/input.bin", input);
+  const shell = new entry.Shell({ fs: filesystem, cwd: "/hexdump-work", env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {
     const result = await shell.exec("sh saved.sh input.bin");
     if (result.exitCode !== 0 || result.stdoutBytes.length !== 0 || result.stderrBytes.length !== 0) throw new Error(`Public hexdump saved workflow failed: ${JSON.stringify(result)}`);
     for (const [name, bytes] of [["canonical.txt", expected], ["alias.txt", expected], ["input.bin", input], ["saved.sh", source]]) {
-      const actual = await filesystem.readFile(`/hexdump-work/${name}`);
+      const actual = await readFuseFile(filesystem, `/hexdump-work/${name}`);
       if (actual.length !== bytes.length || actual.some((value, index) => value !== bytes[index])) throw new Error(`Public hexdump ${name} bytes differ`);
     }
   } finally { await shell.dispose(); }
@@ -669,13 +670,13 @@ export async function verifyHexdumpCommands(entry = defaultEntry) {
 
 export async function verifyMdqCommands(entry = defaultEntry) {
   if (entry.createMdqCommand !== createSubpathMdqCommand || entry.mdq !== subpathMdq || entry.mdqCommands !== subpathMdqCommands) throw new Error("mdq public command identity differs");
-  const fs = new entry.MemoryFileSystem(), encoder = new TextEncoder();
-  await fs.mkdir("/mdq-work");
+  const fs = entry.createMemoryFuseFileSystem(), encoder = new TextEncoder();
+  await mkdirFusePath(fs, "/mdq-work");
   const input = encoder.encode("# Authentication\n\nUse a token.\n\n## Token expiry\n\nExpires after an hour.\n\n# Other\n\nUnrelated.\n");
   const script = encoder.encode("mdq '# Authentication' < \"$1\" > chapter.md || exit \"$?\"\ncat chapter.md | mdq '# Token expiry' > expiry.md || exit \"$?\"\nmdq -o json '# Token expiry' expiry.md | jq -r '.items[0].section.title'\n");
-  await fs.writeFile("/mdq-work/SPEC.md", input);
-  await fs.writeFile("/mdq-work/extract.sh", script);
-  const shell = new entry.Shell({ fs: fs.fuse, cwd: "/mdq-work" }).use(entry.agentCommands());
+  await writeFuseFile(fs, "/mdq-work/SPEC.md", input);
+  await writeFuseFile(fs, "/mdq-work/extract.sh", script);
+  const shell = new entry.Shell({ fs: fs, cwd: "/mdq-work" }).use(entry.agentCommands());
   shell.commands.register({ name: "sdk-mdq", execute: context => subpathMdq(context, { selectors: "# Authentication | # Token expiry", files: ["SPEC.md"], output: "plain" }) });
   try {
     const result = await shell.exec("sh extract.sh SPEC.md");
@@ -683,7 +684,7 @@ export async function verifyMdqCommands(entry = defaultEntry) {
     const sdk = await shell.exec("sdk-mdq");
     if (sdk.exitCode !== 0 || sdk.stdout !== "Token expiry\nExpires after an hour.\n" || sdk.stderr !== "") throw new Error(`Public mdq SDK failed: ${JSON.stringify(sdk)}`);
     for (const [filename, bytes] of [["SPEC.md", input], ["extract.sh", script], ["expiry.md", encoder.encode("## Token expiry\n\nExpires after an hour.\n")]]) {
-      const actual = await fs.readFile("/mdq-work/" + filename);
+      const actual = await readFuseFile(fs, "/mdq-work/" + filename);
       if (actual.length !== bytes.length || actual.some((value, index) => value !== bytes[index])) throw new Error(`Public mdq ${filename} bytes differ`);
     }
   } finally { await shell.dispose(); }
@@ -693,11 +694,11 @@ export async function verifyUnzipBoundary(entry) {
   if (FsError !== FileSystemError || entry.FsError !== FsError || entry.commandRuntimeIdentity !== commandRuntimeIdentity) {
     throw new Error("Unzip public runtime identity differs across entrypoints");
   }
-  const fs = new entry.MemoryFileSystem();
+  const fs = entry.createMemoryFuseFileSystem();
   const fixture = "UEsDBBQAAAAAAAAAIVAgMDo2BgAAAAYAAAAJAAAAaGVsbG8udHh0aGVsbG8KUEsBAhQDFAAAAAAAAAAhUCAwOjYGAAAABgAAAAkAAAAAAAAAAAAAAIABAAAAAGhlbGxvLnR4dFBLBQYAAAAAAQABADcAAAAtAAAAAAA=";
-  await fs.writeFile("/archive.zip", Uint8Array.from(atob(fixture), character => character.charCodeAt(0)));
-  await fs.writeFile("/workflow.sh", new TextEncoder().encode("unzip -p archive hello.txt | cat\n"));
-  const shell = new entry.Shell({ fs: fs.fuse }).use(entry.baseAgentCommands());
+  await writeFuseFile(fs, "/archive.zip", Uint8Array.from(atob(fixture), character => character.charCodeAt(0)));
+  await writeFuseFile(fs, "/workflow.sh", new TextEncoder().encode("unzip -p archive hello.txt | cat\n"));
+  const shell = new entry.Shell({ fs: fs }).use(entry.baseAgentCommands());
   try {
     await shell.exec("true");
     const host = { commands: shell.commands };
@@ -722,7 +723,7 @@ export async function verifyUnzipBoundary(entry) {
     }
     const values = createCommandArguments(["-p", "/archive.zip", "hello.txt"]);
     const reason = new Error("packed unzip cancellation");
-    const context = { command: "unzip", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse,
+    const context = { command: "unzip", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs,
       stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} },
       signal: AbortSignal.abort(reason) };
     let cancelled = false;

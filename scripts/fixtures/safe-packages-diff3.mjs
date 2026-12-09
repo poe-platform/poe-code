@@ -1,3 +1,4 @@
+import { writeFuseFile, symlinkFusePath, readFuseFile, mkdirFusePath } from '@poe-platform/safe-fs/core';
 import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
 import { analyzeDiff3, createDiff3Engine, Diff3Error } from '@poe-platform/safe-bash/commands/diff3';
@@ -22,10 +23,10 @@ const root = await import('@poe-platform/safe-bash');
 const contracts = await import('@poe-platform/safe-bash/contracts/command');
 const { createDiff3Command, diff3Commands, diff3, compareDiff3, parseDiff3Arguments } = await import('@poe-platform/safe-bash/commands/diff3');
 assert.equal(createDiff3Command().runtimeIdentity, contracts.commandRuntimeIdentity);
-const fs = root.createMemoryFileSystem();
-for (const [path, content] of [['/ours', 'a\nours\nz\n'], ['/base', 'a\nbase\nz\n'], ['/theirs', 'a\ntheirs\nz\n']]) await fs.writeFile(path, b(content));
-await fs.symlink('/ours', '/alias');
-const shell = new root.Shell({ fs: fs.fuse });
+const fs = root.createMemoryFuseFileSystem();
+for (const [path, content] of [['/ours', 'a\nours\nz\n'], ['/base', 'a\nbase\nz\n'], ['/theirs', 'a\ntheirs\nz\n']]) await writeFuseFile(fs, path, b(content));
+await symlinkFusePath(fs, '/ours', '/alias');
+const shell = new root.Shell({ fs: fs });
 const expected = 'a\n<<<<<<< /alias\nours\n||||||| /base\nbase\n=======\ntheirs\n>>>>>>> /theirs\nz\n';
 try {
   assert.equal(shell.commands.has('diff3'), false);
@@ -34,14 +35,14 @@ try {
   assert.equal(cli.exitCode, 1); assert.equal(cli.stdout, expected); assert.equal(cli.stderr, '');
   shell.register({ name: 'sdk-diff3', runtimeIdentity: contracts.commandRuntimeIdentity, execute(context) { return diff3(context, { files: ['/alias', '/base', '/theirs'], merge: true }); } });
   assert.deepEqual(await shell.exec('sdk-diff3'), cli);
-  await fs.writeFile('/run.sh', b('diff3 -mE /alias /base /theirs | cat\n'));
+  await writeFuseFile(fs, '/run.sh', b('diff3 -mE /alias /base /theirs | cat\n'));
   assert.equal((await shell.exec('sh /run.sh')).stdout, 'a\n<<<<<<< /alias\nours\n=======\ntheirs\n>>>>>>> /theirs\nz\n');
   const output = await shell.exec('diff3 -m /alias /base /theirs > /merged');
-  assert.equal(output.exitCode, 1); assert.deepEqual(await fs.readFile('/merged'), b(expected));
-  await fs.mkdir('/directory');
+  assert.equal(output.exitCode, 1); assert.deepEqual(await readFuseFile(fs, '/merged'), b(expected));
+  await mkdirFusePath(fs, '/directory');
   assert.equal((await shell.exec('diff3 /directory /base /theirs')).exitCode, 2);
   assert.equal((await shell.exec('diff3 -e -i /ours /base /theirs')).stdout, '2c\ntheirs\n.\nw\nq\n');
-  assert.deepEqual(await fs.readFile('/ours'), b('a\nours\nz\n'));
+  assert.deepEqual(await readFuseFile(fs, '/ours'), b('a\nours\nz\n'));
   assert.equal((await shell.exec('diff3 -m - - /theirs')).exitCode, 2);
   const before = shell.commands.list();
   const host = { commands: shell.commands };

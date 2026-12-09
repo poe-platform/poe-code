@@ -1,5 +1,6 @@
+import { writeFuseFile } from '@poe-platform/safe-fs/core';
 import { Shell, createPrCommand as rootCommand, createPrCommands as rootCommands, prCommands as rootPlugin } from "@poe-platform/safe-bash";
-import { MemoryFileSystem } from "@poe-platform/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
 import { createCommandArguments, CommandArgumentIdentityError } from "@poe-platform/safe-bash/contracts/command";
 import { shellValueFromBytes } from "@poe-platform/safe-bash/contracts/value";
 import { FsError } from "@poe-platform/safe-bash/contracts/errors";
@@ -9,8 +10,8 @@ function check(condition, message) { if (!condition) throw new Error(message); }
 export const verification = (async () => {
   check(rootCommand === createPrCommand && rootCommands === createPrCommands && rootPlugin === prCommands, "pr public factory identity");
   check(JSON.stringify(createPrCommands().map(command => command.name)) === '["pr"]', "pr inventory");
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse, env: { LC_ALL: "C" } }).use(prCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, env: { LC_ALL: "C" } }).use(prCommands());
   try {
     check((await shell.exec("pr -t", { stdin: "ready\n" })).stdout === "ready\n", "pr registration");
     const host = { commands: shell.commands, use() {}, registerFileSystem() {} };
@@ -24,8 +25,8 @@ export const verification = (async () => {
       for await (const chunk of context.stdin) await context.stdout.write(chunk);
       return { exitCode: 0 };
     } });
-    await fs.writeFile("/pr.sh", new TextEncoder().encode('pr -t -l2 "$1" | relay'));
-    await fs.writeFile("/input", Uint8Array.of(255, 10, 254, 10, 65, 10));
+    await writeFuseFile(fs, "/pr.sh", new TextEncoder().encode('pr -t -l2 "$1" | relay'));
+    await writeFuseFile(fs, "/input", Uint8Array.of(255, 10, 254, 10, 65, 10));
     const result = await shell.exec("sh /pr.sh /input");
     check(result.exitCode === 0 && result.stderr === "" && JSON.stringify([...result.stdoutBytes]) === '[255,10,254,10,65,10]', "pr VFS script, bytes and pipeline");
     const page = await shell.exec("pr -t -2 -s,", { stdin: "a\nb\nc\nd\n" });
@@ -33,7 +34,7 @@ export const verification = (async () => {
   } finally { await shell.dispose(); }
   const carrier = createCommandArguments(["-t", shellValueFromBytes(Uint8Array.of(45))]);
   let output = [];
-  const context = { command: "pr", args: carrier.args, argumentValues: carrier, cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse,
+  const context = { command: "pr", args: carrier.args, argumentValues: carrier, cwd: "/", env: { LC_ALL: "C" }, fs: fs,
     stdin: { async *[Symbol.asyncIterator]() { yield Uint8Array.of(255, 10); } }, signal: new AbortController().signal,
     stdout: { async write(chunk) { output.push(...chunk); } }, stderr: { async write() {} } };
   check((await createPrCommand().execute(context)).exitCode === 0 && JSON.stringify(output) === '[255,10]', "pr canonical value identity");

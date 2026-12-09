@@ -1,5 +1,6 @@
+import { writeFuseFile, readFuseFile } from '@poe-platform/safe-fs/core';
 import { Shell, commandRuntimeIdentity } from '@poe-platform/safe-bash';
-import { MemoryFileSystem, FsError as filesystemError } from '@poe-platform/safe-fs/core';
+import { createMemoryFuseFileSystem, FsError as filesystemError } from '@poe-platform/safe-fs/core';
 import { createSedCommand, createSedCommands, sedCommands } from '@poe-platform/safe-bash/commands/sed';
 import { createCommandArguments, getCommandArguments, commandRuntimeIdentity as contractIdentity } from '@poe-platform/safe-bash/contracts/command';
 import { FsError } from '@poe-platform/safe-bash/contracts/errors';
@@ -11,10 +12,10 @@ export async function verifySed() {
   assert(FsError === filesystemError, 'sed filesystem error identity');
   assert(commandRuntimeIdentity === contractIdentity, 'sed runtime identity');
   assert(createSedCommands().map(command => command.name).join() === 'sed', 'sed inventory');
-  const fs = new MemoryFileSystem();
-  await fs.writeFile('/input', new TextEncoder().encode('old old\nkeep\n'));
-  await fs.writeFile('/edit.sed', new TextEncoder().encode('1s/old/new/g'));
-  const shell = new Shell({ fs: fs.fuse }).use(sedCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/input', new TextEncoder().encode('old old\nkeep\n'));
+  await writeFuseFile(fs, '/edit.sed', new TextEncoder().encode('1s/old/new/g'));
+  const shell = new Shell({ fs: fs }).use(sedCommands());
   let paired = false;
   const definition = createSedCommand();
   shell.use({ name: 'sed-boundary-witness', setup(host) {
@@ -38,15 +39,15 @@ export async function verifySed() {
     assert(raw.stdout === '\ufffd\n', 'sed decoded replacement policy');
     const inplace = await shell.exec("sed -i.bak 's/old/new/g' /input");
     assert(inplace.exitCode === 0 && inplace.stdout === '', 'sed in-place status');
-    assert(new TextDecoder().decode(await fs.readFile('/input')) === 'new new\nkeep\n', 'sed publication');
-    assert(new TextDecoder().decode(await fs.readFile('/input.bak')) === 'old old\nkeep\n', 'sed backup');
+    assert(new TextDecoder().decode(await readFuseFile(fs, '/input')) === 'new new\nkeep\n', 'sed publication');
+    assert(new TextDecoder().decode(await readFuseFile(fs, '/input.bak')) === 'old old\nkeep\n', 'sed backup');
     const missing = await shell.exec('sed p /missing');
     assert(missing.exitCode === 2 && missing.stdout === '' && missing.stderr === "sed: can't read /missing: No such file or directory\n", 'sed filesystem diagnostic');
     shell.use(sedCommands({ replace: true, maxProgramInstructions: 1 }));
     const bounded = await shell.exec('sed "p;p"', { stdin: 'x\n' });
     assert(bounded.exitCode === 2 && bounded.stderr.includes('program instruction limit'), 'sed explicit budget');
   } finally { await shell.dispose(); }
-  const collision = new Shell({ fs: fs.fuse }).use(sedCommands()).use(sedCommands());
+  const collision = new Shell({ fs: fs }).use(sedCommands()).use(sedCommands());
   try {
     let rejected = false;
     try { await collision.exec(':'); } catch (error) { rejected = error.message.includes('already registered'); }
@@ -56,7 +57,7 @@ export async function verifySed() {
   const value = shellValueFromBytes(Uint8Array.of(115, 47, 120, 47, 254, 47));
   const carrier = createCommandArguments([value]);
   const chunks = [];
-  const context = { command: 'sed', args: carrier.args, argumentValues: carrier, fs: fs.fuse, cwd: '/', env: { LC_ALL: 'C' },
+  const context = { command: 'sed', args: carrier.args, argumentValues: carrier, fs: fs, cwd: '/', env: { LC_ALL: 'C' },
     stdin: (async function* () { yield Uint8Array.of(120, 10); })(), signal: new AbortController().signal,
     stdout: { async write(chunk) { chunks.push(...chunk); } }, stderr: { async write() { throw new Error('unexpected sed diagnostic'); } },
   };

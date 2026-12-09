@@ -1,5 +1,6 @@
+import { writeFuseFile } from '@poe-platform/safe-fs/core';
 import { Shell } from "@poe-platform/safe-bash";
-import { MemoryFileSystem, FsError as FileError } from "@poe-platform/safe-fs/core";
+import { createMemoryFuseFileSystem, FsError as FileError } from "@poe-platform/safe-fs/core";
 import { commandRuntimeIdentity, createCommandArguments, getCommandArguments, CommandArgumentIdentityError } from "@poe-platform/safe-bash/contracts/command";
 import { shellValueFromBytes } from "@poe-platform/safe-bash/contracts/value";
 import { FsError } from "@poe-platform/safe-bash/contracts/errors";
@@ -11,11 +12,11 @@ export const verification = (async () => {
   check(FsError === FileError, "dd canonical filesystem error");
   check(createDdCommand().runtimeIdentity === commandRuntimeIdentity && subpathCommand().runtimeIdentity === commandRuntimeIdentity, "dd runtime identity");
   check(JSON.stringify(createDdCommands().map(command => command.name)) === '["dd"]', "dd inventory");
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse }).use(ddCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(ddCommands());
   try {
-    await fs.writeFile("/input", Uint8Array.of(255, 254, 97, 98));
-    await fs.writeFile("/copy.sh", new TextEncoder().encode('dd if="$1" bs=1 status=none | dd conv=ucase status=none'));
+    await writeFuseFile(fs, "/input", Uint8Array.of(255, 254, 97, 98));
+    await writeFuseFile(fs, "/copy.sh", new TextEncoder().encode('dd if="$1" bs=1 status=none | dd conv=ucase status=none'));
     const result = await shell.exec("sh /copy.sh /input");
     check(result.exitCode === 0 && result.stderr === "" && JSON.stringify([...result.stdoutBytes]) === '[255,254,65,66]', "dd VFS script and binary pipeline");
     const invalid = await shell.exec("dd $'count=\\xff' status=none");
@@ -30,7 +31,7 @@ export const verification = (async () => {
   } finally { await shell.dispose(); }
   const carrier = createCommandArguments([shellValueFromBytes(new TextEncoder().encode("status=none"))]);
   let output = [], diagnostics = "";
-  const context = { command: "dd", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse,
+  const context = { command: "dd", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs,
     stdin: { async *[Symbol.asyncIterator]() { yield Uint8Array.of(255, 254); } }, signal: new AbortController().signal,
     stdout: { async write(chunk) { output.push(...chunk); } }, stderr: { async write(chunk) { diagnostics += new TextDecoder().decode(chunk); } } };
   for (const factory of [createDdCommand, subpathCommand]) {

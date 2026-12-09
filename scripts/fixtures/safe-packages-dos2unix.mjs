@@ -1,6 +1,7 @@
+import { writeFuseFile, statFusePath, readFuseFile, readFuseDirectory } from '@poe-platform/safe-fs/core';
 import { Shell, getCommandArguments, createCommandArguments, CommandArgumentIdentityError, FsError } from "@poe-platform/safe-bash";
 import { createDos2unixCommand, createUnix2dosCommand, createDos2unixCommands, createLineEndingCommands, dos2unixCommands, lineEndingCommands } from "@poe-platform/safe-bash/commands/line-endings";
-import { MemoryFileSystem } from "@poe-platform/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
 
 function assert(condition, message) { if (!condition) throw new Error(message); }
 
@@ -8,11 +9,11 @@ export async function verifyDos2unix(selected = "dos2unix") {
   const createSelectedCommand = selected === "dos2unix" ? createDos2unixCommand : createUnix2dosCommand;
   assert(createLineEndingCommands === createDos2unixCommands, "packed line-ending collection alias changed");
   assert(lineEndingCommands === dos2unixCommands, "packed line-ending plugin alias changed");
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/\ufeffinput", Uint8Array.of(239, 187, 191, 65, 13, 10, 66, 10), { mode: 0o640 });
-  await fs.writeFile("/script.sh", new TextEncoder().encode('dos2unix -q -b -k "$1"; unix2dos -q -b -n "$1" /output; dos2unix -q -b -O /output | unix2dos -b\n'));
-  const before = await fs.stat("/\ufeffinput");
-  const shell = new Shell({ fs: fs.fuse });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/\ufeffinput", Uint8Array.of(239, 187, 191, 65, 13, 10, 66, 10), { mode: 0o640 });
+  await writeFuseFile(fs, "/script.sh", new TextEncoder().encode('dos2unix -q -b -k "$1"; unix2dos -q -b -n "$1" /output; dos2unix -q -b -O /output | unix2dos -b\n'));
+  const before = await statFusePath(fs, "/\ufeffinput");
+  const shell = new Shell({ fs: fs });
   shell.commands.register(createDos2unixCommand());
   shell.commands.register(createUnix2dosCommand());
   let inspected = 0;
@@ -27,8 +28,8 @@ export async function verifyDos2unix(selected = "dos2unix") {
     const result = await shell.exec("sh /script.sh $'\\ufeffinput'");
     assert(result.exitCode === 0 && result.stderr === "" && JSON.stringify([...result.stdoutBytes]) === "[239,187,191,65,13,10,66,13,10]", "packed line-ending script or pipe differs: " + JSON.stringify(result));
     assert(inspected === 4, "line-ending command bypassed middleware");
-    const after = await fs.stat("/\ufeffinput");
-    assert(after.mode === before.mode && after.mtimeMs === Math.floor(before.mtimeMs / 1000) * 1000, "line-ending file metadata changed");
+    const after = await statFusePath(fs, "/\ufeffinput");
+    assert(after.mode === before.mode && after.mtimeNs === before.mtimeNs / 1_000_000_000n * 1_000_000_000n, "line-ending file metadata changed");
     for (const byte of ["ff", "fe"]) {
       const invalid = await shell.exec(`${selected} $'\\x${byte}'`);
       assert(invalid.exitCode === 1 && invalid.stderr === `${selected}: arguments must be valid UTF-8 paths\n`, "line-ending command lost raw byte identity");
@@ -59,7 +60,7 @@ export async function verifyDos2unix(selected = "dos2unix") {
   } finally { await shell.dispose(); }
 
   const carrier = createCommandArguments([]);
-  const context = { command: selected, args: carrier.args, argumentValues: carrier, fs: fs.fuse, cwd: "/", env: {},
+  const context = { command: selected, args: carrier.args, argumentValues: carrier, fs: fs, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write() {} },
   };
@@ -69,14 +70,14 @@ export async function verifyDos2unix(selected = "dos2unix") {
   const failed = await createSelectedCommand().execute({ ...context, stdin: { [Symbol.asyncIterator]() { throw failure; } } }).then(() => undefined, reason => reason);
   assert(failed === failure, "private command changed filesystem error identity");
 
-  const boundedFs = new MemoryFileSystem();
-  const bounded = new Shell({ fs: boundedFs.fuse });
+  const boundedFs = createMemoryFuseFileSystem();
+  const bounded = new Shell({ fs: boundedFs });
   bounded.commands.register(createSelectedCommand());
-  await boundedFs.writeFile("/input", Uint8Array.of(65, 13, 10));
+  await writeFuseFile(boundedFs, "/input", Uint8Array.of(65, 13, 10));
   try {
     const failure = await bounded.exec(`${selected} -q /input`, { limits: { maxOutputBytes: 1 } }).then(() => undefined, reason => reason);
     assert(failure?.name === "ShellLimitError", "private file writes bypassed the Shell output budget");
-    assert(JSON.stringify([...await boundedFs.readFile("/input")]) === "[65,13,10]", "failed conversion published partial file");
-    assert((await boundedFs.readdir("/")).length === 1, "failed conversion leaked staged file");
+    assert(JSON.stringify([...await readFuseFile(boundedFs, "/input")]) === "[65,13,10]", "failed conversion published partial file");
+    assert((await readFuseDirectory(boundedFs, "/")).length === 1, "failed conversion leaked staged file");
   } finally { await bounded.dispose(); }
 }

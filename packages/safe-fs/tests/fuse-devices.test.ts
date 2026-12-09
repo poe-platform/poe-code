@@ -333,3 +333,29 @@ for (const operation of ["lookup", "open"] as const) {
         await raw.destroy();
     });
 }
+
+it("reuses an existing device overlay without duplicating its inode domain", async () => {
+    const memory = createMemoryFuseFileSystem();
+    const device = createDeviceFuseFileSystem(memory);
+    const wrapped = createDeviceFuseFileSystem(device);
+    expect(wrapped).toBe(device);
+    const entry = await resolveFusePath(device, "/dev/null");
+    try {
+        expect(await wrapped.getattr(entry.ino)).toMatchObject({ type: "character", size: 0n });
+    } finally { await entry.forget(); }
+    const descriptors = createDeviceFuseFileSystem(device, new Map());
+    expect(descriptors).not.toBe(device);
+    const descriptorDirectory = await resolveFusePath(descriptors, "/dev/fd");
+    expect(descriptorDirectory.attr.type).toBe("directory");
+    await descriptorDirectory.forget();
+    const standalone = createDeviceFuseFileSystem();
+    const overlay = createDeviceFuseFileSystem(standalone);
+    expect(overlay).not.toBe(standalone);
+    const nullDevice = await resolveFusePath(overlay, "/dev/null");
+    await nullDevice.forget();
+    await descriptors.destroy?.();
+    await overlay.destroy?.();
+    await device.destroy?.();
+    await memory.destroy?.();
+    await standalone.destroy?.();
+});

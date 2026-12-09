@@ -1,8 +1,9 @@
+import { writeFuseFile } from '@poe-platform/safe-fs/core';
 import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
 import { createFmtEngine, parseFmtArguments, fmtCommand, fmtCommands, fmt, defaultFmtLimits, fmtBaseline, FmtError }
   from '@poe-platform/safe-bash/commands/fmt';
-import { CommandRegistry, Shell, agentCommands, createMemoryFileSystem } from '@poe-platform/safe-bash';
+import { CommandRegistry, Shell, agentCommands, createMemoryFuseFileSystem } from '@poe-platform/safe-bash';
 import { commandRuntimeIdentity } from '@poe-platform/safe-bash/contracts';
 
 assert.equal(fmtBaseline.archiveSha256, '16535a9adf0b10037364e2d612aad3d9f4eca3a344949ced74d12faf4bd51d25');
@@ -16,10 +17,10 @@ assert.equal(machine.next().done, true);
 assert.equal(engine.accounting().retainedBytes, 0);
 assert.throws(() => engine.run().next(), error => error instanceof FmtError && error.code === 'CLOSED');
 
-const fs = createMemoryFileSystem();
-await fs.writeFile('/input', new TextEncoder().encode('aa bb cc dd ee'));
-await fs.writeFile('/run.sh', new TextEncoder().encode('fmt -w8 </input'));
-const shell = new Shell({ fs: fs.fuse, env: { LC_ALL: 'C' }, commands: new CommandRegistry([fmtCommand()]) });
+const fs = createMemoryFuseFileSystem();
+await writeFuseFile(fs, '/input', new TextEncoder().encode('aa bb cc dd ee'));
+await writeFuseFile(fs, '/run.sh', new TextEncoder().encode('fmt -w8 </input'));
+const shell = new Shell({ fs: fs, env: { LC_ALL: 'C' }, commands: new CommandRegistry([fmtCommand()]) });
 try {
   const direct = await shell.exec('fmt -w8 /input');
   assert.deepEqual([direct.exitCode, direct.stdout, direct.stderr], [0, 'aa bb cc\ndd ee\n', '']);

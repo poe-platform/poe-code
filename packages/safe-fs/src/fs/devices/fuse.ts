@@ -9,6 +9,7 @@ import { BytePath, fileOffset } from "../../contracts/object.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
 import { resolveFusePath } from "../fuse-runtime.js";
 import { createDeviceYield } from "./stream.js";
+const deviceOverlays = new WeakSet<FuseFileSystem>();
 const deviceNames = ["null", "zero", "random", "urandom"] as const;
 
 export interface FuseDescriptorSource {
@@ -80,6 +81,7 @@ function fail(code: "EBADF" | "EINVAL" | "ENOTDIR" | "EISDIR" | "EACCES" | "ENOT
 /** Overlay virtual devices on native inode operations, never on backing paths. */
 export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
   descriptors?: { get(fd: number): FuseDescriptorSource | undefined; keys(): Iterable<number> }): FuseFileSystem {
+  if (backing && !descriptors && deviceOverlays.has(backing)) return backing;
   const dispatch = <Args extends unknown[], Value>(method: (...args: Args) => Promise<Value>, options: FsOptions, ...args: Args): Promise<Value> => {
     options.signal?.throwIfAborted();
     return Reflect.apply(method, backing, args) as Promise<Value>;
@@ -989,6 +991,9 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     if (left.backing === undefined || right.backing === undefined) return left === right;
     return compareFuseInodes(backing!, left.backing, backing!, right.backing, options);
   }, other), ino);
-  if (backing) inheritFuseRuntimeIdentity(core, backing);
+  if (backing) {
+    inheritFuseRuntimeIdentity(core, backing);
+    if (!descriptors) deviceOverlays.add(core);
+  }
   return core;
 }

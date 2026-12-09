@@ -1,4 +1,5 @@
-import { Shell, createMemoryFileSystem, agentCommands, createNumfmtCommand } from "@poe-platform/safe-bash";
+import { writeFuseFile } from '@poe-platform/safe-fs/core';
+import { Shell, createMemoryFuseFileSystem, agentCommands, createNumfmtCommand } from "@poe-platform/safe-bash";
 import { createNumfmtCommand as subpathFactory, numfmtCommands } from "@poe-platform/safe-bash/commands/numfmt";
 import { commandRuntimeIdentity, createCommandArguments, getCommandArguments, FsError } from "@poe-platform/safe-bash/contracts";
 import { FsError as publicFsError } from "@poe-platform/safe-bash/contracts/errors";
@@ -9,11 +10,11 @@ export const verification = (async () => {
   check(FsError === publicFsError, "numfmt canonical error identity");
   check(subpathFactory().runtimeIdentity === commandRuntimeIdentity, "numfmt canonical runtime identity");
   check(createNumfmtCommand().runtimeIdentity === commandRuntimeIdentity, "numfmt root runtime identity");
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
-    await fs.writeFile("/numbers", new TextEncoder().encode("1000\n2000\n"));
-    await fs.writeFile("/format.sh", new TextEncoder().encode("cat /numbers | numfmt --to=si"));
+    await writeFuseFile(fs, "/numbers", new TextEncoder().encode("1000\n2000\n"));
+    await writeFuseFile(fs, "/format.sh", new TextEncoder().encode("cat /numbers | numfmt --to=si"));
     const result = await shell.exec("sh /format.sh");
     check(result.stdout === "1.0k\n2.0k\n" && result.exitCode === 0 && result.stderr === "", "numfmt VFS script/pipe");
     let collision = false;
@@ -30,7 +31,7 @@ export const verification = (async () => {
 
   const carrier = createCommandArguments(["--field=2", "--delimiter=,", shellValueFromBytes(Uint8Array.of(254, 44, 49))]);
   const chunks = [];
-  const context = { command: "numfmt", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse,
+  const context = { command: "numfmt", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { chunks.push(...chunk); } },
     stderr: { async write() {} }, signal: new AbortController().signal };

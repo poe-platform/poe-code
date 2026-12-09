@@ -1,4 +1,5 @@
-import { Shell, createMemoryFileSystem, agentCommands, createCpCommand, FsError } from "@poe-platform/safe-bash";
+import { writeFuseFile, readFuseFile } from '@poe-platform/safe-fs/core';
+import { Shell, createMemoryFuseFileSystem, agentCommands, createCpCommand, FsError } from "@poe-platform/safe-bash";
 import { createCpCommand as subpathFactory, cpCommands } from "@poe-platform/safe-bash/commands/cp";
 import { commandRuntimeIdentity, getCommandArguments } from "@poe-platform/safe-bash/contracts";
 import { FsError as contractError } from "@poe-platform/safe-bash/contracts/errors";
@@ -8,11 +9,11 @@ export async function verifyCp() {
   check(FsError === contractError, "cp canonical error constructor");
   check(createCpCommand === subpathFactory, "cp root/subpath factory identity");
   check(subpathFactory().runtimeIdentity === commandRuntimeIdentity, "cp canonical runtime identity");
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
-    await fs.writeFile("/source", Uint8Array.of(255, 0, 254));
-    await fs.writeFile("/copy.sh", new TextEncoder().encode("cp /source /copy; cat /copy | cat"));
+    await writeFuseFile(fs, "/source", Uint8Array.of(255, 0, 254));
+    await writeFuseFile(fs, "/copy.sh", new TextEncoder().encode("cp /source /copy; cat /copy | cat"));
     const result = await shell.exec("sh /copy.sh");
     check(result.exitCode === 0 && result.stderr === "" && [...result.stdoutBytes].join() === "255,0,254", "cp script/pipe bytes");
     let collision = false;
@@ -33,9 +34,9 @@ export async function verifyCp() {
     } }, { replace: true });
     // cp retains the established string-path filesystem profile while the
     // surrounding invocation keeps the original byte-valued shell argument.
-    await fs.writeFile("/\ufffd", Uint8Array.of(42));
+    await writeFuseFile(fs, "/\ufffd", Uint8Array.of(42));
     const raw = await shell.exec("cp $'/\\xff' /raw-copy");
-    check(inspected && raw.exitCode === 0 && (await fs.readFile("/raw-copy"))[0] === 42, "cp byte argv invocation");
+    check(inspected && raw.exitCode === 0 && (await readFuseFile(fs, "/raw-copy"))[0] === 42, "cp byte argv invocation");
     cpCommands({ replace: true }).setup({ commands: shell.commands });
     const missing = await shell.exec("cp /missing /never-created");
     check(missing.exitCode === 1 && missing.stderr.includes("no such file or directory"), "cp canonical filesystem error");

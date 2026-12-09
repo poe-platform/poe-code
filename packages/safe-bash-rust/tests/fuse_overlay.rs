@@ -2866,3 +2866,53 @@ fn overlay_rename_does_not_read_upper_only_subtrees() {
         block_on(fs.destroy()).unwrap();
     }
 }
+
+#[test]
+fn dropping_overlay_releases_borrowed_backing_lookups() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let upper = Arc::new(MemoryVfs::new().fuse());
+    seed(lower.as_ref(), b"/lower", b"lower"); seed(upper.as_ref(), b"/upper", b"upper");
+    let low = lower.lookup(lower.root(), b"lower", &Default::default()).unwrap();
+    let high = upper.lookup(upper.root(), b"upper", &Default::default()).unwrap();
+    let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+    for name in [b"lower".as_slice(), b"upper"] {
+        let entry = fs.lookup(fs.root(), name, &Default::default()).unwrap();
+        block_on(fs.open(entry.ino, &FuseOpenOptions { access: FuseAccess::Read, synchronization: None, write_operation: None, special: None }, &Default::default())).unwrap();
+    }
+    drop(fs);
+    lower.forget(low.ino, 1).unwrap(); upper.forget(high.ino, 1).unwrap();
+    assert!(lower.getattr(low.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
+    assert!(upper.getattr(high.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
+    assert_eq!(block_on(read_fuse_file(lower.as_ref(), b"/lower", &Default::default())).unwrap(), b"lower");
+    assert_eq!(block_on(read_fuse_file(upper.as_ref(), b"/upper", &Default::default())).unwrap(), b"upper");
+}
+
+#[test]
+fn failed_interrupted_copy_cleanup_does_not_skip_teardown_or_next_mutation() {
+    use std::task::{Context, Waker};
+    for next_mutation in [false, true] {
+        let lower = Arc::new(MemoryVfs::new().fuse());
+        let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
+        for layer in [lower.as_ref(), &upper.inner] {
+            let dir = block_on(layer.mkdir(layer.root(), b"source", 0o755, &Default::default())).unwrap(); layer.forget(dir.entry.ino, 1).unwrap();
+        }
+        seed(lower.as_ref(), b"/source/file", b"data");
+        let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+        let source = fs.lookup(fs.root(), b"source", &Default::default()).unwrap();
+        let file = fs.lookup(source.ino, b"file", &Default::default()).unwrap();
+        block_on(fs.open(file.ino, &FuseOpenOptions { access: FuseAccess::Read, synchronization: None, write_operation: None, special: None }, &Default::default())).unwrap();
+        let high = upper.lookup(upper.root(), b"source", &Default::default()).unwrap();
+        let low_parent = lower.lookup(lower.root(), b"source", &Default::default()).unwrap();
+        let low = lower.lookup(low_parent.ino, b"file", &Default::default()).unwrap(); lower.forget(low_parent.ino, 1).unwrap();
+        let options = FuseRenameOptions::default();
+        let mut rename = fs.rename(fs.root(), b"source", fs.root(), b"target", &options);
+        assert!(rename.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_pending());
+        block_on(upper.inner.setattr(high.ino, &FuseAttributes { mode: Some(0o555), ..Default::default() }, None, &Default::default())).unwrap();
+        drop(rename); upper.gate.cancel();
+        if next_mutation { block_on(fs.symlink(fs.root(), b"next", b"missing", &Default::default())).unwrap(); }
+        assert!(block_on(fs.destroy()).unwrap_err().starts_with("EACCES:"));
+        upper.forget(high.ino, 1).unwrap(); lower.forget(low.ino, 1).unwrap();
+        assert!(upper.getattr(high.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
+        assert!(lower.getattr(low.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
+    }
+}

@@ -576,3 +576,77 @@ fn mount_directory_cookies_replay_after_checkpoint_eviction_and_recheck_generati
     fs.releasedir(fs.root(), dh).unwrap();
     fuse_async::block_on(fs.destroy()).unwrap();
 }
+
+#[test]
+fn mount_routes_and_cross_mount_mutations_refuse_without_effects() {
+    let root = MemoryVfs::new();
+    root.write_file("/file", b"root").unwrap();
+    root.symlink("/mnt/file", "/into-mount").unwrap();
+    let data = MemoryVfs::new();
+    data.write_file("/file", b"mounted").unwrap();
+    let fs = MountFuse::new(vec![
+        mount("/", Arc::new(root.fuse()), false),
+        mount("/mnt", Arc::new(data.fuse()), false),
+    ])
+    .unwrap();
+    assert!(
+        read_fuse_file(&fs, b"/into-mount", &Default::default())
+            .unwrap_err()
+            .starts_with("EACCES:")
+    );
+    let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    let mounted = fs.lookup(fs.root(), b"mnt", &Default::default()).unwrap();
+    assert!(
+        fs.unlink(fs.root(), b"mnt", &Default::default())
+            .unwrap_err()
+            .starts_with("EBUSY:")
+    );
+    assert!(
+        fs.rename(
+            fs.root(),
+            b"file",
+            mounted.ino,
+            b"renamed",
+            &Default::default()
+        )
+        .unwrap_err()
+        .starts_with("EXDEV:")
+    );
+    assert!(
+        fs.link(file.ino, mounted.ino, b"linked", &Default::default())
+            .unwrap_err()
+            .starts_with("EXDEV:")
+    );
+    assert_eq!(root.read_file("/file").unwrap(), b"root");
+    assert_eq!(data.read_file("/file").unwrap(), b"mounted");
+    assert!(data.stat("/renamed").is_err());
+    assert!(data.stat("/linked").is_err());
+    fs.forget(file.ino, 1).unwrap();
+    fs.forget(mounted.ino, 1).unwrap();
+    fuse_async::block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn mount_cleanup_lease_retains_backing_ownership_after_view_destruction() {
+    let storage = MemoryVfs::new();
+    let core = Arc::new(storage.fuse());
+    let fs = MountFuse::new(vec![mount("/", core.clone(), false)]).unwrap();
+    let file = fs
+        .create(
+            fs.root(),
+            b"owned",
+            &FuseCreateOptions {
+                flag: FuseCreateFlag::WriteExclusive,
+                own_cleanup: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let lease = file.cleanup.unwrap();
+    fuse_async::block_on(fs.destroy()).unwrap();
+    assert!(storage.stat("/owned").is_ok());
+    lease.remove(&Default::default()).unwrap();
+    assert!(storage.stat("/owned").unwrap_err().starts_with("ENOENT:"));
+    assert!(core.getattr(core.root(), None, &Default::default()).is_ok());
+    fuse_async::block_on(core.destroy()).unwrap();
+}

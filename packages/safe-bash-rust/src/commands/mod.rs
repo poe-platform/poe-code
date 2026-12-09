@@ -22,7 +22,7 @@ pub mod text;
 
 use crate::shell::builtins::BuiltinOutcome;
 use crate::vfs::SafeBashFs;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 fn js_number(value: &str, empty: f64) -> f64 {
@@ -75,7 +75,7 @@ fn js_number(value: &str, empty: f64) -> f64 {
 }
 
 /// The open file offset can be ahead of the consumer when a chunk has been prefetched.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FileInputPosition {
     pub(crate) offset: usize,
     pulled: usize,
@@ -83,7 +83,7 @@ pub struct FileInputPosition {
     bounded_reads: bool,
     pub(crate) remaining: usize,
     pub(crate) buffered: usize,
-    pub(crate) revision: Option<u64>,
+    pub(crate) revision: Option<crate::vfs::fuse::FuseRevision>,
 }
 
 impl FileInputPosition {
@@ -118,24 +118,48 @@ pub(crate) type StdinChunks =
 
 #[derive(Clone, Copy)]
 pub(crate) enum InputSource<'a> {
-    File(&'a dyn crate::vfs::OpenRedirectFile, &'a str),
+    File(&'a crate::shell::eval::ShellFile, &'a str),
     Chunks(&'a RefCell<StdinChunks>),
 }
 
 #[derive(Clone, Copy)]
 pub(crate) struct FileCommandInput<'a> {
-    pub(crate) position: &'a Cell<FileInputPosition>,
+    pub(crate) position: &'a RefCell<FileInputPosition>,
     pub(crate) unread: &'a RefCell<String>,
     pub(crate) source: InputSource<'a>,
     pub(crate) budget: &'a crate::budget::ExecutionBudget,
 }
 
 impl FileCommandInput<'_> {
+    fn operation(&self) -> crate::vfs::fuse::FuseOptions<'_> {
+        crate::vfs::fuse::FuseOptions {
+            cancel: Some(&self.budget.cancel_token),
+            ..Default::default()
+        }
+    }
+
+    fn read_handle(
+        &self,
+        file: &crate::shell::eval::ShellFile,
+        offset: usize,
+        size: usize,
+        options: &crate::vfs::fuse::FuseOptions<'_>,
+    ) -> Result<Vec<u8>, String> {
+        self.budget.check_cancelled()?;
+        let bytes = file
+            .fs
+            .read(file.ino, file.fh, offset as u64, size, options)?;
+        self.budget.check_cancelled()?;
+        if bytes.len() > size {
+            return Err("EIO: provider exceeded requested read size".into());
+        }
+        Ok(bytes)
+    }
+
     pub(crate) fn admit_bounded_read(&self) -> Result<(), String> {
         if matches!(self.source, InputSource::Chunks(_)) {
-            let mut pos = self.position.get();
+            let mut pos = self.position.borrow_mut();
             pos.bounded_reads = true;
-            self.position.set(pos);
             if pos.pulled > self.budget.limits.max_input_bytes {
                 return Err(self
                     .budget
@@ -149,27 +173,35 @@ impl FileCommandInput<'_> {
     }
 
     pub(crate) fn materialize(&self, text: &mut String) -> Result<(), String> {
-        let mut pos = self.position.get();
+        let mut pos = self.position.borrow().clone();
         if pos.stopped {
             return Ok(());
         }
         let (handle, path) = match self.source {
-            InputSource::File(handle, path) if !handle.is_stream() => (handle, path),
+            InputSource::File(handle, path) if handle.regular && handle.info.seekable => {
+                (handle, path)
+            }
             _ => {
                 let mut bytes = Vec::new();
                 self.read(text, usize::MAX, |chunk, _| {
                     bytes.extend_from_slice(chunk);
                     Ok((true, chunk.len()))
                 })?;
-                let mut pos = self.position.get();
+                let mut pos = self.position.borrow().clone();
                 pos.remaining = bytes.len();
                 pos.buffered = bytes.len();
-                self.position.set(pos);
+                self.position.replace(pos);
                 *text = crate::vfs::bytes_to_stream_string(&bytes);
                 return Ok(());
             }
         };
-        let revision = handle.revision();
+        let options = self.operation();
+        self.budget.check_cancelled()?;
+        let revision = handle
+            .fs
+            .getattr(handle.ino, Some(handle.fh), &options)?
+            .revision;
+        self.budget.check_cancelled()?;
         if revision.is_some() && revision == pos.revision {
             return Ok(());
         }
@@ -180,13 +212,30 @@ impl FileCommandInput<'_> {
             .max_input_bytes
             .saturating_sub(pos.pulled);
         self.budget.tick_fs_op()?;
-        let tail = handle.read_at(pos.offset, available.saturating_add(1))?;
-        if tail.len() > available {
-            return Err(format!("EFBIG: file too large, read '{path}'"));
+        let mut tail = Vec::new();
+        loop {
+            let size = available
+                .saturating_sub(tail.len())
+                .saturating_add(1)
+                .min(65536);
+            let offset = pos
+                .offset
+                .checked_add(tail.len())
+                .ok_or("EFBIG: input offset overflow")?;
+            let chunk = self.read_handle(handle, offset, size, &options)?;
+            if chunk.is_empty() {
+                break;
+            }
+            if chunk.len() > available - tail.len() {
+                return Err(format!("EFBIG: file too large, read '{path}'"));
+            }
+            tail.try_reserve(chunk.len())
+                .map_err(|_| "ENOSPC: insufficient memory for input")?;
+            tail.extend_from_slice(&chunk);
         }
         pos.replace_tail(text, &tail);
         pos.revision = revision;
-        self.position.set(pos);
+        self.position.replace(pos);
         Ok(())
     }
 
@@ -197,7 +246,7 @@ impl FileCommandInput<'_> {
         mut consume: impl FnMut(&[u8], bool) -> Result<(bool, usize), String>,
     ) -> Result<(), String> {
         use crate::vfs::{bytes_to_stream_string, stream_byte_len, stream_string_to_bytes};
-        let mut pos = self.position.get();
+        let mut pos = self.position.borrow().clone();
         pos.consume(stream_byte_len(text));
         // Keep bytes already fetched by another reader. Its speculative tail can be reread from the handle.
         let mut bytes = if pos.buffered == 0 {
@@ -220,13 +269,15 @@ impl FileCommandInput<'_> {
                         InputSource::File(handle, path) => {
                             let available = limit.saturating_sub(pos.pulled);
                             self.budget.tick_fs_op()?;
-                            bytes = handle
-                                .read_at(
+                            bytes = self
+                                .read_handle(
+                                    handle,
                                     pos.offset,
                                     size.min(limit.max(1)).min(available.saturating_add(1)),
+                                    &self.operation(),
                                 )
                                 .map_err(|error| {
-                                    if handle.is_stream() {
+                                    if !handle.regular || !handle.info.seekable {
                                         pos.stopped = true;
                                         if error.starts_with("EIO:") {
                                             return format!(
@@ -237,14 +288,17 @@ impl FileCommandInput<'_> {
                                     error
                                 })?;
                             start = 0;
-                            pos.offset += bytes.len();
+                            pos.offset = pos
+                                .offset
+                                .checked_add(bytes.len())
+                                .ok_or("EFBIG: input offset overflow")?;
                             if bytes.len() > available {
                                 pos.stopped = true;
                                 bytes.clear();
                                 return Err(format!("EFBIG: file too large, read '{path}'"));
                             }
                             pos.pulled += bytes.len();
-                            if bytes.is_empty() && handle.is_stream() {
+                            if bytes.is_empty() && (!handle.regular || !handle.info.seekable) {
                                 pos.stopped = true;
                             }
                         }
@@ -297,7 +351,7 @@ impl FileCommandInput<'_> {
         pos.buffered = bytes.len() - start;
         pos.remaining = pos.buffered;
         pos.revision = None;
-        self.position.set(pos);
+        self.position.replace(pos);
         result
     }
 }
@@ -2181,6 +2235,76 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn materialized_stdin_follows_its_retained_handle_across_name_replacement() {
+        use crate::shell::eval::ShellFile;
+        use crate::vfs::fuse::{FuseAccess, FuseFileSystem, FuseOpenOptions};
+        use crate::vfs::fuse_runtime::{
+            open_fuse_file, rename_fuse_path, run_fuse_future, write_fuse_file,
+        };
+        use std::sync::Arc;
+
+        let fs: Arc<dyn FuseFileSystem> = Arc::new(crate::MemoryVfs::new().fuse());
+        let fs_ref = fs.as_ref();
+        run_fuse_future(write_fuse_file(
+            fs_ref,
+            b"/input",
+            b"old",
+            &Default::default(),
+        ))
+        .unwrap();
+        let opened = run_fuse_future(open_fuse_file(
+            fs_ref,
+            b"/input",
+            &FuseOpenOptions {
+                access: FuseAccess::Read,
+                synchronization: None,
+                write_operation: None,
+                special: None,
+            },
+            &Default::default(),
+        ))
+        .unwrap();
+        let file = ShellFile::acquire(&fs, opened, &Default::default()).unwrap();
+        let input = FileCommandInput {
+            source: InputSource::File(&file, "/input"),
+            position: &RefCell::default(),
+            unread: &RefCell::default(),
+            budget: &crate::ExecutionBudget::default(),
+        };
+        let mut text = String::new();
+        input.materialize(&mut text).unwrap();
+        assert_eq!(text, "old");
+
+        run_fuse_future(rename_fuse_path(
+            fs_ref,
+            b"/input",
+            b"/moved",
+            false,
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            fs_ref,
+            b"/input",
+            b"replacement",
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            fs_ref,
+            b"/moved",
+            b"changed",
+            &Default::default(),
+        ))
+        .unwrap();
+        input.materialize(&mut text).unwrap();
+        assert_eq!(text, "changed");
+        assert!(input.position.borrow().revision.is_some());
+        input.budget.cancel_token.cancel();
+        assert!(input.materialize(&mut text).is_err());
+    }
 
     #[test]
     fn js_numbers_match_javascript() {

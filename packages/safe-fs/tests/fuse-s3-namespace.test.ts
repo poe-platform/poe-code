@@ -176,3 +176,58 @@ test('manifest FUSE zero-length writes do not extend files and publication captu
   assert.deepEqual(await readFuseFile(core, '/file'), bytes('new'));
   await core.destroy();
 });
+
+test('manifest FUSE keeps a closing handle charged until its admitted reads settle', async () => {
+  const { client, core } = await fixture({ maxOpenFiles: 1 });
+  const file = await core.create!(core.root, bytes('file'), { flag: 'wx', access: 'readwrite' });
+  await core.write!(file.ino, file.fh, 0n, bytes('x'));
+  let entered!: () => void, resume!: () => void;
+  const ready = new Promise<void>(resolve => { entered = resolve; });
+  const gate = new Promise<void>(resolve => { resume = resolve; });
+  const get = client.getObjectStream.bind(client);
+  vi.spyOn(client, 'getObjectStream').mockImplementationOnce(async (...args) => { entered(); await gate; return get(...args); });
+  const reading = core.read(file.ino, file.fh, 0n, 1);
+  await ready;
+  const release = core.release(file.ino, file.fh);
+  try {
+    await assert.rejects(core.read(file.ino, file.fh, 0n, 1), { code: 'EBADF' });
+    await assert.rejects(core.open(file.ino), { code: 'EMFILE' });
+    await assert.rejects(core.create!(core.root, bytes('other'), { flag: 'wx' }), { code: 'EMFILE' });
+    await assert.rejects(core.lookup(core.root, bytes('other')), { code: 'ENOENT' });
+  } finally { resume(); await reading; await release; }
+  const reopened = await core.open(file.ino);
+  await core.release(file.ino, reopened);
+  await core.destroy();
+});
+
+
+test('manifest native handles reject oversized reads before acquisition and after remote growth', async () => {
+  const { core, options } = await fixture({ maxFileBytes: 3 });
+  const peer = (await createS3NamespaceFileSystem({ ...options, maxFileBytes: Infinity })).fuse!;
+  const file = await peer.publish!(peer.root, bytes('file'), toByteSource('old'), { expected: null });
+  const entry = await core.lookup(core.root, bytes('file'));
+  const fh = await core.open(entry.ino);
+  const writer = await peer.open(file.ino, { access: 'write' });
+  await peer.write!(file.ino, writer, 3n, bytes('!'));
+  await assert.rejects(core.open(entry.ino), { code: 'EFBIG' });
+  await assert.rejects(core.read(entry.ino, fh, 0n, 1), { code: 'EFBIG' });
+  await core.destroy(); await peer.destroy();
+});
+
+test('manifest native publication charges shared staging pages until commit and releases failures', async () => {
+  const { core } = await fixture({ chunkBytes: 2, maxStagedPages: 1 });
+  let entered!: () => void, resume!: () => void;
+  const ready = new Promise<void>(resolve => { entered = resolve; });
+  const gate = new Promise<void>(resolve => { resume = resolve; });
+  const first = core.publish!(core.root, bytes('first'), (async function* () {
+    yield bytes('ab'); entered(); await gate;
+  })(), { expected: null });
+  await ready;
+  try {
+    await assert.rejects(core.publish!(core.root, bytes('other'), toByteSource('c'), { expected: null }), { code: 'ENOSPC' });
+  } finally { resume(); await first; }
+  await assert.rejects(core.publish!(core.root, bytes('large'), toByteSource('abc'), { expected: null }), { code: 'ENOSPC' });
+  await core.publish!(core.root, bytes('other'), toByteSource('cd'), { expected: null });
+  assert.deepEqual(await readFuseFile(core, '/other'), bytes('cd'));
+  await core.destroy();
+});

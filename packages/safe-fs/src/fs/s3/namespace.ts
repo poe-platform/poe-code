@@ -1,7 +1,7 @@
 import { registerFuseIdentity } from "../fuse-identity.js";
 import { FsError } from '../../contracts/errors.js';
 import type { FileStat, FileSystem, FsOptions, ConditionalRemoveEntryOptions } from '../../contracts/filesystem.js';
-import { collectBytes } from '../../contracts/io.js';
+import { collectBytes, readBytes } from '../../contracts/io.js';
 import { dirname, normalizePath, validatePath } from '../../contracts/virtual-path.js';
 import { withObjectFileDescriptors, type ObjectFileVersion, type ObjectFileDescriptorOptions } from '../object-publication/index.js';
 import type { S3Transport } from './transport.js';
@@ -42,6 +42,7 @@ function limit(value: number | undefined): number {
 }
 
 export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): Promise<FileSystem> {
+  options = { ...options };
   const client = options.client;
   if (client?.capabilities?.conditionalPut !== true || client.capabilities.streamingRead !== true || !client.getObjectStream) throw new FsError('ENOTSUP', { message: 'S3 namespaces require verified conditional PUT and bounded streaming reads' });
   if (![options.bucket, options.key].every(value => typeof value === 'string' && value.length > 0 && !value.includes('\0'))) throw new TypeError('An explicit S3 bucket and manifest key are required');
@@ -50,8 +51,10 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
   const maxManifestBytes = limit(options.maxManifestBytes);
   const maxAttempts = limit(options.maxAttempts);
   const descriptorOptions = options;
-  for (const key of ['chunkBytes', 'maxStagedBytes', 'maxStagedPages', 'maxFileBytes', 'maxOpenFiles'] as const) {
-    if (descriptorOptions[key] !== undefined) limit(descriptorOptions[key]);
+  const chunkBytes = options.chunkBytes ?? 65536;
+  if (!Number.isSafeInteger(chunkBytes) || chunkBytes < 1) throw new RangeError('Invalid S3 namespace chunk size');
+  for (const key of ['maxStagedBytes', 'maxStagedPages', 'maxFileBytes', 'maxOpenFiles'] as const) {
+    if (options[key] !== undefined) limit(options[key]);
   }
   const object = Object.freeze({ Bucket: options.bucket, Key: options.key });
   const scope = Object.freeze({});
@@ -241,10 +244,15 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
   const cleanups = new WeakMap<FuseTreeCleanup, { ino: number; active: boolean }>();
   let nextAnonymous = -1;
   const pending = new Set<Promise<unknown>>();
-  let closed = false, openings = 0;
+  let closed = false, openings = 0, closings = 0;
+  let stagedPages = 0;
   let destruction: Promise<void> | undefined;
   let mutations = Promise.resolve();
-  const maxFileBytes = Math.min(maxBytes, options.maxFileBytes ?? Infinity);
+  const maxFileBytes = options.maxFileBytes ?? Infinity;
+  const admitSize = (size: bigint) => {
+    if (size > BigInt(Math.min(maxFileBytes, Number.MAX_SAFE_INTEGER))) throw new FsError('EFBIG');
+    if (maxBytes !== Infinity && size > BigInt(maxBytes)) throw new FsError('ENOSPC');
+  };
   const check = () => { if (closed) throw new FsError('EBADF'); };
   const inode = (ino: FuseInode): Retained => {
     check(); const node = retained.get(ino);
@@ -359,7 +367,7 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
     return value;
   };
   const admitOpen = () => {
-    if (handles.size + openings >= (options.maxOpenFiles ?? Infinity)) throw new FsError('EMFILE');
+    if (handles.size + openings + closings >= (options.maxOpenFiles ?? Infinity)) throw new FsError('EMFILE');
     openings++;
   };
   const opened = (node: Retained, access: Opened['access']) => {
@@ -457,6 +465,7 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
       try { return await run(node, forwarded, async () => {
         const current = await refresh(node, forwarded);
         if (current.type !== 'file') throw new FsError('EISDIR');
+        if (current.bytes.length > maxFileBytes) throw new FsError('EFBIG');
         forwarded.signal?.throwIfAborted();
         return opened(node, access);
       }, undefined, false, fh => { handles.delete(fh); node.opens--; retire(node); }); } finally { openings--; }
@@ -511,9 +520,10 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
       fileOffset(offset);
       return run(held.node, forwarded, async () => {
         const current = await refresh(held.node, forwarded);
+        if (current.bytes.length > maxFileBytes) throw new FsError('EFBIG');
         if (offset >= BigInt(current.bytes.length) || !size) return new Uint8Array();
         const start = Number(offset);
-        return Uint8Array.from(current.bytes.slice(start, start + Math.min(size, options.chunkBytes ?? 65536)));
+        return Uint8Array.from(current.bytes.slice(start, start + Math.min(size, chunkBytes)));
       }, held);
     },
     async write(ino, fh, offset, input, forwarded = {}) {
@@ -522,7 +532,7 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
       fileOffset(offset);
       if (held.access === 'read') throw new FsError('EBADF');
       if (!input.length) return run(held.node, forwarded, async () => 0, held);
-      if (offset + BigInt(input.length) > BigInt(Math.min(maxFileBytes, Number.MAX_SAFE_INTEGER))) throw new FsError('EFBIG');
+      admitSize(offset + BigInt(input.length));
       const bytes = new Uint8Array(input);
       return run(held.node, forwarded, async () => {
         await updateFile(held, forwarded, current => {
@@ -539,7 +549,7 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
       const bytes = new Uint8Array(input);
       return run(held.node, forwarded, async () => {
         const current = await updateFile(held, forwarded, node => {
-          if (node.bytes.length + bytes.length > maxFileBytes) throw new FsError('EFBIG');
+          admitSize(BigInt(node.bytes.length) + BigInt(bytes.length));
           for (const byte of bytes) node.bytes.push(byte);
         });
         return { count: bytes.length, position: BigInt(current.bytes.length) };
@@ -553,7 +563,7 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
       const size = changes.size;
       if (size !== undefined && typeof size !== 'bigint') throw new FsError('EINVAL');
       if (size !== undefined) fileOffset(size);
-      if (size !== undefined && size > BigInt(Math.min(maxFileBytes, Number.MAX_SAFE_INTEGER))) throw new FsError('EFBIG');
+      if (size !== undefined) admitSize(size);
       if (node.snapshot.type !== 'file' && size !== undefined) throw new FsError('EISDIR');
       return run(node, forwarded, async () => {
         if (size !== undefined) await updateFile(held, forwarded, current => {
@@ -567,8 +577,10 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
     async fsync(ino, fh, _dataOnly, forwarded = {}) { const held = handle(ino, fh); await run(held.node, forwarded, async () => {}, held); },
     async release(ino, fh) {
       const held = handle(ino, fh); handles.delete(fh);
-      await run(held.node, {}, async () => { await Promise.allSettled([...held.pending]); held.node.opens--; });
-      retire(held.node);
+      closings++;
+      try {
+        await run(held.node, {}, async () => { await Promise.allSettled([...held.pending]); held.node.opens--; });
+      } finally { closings--; retire(held.node); }
     },
     async readlink(ino, forwarded = {}) { inode(ino); forwarded.signal?.throwIfAborted(); throw new FsError('EINVAL'); },
     async mkdir(parent, bytes, permissions, forwarded = {}) {
@@ -647,7 +659,19 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
       const node = inode(parent), name = component(bytes), permissions = mode(forwarded.mode, 0o666);
       if (forwarded.expected !== null && !revisions.has(forwarded.expected)) throw new FsError('EAGAIN');
       return run(node, forwarded, async () => {
-        const data = await collectBytes(source, { ...forwarded, maxBytes: Math.min(maxFileBytes, options.maxStagedBytes ?? Infinity, forwarded.maxBytes ?? Infinity) });
+        let pages = 0, length = 0;
+        try {
+        const data = await collectBytes((async function* () {
+          for await (const chunk of readBytes(source, forwarded.signal)) {
+            length += chunk.length;
+            admitSize(BigInt(length));
+            const required = Math.ceil(length / chunkBytes);
+            const total = stagedPages + required - pages;
+            if (total > (options.maxStagedPages ?? Infinity) || total * chunkBytes > (options.maxStagedBytes ?? Infinity)) throw new FsError('ENOSPC');
+            stagedPages = total; pages = required;
+            yield chunk;
+          }
+        })(), { ...forwarded, maxBytes: Math.min(maxFileBytes, forwarded.maxBytes ?? Infinity) });
         return retain(await nativeMutate(forwarded, value => {
           const path = childName(value, node, name), prior = value.nodes[path];
           if (forwarded.expected === null) { if (prior) throw new FsError('EAGAIN'); }
@@ -662,6 +686,7 @@ export async function createS3NamespaceFileSystem(options: S3NamespaceOptions): 
           else if (forwarded.preserveIdentity) throw new FsError('EINVAL');
           return write(value, path, data, !forwarded.preserveIdentity, permissions);
         }));
+        } finally { stagedPages -= pages; }
       }, undefined, true);
     },
     async opendir(ino, forwarded = {}) {

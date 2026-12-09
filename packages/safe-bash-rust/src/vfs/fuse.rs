@@ -181,6 +181,7 @@ pub struct FuseCreatedEntry {
     pub entry: FuseEntry,
     pub fh: FuseFileHandle,
     pub creation: FuseCreation,
+    pub cleanup: Option<std::sync::Arc<dyn FuseTreeCleanup>>,
 }
 
 #[derive(Clone, Debug)]

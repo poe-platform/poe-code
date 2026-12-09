@@ -287,11 +287,8 @@ fn mutation_admission_checks_permissions_cancellation_and_limits_without_effects
         own_cleanup: true,
         ..Default::default()
     };
-    assert!(
-        fs.create(fs.root(), b"owned", &options)
-            .unwrap_err()
-            .starts_with("ENOTSUP:")
-    );
+    let owned = fs.create(fs.root(), b"owned", &options).unwrap();
+    owned.cleanup.unwrap().remove(&Default::default()).unwrap();
     let directory = fs
         .mkdir(
             fs.root(),

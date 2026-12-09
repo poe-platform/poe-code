@@ -197,13 +197,22 @@ impl RetainedFile {
 
     pub(crate) fn write(&self, offset: Option<u64>, data: &[u8]) -> Result<usize, String> {
         let mut state = self.fs.state.write().unwrap();
+        self.write_locked(&mut state, offset, data)
+    }
+
+    pub(super) fn write_locked(
+        &self,
+        state: &mut MemoryState,
+        offset: Option<u64>,
+        data: &[u8],
+    ) -> Result<usize, String> {
         let size = state.files[&self.ino].data.len();
         let start = offset.unwrap_or(size as u64);
         let end = usize::try_from(start)
             .ok()
             .and_then(|n| n.checked_add(data.len()))
             .ok_or("EFBIG: file too large")?;
-        self.resize_locked(&mut state, size.max(end))?;
+        self.resize_locked(state, size.max(end))?;
         Arc::get_mut(&mut state.files.get_mut(&self.ino).unwrap().data).unwrap()
             [end - data.len()..end]
             .copy_from_slice(data);

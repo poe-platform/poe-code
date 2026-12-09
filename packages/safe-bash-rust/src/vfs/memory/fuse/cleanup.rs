@@ -3,8 +3,40 @@ use std::sync::Weak;
 
 pub(super) type CleanupRegistry = Mutex<BTreeMap<u64, Arc<MemoryTreeCleanup>>>;
 
+pub(super) struct OutputOwnership {
+    pub(super) parent: Arc<Mutex<DirectoryReadState>>,
+    pub(super) name: String,
+    pub(super) file: Arc<RetainedFile>,
+    pub(super) revision: AtomicU64,
+}
+
+impl OutputOwnership {
+    pub(super) fn check(&self, storage: &MemoryState) -> Result<(), String> {
+        let parent = self
+            .parent
+            .lock()
+            .map_err(|_| "EIO: directory lock poisoned")?;
+        let parent = parent
+            .path
+            .as_ref()
+            .ok_or("EAGAIN: owned output parent detached")?;
+        let path = if parent == "/" {
+            format!("/{}", self.name)
+        } else {
+            format!("{parent}/{}", self.name)
+        };
+        if !matches!(storage.nodes.get(&path), Some(MemoryNode::File { ino }) if *ino == self.file.ino)
+            || storage.files[&self.file.ino].revision != self.revision.load(Ordering::Relaxed)
+        {
+            return Err("EAGAIN: owned output changed".into());
+        }
+        Ok(())
+    }
+}
+
 struct CleanupState {
     parent: Option<Arc<Mutex<DirectoryReadState>>>,
+    output: Option<Arc<OutputOwnership>>,
     settled: Option<(bool, Result<(), String>)>,
 }
 
@@ -34,6 +66,7 @@ impl MemoryTreeCleanup {
         parent: Arc<Mutex<DirectoryReadState>>,
         identity: EntryIdentity,
         name: String,
+        output: Option<Arc<OutputOwnership>>,
     ) -> Self {
         Self {
             id,
@@ -43,6 +76,7 @@ impl MemoryTreeCleanup {
             name,
             state: Mutex::new(CleanupState {
                 parent: Some(parent),
+                output,
                 settled: None,
             }),
         }
@@ -106,6 +140,11 @@ impl MemoryTreeCleanup {
             if current.identity.as_ref() != Some(&self.identity) {
                 return Err("EAGAIN: cleanup entry replaced".into());
             }
+            if state.output.as_ref().is_some_and(|output| {
+                current.revision != Some(output.revision.load(Ordering::Relaxed))
+            }) {
+                return Err("EAGAIN: owned output revision changed".into());
+            }
             let parent_stat = self
                 .storage
                 .resolved_metadata(&storage, parent_path)
@@ -116,12 +155,15 @@ impl MemoryTreeCleanup {
             // The namespace lock keeps the observed parent location valid during
             // commit. Release its location lock before unlink updates it.
             drop(parent);
-            MemoryVfs::remove_descendants_locked(&mut storage, &path)?;
+            if current.kind == VfsEntryKind::Directory {
+                MemoryVfs::remove_descendants_locked(&mut storage, &path)?;
+            }
             MemoryVfs::unlink_locked(&mut storage, &path);
             self.storage.bump_generation();
             Ok(())
         })();
         state.parent = None;
+        state.output = None;
         state.settled = Some((remove, result.clone()));
         if let Some(registry) = self.registry.upgrade() {
             registry

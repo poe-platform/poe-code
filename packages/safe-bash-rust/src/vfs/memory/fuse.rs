@@ -5,14 +5,14 @@ use restore::{
 mod cleanup;
 use super::*;
 use crate::vfs::fuse::*;
-use cleanup::{CleanupRegistry, MemoryTreeCleanup};
+use cleanup::{CleanupRegistry, MemoryTreeCleanup, OutputOwnership};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, MutexGuard};
 
 // Pins refer to the existing memory storage. They never resolve an old spelling
 // to recover authority after rename, unlink, or replacement.
 enum Pin {
-    File(RetainedFile),
+    File(Arc<RetainedFile>),
     Directory(descriptor::RetainedDirectory),
     Symlink {
         node: MemoryNode,
@@ -35,6 +35,7 @@ struct Inode {
 struct FileHandle {
     ino: u64,
     access: FuseAccess,
+    ownership: Option<Arc<OutputOwnership>>,
 }
 struct DirectoryHandle {
     ino: u64,
@@ -243,11 +244,11 @@ impl MemoryFuse {
                 MemoryNode::File { ino } => {
                     let ino = *ino;
                     storage.files.get_mut(&ino).unwrap().opens += 1;
-                    Pin::File(RetainedFile {
+                    Pin::File(Arc::new(RetainedFile {
                         fs: self.storage.clone(),
                         ino,
                         access: crate::vfs::RedirectAccess::ReadWrite,
-                    })
+                    }))
                 }
                 MemoryNode::Directory {
                     retained,
@@ -499,15 +500,19 @@ impl MemoryFuse {
         inode: &Inode,
         offset: Option<u64>,
         bytes: &[u8],
+        ownership: Option<&OutputOwnership>,
     ) -> Result<FuseAppendResult, String> {
         match &inode.pin {
             Pin::File(file) => {
+                let mut storage = self
+                    .storage
+                    .state
+                    .write()
+                    .map_err(|_| "EIO: storage lock poisoned")?;
+                if let Some(ownership) = ownership {
+                    ownership.check(&storage)?;
+                }
                 if bytes.is_empty() {
-                    let storage = self
-                        .storage
-                        .state
-                        .read()
-                        .map_err(|_| "EIO: storage lock poisoned")?;
                     return Ok(FuseAppendResult {
                         count: 0,
                         position: Some(
@@ -515,7 +520,12 @@ impl MemoryFuse {
                         ),
                     });
                 }
-                let position = file.write(offset, bytes)?;
+                let position = file.write_locked(&mut storage, offset, bytes)?;
+                if let Some(ownership) = ownership {
+                    ownership
+                        .revision
+                        .store(storage.files[&file.ino].revision, Ordering::Relaxed);
+                }
                 Ok(FuseAppendResult {
                     count: bytes.len(),
                     position: Some(position as u64),
@@ -719,6 +729,7 @@ impl FuseFileSystem for MemoryFuse {
             FileHandle {
                 ino: ino.id,
                 access,
+                ownership: None,
             },
         );
         Ok(FuseFileHandle {
@@ -821,7 +832,13 @@ impl FuseFileSystem for MemoryFuse {
             return Err("EBADF: handle is not writable".into());
         }
         validate_offset(offset)?;
-        self.write_pin(inode, Some(offset), bytes).map(|r| r.count)
+        self.write_pin(
+            inode,
+            Some(offset),
+            bytes,
+            session.files[&fh.id].ownership.as_deref(),
+        )
+        .map(|r| r.count)
     }
 
     fn append(
@@ -837,7 +854,12 @@ impl FuseFileSystem for MemoryFuse {
         if !access.writable() {
             return Err("EBADF: handle is not writable".into());
         }
-        self.write_pin(inode, None, bytes)
+        self.write_pin(
+            inode,
+            None,
+            bytes,
+            session.files[&fh.id].ownership.as_deref(),
+        )
     }
 
     fn check_entries(&self, options: &FuseMutationOptions<'_>) -> Result<(), String> {
@@ -865,9 +887,6 @@ impl FuseFileSystem for MemoryFuse {
         let (path, current) =
             self.mutation_location(&session, &storage, parent, name, &options.mutation, true)?;
         self.check_expected(current.as_ref(), &options.expected)?;
-        if options.own_cleanup {
-            return Err("ENOTSUP: creation cleanup lease unavailable".into());
-        }
         if options.mode > 0o7777 {
             return Err("EINVAL: invalid creation mode".into());
         }
@@ -905,6 +924,15 @@ impl FuseFileSystem for MemoryFuse {
         } else {
             FuseCreation::Created
         };
+        let mut registry = if options.own_cleanup {
+            Some(
+                self.cleanups
+                    .lock()
+                    .map_err(|_| "EIO: cleanup registry poisoned")?,
+            )
+        } else {
+            None
+        };
         if creation != FuseCreation::Opened {
             MemoryVfs::store_file(
                 &mut storage,
@@ -917,6 +945,34 @@ impl FuseFileSystem for MemoryFuse {
             self.storage.bump_generation();
         }
         let entry = self.retain(&mut session, &mut storage, &path)?;
+        let (ownership, cleanup) = if let Some(registry) = &mut registry {
+            let Pin::Directory(parent) = &session.inodes[&parent.id].pin else {
+                unreachable!()
+            };
+            let Pin::File(file) = &session.inodes[&entry.ino.id].pin else {
+                unreachable!()
+            };
+            let output = Arc::new(OutputOwnership {
+                parent: parent.location.clone(),
+                name: path.rsplit('/').next().unwrap().to_owned(),
+                file: file.clone(),
+                revision: AtomicU64::new(storage.files[&file.ino].revision),
+            });
+            let id = session.allocate();
+            let cleanup = Arc::new(MemoryTreeCleanup::new(
+                id,
+                self.storage.clone(),
+                Arc::downgrade(&self.cleanups),
+                output.parent.clone(),
+                session.inodes[&entry.ino.id].identity.clone(),
+                output.name.clone(),
+                Some(output.clone()),
+            ));
+            registry.insert(id, cleanup.clone());
+            (Some(output), Some(cleanup as Arc<dyn FuseTreeCleanup>))
+        } else {
+            (None, None)
+        };
         let id = session.allocate();
         session.inodes.get_mut(&entry.ino.id).unwrap().handles += 1;
         session.files.insert(
@@ -924,6 +980,7 @@ impl FuseFileSystem for MemoryFuse {
             FileHandle {
                 ino: entry.ino.id,
                 access: options.access,
+                ownership,
             },
         );
         Ok(FuseCreatedEntry {
@@ -933,6 +990,7 @@ impl FuseFileSystem for MemoryFuse {
                 id,
             },
             creation,
+            cleanup,
         })
     }
 
@@ -1017,6 +1075,7 @@ impl FuseFileSystem for MemoryFuse {
                 parent,
                 identity,
                 path.rsplit('/').next().unwrap().to_owned(),
+                None,
             ));
             registry.insert(id, cleanup.clone());
             Some(cleanup as Arc<dyn FuseTreeCleanup>)
@@ -1105,6 +1164,7 @@ impl FuseFileSystem for MemoryFuse {
             parent,
             identity,
             String::from_utf8(name.to_vec()).map_err(|_| "ENOTSUP: byte names unavailable")?,
+            None,
         ));
         self.cleanups
             .lock()
@@ -1344,7 +1404,7 @@ impl FuseFileSystem for MemoryFuse {
             id,
             Inode {
                 identity,
-                pin: Pin::File(file),
+                pin: Pin::File(Arc::new(file)),
                 lookups: 1,
                 handles: 1,
             },
@@ -1355,6 +1415,7 @@ impl FuseFileSystem for MemoryFuse {
             FileHandle {
                 ino: id,
                 access: FuseAccess::ReadWrite,
+                ownership: None,
             },
         );
         Ok(FuseCreatedEntry {
@@ -1371,6 +1432,7 @@ impl FuseFileSystem for MemoryFuse {
                 id: fh,
             },
             creation: FuseCreation::Created,
+            cleanup: None,
         })
     }
 
@@ -1393,6 +1455,10 @@ impl FuseFileSystem for MemoryFuse {
             .state
             .write()
             .map_err(|_| "EIO: storage lock poisoned")?;
+        let ownership = fh.and_then(|fh| session.files[&fh.id].ownership.as_deref());
+        if let Some(ownership) = ownership {
+            ownership.check(&storage)?;
+        }
         self.check_guards(&session, &storage, &options.mutation)?;
         let before = self.stat_locked(inode, &storage)?;
         if options
@@ -1515,6 +1581,12 @@ impl FuseFileSystem for MemoryFuse {
                 status.revision.fetch_add(1, Ordering::Relaxed);
             }
             Pin::Device { .. } => unreachable!(),
+        }
+        if let Some(ownership) = ownership {
+            ownership.revision.store(
+                storage.files[&ownership.file.ino].revision,
+                Ordering::Relaxed,
+            );
         }
         self.storage.bump_generation();
         Ok(FuseStat::new(

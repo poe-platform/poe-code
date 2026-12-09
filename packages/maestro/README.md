@@ -35,7 +35,7 @@
 | `singleList`        | `markdown-dir`              | string                                         | unset             | Treats the configured directory as one list with this list name.                                                       |
 | `frontmatterMode`   | `markdown-dir`              | `"strict" \| "passthrough"`                    | `"strict"`        | Controls how Markdown task frontmatter is read and written.                                                            |
 | `auth.token`        | `gh-issues`                 | string                                         | unset             | Explicit GitHub token. If omitted, the backend runs `gh auth token`.                                                   |
-| `fs`                | `markdown-dir`, `yaml-file` | `TaskListFs`                                   | Node fs adapter   | SDK-only injectable filesystem.                                                                                        |
+| `fs`                | `markdown-dir`, `yaml-file` | `FuseFileSystem`                                   | Owned native host   | SDK-only injectable filesystem.                                                                                        |
 | `stateMachine`      | `markdown-dir`, `yaml-file` | `StateMachineDef`                              | task-list default | SDK-only custom task lifecycle.                                                                                        |
 | `fetch`             | `gh-issues`                 | `typeof fetch`                                 | global `fetch`    | SDK-only fetch implementation.                                                                                         |
 

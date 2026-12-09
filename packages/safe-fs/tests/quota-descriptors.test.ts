@@ -3,7 +3,7 @@ import { test, vi } from "vitest";
 import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { MountFileSystem } from "../src/fs/mount/index.js";
 import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
-import { withFileSystemQuota, FileSystemQuotaError } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem, FileSystemQuotaError } from "../src/fs/quota/index.js";
 import { PythonFileSystem } from "../src/python/filesystem.js";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -11,7 +11,7 @@ const bytes = (text: string) => new TextEncoder().encode(text);
 test("Python can retain read-only files through a quota view", async () => {
   const source = new MemoryFileSystem();
   await source.writeFile("/input", bytes("hello"));
-  const quota = withFileSystemQuota(source, { maxBytes: 5 });
+  const quota = createQuotaFuseFileSystem((source).fuse!, { maxBytes: 5 });
   assert.equal(quota.capabilities.open, true);
   assert.equal((await quota.capabilitiesFor!("/input")).open, true);
   const bridge = new PythonFileSystem(quota.fuse!, { cwd: "/" });
@@ -30,7 +30,7 @@ test("Python can retain read-only files through a quota view", async () => {
 
 test("quota descriptors account positioned and cursor writes without mutating on refusal", async () => {
   const source = new MemoryFileSystem();
-  const quota = withFileSystemQuota(source, { maxBytes: 6 });
+  const quota = createQuotaFuseFileSystem((source).fuse!, { maxBytes: 6 });
   const descriptor = await quota.open!("/file", { access: "readwrite", creation: "exclusive" });
   try {
     assert.equal(await descriptor.write(bytes("abc"), null), 3);
@@ -49,7 +49,7 @@ test("quota descriptors account positioned and cursor writes without mutating on
 
 test("concurrent quota descriptors and pathname writes share admission", async () => {
   const source = new MemoryFileSystem();
-  const quota = withFileSystemQuota(source, { maxBytes: 4 });
+  const quota = createQuotaFuseFileSystem((source).fuse!, { maxBytes: 4 });
   const left = await quota.open!("/left", { access: "write", creation: "exclusive" });
   const right = await quota.open!("/right", { access: "write", creation: "exclusive" });
   try {
@@ -65,7 +65,7 @@ test("concurrent quota descriptors and pathname writes share admission", async (
 test("append handles use the current end and preserve positioned-append semantics", async () => {
   const source = new MemoryFileSystem();
   await source.writeFile("/file", bytes("ab"));
-  const quota = withFileSystemQuota(source, { maxBytes: 5 });
+  const quota = createQuotaFuseFileSystem((source).fuse!, { maxBytes: 5 });
   const left = await quota.open!("/file", { access: "readwrite", append: true });
   const right = await quota.open!("/file", { access: "write", append: true });
   try {
@@ -81,7 +81,7 @@ test("append handles use the current end and preserve positioned-append semantic
 test("quota descriptor growth follows retained identities and charges every alias", async () => {
   const source = new MemoryFileSystem();
   await source.writeFile("/file", bytes("abc"));
-  const quota = withFileSystemQuota(source, { maxBytes: 9 });
+  const quota = createQuotaFuseFileSystem((source).fuse!, { maxBytes: 9 });
   const descriptor = await quota.open!("/file", { access: "readwrite" });
   try {
     await quota.rename("/file", "/moved");
@@ -98,7 +98,7 @@ test("quota open preserves mounted readonly policy", async () => {
   const source = new MemoryFileSystem();
   await source.writeFile("/file", bytes("abc"));
   const mounted = new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/locked": new ReadOnlyFileSystem(source) } });
-  const quota = withFileSystemQuota(mounted, { maxBytes: 4 });
+  const quota = createQuotaFuseFileSystem((mounted).fuse!, { maxBytes: 4 });
   const descriptor = await quota.open!("/locked/file", { access: "read" });
   await descriptor.close();
   await assert.rejects(quota.open!("/locked/file", { access: "write", truncate: true }), { code: "EROFS" });
@@ -112,7 +112,7 @@ test("late quota acquisition closes once and preserves falsey cancellation", asy
   const close = vi.spyOn(retained, "close");
   const controller = new AbortController();
   vi.spyOn(source, "open").mockImplementation(async () => { controller.abort(false); return retained; });
-  await assert.rejects(withFileSystemQuota(source, { maxBytes: 3 }).open!("/file", { access: "read", signal: controller.signal }), error => error === false);
+  await assert.rejects(createQuotaFuseFileSystem((source).fuse!, { maxBytes: 3 }).open!("/file", { access: "read", signal: controller.signal }), error => error === false);
   assert.equal(close.mock.calls.length, 1);
 });
 
@@ -123,7 +123,7 @@ test("quota descriptor failures preserve identity and release admission for reco
   const failure = new Error("backend unavailable");
   vi.spyOn(retained, "write").mockRejectedValueOnce(failure);
   vi.spyOn(source, "open").mockResolvedValueOnce(retained);
-  const quota = withFileSystemQuota(source, { maxBytes: 2 });
+  const quota = createQuotaFuseFileSystem((source).fuse!, { maxBytes: 2 });
   const descriptor = await quota.open!("/file", { access: "readwrite" });
   try {
     await assert.rejects(descriptor.write(bytes("b"), 1), error => error === failure);
@@ -144,7 +144,7 @@ test("quota close does not wait for an unrelated later acquisition", async () =>
     if (path === "/later") { entered(); await waiting; }
     return open(path, options);
   });
-  const quota = withFileSystemQuota(source, { maxBytes: 3 });
+  const quota = createQuotaFuseFileSystem((source).fuse!, { maxBytes: 3 });
   const descriptor = await quota.open!("/file", { access: "read" });
   const later = quota.open!("/later", { access: "write", creation: "exclusive" });
   await acquired;
@@ -159,7 +159,7 @@ test("quota preserves strong unlink for Python temporary-file cleanup", async ()
   const source = new MemoryFileSystem();
   await source.writeFile("/file", bytes("abc"));
   await source.mkdir("/directory");
-  const quota = withFileSystemQuota(source, { maxBytes: 3 });
+  const quota = createQuotaFuseFileSystem((source).fuse!, { maxBytes: 3 });
   const bridge = new PythonFileSystem(quota.fuse!, { cwd: "/" });
   try {
     const descriptor = await quota.open!("/file", { access: "read" });
@@ -174,7 +174,7 @@ test("quota preserves strong unlink for Python temporary-file cleanup", async ()
 test("quota exclusive creation does not follow a final mounted symlink", async () => {
   const source = new MemoryFileSystem();
   await source.symlink("/self", "/self");
-  const quota = withFileSystemQuota(new MountFileSystem({ root: source }), { maxBytes: 8 });
+  const quota = createQuotaFuseFileSystem((new MountFileSystem({ root: source })).fuse!, { maxBytes: 8 });
   await assert.rejects(quota.open!("/self", { access: "write", creation: "exclusive" }), { code: "EEXIST" });
   assert.equal(await source.readlink("/self"), "/self");
 });

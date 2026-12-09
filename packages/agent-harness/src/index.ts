@@ -13,4 +13,4 @@ export type {
   RunHarnessPairOptions,
   RunResult
 } from "./loader/run.js";
-export type { HarnessFs, HarnessPair } from "./loader/pair.js";
+export type { HarnessPair } from "./loader/pair.js";

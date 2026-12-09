@@ -5,7 +5,7 @@ import { createMemoryFileSystem } from "../src/fs/memory/index.js";
 import { createMountFileSystem } from "../src/fs/mount/index.js";
 import { createDeviceFileSystem } from "../src/fs/devices/index.js";
 import { createReadOnlyFileSystem } from "../src/fs/readonly/index.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { scopeFileSystem } from "../src/fs/scoped.js";
 import { RealFileSystem } from "../src/fs/real/index.js";
 
@@ -104,7 +104,7 @@ it("withholds trusted staging from read-only, quota, and incomplete views", asyn
   const fs = new RealFileSystem("/machine");
   expect(fs.capabilities.atomicFileStaging).not.toBe(true);
   expect(createReadOnlyFileSystem(fs).capabilities.trustedOwnedStaging).toBe(false);
-  expect(withFileSystemQuota(fs, { maxBytes: 100 }).capabilities.trustedOwnedStaging).toBe(false);
+  expect(createQuotaFuseFileSystem((fs).fuse!, { maxBytes: 100 }).capabilities.trustedOwnedStaging).toBe(false);
   const incomplete = new Proxy(fs, { get(target, key) {
     if (key === "publishStagedFile") return undefined;
     const value: unknown = Reflect.get(target, key);

@@ -11,7 +11,7 @@ export {
   resolvePath,
   normalizePath,
   readBytes,
-  withFileSystemQuota,
+  createQuotaFuseFileSystem,
   FsError
 } from "virtual:safe-bash-kernel";
 export type {

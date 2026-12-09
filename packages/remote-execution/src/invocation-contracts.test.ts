@@ -1,11 +1,14 @@
-import { expect, it, vi } from 'vitest';
-import { Shell, MemoryFileSystem } from '@poe-platform/safe-bash';
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import { Shell } from '@poe-platform/safe-bash';
 import { createProcessSignalChannel } from 'safe-bash-contracts/process';
 import { encodeFrame, decodeFrames } from './binary.js';
 import { executeRemoteProcess, type ProcessConnection } from './process.js';
 
 function setup() {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
   const shell = new Shell({ fs });
   shell.register({ name: 'say', async execute({ args, stdout }) {
     await stdout.write(new TextEncoder().encode(`${args.join(' ')}\n`));
@@ -65,21 +68,14 @@ it(`returns accepted retained-file credit before cancellation retires ${descript
   let entered!: () => void; const ready = new Promise<void>(resolve => { entered = resolve; });
   let release!: () => void; const pending = new Promise<void>(resolve => { release = resolve; });
   const events: string[] = [];
-  let closes = 0;
-  Object.defineProperty(fs, 'open', { value: async () => {
-    return { capabilities: { positionedRead: false, positionedWrite: false, truncate: false, synchronization: 'volatile' },
-      async stat() { return { type: 'file', size: 0 }; },
-      async read() { throw new Error('Write-only descriptor'); },
-      async truncate() { throw new Error('Truncation is performed at acquisition'); },
-      async sync() {},
-      async write(bytes: Uint8Array) {
-        entered(); await pending;
-        await fs.writeFile('/accepted', bytes);
-        events.push('canonical'); return bytes.length;
-      },
-      async close() { closes++; },
-    };
-  } });
+  const write = fs.write.bind(fs);
+  vi.spyOn(fs, 'write').mockImplementation(async (ino, fh, position, bytes) => {
+    entered(); await pending;
+    const accepted = await write(ino, fh, position, bytes);
+    events.push('canonical');
+    return accepted;
+  });
+  const close = vi.spyOn(fs, 'release');
   const remote = connection();
   const channel = descriptor ? 4 : 2;
   remote.outputs.set(channel, output(channel, 'accepted'));
@@ -94,8 +90,8 @@ it(`returns accepted retained-file credit before cancellation retires ${descript
     expect(events).toEqual([]);
     release(); await rejected;
     expect(events).toEqual(['canonical', 'ack', 'close']);
-    expect(new TextDecoder().decode(await fs.readFile('/accepted'))).toBe('accepted');
-    expect(closes).toBe(1);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(new TextDecoder().decode(await readFuseFile(fs, '/media'))).toBe('accepted');
     expect((await shell.exec('say subsequent')).stdout).toBe('subsequent\n');
   } finally { release(); await shell.dispose(); }
 });
@@ -103,9 +99,9 @@ it(`returns accepted retained-file credit before cancellation retires ${descript
 
 it('maps progress fd 3 and two inherited inputs through actual shell admission, preserving append and dup/close', async () => {
   const { shell, fs } = setup();
-  await fs.writeFile('/a', new TextEncoder().encode('alpha'));
-  await fs.writeFile('/b', new TextEncoder().encode('beta'));
-  await fs.writeFile('/progress', new TextEncoder().encode('before:'));
+  await writeFuseFile(fs, '/a', new TextEncoder().encode('alpha'));
+  await writeFuseFile(fs, '/b', new TextEncoder().encode('beta'));
+  await writeFuseFile(fs, '/progress', new TextEncoder().encode('before:'));
   const input = new Map<number, string>();
   let finish!: () => void;
   const remote = connection();
@@ -127,7 +123,7 @@ it('maps progress fd 3 and two inherited inputs through actual shell admission, 
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stdout).toBe('stdout'); expect(result.stderr).toBe('stderr');
   expect(input).toEqual(new Map([[5, 'alpha'], [6, 'beta']]));
-  expect(new TextDecoder().decode(await fs.readFile('/progress'))).toBe('before:progress=end');
+  expect(new TextDecoder().decode(await readFuseFile(fs, '/progress'))).toBe('before:progress=end');
   await shell.dispose();
 });
 

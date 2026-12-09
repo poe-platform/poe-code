@@ -1,4 +1,4 @@
 export {
-  createMemoryFileSystem, defaultMemoryFileSystemLimits, MemoryFileSystem,
+  createMemoryFuseFileSystem, defaultMemoryFileSystemLimits,
   type MemoryFileSystemLimits, type MemoryFileSystemOptions,
 } from "@poe-code/safe-fs/fs/memory";

@@ -21,7 +21,7 @@ export function superintendentFileSystem(fs: SuperintendentFileSystem | FileSyst
 }
 
 export function superintendentOperations(fs: FileSystem) {
-  return createFsBridge(fs, { cwd: "/", root: "/", codec: {
+  return createFsBridge((fs).fuse!, { cwd: "/", root: "/", codec: {
     isEncoding: encoding => encoding === "utf8" || encoding === "utf-8",
     encode: text => new TextEncoder().encode(text),
     decode: bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)

@@ -6,7 +6,7 @@ import { MountFileSystem } from "../src/fs/mount/index.js";
 import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
 import { scopeFileSystem } from "../src/fs/scoped.js";
 import { openRetainedResizeFile } from "../src/fs/capabilities.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { pathNamespace } from "../src/fs/path-namespace.js";
 
 function view(backing: FileSystem, overrides: { [Key in keyof FileSystem]?: FileSystem[Key] | undefined }): FileSystem {
@@ -384,7 +384,7 @@ describe("Device namespace projection", () => {
     const mount = new MountFileSystem({ root, mounts: { "/mounted": child } });
     const controller = new AbortController();
     let backing: FileSystem = mount;
-    if (wrapper === "quota" || wrapper === "scoped-quota") backing = withFileSystemQuota(backing, { maxBytes: 256, maxScanEntries: 64 });
+    if (wrapper === "quota" || wrapper === "scoped-quota") backing = createQuotaFuseFileSystem((backing).fuse!, { maxBytes: 256, maxScanEntries: 64 });
     if (wrapper === "scoped" || wrapper === "scoped-quota" || wrapper === "readonly-scoped") backing = scopeFileSystem(backing, () => {}, controller.signal);
     if (wrapper === "readonly" || wrapper === "readonly-scoped") backing = new ReadOnlyFileSystem(backing);
     if (wrapper === "devices") backing = new DeviceFileSystem(backing);

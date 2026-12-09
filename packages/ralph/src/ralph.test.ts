@@ -1,6 +1,7 @@
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { describe, expect, it, vi, onTestFinished } from "vitest";
+import { createFs, readText, directoryNames } from "../testing/filesystem.js";
+import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { resolveRunLogDir } from "@poe-code/agent-harness-tools";
 import { discoverDocs } from "./discovery/discovery.js";
 import {
@@ -11,7 +12,11 @@ import {
 } from "./frontmatter/frontmatter.js";
 import type { RalphFrontmatter } from "./frontmatter/frontmatter.js";
 import { runRalph } from "./run/ralph.js";
-import { createRalphSimulation, failTurn, successTurn } from "./testing/simulation.js";
+import {
+  createRalphSimulation as createSimulation,
+  failTurn,
+  successTurn
+} from "./testing/simulation.js";
 import { interpolateVariables } from "./variables/variables.js";
 import type {
   AgentRunInput,
@@ -19,29 +24,6 @@ import type {
   RalphRunOptions,
   RalphRunResult
 } from "@poe-code/ralph";
-
-function createFs(files: Record<string, string>) {
-  const volume = Volume.fromJSON(files, "/");
-  const rawFs = createFsFromVolume(volume).promises;
-
-  return {
-    readFile: (filePath: string, encoding: BufferEncoding) =>
-      rawFs.readFile(filePath, encoding) as Promise<string>,
-    readdir: (filePath: string) => rawFs.readdir(filePath) as Promise<string[]>,
-    lstat: async (filePath: string) => {
-      const stat = await rawFs.lstat(filePath);
-      return { isSymbolicLink: () => stat.isSymbolicLink() };
-    },
-    stat: async (filePath: string) => {
-      const stat = await rawFs.stat(filePath);
-      return {
-        isFile: () => stat.isFile(),
-        isDirectory: () => stat.isDirectory(),
-        mtimeMs: Number(stat.mtimeMs)
-      };
-    }
-  };
-}
 
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
@@ -74,52 +56,9 @@ function discoveryDoc(name: string): string {
   return ["---", "kind: ralph", `name: ${name}`, "---", `# ${name}`].join("\n");
 }
 
-function createRunFs(files: Record<string, string>) {
-  const volume = Volume.fromJSON(files, "/");
-  const rawFs = createFsFromVolume(volume).promises;
-
-  return {
-    rawFs,
-    fs: {
-      readFile: (filePath: string, encoding: BufferEncoding) =>
-        rawFs.readFile(filePath, encoding) as Promise<string>,
-      writeFile: async (filePath: string, content: string, options?: { flag?: string; mode?: number }) => {
-        await rawFs.mkdir(path.dirname(filePath), {
-          recursive: true
-        });
-        await rawFs.writeFile(filePath, content, { encoding: "utf8", ...options });
-      },
-      readdir: (filePath: string) => rawFs.readdir(filePath) as Promise<string[]>,
-      open: (filePath: string, flags: string) => rawFs.open(filePath, flags),
-      lstat: async (filePath: string) => {
-        const stat = await rawFs.lstat(filePath);
-        return { isSymbolicLink: () => stat.isSymbolicLink() };
-      },
-      stat: async (filePath: string) => {
-        const stat = await rawFs.stat(filePath);
-        return {
-          isFile: () => stat.isFile(),
-          isDirectory: () => stat.isDirectory(),
-          mtimeMs: Number(stat.mtimeMs)
-        };
-      },
-      unlink: async (filePath: string) => {
-        await rawFs.unlink(filePath);
-      },
-      mkdir: async (filePath: string, options?: { recursive?: boolean }) => {
-        await rawFs.mkdir(filePath, options);
-      },
-      rmdir: async (filePath: string) => {
-        await rawFs.rmdir(filePath);
-      },
-      rename: async (oldPath: string, newPath: string) => {
-        await rawFs.mkdir(path.dirname(newPath), {
-          recursive: true
-        });
-        await rawFs.rename(oldPath, newPath);
-      }
-    } as RalphRunOptions["fs"]
-  };
+async function createRunFs(files: Record<string, string>) {
+  const rawFs = await createFs(files);
+  return { rawFs, fs: { ...rawFs } };
 }
 
 describe("@poe-code/ralph public exports", () => {
@@ -175,7 +114,7 @@ describe("@poe-code/ralph public exports", () => {
 
 describe("discoverDocs", () => {
   it("finds local markdown docs from the default plan directory", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/.poe-code/ralph/plans/zeta.md": discoveryDoc("zeta"),
       "/repo/.poe-code/ralph/plans/notes.txt": "ignore",
       "/repo/.poe-code/ralph/plans/alpha.md": discoveryDoc("alpha"),
@@ -201,7 +140,7 @@ describe("discoverDocs", () => {
   });
 
   it("ignores missing plans directories", async () => {
-    const fs = createFs({});
+    const fs = await createFs({});
 
     await expect(
       discoverDocs({
@@ -213,7 +152,7 @@ describe("discoverDocs", () => {
   });
 
   it("uses the local default plan directory when local and global docs share a file name", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/.poe-code/ralph/plans/shared.md": discoveryDoc("local"),
       "/home/test/.poe-code/ralph/plans/shared.md": discoveryDoc("global")
     });
@@ -233,7 +172,7 @@ describe("discoverDocs", () => {
   });
 
   it("scans only the custom planDirectory when provided", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/custom-plans/alpha.md": discoveryDoc("alpha"),
       "/repo/.poe-code/ralph/plans/default.md": discoveryDoc("default")
     });
@@ -251,7 +190,7 @@ describe("discoverDocs", () => {
   });
 
   it("resolves absolute planDirectory paths", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/abs/plans/doc.md": discoveryDoc("doc")
     });
 
@@ -266,7 +205,7 @@ describe("discoverDocs", () => {
   });
 
   it("resolves tilde planDirectory paths", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/home/test/my-plans/doc.md": discoveryDoc("doc")
     });
 
@@ -281,7 +220,7 @@ describe("discoverDocs", () => {
   });
 
   it("returns empty when custom planDirectory does not exist", async () => {
-    const fs = createFs({});
+    const fs = await createFs({});
 
     const result = await discoverDocs({
       cwd: "/repo",
@@ -458,7 +397,11 @@ describe("parseFrontmatter", () => {
   });
 
   it.each([
-    ["unknown hook strategy key", ["hooks:", "  from: claude", "  stratgey: transform"], "stratgey"],
+    [
+      "unknown hook strategy key",
+      ["hooks:", "  from: claude", "  stratgey: transform"],
+      "stratgey"
+    ],
     ["unknown hook scope key", ["hooks:", "  from: claude", "  scoep: user"], "scoep"]
   ])("rejects $0", (_name, yaml, key) => {
     const doc = ["---", ...yaml, "---", "Body"].join("\n");
@@ -555,7 +498,7 @@ describe("parseFrontmatter", () => {
     },
     {
       name: "agent array with a blank entry",
-      lines: ["agent:", "  - claude-code", "  - \"\""],
+      lines: ["agent:", "  - claude-code", '  - ""'],
       message: '"agent" must be a non-empty string or non-empty string array'
     },
     {
@@ -603,7 +546,8 @@ describe("parseFrontmatter", () => {
     {
       name: "legacy status",
       lines: ["status: done", "iteration: 0"],
-      message: '"status" must be "open", "pending", "cancelled", "overbake_abort", "in_progress", or "completed"'
+      message:
+        '"status" must be "open", "pending", "cancelled", "overbake_abort", "in_progress", or "completed"'
     },
     {
       name: "legacy iteration",
@@ -1045,12 +989,14 @@ describe("createRalphSimulation", () => {
 
     const { fs, readFile } = await sim.run();
 
-    expect((await fs.readdir("/repo/.poe-code/ralph/plans")).sort()).toEqual([
+    expect((await directoryNames(fs, "/repo/.poe-code/ralph/plans")).sort()).toEqual([
       "01-first.md",
       "03-third.md",
       "archive"
     ]);
-    expect((await fs.readdir("/repo/.poe-code/ralph/plans/archive")).sort()).toEqual(["second.md"]);
+    expect((await directoryNames(fs, "/repo/.poe-code/ralph/plans/archive")).sort()).toEqual([
+      "second.md"
+    ]);
 
     const archived = await readFile(".poe-code/ralph/plans/archive/second.md");
     const { data, body } = parseFrontmatter(archived);
@@ -1077,9 +1023,9 @@ describe("createRalphSimulation", () => {
       state: "completed",
       iteration: 1
     });
-    await expect(
-      fs.readFile("/repo/.poe-code/ralph/plans/archive/plan.md", "utf8")
-    ).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readText(fs, "/repo/.poe-code/ralph/plans/archive/plan.md")).rejects.toMatchObject(
+      { code: "ENOENT" }
+    );
   });
 
   it("archives a relative doc from its own directory", async () => {
@@ -1092,7 +1038,7 @@ describe("createRalphSimulation", () => {
 
     const { fs, readFile } = await sim.run();
 
-    expect((await fs.readdir("/repo")).sort()).toEqual(["archive"]);
+    expect((await directoryNames(fs, "/repo")).sort()).toEqual(["archive"]);
     const archived = await readFile("archive/plan.md");
     const { data, body } = parseFrontmatter(archived);
     expect(data.status).toEqual({
@@ -1130,7 +1076,7 @@ describe("createRalphSimulation", () => {
   });
 
   it("reports cancellation when the executor fails after aborting the run signal", async () => {
-    const { fs } = createRunFs({
+    const { fs } = await createRunFs({
       "/repo/.poe-code/ralph/plans/plan.md": "---\nagent: claude-code\niterations: 2\n---\nWork"
     });
     const controller = new AbortController();
@@ -1153,7 +1099,7 @@ describe("createRalphSimulation", () => {
   it("reports the agent loaded for each live iteration", async () => {
     const docPath = "/repo/.poe-code/ralph/plans/work.md";
     const documentFor = (agent: string) => `---\nagent: ${agent}\niterations: 2\n---\nWork`;
-    const { fs } = createRunFs({ [docPath]: documentFor("claude-code") });
+    const { fs } = await createRunFs({ [docPath]: documentFor("claude-code") });
     const announced: string[] = [];
     const executed: string[] = [];
 
@@ -1166,7 +1112,7 @@ describe("createRalphSimulation", () => {
       runAgent: async (input) => {
         executed.push(input.agent);
         if (executed.length === 1) {
-          await fs!.writeFile(docPath, documentFor("codex"));
+          await writeFuseFile(fs, docPath, new TextEncoder().encode(documentFor("codex")));
         }
         return { stdout: "", stderr: "", exitCode: 0 };
       }
@@ -1178,8 +1124,9 @@ describe("createRalphSimulation", () => {
 
   it("interpolates the live iteration limit in reloaded prompts", async () => {
     const docPath = "/repo/.poe-code/ralph/plans/work.md";
-    const documentFor = (iterations: number) => `---\nagent: claude-code\niterations: ${iterations}\n---\nLimit={{ max_iterations }}`;
-    const { fs } = createRunFs({ [docPath]: documentFor(2) });
+    const documentFor = (iterations: number) =>
+      `---\nagent: claude-code\niterations: ${iterations}\n---\nLimit={{ max_iterations }}`;
+    const { fs } = await createRunFs({ [docPath]: documentFor(2) });
     const prompts: string[] = [];
 
     const result = await runRalph({
@@ -1190,7 +1137,7 @@ describe("createRalphSimulation", () => {
       runAgent: async (input) => {
         prompts.push(input.prompt);
         if (prompts.length === 1) {
-          await fs!.writeFile(docPath, documentFor(3));
+          await writeFuseFile(fs, docPath, new TextEncoder().encode(documentFor(3)));
         }
         return { stdout: "", stderr: "", exitCode: 0 };
       }
@@ -1201,7 +1148,7 @@ describe("createRalphSimulation", () => {
       stopReason: "max_iterations",
       iterationsCompleted: 3
     });
-    const archived = await fs.readFile("/repo/.poe-code/ralph/plans/archive/work.md", "utf8");
+    const archived = await readText(fs, "/repo/.poe-code/ralph/plans/archive/work.md");
     expect(parseFrontmatter(archived).data.status).toEqual({
       state: "completed",
       iteration: 3
@@ -1327,11 +1274,11 @@ describe("createRalphSimulation", () => {
   });
 
   it("restores open status when the agent throws unexpectedly", async () => {
-    const { fs, rawFs } = createRunFs({
+    const { fs, rawFs } = await createRunFs({
       "/repo/.poe-code/ralph/plans/plan.md": "# Plan"
     });
     let callCount = 0;
-    const runAgent = vi.fn(async () => {
+    const runAgent = vi.fn<NonNullable<RalphRunOptions["runAgent"]>>(async () => {
       callCount += 1;
 
       if (callCount === 1) {
@@ -1356,7 +1303,7 @@ describe("createRalphSimulation", () => {
       })
     ).rejects.toThrow("boom");
 
-    const content = await rawFs.readFile("/repo/.poe-code/ralph/plans/plan.md", "utf8");
+    const content = await readText(rawFs, "/repo/.poe-code/ralph/plans/plan.md");
     const { data } = parseFrontmatter(content as string);
 
     expect(data.status).toEqual({
@@ -1366,7 +1313,7 @@ describe("createRalphSimulation", () => {
   });
 
   it("rejects an aborted run through a symlinked document", async () => {
-    const { fs, rawFs } = createRunFs({
+    const { fs, rawFs } = await createRunFs({
       "/outside/external-ralph.md": [
         "---",
         "kind: ralph",
@@ -1379,149 +1326,161 @@ describe("createRalphSimulation", () => {
         "# External Ralph"
       ].join("\n")
     });
-    await rawFs.mkdir("/repo/docs/plans", { recursive: true });
-    await rawFs.symlink("/outside/external-ralph.md", "/repo/docs/plans/linked.md");
+    await mkdirFusePath(rawFs, "/repo/docs/plans", { recursive: true });
+    await symlinkFusePath(rawFs, "/outside/external-ralph.md", "/repo/docs/plans/linked.md");
     const controller = new AbortController();
     controller.abort();
 
-    await expect(runRalph({
-      cwd: "/repo",
-      homeDir: "/home/test",
-      docPath: "docs/plans/linked.md",
-      fs,
-      runAgent: vi.fn(),
-      signal: controller.signal
-    })).rejects.toThrow(/symbolic link/i);
-    await expect(rawFs.readFile("/outside/external-ralph.md", "utf8"))
-      .resolves.toContain("iteration: 4");
+    await expect(
+      runRalph({
+        cwd: "/repo",
+        homeDir: "/home/test",
+        docPath: "docs/plans/linked.md",
+        fs,
+        runAgent: vi.fn(),
+        signal: controller.signal
+      })
+    ).rejects.toThrow(/symbolic link/i);
+    await expect(readText(rawFs, "/outside/external-ralph.md")).resolves.toContain("iteration: 4");
   });
 
   it("rejects status writes through a symlinked legacy temp sibling", async () => {
     const targetPath = "/repo/docs/plans/plan.md";
-    const original = "---\nkind: ralph\nagent: codex\niterations: 1\nstatus:\n  state: open\n  iteration: 0\n---\n# Preserve this Ralph plan\n";
-    const { fs, rawFs } = createRunFs({
+    const original =
+      "---\nkind: ralph\nagent: codex\niterations: 1\nstatus:\n  state: open\n  iteration: 0\n---\n# Preserve this Ralph plan\n";
+    const { fs, rawFs } = await createRunFs({
       [targetPath]: original,
       "/outside/target.md": "external"
     });
-    await rawFs.symlink("/outside/target.md", `${targetPath}.tmp`);
+    await symlinkFusePath(rawFs, "/outside/target.md", `${targetPath}.tmp`);
     const controller = new AbortController();
     controller.abort();
 
-    await expect(runRalph({
-      cwd: "/repo",
-      homeDir: "/home/test",
-      docPath: targetPath,
-      fs,
-      runAgent: vi.fn(),
-      signal: controller.signal
-    })).rejects.toThrow(/symbolic link/i);
-    await expect(rawFs.readFile("/outside/target.md", "utf8")).resolves.toBe("external");
-    await expect(rawFs.readFile(targetPath, "utf8")).resolves.toBe(original);
+    await expect(
+      runRalph({
+        cwd: "/repo",
+        homeDir: "/home/test",
+        docPath: targetPath,
+        fs,
+        runAgent: vi.fn(),
+        signal: controller.signal
+      })
+    ).rejects.toThrow(/symbolic link/i);
+    await expect(readText(rawFs, "/outside/target.md")).resolves.toBe("external");
+    await expect(readText(rawFs, targetPath)).resolves.toBe(original);
   });
 
   it("rejects temp-sibling lstat failures that only inherit missing-path codes", async () => {
     const targetPath = "/repo/docs/plans/plan.md";
-    const original = "---\nkind: ralph\nagent: codex\niterations: 1\nstatus:\n  state: open\n  iteration: 0\n---\n# Preserve this Ralph plan\n";
-    const { fs, rawFs } = createRunFs({ [targetPath]: original });
-    const baseLstat = fs!.lstat.bind(fs);
+    const original =
+      "---\nkind: ralph\nagent: codex\niterations: 1\nstatus:\n  state: open\n  iteration: 0\n---\n# Preserve this Ralph plan\n";
+    const { fs, rawFs } = await createRunFs({ [targetPath]: original });
+    const lookup = fs.lookup.bind(fs);
     const lstatError = new Error("lstat failed");
-    fs!.lstat = async (filePath: string) => {
-      if (filePath === `${targetPath}.tmp`) {
+    fs.lookup = async (parent, name, options) => {
+      if (new TextDecoder().decode(name) === "plan.md.tmp") {
         throw lstatError;
       }
-      return baseLstat(filePath);
+      return lookup(parent, name, options);
     };
     const controller = new AbortController();
     controller.abort();
 
     await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
-      await expect(runRalph({
-        cwd: "/repo",
-        homeDir: "/home/test",
-        docPath: targetPath,
-        fs,
-        runAgent: vi.fn(),
-        signal: controller.signal
-      })).rejects.toBe(lstatError);
+      await expect(
+        runRalph({
+          cwd: "/repo",
+          homeDir: "/home/test",
+          docPath: targetPath,
+          fs,
+          runAgent: vi.fn(),
+          signal: controller.signal
+        })
+      ).rejects.toBe(lstatError);
     });
-    await expect(rawFs.readFile(targetPath, "utf8")).resolves.toBe(original);
+    await expect(readText(rawFs, targetPath)).resolves.toBe(original);
   });
 
   it("rejects workflow configuration from a symlinked base directory", async () => {
-    const { fs, rawFs } = createRunFs({
+    const { fs, rawFs } = await createRunFs({
       "/repo/docs/plans/linked.md": "---\nkind: ralph\nextends: true\n---\n",
       "/outside/linked.md": "---\nkind: ralph\nagent: codex\niterations: 1\n---\n"
     });
-    await rawFs.mkdir("/repo/.poe-code/ralph", { recursive: true });
-    await rawFs.symlink("/outside", "/repo/.poe-code/ralph/bases");
+    await mkdirFusePath(rawFs, "/repo/.poe-code/ralph", { recursive: true });
+    await symlinkFusePath(rawFs, "/outside", "/repo/.poe-code/ralph/bases");
 
-    await expect(runRalph({
-      cwd: "/repo",
-      homeDir: "/home/test",
-      docPath: "docs/plans/linked.md",
-      fs,
-      runAgent: vi.fn()
-    })).rejects.toThrow(/symbolic link/i);
+    await expect(
+      runRalph({
+        cwd: "/repo",
+        homeDir: "/home/test",
+        docPath: "docs/plans/linked.md",
+        fs,
+        runAgent: vi.fn()
+      })
+    ).rejects.toThrow(/symbolic link/i);
   });
 
   it("preserves the document when cancelled status persistence fails", async () => {
     const targetPath = "/repo/docs/plans/plan.md";
-    const original = "---\nkind: ralph\nagent: codex\niterations: 1\nstatus:\n  state: open\n  iteration: 0\n---\n# Preserve this Ralph plan\n";
-    const { fs, rawFs } = createRunFs({ [targetPath]: original });
-    const baseWriteFile = fs!.writeFile.bind(fs);
-    fs!.writeFile = async (filePath: string, content: string) => {
-      await baseWriteFile(filePath, content.slice(0, 12));
+    const original =
+      "---\nkind: ralph\nagent: codex\niterations: 1\nstatus:\n  state: open\n  iteration: 0\n---\n# Preserve this Ralph plan\n";
+    const { fs, rawFs } = await createRunFs({ [targetPath]: original });
+    const write = fs.write!.bind(fs);
+    fs.write = async (ino, handle, offset, bytes, options) => {
+      await write(ino, handle, offset, bytes.subarray(0, 12), options);
       throw new Error("ralph disk full");
     };
     const controller = new AbortController();
     controller.abort();
 
-    await expect(runRalph({
-      cwd: "/repo",
-      homeDir: "/home/test",
-      docPath: targetPath,
-      fs,
-      runAgent: vi.fn(),
-      signal: controller.signal
-    })).rejects.toThrow("ralph disk full");
-    await expect(rawFs.readFile(targetPath, "utf8")).resolves.toBe(original);
-  });
-
-  it("cleans failed status temp writes that only inherit existing-path codes", async () => {
-    const targetPath = "/repo/docs/plans/plan.md";
-    const original = "---\nkind: ralph\nagent: codex\niterations: 1\nstatus:\n  state: open\n  iteration: 0\n---\n# Preserve this Ralph plan\n";
-    const { fs, rawFs } = createRunFs({ [targetPath]: original });
-    const baseWriteFile = fs!.writeFile.bind(fs);
-    fs!.writeFile = async (filePath: string, content: string, options?: { flag?: string; mode?: number }) => {
-      if (filePath.startsWith(`${targetPath}.`) && filePath.endsWith(".tmp")) {
-        await baseWriteFile(filePath, content.slice(0, 12), options);
-        throw new Error("ralph disk full");
-      }
-      await baseWriteFile(filePath, content, options);
-    };
-    const controller = new AbortController();
-    controller.abort();
-
-    await withObjectPrototypeProperties({ code: "EEXIST" }, async () => {
-      await expect(runRalph({
+    await expect(
+      runRalph({
         cwd: "/repo",
         homeDir: "/home/test",
         docPath: targetPath,
         fs,
         runAgent: vi.fn(),
         signal: controller.signal
-      })).rejects.toThrow("ralph disk full");
+      })
+    ).rejects.toThrow("ralph disk full");
+    await expect(readText(rawFs, targetPath)).resolves.toBe(original);
+  });
+
+  it("cleans failed status temp writes that only inherit existing-path codes", async () => {
+    const targetPath = "/repo/docs/plans/plan.md";
+    const original =
+      "---\nkind: ralph\nagent: codex\niterations: 1\nstatus:\n  state: open\n  iteration: 0\n---\n# Preserve this Ralph plan\n";
+    const { fs, rawFs } = await createRunFs({ [targetPath]: original });
+    const write = fs.write!.bind(fs);
+    fs.write = async (ino, handle, offset, bytes, options) => {
+      await write(ino, handle, offset, bytes.subarray(0, 12), options);
+      throw new Error("ralph disk full");
+    };
+    const controller = new AbortController();
+    controller.abort();
+
+    await withObjectPrototypeProperties({ code: "EEXIST" }, async () => {
+      await expect(
+        runRalph({
+          cwd: "/repo",
+          homeDir: "/home/test",
+          docPath: targetPath,
+          fs,
+          runAgent: vi.fn(),
+          signal: controller.signal
+        })
+      ).rejects.toThrow("ralph disk full");
     });
 
-    await expect(rawFs.readFile(targetPath, "utf8")).resolves.toBe(original);
-    await expect(rawFs.readdir(path.dirname(targetPath))).resolves.toEqual(["plan.md"]);
+    await expect(readText(rawFs, targetPath)).resolves.toBe(original);
+    await expect(directoryNames(rawFs, path.dirname(targetPath))).resolves.toEqual(["plan.md"]);
   });
 
   it("uses agent-kit path resolution for home-directory docs", async () => {
-    const { fs, rawFs } = createRunFs({
+    const { fs, rawFs } = await createRunFs({
       "/home/test/.poe-code/ralph/plans/plan.md": "# Home plan"
     });
-    const runAgent = vi.fn(async () => ({
+    const runAgent = vi.fn<NonNullable<RalphRunOptions["runAgent"]>>(async () => ({
       stdout: "",
       stderr: "",
       exitCode: 0
@@ -1549,10 +1508,7 @@ describe("createRalphSimulation", () => {
       })
     );
 
-    const archived = await rawFs.readFile(
-      "/home/test/.poe-code/ralph/plans/archive/plan.md",
-      "utf8"
-    );
+    const archived = await readText(rawFs, "/home/test/.poe-code/ralph/plans/archive/plan.md");
     const { data } = parseFrontmatter(archived as string);
 
     expect(data.status).toEqual({
@@ -1562,10 +1518,10 @@ describe("createRalphSimulation", () => {
   });
 
   it("passes runtime config cwd through to the agent runner", async () => {
-    const { fs } = createRunFs({
+    const { fs } = await createRunFs({
       "/repo/docs/plan.md": "# Runtime plan"
     });
-    const runAgent = vi.fn(async () => ({
+    const runAgent = vi.fn<NonNullable<RalphRunOptions["runAgent"]>>(async () => ({
       stdout: "",
       stderr: "",
       exitCode: 0
@@ -1610,7 +1566,7 @@ describe("createRalphSimulation", () => {
 
 describe("runRalph config resolution", () => {
   it("inherits base prompt and config when the doc sets extends true", async () => {
-    const { fs } = createRunFs({
+    const { fs } = await createRunFs({
       "/repo/.poe-code/ralph/plans/plan.md": ["---", "extends: true", "---", ""].join("\n"),
       "/repo/.poe-code/ralph/bases/plan.md": [
         "---",
@@ -1620,7 +1576,7 @@ describe("runRalph config resolution", () => {
         "# Base prompt"
       ].join("\n")
     });
-    const runAgent = vi.fn(async () => ({
+    const runAgent = vi.fn<NonNullable<RalphRunOptions["runAgent"]>>(async () => ({
       stdout: "",
       stderr: "",
       exitCode: 0
@@ -1646,7 +1602,7 @@ describe("runRalph config resolution", () => {
   });
 
   it("lets CLI iterations override the document iterations", async () => {
-    const { fs } = createRunFs({
+    const { fs } = await createRunFs({
       "/repo/.poe-code/ralph/plans/plan.md": [
         "---",
         "extends: true",
@@ -1662,7 +1618,7 @@ describe("runRalph config resolution", () => {
         "# Base prompt"
       ].join("\n")
     });
-    const runAgent = vi.fn(async () => ({
+    const runAgent = vi.fn<NonNullable<RalphRunOptions["runAgent"]>>(async () => ({
       stdout: "",
       stderr: "",
       exitCode: 0
@@ -1683,10 +1639,10 @@ describe("runRalph config resolution", () => {
   });
 
   it("fills defaults when the doc and bases do not specify config", async () => {
-    const { fs } = createRunFs({
+    const { fs } = await createRunFs({
       "/repo/.poe-code/ralph/plans/plan.md": "# Document prompt"
     });
-    const runAgent = vi.fn(async () => ({
+    const runAgent = vi.fn<NonNullable<RalphRunOptions["runAgent"]>>(async () => ({
       stdout: "",
       stderr: "",
       exitCode: 0
@@ -1709,7 +1665,7 @@ describe("runRalph config resolution", () => {
   });
 
   it("stays backward compatible when extends is not set", async () => {
-    const { fs } = createRunFs({
+    const { fs } = await createRunFs({
       "/repo/.poe-code/ralph/plans/plan.md": "# Document prompt",
       "/repo/.poe-code/ralph/bases/plan.md": [
         "---",
@@ -1719,7 +1675,7 @@ describe("runRalph config resolution", () => {
         "# Base prompt"
       ].join("\n")
     });
-    const runAgent = vi.fn(async () => ({
+    const runAgent = vi.fn<NonNullable<RalphRunOptions["runAgent"]>>(async () => ({
       stdout: "",
       stderr: "",
       exitCode: 0
@@ -1801,3 +1757,14 @@ describe("interpolateVariables", () => {
     expect(result).toBe("A /repo/plan.md B /repo/plan.md C /repo/plan.md");
   });
 });
+
+function createRalphSimulation(options: Parameters<typeof createSimulation>[0]) {
+  const simulation = createSimulation(options);
+  return {
+    async run() {
+      const result = await simulation.run();
+      onTestFinished(() => result.fs.destroy());
+      return result;
+    }
+  };
+}

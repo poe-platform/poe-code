@@ -3,7 +3,7 @@ import { setImmediate as nextTurn } from 'node:timers/promises';
 import { test } from 'node:test';
 import {
   createDeviceFuseFileSystem, createMountFuseFileSystem, FsError, MemoryFileSystem, MountFileSystem, PythonFileSystem,
-  scopeFuseFileSystem, withFileSystemQuota,
+  scopeFuseFileSystem, createQuotaFuseFileSystem,
 } from '@poe-code/safe-fs/core';
 import type { FuseFileSystem } from '@poe-code/safe-fs/core';
 
@@ -389,7 +389,7 @@ test('scoped quota mount cleanup releases quota and leaves sibling prefixes unto
   await mounted.writeFile('/tree/file', new Uint8Array([1]));
   await root.mkdir('/mount-extra');
   await root.writeFile('/mount-extra/keep', new Uint8Array([2]));
-  const quota = withFileSystemQuota(new MountFileSystem({ root, mounts: { '/mount': mounted } }), { maxBytes: 2 });
+  const quota = createQuotaFuseFileSystem((new MountFileSystem({ root, mounts: { '/mount': mounted } })).fuse!, { maxBytes: 2 });
   const controller = new AbortController();
   let charged = 0;
   const scoped = scopeFuseFileSystem(quota.fuse!, () => { charged++; }, controller.signal);

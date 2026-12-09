@@ -7,7 +7,7 @@ import { ReadOnlyFileSystem } from '../../../../safe-fs/src/fs/readonly/index.ts
 import { MountFileSystem } from '../../../../safe-fs/src/fs/mount/index.ts';
 import { scopeFileSystem } from '../../../../safe-fs/src/fs/scoped.ts';
 import { FsError } from '../../../../safe-fs/src/contracts/errors.ts';
-import { withFileSystemQuota } from '../../../../safe-fs/src/fs/quota/index.ts';
+import { createQuotaFuseFileSystem } from '../../../../safe-fs/src/fs/quota/index.ts';
 
 // These tests intentionally assert the full contract against the experimental
 // mount. A failure is architecture evidence, not a waived production test.
@@ -111,7 +111,7 @@ test('canonical quota wrapper refuses descriptor open without a bypass or trunca
   await run(context, `try:\n open('/work/kept', 'wb')\nexcept OSError as e:\n assert e.errno == 138\nelse:\n raise AssertionError('quota descriptor refusal bypassed')\n`, undefined, async fs => {
     original = fs;
     await fs.writeFile('/work/kept', new TextEncoder().encode('original'));
-    const quota = withFileSystemQuota(fs, { maxBytes: 100 });
+    const quota = createQuotaFuseFileSystem((fs).fuse, { maxBytes: 100 });
     assert.equal(quota.capabilities.open, false);
     return quota;
   });

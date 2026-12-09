@@ -2,7 +2,7 @@
   "name": "@poe-code/config-extends-rust",
   "version": "0.1.0",
   "private": true,
-  "description": "Additive Rust layered configuration with zero npm runtime dependencies",
+  "description": "Rust layered configuration with native SafeFS document access",
   "type": "module",
   "license": "MIT",
   "main": "dist/index.js",
@@ -25,8 +25,7 @@
     "mcp-protocol-rust": "*",
     "typescript": "5.9.3",
     "vitest": "4.1.11",
-    "toolcraft-template-rust": "*",
-    "@poe-code/safe-fs": "*"
+    "toolcraft-template-rust": "*"
   },
   "files": [
     "dist",
@@ -43,5 +42,11 @@
     "type": "git",
     "url": "git+https://github.com/poe-platform/poe-code.git",
     "directory": "packages/config-extends-rust"
+  },
+  "imports": {
+    "#config-extends-filesystem": "./dist/default-filesystem.js"
+  },
+  "dependencies": {
+    "@poe-code/safe-fs": "*"
   }
 }

@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
-import type { BytePath } from '@poe-code/safe-fs/contracts/object';
 import { createJobBinding, type JobFileRequest } from './job-binding.js';
+import { fileSystem } from '../testing/filesystem.js';
+import { readFuseFile } from '@poe-code/safe-fs/runtime-core';
 
 const bytes = (text: string) => Array.from(new TextEncoder().encode(text));
 const invocation = { sessionId: 's', epoch: 'e', buildId: 'build', sourceAuthorityId: 'source', bindingId: 'binding', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: bytes('/work'), originalArgv: [] };
@@ -13,11 +14,12 @@ it.each(['path', 'destination', 'target', 'rights', 'bytes'] as const)(
   Object.defineProperty(carrier, 'scratch', { enumerable: true, get: speculative });
   const identity = {};
   const close = vi.fn(async () => {});
-  const open = vi.fn(async (_path: BytePath) => ({ identity, type: 'file' as const, close, stat: async () => ({ type: 'file' as const, size: 0n }), write: async (_position: bigint, data: Uint8Array) => data.length }));
-  const rename = vi.fn(async () => ({ moved: true }));
-  const symlink = vi.fn(async () => {});
+  const fs = await fileSystem({ '/work/resource': new Uint8Array(), '/work/source': new Uint8Array() });
+  const open = vi.spyOn(fs, 'open');
+  const rename = vi.spyOn(fs, 'rename');
+  const symlink = vi.spyOn(fs, 'symlink');
   const acquire = vi.fn(async () => ({ identity, close, read: async () => ({ done: false as const, value: Uint8Array.of(255) }) }));
-  const runtime = createJobBinding({ ...invocation, credential, fs: { objects: { open, rename }, symlink }, handles: { acquire }, maxHandles: 1, maxCallbacks: 2,
+  const runtime = createJobBinding({ ...invocation, credential, fs, handles: { acquire }, maxHandles: 1, maxCallbacks: 2,
    prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
    run: async input => {
     const call = (callbackId: string, operation: object) => input.access(credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId, fileId: 'resource', stage: 'native-access', ...operation } as JobFileRequest);
@@ -37,8 +39,9 @@ it.each(['path', 'destination', 'target', 'rights', 'bytes'] as const)(
    },
   });
   await expect(runtime.execute(invocation, new AbortController().signal)).resolves.toEqual({ exitCode: 1 });
-  if (field === 'path') expect(open.mock.calls[0]?.[0].bytes()).toEqual(new TextEncoder().encode('/work/resource'));
+  if (field === 'path') expect(open).toHaveBeenCalledOnce();
+  if (field === 'bytes') expect(await readFuseFile(fs, '/work/resource')).toEqual(Uint8Array.of(0, 255));
   if (field === 'destination') expect(rename).toHaveBeenCalledOnce();
-  if (field === 'target') expect(symlink).toHaveBeenCalledWith('resource', '/work/link', expect.anything());
+  if (field === 'target') expect(symlink).toHaveBeenCalledWith(expect.anything(), new TextEncoder().encode('link'), new TextEncoder().encode('resource'), expect.anything());
   if (field === 'rights') expect(acquire).toHaveBeenCalledWith(3, ['read'], expect.any(AbortSignal));
  });

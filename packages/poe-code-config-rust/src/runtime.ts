@@ -1,7 +1,8 @@
 import { existsSync, realpathSync } from "node:fs";
-import { realpath as hostRealpath, stat as hostStat } from "node:fs/promises";
+import { openRealFuseFileSystem as openDefaultFileSystem } from "@poe-code/safe-fs/node";
+import { resolveFusePath, rootFuseFileSystem, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem, ResolvedFusePath } from "@poe-code/safe-fs/contracts";
 import type { ResolvedConfig, SchemaField, ScopeDefinition } from "./types.js";
 
 export interface RuntimeMount {
@@ -59,13 +60,8 @@ export interface RuntimeResolveResult {
   buildContext: string | null;
 }
 
-type RuntimeFileSystem = Pick<FileSystem, "stat" | "realpath">;
-type RuntimeResolver = (input: { cwd: string; runtime: RuntimeConfig; fs?: RuntimeFileSystem }) => Promise<RuntimeResolveResult>;
+type RuntimeResolver = (input: { cwd: string; runtime: RuntimeConfig; fs?: FuseFileSystem }) => Promise<RuntimeResolveResult>;
 type SyncRuntimeResolver = (input: { cwd: string; runtime: RuntimeConfig }) => RuntimeResolveResult;
-const defaultRuntimeFileSystem: RuntimeFileSystem = {
-  stat: hostStat as unknown as RuntimeFileSystem["stat"],
-  realpath: (target: string) => hostRealpath(target)
-};
 
 export const runtimeConfigScope = deepFreeze({
   scope: "runtime",
@@ -198,7 +194,7 @@ export async function resolveRuntime({
 }: {
   cwd: string;
   config: Pick<ResolvedConfig, "runtime">;
-  fs?: RuntimeFileSystem;
+  fs?: FuseFileSystem;
 }): Promise<RuntimeResolveResult> {
   const runtime = getOwnEntry(config as unknown as Record<string, unknown>, "runtime");
   if (!isRuntimeConfig(runtime)) {
@@ -243,22 +239,41 @@ const runtimeResolvers: Record<RuntimeConfig["type"], RuntimeResolver> = {
       };
     }
 
-    const filesystem = fs ?? defaultRuntimeFileSystem;
     const { dockerfilePath, buildContext } = resolveRuntimeBuildPaths(path.posix.resolve("/", cwd), dockerRuntime, path.posix);
-    if (!await runtimePathExists(filesystem, dockerfilePath)) {
-      throw new Error(`Docker runtime requires image or a Dockerfile at ${dockerfilePath}.`);
+    const filesystem = fs ?? await openDefaultFileSystem("/");
+    let failed = false;
+    let failure: unknown;
+    let result!: RuntimeResolveResult;
+    let root: ResolvedFusePath | undefined;
+    try {
+      root = await resolveFusePath(filesystem, path.posix.resolve("/", cwd));
+      const view = rootFuseFileSystem(filesystem, root);
+      for (const [field, targetPath, missing] of [
+        ["runtime.dockerfile", dockerfilePath, `Docker runtime requires image or a Dockerfile at ${dockerfilePath}.`],
+        ["runtime.build_context", buildContext, `runtime.build_context does not exist: ${buildContext}.`]
+      ]) {
+        const outside = `${field} must remain inside runtime cwd ${path.posix.resolve("/", cwd)}.`;
+        if (!isPathInsideOrEqual(path.posix.resolve("/", cwd), targetPath)) throw new Error(outside);
+        try { await statFusePath(view, "/" + path.posix.relative(path.posix.resolve("/", cwd), targetPath)); }
+        catch (error) {
+          if (typeof error === "object" && error !== null && "code" in error) {
+            if (error.code === "ENOENT" || error.code === "ENOTDIR") throw new Error(missing, { cause: error });
+            if (error.code === "EACCES") throw new Error(outside, { cause: error });
+          }
+          throw error;
+        }
+      }
+      result = { runtime: dockerRuntime, runner: "docker", dockerfilePath, buildContext };
+    } catch (error) {
+      failed = true;
+      failure = error;
     }
-    if (!await runtimePathExists(filesystem, buildContext)) {
-      throw new Error(`runtime.build_context does not exist: ${buildContext}.`);
-    }
-    await assertRuntimePathInsideCwd(filesystem, cwd, dockerfilePath, "runtime.dockerfile");
-    await assertRuntimePathInsideCwd(filesystem, cwd, buildContext, "runtime.build_context");
-    return {
-      runtime: dockerRuntime,
-      runner: "docker",
-      dockerfilePath,
-      buildContext
-    };
+    const cleaned: PromiseSettledResult<void>[] = await Promise.allSettled(root ? [root.forget()] : []);
+    if (!fs) cleaned.push(...await Promise.allSettled([Promise.resolve().then(() => filesystem.destroy())]));
+    if (failed) throw failure;
+    const cleanupFailure = cleaned.find(result => result.status === "rejected");
+    if (cleanupFailure?.status === "rejected") throw cleanupFailure.reason;
+    return result;
   }
 };
 
@@ -314,14 +329,6 @@ function resolveRuntimeBuildPaths(
   };
 }
 
-async function assertRuntimePathInsideCwd(fs: RuntimeFileSystem, cwd: string, targetPath: string, fieldName: string): Promise<void> {
-  const canonicalCwd = await fs.realpath(cwd);
-  const canonicalTarget = await fs.realpath(targetPath);
-  if (!isPathInsideOrEqual(canonicalCwd, canonicalTarget)) {
-    throw new Error(`${fieldName} must remain inside runtime cwd ${canonicalCwd}.`);
-  }
-}
-
 function assertRuntimePathInsideCwdSync(cwd: string, targetPath: string, fieldName: string): void {
   const canonicalCwd = realpathSync(cwd);
   const canonicalTarget = realpathSync(targetPath);
@@ -330,17 +337,6 @@ function assertRuntimePathInsideCwdSync(cwd: string, targetPath: string, fieldNa
   }
 }
 
-async function runtimePathExists(fs: RuntimeFileSystem, targetPath: string): Promise<boolean> {
-  try {
-    await fs.stat(targetPath);
-    return true;
-  } catch (error) {
-    if (typeof error === "object" && error !== null && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR")) {
-      return false;
-    }
-    throw error;
-  }
-}
 
 function isPathInsideOrEqual(rootPath: string, targetPath: string): boolean {
   const relativePath = path.relative(rootPath, targetPath);

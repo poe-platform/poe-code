@@ -17,7 +17,7 @@ execution.
 - Logging helpers: `resolveRunLogDir`, `ensureSafeRunLogDir`, `makeRunLogFileName`, `streamLogFile`, `wrapForLogTee`.
 - Backend helpers: `ExecutionEnvFactory`, `OpenedEnv`, workspace transfer utilities, and binary detection.
 
-`discoverPlans`, `openPlanList`, `archivePlan`, and `streamLogFile` accept injected `@poe-code/safe-fs` filesystems. Log readers preserve UTF-8 byte offsets and poll for changes when a filesystem watcher is unavailable.
+`discoverPlans`, `openPlanList`, `archivePlan`, and `streamLogFile` accept injected native `@poe-code/safe-fs` `FuseFileSystem` instances. `openPlanList` returns a store that you close with `await taskList.close()`; short operations close their default host filesystem automatically. Injected filesystems remain caller-owned. Log readers preserve UTF-8 byte offsets, read bounded chunks, and poll for changes. Pass `watch` on the log environment to wake polling when files change.
 
 ## ExecutionEnv Contract
 

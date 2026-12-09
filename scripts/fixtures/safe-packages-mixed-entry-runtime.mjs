@@ -11,7 +11,7 @@ import { createFactorCommand as createSubpathFactorCommand, createFactorCommands
 import { createGetoptCommand as createSubpathGetoptCommand, createGetoptCommands as createSubpathGetoptCommands, getoptCommands as subpathGetoptCommands } from "@poe-platform/safe-bash/commands/getopt";
 import { createHexdumpCommand as createSubpathHexdumpCommand, createHdCommand as createSubpathHdCommand, createHexdumpCommands as createSubpathHexdumpCommands, hexdumpCommands as subpathHexdumpCommands } from "@poe-platform/safe-bash/commands/hexdump";
 import { createMdqCommand as createSubpathMdqCommand, mdq as subpathMdq, mdqCommands as subpathMdqCommands } from "@poe-platform/safe-bash/commands/mdq";
-import { withFileSystemQuota } from "@poe-platform/safe-fs/core";
+import { createQuotaFuseFileSystem } from "@poe-platform/safe-fs/core";
 
 export const expectedAgentCommandNames = Object.freeze([
   "bc", "cal", "compare", "composite", "convert", "csvclean", "csvcut", "csvformat", "csvgrep", "csvjoin",
@@ -588,7 +588,7 @@ export async function verifyTruncateCommands(entry = defaultEntry) {
   const backing = new entry.MemoryFileSystem();
   await backing.writeFile("/quota-file", new Uint8Array([1, 2, 3]));
   const failures = [];
-  const limited = new entry.Shell({ fs: withFileSystemQuota(backing, { maxBytes: 4 }).fuse, onInternalError: error => failures.push(error) }).use(entry.agentCommands());
+  const limited = new entry.Shell({ fs: createQuotaFuseFileSystem((backing).fuse, { maxBytes: 4 }), onInternalError: error => failures.push(error) }).use(entry.agentCommands());
   try {
     const result = await limited.exec("truncate -s8 /quota-file");
     if (result.exitCode !== 1 || failures.length !== 0

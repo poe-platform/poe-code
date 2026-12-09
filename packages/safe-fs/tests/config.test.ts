@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { FileSystem, FileSystemFactory } from "../src/contracts/filesystem.js";
+import type { FuseFileSystem } from "../src/contracts/fuse.js";
 import {
   createFileSystem,
   validateFileSystemConfig,
@@ -13,10 +13,10 @@ import * as publicFs from "../src/index.js";
 
 const factories = vi.hoisted(() => ({ memory: vi.fn(), real: vi.fn() }));
 
-vi.mock("../src/fs/memory/index.js", () => ({ createMemoryFileSystem: factories.memory }));
-vi.mock("../src/fs/real/index.js", () => ({ createRealFileSystem: factories.real }));
+vi.mock("../src/fs/memory/index.js", () => ({ createMemoryFuseFileSystem: factories.memory }));
+vi.mock("../src/fs/real/fuse.js", () => ({ openRealFuseFileSystem: factories.real }));
 
-const filesystem = Object.create(null) as FileSystem;
+const filesystem = Object.create(null) as FuseFileSystem;
 
 describe("filesystem configuration", () => {
   beforeEach(() => {
@@ -40,7 +40,7 @@ describe("filesystem configuration", () => {
       validateOptions: vi.fn(() => {
         events.push("validate");
       }),
-      create: vi.fn<FileSystemFactory>(async () => {
+      create: vi.fn<FileSystemAdapterDescriptor["create"]>(async () => {
         events.push("create");
         return filesystem;
       })
@@ -71,7 +71,7 @@ describe("filesystem configuration", () => {
       { type: "memory", options: new Date() }
     ].map((config) => ({ config }))
   )("rejects malformed envelope $config before validation or construction", async ({ config }) => {
-    const descriptor = { validateOptions: vi.fn(), create: vi.fn<FileSystemFactory>() };
+    const descriptor = { validateOptions: vi.fn(), create: vi.fn<FileSystemAdapterDescriptor["create"]>() };
     await expect(
       createFileSystem(config as never, { registry: new Map([["memory", descriptor]]) })
     ).rejects.toThrow(TypeError);
@@ -94,7 +94,7 @@ describe("filesystem configuration", () => {
   });
 
   it("rejects a misplaced confinement root instead of silently ignoring it", async () => {
-    const create = vi.fn<FileSystemFactory>().mockReturnValue(filesystem);
+    const create = vi.fn<FileSystemAdapterDescriptor["create"]>().mockReturnValue(filesystem);
     const registry = new Map([["custom", { validateOptions: vi.fn(), create }]]);
     await expect(
       createFileSystem({ type: "custom" }, { registry, root: "/work" } as never)
@@ -103,7 +103,7 @@ describe("filesystem configuration", () => {
   });
 
   it("rejects an accessor registry without invoking it or a factory", async () => {
-    const create = vi.fn<FileSystemFactory>().mockReturnValue(filesystem);
+    const create = vi.fn<FileSystemAdapterDescriptor["create"]>().mockReturnValue(filesystem);
     const registry = new Map([["custom", { validateOptions: vi.fn(), create }]]);
     const getter = vi.fn(() => registry);
     const options = Object.defineProperty({}, "registry", { get: getter });
@@ -118,7 +118,7 @@ describe("filesystem configuration", () => {
       validateOptions: vi.fn(() => {
         throw failure;
       }),
-      create: vi.fn<FileSystemFactory>()
+      create: vi.fn<FileSystemAdapterDescriptor["create"]>()
     };
     await expect(
       createFileSystem({ type: "custom" }, { registry: new Map([["custom", descriptor]]) })
@@ -130,7 +130,7 @@ describe("filesystem configuration", () => {
     const failure = new Error("backend unavailable");
     const descriptor = {
       validateOptions: vi.fn(),
-      create: vi.fn<FileSystemFactory>().mockRejectedValue(failure)
+      create: vi.fn<FileSystemAdapterDescriptor["create"]>().mockRejectedValue(failure)
     };
     await expect(
       createFileSystem({ type: "custom" }, { registry: new Map([["custom", descriptor]]) })
@@ -217,7 +217,7 @@ describe("filesystem configuration", () => {
     expect(
       await createFileSystem({ type: "real", options: { root: "/host/data" } }, { registry })
     ).toBe(filesystem);
-    expect(factories.real).toHaveBeenCalledExactlyOnceWith({ root: "/host/data" });
+    expect(factories.real).toHaveBeenCalledExactlyOnceWith("/host/data");
   });
 
   it("offers only memory by default on portable hosts", async () => {
@@ -230,7 +230,7 @@ describe("filesystem configuration", () => {
   });
 
   it("extends portable defaults without replacing memory or mutating the caller registry", async () => {
-    const custom = { validateOptions: vi.fn(), create: vi.fn<FileSystemFactory>().mockReturnValue(filesystem) };
+    const custom = { validateOptions: vi.fn(), create: vi.fn<FileSystemAdapterDescriptor["create"]>().mockReturnValue(filesystem) };
     const extensions = new Map([["custom", custom]]);
     const registry = createPortableFileSystemAdapterRegistry(extensions);
     expect([...registry.keys()]).toEqual(["memory", "custom"]);
@@ -243,7 +243,7 @@ describe("filesystem configuration", () => {
   it("extends Node defaults without mutating the caller registry", async () => {
     const custom = {
       validateOptions: vi.fn(),
-      create: vi.fn<FileSystemFactory>().mockReturnValue(filesystem)
+      create: vi.fn<FileSystemAdapterDescriptor["create"]>().mockReturnValue(filesystem)
     };
     const extensions = new Map([["custom", custom]]);
     const registry = createNodeFileSystemAdapterRegistry(extensions);
@@ -257,7 +257,7 @@ describe("filesystem configuration", () => {
   it.each(["memory", "real"])(
     "rejects a caller replacement of builtin %s before construction",
     (name) => {
-      const create = vi.fn<FileSystemFactory>();
+      const create = vi.fn<FileSystemAdapterDescriptor["create"]>();
       expect(() =>
         createNodeFileSystemAdapterRegistry(new Map([[name, { validateOptions: vi.fn(), create }]]))
       ).toThrow(`Filesystem adapter already registered: ${name}`);

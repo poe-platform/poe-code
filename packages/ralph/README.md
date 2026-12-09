@@ -166,6 +166,10 @@ const result = await runRalph({
 
 Exports: `runRalph`, `runRalphSequence`, `discoverDocs`, `parseFrontmatter`, `writeFrontmatter`.
 
+Pass a native SafeFS `FuseFileSystem` through `fs` to use memory or other supported
+storage. Injected filesystems remain caller-owned. Each run closes its default
+host filesystem on completion or failure.
+
 ## Testing Helper
 
 ```ts
@@ -178,4 +182,6 @@ const sim = createRalphSimulation({
 });
 
 const result = await sim.run();
+// Inspect result.readFile(...) or the native result.fs, then release storage.
+await result.fs.destroy();
 ```

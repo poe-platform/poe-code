@@ -1,14 +1,15 @@
+import { mkdirFusePath, writeFuseFile, symlinkFusePath, renameFusePath } from "@poe-code/safe-fs/core";
 import {beforeEach, expect, it, onTestFinished, vi} from "vitest";
-import {FsError, MemoryFileSystem} from "@poe-code/safe-fs/core";
+import {FsError, createMemoryFuseFileSystem} from "@poe-code/safe-fs/core";
 import {createRootedSourceResolver} from "./source-files.js";
 
 beforeEach(() => {vi.restoreAllMocks();});
 
 async function grant() {
-  const adapter = new MemoryFileSystem();
-  await adapter.mkdir("/grant");
-  await adapter.writeFile("/grant/dep.js", new TextEncoder().encode("export const value=1"));
-  await adapter.symlink("dep.js", "/grant/alias.js");
+  const adapter = createMemoryFuseFileSystem();
+  await mkdirFusePath(adapter, "/grant");
+  await writeFuseFile(adapter, "/grant/dep.js", new TextEncoder().encode("export const value=1"));
+  await symlinkFusePath(adapter, "dep.js", "/grant/alias.js");
   const resolver = await createRootedSourceResolver("/grant", adapter);
   onTestFinished(() => resolver.dispose());
   return {adapter, resolver};
@@ -16,7 +17,7 @@ async function grant() {
 
 it.each(["readlink", "getattr", "lookup"] as const)("does not open a source after revocation during %s", async operation => {
   const {adapter, resolver} = await grant();
-  const core = adapter.fuse!;
+  const core = adapter;
   const controller = new AbortController();
   const reason = new Error("source grant revoked");
   if (operation === "readlink") {
@@ -55,7 +56,7 @@ it.each(["readlink", "getattr", "lookup"] as const)("does not open a source afte
 
 it.each(["open", "getattr"] as const)("releases the acquired handle without reading after revocation during %s", async operation => {
   const {adapter, resolver} = await grant();
-  const core = adapter.fuse!;
+  const core = adapter;
   const controller = new AbortController();
   const reason = new Error("source grant revoked");
   const release = vi.spyOn(core, "release");
@@ -89,9 +90,9 @@ it.each(["readlink", "getattr", "lookup", "open"] as const)("preserves revocatio
     controller.abort(reason);
     throw new FsError("ENOENT");
   };
-  vi.spyOn(adapter.fuse!, operation).mockImplementationOnce(fail);
-  const release = vi.spyOn(adapter.fuse!, "release");
-  const forget = vi.spyOn(adapter.fuse!, "forget");
+  vi.spyOn(adapter, operation).mockImplementationOnce(fail);
+  const release = vi.spyOn(adapter, "release");
+  const forget = vi.spyOn(adapter, "forget");
   await expect(resolver(operation === "readlink" ? "./alias.js" : "./dep.js", "/grant/entry.js", {signal: controller.signal})).rejects.toBe(reason);
   await resolver.dispose();
   expect(release).not.toHaveBeenCalled();
@@ -102,14 +103,15 @@ it("preserves revocation when the opened source is renamed", async () => {
   const {adapter, resolver} = await grant();
   const controller = new AbortController();
   const reason = new Error("source grant revoked");
-  const release = vi.spyOn(adapter.fuse!, "release");
-  const forget = vi.spyOn(adapter.fuse!, "forget");
-  const read = vi.spyOn(adapter.fuse!, "read");
-  const getattr = adapter.fuse!.getattr.bind(adapter.fuse!);
-  vi.spyOn(adapter.fuse!, "getattr").mockImplementation(async (...args) => {
+  const release = vi.spyOn(adapter, "release");
+  const forget = vi.spyOn(adapter, "forget");
+  const read = vi.spyOn(adapter, "read");
+  const getattr = adapter.getattr.bind(adapter);
+  vi.spyOn(adapter, "getattr").mockImplementation(async (...args) => {
     const result = await getattr(...args);
     if (args[1] !== undefined) {
-      await adapter.rename("/grant/dep.js", "/grant/prior.js");
+      await renameFusePath(adapter, "/grant/dep.js", "/grant/prior.js");
+      forget.mockClear();
       controller.abort(reason);
     }
     return result;

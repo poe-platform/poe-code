@@ -1,5 +1,6 @@
+import { mkdirFusePath, writeFuseFile } from '@poe-code/safe-fs/core';
 import { expect, it } from 'vitest';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
 import { createDescriptorMaterialization } from './descriptors.js';
 import { createJobBinding, type JobFileRequest } from './job-binding.js';
 import { admitCanonicalMetadata } from './canonical-metadata.js';
@@ -51,9 +52,9 @@ it.each(invalid)('refuses invalid native metadata %o at pathname and descriptor 
   const opened = await descriptors.acquire(3, ['stat'], signal);
   await expect(descriptors.stat(opened.handle, signal)).rejects.toMatchObject({ code: 'EIO', syscall: 'stat' });
  } finally { await descriptors.dispose(); }
- const memory = createMemoryFileSystem();
- await memory.mkdir('/work'); await memory.writeFile('/work/input', Uint8Array.of(1));
- const core = memory.fuse!;
+ const memory = createMemoryFuseFileSystem();
+ await mkdirFusePath(memory, '/work'); await writeFuseFile(memory, '/work/input', Uint8Array.of(1));
+ const core = memory;
  const work = await core.lookup(core.root, new TextEncoder().encode('work'));
  const file = await core.lookup(work.ino, new TextEncoder().encode('input'));
  const getattr = core.getattr;

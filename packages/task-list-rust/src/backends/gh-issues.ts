@@ -475,7 +475,7 @@ interface StatusValue {
   name?: string | null;
 }
 
-export async function ghIssuesBackend(deps: GhIssuesBackendDeps): Promise<TaskList> {
+export async function ghIssuesBackend(deps: GhIssuesBackendDeps): Promise<Omit<TaskList, "close">> {
   if (deps.state?.labelPrefix === "") {
     throw new Error("gh-issues state.labelPrefix must be a non-empty string when configured.");
   }

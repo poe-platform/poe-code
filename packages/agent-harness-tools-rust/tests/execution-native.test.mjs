@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { native } from "../dist/native.js";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import {
   applyRuntimeOverrides,
   resolvePoeCommandExecution,
@@ -44,7 +45,9 @@ test("runtime capability reads are lazy and preserve callback exceptions", () =>
   );
 });
 
-test("runtime overrides retain input identity and factory capability errors", () => {
+test("runtime overrides retain input identity and factory capability errors", async (t) => {
+  const fs = createMemoryFuseFileSystem();
+  t.after(() => fs.destroy());
   const runtime = parseRuntime({ type: "host" }),
     runner = { detach: false, sync: "auto" },
     base = { runtime, runner };
@@ -59,15 +62,15 @@ test("runtime overrides retain input identity and factory capability errors", ()
     env: { FAKE: "1" },
     argv: ["test"],
     tool: "test",
-    context: { homeDir: "/nonexistent-rust-execution-home", state }
+    context: { homeDir: "/nonexistent-rust-execution-home", state, fs }
   };
-  const result = resolvePoeCommandExecution(input);
+  const result = await resolvePoeCommandExecution(input);
   assert.equal(result.factory, factory);
   assert.equal(result.state, state);
   assert.equal(result.openSpec.env, input.env);
   assert.equal(result.openSpec.jobLabel.argv, input.argv);
   for (const runtime of [{ detach: true }, { runnerSync: "upload" }])
-    assert.throws(
+    await assert.rejects(
       () => resolvePoeCommandExecution({ ...input, runtime }),
       (error) => error instanceof UnsupportedRuntimeCapabilityError
     );

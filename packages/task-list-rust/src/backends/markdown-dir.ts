@@ -1,4 +1,13 @@
 import { native } from "../native.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import {
+  mkdirFusePath,
+  readFuseDirectory,
+  readFuseFile,
+  removeFusePath,
+  renameFusePath,
+  statFusePath
+} from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import { parseDocument, stringify } from "../yaml.js";
 import { TASK_SCHEMA_ID } from "../schema/ids.js";
@@ -18,7 +27,6 @@ import {
   type TaskCreate,
   type TaskFireOptions,
   type TaskList,
-  type TaskListFs,
   type Tasks,
   type TaskUpdate
 } from "../types.js";
@@ -275,9 +283,13 @@ function serializeTaskDocument(frontmatter: TaskRecord, description: string): st
   return `---\n${stringify(frontmatter)}---\n\n${description}`;
 }
 
-async function readDirectoryNames(fs: TaskListFs, directoryPath: string): Promise<string[]> {
+async function readDirectoryNames(fs: FuseFileSystem, directoryPath: string): Promise<string[]> {
   try {
-    return sortStrings(await fs.readdir(directoryPath));
+    return sortStrings(
+      (await readFuseDirectory(fs, directoryPath)).map((entry) =>
+        new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name)
+      )
+    );
   } catch (error) {
     if (hasErrorCode(error, "ENOENT")) {
       return [];
@@ -291,15 +303,15 @@ async function ensureRootPath(deps: BackendDeps): Promise<void> {
   await rejectSymbolicLinkComponents(deps.fs, deps.path);
 
   if (deps.create) {
-    await deps.fs.mkdir(deps.path, { recursive: true });
+    await mkdirFusePath(deps.fs, deps.path, { recursive: true });
     return;
   }
 
-  await deps.fs.stat(deps.path);
+  await statFusePath(deps.fs, deps.path);
 }
 
 async function readTaskFile(
-  fs: TaskListFs,
+  fs: FuseFileSystem,
   list: string,
   id: string,
   filePath: string,
@@ -308,7 +320,9 @@ async function readTaskFile(
   mode: BackendDeps["frontmatterMode"]
 ): Promise<TaskFile> {
   await rejectSymbolicLinkComponents(fs, filePath);
-  const content = await fs.readFile(filePath, "utf8");
+  const content = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+    await readFuseFile(fs, filePath, { noFollow: true })
+  );
   const document = splitTaskDocument(content, filePath, mode);
   const frontmatter =
     mode === "passthrough" && document.frontmatter.trim().length === 0
@@ -341,7 +355,7 @@ async function readTaskFile(
 }
 
 async function readPassthroughFrontmatter(
-  fs: TaskListFs,
+  fs: FuseFileSystem,
   filePath: string,
   mode: BackendDeps["frontmatterMode"]
 ): Promise<TaskRecord> {
@@ -349,7 +363,9 @@ async function readPassthroughFrontmatter(
     return {};
   }
 
-  const content = await fs.readFile(filePath, "utf8");
+  const content = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+    await readFuseFile(fs, filePath, { noFollow: true })
+  );
   const document = splitTaskDocument(content, filePath, mode);
   if (document.frontmatter.trim().length === 0) {
     return {};
@@ -359,7 +375,7 @@ async function readPassthroughFrontmatter(
 }
 
 async function resolveActiveFilenameEntry(
-  fs: TaskListFs,
+  fs: FuseFileSystem,
   entryName: string,
   entryPath: string,
   parsed: ActiveEntry,
@@ -411,7 +427,7 @@ function orderedFilenamePrefixLength(entryName: string): number {
 }
 
 async function findActiveTaskFilename(
-  fs: TaskListFs,
+  fs: FuseFileSystem,
   listDirectoryPath: string,
   id: string,
   mode: BackendDeps["frontmatterMode"]
@@ -438,7 +454,7 @@ async function findActiveTaskFilename(
 }
 
 async function findTaskLocation(
-  fs: TaskListFs,
+  fs: FuseFileSystem,
   rootPath: string,
   layout: ListLayout,
   list: string,
@@ -452,7 +468,7 @@ async function findTaskLocation(
     const activePath = path.join(listDirectoryPath, activeName);
     await rejectSymbolicLinkComponents(fs, activePath);
     const activeStat = await statIfExists(fs, activePath);
-    if (activeStat?.isFile()) {
+    if (activeStat?.type === "file") {
       return { archived: false, path: activePath };
     }
   }
@@ -461,7 +477,7 @@ async function findTaskLocation(
   await rejectSymbolicLinkComponents(fs, archiveDirectoryPath(rootPath, layout, list));
   await rejectSymbolicLinkComponents(fs, archivedPath);
   const archivedStat = await statIfExists(fs, archivedPath);
-  if (archivedStat?.isFile()) {
+  if (archivedStat?.type === "file") {
     return { archived: true, path: archivedPath };
   }
 
@@ -469,7 +485,7 @@ async function findTaskLocation(
 }
 
 async function readTaskAtLocation(
-  fs: TaskListFs,
+  fs: FuseFileSystem,
   rootPath: string,
   layout: ListLayout,
   list: string,
@@ -641,7 +657,7 @@ function createTasksView(deps: BackendDeps, layout: ListLayout, list: string): T
       const entryPath = path.join(listDirectoryPath, entryName);
       await rejectSymbolicLinkComponents(deps.fs, entryPath);
       const entryStat = await statIfExists(deps.fs, entryPath);
-      if (!entryStat?.isFile()) continue;
+      if (entryStat?.type !== "file") continue;
 
       result.push(
         await resolveActiveFilenameEntry(
@@ -700,7 +716,7 @@ function createTasksView(deps: BackendDeps, layout: ListLayout, list: string): T
       const entryPath = path.join(archivePath, entryName);
       await rejectSymbolicLinkComponents(deps.fs, entryPath);
       const entryStat = await statIfExists(deps.fs, entryPath);
-      if (!entryStat?.isFile()) continue;
+      if (entryStat?.type !== "file") continue;
 
       const id = entryName.slice(0, -MARKDOWN_EXTENSION.length);
       const file = await readTaskFile(
@@ -738,11 +754,11 @@ function createTasksView(deps: BackendDeps, layout: ListLayout, list: string): T
         const fromPath = path.join(listDirectoryPath, entry.filename);
         const stagingPath = path.join(
           listDirectoryPath,
-          `${desiredFilename}.staging-${process.pid}-${index}`
+          `${desiredFilename}.staging-${crypto.randomUUID()}-${index}`
         );
         const targetPath = path.join(listDirectoryPath, desiredFilename);
         try {
-          await deps.fs.rename(fromPath, stagingPath);
+          await renameFusePath(deps.fs, fromPath, stagingPath);
           staged.push({
             original: fromPath,
             staging: stagingPath,
@@ -751,7 +767,7 @@ function createTasksView(deps: BackendDeps, layout: ListLayout, list: string): T
           });
         } catch (error) {
           for (const stagedEntry of staged.reverse()) {
-            await deps.fs.rename(stagedEntry.staging, stagedEntry.original);
+            await renameFusePath(deps.fs, stagedEntry.staging, stagedEntry.original);
           }
           throw error;
         }
@@ -760,15 +776,15 @@ function createTasksView(deps: BackendDeps, layout: ListLayout, list: string): T
 
     try {
       for (const entry of staged) {
-        await deps.fs.rename(entry.staging, entry.target);
+        await renameFusePath(deps.fs, entry.staging, entry.target);
         entry.finalized = true;
       }
     } catch (error) {
       for (const entry of staged.filter((stagedEntry) => stagedEntry.finalized).reverse()) {
-        await deps.fs.rename(entry.target, entry.staging);
+        await renameFusePath(deps.fs, entry.target, entry.staging);
       }
       for (const entry of staged.reverse()) {
-        await deps.fs.rename(entry.staging, entry.original);
+        await renameFusePath(deps.fs, entry.staging, entry.original);
       }
       throw error;
     }
@@ -1031,16 +1047,18 @@ function createTasksView(deps: BackendDeps, layout: ListLayout, list: string): T
             archiveDirectoryPath(deps.path, layout, list)
           );
           const archivedTargetExists = await statIfExists(deps.fs, targetPath);
-          if (archivedTargetExists?.isFile()) {
+          if (archivedTargetExists?.type === "file") {
             throw new TaskAlreadyExistsError(`Task "${list}/${id}" already exists in archive.`);
           }
 
-          await deps.fs.mkdir(archiveDirectoryPath(deps.path, layout, list), { recursive: true });
+          await mkdirFusePath(deps.fs, archiveDirectoryPath(deps.path, layout, list), {
+            recursive: true
+          });
           await writeAtomically(deps.fs, targetPath, serializedTask);
           try {
-            await deps.fs.unlink(existing.path);
+            await removeFusePath(deps.fs, existing.path);
           } catch (error) {
-            await deps.fs.unlink(targetPath);
+            await removeFusePath(deps.fs, targetPath);
             throw error;
           }
           const nextTask = createTask(
@@ -1120,7 +1138,7 @@ function createTasksView(deps: BackendDeps, layout: ListLayout, list: string): T
         throw new TaskNotFoundError(`Task "${list}/${id}" not found.`);
       }
 
-      await deps.fs.unlink(location.path);
+      await removeFusePath(deps.fs, location.path);
     },
     async move(id: string, anchor: MoveAnchor): Promise<Task> {
       validateTaskId(id);
@@ -1174,7 +1192,7 @@ function createTasksView(deps: BackendDeps, layout: ListLayout, list: string): T
   };
 }
 
-export async function markdownDirBackend(deps: BackendDeps): Promise<TaskList> {
+export async function markdownDirBackend(deps: BackendDeps): Promise<Omit<TaskList, "close">> {
   await ensureRootPath(deps);
   const layout = resolveListLayout(deps);
   const stateMachine = resolveStateMachine(deps.stateMachine);
@@ -1209,7 +1227,7 @@ export async function markdownDirBackend(deps: BackendDeps): Promise<TaskList> {
       const entryPath = path.join(deps.path, entryName);
       await rejectSymbolicLinkComponents(deps.fs, entryPath);
       const entryStat = await statIfExists(deps.fs, entryPath);
-      if (entryStat?.isDirectory()) {
+      if (entryStat?.type === "directory") {
         result.push(entryName);
       }
     }
@@ -1306,9 +1324,9 @@ export async function markdownDirBackend(deps: BackendDeps): Promise<TaskList> {
       if (sourceLocation.archived) {
         const archivedTargetDir = archiveDirectoryPath(deps.path, layout, targetListName);
         await rejectSymbolicLinkComponents(deps.fs, archivedTargetDir);
-        await deps.fs.mkdir(archivedTargetDir, { recursive: true });
+        await mkdirFusePath(deps.fs, archivedTargetDir, { recursive: true });
         const archivedTargetPath = archivedTaskPath(deps.path, layout, targetListName, id);
-        await deps.fs.rename(sourceLocation.path, archivedTargetPath);
+        await renameFusePath(deps.fs, sourceLocation.path, archivedTargetPath);
         return createTask(
           targetListName,
           id,
@@ -1327,7 +1345,7 @@ export async function markdownDirBackend(deps: BackendDeps): Promise<TaskList> {
       const targetFilename = activeTaskFilename(id, maxOrder + 1, width);
       const targetPath = path.join(targetListDir, targetFilename);
 
-      await deps.fs.rename(sourceLocation.path, targetPath);
+      await renameFusePath(deps.fs, sourceLocation.path, targetPath);
       return createTask(
         targetListName,
         id,

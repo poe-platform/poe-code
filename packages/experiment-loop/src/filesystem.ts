@@ -5,7 +5,7 @@ import type { ExperimentFileSystem } from "./types.js";
 
 export function experimentFileSystem(fs: ExperimentFileSystem | FileSystem = createDefaultFileSystem()): ExperimentFileSystem {
   if (!("capabilities" in fs)) return fs;
-  const bridge = createFsBridge(fs, { cwd: hostCwd(), root: "/", codec: {
+  const bridge = createFsBridge((fs).fuse!, { cwd: hostCwd(), root: "/", codec: {
     isEncoding: encoding => encoding === "utf8" || encoding === "utf-8",
     encode: text => new TextEncoder().encode(text),
     decode: bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)

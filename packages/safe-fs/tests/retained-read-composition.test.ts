@@ -4,7 +4,7 @@ import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
 import { MountFileSystem } from "../src/fs/mount/index.js";
 import { OverlayFileSystem } from "../src/fs/overlay/index.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { S3FileSystem } from "../src/fs/s3/filesystem.js";
 import { MockS3Client } from "../src/fs/s3/mock.js";
 import { WebDavFileSystem } from "../src/fs/webdav/webdav.js";
@@ -31,7 +31,7 @@ function view(backing: FileSystem, overrides: { [Key in keyof FileSystem]?: File
 
 const wrappers: readonly [string, (backing: FileSystem) => FileSystem][] = [
   ["readonly", (backing) => new ReadOnlyFileSystem(backing)],
-  ["quota", (backing) => withFileSystemQuota(backing, { maxBytes: 64, maxScanEntries: 0 })],
+  ["quota", (backing) => createQuotaFuseFileSystem((backing).fuse!, { maxBytes: 64, maxScanEntries: 0 })],
   ["mount", (backing) => new MountFileSystem({ root: backing })],
   ["overlay", (backing) => new OverlayFileSystem({ upper: new MemoryFileSystem(), lower: backing })],
 ];
@@ -405,7 +405,7 @@ describe("retained routing and wrapper masks", () => {
   it("preserves nested readonly/quota canonicalization masks and read-only admission", async () => {
     const memory = new MemoryFileSystem();
     await memory.writeFile("/file", encode("data"));
-    const quota = withFileSystemQuota(memory, { maxBytes: 4, maxScanEntries: 0 });
+    const quota = createQuotaFuseFileSystem((memory).fuse!, { maxBytes: 4, maxScanEntries: 0 });
     const readonly: FileSystem = new ReadOnlyFileSystem(quota);
     const filesystem = new MountFileSystem({ root: readonly });
     expect(quota.canonicalizeMissingTarget).toBeUndefined();

@@ -30,7 +30,6 @@ export {
   type TaskFireOptions,
   type TaskList,
   type TaskListOptions,
-  type TaskListFs,
   type TaskOrder,
   type TaskState,
   type Tasks,

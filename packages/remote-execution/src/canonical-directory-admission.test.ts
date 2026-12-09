@@ -1,7 +1,7 @@
-import { BytePath } from '@poe-code/safe-fs/contracts/object';
 import { expect, it, vi } from 'vitest';
 import { admitFileListing } from './files.js';
 import { createJobBinding } from './job-binding.js';
+import { fileSystem } from '../testing/filesystem.js';
 
 const bytes = (value: string) => Array.from(new TextEncoder().encode(value));
 const invocation = { sessionId: 's', epoch: 'e', buildId: 'build', sourceAuthorityId: 'source', bindingId: 'grant', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: bytes('/work'), originalArgv: [] };
@@ -18,16 +18,17 @@ it.each(['grow', 'shrink'] as const)('refuses a text directory listing that chan
 
 it.each(['grow', 'shrink'] as const)('refuses a byte directory listing that changes length during admission and retains its error receipt (%s)', async change => {
  const credential = {};
- const name = new BytePath(Uint8Array.of(255));
- const entries = [{ name, type: 'file' as const }];
+ const name = Uint8Array.of(255);
+ const entries = [{ name, type: 'file' as const, nextOffset: 1n }];
  Object.defineProperty(entries[0], 'name', { get() {
-  if (change === 'grow') entries.push({ name, type: 'file' });
+  if (change === 'grow') entries.push({ name, type: 'file', nextOffset: 2n });
   else entries.length = 0;
   return name;
  } });
- const readdir = vi.fn(async () => entries);
+ const fs = await fileSystem();
+ const readdir = vi.spyOn(fs, 'readdir').mockResolvedValue({ entries, eof: true });
  const binding = createJobBinding({ ...invocation, credential, maxHandles: 1, maxCallbacks: 1, maxDirectoryEntries: 1,
-  fs: { objects: { open: vi.fn(), readdir } },
+  fs,
   prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
   run: async input => {
    const request = { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'list', fileId: 'directory', stage: 'native-readdir', operation: 'readdir' as const, path: bytes('.') };
@@ -38,5 +39,5 @@ it.each(['grow', 'shrink'] as const)('refuses a byte directory listing that chan
  });
  expect(await binding.execute(invocation, new AbortController().signal)).toEqual({ exitCode: 1 });
  expect(readdir).toHaveBeenCalledOnce();
- expect(readdir).toHaveBeenCalledWith(expect.any(BytePath), { signal: expect.any(AbortSignal), maxEntries: 1 });
+ expect(readdir).toHaveBeenCalledWith(expect.anything(), expect.anything(), 0n, 2, { signal: expect.any(AbortSignal) });
 });

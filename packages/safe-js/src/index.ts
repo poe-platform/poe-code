@@ -80,7 +80,6 @@ export { makeFsModule } from "./modules/fs.js";
 export { parseFsConfig, resolveFsConfig } from "./modules/fs-config.js";
 export type { FsConfig, ResolveFsConfigOptions } from "./modules/fs-config.js";
 export type {
-  FsImplementation,
   FsModule,
   FsModuleExports,
   FsModuleOptions,

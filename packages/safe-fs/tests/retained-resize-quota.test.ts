@@ -4,7 +4,7 @@ import type { FileResizeHandle, FileStat, FileSystem, FsOptions } from "../src/c
 import { FsError } from "../src/contracts/errors.js";
 import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { MountFileSystem } from "../src/fs/mount/index.js";
-import { withFileSystemQuota, FileSystemQuotaError } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem, FileSystemQuotaError } from "../src/fs/quota/index.js";
 
 function deferred() {
   let resolve!: () => void;
@@ -74,7 +74,7 @@ test("quota returns a guarded retained resize handle and meters all visible alia
   const file = host.node(6);
   host.entries.set("/file", file);
   host.entries.set("/alias", file);
-  const quota = withFileSystemQuota(host.fs, { maxBytes: 20 });
+  const quota = createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 20 });
   const handle = await quota.openResizeFile!("/file");
   assert.notEqual(handle, host.handles[0]);
   assert.equal(quota.capabilities.retainedResize, true);
@@ -91,7 +91,7 @@ test("retained quota charges repeated mount views rather than physical nlink", a
   const file = host.node(3, { nlink: 1 });
   host.entries.set("/left/file", file);
   host.entries.set("/right/file", file);
-  const handle = await withFileSystemQuota(host.fs, { maxBytes: 9 }).openResizeFile!("/left/file");
+  const handle = await createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 9 }).openResizeFile!("/left/file");
   await assert.rejects(handle.truncate(5), FileSystemQuotaError);
   assert.equal(file.size, 3);
   await handle.truncate(4);
@@ -102,7 +102,7 @@ test("retained quota follows the pinned identity after opening-path replacement"
   const host = controlled();
   const file = host.node(4);
   host.entries.set("/file", file);
-  const handle = await withFileSystemQuota(host.fs, { maxBytes: 12 }).openResizeFile!("/file");
+  const handle = await createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 12 }).openResizeFile!("/file");
   host.entries.set("/moved", file);
   host.entries.set("/alias", file);
   const replacement = host.node(2);
@@ -119,7 +119,7 @@ test("retained quota never credits shrink against a replacement or unlinked open
   const host = controlled();
   const original = host.node(10);
   host.entries.set("/file", original);
-  const handle = await withFileSystemQuota(host.fs, { maxBytes: 10 }).openResizeFile!("/file");
+  const handle = await createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 10 }).openResizeFile!("/file");
   host.entries.set("/file", host.node(12));
   await assert.rejects(handle.truncate(0), FileSystemQuotaError);
   assert.equal(original.size, 10);
@@ -135,7 +135,7 @@ test("retained shrink credits at most one freshly confirmed visible alias", asyn
   const file = host.node(6);
   host.entries.set("/file", file);
   host.entries.set("/alias", file);
-  const handle = await withFileSystemQuota(host.fs, { maxBytes: 10 }).openResizeFile!("/file");
+  const handle = await createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 10 }).openResizeFile!("/file");
   await handle.truncate(4);
   assert.equal(file.size, 4);
   await handle.close();
@@ -148,7 +148,7 @@ test("retained quota treats incomplete census identities as possible aliases", a
   const { identityScope: omitted, ...unknown } = host.node(4);
   assert.ok(omitted);
   host.entries.set("/unknown", unknown);
-  const handle = await withFileSystemQuota(host.fs, { maxBytes: 10 }).openResizeFile!("/file");
+  const handle = await createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 10 }).openResizeFile!("/file");
   await assert.rejects(handle.truncate(6), FileSystemQuotaError);
   assert.equal(host.calls.compare, 0);
   assert.equal(file.size, 4);
@@ -159,7 +159,7 @@ test("retained quota distinguishes complete disjoint identity scopes", async () 
   const host = controlled();
   host.entries.set("/file", host.node(1));
   host.entries.set("/other", host.node(1, { identityScope: {}, ino: 1 }));
-  const handle = await withFileSystemQuota(host.fs, { maxBytes: 5 }).openResizeFile!("/file");
+  const handle = await createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 5 }).openResizeFile!("/file");
   await handle.truncate(4);
   assert.equal(host.entries.get("/other")!.size, 1);
   await handle.close();
@@ -170,7 +170,7 @@ for (const key of ["identityScope", "dev", "ino"] as const) test(`retained quota
   const file = { ...host.node(1) };
   delete file[key];
   host.entries.set("/file", file);
-  const quota = withFileSystemQuota(host.fs, { maxBytes: 10 });
+  const quota = createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 10 });
   await assert.rejects(quota.openResizeFile!("/file"), { code: "ENOTSUP" });
   assert.equal(host.calls.close, 1);
   assert.equal(host.calls.truncate, 0);
@@ -180,7 +180,7 @@ test("retained quota rejects handle identity drift instead of rebinding", async 
   const host = controlled();
   const file = host.node(1);
   host.entries.set("/file", file);
-  const handle = await withFileSystemQuota(host.fs, { maxBytes: 10 }).openResizeFile!("/file");
+  const handle = await createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 10 }).openResizeFile!("/file");
   Object.assign(file, { ino: 99 });
   await assert.rejects(handle.truncate(2), { code: "EIO" });
   assert.equal(file.size, 1);
@@ -195,7 +195,7 @@ test("retained creation is admitted at zero before effect and later growth is se
     host.entries.set("/other/new", host.entries.get(path)!);
     return handle;
   };
-  const handle = await withFileSystemQuota(host.fs, { maxBytes: 3 }).openResizeFile!("/first/new", { create: true });
+  const handle = await createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 3 }).openResizeFile!("/first/new", { create: true });
   await assert.rejects(handle.truncate(2), FileSystemQuotaError);
   assert.equal(host.entries.get("/first/new")!.size, 0);
   assert.equal(host.entries.get("/other/new")!.size, 0);
@@ -206,7 +206,7 @@ test("retained creation is admitted at zero before effect and later growth is se
 test("retained creation cannot mutate an already over-quota namespace", async () => {
   const host = controlled();
   host.entries.set("/existing", host.node(4));
-  await assert.rejects(withFileSystemQuota(host.fs, { maxBytes: 3 }).openResizeFile!("/new", { create: true }), FileSystemQuotaError);
+  await assert.rejects(createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 3 }).openResizeFile!("/new", { create: true }), FileSystemQuotaError);
   assert.equal(host.calls.open, 0);
   assert.equal(host.entries.has("/new"), false);
 });
@@ -214,7 +214,7 @@ test("retained creation cannot mutate an already over-quota namespace", async ()
 test("retained creation census fails before open when aliases exceed scan admission", async () => {
   const host = controlled();
   host.entries.set("/existing", host.node(0));
-  await assert.rejects(withFileSystemQuota(host.fs, { maxBytes: 3, maxScanEntries: 0 }).openResizeFile!("/new", { create: true }), { code: "EFBIG" });
+  await assert.rejects(createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 3, maxScanEntries: 0 }).openResizeFile!("/new", { create: true }), { code: "EFBIG" });
   assert.equal(host.calls.open, 0);
 });
 
@@ -222,7 +222,7 @@ test("retained resizes share the ordinary mutation queue", async () => {
   const host = controlled();
   host.entries.set("/left", host.node(4));
   host.entries.set("/right", host.node(4));
-  const quota = withFileSystemQuota(host.fs, { maxBytes: 10 });
+  const quota = createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 10 });
   const left = await quota.openResizeFile!("/left");
   const right = await quota.openResizeFile!("/right");
   const outcomes = await Promise.allSettled([left.truncate(6), right.truncate(6), quota.writeFile("/extra", new Uint8Array(1))]);
@@ -241,7 +241,7 @@ test("retained close synchronously rejects admission and drains queued work once
     const raw = await open(path, options);
     return { ...raw, async truncate(length, operationOptions) { entered.resolve(); await release.promise; await raw.truncate(length, operationOptions); } };
   };
-  const handle = await withFileSystemQuota(host.fs, { maxBytes: 4 }).openResizeFile!("/file");
+  const handle = await createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 4 }).openResizeFile!("/file");
   const first = handle.truncate(2);
   const second = handle.truncate(3);
   await entered.promise;
@@ -265,7 +265,7 @@ for (const reason of [false, 0, "", null, undefined, NaN]) test(`retained acquis
   const host = controlled();
   host.overrides.openResizeFile = async () => ({ async stat() { throw reason; }, async truncate() { assert.fail("mutation forbidden"); }, async close() { host.calls.close++; throw new Error("secondary close"); } });
   let caught = false;
-  try { await withFileSystemQuota(host.fs, { maxBytes: 1 }).openResizeFile!("/file"); }
+  try { await createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 1 }).openResizeFile!("/file"); }
   catch (error) { caught = true; assert.equal(error, reason); }
   assert.equal(caught, true);
   assert.equal(host.calls.close, 1);
@@ -277,7 +277,7 @@ test("retained acquisition cancellation interrupts opaque capabilities without l
   const release = deferred();
   const controller = new AbortController();
   host.overrides.capabilitiesFor = async () => { entered.resolve(); await release.promise; return host.fs.capabilities; };
-  const quota = withFileSystemQuota(host.fs, { maxBytes: 3 });
+  const quota = createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 3 });
   let settled = false;
   const pending = quota.openResizeFile!("/new", { signal: controller.signal }).then(
     () => { settled = true; return "unexpected success"; }, error => { settled = true; return error; },
@@ -304,7 +304,7 @@ test("retained late acquisition cancellation drains the returned owned handle", 
     entered.resolve(); await release.promise;
     return { async stat() { assert.fail("stat after cancellation"); }, async truncate() { assert.fail("mutation after cancellation"); }, async close() { host.calls.close++; retiring.resolve(); await retired.promise; throw 0; } };
   };
-  const pending = withFileSystemQuota(host.fs, { maxBytes: 1 }).openResizeFile!("/file", { signal: controller.signal }).then(
+  const pending = createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 1 }).openResizeFile!("/file", { signal: controller.signal }).then(
     () => { settled = true; return "unexpected success"; }, error => { settled = true; return error; },
   );
   await entered.promise;
@@ -320,25 +320,25 @@ for (const retainedResize of [false, undefined]) test(`quota denies unsupported 
   const host = controlled();
   host.overrides.capabilities = { ...host.fs.capabilities, ...(retainedResize === undefined ? {} : { retainedResize }) };
   if (retainedResize === undefined) { const { retainedResize: omitted, ...rest } = host.overrides.capabilities; assert.equal(omitted, true); host.overrides.capabilities = rest; }
-  await assert.rejects(withFileSystemQuota(host.fs, { maxBytes: 1 }).openResizeFile!("/file"), { code: "ENOTSUP" });
+  await assert.rejects(createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 1 }).openResizeFile!("/file"), { code: "ENOTSUP" });
   assert.equal(host.calls.open, 0);
 });
 
 test("quota denies readonly handles and never advertises a missing opener", async () => {
   const host = controlled();
   host.overrides.capabilities = { ...host.fs.capabilities, readOnly: true };
-  const quota = withFileSystemQuota(host.fs, { maxBytes: 1 });
+  const quota = createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 1 });
   assert.equal(quota.capabilities.retainedResize, false);
   await assert.rejects(quota.openResizeFile!("/file"), { code: "EROFS" });
   assert.equal(host.calls.open, 0);
   const missing = new Proxy(host.fs, { get(target, key) { return key === "openResizeFile" ? undefined : Reflect.get(target, key); } });
-  assert.equal(withFileSystemQuota(missing, { maxBytes: 1 }).capabilities.retainedResize, false);
+  assert.equal(createQuotaFuseFileSystem((missing).fuse!, { maxBytes: 1 }).capabilities.retainedResize, false);
 });
 
 for (const length of [-1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) test(`retained quota rejects invalid length ${String(length)} before mutation`, async () => {
   const host = controlled();
   host.entries.set("/file", host.node(1));
-  const handle = await withFileSystemQuota(host.fs, { maxBytes: 1 }).openResizeFile!("/file");
+  const handle = await createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 1 }).openResizeFile!("/file");
   await assert.rejects(handle.truncate(length), { code: "EINVAL" });
   assert.equal(host.calls.truncate, 0);
   await handle.close();
@@ -347,7 +347,7 @@ for (const length of [-1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) test
 for (const size of [NaN, -1, Number.MAX_SAFE_INTEGER + 1]) test(`retained creation rejects unaccountable census size ${String(size)} before effect`, async () => {
   const host = controlled();
   host.entries.set("/bad", host.node(size));
-  await assert.rejects(withFileSystemQuota(host.fs, { maxBytes: 3 }).openResizeFile!("/new", { create: true }), { code: "EIO" });
+  await assert.rejects(createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 3 }).openResizeFile!("/new", { create: true }), { code: "EIO" });
   assert.equal(host.calls.open, 0);
   assert.equal(host.entries.has("/new"), false);
 });
@@ -358,7 +358,7 @@ test("retained quota snapshots handle metadata before the namespace census", asy
   host.entries.set("/file", file);
   const open = host.overrides.openResizeFile!;
   host.overrides.openResizeFile = async (path, options) => ({ ...await open(path, options), async stat() { return file; } });
-  const handle = await withFileSystemQuota(host.fs, { maxBytes: 1 }).openResizeFile!("/file");
+  const handle = await createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 1 }).openResizeFile!("/file");
   host.overrides.lstat = async () => { Object.assign(file, { size: 0 }); return { ...file }; };
   await assert.rejects(handle.truncate(2), FileSystemQuotaError);
   assert.equal(host.calls.truncate, 0);
@@ -369,7 +369,7 @@ test("retained census sums large logical entries exactly before a shrink credit"
   const host = controlled();
   host.entries.set("/file", host.node(Number.MAX_SAFE_INTEGER));
   host.entries.set("/other", host.node(2));
-  const handle = await withFileSystemQuota(host.fs, { maxBytes: 1 }).openResizeFile!("/file");
+  const handle = await createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 1 }).openResizeFile!("/file");
   await assert.rejects(handle.truncate(0), FileSystemQuotaError);
   await handle.close();
 });
@@ -378,7 +378,7 @@ test("Memory quota preserves bytes, inode and acquired write authority through r
   const memory = new MemoryFileSystem();
   await memory.writeFile("/file", Uint8Array.of(97, 98));
   await memory.link("/file", "/alias");
-  const quota = withFileSystemQuota(memory, { maxBytes: 10 });
+  const quota = createQuotaFuseFileSystem((memory).fuse!, { maxBytes: 10 });
   const handle = await quota.openResizeFile!("/file");
   const pinned = await handle.stat();
   await memory.chmod("/file", 0);
@@ -399,7 +399,7 @@ test("Memory quota preserves bytes, inode and acquired write authority through r
 test("Memory repeated mounts retain zero creation when later alias growth is denied", async () => {
   const backing = new MemoryFileSystem();
   const mounted = new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/left": backing, "/right": backing } });
-  const quota = withFileSystemQuota(mounted, { maxBytes: 5 });
+  const quota = createQuotaFuseFileSystem((mounted).fuse!, { maxBytes: 5 });
   const handle = await quota.openResizeFile!("/left/new", { create: true, mode: 0o600 });
   await assert.rejects(handle.truncate(3), FileSystemQuotaError);
   assert.equal((await mounted.stat("/left/new")).size, 0);
@@ -413,7 +413,7 @@ test("Memory repeated mounts retain zero creation when later alias growth is den
 test("retained close does not wait for another acquisition's opaque capabilities", async () => {
   const host = controlled();
   host.entries.set("/file", host.node(1));
-  const quota = withFileSystemQuota(host.fs, { maxBytes: 3 });
+  const quota = createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 3 });
   const handle = await quota.openResizeFile!("/file");
   const entered = deferred();
   const release = deferred();
@@ -440,7 +440,7 @@ for (const reason of [false, 0, "", null, undefined, NaN]) test(`retained mutati
     const raw = await open(path, options);
     return { ...raw, async truncate() { throw reason; }, async close() { await raw.close(); throw secondary; } };
   };
-  const handle = await withFileSystemQuota(host.fs, { maxBytes: 3 }).openResizeFile!("/file");
+  const handle = await createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 3 }).openResizeFile!("/file");
   let caught = false;
   try { await handle.truncate(2); } catch (error) { caught = true; assert.equal(error, reason); }
   assert.equal(caught, true);
@@ -459,7 +459,7 @@ test("retained stat and resize forward per-operation signals without reopening",
     const raw = await open(path, options);
     return { ...raw, async truncate(length, operationOptions) { received = operationOptions; await raw.truncate(length, operationOptions); } };
   };
-  const handle = await withFileSystemQuota(host.fs, { maxBytes: 3 }).openResizeFile!("/file");
+  const handle = await createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 3 }).openResizeFile!("/file");
   const operationOptions = { signal: new AbortController().signal };
   await handle.truncate(2, operationOptions);
   assert.equal(received, operationOptions);
@@ -477,7 +477,7 @@ test("retained acquisition itself shares the quota queue with ordinary writes", 
   let scans = 0;
   host.overrides.openResizeFile = async (path, options) => { entered.resolve(); await release.promise; return open(path, options); };
   host.overrides.readdir = async (path, options) => { scans++; return readdir(path, options); };
-  const quota = withFileSystemQuota(host.fs, { maxBytes: 5 });
+  const quota = createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 5 });
   const opening = quota.openResizeFile!("/file");
   await entered.promise;
   const writing = quota.writeFile("/other", new Uint8Array(3));
@@ -493,7 +493,7 @@ test("retained acquisition itself shares the quota queue with ordinary writes", 
 test("Memory retained creation follows symlinks without borrowing their storage", async () => {
   const memory = new MemoryFileSystem();
   await memory.symlink("/target", "/link");
-  const handle = await withFileSystemQuota(memory, { maxBytes: 8 }).openResizeFile!("/link", { create: true });
+  const handle = await createQuotaFuseFileSystem((memory).fuse!, { maxBytes: 8 }).openResizeFile!("/link", { create: true });
   await assert.rejects(handle.truncate(2), FileSystemQuotaError);
   assert.equal((await memory.stat("/target")).size, 0);
   assert.equal((await memory.lstat("/link")).size, 7);
@@ -505,7 +505,7 @@ test("Memory retained creation follows symlinks without borrowing their storage"
 test("retained shrink must still admit its bounded census", async () => {
   const host = controlled();
   host.entries.set("/file", host.node(2));
-  const handle = await withFileSystemQuota(host.fs, { maxBytes: 2, maxScanEntries: 0 }).openResizeFile!("/file");
+  const handle = await createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 2, maxScanEntries: 0 }).openResizeFile!("/file");
   await assert.rejects(handle.truncate(0), { code: "EFBIG" });
   assert.equal(host.calls.truncate, 0);
   await handle.close();
@@ -515,7 +515,7 @@ test("selected readonly resize denial precedes the creation census", async () =>
   const host = controlled();
   host.entries.set("/file", host.node(4));
   host.overrides.capabilitiesFor = async () => ({ ...host.fs.capabilities, readOnly: true });
-  const quota = withFileSystemQuota(host.fs, { maxBytes: 0, maxScanEntries: 0 });
+  const quota = createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 0, maxScanEntries: 0 });
   assert.equal((await quota.capabilitiesFor!("/new")).retainedResize, false);
   await assert.rejects(quota.openResizeFile!("/new", { create: true }), { code: "EROFS" });
   assert.equal(host.calls.open, 0);
@@ -531,7 +531,7 @@ test("queued retained cancellation drains earlier work without a late resize", a
     const raw = await open(path, options);
     return { ...raw, async truncate(length, operationOptions) { entered.resolve(); await release.promise; await raw.truncate(length, operationOptions); } };
   };
-  const handle = await withFileSystemQuota(host.fs, { maxBytes: 3 }).openResizeFile!("/file");
+  const handle = await createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 3 }).openResizeFile!("/file");
   const first = handle.truncate(2);
   await entered.promise;
   const controller = new AbortController();
@@ -556,7 +556,7 @@ for (const reason of [false, 0, "", null, undefined, NaN]) test(`retained close 
     const raw = await open(path, options);
     return { ...raw, async close() { await raw.close(); throw reason; } };
   };
-  const handle = await withFileSystemQuota(host.fs, { maxBytes: 2 }).openResizeFile!("/file");
+  const handle = await createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 2 }).openResizeFile!("/file");
   const closing = handle.close();
   assert.equal(handle.close(), closing);
   let caught = false;
@@ -584,7 +584,7 @@ for (const method of ["readdir", "lstat"] as const) for (const create of [false,
     };
     if (method === "readdir") host.overrides.readdir = hold(host.overrides.readdir!);
     else host.overrides.lstat = hold(host.overrides.lstat!);
-    const quota = withFileSystemQuota(host.fs, { maxBytes: 8 });
+    const quota = createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 8 });
     const handle = create ? undefined : await quota.openResizeFile!("/file");
     const controller = new AbortController();
     let settled = false;
@@ -647,7 +647,7 @@ for (const phase of ["acquisition stat", "operation stat", "truncate"] as const)
         async close() { retiring.resolve(); await retired.promise; await raw.close(); throw 0; },
       };
     };
-    const quota = withFileSystemQuota(host.fs, { maxBytes: 8 });
+    const quota = createQuotaFuseFileSystem((host.fs).fuse!, { maxBytes: 8 });
     const controller = new AbortController();
     const handle = phase === "acquisition stat" ? undefined : await quota.openResizeFile!("/file");
     let settled = false;
@@ -697,7 +697,7 @@ test("retained creation uses its captured opener and receiver without a post-cen
       return Reflect.get(target, property);
     },
   });
-  const result = await withFileSystemQuota(backend, { maxBytes: 8 }).openResizeFile!("/new", { create: true, signal: controller.signal })
+  const result = await createQuotaFuseFileSystem((backend).fuse!, { maxBytes: 8 }).openResizeFile!("/new", { create: true, signal: controller.signal })
     .then(handle => ({ handle }), error => ({ error }));
   if ("handle" in result) await result.handle.close();
   assert.equal(postCensusLookups, 0);
@@ -727,7 +727,7 @@ for (const create of [false, true]) for (const reason of [false, 0, "", null, Na
         return Reflect.get(target, property);
       },
     });
-    const result = await withFileSystemQuota(backend, { maxBytes: 8 }).openResizeFile!(create ? "/new" : "/file", { create, signal: controller.signal })
+    const result = await createQuotaFuseFileSystem((backend).fuse!, { maxBytes: 8 }).openResizeFile!(create ? "/new" : "/file", { create, signal: controller.signal })
       .then(handle => ({ handle }), error => ({ error }));
     if ("handle" in result) await result.handle.close();
     assert.deepEqual(result, { error: reason });

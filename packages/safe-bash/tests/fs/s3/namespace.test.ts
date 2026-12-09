@@ -1,3 +1,5 @@
+import { mkdirFusePath, renameFusePath, removeFusePath } from '../../../../safe-fs/src/fs/fuse-path-mutations.js';
+import { readFuseFile, writeFuseFile, statFusePath, readFuseDirectory, openFuseFile } from '../../../../safe-fs/src/fs/fuse-runtime.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MockS3Client } from '../../../../safe-fs/src/fs/s3/mock.js';
@@ -16,13 +18,13 @@ test('S3 namespace refuses a transport without verified conditional writes', asy
 test('S3 namespace persists explicit directories and binary files using only its manifest key', async () => {
   const client = new MockS3Client({ buckets: ['owned'] });
   const first = await createS3NamespaceFileSystem({ ...options, client });
-  await first.mkdir('/temporary');
-  const descriptor = await first.open!('/temporary/file', { access: 'readwrite', creation: 'exclusive' });
-  await descriptor.write(new Uint8Array([0, 255, 42]), 0);
-  await descriptor.close();
+  await mkdirFusePath(first, '/temporary');
+  const file = await openFuseFile(first, '/temporary/file', { access: 'readwrite', flag: 'wx' });
+  await first.write!(file.ino, file.fh, 0n, new Uint8Array([0, 255, 42]));
+  await file.release();
   const second = await createS3NamespaceFileSystem({ ...options, client });
-  assert.deepEqual(await second.readFile('/temporary/file'), new Uint8Array([0, 255, 42]));
-  assert.deepEqual(await second.readdir('/temporary'), [{ name: 'file', type: 'file' }]);
+  assert.deepEqual(await readFuseFile(second, '/temporary/file'), new Uint8Array([0, 255, 42]));
+  assert.deepEqual((await readFuseDirectory(second, '/temporary')).map(entry => ({ name: new TextDecoder().decode(entry.name), type: entry.type })), [{ name: 'file', type: 'file' }]);
   assert.ok(client.requests.every(request => ['getObject', 'putObject'].includes(request.operation)));
   assert.ok(client.requests.every(request => 'Key' in request.input && request.input.Key === options.key));
 });
@@ -31,65 +33,61 @@ test('S3 namespace cleanup refuses a replaced directory and preserves its new co
   const client = new MockS3Client({ buckets: ['owned'] });
   const first = await createS3NamespaceFileSystem({ ...options, client });
   const second = await createS3NamespaceFileSystem({ ...options, client });
-  await first.mkdir('/temporary');
-  await first.writeFile('/temporary/owned', bytes('old'));
-  const expected = await first.lstat('/temporary');
-  const parent = await first.stat('/');
-  await second.rename('/temporary', '/moved');
-  await second.mkdir('/temporary');
-  await second.writeFile('/temporary/unrelated', bytes('keep'));
-  await assert.rejects(first.removeTreeConditional!('/temporary', { expected, parent }), { code: 'EAGAIN' });
-  assert.deepEqual(await second.readFile('/temporary/unrelated'), bytes('keep'));
-  assert.deepEqual(await second.readFile('/moved/owned'), bytes('old'));
+  await mkdirFusePath(first, '/temporary');
+  await writeFuseFile(first, '/temporary/owned', bytes('old'));
+  const expected = await statFusePath(first, '/temporary');
+  await renameFusePath(second, '/temporary', '/moved');
+  await mkdirFusePath(second, '/temporary');
+  await writeFuseFile(second, '/temporary/unrelated', bytes('keep'));
+  await assert.rejects(first.removeTree!(first.root, bytes('temporary'), { expected: expected.revision! }), { code: 'EAGAIN' });
+  assert.deepEqual(await readFuseFile(second, '/temporary/unrelated'), bytes('keep'));
+  assert.deepEqual(await readFuseFile(second, '/moved/owned'), bytes('old'));
 });
 
 test('S3 namespace cleanup removes the owned subtree in one conditional mutation', async () => {
   const client = new MockS3Client({ buckets: ['owned'] });
   const fs = await createS3NamespaceFileSystem({ ...options, client });
-  await fs.mkdir('/temporary/child', { recursive: true });
-  await fs.writeFile('/temporary/child/owned', bytes('owned'));
-  await fs.writeFile('/sibling', bytes('keep'));
-  const expected = await fs.lstat('/temporary');
-  const parent = await fs.stat('/');
+  await mkdirFusePath(fs, '/temporary/child', { recursive: true });
+  await writeFuseFile(fs, '/temporary/child/owned', bytes('owned'));
+  await writeFuseFile(fs, '/sibling', bytes('keep'));
+  const expected = await statFusePath(fs, '/temporary');
   const before = client.requests.filter(request => request.operation === 'putObject').length;
-  await fs.removeTreeConditional!('/temporary', { expected, parent });
+  await fs.removeTree!(fs.root, bytes('temporary'), { expected: expected.revision! });
   assert.equal(client.requests.filter(request => request.operation === 'putObject').length - before, 1);
-  assert.deepEqual(await fs.readdir('/'), [{ name: 'sibling', type: 'file' }]);
-  assert.deepEqual(await fs.readFile('/sibling'), bytes('keep'));
+  assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => ({ name: new TextDecoder().decode(entry.name), type: entry.type })), [{ name: 'sibling', type: 'file' }]);
+  assert.deepEqual(await readFuseFile(fs, '/sibling'), bytes('keep'));
 });
 
 test('independent S3 namespace clients preserve concurrent mutations', async () => {
   const client = new MockS3Client({ buckets: ['owned'] });
   const first = await createS3NamespaceFileSystem({ ...options, client });
   const second = await createS3NamespaceFileSystem({ ...options, client });
-  await Promise.all([first.writeFile('/one', bytes('one')), second.writeFile('/two', bytes('two'))]);
-  assert.deepEqual(await first.readFile('/one'), bytes('one'));
-  assert.deepEqual(await first.readFile('/two'), bytes('two'));
+  await Promise.all([writeFuseFile(first, '/one', bytes('one')), writeFuseFile(second, '/two', bytes('two'))]);
+  assert.deepEqual(await readFuseFile(first, '/one'), bytes('one'));
+  assert.deepEqual(await readFuseFile(first, '/two'), bytes('two'));
 });
 
 test('S3 namespace limits and cancellation leave the committed tree unchanged', async () => {
   const client = new MockS3Client({ buckets: ['owned'] });
   const fs = await createS3NamespaceFileSystem({ ...options, client, maxBytes: 3 });
-  await fs.writeFile('/keep', bytes('abc'));
-  await assert.rejects(fs.writeFile('/too-large', bytes('x')), { code: 'ENOSPC' });
+  await writeFuseFile(fs, '/keep', bytes('abc'));
+  await assert.rejects(fs.publish!(fs.root, bytes('too-large'), (async function* () { yield bytes('x'); })(), { expected: null }), { code: 'ENOSPC' });
   const controller = new AbortController();
   controller.abort(new Error('cancel namespace mutation'));
-  await assert.rejects(fs.unlink!('/keep', { signal: controller.signal }), error => error === controller.signal.reason);
-  assert.deepEqual(await fs.readFile('/keep'), bytes('abc'));
-  assert.deepEqual(await fs.readdir('/'), [{ name: 'keep', type: 'file' }]);
+  await assert.rejects(removeFusePath(fs, '/keep', { signal: controller.signal }), error => error === controller.signal.reason);
+  assert.deepEqual(await readFuseFile(fs, '/keep'), bytes('abc'));
+  assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => ({ name: new TextDecoder().decode(entry.name), type: entry.type })), [{ name: 'keep', type: 'file' }]);
 });
 
-test('S3 namespace descriptor publication cannot overwrite a replacement', async () => {
+test('S3 namespace conditional publication cannot overwrite a replacement', async () => {
   const client = new MockS3Client({ buckets: ['owned'] });
   const fs = await createS3NamespaceFileSystem({ ...options, client });
-  await fs.writeFile('/file', bytes('old'));
-  const descriptor = await fs.open!('/file', { access: 'readwrite' });
-  await descriptor.write(bytes('new'), 0);
-  await fs.unlink!('/file');
-  await fs.writeFile('/file', bytes('keep'));
-  await assert.rejects(descriptor.sync(false), { code: 'EAGAIN' });
-  await assert.rejects(descriptor.close());
-  assert.deepEqual(await fs.readFile('/file'), bytes('keep'));
+  await writeFuseFile(fs, '/file', bytes('old'));
+  const expected = (await statFusePath(fs, '/file')).revision!;
+  await removeFusePath(fs, '/file');
+  await writeFuseFile(fs, '/file', bytes('keep'));
+  await assert.rejects(fs.publish!(fs.root, bytes('file'), (async function* () { yield bytes('new'); })(), { expected }), { code: 'EAGAIN' });
+  assert.deepEqual(await readFuseFile(fs, '/file'), bytes('keep'));
 });
 
 test('S3 namespace admits the serialized manifest budget before allocating its JSON', async context => {
@@ -107,13 +105,13 @@ test('S3 namespace admits the serialized manifest budget before allocating its J
 test('S3 namespace write flags retain exclusive-create and append semantics', async () => {
   const client = new MockS3Client({ buckets: ['owned'] });
   const fs = await createS3NamespaceFileSystem({ ...options, client });
-  await fs.writeFile('/file', bytes('one'), { flag: 'wx' });
-  await assert.rejects(fs.writeFile('/file', bytes('replace'), { flag: 'wx' }), { code: 'EEXIST' });
-  await assert.rejects(fs.writeFile('/file', bytes('append'), { flag: 'ax' }), { code: 'EEXIST' });
-  await fs.writeFile('/file', bytes('two'), { flag: 'a' });
-  assert.deepEqual(await fs.readFile('/file'), bytes('onetwo'));
-  await assert.rejects(fs.writeFile('/file', bytes('invalid'), { flag: 'invalid' as any }), { code: 'EINVAL' });
-  await assert.rejects(fs.writeFile('/file', 'not bytes' as any), { code: 'EINVAL' });
+  await writeFuseFile(fs, '/file', bytes('one'), { flag: 'wx' });
+  await assert.rejects(writeFuseFile(fs, '/file', bytes('replace'), { flag: 'wx' }), { code: 'EEXIST' });
+  await assert.rejects(writeFuseFile(fs, '/file', bytes('append'), { flag: 'ax' }), { code: 'EEXIST' });
+  await writeFuseFile(fs, '/file', bytes('two'), { flag: 'a' });
+  assert.deepEqual(await readFuseFile(fs, '/file'), bytes('onetwo'));
+  await assert.rejects(writeFuseFile(fs, '/file', bytes('invalid'), { flag: 'invalid' as any }), { code: 'EINVAL' });
+  await assert.rejects(writeFuseFile(fs, '/file', 'not bytes' as any), { code: 'EINVAL' });
 });
 
 test('S3 namespace refuses invalid descriptor configuration before initialization effects', async () => {

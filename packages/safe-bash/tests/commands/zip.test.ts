@@ -9,7 +9,7 @@ import { Shell, ShellLimitError } from "../../src/shell/index.js";
 import { createZipCommand } from "../../src/commands/archive/zip.js";
 import { settings, type ArchiveCommandsOptions } from "../../src/commands/archive/internal.js";
 import { decodeZipEntry, makeZipEntry, readZipArchive, writeZipArchive } from "../../src/commands/archive/zip-format.js";
-import { withFileSystemQuota } from "poe-code/safe-fs/core";
+import { createQuotaFuseFileSystem } from "poe-code/safe-fs/core";
 
 const signal = new AbortController().signal;
 const limits = settings({});
@@ -320,7 +320,7 @@ test("zip archive output budget and filesystem quota failures preserve the exist
     assert.deepEqual(await fs.readFile("/work/bundle.zip"), before);
     assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["bundle.zip", "file", "tree"]);
   } finally { await shell.dispose(); }
-  const quota = withFileSystemQuota(fs, { maxBytes: 1030 + before.length });
+  const quota = createQuotaFuseFileSystem((fs).fuse!, { maxBytes: 1030 + before.length });
   assert.notEqual((await run(quota, ["bundle", "tree/child"])).exitCode, 0);
   assert.deepEqual(await fs.readFile("/work/bundle.zip"), before);
 });

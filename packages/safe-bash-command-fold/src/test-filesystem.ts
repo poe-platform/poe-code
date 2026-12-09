@@ -1,25 +1,26 @@
-import { createMemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
-import type { FuseFileHandle, FuseInode } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { mkdirFusePath, writeFuseFile, type FuseFileHandle, type FuseInode } from "@poe-code/safe-fs/runtime-core";
 import type { ByteSource } from "safe-bash-contracts/io";
 
 export async function nativeSource(paths: readonly string[], source: (path: string, options: { signal: AbortSignal; maxBytes: number }) => ByteSource) {
-  const memory = createMemoryFileSystem();
-  await memory.mkdir('/vfs');
+  const memory = createMemoryFuseFileSystem();
+  await mkdirFusePath(memory, '/vfs');
   for (const path of paths) {
-    await memory.mkdir(path.slice(0, path.lastIndexOf('/')) || '/', { recursive: true });
-    await memory.writeFile(path, new Uint8Array());
+    await mkdirFusePath(memory, path.slice(0, path.lastIndexOf('/')) || '/', { recursive: true });
+    await writeFuseFile(memory, path, new Uint8Array());
   }
-  const core = memory.fuse!;
+  const core = memory;
   const names = new Map<FuseInode, string>([[core.root, '']]);
   const streams = new Map<FuseFileHandle, AsyncIterator<Uint8Array>>();
   const pending = new Map<FuseFileHandle, Uint8Array>();
-  const lookup = core.lookup.bind(core), release = core.release.bind(core);
+  const lookup = core.lookup.bind(core), release = core.release.bind(core), read = core.read.bind(core);
   core.lookup = async (...args) => {
     const entry = await lookup(...args);
     names.set(entry.ino, names.get(args[0])! + '/' + new TextDecoder().decode(args[1]));
     return entry;
   };
-  core.read = async (ino, fh, _position, size, options) => {
+  core.read = async (ino, fh, position, size, options) => {
+    if ((await core.getattr(ino, fh, options)).type === "directory") return read(ino, fh, position, size, options);
     let iterator = streams.get(fh);
     if (!iterator) { iterator = source(names.get(ino)!, { signal: options!.signal!, maxBytes: size })[Symbol.asyncIterator](); streams.set(fh, iterator); }
     let bytes = pending.get(fh);

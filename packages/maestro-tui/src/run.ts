@@ -23,16 +23,27 @@ export async function runMaestroTui(options: RunMaestroTuiOptions = {}): Promise
 
   const workflowPath = options.workflowPath ?? resolveWorkflowPath(options.name, process.cwd());
   const taskList = options.taskList ?? (await openWorkflowTaskList(workflowPath));
-  const loadTasks = () => taskList.allTasks();
-  const tasks = await loadTasks();
-  const config = buildMaestroExplorerConfig({
-    tasks,
-    taskList,
-    variables: options.variables ?? process.env,
-    onRefresh: loadTasks
-  });
+  let failed = false;
+  try {
+    const loadTasks = () => taskList.allTasks();
+    const tasks = await loadTasks();
+    const config = buildMaestroExplorerConfig({
+      tasks,
+      taskList,
+      variables: options.variables ?? process.env,
+      onRefresh: loadTasks
+    });
 
-  await runExplorer(config);
+    await runExplorer(config);
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    if (!options.taskList)
+      await taskList.close().catch((error) => {
+        if (!failed) throw error;
+      });
+  }
 }
 
 async function openWorkflowTaskList(workflowPath: string): Promise<TaskList> {

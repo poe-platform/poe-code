@@ -235,13 +235,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     },
     async open(ino, controls = {}) {
       check();
-      const { access, special, signal, writeOperation } = controls;
-      const settings = {
-        ...(access === undefined ? {} : { access }),
-        ...(special === undefined ? {} : { special }),
-        ...(signal === undefined ? {} : { signal }),
-        ...(writeOperation === undefined ? {} : { writeOperation }),
-      };
+      const settings = { ...controls };
       check(settings);
       return acquire(async () => {
         const fh = await owned.open(ino, settings);
@@ -350,7 +344,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     }) };
     return wrap(controls, async () => { const assertSize = await publication(parent, name, controls); assertSize(BigInt(target.length)); return retain(await owned.publishSymlink!(parent, name, target, controls)); });
   };
-  for (const method of ['unlink', 'rmdir', 'removeTree', 'rename', 'trashPut', 'flush', 'fsync'] as const) {
+  for (const method of ['unlink', 'rmdir', 'removeTree', 'removeRecursive', 'rename', 'trashPut', 'flush', 'fsync'] as const) {
     const operation = owned[method]; if (!operation) continue;
     Reflect.set(core, method, (...args: unknown[]) => {
       const forwarded = args.map(arg => arg instanceof Uint8Array ? arg.slice() : arg);

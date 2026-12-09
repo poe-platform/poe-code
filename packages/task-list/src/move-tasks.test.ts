@@ -1,18 +1,18 @@
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  createFetchMock,
-  createFs,
-  flushMicrotasks,
-  graphqlResponse
-} from "./backends/test-helpers.js";
+import { createFetchMock, createFs, graphqlResponse } from "./backends/test-helpers.js";
 import { moveTasks, openTaskList, type MoveProgressEvent } from "./index.js";
 import { TaskNotFoundError } from "./types.js";
 
-function markdownOptions(path: string, fs: ReturnType<typeof createFs>["fs"]) {
+function markdownOptions(path: string, fs: Awaited<ReturnType<typeof createFs>>) {
   return { type: "markdown-dir" as const, path, create: true, fs };
 }
 
-async function createPlannedTask(path: string, fs: ReturnType<typeof createFs>["fs"], id: string) {
+async function createPlannedTask(
+  path: string,
+  fs: Awaited<ReturnType<typeof createFs>>,
+  id: string
+) {
   const taskList = await openTaskList(markdownOptions(path, fs));
   const tasks = taskList.list("planning");
   await tasks.create({ id, name: id, description: `${id} description`, metadata: { source: id } });
@@ -26,7 +26,7 @@ afterEach(() => {
 
 describe("moveTasks", () => {
   it("moves markdown tasks with mapped state and reports dry runs without writing", async () => {
-    const { fs, rawFs } = createFs();
+    const fs = await createFs();
     await createPlannedTask("/source", fs, "mapped");
     const events: MoveProgressEvent[] = [];
 
@@ -67,11 +67,11 @@ describe("moveTasks", () => {
         targetState: "done"
       })
     ]);
-    await expect(rawFs.stat("/dry-target")).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(statFusePath(fs, "/dry-target")).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("uses the target initial state when unmapped and honors limit", async () => {
-    const { fs } = createFs();
+    const fs = await createFs();
     await createPlannedTask("/source", fs, "one");
     await createPlannedTask("/source", fs, "two");
 
@@ -90,7 +90,7 @@ describe("moveTasks", () => {
   });
 
   it("does not initialize the target when the limit moves no tasks", async () => {
-    const { fs, rawFs } = createFs();
+    const fs = await createFs();
     await createPlannedTask("/source", fs, "not-selected");
 
     await expect(
@@ -101,11 +101,11 @@ describe("moveTasks", () => {
       })
     ).resolves.toEqual({ created: 0, skipped: 0, errors: [] });
 
-    await expect(rawFs.stat("/target")).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(statFusePath(fs, "/target")).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("does not initialize a missing source while trying to read it", async () => {
-    const { fs, rawFs } = createFs();
+    const fs = await createFs();
 
     await expect(
       moveTasks({
@@ -114,12 +114,12 @@ describe("moveTasks", () => {
       })
     ).rejects.toThrow();
 
-    await expect(rawFs.stat("/missing-source")).rejects.toMatchObject({ code: "ENOENT" });
-    await expect(rawFs.stat("/target")).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(statFusePath(fs, "/missing-source")).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(statFusePath(fs, "/target")).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("rejects invalid migration controls before moving tasks", async () => {
-    const { fs } = createFs();
+    const fs = await createFs();
     await createPlannedTask("/source", fs, "invalid-options");
 
     await expect(
@@ -141,7 +141,7 @@ describe("moveTasks", () => {
   });
 
   it("creates gh-issues tasks using label-backed mapped state", async () => {
-    const { fs } = createFs();
+    const fs = await createFs();
     await createPlannedTask("/source", fs, "to-github");
     const fetchMock = createFetchMock([
       projectResponse(),
@@ -196,7 +196,7 @@ describe("moveTasks", () => {
 
   it("throttles creations using a token bucket", async () => {
     vi.useFakeTimers();
-    const { fs } = createFs();
+    const fs = await createFs();
     await createPlannedTask("/source", fs, "one");
     await createPlannedTask("/source", fs, "two");
     await createPlannedTask("/source", fs, "three");
@@ -207,9 +207,7 @@ describe("moveTasks", () => {
       target: markdownOptions("/target", fs),
       rate: 2
     });
-    for (let attempt = 0; attempt < 20 && (await target.allTasks()).length < 2; attempt += 1) {
-      await flushMicrotasks();
-    }
+    await vi.advanceTimersByTimeAsync(0);
     await expect(target.allTasks()).resolves.toHaveLength(2);
     await vi.advanceTimersByTimeAsync(29_999);
     await expect(target.allTasks()).resolves.toHaveLength(2);
@@ -219,7 +217,7 @@ describe("moveTasks", () => {
   });
 
   it("keeps failed source tasks and continues deleting successful moves", async () => {
-    const { fs } = createFs();
+    const fs = await createFs();
     await createPlannedTask("/source", fs, "fails");
     await createPlannedTask("/source", fs, "passes");
     const target = await openTaskList(markdownOptions("/target", fs));
@@ -244,7 +242,7 @@ describe("moveTasks", () => {
   });
 
   it("rolls back the target when deleting the source fails", async () => {
-    const { fs } = createFs();
+    const fs = await createFs();
     await createPlannedTask("/source", fs, "delete-fails");
     const sourceFs = {
       ...fs,
@@ -276,7 +274,7 @@ describe("moveTasks", () => {
   });
 
   it("does not let progress callback failures undo completed moves", async () => {
-    const { fs } = createFs();
+    const fs = await createFs();
     await createPlannedTask("/source", fs, "observer-fails");
 
     await expect(
@@ -301,7 +299,7 @@ describe("moveTasks", () => {
   });
 
   it("fires no transitions when source state already matches the target initial in a from-* state machine", async () => {
-    const { fs } = createFs();
+    const fs = await createFs();
     const sourceTaskList = await openTaskList(markdownOptions("/source", fs));
     await sourceTaskList
       .list("planning")
@@ -346,14 +344,16 @@ describe("moveTasks", () => {
 
     const labelLookups = vi
       .mocked(fetchMock)
-      .mock.calls.map((call) => JSON.parse(String(call[1]?.body)) as { variables?: { name?: string } })
+      .mock.calls.map(
+        (call) => JSON.parse(String(call[1]?.body)) as { variables?: { name?: string } }
+      )
       .filter((req) => typeof req.variables?.name === "string")
       .map((req) => req.variables!.name);
     expect(labelLookups).toEqual(["status:draft"]);
   });
 
   it("rolls back a created target when mapped state cannot be applied", async () => {
-    const { fs } = createFs();
+    const fs = await createFs();
     await createPlannedTask("/source", fs, "bad-state");
 
     await expect(

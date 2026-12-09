@@ -36,9 +36,12 @@ function createApprovalMachine(): StateMachineDef<ApprovalState, ApprovalEvent> 
   };
 }
 
-function createTaskList(): TaskList {
+function createTaskList(): Omit<TaskList, "close"> {
   return {
     list: () => {
+      throw new Error("unused in test");
+    },
+    moveBetweenLists: async () => {
       throw new Error("unused in test");
     },
     lists: async () => [],
@@ -83,7 +86,7 @@ afterEach(() => {
 describe("openTaskList", () => {
   it('routes "markdown-dir" to the markdown backend factory', async () => {
     const taskList = createTaskList();
-    const { fs } = createFs();
+    const fs = await createFs();
     const spy = vi.spyOn(backendFactories, "markdown-dir").mockResolvedValue(taskList);
 
     await expect(
@@ -92,7 +95,7 @@ describe("openTaskList", () => {
         path: "/repo/tasks",
         fs
       })
-    ).resolves.toBe(taskList);
+    ).resolves.toMatchObject(taskList);
 
     expect(spy).toHaveBeenCalledWith({
       path: "/repo/tasks",
@@ -109,14 +112,16 @@ describe("openTaskList", () => {
 
   it('routes "yaml-file" to the yaml backend factory', async () => {
     const taskList = createTaskList();
+    const fs = await createFs();
     const spy = vi.spyOn(backendFactories, "yaml-file").mockResolvedValue(taskList);
 
     await expect(
       openTaskList({
         type: "yaml-file",
-        path: "/repo/tasks.yaml"
+        path: "/repo/tasks.yaml",
+        fs
       })
-    ).resolves.toBe(taskList);
+    ).resolves.toMatchObject(taskList);
 
     expect(spy).toHaveBeenCalledWith({
       path: "/repo/tasks.yaml",
@@ -191,7 +196,7 @@ describe("openTaskList", () => {
         },
         body: expect.any(String)
       });
-      const request = fetchMock.mock.calls[0]?.[1];
+      const request = vi.mocked(fetchMock).mock.calls[0]?.[1];
       const body = JSON.parse(String(request?.body)) as {
         query: string;
         variables: Record<string, unknown>;
@@ -298,7 +303,7 @@ describe("openTaskList", () => {
 
   it("normalizes missing defaults", async () => {
     const taskList = createTaskList();
-    const { fs } = createFs();
+    const fs = await createFs();
     const spy = vi.spyOn(backendFactories, "markdown-dir").mockResolvedValue(taskList);
 
     await openTaskList({
@@ -319,7 +324,7 @@ describe("openTaskList", () => {
 
   it("preserves provided defaults", async () => {
     const taskList = createTaskList();
-    const { fs } = createFs();
+    const fs = await createFs();
     const spy = vi.spyOn(backendFactories, "yaml-file").mockResolvedValue(taskList);
     const metadata = {
       owner: "kj"
@@ -349,7 +354,7 @@ describe("openTaskList", () => {
 
   it("passes through explicit create", async () => {
     const taskList = createTaskList();
-    const { fs } = createFs();
+    const fs = await createFs();
     const spy = vi.spyOn(backendFactories, "markdown-dir").mockResolvedValue(taskList);
 
     await openTaskList({
@@ -368,7 +373,7 @@ describe("openTaskList", () => {
 
   it("does not pass inherited create to file backends", async () => {
     const taskList = createTaskList();
-    const { fs } = createFs();
+    const fs = await createFs();
     const spy = vi.spyOn(backendFactories, "markdown-dir").mockResolvedValue(taskList);
 
     await withObjectPrototypeProperties({ create: true }, async () => {
@@ -388,7 +393,7 @@ describe("openTaskList", () => {
 
   it("does not route options whose backend type is only inherited", async () => {
     const taskList = createTaskList();
-    const { fs } = createFs();
+    const fs = await createFs();
     const spy = vi.spyOn(backendFactories, "markdown-dir").mockResolvedValue(taskList);
     const options = Object.create({
       type: "markdown-dir",
@@ -404,7 +409,7 @@ describe("openTaskList", () => {
 
   it("opens markdown-dir in single-list passthrough-frontmatter mode", async () => {
     const taskList = createTaskList();
-    const { fs } = createFs();
+    const fs = await createFs();
     const spy = vi.spyOn(backendFactories, "markdown-dir").mockResolvedValue(taskList);
 
     await expect(
@@ -415,7 +420,7 @@ describe("openTaskList", () => {
         frontmatterMode: "passthrough",
         fs
       })
-    ).resolves.toBe(taskList);
+    ).resolves.toMatchObject(taskList);
 
     expect(spy).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -427,7 +432,7 @@ describe("openTaskList", () => {
 
   for (const backend of BACKENDS) {
     it(`uses the default state machine for ${backend.name} when none is passed`, async () => {
-      const { fs } = createFs();
+      const fs = await createFs();
       const taskList = await openTaskList({
         type: backend.type,
         path: backend.path,
@@ -463,7 +468,7 @@ describe("openTaskList", () => {
     });
 
     it(`uses the provided state machine for ${backend.name} and exposes it by reference`, async () => {
-      const { fs } = createFs();
+      const fs = await createFs();
       const stateMachine = createApprovalMachine();
       const taskList = await openTaskList({
         type: backend.type,
@@ -495,12 +500,12 @@ describe("openTaskList", () => {
     });
 
     it(`starts new tasks at the configured machine initial state for ${backend.name}`, async () => {
-      const defaultFs = createFs();
+      const defaultFs = await createFs();
       const defaultTaskList = await openTaskList({
         type: backend.type,
         path: backend.path,
         create: true,
-        fs: defaultFs.fs
+        fs: defaultFs
       });
 
       await expect(
@@ -512,13 +517,13 @@ describe("openTaskList", () => {
         state: "draft"
       });
 
-      const customFs = createFs();
+      const customFs = await createFs();
       const customMachine = createApprovalMachine();
       const customTaskList = await openTaskList({
         type: backend.type,
         path: backend.path,
         create: true,
-        fs: customFs.fs,
+        fs: customFs,
         stateMachine: customMachine
       });
 
@@ -533,7 +538,7 @@ describe("openTaskList", () => {
     });
 
     it(`uses the configured machine states for fire() in ${backend.name}`, async () => {
-      const { fs } = createFs();
+      const fs = await createFs();
       const stateMachine = createApprovalMachine();
       const taskList = await openTaskList({
         type: backend.type,

@@ -2,7 +2,6 @@ import { PassThrough } from "node:stream";
 import {
   createStateManager,
   type RuntimeConfig,
-  type StateFileSystem,
   type StateManager
 } from "@poe-code/poe-code-config/core";
 import {
@@ -12,7 +11,7 @@ import {
   type RunSpec
 } from "@poe-code/process-runner";
 import { createFsFromVolume, Volume } from "memfs";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, onTestFinished } from "vitest";
 import type {
   DownloadResult,
   ExecutionEnvFactory,
@@ -21,7 +20,9 @@ import type {
   UploadResult
 } from "./execution-env.js";
 import { hasOwnErrorCode } from "./error-codes.js";
-import type { LogStreamFs } from "./log-stream.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createPoeCommandSession, runPoeCommand } from "./run-poe-command.js";
 
 interface RecordingState {
@@ -35,14 +36,16 @@ interface MockEnv extends OpenedEnv {
   detachedJobContext: { id: string; tool: string; argv: string[] } | null;
   downloads: { conflictPolicy: "refuse" | "overwrite" }[];
   execSpecs: RunSpec[];
-  fs: LogStreamFs;
+  fs: FuseFileSystem;
   setDetachedJobContext(context: { id: string; tool: string; argv: string[] }): void;
   uploads: number;
   reattachContext?: Record<string, unknown>;
 }
 
 function createRecordingState(): RecordingState {
-  const fs = createFsFromVolume(new Volume()).promises as unknown as StateFileSystem;
+  const fs = createFsFromVolume(new Volume()).promises as unknown as NonNullable<
+    Parameters<typeof createStateManager>[1]
+  >;
   const state = createStateManager("/home/tester", fs);
   const jobs = state.jobs;
   const statuses: string[] = [];
@@ -79,7 +82,8 @@ function createOpenSpec(overrides: Partial<OpenSpec> = {}): OpenSpec {
     runner: {
       detach: false,
       upload_max_file_mb: 100,
-      download_conflict: "refuse"
+      download_conflict: "refuse",
+      sync: "both"
     },
     env: { NODE_ENV: "test" },
     uploadIgnoreFiles: [],
@@ -98,7 +102,8 @@ function createMockEnv(
   const result = opts.result ?? Promise.resolve({ exitCode: 0 });
   const commandExitCode = opts.commandExitCode ?? 0;
   const download = opts.download ?? { files: 0, bytes: 0, conflicts: [] };
-  const rawFs = createFsFromVolume(new Volume());
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
   const env: MockEnv = {
     id: "env-1",
     job: null,
@@ -107,7 +112,7 @@ function createMockEnv(
     detachedJobContext: null,
     downloads: [],
     execSpecs: [],
-    fs: rawFs as unknown as LogStreamFs,
+    fs,
     uploads: 0,
     async uploadWorkspace(): Promise<UploadResult> {
       env.uploads += 1;
@@ -120,7 +125,7 @@ function createMockEnv(
     exec(spec): RunHandle {
       env.execSpecs.push(spec);
       if (spec.command === "sh" && spec.args?.[0] === "-c") {
-        void writeExitFile(rawFs.promises, spec, commandExitCode);
+        void writeExitFile(fs, spec, commandExitCode);
       }
       return {
         pid: 123,
@@ -161,17 +166,10 @@ function createMockEnv(
   return env;
 }
 
-async function writeExitFile(
-  fs: {
-    mkdir(path: string, opts: { recursive: boolean }): Promise<unknown>;
-    writeFile(path: string, data: string, encoding: BufferEncoding): Promise<unknown>;
-  },
-  spec: RunSpec,
-  exitCode: number
-): Promise<void> {
+async function writeExitFile(fs: FuseFileSystem, spec: RunSpec, exitCode: number): Promise<void> {
   const jobId = extractJobId(spec);
-  await fs.mkdir("/tmp/poe-jobs", { recursive: true });
-  await fs.writeFile(`/tmp/poe-jobs/${jobId}.exit`, `${exitCode}\n`, "utf8");
+  await mkdirFusePath(fs, "/tmp/poe-jobs", { recursive: true });
+  await writeFuseFile(fs, `/tmp/poe-jobs/${jobId}.exit`, new TextEncoder().encode(`${exitCode}\n`));
 }
 
 function extractJobId(spec: RunSpec): string {
@@ -267,8 +265,14 @@ describe("runPoeCommand", () => {
     "rejects invalid activity timeout %s before opening an environment",
     async (activityTimeoutMs) => {
       const { state } = createRecordingState();
-      const open = vi.fn(() => createMockEnv());
-      const factory: ExecutionEnvFactory = { type: "host", open };
+      const open = vi.fn(async () => createMockEnv());
+      const factory: ExecutionEnvFactory = {
+        type: "host",
+        open,
+        async attach() {
+          throw new Error("unused");
+        }
+      };
 
       await expect(
         runPoeCommand({
@@ -323,53 +327,56 @@ describe("runPoeCommand", () => {
     });
   });
 
-  it.each([undefined, false])("drains and forwards stdout with captureStdout=%s", async (captureStdout) => {
-    const onStdout = vi.fn();
-    const { state } = createRecordingState();
-    const env = createMockEnv();
+  it.each([undefined, false])(
+    "drains and forwards stdout with captureStdout=%s",
+    async (captureStdout) => {
+      const onStdout = vi.fn();
+      const { state } = createRecordingState();
+      const env = createMockEnv();
 
-    env.exec = (spec): RunHandle => {
-      env.execSpecs.push(spec);
-      if (spec.command !== "sh" || spec.args?.[0] !== "-c") {
-        throw new Error("Expected wrapped shell command");
-      }
+      env.exec = (spec): RunHandle => {
+        env.execSpecs.push(spec);
+        if (spec.command !== "sh" || spec.args?.[0] !== "-c") {
+          throw new Error("Expected wrapped shell command");
+        }
 
-      const stdout = new PassThrough();
-      const stderr = new PassThrough();
-      void writeExitFile(env.fs.promises, spec, 0).then(() => {
-        setImmediate(() => {
-          stdout.write("late stdout\n");
-          stderr.write("late stderr\n");
-          stdout.end();
-          stderr.end();
+        const stdout = new PassThrough();
+        const stderr = new PassThrough();
+        void writeExitFile(env.fs, spec, 0).then(() => {
+          setImmediate(() => {
+            stdout.write("late stdout\n");
+            stderr.write("late stderr\n");
+            stdout.end();
+            stderr.end();
+          });
         });
-      });
 
-      return {
-        pid: 123,
-        stdout,
-        stderr,
-        stdin: null,
-        result: Promise.resolve({ exitCode: 0 }),
-        kill() {}
+        return {
+          pid: 123,
+          stdout,
+          stderr,
+          stdin: null,
+          result: Promise.resolve({ exitCode: 0 }),
+          kill() {}
+        };
       };
-    };
 
-    await expect(
-      runPoeCommand({
-        factory: createFactory(env),
-        openSpec: createOpenSpec({ execution: { captureOutput: true, captureStdout, onStdout } }),
-        detach: false,
-        state
-      })
-    ).resolves.toMatchObject({
-      kind: "sync",
-      exitCode: 0,
-      stdout: captureStdout === false ? "" : "late stdout\n",
-      stderr: "late stderr\n"
-    });
-    expect(onStdout).toHaveBeenCalledExactlyOnceWith("late stdout\n");
-  });
+      await expect(
+        runPoeCommand({
+          factory: createFactory(env),
+          openSpec: createOpenSpec({ execution: { captureOutput: true, captureStdout, onStdout } }),
+          detach: false,
+          state
+        })
+      ).resolves.toMatchObject({
+        kind: "sync",
+        exitCode: 0,
+        stdout: captureStdout === false ? "" : "late stdout\n",
+        stderr: "late stderr\n"
+      });
+      expect(onStdout).toHaveBeenCalledExactlyOnceWith("late stdout\n");
+    }
+  );
 
   it("persists display argv while executing the original argv", async () => {
     const { state } = createRecordingState();
@@ -425,6 +432,9 @@ describe("runPoeCommand", () => {
       type: "host",
       async open() {
         throw new Error("open failed");
+      },
+      async attach() {
+        throw new Error("unused");
       }
     };
 
@@ -640,7 +650,8 @@ describe("runPoeCommand", () => {
       runner: {
         detach: false,
         upload_max_file_mb: 100,
-        download_conflict: "overwrite"
+        download_conflict: "overwrite",
+        sync: "both"
       }
     });
 
@@ -676,7 +687,8 @@ describe("runPoeCommand", () => {
         runner: {
           detach: false,
           upload_max_file_mb: 100,
-          download_conflict: "overwrite"
+          download_conflict: "overwrite",
+          sync: "both"
         }
       }),
       detach: false,
@@ -985,11 +997,7 @@ describe("runPoeCommand", () => {
               argv: [
                 "sh",
                 "-c",
-                [
-                  `trap '' TERM`,
-                  "sleep 30 & printf '%s\\n' \"$!\"",
-                  "wait"
-                ].join("; ")
+                [`trap '' TERM`, "sleep 30 & printf '%s\\n' \"$!\"", "wait"].join("; ")
               ]
             },
             execution: {
@@ -998,7 +1006,8 @@ describe("runPoeCommand", () => {
               onStdout(chunk) {
                 output += chunk;
                 const pid = Number(output.trim());
-                if (output.includes("\n") && Number.isSafeInteger(pid) && pid > 0) ready.resolve(pid);
+                if (output.includes("\n") && Number.isSafeInteger(pid) && pid > 0)
+                  ready.resolve(pid);
               }
             }
           }),
@@ -1010,7 +1019,9 @@ describe("runPoeCommand", () => {
 
         innerPid = await Promise.race([
           ready.promise,
-          rejection.then((error) => { throw error; })
+          rejection.then((error) => {
+            throw error;
+          })
         ]);
         expect(Number.isInteger(innerPid)).toBe(true);
         expect(isProcessAlive(innerPid)).toBe(true);

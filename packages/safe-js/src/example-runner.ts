@@ -1,4 +1,4 @@
-import {createFsBridge, type FileSystem} from "@poe-code/safe-fs/core";
+import {createFsBridge, type FuseFileSystem} from "@poe-code/safe-fs/core";
 import {fsCodec} from "./modules/fs-codec.js";
 import { hostFs } from "#safe-js-platform";
 import { pathToFileURL } from "./modules/paths.js";
@@ -32,7 +32,7 @@ export type WriteMarkdownFile = (
 ) => Promise<void>;
 
 export type RunExampleFileOptions = {
-  adapter?: FileSystem;
+  adapter?: FuseFileSystem;
   fix?: boolean;
   readFile?: ReadMarkdownFile;
   stderr?: CliStream;

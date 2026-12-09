@@ -1,5 +1,13 @@
 import { posixPath as path } from "@poe-code/safe-fs/contracts";
-import { ralphFileSystem } from "../filesystem.js";
+import { openDefaultFileSystem } from "#ralph-filesystem";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import {
+  readFuseFile,
+  writeFuseFile,
+  statFusePath,
+  removeFusePath,
+  renameFusePath
+} from "@poe-code/safe-fs/runtime-core";
 import {
   archivePlan as archivePlanShared,
   ensureSafeRunLogDir,
@@ -19,10 +27,8 @@ import {
   writeFrontmatter,
   type RalphPlanStatus
 } from "../frontmatter/frontmatter.js";
-import type { RalphFileSystem, RalphRunOptions, RalphRunResult } from "../types.js";
+import type { RalphRunOptions, RalphRunResult } from "../types.js";
 import { interpolateVariables } from "../variables/variables.js";
-
-type SharedArchivePlanFs = NonNullable<Parameters<typeof archivePlanShared>[0]["fs"]>;
 
 class RalphWorkflowStopError extends Error {
   constructor(readonly kind: "failed" | "cancelled" | "fatal") {
@@ -32,206 +38,228 @@ class RalphWorkflowStopError extends Error {
 }
 
 export async function runRalph(options: RalphRunOptions): Promise<RalphRunResult> {
-  const fs = ralphFileSystem(options.fs);
   const runAgent = options.runAgent;
   if (!runAgent) {
     throw new Error("runRalph requires a runAgent implementation.");
   }
 
-  const absoluteDocPath = resolveWorkflowPath(options.docPath, options.cwd, options.homeDir);
-  await rejectSymbolicLink(absoluteDocPath, fs);
-  const planDirectory = path.dirname(options.docPath);
-  const runLogDir = await ensureSafeRunLogDir({
-    planPath: absoluteDocPath,
-    runner: "ralph",
-    homeDir: options.homeDir,
-    fs
-  });
-  const config = await resolveDocumentConfig(options, fs, absoluteDocPath);
-  let currentConfig = config;
-  const startTime = Date.now();
-  let iterationsCompleted = 0;
-  let currentIterationStart = 0;
-  let currentIterationNumber = 0;
-  let stopReason: RalphRunResult["stopReason"] = "max_iterations";
-  let archived = false;
-  let archivedPath: string | undefined;
-  let fatalError: unknown;
-  let lastStopKind: RalphWorkflowStopError["kind"] | null = null;
-
-  if (options.signal?.aborted) {
-    await updateFrontmatter(fs, absoluteDocPath, "open", 0);
-    return createRunResult(options.docPath, startTime, 0, "cancelled");
-  }
-
+  const fs = options.fs ?? (await openDefaultFileSystem("/"));
+  let failed = false;
   try {
-    await runDocumentWorkflow({
-      cwd: options.cwd,
+    const absoluteDocPath = resolveWorkflowPath(options.docPath, options.cwd, options.homeDir);
+    await rejectSymbolicLink(absoluteDocPath, fs);
+    const planDirectory = path.dirname(options.docPath);
+    const runLogDir = await ensureSafeRunLogDir({
+      planPath: absoluteDocPath,
+      runner: "ralph",
       homeDir: options.homeDir,
-      docPath: absoluteDocPath,
-      fs,
-      signal: options.signal,
-      readConfig: async (content) => {
-        const fresh = await resolveDocumentConfigFromContent(options, fs, absoluteDocPath, content);
-        currentConfig = fresh;
-        return {
-          frontmatter: createWorkflowFrontmatter(
-            fresh.agents,
-            fresh.maxIterations,
-            fresh.prompt,
-            fresh.skills,
-            fresh.hooks
-          ),
-          body: fresh.prompt
-        };
-      },
-      runAgent: async (input) => {
-        const specifier = parseAgentSpecifier(input.agent);
+      fs
+    });
+    const config = await resolveDocumentConfig(options, fs, absoluteDocPath);
+    let currentConfig = config;
+    const startTime = Date.now();
+    let iterationsCompleted = 0;
+    let currentIterationStart = 0;
+    let currentIterationNumber = 0;
+    let stopReason: RalphRunResult["stopReason"] = "max_iterations";
+    let archived = false;
+    let archivedPath: string | undefined;
+    let fatalError: unknown;
+    let lastStopKind: RalphWorkflowStopError["kind"] | null = null;
 
-        try {
-          const result = await runAgent({
-            agent: specifier.agent,
-            prompt: interpolateVariables(input.prompt, {
-              current_iteration: String(currentIterationNumber),
-              max_iterations: String(currentConfig.maxIterations)
-            }),
-            cwd: input.cwd,
-            logDir: runLogDir,
-            logFileName: makeRunLogFileName(specifier.agent),
-            ...(options.runtime ? { runtime: options.runtime } : {}),
-            ...(options.runtimeImage ? { runtimeImage: options.runtimeImage } : {}),
-            ...(options.runtimeConfigCwd ? { runtimeConfigCwd: options.runtimeConfigCwd } : {}),
-            ...(options.detach ? { detach: options.detach } : {}),
-            ...(options.mountPoeCode ? { mountPoeCode: options.mountPoeCode } : {}),
-            ...(options.runnerSync ? { runnerSync: options.runnerSync } : {}),
-            ...((specifier.model ?? input.model) ? { model: specifier.model ?? input.model } : {}),
-            ...(input.skills ? { skills: input.skills } : {}),
-            ...(input.hooks ? { hooks: input.hooks } : {}),
-            ...(input.signal ? { signal: input.signal } : {})
-          });
+    if (options.signal?.aborted) {
+      await updateFrontmatter(fs, absoluteDocPath, "open", 0);
+      return createRunResult(options.docPath, startTime, 0, "cancelled");
+    }
 
-          if (result.exitCode !== 0) {
-            lastStopKind = "failed";
-            throw new RalphWorkflowStopError("failed");
+    try {
+      await runDocumentWorkflow({
+        cwd: options.cwd,
+        homeDir: options.homeDir,
+        docPath: absoluteDocPath,
+        fs,
+        signal: options.signal,
+        readConfig: async (content) => {
+          const fresh = await resolveDocumentConfigFromContent(
+            options,
+            fs,
+            absoluteDocPath,
+            content
+          );
+          currentConfig = fresh;
+          return {
+            frontmatter: createWorkflowFrontmatter(
+              fresh.agents,
+              fresh.maxIterations,
+              fresh.prompt,
+              fresh.skills,
+              fresh.hooks
+            ),
+            body: fresh.prompt
+          };
+        },
+        runAgent: async (input) => {
+          const specifier = parseAgentSpecifier(input.agent);
+
+          try {
+            const result = await runAgent({
+              agent: specifier.agent,
+              prompt: interpolateVariables(input.prompt, {
+                current_iteration: String(currentIterationNumber),
+                max_iterations: String(currentConfig.maxIterations)
+              }),
+              cwd: input.cwd,
+              logDir: runLogDir,
+              logFileName: makeRunLogFileName(specifier.agent),
+              ...(options.runtime ? { runtime: options.runtime } : {}),
+              ...(options.runtimeImage ? { runtimeImage: options.runtimeImage } : {}),
+              ...(options.runtimeConfigCwd ? { runtimeConfigCwd: options.runtimeConfigCwd } : {}),
+              ...(options.detach ? { detach: options.detach } : {}),
+              ...(options.mountPoeCode ? { mountPoeCode: options.mountPoeCode } : {}),
+              ...(options.runnerSync ? { runnerSync: options.runnerSync } : {}),
+              ...((specifier.model ?? input.model)
+                ? { model: specifier.model ?? input.model }
+                : {}),
+              ...(input.skills ? { skills: input.skills } : {}),
+              ...(input.hooks ? { hooks: input.hooks } : {}),
+              ...(input.signal ? { signal: input.signal } : {})
+            });
+
+            if (result.exitCode !== 0) {
+              lastStopKind = "failed";
+              throw new RalphWorkflowStopError("failed");
+            }
+
+            lastStopKind = null;
+            return result;
+          } catch (error) {
+            if (error instanceof RalphWorkflowStopError) {
+              throw error;
+            }
+
+            if (isAbortError(error) || options.signal?.aborted) {
+              lastStopKind = "cancelled";
+              throw new RalphWorkflowStopError("cancelled");
+            }
+
+            lastStopKind = "fatal";
+            fatalError = error;
+            throw new RalphWorkflowStopError("fatal");
+          }
+        },
+        onIterationStart: async (iteration) => {
+          currentIterationStart = Date.now();
+          currentIterationNumber = iteration + 1;
+
+          if (iteration === 0) {
+            await updateFrontmatter(fs, absoluteDocPath, "in_progress", 0);
           }
 
-          lastStopKind = null;
-          return result;
-        } catch (error) {
-          if (error instanceof RalphWorkflowStopError) {
-            throw error;
-          }
+          const currentSpecifier = currentConfig.agents[iteration % currentConfig.agents.length]!;
+          options.onIterationStart?.(
+            iteration + 1,
+            currentConfig.maxIterations,
+            currentSpecifier.agent
+          );
+        },
+        onIterationEnd: async (iteration, result) => {
+          const iterationNumber = iteration + 1;
+          const durationMs = Date.now() - currentIterationStart;
 
-          if (isAbortError(error) || options.signal?.aborted) {
-            lastStopKind = "cancelled";
-            throw new RalphWorkflowStopError("cancelled");
-          }
+          if (result === "failed") {
+            if (lastStopKind === "failed") {
+              iterationsCompleted = iterationNumber;
+              stopReason = "failed";
+              await updateFrontmatter(fs, absoluteDocPath, "failed", iterationsCompleted);
+              options.onIterationComplete?.(iterationNumber, durationMs, false);
+              return;
+            }
 
-          lastStopKind = "fatal";
-          fatalError = error;
-          throw new RalphWorkflowStopError("fatal");
-        }
-      },
-      onIterationStart: async (iteration) => {
-        currentIterationStart = Date.now();
-        currentIterationNumber = iteration + 1;
+            if (lastStopKind === "cancelled") {
+              stopReason = "cancelled";
+              await updateFrontmatter(fs, absoluteDocPath, "open", iterationsCompleted);
+              return;
+            }
 
-        if (iteration === 0) {
-          await updateFrontmatter(fs, absoluteDocPath, "in_progress", 0);
-        }
+            if (lastStopKind === "fatal") {
+              await updateFrontmatter(fs, absoluteDocPath, "open", iterationsCompleted);
+              return;
+            }
 
-        const currentSpecifier = currentConfig.agents[iteration % currentConfig.agents.length]!;
-        options.onIterationStart?.(iteration + 1, currentConfig.maxIterations, currentSpecifier.agent);
-      },
-      onIterationEnd: async (iteration, result) => {
-        const iterationNumber = iteration + 1;
-        const durationMs = Date.now() - currentIterationStart;
-
-        if (result === "failed") {
-          if (lastStopKind === "failed") {
-            iterationsCompleted = iterationNumber;
-            stopReason = "failed";
-            await updateFrontmatter(fs, absoluteDocPath, "failed", iterationsCompleted);
-            options.onIterationComplete?.(iterationNumber, durationMs, false);
             return;
           }
 
-          if (lastStopKind === "cancelled") {
+          if (result !== "completed") {
+            return;
+          }
+
+          iterationsCompleted = iterationNumber;
+          options.onIterationComplete?.(iterationNumber, durationMs, true);
+
+          if (options.signal?.aborted) {
             stopReason = "cancelled";
             await updateFrontmatter(fs, absoluteDocPath, "open", iterationsCompleted);
             return;
           }
 
-          if (lastStopKind === "fatal") {
-            await updateFrontmatter(fs, absoluteDocPath, "open", iterationsCompleted);
+          if (iterationNumber === currentConfig.maxIterations) {
+            await updateFrontmatter(fs, absoluteDocPath, "completed", iterationsCompleted);
+            stopReason = "max_iterations";
             return;
           }
 
-          return;
+          await updateFrontmatter(fs, absoluteDocPath, "in_progress", iterationsCompleted);
         }
-
-        if (result !== "completed") {
-          return;
-        }
-
-        iterationsCompleted = iterationNumber;
-        options.onIterationComplete?.(iterationNumber, durationMs, true);
-
-        if (options.signal?.aborted) {
-          stopReason = "cancelled";
-          await updateFrontmatter(fs, absoluteDocPath, "open", iterationsCompleted);
-          return;
-        }
-
-        if (iterationNumber === currentConfig.maxIterations) {
-          await updateFrontmatter(fs, absoluteDocPath, "completed", iterationsCompleted);
-          stopReason = "max_iterations";
-          return;
-        }
-
-        await updateFrontmatter(fs, absoluteDocPath, "in_progress", iterationsCompleted);
+      });
+    } catch (error) {
+      if (fatalError !== undefined) {
+        throw fatalError;
       }
-    });
-  } catch (error) {
+
+      if (isAbortError(error)) {
+        stopReason = "cancelled";
+        if (!archived) {
+          await updateFrontmatter(fs, absoluteDocPath, "open", iterationsCompleted);
+        }
+      } else {
+        throw error;
+      }
+    }
+
     if (fatalError !== undefined) {
       throw fatalError;
     }
 
-    if (isAbortError(error)) {
-      stopReason = "cancelled";
-      if (!archived) {
-        await updateFrontmatter(fs, absoluteDocPath, "open", iterationsCompleted);
+    if (stopReason === "max_iterations" && !archived && iterationsCompleted > 0) {
+      await updateFrontmatter(fs, absoluteDocPath, "completed", iterationsCompleted);
+      if (options.archive !== false) {
+        const id = path.basename(absoluteDocPath, ".md").replace(/^\d+-/, "");
+        archivedPath = await archivePlanShared({
+          cwd: options.cwd,
+          homeDir: options.homeDir,
+          planDirectory,
+          id,
+          fs
+        });
+        archived = true;
       }
-    } else {
-      throw error;
+    } else if (stopReason === "cancelled" && !archived) {
+      await updateFrontmatter(fs, absoluteDocPath, "open", iterationsCompleted);
     }
-  }
 
-  if (fatalError !== undefined) {
-    throw fatalError;
-  }
-
-  if (stopReason === "max_iterations" && !archived && iterationsCompleted > 0) {
-    await updateFrontmatter(fs, absoluteDocPath, "completed", iterationsCompleted);
-    if (options.archive !== false) {
-      const id = path.basename(absoluteDocPath, ".md").replace(/^\d+-/, "");
-      archivedPath = await archivePlanShared({
-        cwd: options.cwd,
-        homeDir: options.homeDir,
-        planDirectory,
-        id,
-        fs: fs as unknown as SharedArchivePlanFs
+    return {
+      ...createRunResult(options.docPath, startTime, iterationsCompleted, stopReason),
+      ...(archivedPath ? { archivedPath } : {})
+    };
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    if (!options.fs)
+      await fs.destroy().catch((error) => {
+        if (!failed) throw error;
       });
-      archived = true;
-    }
-  } else if (stopReason === "cancelled" && !archived) {
-    await updateFrontmatter(fs, absoluteDocPath, "open", iterationsCompleted);
   }
-
-  return {
-    ...createRunResult(options.docPath, startTime, iterationsCompleted, stopReason),
-    ...(archivedPath ? { archivedPath } : {})
-  };
 }
 
 function createRunResult(
@@ -250,7 +278,7 @@ function createRunResult(
 
 async function resolveDocumentConfigFromContent(
   options: RalphRunOptions,
-  fs: RalphFileSystem,
+  fs: FuseFileSystem,
   absoluteDocPath: string,
   content: string
 ): Promise<{
@@ -309,7 +337,7 @@ async function resolveDocumentConfigFromContent(
 
 async function resolveDocumentConfig(
   options: RalphRunOptions,
-  fs: RalphFileSystem,
+  fs: FuseFileSystem,
   absoluteDocPath: string
 ): Promise<{
   agents: AgentSpecifier[];
@@ -318,7 +346,9 @@ async function resolveDocumentConfig(
   hooks?: ReturnType<typeof parseFrontmatterData>["hooks"];
   prompt: string;
 }> {
-  const rawContent = await fs.readFile(absoluteDocPath, "utf8");
+  const rawContent = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+    await readFuseFile(fs, absoluteDocPath, { noFollow: true })
+  );
   return resolveDocumentConfigFromContent(options, fs, absoluteDocPath, rawContent);
 }
 
@@ -367,7 +397,6 @@ function createWorkflowFrontmatter(
     max_iterations: maxIterations
   };
 }
-
 
 function normalizeAgents(
   agent: RalphRunOptions["agent"] | ReturnType<typeof parseFrontmatterData>["agent"]
@@ -438,16 +467,13 @@ function normalizeResolvedPrompt(prompt: unknown): string {
   return prompt;
 }
 
-async function rejectSymbolicLink(filePath: string, fs: Pick<RalphFileSystem, "lstat">): Promise<void> {
-  if ((await fs.lstat(filePath)).isSymbolicLink()) {
+async function rejectSymbolicLink(filePath: string, fs: FuseFileSystem): Promise<void> {
+  if ((await statFusePath(fs, filePath, { followFinal: false })).type === "symlink") {
     throw new Error(`Refusing to run Ralph through symbolic link: ${filePath}`);
   }
 }
 
-async function rejectSymbolicLinkIfPresent(
-  filePath: string,
-  fs: Pick<RalphFileSystem, "lstat">
-): Promise<void> {
+async function rejectSymbolicLinkIfPresent(filePath: string, fs: FuseFileSystem): Promise<void> {
   try {
     await rejectSymbolicLink(filePath, fs);
   } catch (error) {
@@ -459,12 +485,14 @@ async function rejectSymbolicLinkIfPresent(
 }
 
 async function updateFrontmatter(
-  fs: RalphFileSystem,
+  fs: FuseFileSystem,
   absoluteDocPath: string,
   state: RalphPlanStatus,
   iteration: number
 ): Promise<void> {
-  const currentContent = await fs.readFile(absoluteDocPath, "utf8");
+  const currentContent = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+    await readFuseFile(fs, absoluteDocPath, { noFollow: true })
+  );
   const { data: currentFrontmatter, body: currentBody } = parseFrontmatter(currentContent);
   const content = writeFrontmatter(
     {
@@ -488,18 +516,21 @@ async function updateFrontmatter(
     await rejectSymbolicLinkIfPresent(legacyTemporaryPath, fs);
     await rejectSymbolicLinkIfPresent(temporaryPath, fs);
     try {
-      await fs.writeFile(temporaryPath, content, { flag: "wx", mode: 0o600 });
+      await writeFuseFile(fs, temporaryPath, new TextEncoder().encode(content), {
+        flag: "wx",
+        mode: 0o600
+      });
       temporaryCreated = true;
     } catch (error) {
       if (!isAlreadyExistsError(error)) {
-        await fs.unlink(temporaryPath).catch(() => undefined);
+        await removeFusePath(fs, temporaryPath).catch(() => undefined);
       }
       throw error;
     }
-    await fs.rename(temporaryPath, absoluteDocPath);
+    await renameFusePath(fs, temporaryPath, absoluteDocPath);
   } catch (error) {
     if (temporaryCreated) {
-      await fs.unlink(temporaryPath).catch(() => undefined);
+      await removeFusePath(fs, temporaryPath).catch(() => undefined);
     }
     throw error;
   }

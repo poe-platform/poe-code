@@ -18,7 +18,7 @@ A harness is a Markdown document plus a sibling `.ajs` script. The Markdown fron
 
 ## Snapshots and resume
 
-Pass a SafeFS `FileSystem` as `fs` to run in Workers without `nodejs_compat`, with `homeDir` or an explicit `snapshotPath`. The same filesystem holds the pair, snapshots, and replay journal. Node callers can omit `fs` to use the host filesystem.
+Pass a SafeFS `FuseFileSystem` as `fs` to run in Workers without `nodejs_compat`, with `homeDir` or an explicit `snapshotPath`. The same filesystem holds the pair, snapshots, and replay journal. Node callers can omit `fs` to open a native host filesystem for the operation. The operation closes its default host; injected cores remain owned by the caller.
 
 Pass `snapshotPath` to control where snapshots are read and written. `resume` defaults to `true`; set `resume: false` to remove a completed snapshot and force a fresh run. If a snapshot exists, the underlying SafeJS source hash must still match the `.ajs` source.
 

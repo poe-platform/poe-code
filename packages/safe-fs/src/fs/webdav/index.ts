@@ -1,5 +1,5 @@
-export { WebDavFileSystem } from "./webdav.js";
+export { createWebDavFuseFileSystem } from "./webdav.js";
 export type {
-  WebDavFileSystemOptions, WebDavFetch, WebDavAtomicEmptyDirectoryBinding,
+  WebDavFuseOptions, WebDavFetch, WebDavAtomicEmptyDirectoryBinding,
   WebDavAtomicEmptyDirectoryRequest, WebDavAtomicEmptyDirectoryResult,
 } from "./webdav.js";

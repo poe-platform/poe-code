@@ -1,13 +1,11 @@
-import { createFsFromVolume, Volume } from "memfs";
+import { createFs, readText, directoryNames } from "../../testing/filesystem.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { parse, stringify } from "yaml";
 import { describe, expect, it } from "vitest";
-import type { PipelineFileSystem } from "../types.js";
 import { parsePlan, pipelineDocumentSchema } from "./parser.js";
 import { writeTaskStatus } from "./writer.js";
-
 const planPath = "/repo/plan.md";
 const states = ["pending", "teardown_completed", "completed"];
-
 function document(finalization?: unknown, steps = false) {
   return `---\n${stringify({
     kind: "pipeline",
@@ -23,41 +21,40 @@ function document(finalization?: unknown, steps = false) {
     ]
   })}---\nKeep this body.\n`;
 }
-
 describe("pipeline finalization progress", () => {
   it.each(states)("parses durable %s progress", (finalization) => {
     expect(parsePlan(document(finalization)).finalization).toBe(finalization);
   });
-
   it.each([null, false, 1, "failed", {}, []].map((value) => ({ value })))(
     "rejects invalid finalization state $value",
     ({ value }) => {
       expect(() => parsePlan(document(value))).toThrow("finalization");
     }
   );
-
   it("publishes the same progress states in the document schema", () => {
     expect(pipelineDocumentSchema.properties?.finalization).toMatchObject({
       type: "string",
       enum: states
     });
   });
-
   it.each([false, true])(
     "commits task status and pending finalization in one atomic write (step: %s)",
     async (steps) => {
       const original = document(undefined, steps);
-      const raw = createFsFromVolume(Volume.fromJSON({ [planPath]: original })).promises;
-      const snapshots: Array<{ before: string; after: string }> = [];
-      const fs: PipelineFileSystem = {
-        ...(raw as unknown as PipelineFileSystem),
-        async rename(from, to) {
-          if (to === planPath)
+      const raw = await createFs({ [planPath]: original });
+      const snapshots: Array<{
+        before: string;
+        after: string;
+      }> = [];
+      const fs: FuseFileSystem = {
+        ...raw,
+        async rename(fromParent, fromName, toParent, toName, options) {
+          if (new TextDecoder().decode(toName) === "plan.md")
             snapshots.push({
-              before: String(await raw.readFile(to, "utf8")),
-              after: String(await raw.readFile(from, "utf8"))
+              before: String(await readText(raw, planPath)),
+              after: String(await readText(raw, "/repo/" + new TextDecoder().decode(fromName)))
             });
-          await raw.rename(from, to);
+          await raw.rename!(fromParent, fromName, toParent, toName, options);
         }
       };
       await writeTaskStatus({
@@ -74,25 +71,24 @@ describe("pipeline finalization progress", () => {
         finalization: "pending",
         tasks: [{ status: steps ? { implement: "done", test: "open" } : "done" }]
       });
-      expect(await raw.readFile(planPath, "utf8")).toBe(snapshots[0].after);
-      expect((await raw.readdir("/repo")).sort()).toEqual(["plan.md"]);
+      expect(await readText(raw, planPath)).toBe(snapshots[0].after);
+      expect((await directoryNames(raw, "/repo")).sort()).toEqual(["plan.md"]);
     }
   );
-
   it("preserves comments, BOM, CRLF, body, and unrelated metadata", async () => {
     const body = "\r\n# Body\r\n\r\nKeep this exact requirement.\r\n";
     const original =
       "\uFEFF---\r\n# Keep header\r\nkind: pipeline\r\nversion: 1\r\ncustom:\r\n  note: unchanged\r\ntasks:\r\n  - id: work\r\n    title: Work\r\n    prompt: Work\r\n    status: open # task progress\r\n---" +
       body;
-    const raw = createFsFromVolume(Volume.fromJSON({ [planPath]: original })).promises;
+    const raw = await createFs({ [planPath]: original });
     await writeTaskStatus({
-      fs: raw as unknown as PipelineFileSystem,
+      fs: raw,
       planPath,
       taskId: "work",
       status: "done",
       finalization: "pending"
     });
-    const updated = String(await raw.readFile(planPath, "utf8"));
+    const updated = String(await readText(raw, planPath));
     expect(updated.startsWith("\uFEFF---\r\n")).toBe(true);
     expect(updated.endsWith(body)).toBe(true);
     expect(updated).toContain("# Keep header");
@@ -105,13 +101,12 @@ describe("pipeline finalization progress", () => {
       tasks: [{ status: "done" }]
     });
   });
-
   it("does not persist progress separately when the task commit fails", async () => {
     const original = document();
-    const raw = createFsFromVolume(Volume.fromJSON({ [planPath]: original })).promises;
+    const raw = await createFs({ [planPath]: original });
     const failure = new Error("Rename failed");
-    const fs: PipelineFileSystem = {
-      ...(raw as unknown as PipelineFileSystem),
+    const fs: FuseFileSystem = {
+      ...raw,
       rename: async () => {
         throw failure;
       }
@@ -119,7 +114,7 @@ describe("pipeline finalization progress", () => {
     await expect(
       writeTaskStatus({ fs, planPath, taskId: "work", status: "done", finalization: "pending" })
     ).rejects.toBe(failure);
-    expect(await raw.readFile(planPath, "utf8")).toBe(original);
-    expect((await raw.readdir("/repo")).sort()).toEqual(["plan.md"]);
+    expect(await readText(raw, planPath)).toBe(original);
+    expect((await directoryNames(raw, "/repo")).sort()).toEqual(["plan.md"]);
   });
 });

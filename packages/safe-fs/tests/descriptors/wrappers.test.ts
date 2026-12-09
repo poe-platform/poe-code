@@ -6,7 +6,7 @@ import { MemoryFileSystem } from "../../src/fs/memory/index.js";
 import { MountFileSystem } from "../../src/fs/mount/index.js";
 import { ReadOnlyFileSystem } from "../../src/fs/readonly/index.js";
 import { OverlayFileSystem } from "../../src/fs/overlay/index.js";
-import { withFileSystemQuota } from "../../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../../src/fs/quota/index.js";
 import { S3FileSystem } from "../../src/fs/s3/filesystem.js";
 import { MockS3Client } from "../../src/fs/s3/mock.js";
 import { WebDavFileSystem } from "../../src/fs/webdav/webdav.js";
@@ -27,7 +27,7 @@ describe("descriptor wrapper admission", () => {
   it.each(["read", "write", "readwrite"] as const)("quota wraps %s without leaking Proxy open", async access => {
     const source = new MemoryFileSystem();
     const open = vi.spyOn(source, "open");
-    const quota = withFileSystemQuota(source, { maxBytes: 4 });
+    const quota = createQuotaFuseFileSystem((source).fuse!, { maxBytes: 4 });
     expect(quota.capabilities.open).toBe(true);
     expect((await quota.capabilitiesFor!("/file")).open).toBe(true);
     const descriptor = await quota.open!("/file", { access, creation: "ifMissing" });
@@ -111,7 +111,7 @@ describe("descriptor wrapper admission", () => {
   it("mount respects exclusive symlinks, synthetic directories, and refusal composition", async () => {
     const root = new MemoryFileSystem();
     await root.symlink("/absent", "/link");
-    const quota = withFileSystemQuota(new MemoryFileSystem(), { maxBytes: 5 });
+    const quota = createQuotaFuseFileSystem((new MemoryFileSystem()).fuse!, { maxBytes: 5 });
     const mount = new MountFileSystem({ root, mounts: { "/tree/leaf": quota } });
     await expect(mount.open("/link", { access: "write", creation: "exclusive" })).rejects.toMatchObject({ code: "EEXIST" });
     await expect(mount.open("/tree", { access: "read" })).rejects.toMatchObject({ code: "EISDIR" });
@@ -155,9 +155,9 @@ describe("descriptor wrapper admission", () => {
 for (const [name, wrap] of [
   ["mount", (fs: FileSystem) => new MountFileSystem({ root: fs })],
   ["readonly", (fs: FileSystem) => new ReadOnlyFileSystem(fs)],
-  ["quota", (fs: FileSystem) => withFileSystemQuota(fs, { maxBytes: 1024 })],
+  ["quota", (fs: FileSystem) => createQuotaFuseFileSystem((fs).fuse!, { maxBytes: 1024 })],
   ["devices", (fs: FileSystem) => createDeviceFileSystem(fs)],
-  ["composed", (fs: FileSystem) => createDeviceFileSystem(new MountFileSystem({ root: withFileSystemQuota(new ReadOnlyFileSystem(fs), { maxBytes: 1024 }) }))],
+  ["composed", (fs: FileSystem) => createDeviceFileSystem(new MountFileSystem({ root: createQuotaFuseFileSystem((new ReadOnlyFileSystem(fs)).fuse!, { maxBytes: 1024 }) }))],
 ] as const) {
   it(`${name} preserves nofollow through acquisition and retained capabilities`, async () => {
     const source = new MemoryFileSystem();

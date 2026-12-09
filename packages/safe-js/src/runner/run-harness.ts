@@ -1,4 +1,4 @@
-import {createFsBridge, type FileSystem} from "@poe-code/safe-fs/core";
+import {createFsBridge, type FuseFileSystem} from "@poe-code/safe-fs/core";
 import {fsCodec} from "../modules/fs-codec.js";
 import { hostFs } from "#safe-js-platform";
 import { extname } from "../modules/paths.js";
@@ -23,7 +23,7 @@ type HarnessMeta = {
 };
 
 export type RunHarnessOptions = {
-  adapter?: FileSystem;
+  adapter?: FuseFileSystem;
   budget?: RunOptions["budget"];
   modulesFor: (frontmatter: Record<string, unknown>, meta: HarnessMeta) => ModuleRegistry;
   otelSink?: OtelSink;
@@ -173,7 +173,7 @@ export async function runHarnessPair(
   });
 }
 
-async function readHarnessFile(filepath: string, adapter?: FileSystem): Promise<string> {
+async function readHarnessFile(filepath: string, adapter?: FuseFileSystem): Promise<string> {
   const io = adapter ? createFsBridge(adapter, {codec: fsCodec}) : hostFs;
   try {
     const stats = await io.stat(filepath);

@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import type { FileReadHandle, FileResizeHandle, FileStat, FileSystem, FsOptions } from "../src/contracts/filesystem.js";
 import { FsError } from "../src/contracts/errors.js";
 import { MemoryFileSystem } from "../src/fs/memory/index.js";
-import { FileSystemQuotaError, withFileSystemQuota } from "../src/fs/quota/index.js";
+import { FileSystemQuotaError, createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 
 function deferred() {
   let resolve!: () => void;
@@ -69,7 +69,7 @@ function fixture(supported = true) {
     const value: unknown = Reflect.get(target, key);
     return typeof value === "function" ? value.bind(target) : value;
   } });
-  const quota = withFileSystemQuota(filesystem, { maxBytes: 8 });
+  const quota = createQuotaFuseFileSystem((filesystem).fuse!, { maxBytes: 8 });
   return { quota, original, pinned, entries, events, seek, overrides, cursor: () => cursor };
 }
 

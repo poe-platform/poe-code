@@ -3,6 +3,13 @@ import assert from 'node:assert/strict';
 import {parseDocument,mergeLayers} from '../dist/index.js';
 import {parseDocument as sdkParse,mergeLayers as sdkMerge} from '../../config-extends/dist/index.js';
 import {native} from '../dist/native.js';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/fs/memory';
+import {dirname,mkdirFusePath,writeFuseFile,symlinkFusePath} from '@poe-code/safe-fs/runtime-core';
+async function memory(t,files={}) {
+ const fs=createMemoryFuseFileSystem();t.after(()=>fs.destroy());
+ for(const [file,text]of Object.entries(files)){await mkdirFusePath(fs,dirname(file),{recursive:true});await writeFuseFile(fs,file,new TextEncoder().encode(text));}
+ return fs;
+}
 test('native document parsing retains date aliases after prompt replacement',()=>{
  const result=parseDocument('---\nprompt: &date !!timestamp 2026-01-01\nfirst: *date\nsecond: *date\n---\nBody','/tmp/config.md');
  assert.equal(result.data.prompt,'Body');assert.ok(result.data.first instanceof Date);assert.equal(result.data.first,result.data.second);
@@ -63,40 +70,43 @@ test('wide owned layers preserve indexed priority, nested provenance and UTF-16 
  const layers=[{source:'high',data:high},{source:'low',data:low}];assert.deepEqual(mergeLayers(layers),sdkMerge(layers));
 });
 
-test('async discovery suspends without replay and preserves filesystem exceptions',async()=>{
+test('async discovery suspends without replay and preserves filesystem exceptions',async(t)=>{
  const {findBase}=await import('../dist/index.js'),calls=[],failure=Object.assign(new Error('denied'),{code:'EACCES'});
- const fs={async readFile(file){calls.push(file);await Promise.resolve();if(file.endsWith('.yaml'))return 'title: found';throw Object.assign(new Error('missing'),{code:'ENOENT'});}};
+ const fs=await memory(t,{'/bases/job.yaml':'title: found'}),lookup=fs.lookup.bind(fs);
+ fs.lookup=async(parent,name,options)=>{const text=new TextDecoder().decode(name);if(text.startsWith('job.'))calls.push(text);await Promise.resolve();return lookup(parent,name,options);};
  assert.deepEqual(await findBase('job',['/bases'],fs),{content:'title: found',filePath:'/bases/job.yaml'});
- assert.deepEqual(calls,['/bases/job.md','/bases/job.yaml']);
- await assert.rejects(findBase('job',['/bases'],{async readFile(){throw failure}}),error=>error===failure);
+ assert.deepEqual(calls,['job.md','job.yaml']);
+ fs.lookup=async()=>{throw failure};
+ await assert.rejects(findBase('job',['/bases'],fs),error=>error===failure);
 });
 test('async resolver retains opaque identities and defers original data getters',async()=>{
- const {resolve}=await import('../dist/index.js'),calls=[],failure=new Error('getter failed');
+ const {resolveDocuments}=await import('../dist/index.js'),calls=[],failure=new Error('getter failed');
  const chain=[{source:'override',get data(){calls.push('data');return {settings:{own:true},get late(){throw failure}};}},{source:'document',filePath:'/work/job.yaml',content:'extends: true\nsettings: scalar\ndate: &d !!timestamp 2026-01-01\nfirst: *d\nsecond: *d'},{source:'base',path:'/bases'}];
- const fs={async readFile(){assert.equal(calls.includes('data'),false);calls.push('read');return '---\nsettings:\n  inherited: true\n---\nHello {{name}}';}};
- await assert.rejects(resolve(chain,{fs,view:{name:'World'}}),error=>error===failure);assert.equal(calls[0],'read');
- const result=await resolve(chain.slice(1),{fs:{async readFile(){return '---\nsettings:\n  inherited: true\n---\nHello {{name}}';}},view:{name(){return 'World'}}});
+ const readDocument=async()=>{assert.equal(calls.includes('data'),false);calls.push('read');return '---\nsettings:\n  inherited: true\n---\nHello {{name}}';};
+ await assert.rejects(resolveDocuments(chain,{readDocument,view:{name:'World'}}),error=>error===failure);assert.equal(calls[0],'read');
+ const result=await resolveDocuments(chain.slice(1),{readDocument:async()=>{return '---\nsettings:\n  inherited: true\n---\nHello {{name}}';},view:{name(){return 'World'}}});
  assert.equal(result.data.prompt,'Hello World');assert.equal(result.data.first,result.data.second);assert.ok(result.data.date instanceof Date);
 });
-test('rooted async prompts return both template and rendered text with missing error identity',async()=>{
+test('rooted async prompts return both template and rendered text with missing error identity',async(t)=>{
  const {resolvePromptDocument}=await import('../dist/index.js'),missing=Object.assign(new Error('original missing'),{code:'ENOENT'});
- const fs={async realpath(file){if(file==='/work/missing.md')throw missing;return file;},async readFile(){throw missing;}};
+ const fs=await memory(t);fs.lookup=async()=>{throw missing;};
  const result=await resolvePromptDocument({cwd:'/work',filePath:'job.md',content:'---\nextends: true\n---\nDoc({{yield}})',baseDocuments:[{filePath:'/bases/job.md',content:'Base {{name}}'}],variables:{name:'World'},fs});
  assert.equal(result.template,'Doc(Base {{name}})');assert.equal(result.prompt,'Doc(Base World)');
  await assert.rejects(resolvePromptDocument({cwd:'/work',filePath:'missing.md',fs}),error=>error===missing);
 });
 
 test('concurrent async resolutions retain independent callbacks and reuse completed machines',async()=>{
- const {resolve}=await import('../dist/index.js');
+ const {resolveDocuments}=await import('../dist/index.js');
  for(let round=0;round<8;round++){
-  const results=await Promise.all(Array.from({length:24},(_,index)=>resolve([{source:`doc-${index}`,filePath:`/work/${index}.md`,content:'---\nextends: true\n---\nDoc({{yield}})'},{source:`base-${index}`,path:'/bases'}],{fs:{async readFile(file){await Promise.resolve();assert.equal(file,`/bases/${index}.md`);return `Base ${round}:${index} {{name}}`; }},view:{name:`view-${index}`}})));
+  const results=await Promise.all(Array.from({length:24},(_,index)=>resolveDocuments([{source:`doc-${index}`,filePath:`/work/${index}.md`,content:'---\nextends: true\n---\nDoc({{yield}})'},{source:`base-${index}`,path:'/bases'}],{readDocument:async(file)=>{await Promise.resolve();assert.equal(file,`/bases/${index}.md`);return `Base ${round}:${index} {{name}}`; },view:{name:`view-${index}`}})));
   for(let index=0;index<results.length;index++){assert.equal(results[index].data.prompt,`Doc(Base ${round}:${index} view-${index})`);assert.equal(results[index].sources.prompt,`doc-${index}`);}
  }
 });
-test('rooted async canonical paths and overlays match SDK results, reads and failures',async()=>{
+test('rooted async canonical paths and overlays match SDK results, reads and failures',async(t)=>{
  const {resolvePromptDocument}=await import('../dist/index.js'),{resolvePromptDocument:sdk}=await import('../../config-extends/dist/index.js');
  const cases=[
   {cwd:'/work',filePath:'job.md'},
+  {cwd:'/work',filePath:'escape.md'},
   {cwd:'/work',filePath:'missing.md',optional:true,baseDocuments:[{filePath:'/bases/missing.md',content:'Base {{name}}'}],variables:{name:'World'}},
   {cwd:'/work',filePath:'job.md',content:'---\nextends: ../outside/base.md\n---\nBody'},
   {cwd:'/work',filePath:'../outside/job.md',content:'Body'},
@@ -106,8 +116,17 @@ test('rooted async canonical paths and overlays match SDK results, reads and fai
   {cwd:'/work',filePath:'job.md',content:'{{required}}'},
  ];
  for(const canonical of ['/work','/canonical','/outside'])for(const options of cases){
-  function fixture(){const calls=[],missing=Object.assign(new Error('missing fixture'),{code:'ENOENT'}),files=new Map([['/work/job.md','File {{name}}'],['/work/snippet.md','Partial {{name}}'],['/outside/base.md','Outside']]);return {calls,fs:{async realpath(file){calls.push(['realpath',file]);if(file==='/work')return canonical==='/outside'?'/work':canonical;if(files.has(file))return canonical+file.slice('/work'.length);throw missing;},async readFile(file){calls.push(['read',file]);if(files.has(file))return files.get(file);throw missing;}}};}
-  const first=fixture(),second=fixture();let result,expected;
+  async function fixture(){
+   const calls=[],root=canonical==='/canonical'?'/canonical':'/work';
+   const fs=await memory(t,{[root+'/job.md']:'File {{name}}',[root+'/snippet.md']:'Partial {{name}}','/outside/base.md':'Outside'});
+   if(root!=='/work')await symlinkFusePath(fs,root,'/work');
+   if(canonical==='/outside'){await symlinkFusePath(fs,'/outside/base.md','/work/escape.md');}
+   const lookup=fs.lookup.bind(fs),open=fs.open.bind(fs),names=new Map();
+   fs.lookup=async(ino,name,options)=>{const entry=await lookup(ino,name,options);names.set(entry.ino,new TextDecoder().decode(name));return entry;};
+   fs.open=async(ino,options)=>{const fh=await open(ino,options);calls.push(['open',names.get(ino)]);return fh;};
+   return {calls,fs};
+  }
+  const first=await fixture(),second=await fixture();let result,expected;
   try{result=await resolvePromptDocument({...options,fs:first.fs});}catch(error){result={error:error.message};}
   try{expected=await sdk({...options,fs:second.fs});}catch(error){expected={error:error.message};}
   assert.deepEqual(result,expected,JSON.stringify({canonical,options}));assert.deepEqual(first.calls,second.calls);
@@ -115,31 +134,31 @@ test('rooted async canonical paths and overlays match SDK results, reads and fai
 });
 
 test('async document admission stays native and registers temporal aliases without retransferring trees',async()=>{
- const {resolve}=await import('../dist/index.js'),original=native.extendsParseDocument;
+ const {resolveDocuments}=await import('../dist/index.js'),original=native.extendsParseDocument;
  native.extendsParseDocument=()=>{throw new Error('Unexpected full document transfer');};
  try{
-  const result=await resolve([{source:'doc',filePath:'/work/job.yaml',content:'date: &d !!timestamp 2026-01-01\nfirst: *d\nsecond: *d\nsymbol: &s !!merge <<\nsymbolCopy: *s\nunknownSymbol: !!js/symbol shared\nprompt: Hello {{name}}'}],{fs:{async readFile(){throw new Error('Unexpected read');}},view:{name:'World'}});
+  const result=await resolveDocuments([{source:'doc',filePath:'/work/job.yaml',content:'date: &d !!timestamp 2026-01-01\nfirst: *d\nsecond: *d\nsymbol: &s !!merge <<\nsymbolCopy: *s\nunknownSymbol: !!js/symbol shared\nprompt: Hello {{name}}'}],{readDocument:async()=>{throw new Error('Unexpected read');},view:{name:'World'}});
   assert.equal(result.data.prompt,'Hello World');assert.equal(result.data.date,result.data.first);assert.equal(result.data.first,result.data.second);assert.ok(result.data.date instanceof Date);assert.equal(result.data.symbol,result.data.symbolCopy);assert.equal(typeof result.data.symbol,'symbol');assert.equal(result.data.symbol.description,'<<');assert.equal(result.data.unknownSymbol,'shared');
  }finally{native.extendsParseDocument=original;}
 });
 
 test('direct async admission preserves frontmatter classes, JSON diagnostics and date-key spelling',async()=>{
- const {resolve}=await import('../dist/index.js'),{resolve:sdk}=await import('../../config-extends/dist/index.js');
+ const {resolveDocuments}=await import('../dist/index.js'),{resolveDocuments:sdk}=await import('../../config-extends/dist/index.js');
  for(const[filePath,content]of [['/work/job.md','---\n[unclosed\n---\nBody'],['/work/job.json','{invalid'],['/work/job.yaml','? !!timestamp 2026-01-01\n: keyed\ndate: &d !!timestamp 2026-01-01\nfirst: *d\nlist: [*d]']]){
-  const chain=[{source:'doc',filePath,content}],options={fs:{async readFile(){throw new Error('Unexpected read');}}};let actual,expected;
-  try{actual=await resolve(chain,options);}catch(error){actual={name:error.name,message:error.message};}
+  const chain=[{source:'doc',filePath,content}],options={readDocument:async()=>{throw new Error('Unexpected read');}};let actual,expected;
+  try{actual=await resolveDocuments(chain,options);}catch(error){actual={name:error.name,message:error.message};}
   try{expected=await sdk(chain,options);}catch(error){expected={name:error.name,message:error.message};}
   assert.deepEqual(actual,expected);if(actual.data){assert.equal(actual.data.date,actual.data.first);assert.equal(actual.data.first,actual.data.list[0]);}
  }
 });
 
-test('portable byte filesystems support discovery, layered configuration and prompt documents',async()=>{
+test('portable native filesystems support discovery, layered configuration and prompt documents',async(t)=>{
  const own=await import('../dist/index.js'),sdk=await import('../../config-extends/dist/index.js');
  const files=new Map([
   ['/repo/base.yaml','enabled: true\nname: café 🦀\n'],
   ['/repo/prompt.md','---\nname: café\n---\nReview {{name}}.']
  ]);
- const fs={capabilities:{},async readFile(path){if(!files.has(path))throw Object.assign(new Error('missing'),{code:'ENOENT'});return new TextEncoder().encode(files.get(path));},async realpath(path){return path;}};
+ const fs=await memory(t,Object.fromEntries(files));
  assert.deepEqual(await own.findBase('base',['/repo'],fs),await sdk.findBase('base',['/repo'],fs));
  const chain=[{source:'document',filePath:'/work/base.yaml',content:'extends: true\nenabled: false\n'},{source:'base',path:'/repo'}];
  assert.deepEqual(await own.resolve(chain,{fs}),await sdk.resolve(chain,{fs}));

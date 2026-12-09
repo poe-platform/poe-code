@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
-import { createMemoryFileSystem, createMountFileSystem, createOverlayFileSystem, withFileSystemQuota } from "@poe-code/safe-fs/core";
+import { createMemoryFileSystem, createMountFileSystem, createOverlayFileSystem, createQuotaFuseFileSystem } from "@poe-code/safe-fs/core";
 import { scopeFuseFileSystem, createDeviceFuseFileSystem, openFuseFile, writeFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { Shell } from "../../src/shell/index.js";
 import { bindFileOutputBudget, openFileOutput } from "../../src/contracts/filesystem-output.js";
@@ -56,7 +56,7 @@ for (const composition of ["plain", "mount", "nested mount", "overlay", "quota"]
     const fs = composition === "mount" ? createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/data": backing } })
       : composition === "nested mount" ? createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/data": createMountFileSystem({ root: backing }) } })
       : composition === "overlay" ? createOverlayFileSystem({ upper: createMemoryFileSystem(), lower: backing })
-      : composition === "quota" ? withFileSystemQuota(backing, { maxBytes: 100 }) : backing;
+      : composition === "quota" ? createQuotaFuseFileSystem((backing).fuse!, { maxBytes: 100 }) : backing;
     const path = composition.includes("mount") ? "/data/loop" : "/loop";
     const shell = new Shell({ fs: fs.fuse! });
     try {

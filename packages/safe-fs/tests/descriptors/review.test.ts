@@ -4,7 +4,7 @@ import type { FileDescriptor, FileSystem } from "../../src/contracts/filesystem.
 import { MemoryFileSystem } from "../../src/fs/memory/index.js";
 import { MountFileSystem } from "../../src/fs/mount/index.js";
 import { ReadOnlyFileSystem } from "../../src/fs/readonly/index.js";
-import { withFileSystemQuota } from "../../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../../src/fs/quota/index.js";
 
 function deferred<Value>() {
   let resolve!: (value: Value) => void;
@@ -125,7 +125,7 @@ describe("independent descriptor review", () => {
     const fs = new MemoryFileSystem();
     await fs.writeFile("/file", Uint8Array.of(7));
     const acquire = vi.spyOn(fs, "open");
-    const quota = withFileSystemQuota(fs, { maxBytes: 1 });
+    const quota = createQuotaFuseFileSystem((fs).fuse!, { maxBytes: 1 });
     const view: FileSystem = kind === "readonly-quota" ? new ReadOnlyFileSystem(quota)
       : kind === "mount-quota" ? new MountFileSystem({ root: quota }) : quota;
     expect(view.capabilities.open).toBe(true);

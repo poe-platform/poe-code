@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Shell, agentCommands, pythonCommands } from 'poe-code/safe-bash';
 import { createNodePythonWorker } from 'poe-code/safe-bash/commands/python/node';
-import { MemoryFileSystem, MountFileSystem, ReadOnlyFileSystem, withFileSystemQuota } from 'poe-code/safe-fs/core';
+import { MemoryFileSystem, MountFileSystem, ReadOnlyFileSystem, createQuotaFuseFileSystem } from 'poe-code/safe-fs/core';
 import { createWorker, runtimeModuleURL, delayedFileSystem, createOfflineCache } from './public-runtime-fixture.mjs';
 
 const quote = value => "'" + value.split("'").join("'\\''") + "'";
@@ -222,7 +222,7 @@ test('built public Python quota admission preserves memory/delayed composed stor
   for (const delay of [0, 1]) await t.test(delay ? 'delayed backend' : 'memory backend', async context => {
     const storage = new MemoryFileSystem(), root = new MemoryFileSystem();
     await storage.writeFile('/kept', encode('original'));
-    const quota = withFileSystemQuota(storage, { maxBytes: 8 });
+    const quota = createQuotaFuseFileSystem((storage).fuse, { maxBytes: 8 });
     const tracked = delayedFileSystem(new MountFileSystem({ root, mounts: { '/quota': quota, '/readonly': new ReadOnlyFileSystem(quota) } }), delay);
     const shell = new Shell({ fs: tracked.fs }).use(pythonCommands({ createWorker }));
     context.after(() => shell.dispose());
@@ -251,7 +251,7 @@ print('refusals preserved')
 test('required Python quota mount supports reads, bounded writes and recovery', { timeout: 30000 }, async t => {
   const root = new MemoryFileSystem(), storage = new MemoryFileSystem();
   await storage.writeFile('/input', encode('host input'));
-  const fs = new MountFileSystem({ root, mounts: { '/quota': withFileSystemQuota(storage, { maxBytes: 32 }) } });
+  const fs = new MountFileSystem({ root, mounts: { '/quota': createQuotaFuseFileSystem((storage).fuse, { maxBytes: 32 }) } });
   const shell = new Shell({ fs }).use(pythonCommands({ createWorker }));
   t.after(() => shell.dispose());
   const result = await shell.exec('python -c ' + quote(`

@@ -1,7 +1,7 @@
 # poe-code-config-rust
 
 Scoped agent configuration with a reusable Rust policy core and a self-contained
-Node addon. The package is additive and has no npm runtime dependencies.
+Node addon. Asynchronous runtime-path validation uses the shared native SafeFS core.
 
 - Define typed scopes and resolve file values, environment overrides and defaults.
 - Read global/project configuration with extension chains and read-only access.

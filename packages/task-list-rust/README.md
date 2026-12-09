@@ -33,11 +33,13 @@ const store = await openTaskList({ type: 'markdown-dir', path: './tasks', create
 const work = store.list('work');
 await work.create({ id: 'ship', name: 'Ship release' });
 await work.fire('ship', 'plan');
+await store.close();
 ```
 
 Markdown frontmatter is parsed and serialized by the owned Rust YAML implementation;
-file I/O and lifecycle callbacks remain host operations. Pass a SafeFS filesystem
-or a Node-compatible adapter through `fs`. Atomic writes and locks
+file I/O and lifecycle callbacks remain host operations. Pass a native SafeFS
+`FuseFileSystem` through `fs`. Close the store when finished to release its default
+host filesystem; injected filesystems remain caller-owned. Atomic writes and locks
 protect task updates. Passthrough mode supports existing plan documents.
 
 GitHub storage supports project status or declarative label states. Supply a token
@@ -67,6 +69,6 @@ public TypeScript signatures. Each implementation's default machine has its own
 singleton identity; an explicitly supplied foreign default follows custom-machine
 transition rules. YAML editing bounds above and platform acceptance remain pending,
 so the rewrite is not yet fully interchangeable for every admitted SDK document.
-No npm runtime dependencies or changes to existing consumers are introduced.
+File storage uses the shared SafeFS FUSE runtime.
 Current native artifact validation covers macOS arm64; other platforms and Python
 bindings remain pending. Native crossings do not imply faster small operations.

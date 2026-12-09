@@ -1,5 +1,7 @@
+import { readFuseFile, realpathFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { path } from "../portable-path.js";
-import { createPipelineFileSystem } from "../filesystem.js";
+import { openDefaultFileSystem } from "#pipeline-filesystem";
 import { loadResolvedSteps } from "../config/loader.js";
 import {
   archivePlan as archivePlanShared,
@@ -16,7 +18,6 @@ import { resolvePipelineVars } from "../vars/resolve.js";
 import { validateResolvedPromptVars } from "../vars/validate.js";
 import type {
   AgentRunResult,
-  PipelineFileSystem,
   PipelineMetrics,
   PipelinePlan,
   PipelineRunOptions,
@@ -29,36 +30,34 @@ import type {
 import { assertNotAborted } from "../utils.js";
 import { getAbortUsage } from "./abort-usage.js";
 import { setTerminalTabName } from "@poe-code/terminal-name";
-
-type ArchivePlanFs = NonNullable<Parameters<typeof archivePlanShared>[0]["fs"]>;
-type ResolvedPipelineRunOptions = Omit<PipelineRunOptions, "fs"> & { fs: PipelineFileSystem } & Required<Pick<PipelineRunOptions, "plan" | "runAgent">>;
-
-
+type ResolvedPipelineRunOptions = Omit<PipelineRunOptions, "fs"> & {
+  fs: FuseFileSystem;
+} & Required<Pick<PipelineRunOptions, "plan" | "runAgent">>;
 function isTaskDone(status: PipelineTask["status"]): boolean {
   if (typeof status === "string") {
     return status === "done";
   }
-
   return Object.values(status).every((stepStatus) => stepStatus === "done");
 }
-
 function completesTaskOnSuccess(task: PipelineTask, stepName?: string): boolean {
   if (!stepName || typeof task.status === "string") {
     return true;
   }
-
   return Object.entries(task.status).every(
     ([currentStepName, currentStatus]) => currentStepName === stepName || currentStatus === "done"
   );
 }
-
 function isAbortError(error: unknown): error is Error {
   return error instanceof Error && error.name === "AbortError";
 }
-
 function resolveMode(
   stepName: string | undefined,
-  steps: Record<string, { mode?: StepMode }>
+  steps: Record<
+    string,
+    {
+      mode?: StepMode;
+    }
+  >
 ): StepMode | undefined {
   if (!stepName) {
     return undefined;
@@ -69,23 +68,18 @@ function resolveMode(
   }
   return step.mode;
 }
-
 function planIdFromArchivePath(absolutePlanPath: string): string {
   const stem = path.basename(absolutePlanPath, ".md");
   let index = 0;
   while (index < stem.length && stem.charCodeAt(index) >= 48 && stem.charCodeAt(index) <= 57) {
     index += 1;
   }
-
   if (index > 0 && stem[index] === "-" && index < stem.length - 1) {
     return stem.slice(index + 1);
   }
-
   return stem;
 }
-
 export async function runPipeline(options: PipelineRunOptions): Promise<PipelineRunResult> {
-  const fs = options.fs && !("capabilities" in options.fs) ? options.fs : createPipelineFileSystem(options.fs);
   const cwd = options.cwd;
   const homeDir = options.homeDir;
   const configuredPlanDirectory = options.planDirectory;
@@ -94,57 +88,71 @@ export async function runPipeline(options: PipelineRunOptions): Promise<Pipeline
     throw new Error("runPipeline requires a runAgent implementation.");
   }
   assertNotAborted(options.signal);
-  const metrics: PipelineMetrics = {
-    totalInputTokens: 0,
-    totalOutputTokens: 0,
-    totalCachedTokens: 0,
-    tasksCompleted: 0,
-    tasksFailed: 0,
-    stepsCompleted: 0
-  };
-
-  const planPath = await resolvePlanPath({
-    cwd,
-    homeDir,
-    plan: options.plan,
-    planDirectory: configuredPlanDirectory,
-    assumeYes: options.assumeYes,
-    fs,
-    selectPlan: options.selectPlan,
-    promptForPath: options.promptForPath
-  });
-
-  if (!planPath) {
-    return {
-      stopReason: "cancelled",
-      planPath: "",
-      runsCompleted: 0,
-      totalDurationMs: 0,
-      metrics
-    };
-  }
-
-  const absolutePlanPath = resolveAbsolutePlanPath(planPath, cwd, homeDir);
-  const canonicalPlanPath = fs.realpath ? await fs.realpath(absolutePlanPath) : path.resolve(absolutePlanPath);
-  const waitStartedAt = Date.now();
-  let executionStarted = false;
+  const fs = options.fs ?? (await openDefaultFileSystem("/"));
+  let failed = false;
   try {
-    return await serializePlan({
-      planPath: canonicalPlanPath,
-      kind: "run",
-      signal: options.signal,
-      onWait: options.onLockWait,
-      operation: () => {
-        executionStarted = true;
-        return runResolvedPipeline({ ...options, fs, plan: planPath, runAgent }, metrics);
-      }
+    const metrics: PipelineMetrics = {
+      totalInputTokens: 0,
+      totalOutputTokens: 0,
+      totalCachedTokens: 0,
+      tasksCompleted: 0,
+      tasksFailed: 0,
+      stepsCompleted: 0
+    };
+    const planPath = await resolvePlanPath({
+      cwd,
+      homeDir,
+      plan: options.plan,
+      planDirectory: configuredPlanDirectory,
+      assumeYes: options.assumeYes,
+      fs,
+      selectPlan: options.selectPlan,
+      promptForPath: options.promptForPath
     });
+    if (!planPath) {
+      return {
+        stopReason: "cancelled",
+        planPath: "",
+        runsCompleted: 0,
+        totalDurationMs: 0,
+        metrics
+      };
+    }
+    const absolutePlanPath = resolveAbsolutePlanPath(planPath, cwd, homeDir);
+    const canonicalPlanPath = await realpathFusePath(fs, absolutePlanPath);
+    const waitStartedAt = Date.now();
+    let executionStarted = false;
+    try {
+      return await serializePlan({
+        planPath: canonicalPlanPath,
+        kind: "run",
+        signal: options.signal,
+        onWait: options.onLockWait,
+        operation: () => {
+          executionStarted = true;
+          return runResolvedPipeline({ ...options, fs, plan: planPath, runAgent }, metrics);
+        }
+      });
+    } catch (error) {
+      if (executionStarted || !isAbortError(error)) throw error;
+      return {
+        stopReason: "cancelled",
+        planPath,
+        runsCompleted: 0,
+        totalDurationMs: Math.max(0, Date.now() - waitStartedAt),
+        metrics
+      };
+    }
   } catch (error) {
-    if (executionStarted || !isAbortError(error)) throw error;
-    return { stopReason: "cancelled", planPath, runsCompleted: 0, totalDurationMs: Math.max(0, Date.now() - waitStartedAt), metrics };
+    failed = true;
+    throw error;
+  } finally {
+    if (!options.fs)
+      await fs.destroy().catch((error) => {
+        if (!failed) throw error;
+      });
   }
 }
-
 async function runResolvedPipeline(
   options: ResolvedPipelineRunOptions,
   metrics: PipelineMetrics
@@ -153,14 +161,16 @@ async function runResolvedPipeline(
   const absolutePlanPath = resolveAbsolutePlanPath(planPath, cwd, homeDir);
   const runLogDir =
     options.logDir ??
-    await ensureSafeRunLogDir({
+    (await ensureSafeRunLogDir({
       planPath: absolutePlanPath,
       runner: "pipeline",
       homeDir,
       fs
-    });
+    }));
   if (options.onPlanResolved) {
-    const content = await fs.readFile(absolutePlanPath, "utf8");
+    const content = await readFuseFile(fs, absolutePlanPath, { noFollow: true }).then((bytes) =>
+      new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+    );
     const plan = parsePlan(content);
     const total = plan.tasks.length;
     const done = plan.tasks.filter((t) => isTaskDone(t.status)).length;
@@ -176,27 +186,28 @@ async function runResolvedPipeline(
       total
     });
   }
-
   const maxRuns = options.maxRuns ?? Number.POSITIVE_INFINITY;
   let runsCompleted = 0;
   let lastGoodPlan: PipelinePlan | undefined;
   let lastGoodStepsConfig: ResolvedStepsConfig | undefined;
   const pipelineStartTime = Date.now();
-
   function publishPlanProgress(plan: PipelinePlan): void {
-    options.onPlanProgress?.({
-      planPath,
-      tasks: plan.tasks.map(({ id, title, status }) => ({
-        id,
-        title,
-        status: typeof status === "string" ? status : { ...status }
-      }))
-    }, { logDir: runLogDir, ...(plan.mcp ? { mcpServers: structuredClone(plan.mcp) } : {}) });
+    options.onPlanProgress?.(
+      {
+        planPath,
+        tasks: plan.tasks.map(({ id, title, status }) => ({
+          id,
+          title,
+          status: typeof status === "string" ? status : { ...status }
+        }))
+      },
+      { logDir: runLogDir, ...(plan.mcp ? { mcpServers: structuredClone(plan.mcp) } : {}) }
+    );
   }
-
-  async function readResolvedPlanFromContent(
-    content: string
-  ): Promise<{ plan: PipelinePlan; stepsConfig: ResolvedStepsConfig }> {
+  async function readResolvedPlanFromContent(content: string): Promise<{
+    plan: PipelinePlan;
+    stepsConfig: ResolvedStepsConfig;
+  }> {
     const draftPlan = parsePlan(content);
     const stepsConfig = await loadResolvedSteps({
       cwd: options.cwd,
@@ -205,20 +216,21 @@ async function runResolvedPipeline(
       name: draftPlan.extends,
       stepOverrides: draftPlan.stepOverrides
     });
-
     return {
       plan: parsePlan(content, { availableSteps: stepsConfig.steps }),
       stepsConfig
     };
   }
-
   async function runPhase(
     phaseDef: StepDefinition,
     phase: "setup" | "teardown",
     totalTasks: number,
     vars: Record<string, string>,
     mcp?: PipelinePlan["mcp"]
-  ): Promise<{ success: boolean; cancelled: boolean }> {
+  ): Promise<{
+    success: boolean;
+    cancelled: boolean;
+  }> {
     const phaseProgress = {
       taskId: phase,
       taskTitle: phase === "setup" ? "Setup" : "Teardown",
@@ -231,7 +243,14 @@ async function runResolvedPipeline(
     let result: AgentRunResult;
     try {
       const rawPrompt = interpolatePipelineVars(phaseDef.prompt, vars, phase);
-      const phasePrompt = await resolveFileIncludes(rawPrompt, options.cwd, fs.readFile.bind(fs));
+      const phasePrompt = await resolveFileIncludes(
+        rawPrompt,
+        options.cwd,
+        async (filePath: string) =>
+          new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+            await readFuseFile(fs, filePath, { noFollow: true })
+          )
+      );
       result = await runAgent({
         agent: phaseDef.agent ?? options.agent,
         prompt: phasePrompt,
@@ -292,11 +311,14 @@ async function runResolvedPipeline(
     });
     return { success, cancelled: false };
   }
-
-  const initialContent = await fs.readFile(absolutePlanPath, "utf8");
+  const initialContent = await readFuseFile(fs, absolutePlanPath, { noFollow: true }).then(
+    (bytes) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+  );
   const { plan: initialPlan, stepsConfig: initialStepsConfig } =
     await readResolvedPlanFromContent(initialContent);
-  await setTerminalTabName(initialPlan.name?.trim() || path.basename(absolutePlanPath, path.extname(absolutePlanPath)));
+  await setTerminalTabName(
+    initialPlan.name?.trim() || path.basename(absolutePlanPath, path.extname(absolutePlanPath))
+  );
   const resolvedSetup =
     initialPlan.setup === null ? undefined : (initialPlan.setup ?? initialStepsConfig.setup);
   const initialResolvedTeardown =
@@ -307,7 +329,10 @@ async function runResolvedPipeline(
   const initialVars = await resolvePipelineVars(
     initialPlan.vars ?? {},
     options.cwd,
-    fs.readFile.bind(fs),
+    async (filePath: string) =>
+      new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+        await readFuseFile(fs, filePath, { noFollow: true })
+      ),
     { deferFileIncludes: true }
   );
   validateResolvedPromptVars({
@@ -319,9 +344,10 @@ async function runResolvedPipeline(
     ...(initialResolvedTeardown ? { teardown: initialResolvedTeardown } : {})
   });
   publishPlanProgress(initialPlan);
-
-  const initialSelectionComplete = selectNextExecution(initialPlan, options.task).kind === "completed";
-  const initialFinalizationPending = initialPlan.tasks.every((task) => isTaskDone(task.status)) &&
+  const initialSelectionComplete =
+    selectNextExecution(initialPlan, options.task).kind === "completed";
+  const initialFinalizationPending =
+    initialPlan.tasks.every((task) => isTaskDone(task.status)) &&
     (initialPlan.finalization === "pending" || initialPlan.finalization === "teardown_completed");
   if (initialSelectionComplete && !initialFinalizationPending) {
     return {
@@ -332,7 +358,6 @@ async function runResolvedPipeline(
       metrics
     };
   }
-
   if (resolvedSetup && !initialSelectionComplete && !initialPlan.setupCompleted) {
     const { success, cancelled } = await runPhase(
       resolvedSetup,
@@ -353,15 +378,15 @@ async function runResolvedPipeline(
     }
     await writeSetupCompleted({ fs, planPath: absolutePlanPath, signal: options.signal });
   }
-
   while (true) {
     assertNotAborted(options.signal);
     {
       let stepsConfig: ResolvedStepsConfig;
       let plan: PipelinePlan;
-
       try {
-        const content = await fs.readFile(absolutePlanPath, "utf8");
+        const content = await readFuseFile(fs, absolutePlanPath, { noFollow: true }).then((bytes) =>
+          new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+        );
         ({ plan, stepsConfig } = await readResolvedPlanFromContent(content));
         lastGoodPlan = plan;
         lastGoodStepsConfig = stepsConfig;
@@ -375,13 +400,15 @@ async function runResolvedPipeline(
         plan = lastGoodPlan;
         stepsConfig = lastGoodStepsConfig;
       }
-
       const totalTasks = plan.tasks.length;
       publishPlanProgress(plan);
       const planVars = await resolvePipelineVars(
         plan.vars ?? {},
         options.cwd,
-        fs.readFile.bind(fs),
+        async (filePath: string) =>
+          new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+            await readFuseFile(fs, filePath, { noFollow: true })
+          ),
         { deferFileIncludes: true }
       );
       const resolvedTeardown =
@@ -394,13 +421,14 @@ async function runResolvedPipeline(
         ...(resolvedTeardown ? { teardown: resolvedTeardown } : {})
       });
       const selection = selectNextExecution(plan, options.task);
-
       if (selection.kind === "completed") {
         let archivedPath: string | undefined;
         const fullPlanComplete = plan.tasks.every((task) => isTaskDone(task.status));
-        const shouldFinalize = fullPlanComplete && (
-          runsCompleted > 0 || plan.finalization === "pending" || plan.finalization === "teardown_completed"
-        );
+        const shouldFinalize =
+          fullPlanComplete &&
+          (runsCompleted > 0 ||
+            plan.finalization === "pending" ||
+            plan.finalization === "teardown_completed");
         if (shouldFinalize) {
           if (resolvedTeardown && plan.finalization !== "teardown_completed") {
             const { success, cancelled } = await runPhase(
@@ -440,7 +468,7 @@ async function runResolvedPipeline(
               planDirectory: path.dirname(absolutePlanPath),
               id,
               metadataPatch: { finalization: "completed" },
-              fs: fs as unknown as ArchivePlanFs
+              fs
             });
           } else {
             const completed = await writeFinalizationStatus({
@@ -465,7 +493,6 @@ async function runResolvedPipeline(
           metrics
         };
       }
-
       if (!(runsCompleted < maxRuns)) {
         return {
           stopReason: "max_runs",
@@ -475,9 +502,7 @@ async function runResolvedPipeline(
           metrics
         };
       }
-
       const taskIndex = plan.tasks.findIndex((task) => task.id === selection.task.id) + 1;
-
       let stepIndex: number | undefined;
       let totalSteps: number | undefined;
       if (selection.stepName && typeof selection.task.status === "object") {
@@ -485,7 +510,6 @@ async function runResolvedPipeline(
         totalSteps = stepStatuses.length;
         stepIndex = stepStatuses.filter((s) => s === "done").length + 1;
       }
-
       const taskProgress = {
         taskId: selection.task.id,
         taskTitle: selection.task.title,
@@ -495,21 +519,20 @@ async function runResolvedPipeline(
         completedTasks: plan.tasks.filter((task) => isTaskDone(task.status)).length,
         ...(stepIndex !== undefined ? { stepIndex, totalSteps } : {})
       };
-
       options.onTaskStart?.(taskProgress);
-
       const prompt = await resolveFileIncludes(
         buildExecutionPrompt({ selection, steps: stepsConfig.steps, planPath, vars: planVars }),
         options.cwd,
-        fs.readFile.bind(fs)
+        async (filePath: string) =>
+          new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+            await readFuseFile(fs, filePath, { noFollow: true })
+          )
       );
       const mode = resolveMode(selection.stepName, stepsConfig.steps);
-
       const taskStartTime = Date.now();
       const stepDef = selection.stepName ? stepsConfig.steps[selection.stepName] : undefined;
       const agent = stepDef?.agent ?? options.agent;
       const model = stepDef?.model ?? options.model;
-
       let result: AgentRunResult;
       try {
         const role = selection.stepName
@@ -556,7 +579,6 @@ async function runResolvedPipeline(
         }
         throw error;
       }
-
       if (result.usage) {
         metrics.totalInputTokens += result.usage.inputTokens;
         metrics.totalOutputTokens += result.usage.outputTokens;
@@ -581,7 +603,6 @@ async function runResolvedPipeline(
           ...(selection.stepName ? { lastStepName: selection.stepName } : {})
         };
       }
-
       const taskDurationMs = Date.now() - taskStartTime;
       const success = result.exitCode === 0;
       if (success) metrics.stepsCompleted += 1;
@@ -593,7 +614,6 @@ async function runResolvedPipeline(
       } else {
         metrics.tasksFailed += 1;
       }
-
       await writeTaskStatus({
         fs,
         planPath: absolutePlanPath,
@@ -603,7 +623,6 @@ async function runResolvedPipeline(
         status: success ? "done" : "failed",
         finalization: "pending"
       });
-
       if (lastGoodPlan) {
         lastGoodPlan.finalization = "pending";
         const cachedTask = lastGoodPlan.tasks.find((t) => t.id === selection.task.id);
@@ -617,9 +636,7 @@ async function runResolvedPipeline(
         }
         publishPlanProgress(lastGoodPlan);
       }
-
       runsCompleted += 1;
-
       options.onTaskComplete?.({
         ...taskProgress,
         durationMs: taskDurationMs,
@@ -627,7 +644,6 @@ async function runResolvedPipeline(
         taskCompleted,
         ...(result.usage ? { usage: result.usage } : {})
       });
-
       if (!success) {
         return {
           stopReason: "failed",

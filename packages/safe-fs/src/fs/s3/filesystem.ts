@@ -1,3 +1,5 @@
+import { S3RenameError } from "./rename-error.js";
+export { S3RenameError } from "./rename-error.js";
 import { posixPath as posix } from "../../contracts/portable-path.js";
 import { compareKeys } from "./key-order.js";
 import { createS3FuseFileSystem } from "./fuse.js";
@@ -47,22 +49,6 @@ interface NodeInfo {
   readonly metadata?: S3HeadOutput;
 }
 
-export class S3RenameError extends FsError {
-  readonly phase: "copy" | "delete";
-  readonly copiedKeys: readonly string[];
-  readonly deletedKeys: readonly string[];
-
-  constructor(source: string, destination: string, phase: "copy" | "delete", copied: string[], deleted: string[], cause: FsError) {
-    super(cause.code, {
-      syscall: "rename", path: source, dest: destination, cause,
-      message: `non-atomic S3 rename failed during ${phase}; destination copies or partial source deletions may remain`,
-    });
-    this.name = "S3RenameError";
-    this.phase = phase;
-    this.copiedKeys = Object.freeze([...copied]);
-    this.deletedKeys = Object.freeze([...deleted]);
-  }
-}
 
 function serviceCode(error: unknown): string | undefined {
   if (typeof error !== "object" || error === null) return undefined;
@@ -205,7 +191,7 @@ export class S3FileSystem implements FileSystem {
     registerS3EntryOwner(this, path => this.path(path), () => this.transport === transport
       && this.bucket === bucket && this.prefix === registeredPrefix, s3Comparison, options.compareEntry);
     registerEntryAuthority(this, compareOwnedS3Entries);
-    this.fuse = createS3FuseFileSystem(options, controls => this.admitRequest(controls, "fuse", ""));
+    this.fuse = createS3FuseFileSystem(options);
   }
 
   async compareEntry(path: string, peer: FileSystem, peerPath: string, options: FsOptions = {}): Promise<EntryComparison> {

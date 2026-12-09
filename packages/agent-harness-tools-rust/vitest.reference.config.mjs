@@ -11,14 +11,12 @@ export default defineConfig({
       enforce: "pre",
       transform(code, id) {
         if (
-          id !== path(new URL("run-logs.js", own)) &&
-          (!id.startsWith(path(root)) ||
-            (!id.endsWith(".test.ts") &&
-              !id.endsWith(".spec.ts") &&
-              !id.endsWith("test-helpers.ts")))
+          !id.startsWith(path(root)) ||
+          (!id.endsWith(".test.ts") && !id.endsWith(".spec.ts") && !id.endsWith("test-helpers.ts"))
         )
           return;
         const modules = new Map([
+          ["#harness-tools-filesystem", "default-filesystem"],
           ["./binary-exists.js", "binary-exists"],
           ["./workspace-transfer.js", "workspace-transfer"],
           ["./poe-command-execution.js", "poe-command-execution"],
@@ -63,14 +61,6 @@ export default defineConfig({
                   "terminates the full wrapped host command process group on inactivity timeout"
               )
                 return undefined;
-              if (
-                ts.isStringLiteral(node) &&
-                node.text === "node:fs/promises" &&
-                (id.endsWith("run-logs.test.ts") || id === path(new URL("run-logs.js", own)))
-              )
-                return ts.factory.createStringLiteral(
-                  path(new URL("tests/logs-fs.mjs", import.meta.url))
-                );
               if (ts.isStringLiteral(node) && modules.has(node.text))
                 return ts.factory.createStringLiteral(
                   path(
@@ -100,6 +90,7 @@ export default defineConfig({
       "run-poe-command.test.ts",
       "execution-env.test.ts",
       "log-stream.test.ts",
+      "filesystem-lifetime.test.ts",
       "plans.test.ts",
       "plans-metadata.test.ts",
       "plan-readiness.test.ts",
@@ -114,7 +105,9 @@ export default defineConfig({
       "run-queue.test.ts",
       "select-agent.test.ts",
       "worktree-path.test.ts"
-    ].map((name) => path(new URL(name, root))).concat(path(new URL("tests/portable-plans.test.ts", import.meta.url))),
+    ]
+      .map((name) => path(new URL(name, root)))
+      .concat(path(new URL("tests/portable-plans.test.ts", import.meta.url))),
     environment: "node",
     fileParallelism: false,
     maxWorkers: 1,

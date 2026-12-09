@@ -1,43 +1,71 @@
+import { native } from "./native.js";
+import type { FuseFileSystem, ResolvedFusePath } from "@poe-code/safe-fs/contracts";
+import { mkdirFusePath, resolveFusePath, rootFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
-import {createHash} from "node:crypto";
-import {mkdir,realpath} from "node:fs/promises";
-import {native} from "./native.js";
-import {assertContainedPath} from "./path-boundary.js";
-export interface ResolveRunLogDirOptions {planPath:string;runner:string;homeDir:string;}
-export interface RunLogFileSystem {mkdir(path:string,options?:{recursive?:boolean}):Promise<void>;realpath?(path:string):Promise<string>;}
-export function slugifyPlanPath(planPath:string):string {
- const base=path.basename(planPath);
- const normalized=path.normalize(path.isAbsolute(planPath)?planPath:path.resolve(planPath));
- const digest=createHash("sha256").update(normalized).digest("hex").slice(0,12);
- return native.harnessPlanSlug(base,digest);
+import { createHash } from "node:crypto";
+import { openDefaultFileSystem } from "./default-filesystem.js";
+import { assertContainedPath } from "./path-boundary.js";
+
+export interface ResolveRunLogDirOptions {
+  planPath: string;
+  runner: string;
+  homeDir: string;
 }
-export function makeRunLogFileName(role:string,date:Date=new Date()):string {
- const parts=[`${date.getUTCFullYear()}`,`${date.getUTCMonth()+1}`,`${date.getUTCDate()}`,`${date.getUTCHours()}`,`${date.getUTCMinutes()}`,`${date.getUTCSeconds()}`,`${date.getUTCMilliseconds()}`];
- return native.harnessLogFilename(role,parts);
+
+export function resolveRunLogDir(options: ResolveRunLogDirOptions): string {
+  const slug = slugifyPlanPath(options.planPath);
+  const logRoot = path.join(options.homeDir, ".poe-code", "logs");
+  const runLogDir = path.join(logRoot, options.runner, slug);
+  assertContainedPath(logRoot, runLogDir, "Runner must remain within the log root");
+  return runLogDir;
 }
-export function resolveRunLogDir(options:ResolveRunLogDirOptions):string {
- const slug=slugifyPlanPath(options.planPath),root=path.join(options.homeDir,".poe-code","logs"),directory=path.join(root,options.runner,slug);
- assertContainedPath(root,directory,"Runner must remain within the log root");
- return directory;
+
+export async function ensureSafeRunLogDir(
+  options: ResolveRunLogDirOptions & { fs?: FuseFileSystem }
+): Promise<string> {
+  const stateDir = path.join(options.homeDir, ".poe-code");
+  const runLogDir = resolveRunLogDir(options);
+  const fs = options.fs ?? (await openDefaultFileSystem("/"));
+  let root: ResolvedFusePath | undefined;
+  let failed = false;
+  try {
+    await mkdirFusePath(fs, stateDir, { recursive: true });
+    root = await resolveFusePath(fs, stateDir);
+    await mkdirFusePath(rootFuseFileSystem(fs, root), "/" + path.relative(stateDir, runLogDir), {
+      recursive: true
+    });
+    return runLogDir;
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    const cleanup: PromiseSettledResult<void>[] = await Promise.allSettled(
+      root ? [root.forget()] : []
+    );
+    if (!options.fs)
+      cleanup.push(...(await Promise.allSettled([Promise.resolve().then(() => fs.destroy())])));
+    const error = cleanup.find((result) => result.status === "rejected");
+    // eslint-disable-next-line no-unsafe-finally -- Only successful operations can be replaced by a cleanup failure.
+    if (!failed && error?.status === "rejected") throw error.reason;
+  }
 }
-const defaultFs:RunLogFileSystem={async mkdir(target,options){await mkdir(target,options);},realpath};
-async function existingContained(fs:RunLogFileSystem,stateDir:string,candidate:string,ignoreMissing=false):Promise<boolean>{
- try {
-  const resolveRealpath=fs.realpath??(async(target:string)=>path.resolve(target));
-  const [state,target]=await Promise.all([resolveRealpath(stateDir),resolveRealpath(candidate)]);
-  assertContainedPath(state,target,"Runner log directory resolves outside the poe-code state directory");return true;
- }catch(error){
-  if(ignoreMissing&&typeof error==="object"&&error!==null&&Object.prototype.hasOwnProperty.call(error,"code")&&(error as {code?:unknown}).code==="ENOENT")return false;
-  throw error;
- }
+
+export function slugifyPlanPath(planPath: string): string {
+  const base = path.basename(planPath);
+  const normalized = path.normalize(path.isAbsolute(planPath) ? planPath : path.resolve(planPath));
+  const digest = createHash("sha256").update(normalized).digest("hex").slice(0, 12);
+  return native.harnessPlanSlug(base, digest);
 }
-export async function ensureSafeRunLogDir(options:ResolveRunLogDirOptions&{fs?:RunLogFileSystem}):Promise<string>{
- const state=path.join(options.homeDir,".poe-code"),root=path.join(state,"logs"),directory=resolveRunLogDir(options),fs=options.fs??defaultFs;
- await fs.mkdir(state,{recursive:true});await fs.mkdir(root,{recursive:true});
- await existingContained(fs,state,root);
- const segments=path.relative(root,directory).split(path.sep).filter(Boolean);
- let current=root;
- for(const segment of segments){current=path.join(current,segment);if(!(await existingContained(fs,state,current,true)))break;}
- await fs.mkdir(directory,{recursive:true});await existingContained(fs,state,directory);
- return directory;
+
+export function makeRunLogFileName(role: string, date: Date = new Date()): string {
+  const parts = [
+    `${date.getUTCFullYear()}`,
+    `${date.getUTCMonth() + 1}`,
+    `${date.getUTCDate()}`,
+    `${date.getUTCHours()}`,
+    `${date.getUTCMinutes()}`,
+    `${date.getUTCSeconds()}`,
+    `${date.getUTCMilliseconds()}`
+  ];
+  return native.harnessLogFilename(role, parts);
 }

@@ -29,8 +29,7 @@
     "@poe-code/task-list-rust": "*",
     "memfs": "4.56.10",
     "@poe-code/poe-code-config-rust": "*",
-    "@poe-code/process-runner-rust": "*",
-    "@poe-code/safe-fs": "*"
+    "@poe-code/process-runner-rust": "*"
   },
   "files": [
     "dist",
@@ -46,5 +45,11 @@
     "type": "git",
     "url": "git+https://github.com/poe-platform/poe-code.git",
     "directory": "packages/agent-harness-tools-rust"
+  },
+  "dependencies": {
+    "@poe-code/safe-fs": "*"
+  },
+  "imports": {
+    "#config-extends-filesystem": "./dist/config/extends/default-filesystem.js"
   }
 }

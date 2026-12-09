@@ -36,7 +36,7 @@ describe("extractSchema", () => {
   it.each([undefined, new Budget({ arrayLength: 2000 }), new Budget({ maxSteps: 10000 })])(
     "evaluates large schemas with omitted or individual budgets: %s",
     async (budget) => {
-      const values = Array.from({ length: 1001 }, (_, index) => `value${index}`);
+      const values: [string, ...string[]] = ["value0", ...Array.from({ length: 1000 }, (_, index) => `value${index + 1}`)];
       const source = `export const schema = S.Enum(${JSON.stringify(values)});`;
       await expect(extractSchema(source, "/schema.ajs", { budget })).resolves.toEqual(S.Enum(values));
     }

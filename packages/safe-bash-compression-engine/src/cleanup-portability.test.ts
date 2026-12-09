@@ -1,6 +1,7 @@
+import { writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { CommandContext } from "safe-bash-contracts";
 import { createCodec, loadRawCodecFactory } from "./codec-loader.js";
@@ -38,12 +39,12 @@ for (const format of ["bzip2", "xz", "zstd"] as const) {
     for (const file of [false, true]) {
       await context.test(`${file ? "file" : "stdout"} operand preserves exact bytes`, async () => {
         const plain = Uint8Array.of(0, 255, 10, 128, 65, 0);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input", plain);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input", plain);
         const chunks: Uint8Array[] = [];
         const options = parseOptions(format, file ? ["-k", "/input"] : ["-c"]);
         const command: CommandContext = {
-          command: format, args: [], cwd: "/", env: {}, fs: fs.fuse!,
+          command: format, args: [], cwd: "/", env: {}, fs: fs,
           signal: new AbortController().signal,
           stdin: (async function* () { yield plain; })(),
           stdout: { async write(bytes) { chunks.push(new Uint8Array(bytes)); } },
@@ -52,13 +53,13 @@ for (const format of ["bzip2", "xz", "zstd"] as const) {
         const [plan] = await planOperands(command, options);
         assert.ok(plan);
         await runOperand(command, plan, options, new DecodedBudget());
-        const compressed = file ? await fs.readFile(plan.destination!) : Buffer.concat(chunks);
+        const compressed = file ? await readFuseFile(fs, plan.destination!) : Buffer.concat(chunks);
         const decoded: Uint8Array[] = [];
         await transform((async function* () { yield compressed; })(), async output => {
           for await (const bytes of output) decoded.push(new Uint8Array(bytes));
         }, parseOptions(format, ["-dc"]), command.signal);
         assert.deepEqual(Buffer.concat(decoded), Buffer.from(plain));
-        assert.deepEqual(await fs.readFile("/input"), plain);
+        assert.deepEqual(await readFuseFile(fs, "/input"), plain);
       });
     }
   });

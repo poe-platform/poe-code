@@ -423,7 +423,7 @@ cat /workspace/docs/report.docx
         );
 
         // Bridge VFS via createNodeFsBridge
-        const bridged = createNodeFsBridge(h.fs, { cwd: "/workspace" });
+        const bridged = createNodeFsBridge((h.fs).fuse!, { cwd: "/workspace" });
         await bridged.writeFile("/workspace/from-bridge.txt", "bridged-payload\n");
         const verify = await shellMod.exec(`cat /workspace/from-bridge.txt`);
         assert.equal(verify.stdout, "bridged-payload\n");

@@ -4,7 +4,7 @@ import { DeviceFileSystem } from "../src/fs/devices/index.js";
 import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { MountFileSystem } from "../src/fs/mount/index.js";
 import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { scopeFileSystem } from "../src/fs/scoped.js";
 import { S3FileSystem } from "../src/fs/s3/filesystem.js";
 import { MockS3Client } from "../src/fs/s3/mock.js";
@@ -68,7 +68,7 @@ for (const backend of backends) {
         const root = new MemoryFileSystem();
         expect(root.capabilities.atomicTreeRemoval).toBe(true);
         fs = new DeviceFileSystem(new MountFileSystem({ root, mounts: {
-          "/remote": scopeFileSystem(withFileSystemQuota(fs, { maxBytes: 1024 }), () => {}, new AbortController().signal),
+          "/remote": scopeFileSystem(createQuotaFuseFileSystem((fs).fuse!, { maxBytes: 1024 }), () => {}, new AbortController().signal),
         } }));
         path = "/remote/temporary";
       }

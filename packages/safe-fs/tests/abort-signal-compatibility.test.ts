@@ -1,17 +1,18 @@
+import { writeFuseFile, readFuseFileStream, readFuseFile, renameFusePath, statFusePath, rmdirFusePath } from '@poe-code/safe-fs/core';
 import { getEventListeners } from "node:events";
 import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   FsError,
-  MemoryFileSystem,
+  createMemoryFuseFileSystem,
   MockS3Client,
-  S3FileSystem,
-  WebDavFileSystem,
+  createS3FuseFileSystem,
+  createWebDavFuseFileSystem,
   collectBytes,
   createNodeFsBridge,
   createS3Transport,
   toByteSource
 } from "../src/index.js";
-import type { WebDavFetch, WebDavFileSystemOptions } from "../src/index.js";
+import type { WebDavFetch, WebDavFuseOptions } from "../src/index.js";
 
 const originalAny = Object.getOwnPropertyDescriptor(AbortSignal, "any");
 const originalTimeout = Object.getOwnPropertyDescriptor(AbortSignal, "timeout");
@@ -31,9 +32,9 @@ afterAll(() => {
 describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (profile) => {
   let observedSignals: AbortSignal[];
 
-  function createObservedWebDav(options: WebDavFileSystemOptions): WebDavFileSystem {
+  function createObservedWebDav(options: WebDavFuseOptions): ReturnType<typeof createWebDavFuseFileSystem> {
     const binding = options.atomicEmptyDirectory;
-    return new WebDavFileSystem({
+    return createWebDavFuseFileSystem({
       ...options,
       fetch(url, init) {
         expect(init.signal).toBeInstanceOf(AbortSignal);
@@ -77,10 +78,10 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
   });
 
   it("keeps the single-signal bridge path working", async () => {
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/file", bytes);
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/file", bytes);
     const caller = new AbortController();
-    const bridge = createNodeFsBridge(filesystem, { signal: caller.signal });
+    const bridge = createNodeFsBridge((filesystem), { signal: caller.signal });
     expect(await bridge.readFile("/file", "hex")).toBe("0080ff");
     expectReleased(caller.signal);
   });
@@ -88,7 +89,7 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
   it("combines bridge and per-call signals through successful reads and writes", async () => {
     const configured = new AbortController();
     const caller = new AbortController();
-    const bridge = createNodeFsBridge(new MemoryFileSystem(), { signal: configured.signal });
+    const bridge = createNodeFsBridge((createMemoryFuseFileSystem()), { signal: configured.signal });
     for (let iteration = 0; iteration < 3; iteration += 1) {
       await bridge.writeFile("/file", bytes, { signal: caller.signal });
       expect(await bridge.readFile("/file", { encoding: "hex", signal: caller.signal })).toBe(
@@ -105,9 +106,9 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
       const caller = new AbortController();
       const reason = Object.freeze({ source: first });
       const laterReason = Object.freeze({ source: "later" });
-      const filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/file", bytes);
-      const core = filesystem.fuse!;
+      const filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/file", bytes);
+      const core = filesystem;
       onTestFinished(() => core.destroy());
       const release = vi.spyOn(core, "release");
       let retired!: () => void;
@@ -124,7 +125,7 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
         forwarded?.throwIfAborted();
         return bytes;
       });
-      const bridge = createNodeFsBridge(filesystem, { signal: configured.signal });
+      const bridge = createNodeFsBridge((filesystem), { signal: configured.signal });
       await expect(bridge.readFile("/file", { signal: caller.signal })).rejects.toMatchObject({
         code: "ABORT_ERR"
       });
@@ -142,10 +143,10 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
     const caller = new AbortController();
     configured.abort(Object.freeze({ source: "configured" }));
     caller.abort(Object.freeze({ source: "caller" }));
-    const filesystem = new MemoryFileSystem();
-    const read = vi.spyOn(filesystem.fuse!, "lookup");
-    onTestFinished(() => filesystem.fuse!.destroy());
-    const bridge = createNodeFsBridge(filesystem, { signal: configured.signal });
+    const filesystem = createMemoryFuseFileSystem();
+    const read = vi.spyOn(filesystem, "lookup");
+    onTestFinished(() => filesystem.destroy());
+    const bridge = createNodeFsBridge((filesystem), { signal: configured.signal });
     await expect(bridge.readFile("/file", { signal: caller.signal })).rejects.toMatchObject({
       code: "ABORT_ERR"
     });
@@ -157,14 +158,14 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
     const configured = new AbortController();
     const caller = new AbortController();
     const failure = new Error("backing read failed");
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/file", bytes);
-    const core = filesystem.fuse!;
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/file", bytes);
+    const core = filesystem;
     onTestFinished(() => core.destroy());
     const release = vi.spyOn(core, "release");
     const forget = vi.spyOn(core, "forget");
     vi.spyOn(core, "read").mockRejectedValue(failure);
-    const bridge = createNodeFsBridge(filesystem, { signal: configured.signal });
+    const bridge = createNodeFsBridge((filesystem), { signal: configured.signal });
     await expect(bridge.readFile("/file", { signal: caller.signal })).rejects.toBe(failure);
     expect(release).toHaveBeenCalledOnce();
     expect(forget).toHaveBeenCalledOnce();
@@ -173,10 +174,10 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
 
   it("streams S3 reads with an explicit caller signal", async () => {
     const transport = new MockS3Client({ buckets: ["test"] });
-    const filesystem = new S3FileSystem({ transport, bucket: "test" });
-    await filesystem.writeFile("/file", bytes);
+    const filesystem = createS3FuseFileSystem({ transport, bucket: "test" });
+    await writeFuseFile(filesystem, "/file", bytes);
     const caller = new AbortController();
-    const result = await collectBytes(filesystem.readStream!("/file", { signal: caller.signal }), {
+    const result = await collectBytes(readFuseFileStream(filesystem, "/file", { signal: caller.signal }), {
       maxBytes: bytes.length
     });
     expect(result).toEqual(bytes);
@@ -185,22 +186,22 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
 
   it("streams S3 writes with an explicit caller signal", async () => {
     const transport = new MockS3Client({ buckets: ["test"] });
-    const filesystem = new S3FileSystem({ transport, bucket: "test" });
+    const filesystem = createS3FuseFileSystem({ transport, bucket: "test" });
     const caller = new AbortController();
-    await filesystem.writeStream!("/file", toByteSource(bytes), { signal: caller.signal });
-    expect(await filesystem.readFile("/file")).toEqual(bytes);
+    await filesystem.publish!(filesystem.root, new TextEncoder().encode("file"), toByteSource(bytes), { expected: null, signal: caller.signal });
+    expect(await readFuseFile(filesystem, "/file", { maxBytes: bytes.length })).toEqual(bytes);
     expectReleased(caller.signal);
   });
 
   it("uses the S3 conditional-PUT rename fallback with a caller signal", async () => {
     const client = new MockS3Client({ buckets: ["test"] });
     const transport = createS3Transport(client, { ...client.capabilities, conditionalCopy: false });
-    const filesystem = new S3FileSystem({ transport, bucket: "test" });
-    await filesystem.writeFile("/source", bytes);
+    const filesystem = createS3FuseFileSystem({ transport, bucket: "test" });
+    await writeFuseFile(filesystem, "/source", bytes);
     const caller = new AbortController();
-    await filesystem.rename("/source", "/destination", { signal: caller.signal });
-    expect(await filesystem.readFile("/destination")).toEqual(bytes);
-    await expect(filesystem.stat("/source")).rejects.toMatchObject({ code: "ENOENT" });
+    await renameFusePath(filesystem, "/source", "/destination", { signal: caller.signal });
+    expect(await readFuseFile(filesystem, "/destination", { maxBytes: bytes.length })).toEqual(bytes);
+    await expect(statFusePath(filesystem, "/source")).rejects.toMatchObject({ code: "ENOENT" });
     expectReleased(caller.signal);
   });
 
@@ -212,14 +213,14 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
       forwarded = options?.abortSignal;
       return get(input, options);
     });
-    const filesystem = new S3FileSystem({ transport, bucket: "test" });
-    await filesystem.writeFile("/file", bytes);
+    const filesystem = createS3FuseFileSystem({ transport, bucket: "test" });
+    await writeFuseFile(filesystem, "/file", bytes);
     const caller = new AbortController();
-    const iterator = filesystem.readStream!("/file", { signal: caller.signal })[
+    const iterator = readFuseFileStream(filesystem, "/file", { signal: caller.signal })[
       Symbol.asyncIterator
     ]();
     expect((await iterator.next()).value).toEqual(bytes);
-    await iterator.return?.();
+    await iterator.return?.(undefined);
     expect(forwarded?.aborted).toBe(true);
     expect(caller.signal.aborted).toBe(false);
     expectReleased(caller.signal);
@@ -237,20 +238,20 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
       caller.abort(reason);
       return output;
     });
-    const filesystem = new S3FileSystem({ transport, bucket: "test" });
-    await filesystem.writeFile("/file", bytes);
+    const filesystem = createS3FuseFileSystem({ transport, bucket: "test" });
+    await writeFuseFile(filesystem, "/file", bytes);
     await expect(
-      collectBytes(filesystem.readStream!("/file", { signal: caller.signal }), {
+      collectBytes(readFuseFileStream(filesystem, "/file", { signal: caller.signal }), {
         maxBytes: bytes.length
       })
-    ).rejects.toMatchObject({ code: "ECANCELED" });
+    ).rejects.toBe(reason);
     expect(forwarded?.reason).toBe(reason);
     expectReleased(caller.signal);
   });
 
   it("releases the S3 caller after an upload producer rejects", async () => {
     const transport = new MockS3Client({ buckets: ["test"] });
-    const filesystem = new S3FileSystem({ transport, bucket: "test" });
+    const filesystem = createS3FuseFileSystem({ transport, bucket: "test" });
     const caller = new AbortController();
     const failure = new Error("upload producer failed");
     const source = (async function* () {
@@ -258,8 +259,8 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
       throw failure;
     })();
     await expect(
-      filesystem.writeStream!("/file", source, { signal: caller.signal })
-    ).rejects.toMatchObject({ code: "EIO", cause: failure });
+      filesystem.publish!(filesystem.root, new TextEncoder().encode("file"), source, { expected: null, signal: caller.signal })
+    ).rejects.toBe(failure);
     expectReleased(caller.signal);
   });
 
@@ -267,9 +268,9 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
     const fetch = vi.fn<WebDavFetch>(async () => new Response(properties, { status: 207 }));
     const filesystem = createObservedWebDav({ baseUrl: "https://example.invalid/dav/", fetch });
     const caller = new AbortController();
-    expect(await filesystem.stat("/file", { signal: caller.signal })).toMatchObject({
+    expect((await filesystem.lookup(filesystem.root, new TextEncoder().encode("file"), { signal: caller.signal } )).attr).toMatchObject({
       type: "file",
-      size: bytes.length
+      size: BigInt(bytes.length)
     });
     expect(fetch).toHaveBeenCalledOnce();
     expectWebDavReleased(1, caller.signal);
@@ -280,7 +281,7 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
     const fetch = vi.fn<WebDavFetch>().mockRejectedValue(failure);
     const filesystem = createObservedWebDav({ baseUrl: "https://example.invalid/dav/", fetch });
     const caller = new AbortController();
-    await expect(filesystem.stat("/file", { signal: caller.signal })).rejects.toMatchObject({
+    await expect(filesystem.lookup(filesystem.root, new TextEncoder().encode("file"), { signal: caller.signal })).rejects.toMatchObject({
       code: "EIO",
       cause: failure
     });
@@ -289,14 +290,14 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
 
   it("releases WebDAV request signals when a read iterator returns early", async () => {
     const fetch: WebDavFetch = async (_url, init) =>
-      init.method === "PROPFIND" ? new Response(properties, { status: 207 }) : new Response(bytes);
+      init.method === "PROPFIND" ? new Response(properties, { status: 207 }) : new Response(bytes, { headers: { ETag: '"version"' } });
     const filesystem = createObservedWebDav({ baseUrl: "https://example.invalid/dav/", fetch });
     const caller = new AbortController();
-    const iterator = filesystem
-      .readStream("/file", { signal: caller.signal })
-      [Symbol.asyncIterator]();
-    expect((await iterator.next()).value).toEqual(bytes);
-    await iterator.return?.(undefined);
+    const entry = await filesystem.lookup(filesystem.root, new TextEncoder().encode("file"), { signal: caller.signal });
+    const fh = await filesystem.open(entry.ino, { signal: caller.signal });
+    expect(await filesystem.read(entry.ino, fh, 0n, 1, { signal: caller.signal })).toEqual(bytes.slice(0, 1));
+    await filesystem.release(entry.ino, fh);
+    await filesystem.forget(entry.ino, 1);
     expect(caller.signal.aborted).toBe(false);
     expectWebDavReleased(2, caller.signal);
   });
@@ -316,7 +317,7 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
       throw failure;
     });
     await expect(
-      filesystem.writeStream("/file", toByteSource(bytes), { flag: "wx", signal: caller.signal })
+      filesystem.publish!(filesystem.root, new TextEncoder().encode("file"), toByteSource(bytes), { expected: null, signal: caller.signal })
     ).rejects.toBe(failure);
     expect(fetch).not.toHaveBeenCalled();
     expectWebDavReleased(0, caller.signal);
@@ -336,9 +337,8 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
         }
       }
     });
-    vi.spyOn(filesystem, "stat").mockResolvedValue(await new MemoryFileSystem().stat("/"));
     const caller = new AbortController();
-    await expect(filesystem.rmdir("/empty", { signal: caller.signal })).rejects.toBe(failure);
+    await expect(filesystem.rmdir!(filesystem.root, new TextEncoder().encode("empty"), { signal: caller.signal })).rejects.toBe(failure);
     expectWebDavReleased(1, caller.signal);
   });
 
@@ -366,8 +366,8 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
       requestStreamSupport: true
     });
     const caller = new AbortController();
-    await filesystem.writeStream("/file", toByteSource(bytes), {
-      flag: "wx",
+    await filesystem.publish!(filesystem.root, new TextEncoder().encode("file"), toByteSource(bytes), {
+      expected: null,
       ...(withCaller ? { signal: caller.signal } : {})
     });
     expect(uploaded).toEqual(Array.from(bytes));
@@ -407,16 +407,14 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
       });
       const wait = setTimeout(() => {}, 1000);
       try {
-        const failure: unknown = await filesystem
-          .stat("/file", { signal: caller.signal })
+        const failure: unknown = await filesystem.lookup(filesystem.root, new TextEncoder().encode("file"), { signal: caller.signal })
           .catch((error: unknown) => error);
-        expect(failure).toMatchObject({
-          code: winner === "caller" ? "ECANCELED" : "ETIMEDOUT",
-          cause: reason
-        });
-        expect(failure).toBeInstanceOf(FsError);
-        if (!(failure instanceof FsError)) throw new Error("Expected the original filesystem error");
-        expect(failure.cause).toBe(reason);
+        if (winner === "caller") expect(failure).toBe(reason);
+        else {
+          expect(failure).toMatchObject({ code: "ETIMEDOUT", cause: reason });
+          expect(failure).toBeInstanceOf(FsError);
+          expect((failure as FsError).cause).toBe(reason);
+        }
         expect(forwarded?.reason).toBe(reason);
         if (winner === "timeout") {
           expect(reason).toBeInstanceOf(DOMException);
@@ -454,9 +452,8 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
       fetch,
       atomicEmptyDirectory: { namespaceUrl: "https://example.invalid/dav/", removeEmptyDirectory }
     });
-    vi.spyOn(filesystem, "stat").mockResolvedValue(await new MemoryFileSystem().stat("/"));
     const caller = new AbortController();
-    await filesystem.rmdir("/empty", { signal: caller.signal });
+    await filesystem.rmdir!(filesystem.root, new TextEncoder().encode("empty"), { signal: caller.signal });
     expect(removeEmptyDirectory).toHaveBeenCalledOnce();
     expect(removeEmptyDirectory.mock.calls[0]?.[0]).toMatchObject({
       operation: "atomic-empty-rmdir/v1",

@@ -6,7 +6,7 @@ import { RealFileSystem } from "../src/fs/real/index.js";
 import { MountFileSystem } from "../src/fs/mount/index.js";
 import { OverlayFileSystem } from "../src/fs/overlay/index.js";
 import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { S3FileSystem } from "../src/fs/s3/filesystem.js";
 import { MockS3Client } from "../src/fs/s3/mock.js";
 import { WebDavFileSystem } from "../src/fs/webdav/webdav.js";
@@ -249,7 +249,7 @@ describe("descriptor stream composition", () => {
   it.each(["readonly", "quota", "overlay"])("masks the stock claim through %s", async (kind) => {
     const memory = new MemoryFileSystem();
     const filesystem: FileSystem = kind === "readonly" ? new ReadOnlyFileSystem(memory)
-      : kind === "quota" ? withFileSystemQuota(memory, { maxBytes: 32 })
+      : kind === "quota" ? createQuotaFuseFileSystem((memory).fuse!, { maxBytes: 32 })
       : new OverlayFileSystem({ upper: memory, lower: new MemoryFileSystem() });
     expect(filesystem.capabilities.descriptorWriteStream).toBe(false);
     expect((await filesystem.capabilitiesFor?.("/new") ?? filesystem.capabilities).descriptorWriteStream).toBe(false);

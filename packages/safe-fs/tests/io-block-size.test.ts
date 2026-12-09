@@ -4,7 +4,7 @@ import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { MountFileSystem } from "../src/fs/mount/index.js";
 import { OverlayFileSystem } from "../src/fs/overlay/index.js";
 import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { bridgeStats } from "../src/bridge/stats.js";
 
 function geometryFileSystem(preferredSize?: number): FileSystem {
@@ -47,7 +47,7 @@ const wrappers: Record<string, (backend: FileSystem) => FileSystem> = {
   readonly: backend => new ReadOnlyFileSystem(backend),
   mount: backend => new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/volume": backend } }),
   overlay: backend => new OverlayFileSystem({ lower: backend, upper: new MemoryFileSystem() }),
-  quota: backend => withFileSystemQuota(backend, { maxBytes: 1024 }),
+  quota: backend => createQuotaFuseFileSystem((backend).fuse!, { maxBytes: 1024 }),
 };
 
 describe.each(Object.entries(wrappers))("%s preferred I/O metadata", (name, wrap) => {

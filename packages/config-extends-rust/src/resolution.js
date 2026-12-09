@@ -1,11 +1,11 @@
 import path from 'node:path';
-import {readFile,realpath} from 'node:fs/promises';
+import {openDefaultFileSystem} from '#config-extends-filesystem';
+import {readFuseFile,realpathFusePath,resolveFusePath,rootFuseFileSystem} from '@poe-code/safe-fs/runtime-core';
 import {native} from './native.js';
 import {parseDocument,mergeLayers} from './index.js';
 import {Snapshot} from './frontmatter/config/snapshot.js';
 import {createTemplateEngine} from './design/engine.js';
 const {renderTemplate}=createTemplateEngine(native),pool=[];
-const nativeFs={readFile,realpath};
 // This only marshals own, admitted values. Original data layers and views remain foreign.
 function encode(root,references=[]){
  const output=new Snapshot(),active=new Set(),pending=[{value:root,depth:0}];let count=0;
@@ -34,7 +34,7 @@ function encode(root,references=[]){
 function ownCode(error,code){return error!==null&&(typeof error==='object'||typeof error==='function')&&Object.prototype.hasOwnProperty.call(error,'code')&&error.code===code;}
 function contains(directory,file){const relative=path.relative(path.resolve(directory),path.resolve(file));return relative!=='..'&&!relative.startsWith(`..${path.sep}`)&&!path.isAbsolute(relative);}
 function restore(result,references){for(const[parts,id]of result.references??[]){let parent=result;for(let index=0;index<parts.length-1;index++)parent=parent[parts[index]];Object.defineProperty(parent,parts.at(-1),{value:id<0?undefined:references[id],enumerable:true,writable:true,configurable:true});}delete result.references;return result;}
-async function drive(mode,config,fs,view){
+async function drive(mode,config,documents,view){
  const references=[],errors=[],machine=pool.pop()??new native.ExtendsResolution();
  function hook(operation,args){
   try{
@@ -62,11 +62,8 @@ async function drive(mode,config,fs,view){
    let response;
    try{
     let value;
-    if(result.request==='read'){
-     value='capabilities' in fs
-      ?new TextDecoder().decode(await fs.readFile(result.path))
-      :await fs.readFile(result.path,'utf8');
-    }else value=await fs.realpath(result.path);
+    if(result.request==='read')value=await documents.readDocument(result.path);
+    else value=await documents.resolvePath(result.path);
     response={value};
    }
    catch(error){const id=errors.push(error)-1;response=ownCode(error,'ENOENT')?{missing:id}:{error:id,notdir:ownCode(error,'ENOTDIR')};}
@@ -77,8 +74,12 @@ async function drive(mode,config,fs,view){
   return restore(result,references);
  }finally{machine.discard();if(pool.length<8)pool.push(machine);}
 }
-export async function findBase(name,bases,fs){return drive('findBase',{name,bases},fs);}
+export async function findBase(name,bases,fs){return drive('findBase',{name,bases},{readDocument:async file=>new TextDecoder().decode(await readFuseFile(fs,file))});}
 export async function resolve(chain,options){
+ const {fs,...settings}=options;
+ return resolveDocuments(chain,{...settings,readDocument:async file=>new TextDecoder().decode(await readFuseFile(fs,file))});
+}
+export async function resolveDocuments(chain,options){
  // Classification checks presence without invoking original data getters.
  const classified=[];
  for(const layer of chain){
@@ -87,7 +88,7 @@ export async function resolve(chain,options){
   if('path' in layer){classified.push({kind:'base',source:layer.source,path:layer.path});continue;}
   classified.push({kind:'ignored'});
  }
- const prepared=await drive('resolve',{chain:classified,autoExtend:options.autoExtend===true,validate:options.validate===true,hasView:options.view!==undefined},options.fs,options.view);
+ const prepared=await drive('resolve',{chain:classified,autoExtend:options.autoExtend===true,validate:options.validate===true,hasView:options.view!==undefined},options,options.view);
  const index=prepared.documentIndex;
  const result=mergeLayers([...chain.slice(0,index).filter(layer=>'data' in layer),...prepared.layers,...chain.slice(index+1).filter(layer=>'data' in layer)]);
  if(prepared.promptSource!==null&&Object.hasOwn(result.sources,'prompt')&&result.sources.prompt===prepared.documentSource)result.sources.prompt=prepared.promptSource;
@@ -95,5 +96,33 @@ export async function resolve(chain,options){
 }
 export async function resolvePromptDocument(input){
  const config={cwd:input.cwd,filePath:input.filePath,content:input.content,optional:input.optional===true,basePaths:input.basePaths??[],baseDocuments:input.baseDocuments??[],validate:input.validate};
- return drive('promptDocument',config,input.fs??nativeFs,input.variables);
+ const fs=input.fs??await openDefaultFileSystem('/');
+ const roots=[path.resolve(input.cwd),...config.basePaths.map(value=>path.resolve(value)),...config.baseDocuments.map(value=>path.dirname(path.resolve(value.filePath)))];
+ const retained=new Map();
+ async function rooted(file){
+  const absolute=path.resolve(file),rootPath=roots.find(root=>contains(root,absolute));
+  if(rootPath===undefined)throw new Error(`Prompt document path escapes configured root: ${file}`);
+  let acquisition=retained.get(rootPath);
+  if(!acquisition){acquisition=resolveFusePath(fs,rootPath);retained.set(rootPath,acquisition);}
+  const root=await acquisition;
+  return {rootPath,view:rootFuseFileSystem(fs,root),relative:'/'+path.relative(rootPath,absolute)};
+ }
+ let result,failure,failed=false;
+ try{
+  result=await drive('promptDocument',config,{
+   async readDocument(file){const {view,relative}=await rooted(file);return new TextDecoder().decode(await readFuseFile(view,relative));},
+   async resolvePath(file){
+    const {rootPath,view,relative}=await rooted(file);
+    try{return path.join(rootPath,await realpathFusePath(view,relative));}
+    catch(error){if(ownCode(error,'EACCES'))throw new Error(`Prompt document path escapes configured root: ${file}`,{cause:error});throw error;}
+   }
+  },input.variables);
+ }catch(error){failed=true;failure=error;}
+ const acquisitions=await Promise.allSettled(retained.values());
+ const cleaned=await Promise.allSettled(acquisitions.flatMap(result=>result.status==='fulfilled'?[result.value.forget()]:[]));
+ if(!input.fs)cleaned.push(...await Promise.allSettled([Promise.resolve().then(()=>fs.destroy())]));
+ if(failed)throw failure;
+ const cleanupFailure=cleaned.find(result=>result.status==='rejected');
+ if(cleanupFailure)throw cleanupFailure.reason;
+ return result;
 }

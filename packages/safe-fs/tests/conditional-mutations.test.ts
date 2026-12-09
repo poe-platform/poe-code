@@ -4,7 +4,7 @@ import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { MountFileSystem } from "../src/fs/mount/index.js";
 import { DeviceFileSystem } from "../src/fs/devices/index.js";
 import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { retainFileSystemCleanup, scopeFileSystem } from "../src/fs/scoped.js";
 import type { FileSystem } from "../src/contracts/filesystem.js";
 import { FsError } from "../src/contracts/errors.js";
@@ -123,7 +123,7 @@ test("conditional cleanup budget refuses without deleting a file", async () => {
 
 test("readonly and quota views do not advertise or expose conditional mutation bypasses", async () => {
   const fs = new MemoryFileSystem();
-  for (const view of [new ReadOnlyFileSystem(fs), withFileSystemQuota(fs, { maxBytes: 10 })] as FileSystem[]) {
+  for (const view of [new ReadOnlyFileSystem(fs), createQuotaFuseFileSystem((fs).fuse!, { maxBytes: 10 })] as FileSystem[]) {
     assert.equal(view.capabilities.atomicFileMutation, false);
     assert.equal((await view.capabilitiesFor?.("/file") ?? view.capabilities).atomicFileMutation, false);
     assert.equal(view.writeFileConditional, undefined);

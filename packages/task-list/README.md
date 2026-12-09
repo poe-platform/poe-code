@@ -14,12 +14,12 @@ Multi-list task manager with pluggable storage backends.
 
 The task lifecycle is `draft -> planned -> in-progress -> done -> archived`. `archived` is terminal.
 
-In Workers or browsers, pass a `@poe-code/safe-fs` filesystem through `fs` for Markdown and YAML stores. It must support exclusive writes, rename, unlink, and rmdir for atomic updates and locks. Node uses its host filesystem by default. GitHub stores work with an explicit `auth.token`; automatic `gh` authentication requires a host runner.
+In Workers or browsers, pass a native `@poe-code/safe-fs` `FuseFileSystem` through `fs` for Markdown and YAML stores. It must support exclusive writes, rename, unlink, and rmdir for atomic updates and locks. Node opens a native host filesystem by default; call `await taskList.close()` when finished. Injected filesystems remain caller-owned. GitHub stores work with an explicit `auth.token`; automatic `gh` authentication requires a host runner.
 
 ## Public API
 
 - `openTaskList(options)`: opens a task store and returns a `TaskList`
-- `TaskList`: top-level interface for listing lists, querying all tasks, and resolving qualified IDs
+- `TaskList`: top-level interface for listing lists, querying all tasks, resolving qualified IDs, and `close()` to release its owned filesystem
 - `Tasks`: per-list interface for create, update, `fire`, `canFire`, `events`, delete, `move`, `reorder`, and list operations
 - `Task`: normalized task record with `list`, `id`, `qualifiedId`, `name`, `state`, `description`, and `metadata`
 - `TaskState`: `"draft" | "planned" | "in-progress" | "done" | "archived"`
@@ -58,7 +58,7 @@ Pass a custom machine with `openTaskList({ stateMachine })`. If omitted, the pac
 | `create`          | `boolean`                                      | `false`                    | Creates missing storage for the selected backend when enabled.                                                    |
 | `singleList`      | `string`                                       | unset                      | `markdown-dir` only. Treats `path` as one list with this name instead of one subdirectory per list.               |
 | `frontmatterMode` | `"strict" \| "passthrough"`                    | `"strict"`                 | `markdown-dir` only. `passthrough` preserves non-task frontmatter and allows files without a frontmatter block.   |
-| `fs`              | `TaskListFs`                                   | `node:fs/promises` adapter | Injectable filesystem, primarily for tests.                                                                       |
+| `fs`              | `FuseFileSystem`                                   | native host filesystem | Caller-owned native filesystem.                                                                       |
 | `stateMachine`    | `StateMachineDef`                              | `defaultStateMachine`      | Overrides the task lifecycle used by `create`, `fire`, `canFire`, and `events`.                                   |
 
 ## Environment Variables

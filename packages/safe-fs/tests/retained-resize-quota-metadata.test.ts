@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { DirectoryEntry, FileSystem } from "../src/contracts/filesystem.js";
 import { MemoryFileSystem } from "../src/fs/memory/index.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 
 function deferred<Value>() {
   let resolve!: (value: Value) => void;
@@ -21,7 +21,7 @@ async function fixture() {
       return typeof value === "function" ? value.bind(memory) : value;
     },
   });
-  return { memory, entered, metadata, quota: withFileSystemQuota(filesystem, { maxBytes: 64 }) };
+  return { memory, entered, metadata, quota: createQuotaFuseFileSystem((filesystem).fuse!, { maxBytes: 64 }) };
 }
 
 it("does not retain an opened resize handle behind canceled opaque quota census metadata", async () => {
@@ -88,7 +88,7 @@ it("does not acquire after a post-census resize-method getter cancels", async ()
       return typeof value === "function" ? value.bind(memory) : value;
     },
   });
-  const quota = withFileSystemQuota(filesystem, { maxBytes: 64 });
+  const quota = createQuotaFuseFileSystem((filesystem).fuse!, { maxBytes: 64 });
   const outcome = await quota.openResizeFile!("/new", { create: true, signal: controller.signal })
     .then(handle => ({ handle }), error => ({ error }));
   if ("handle" in outcome) await outcome.handle.close();

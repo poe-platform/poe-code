@@ -1,12 +1,13 @@
+import { writeFuseFile, mkdirFusePath, symlinkFusePath } from '@poe-code/safe-fs/core';
 import { Buffer } from "node:buffer";
 import { describe, expect, it } from "vitest";
-import { createFsBridge, MemoryFileSystem, resolvePath } from "../src/core.js";
-import type { DirectoryEntry, FileStat, FsBridgeCodec, FsOptions, ReadDirectoryOptions } from "../src/core.js";
+import { createFsBridge, createMemoryFuseFileSystem } from "../src/core.js";
+import type { FuseStat, FsBridgeCodec } from "../src/core.js";
 import { createNodeFsBridge } from "../src/node/filesystem.js";
 
-const characterMetadata: FileStat = {
-  type: "character", mode: 0o020666, size: 0,
-  atimeMs: 1, mtimeMs: 2, ctimeMs: 3,
+const characterMetadata: FuseStat = {
+  type: "character", mode: 0o020666, size: 0n,
+  atimeNs: 1_000_000n, mtimeNs: 2_000_000n, ctimeNs: 3_000_000n,
 };
 
 const codec: FsBridgeCodec = {
@@ -21,31 +22,33 @@ const codec: FsBridgeCodec = {
   },
 };
 
-class CharacterMetadataFileSystem extends MemoryFileSystem {
-  override async stat(path: string, options?: FsOptions): Promise<FileStat> {
-    options?.signal?.throwIfAborted();
-    const resolved = resolvePath("/", path);
-    return resolved === "/character" || resolved === "/link" ? { ...characterMetadata } : super.stat(path, options);
-  }
-
-  override async lstat(path: string, options?: FsOptions): Promise<FileStat> {
-    options?.signal?.throwIfAborted();
-    return resolvePath("/", path) === "/character" ? { ...characterMetadata } : super.lstat(path, options);
-  }
-
-  override async readdir(path: string, options?: ReadDirectoryOptions): Promise<DirectoryEntry[]> {
-    const entries = await super.readdir(path, options);
-    return resolvePath("/", path) === "/" ? [...entries, { name: "character", type: "character" }] : entries;
-  }
-}
-
 async function fixture(node: boolean) {
-  const fs = new CharacterMetadataFileSystem();
-  await fs.writeFile("/regular", new Uint8Array([1]));
-  await fs.mkdir("/directory");
-  await fs.writeFile("/directory/note", new Uint8Array([2]));
-  await fs.symlink("/character", "/link");
-  return node ? createNodeFsBridge(fs) : createFsBridge(fs, { codec });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/regular", new Uint8Array([1]));
+  await mkdirFusePath(fs, "/directory");
+  await writeFuseFile(fs, "/directory/note", new Uint8Array([2]));
+  await symlinkFusePath(fs, "/character", "/link");
+  await writeFuseFile(fs, "/character", new Uint8Array());
+  const core = fs;
+  const character = await core.lookup(core.root, new TextEncoder().encode("character"));
+  await core.forget(character.ino, 1);
+  const lookup = core.lookup;
+  const getattr = core.getattr;
+  const readdir = core.readdir;
+  core.lookup = async (...args) => {
+    const entry = await lookup(...args);
+    return entry.attr.ino === character.attr.ino ? { ...entry, attr: characterMetadata } : entry;
+  };
+  core.getattr = async (...args) => {
+    const stat = await getattr(...args);
+    return stat.ino === character.attr.ino ? characterMetadata : stat;
+  };
+  core.readdir = async (...args) => {
+    const page = await readdir(...args);
+    return { ...page, entries: page.entries.map(entry =>
+      new TextDecoder().decode(entry.name) === "character" ? { ...entry, type: "character" as const } : entry) };
+  };
+  return node ? createNodeFsBridge(core) : createFsBridge(core, { codec });
 }
 
 describe.each([false, true])("character metadata bridge (node=%s)", node => {

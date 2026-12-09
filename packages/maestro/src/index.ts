@@ -97,8 +97,13 @@ export async function runMaestro(opts: RunMaestroOptions = {}): Promise<() => Pr
   const workers = new Map<string, TrackedWorker>();
 
   const taskList = opts.taskList ?? (await openConfiguredTaskList(cfg));
-  const terminalTasks = await collectTerminalTaskIds(taskList, cfg.terminalStateNames);
-  await startupTerminalCleanup(cfg.workspace.root, terminalTasks);
+  try {
+    const terminalTasks = await collectTerminalTaskIds(taskList, cfg.terminalStateNames);
+    await startupTerminalCleanup(cfg.workspace.root, terminalTasks);
+  } catch (error) {
+    if (!opts.taskList) await taskList.close().catch(() => {});
+    throw error;
+  }
   const state = createState(cfg);
 
   const runTick = (): Promise<void> => {
@@ -188,7 +193,12 @@ export async function runMaestro(opts: RunMaestroOptions = {}): Promise<() => Pr
       }
 
       await withBudget(
-        Promise.allSettled([...workers.values()].map((worker) => worker.promise)),
+        Promise.allSettled([...workers.values()].map((worker) => worker.promise)).then(async () => {
+          if (!opts.taskList) await taskList.close();
+        }).catch(error => {
+          logger.warn?.("maestro task storage close failed", { error: errorMessage(error) });
+          throw error;
+        }),
         STOP_BUDGET_MS
       );
       await cleanupRunningWorkspaces(state.running, cfg, logger);
@@ -222,26 +232,37 @@ async function runDryRun(
   logger: Logger
 ): Promise<void> {
   const taskList = opts.taskList ?? (await openConfiguredTaskList(cfg));
-  const validation = await validateDispatch(cfg, taskList);
+  let failed = false;
+  try {
+    const validation = await validateDispatch(cfg, taskList);
 
-  if (!validation.ok) {
-    opts.onEvent?.({ type: "validation_failed", reason: validation.code });
-    throw new Error(`Maestro dry-run validation failed: ${validation.code}`);
+    if (!validation.ok) {
+      opts.onEvent?.({ type: "validation_failed", reason: validation.code });
+      throw new Error(`Maestro dry-run validation failed: ${validation.code}`);
+    }
+
+    const candidates = await collectActiveCandidates(cfg, taskList);
+    const unsupported = summarizeUnsupportedCandidates(candidates);
+    logger.info?.("maestro config OK", {
+      tasks: cfg.tasks?.type,
+      list: cfg.agent.list
+    });
+    logger.info?.("maestro task store open OK", {
+      candidates: candidates.length,
+      candidateIds: candidates.map((task) => task.qualifiedId),
+      skipped: unsupported.skipped,
+      skippedKinds: unsupported.kinds
+    });
+    logger.info?.("maestro dry-run complete");
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    if (!opts.taskList)
+      await taskList.close().catch((error) => {
+        if (!failed) throw error;
+      });
   }
-
-  const candidates = await collectActiveCandidates(cfg, taskList);
-  const unsupported = summarizeUnsupportedCandidates(candidates);
-  logger.info?.("maestro config OK", {
-    tasks: cfg.tasks?.type,
-    list: cfg.agent.list
-  });
-  logger.info?.("maestro task store open OK", {
-    candidates: candidates.length,
-    candidateIds: candidates.map((task) => task.qualifiedId),
-    skipped: unsupported.skipped,
-    skippedKinds: unsupported.kinds
-  });
-  logger.info?.("maestro dry-run complete");
 }
 
 async function collectActiveCandidates(

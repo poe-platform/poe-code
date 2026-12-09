@@ -1,3 +1,5 @@
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import {
   runWorkflowHook,
   type RunAgentFn,
@@ -7,24 +9,11 @@ import {
 import { normalizeParticipantConfig, type WorkflowParticipant } from "./participant.js";
 import { runWorkflowStage, type WorkflowStage } from "./stage.js";
 
-export interface WorkflowFileStat {
-  isFile(): boolean;
-  isDirectory(): boolean;
-  mtimeMs: number;
-}
-
-export interface WorkflowFileSystem {
-  readFile(path: string, encoding: BufferEncoding): Promise<string>;
-  mkdir(path: string, options?: { recursive?: boolean }): Promise<void>;
-  rmdir(path: string): Promise<void>;
-  stat(path: string): Promise<WorkflowFileStat>;
-}
-
 export interface DocumentWorkflowOptions {
   cwd: string;
   homeDir: string;
   docPath: string;
-  fs: WorkflowFileSystem;
+  fs: FuseFileSystem;
   runAgent: RunAgentFn;
   readConfig: (
     content: string
@@ -339,7 +328,9 @@ function mergeErrors(primary: unknown, secondary: unknown): unknown {
 
 export async function runDocumentWorkflow(options: DocumentWorkflowOptions): Promise<void> {
   const readWorkflow = async (): Promise<ParsedWorkflowDocument> => {
-    const content = await options.fs.readFile(options.docPath, "utf8");
+    const content = new TextDecoder().decode(
+      await readFuseFile(options.fs, options.docPath, { signal: options.signal })
+    );
     const { frontmatter } = await options.readConfig(content);
     return parseWorkflowDocument(frontmatter);
   };

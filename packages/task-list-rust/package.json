@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "description": "Rust task state machines and identity validation with no npm runtime dependencies",
+  "description": "Rust task state machines and identity validation with native FUSE filesystem access",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
@@ -27,8 +27,7 @@
     "memfs": "4.56.10",
     "@poe-code/config-mutations-rust": "*",
     "@poe-code/process-runner-rust": "*",
-    "@poe-code/user-error-rust": "*",
-    "@poe-code/safe-fs": "*"
+    "@poe-code/user-error-rust": "*"
   },
   "files": [
     "dist",
@@ -44,5 +43,8 @@
     "type": "git",
     "url": "git+https://github.com/poe-platform/poe-code.git",
     "directory": "packages/task-list-rust"
+  },
+  "dependencies": {
+    "@poe-code/safe-fs": "*"
   }
 }

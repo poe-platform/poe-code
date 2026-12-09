@@ -6,10 +6,10 @@ import { executeInWorker } from "./execution.js";
 // browser command registry. Browser compatibility lives in session.integration.ts.
 vi.mock("./engine/index.js", async () => {
   const { createMemoryFileSystem } = await import("@poe-code/safe-fs/fs/memory");
-  const { withFileSystemQuota } = await import("@poe-code/safe-fs/fs/quota");
+  const { createQuotaFuseFileSystem } = await import("@poe-code/safe-fs/fs/quota");
   return {
     createMemoryFileSystem,
-    withFileSystemQuota,
+    createQuotaFuseFileSystem,
     supportedCommands: ["cat", "pwd"],
     browserLimits: { maxOutputBytes: 65536, maxSourceBytes: 16384, maxCommands: 1000, maxLoopIterations: 1000 }
   };

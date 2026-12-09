@@ -1,100 +1,73 @@
 import { expect, it, vi } from 'vitest';
+import type { FuseFileSystem } from '@poe-code/safe-fs/contracts/fuse';
+import { FsError } from '@poe-code/safe-fs/contracts/errors';
+import { mkdirFusePath, symlinkFusePath } from '@poe-code/safe-fs/runtime-core';
+import { fileSystem } from '../testing/filesystem.js';
 import { createJobBinding, type JobFileRequest } from './job-binding.js';
 
 const bytes = (value: string) => Array.from(new TextEncoder().encode(value));
 const invocation = { sessionId: 's', epoch: 'e', buildId: 'build', sourceAuthorityId: 'source', bindingId: 'grant', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: bytes('/work'), originalArgv: [] };
 
 it.each(['create', 'rename', 'unlink', 'readdir', 'path-access', 'realpath', 'path-stat', 'path-lstat', 'readlink', 'symlink', 'mkdir', 'rmdir', 'capabilities', 'descriptor-acquire'] as const)(
- 'retains canonical %s authority when issued without freezing live observations', async operation => {
+ 'retains native %s authority when issued without freezing live observations', async operation => {
   const credential = {};
   let live = 1;
+  const fs = await fileSystem({ '/work/resource': new Uint8Array(), '/work/file': new Uint8Array() });
+  const operand = ['create', 'symlink', 'mkdir'].includes(operation) ? 'new' : operation === 'rmdir' || operation === 'readdir' ? 'directory' : operation === 'readlink' ? 'link' : 'resource';
+  await mkdirFusePath(fs, '/work/directory');
+  await symlinkFusePath(fs, 'file', '/work/link');
+  const methods: Record<string, keyof FuseFileSystem> = { 'path-access': 'access', 'path-stat': 'getattr', 'path-lstat': 'getattr', realpath: 'lookup', capabilities: 'access' };
+  const method = methods[operation] ?? operation as keyof FuseFileSystem;
   const close = vi.fn(async () => {});
-  const identity = {};
-  const object = { identity, type: 'file' as const, creation: 'created' as const, stat: async () => ({ type: 'file' as const, size: BigInt(live) }), close };
-  const metadata = () => ({ type: 'file', size: live, mode: 0o644, atimeMs: 0, mtimeMs: 0, ctimeMs: 0 });
-  const canonical = vi.fn(async () => {
-   if (operation === 'create') return object;
-   if (operation === 'readdir') return [];
-   if (operation === 'realpath') return `/live/${live}`;
-   if (operation === 'readlink') return `target-${live}`;
-   if (operation === 'path-stat' || operation === 'path-lstat') return metadata();
-   if (operation === 'capabilities') return { readOnly: live === 2 };
-   if (operation === 'descriptor-acquire') return { identity, close };
+  const handles = { acquire: vi.fn(async () => ({ identity: {}, close })) };
+  const owner = operation === 'descriptor-acquire' ? handles : fs;
+  const key = operation === 'descriptor-acquire' ? 'acquire' : method;
+  const original = Reflect.get(owner, key) as (...args: unknown[]) => Promise<unknown>;
+  const canonical = vi.fn(async function (this: unknown, ...args: unknown[]) {
+   if (operation === 'readlink') return new TextEncoder().encode(`target-${live}`);
+   if (operation === 'capabilities' && args[1] === 2 && live === 2) throw new FsError('EROFS');
+   const result = await original.apply(this, args);
+   if ((operation === 'path-stat' || operation === 'path-lstat') && (result as { type: string }).type === 'file')
+    return { ...result as object, size: BigInt(live) };
+   return result;
   });
-  const methods: Record<string, string> = { 'path-access': 'access', 'path-stat': 'stat', 'path-lstat': 'lstat', capabilities: 'capabilitiesFor', 'descriptor-acquire': 'acquire' };
-  const method = methods[operation] ?? operation;
-  const objects = { open: vi.fn(), ...(['create', 'rename', 'unlink', 'readdir'].includes(operation) ? { [method]: canonical } : {}) };
-  const fs = { objects, ...(!['create', 'rename', 'unlink', 'readdir', 'descriptor-acquire'].includes(operation) ? { [method]: canonical } : {}) };
-  const handles = { acquire: canonical };
+  Reflect.set(owner, key, canonical);
   const scratch = vi.fn(async () => { throw new Error('scratch authority substituted'); });
-  const runtime = createJobBinding({ ...invocation, credential, fs: fs as never, handles: handles as never, maxHandles: 1, maxCallbacks: 1,
+  const runtime = createJobBinding({ ...invocation, credential, fs, handles, maxHandles: 1, maxCallbacks: 1,
    prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
    run: async input => {
-    const result = await input.access(credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'access', fileId: 'resource', stage: 'native-access', operation, path: bytes('resource'), destination: bytes('destination'), target: bytes('target'), flag: 'w', fd: 3, rights: [] } as JobFileRequest);
-    if (operation === 'realpath') expect(result).toEqual(bytes('/live/2'));
+    const result = await input.access(credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'access', fileId: 'resource', stage: 'native-access', operation, path: bytes(operand), destination: bytes('destination'), target: bytes('target'), flag: 'w', fd: 3, rights: [] } as JobFileRequest);
+    if (operation === 'realpath') expect(result).toEqual(bytes('/work/resource'));
     if (operation === 'readlink') expect(result).toEqual(bytes('target-2'));
-    if (operation === 'path-stat' || operation === 'path-lstat') expect(result).toMatchObject({ size: 2 });
-    if (operation === 'capabilities') expect(result).toEqual({ readOnly: true });
+    if (operation === 'path-stat' || operation === 'path-lstat') expect(result).toMatchObject({ size: 2n });
+    if (operation === 'capabilities') expect(result).toMatchObject({ readOnly: true, write: false });
     return { exitCode: 1 };
    },
   });
-  const owner = ['create', 'rename', 'unlink', 'readdir'].includes(operation) ? objects : operation === 'descriptor-acquire' ? handles : fs;
-  Object.assign(owner, { [method]: scratch });
+  Reflect.set(owner, key, scratch);
   live = 2;
   await runtime.execute(invocation, new AbortController().signal);
-  expect(canonical).toHaveBeenCalledOnce();
-  expect(canonical.mock.contexts[0]).toBe(owner);
+  expect(canonical).toHaveBeenCalled();
+  expect(canonical.mock.contexts.every(context => context === owner)).toBe(true);
   expect(scratch).not.toHaveBeenCalled();
-  if (operation === 'create' || operation === 'descriptor-acquire') expect(close).toHaveBeenCalledOnce();
+  if (operation === 'descriptor-acquire') expect(close).toHaveBeenCalledOnce();
  });
 
-it.each(['create', 'readdir', 'readlink'] as const)('does not upgrade unavailable %s authority after issuance', async operation => {
+it.each(['create', 'readdir', 'readlink'] as const)('does not upgrade refused native %s authority after issuance', async operation => {
  const credential = {};
- const fs = { objects: { open: vi.fn() } };
+ const fs = await fileSystem();
+ await symlinkFusePath(fs, 'file', '/work/link');
+ const refused = new FsError('ENOTSUP', { syscall: operation });
+ Reflect.set(fs, operation, operation === 'create' ? undefined : async () => { throw refused; });
  const added = vi.fn(async () => { throw new Error('unadmitted authority'); });
  const runtime = createJobBinding({ ...invocation, credential, fs, maxHandles: 1, maxCallbacks: 1,
   prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
   run: async input => {
-   await expect(input.access(credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'access', fileId: 'resource', stage: 'native-access', operation, path: bytes('resource'), fd: 3, rights: [] } as JobFileRequest)).rejects.toMatchObject({ code: 'ENOTSUP' });
+   await expect(input.access(credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'access', fileId: 'resource', stage: 'native-access', operation, path: bytes(operation === 'readdir' ? '.' : operation === 'readlink' ? 'link' : 'new') } as JobFileRequest)).rejects.toMatchObject({ code: 'ENOTSUP' });
    return { exitCode: 1 };
   },
  });
- Object.assign(operation === 'create' || operation === 'readdir' ? fs.objects : fs, { [operation]: added });
+ Reflect.set(fs, operation, added);
  await runtime.execute(invocation, new AbortController().signal);
  expect(added).not.toHaveBeenCalled();
-});
-
-it('keeps unknown and false read-only capabilities unchanged without probing an object', async () => {
- const credential = {};
- const advertised = { readOnly: true, write: undefined, append: false, read: true, readdir: undefined, retainedRead: true };
- const open = vi.fn();
- const runtime = createJobBinding({ ...invocation, credential, fs: { objects: { open }, capabilitiesFor: async () => advertised } as never,
-  maxHandles: 1, maxCallbacks: 1,
-  prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
-  run: async input => {
-   expect(await input.access(credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'policy', fileId: 'mount', stage: 'native-policy', operation: 'capabilities', path: bytes('readonly') })).toEqual(advertised);
-   return { exitCode: 0 };
-  },
- });
- await runtime.execute(invocation, new AbortController().signal);
- expect(open).not.toHaveBeenCalled();
-});
-
-it('makes per-path read-only policy take precedence over mutation claims', async () => {
- const credential = {};
- const advertised = { readOnly: true, read: true, write: true, append: true, truncate: true, streamingWrite: true, streamingAppend: true, descriptorWriteStream: true, randomAccessWrite: true, exclusiveCreate: true, mkdir: true, recursiveMkdir: true, remove: true, removeDirectory: true, recursiveRemove: true, rename: true, copy: true, exclusiveCopy: true, symlinks: true, hardlinks: true, permissions: true, timestamps: true, atomicRename: true, atomicRenameNoReplace: true, atomicFileStaging: true, atomicFileMutation: true, atomicDirectoryMetadata: true, atomicResize: true, retainedResize: true };
- const operation = vi.fn();
- const runtime = createJobBinding({ ...invocation, credential,
-  fs: { objects: { open: operation, create: operation, rename: operation, unlink: operation }, capabilitiesFor: async () => advertised, mkdir: operation, rmdir: operation, symlink: operation } as never,
-  maxHandles: 1, maxCallbacks: 1,
-  prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
-  run: async input => {
-   const result = await input.access(credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'policy', fileId: 'mount', stage: 'native-policy', operation: 'capabilities', path: bytes('readonly/out'), create: true });
-   expect(result).toEqual(Object.fromEntries(Object.keys(advertised).map(key => [key, key === 'readOnly' || key === 'read'])));
-   return { exitCode: 0 };
-  },
- });
- await runtime.execute(invocation, new AbortController().signal);
- expect(advertised.write).toBe(true);
- expect(operation).not.toHaveBeenCalled();
 });

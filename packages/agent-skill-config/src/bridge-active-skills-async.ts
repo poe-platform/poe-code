@@ -2,7 +2,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { skillOperations } from "./filesystem.js";
 import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
-import type { FileSystem } from "@poe-code/safe-fs";
+import type { FuseFileSystem } from "@poe-code/safe-fs";
 import { getAgentConfig, resolveAgentSupport, resolveSkillDir } from "./configs.js";
 import { hasOwnErrorCode } from "./error-codes.js";
 import { appendExcludeBlockAsync, removeExcludeBlockAsync } from "./git-exclude-async.js";
@@ -17,9 +17,9 @@ type OwnedTarget = {
   references: number;
   createdParents: string[];
 };
-type ManifestState = { fs: FileSystem; cleaned: boolean; blockId?: string; entries: BridgeEntry[] };
+type ManifestState = { fs: FuseFileSystem; cleaned: boolean; blockId?: string; entries: BridgeEntry[] };
 const providers = new WeakMap<
-  FileSystem,
+  FuseFileSystem,
   { targets: Map<string, OwnedTarget>; queue: Promise<unknown>; manifests: Map<string, ManifestState> }
 >();
 const manifests = new WeakMap<
@@ -30,7 +30,7 @@ const ownerFile = ".poe-code-bridge-owner";
 
 // Serialize ownership and excludes within each provider; separate providers never share paths or claims.
 async function exclusive<T>(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   action: (targets: Map<string, OwnedTarget>) => Promise<T>
 ): Promise<T> {
   let state = providers.get(fs);

@@ -1,10 +1,22 @@
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
-import { createDefaultFileSystem } from "#harness-tools-filesystem";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { openDefaultFileSystem } from "#harness-tools-filesystem";
 import { createStateManager } from "#harness-tools-state";
 import { deepMergeDocuments } from "@poe-code/poe-code-config/merge";
-import { parseRuntime, resolveRuntime, runtimeConfigScope } from "@poe-code/poe-code-config/runtime";
+import {
+  parseRuntime,
+  resolveRuntime,
+  runtimeConfigScope
+} from "@poe-code/poe-code-config/runtime";
 import { resolveScope } from "@poe-code/poe-code-config/resolve";
-import type { RunnerScope, ConfigDocument, JobEntry, JobListFilter, ResolvedConfig, StateManager } from "@poe-code/poe-code-config/core";
+import type {
+  RunnerScope,
+  ConfigDocument,
+  JobEntry,
+  JobListFilter,
+  ResolvedConfig,
+  StateManager
+} from "@poe-code/poe-code-config/core";
 import { path } from "./portable-path.js";
 import { hasOwnErrorCode } from "./error-codes.js";
 import { selectExecutionEnv, type OpenSpec } from "./execution-env.js";
@@ -28,7 +40,7 @@ export async function resolvePoeCommandExecution(input: {
   context?: {
     homeDir?: string;
     state?: StateManager;
-    fs?: Pick<FileSystem, "readFile" | "stat" | "realpath">;
+    fs?: FuseFileSystem;
   };
   openSpec?: Partial<Pick<OpenSpec, "execution" | "shellSpec">>;
 }): Promise<{
@@ -40,48 +52,60 @@ export async function resolvePoeCommandExecution(input: {
   const env = { ...globalThis.process?.env, ...input.env };
   const homeDir = input.context?.homeDir ?? env.HOME ?? env.USERPROFILE;
   if (!homeDir) throw new Error("Command execution requires an explicit home directory.");
-  const fs = input.context?.fs ?? createDefaultFileSystem();
-  const runtimeConfigCwd = input.runtimeConfigCwd ?? input.cwd;
-  const loaded = await loadRuntimeConfig(runtimeConfigCwd, homeDir, fs, env);
-  const config = applyRuntimeOverrides(loaded, input.runtime, runtimeConfigCwd);
-  const resolved = await resolveRuntime({ cwd: runtimeConfigCwd, config, fs });
-  const factory = selectExecutionEnv(resolved.runtime);
+  const fs = input.context?.fs ?? (await openDefaultFileSystem("/"));
+  let failed = false;
+  try {
+    const runtimeConfigCwd = input.runtimeConfigCwd ?? input.cwd;
+    const loaded = await loadRuntimeConfig(runtimeConfigCwd, homeDir, fs, env);
+    const config = applyRuntimeOverrides(loaded, input.runtime, runtimeConfigCwd);
+    const resolved = await resolveRuntime({ cwd: runtimeConfigCwd, config, fs });
+    const factory = selectExecutionEnv(resolved.runtime);
 
-  if (config.runner.detach && factory.supportsDetach !== true) {
-    throw new UnsupportedRuntimeCapabilityError(
-      `Detach was requested (--detach or runner.detach) but the "${factory.type}" runtime ` +
-        "cannot detach. Re-run with --runtime docker to detach, or drop --detach to run inline."
-    );
-  }
-  if (input.runtime?.runnerSync !== undefined && factory.supportsWorkspaceTransfer !== true) {
-    throw new UnsupportedRuntimeCapabilityError(
-      `--runner-sync was requested but the "${factory.type}" runtime has no ` +
-        "transferable workspace. Re-run with --runtime docker, or drop --runner-sync."
-    );
-  }
-
-  const state = input.context?.state ?? loadState(homeDir);
-
-  return {
-    factory,
-    detach: config.runner.detach,
-    state,
-    openSpec: {
-      cwd: input.cwd,
-      runtimeCwd: runtimeConfigCwd,
-      runtime: resolved.runtime,
-      runner: config.runner,
-      state,
-      env: input.env,
-      uploadIgnoreFiles: config.runner.workspace?.exclude ?? [],
-      jobLabel: {
-        tool: input.tool,
-        argv: input.argv,
-        ...(input.displayArgv === undefined ? {} : { displayArgv: input.displayArgv })
-      },
-      ...input.openSpec
+    if (config.runner.detach && factory.supportsDetach !== true) {
+      throw new UnsupportedRuntimeCapabilityError(
+        `Detach was requested (--detach or runner.detach) but the "${factory.type}" runtime ` +
+          "cannot detach. Re-run with --runtime docker to detach, or drop --detach to run inline."
+      );
     }
-  };
+    if (input.runtime?.runnerSync !== undefined && factory.supportsWorkspaceTransfer !== true) {
+      throw new UnsupportedRuntimeCapabilityError(
+        `--runner-sync was requested but the "${factory.type}" runtime has no ` +
+          "transferable workspace. Re-run with --runtime docker, or drop --runner-sync."
+      );
+    }
+
+    const state = input.context?.state ?? loadState(homeDir);
+
+    return {
+      factory,
+      detach: config.runner.detach,
+      state,
+      openSpec: {
+        cwd: input.cwd,
+        runtimeCwd: runtimeConfigCwd,
+        runtime: resolved.runtime,
+        runner: config.runner,
+        state,
+        env: input.env,
+        uploadIgnoreFiles: config.runner.workspace?.exclude ?? [],
+        jobLabel: {
+          tool: input.tool,
+          argv: input.argv,
+          ...(input.displayArgv === undefined ? {} : { displayArgv: input.displayArgv })
+        },
+        ...input.openSpec
+      }
+    };
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    if (!input.context?.fs) {
+      await fs.destroy().catch((error) => {
+        if (!failed) throw error;
+      });
+    }
+  }
 }
 
 /** Raised when a requested runner capability is not offered by the resolved execution env. */
@@ -129,7 +153,9 @@ export function applyRuntimeOverrides(
   };
 }
 
-function isLoadedRuntimeConfig(config: ResolvedConfig | LoadedRuntimeConfig): config is LoadedRuntimeConfig {
+function isLoadedRuntimeConfig(
+  config: ResolvedConfig | LoadedRuntimeConfig
+): config is LoadedRuntimeConfig {
   return Object.hasOwn(config, "rawScope");
 }
 
@@ -141,16 +167,23 @@ function createPoeCodeMount(cwd: string): { source: string; target: string; read
   };
 }
 
-async function loadRuntimeConfig(cwd: string, homeDir: string, fs: Pick<FileSystem, "readFile">, env: Record<string, string | undefined>): Promise<LoadedRuntimeConfig> {
-  const documents = await Promise.all([homeDir, cwd].map(async root => {
-    try {
-      const bytes = await fs.readFile(path.join(root, ".poe-code", "config.json"));
-      return JSON.parse(new TextDecoder().decode(bytes)) as ConfigDocument;
-    } catch (error) {
-      if (hasOwnErrorCode(error, "ENOENT")) return {};
-      throw error;
-    }
-  }));
+async function loadRuntimeConfig(
+  cwd: string,
+  homeDir: string,
+  fs: FuseFileSystem,
+  env: Record<string, string | undefined>
+): Promise<LoadedRuntimeConfig> {
+  const documents = await Promise.all(
+    [homeDir, cwd].map(async (root) => {
+      try {
+        const bytes = await readFuseFile(fs, path.join(root, ".poe-code", "config.json"));
+        return JSON.parse(new TextDecoder().decode(bytes)) as ConfigDocument;
+      } catch (error) {
+        if (hasOwnErrorCode(error, "ENOENT")) return {};
+        throw error;
+      }
+    })
+  );
   const document = deepMergeDocuments(documents[0]!, documents[1]!);
   const runtimeScope = resolveScope(runtimeConfigScope.schema, document.runtime, env);
   return {

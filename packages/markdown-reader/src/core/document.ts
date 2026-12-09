@@ -1,5 +1,6 @@
-import { createDefaultFileSystem } from "#markdown-reader-filesystem";
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
+import { openDefaultFileSystem } from "#markdown-reader-filesystem";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { posixPath as path } from "@poe-code/safe-fs/contracts";
 import { FrontmatterParseError, parseFrontmatter } from "@poe-code/frontmatter";
 import { UserError } from "toolcraft/user-error";
@@ -7,12 +8,8 @@ import { getOwnErrorCode } from "../error-codes.js";
 import { scanMarkdown, type Section } from "./scan.js";
 import { utf8Decoder, utf8Encoder } from "./encoding.js";
 
-export interface MarkdownReaderFs {
-  readFile(path: string, encoding: "utf8"): Promise<string>;
-}
-
 export interface MarkdownReaderDependencies {
-  fs?: MarkdownReaderFs | Pick<FileSystem, "capabilities" | "readFile">;
+  fs?: FuseFileSystem;
   cwd?: string;
 }
 
@@ -27,7 +24,7 @@ export async function loadMarkdownDocument(
   dependencies: MarkdownReaderDependencies = {}
 ): Promise<LoadedMarkdownDocument> {
   const resolvedFile = resolveMarkdownPath(file, dependencies.cwd);
-  const source = await readMarkdownFile(resolvedFile, file, dependencies.fs ?? createDefaultFileSystem());
+  const source = await readMarkdownFile(resolvedFile, file, dependencies.fs);
   const frontmatter = readFrontmatter(source, file);
 
   return {
@@ -52,12 +49,16 @@ export function sliceMarkdownBytes(source: string, start: number, end: number): 
 async function readMarkdownFile(
   resolvedFile: string,
   originalFile: string,
-  fs: NonNullable<MarkdownReaderDependencies["fs"]>
+  injected?: FuseFileSystem
 ): Promise<string> {
   try {
-    return "capabilities" in fs
-      ? utf8Decoder.decode(await fs.readFile(resolvedFile))
-      : await fs.readFile(resolvedFile, "utf8");
+    const fs = injected ?? await openDefaultFileSystem("/");
+    let failed = false;
+    try { return utf8Decoder.decode(await readFuseFile(fs, resolvedFile)); }
+    catch (error) { failed = true; throw error; }
+    finally {
+      if (!injected) await fs.destroy().catch(error => { if (!failed) throw error; });
+    }
   } catch (error) {
     throw toUserError(error, originalFile);
   }

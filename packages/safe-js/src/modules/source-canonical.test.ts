@@ -1,19 +1,19 @@
+import { mkdirFusePath, writeFuseFile, renameFusePath, symlinkFusePath, removeFusePath } from "@poe-code/safe-fs/core";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createRootedSourceResolver } from "./source-files.js";
 const encode = (text: string) => new TextEncoder().encode(text);
 async function fixture() {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/grant/sub", { recursive: true });
-  await fs.writeFile("/grant/dep.js", encode("export const value=1"));
-  onTestFinished(() => fs.fuse!.destroy());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/grant/sub", { recursive: true });
+  await writeFuseFile(fs, "/grant/dep.js", encode("export const value=1"));
+  onTestFinished(() => fs.destroy());
   return fs;
 }
 it("derives grant and source IDs from native walks without legacy realpath", async () => {
   const fs = await fixture();
-  Object.defineProperty(fs, "fuse", { value: fs.fuse });
-  vi.spyOn(fs, "realpath").mockRejectedValue(new Error("legacy path authority"));
-  const lookup = vi.spyOn(fs.fuse!, "lookup"),
+  expect("realpath" in fs).toBe(false);
+  const lookup = vi.spyOn(fs, "lookup"),
     resolver = await createRootedSourceResolver("/grant", fs);
   onTestFinished(() => resolver.dispose());
   expect(lookup).toHaveBeenCalledOnce();
@@ -22,15 +22,14 @@ it("derives grant and source IDs from native walks without legacy realpath", asy
     id: "/grant/dep.js",
     source: "export const value=1"
   });
-  expect(fs.realpath).not.toHaveBeenCalled();
 });
 it("keeps reading the retained grant after its entire pathname is replaced", async () => {
   const fs = await fixture(),
     resolver = await createRootedSourceResolver("/grant", fs);
   onTestFinished(() => resolver.dispose());
-  await fs.rename("/grant", "/held");
-  await fs.mkdir("/grant");
-  await fs.writeFile("/grant/dep.js", encode("export const secret=2"));
+  await renameFusePath(fs, "/grant", "/held");
+  await mkdirFusePath(fs, "/grant");
+  await writeFuseFile(fs, "/grant/dep.js", encode("export const secret=2"));
   for (let i = 0; i < 3; i++)
     expect(await resolver("./dep.js", "/grant/entry.js", {})).toEqual({
       id: "/grant/dep.js",
@@ -40,9 +39,9 @@ it("keeps reading the retained grant after its entire pathname is replaced", asy
 });
 it("walks symlinks before dotdot and returns that observed canonical ID", async () => {
   const fs = await fixture();
-  await fs.mkdir("/grant/deep/child", { recursive: true });
-  await fs.writeFile("/grant/deep/dep.js", encode("export const deep=true"));
-  await fs.symlink("deep/child", "/grant/alias");
+  await mkdirFusePath(fs, "/grant/deep/child", { recursive: true });
+  await writeFuseFile(fs, "/grant/deep/dep.js", encode("export const deep=true"));
+  await symlinkFusePath(fs, "deep/child", "/grant/alias");
   const resolver = await createRootedSourceResolver("/grant", fs);
   onTestFinished(() => resolver.dispose());
   expect(await resolver("./alias/../dep.js", "/grant/entry.js", {})).toEqual({
@@ -53,8 +52,8 @@ it("walks symlinks before dotdot and returns that observed canonical ID", async 
 });
 it("rejects invalid canonical UTF8 bytes before a source open can alias replacement text", async () => {
   const fs = await fixture();
-  await fs.symlink("dep.js", "/grant/link");
-  const core = fs.fuse!,
+  await symlinkFusePath(fs, "dep.js", "/grant/link");
+  const core = fs,
     readlink = core.readlink.bind(core),
     lookup = core.lookup.bind(core);
   vi.spyOn(core, "readlink").mockImplementation(async (...args) => {
@@ -73,7 +72,7 @@ it("rejects invalid canonical UTF8 bytes before a source open can alias replacem
 
 it("uses the creation walk for roots whose symlink precedes dotdot", async () => {
   const fs = await fixture();
-  await fs.symlink("/grant/sub", "/alias");
+  await symlinkFusePath(fs, "/grant/sub", "/alias");
   const resolver = await createRootedSourceResolver("/alias/..", fs);
   onTestFinished(() => resolver.dispose());
   expect(await resolver.entryId()).toBe("/grant/<entry>");
@@ -89,8 +88,8 @@ it("uses the creation walk for roots whose symlink precedes dotdot", async () =>
 });
 it("confines absolute symlink targets to the retained grant", async () => {
   const fs = await fixture();
-  await fs.writeFile("/dep.js", encode("outside"));
-  await fs.symlink("/dep.js", "/grant/absolute.js");
+  await writeFuseFile(fs, "/dep.js", encode("outside"));
+  await symlinkFusePath(fs, "/dep.js", "/grant/absolute.js");
   const resolver = await createRootedSourceResolver("/grant", fs);
   onTestFinished(() => resolver.dispose());
   expect(await resolver("./absolute.js", "/grant/entry.js", {})).toEqual({
@@ -126,7 +125,7 @@ it("requires each intermediate directory even when a following dotdot removes it
 it("preserves distinct Unicode and BOM filenames in module IDs", async () => {
   const fs = await fixture(),
     names = ["é.js", "e\u0301.js", "\ufeffentry.js"];
-  for (const name of names) await fs.writeFile(`/grant/${name}`, encode(name));
+  for (const name of names) await writeFuseFile(fs, `/grant/${name}`, encode(name));
   const resolver = await createRootedSourceResolver("/grant", fs);
   onTestFinished(() => resolver.dispose());
   for (const name of names) {
@@ -139,8 +138,8 @@ it("preserves distinct Unicode and BOM filenames in module IDs", async () => {
 });
 it("retires invalid canonical entry IDs without destroying a borrowed core", async () => {
   const fs = await fixture();
-  await fs.symlink("dep.js", "/grant/link");
-  const core = fs.fuse!,
+  await symlinkFusePath(fs, "dep.js", "/grant/link");
+  const core = fs,
     readlink = core.readlink.bind(core),
     lookup = core.lookup.bind(core);
   vi.spyOn(core, "readlink").mockImplementation(async (...args) => {
@@ -162,8 +161,8 @@ it("retires invalid canonical entry IDs without destroying a borrowed core", asy
 });
 it("retires an invalid canonical grant without destroying a borrowed core", async () => {
   const fs = await fixture();
-  await fs.symlink("grant", "/root-link");
-  const core = fs.fuse!,
+  await symlinkFusePath(fs, "grant", "/root-link");
+  const core = fs,
     readlink = core.readlink.bind(core),
     lookup = core.lookup.bind(core);
   vi.spyOn(core, "readlink").mockImplementation(async (...args) => {
@@ -183,7 +182,7 @@ it("cancels entry ID lookup promptly while disposal drains its eventual acquired
   const fs = await fixture(),
     resolver = await createRootedSourceResolver("/grant", fs);
   onTestFinished(() => resolver.dispose());
-  const core = fs.fuse!,
+  const core = fs,
     lookup = core.lookup.bind(core),
     forget = vi.spyOn(core, "forget"),
     controller = new AbortController(),
@@ -220,14 +219,14 @@ it("cancels entry ID lookup promptly while disposal drains its eventual acquired
 
 it("preserves generated canonical IDs when their text also matches a granted alias", async () => {
   const fs = await fixture();
-  await fs.symlink(".", "/grant/root-alias");
+  await symlinkFusePath(fs, ".", "/grant/root-alias");
   const resolver = await createRootedSourceResolver("/grant/root-alias", fs);
   onTestFinished(() => resolver.dispose());
   expect(await resolver.entryId("/grant/root-alias/dep.js")).toBe("/grant/dep.js");
-  await fs.unlink("/grant/root-alias");
-  await fs.mkdir("/grant/root-alias");
-  await fs.writeFile("/grant/root-alias/dep.js", encode("descendant"));
-  await fs.writeFile("/grant/root-alias/next.js", encode("descendant sibling"));
+  await removeFusePath(fs, "/grant/root-alias");
+  await mkdirFusePath(fs, "/grant/root-alias");
+  await writeFuseFile(fs, "/grant/root-alias/dep.js", encode("descendant"));
+  await writeFuseFile(fs, "/grant/root-alias/next.js", encode("descendant sibling"));
   const id = await resolver.entryId("root-alias/dep.js");
   expect(id).toBe("/grant/root-alias/dep.js");
   expect(await resolver.entryId(id)).toBe(id);

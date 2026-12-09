@@ -3,7 +3,7 @@ import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { PythonFileSystem } from "../src/python/index.js";
 import { MountFileSystem } from "../src/fs/mount/index.js";
 import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { scopeFileSystem } from "../src/fs/scoped.js";
 import { DeviceFileSystem } from "../src/fs/devices/index.js";
 
@@ -55,7 +55,7 @@ it("preserves mounted, readonly, quota and scoped cleanup authority", async () =
   await readonly.close();
   const controller = new AbortController();
   let charged = 0;
-  const quota = withFileSystemQuota(mount, { maxBytes: 1 });
+  const quota = createQuotaFuseFileSystem((mount).fuse!, { maxBytes: 1 });
   const scoped = scopeFileSystem(quota, () => { charged++; }, controller.signal);
   const service = new PythonFileSystem( scoped.fuse!, { cwd: "/" });
   try {

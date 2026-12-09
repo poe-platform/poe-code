@@ -1086,3 +1086,52 @@ test("native anonymous publication links exclusively without a temporary namespa
   assert.deepEqual(await readFuseFile(core, "/result"), bytes("complete"));
   assert.deepEqual(await readdir(f.root), ["result"]);
 });
+
+test('native Node bridge confines symlinks to its virtual working root', async context => {
+  const f = await fixture(context);
+  await mkdir(join(f.root, 'work'));
+  await mkdir(join(f.root, 'outside'));
+  await writeFile(join(f.root, 'work/file'), 'inside');
+  await writeFile(join(f.root, 'outside/file'), 'outside');
+  await symlink('/outside', join(f.root, 'work/escape'));
+  await symlink('/outside/file', join(f.root, 'work/file-escape'));
+  const core = await f.open();
+  const { createNodeFsBridge } = await import('../../src/node/filesystem.ts');
+  const bridge = createNodeFsBridge(core, { cwd: '/work' });
+  const read = context.mock.method(core, 'read');
+  const write = context.mock.method(core, 'write');
+  for (const path of ['escape/file', 'escape/new', '../outside/file']) {
+    await assert.rejects(bridge.readFile(path), { code: 'EACCES' });
+    await assert.rejects(bridge.writeFile(path, 'no'), { code: 'EACCES' });
+  }
+  assert.equal(read.mock.callCount(), 0);
+  assert.equal(write.mock.callCount(), 0);
+  assert.equal((await bridge.lstat('escape')).isSymbolicLink(), true);
+  assert.equal(await bridge.readlink('escape'), '/outside');
+  await bridge.rm('escape');
+  await bridge.rm('file-escape');
+  assert.deepEqual(await readFuseFile(core, '/outside/file'), bytes('outside'));
+  await bridge.symlink('file', 'inside');
+  assert.equal(await bridge.readFile('inside', 'utf8'), 'inside');
+});
+
+test('native Node bridge confines converted paths and preserves POSIX backslash names', async context => {
+  const f = await fixture(context);
+  await mkdir(join(f.root, 'work'));
+  await mkdir(join(f.root, 'outside'));
+  await writeFile(join(f.root, 'work/file'), 'inside');
+  await writeFile(join(f.root, 'outside/file'), 'outside');
+  const core = await f.open();
+  const { createNodeFsBridge } = await import('../../src/node/filesystem.ts');
+  const bridge = createNodeFsBridge(core, { cwd: '/work' });
+  assert.equal(await bridge.readFile(Buffer.from('file'), 'utf8'), 'inside');
+  assert.equal(await bridge.readFile(new URL('file:///work/file'), 'utf8'), 'inside');
+  const read = context.mock.method(core, 'read');
+  for (const path of [Buffer.from('../outside/file'), new URL('file:///outside/file'), new URL('file:///work%5c..%5coutside/file')])
+    await assert.rejects(bridge.readFile(path), { code: 'EACCES' });
+  assert.equal(read.mock.callCount(), 0);
+  await bridge.writeFile('..\\outside', 'literal');
+  assert.deepEqual(await readFuseFile(core, '/work/..\\outside'), bytes('literal'));
+  assert.equal(await bridge.readFile('..\\outside', 'utf8'), 'literal');
+  assert.deepEqual(await readFuseFile(core, '/outside/file'), bytes('outside'));
+});

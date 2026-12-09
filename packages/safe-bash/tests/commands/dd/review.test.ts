@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { createReadStream, lstatSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import test, { after, before } from "node:test";
-import { createMemoryFileSystem, FsError, withFileSystemQuota } from "@poe-code/safe-fs";
+import { createMemoryFileSystem, FsError, createQuotaFuseFileSystem } from "@poe-code/safe-fs";
 import { commandRuntimeIdentity } from "../../../src/contracts/command.js";
 import { ddCommands, openDdFile } from "../../../src/commands/dd/index.js";
 import { Shell, ShellLimitError } from "../../../src/shell/index.js";
@@ -335,7 +335,7 @@ for (const fixture of [
 test("review: actual quota-backed Shell output keeps only its committed prefix and drains writes", async () => {
   const backing = createMemoryFileSystem();
   await backing.writeFile("/input", bytes("WXYZ"));
-  const quota = withFileSystemQuota(backing, { maxBytes: 6 });
+  const quota = createQuotaFuseFileSystem((backing).fuse!, { maxBytes: 6 });
   let active = 0;
   const fs = quota.fuse!, write = fs.write!.bind(fs);
   fs.write = async (...args) => {

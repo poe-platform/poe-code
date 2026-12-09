@@ -54,6 +54,7 @@ function task(overrides: Partial<Task> = {}): Task {
 
 function taskList(tasks: readonly Task[]): TaskList {
   return {
+    close: vi.fn(async () => {}),
     list: () => ({
       name: "tasks",
       stateMachine: { states: ["planned"], initial: "planned", events: {} },
@@ -96,11 +97,12 @@ describe("runMaestroTui", () => {
     await runMaestroTui({ taskList: tasks, variables });
 
     expect(openTaskListMock).not.toHaveBeenCalled();
+    expect(tasks.close).not.toHaveBeenCalled();
     expect(tasks.allTasks).toHaveBeenCalledTimes(1);
     expect(runExplorerMock).toHaveBeenCalledOnce();
 
     const config = runExplorerMock.mock.calls[0]?.[0] as ExplorerConfig<void>;
-    await expect(config.rows()).resolves.toEqual([
+    await expect(config.rows!()).resolves.toEqual([
       expect.objectContaining({
         id: initialTask.qualifiedId,
         title: initialTask.name
@@ -117,7 +119,7 @@ describe("runMaestroTui", () => {
     await runMaestroTui({ taskList: tasks, variables: {} });
 
     const config = runExplorerMock.mock.calls[0]?.[0] as ExplorerConfig<void>;
-    await expect(config.rows()).resolves.toEqual([
+    await expect(config.rows!()).resolves.toEqual([
       expect.objectContaining({ id: "tasks/first", title: "First" })
     ]);
     expect(tasks.allTasks).toHaveBeenCalledTimes(1);
@@ -125,7 +127,7 @@ describe("runMaestroTui", () => {
     await config.refresh?.();
 
     expect(tasks.allTasks).toHaveBeenCalledTimes(2);
-    await expect(config.rows()).resolves.toEqual([
+    await expect(config.rows!()).resolves.toEqual([
       expect.objectContaining({ id: "tasks/second", title: "Second" })
     ]);
   });
@@ -147,6 +149,8 @@ describe("runMaestroTui", () => {
         rows: [],
         filter: "",
         refresh: vi.fn(async () => undefined),
+        reloadDetail: vi.fn(),
+        openModal: vi.fn(),
         suspendAnd: async (fn) => fn(),
         toast: vi.fn(),
         confirm: vi.fn(async () => true),
@@ -195,6 +199,7 @@ describe("runMaestroTui", () => {
         }
       }
     } satisfies OpenTaskListOptions);
+    expect(tasks.close).toHaveBeenCalledOnce();
     expect(tasks.allTasks).toHaveBeenCalledTimes(1);
     expect(runExplorerMock).toHaveBeenCalledOnce();
   });

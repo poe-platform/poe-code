@@ -1,9 +1,10 @@
+import { readFuseFile, mkdirFusePath, writeFuseFile } from '@poe-code/safe-fs/core';
 import { Buffer } from "node:buffer";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { createFsBridge, MemoryFileSystem, FsError } from "../src/core.js";
+import { createFsBridge, createMemoryFuseFileSystem, FsError } from "../src/core.js";
 import type { FsBridgeCodec, FsBridgeOptions } from "../src/core.js";
 import { createNodeFsBridge } from "../src/node/filesystem.js";
-import { FsError as NodeFsError, MemoryFileSystem as NodeMemory } from "../src/index.js";
+import { FsError as NodeFsError, createMemoryFuseFileSystem as NodeMemory } from "../src/index.js";
 import { exerciseBridge } from "./helpers/bridge-scenarios.js";
 
 const nativeCodec: FsBridgeCodec = {
@@ -22,9 +23,9 @@ const spellings = ["ascii", "utf8", "utf-8", "utf16le", "utf-16le", "ucs2", "ucs
 
 describe("shared bridge and native oracle", () => {
   it.each(["writeFile", "appendFile"] as const)("keeps %s error paths through native traversal", async operation => {
-    const adapter = new MemoryFileSystem();
-    const bridge = createNodeFsBridge(adapter);
-    onTestFinished(() => adapter.fuse!.destroy());
+    const adapter = createMemoryFuseFileSystem();
+    const bridge = createNodeFsBridge((adapter));
+    onTestFinished(() => adapter.destroy());
     await expect(bridge[operation]("missing/file", "data")).rejects.toMatchObject({
       code: "ENOENT", syscall: "writeFile", path: "missing/file",
     });
@@ -32,7 +33,7 @@ describe("shared bridge and native oracle", () => {
 
   it("uses canonical constructors across Node and core entries", () => {
     expect(NodeFsError).toBe(FsError);
-    expect(NodeMemory).toBe(MemoryFileSystem);
+    expect(NodeMemory).toBe(createMemoryFuseFileSystem);
   });
 
   it.each(spellings.flatMap(name => [name, name.toUpperCase()]))("retains native encoding %s", async encoding => {
@@ -40,20 +41,20 @@ describe("shared bridge and native oracle", () => {
     const text = encoding.toLowerCase() === "hex" ? "00ff80f" : encoding.toLowerCase().startsWith("base64") ? "AAH-_w==" : "\ufeffAéĀ\ud800";
     const expected = Buffer.from(text, encoding);
     for (const node of [false, true]) {
-      const adapter = new MemoryFileSystem();
-      const bridge = node ? createNodeFsBridge(adapter) : createFsBridge(adapter, { codec: nativeCodec });
+      const adapter = createMemoryFuseFileSystem();
+      const bridge = node ? createNodeFsBridge((adapter)) : createFsBridge((adapter), { codec: nativeCodec });
       await bridge.writeFile("/file", text, encoding);
-      expect(await adapter.readFile("/file")).toEqual(new Uint8Array(expected));
+      expect(await readFuseFile(adapter, "/file")).toEqual(new Uint8Array(expected));
       expect(await bridge.readFile("/file", encoding)).toBe(expected.toString(encoding));
     }
   });
 
   it.each([false, true])("exercises all 21 operations without another backend (node=%s)", async node => {
-    const adapter = new MemoryFileSystem();
-    await adapter.mkdir("/cwd");
-    const bridge = node ? createNodeFsBridge(adapter, { cwd: "/cwd" }) : createFsBridge(adapter, { codec: nativeCodec, cwd: "/cwd" });
+    const adapter = createMemoryFuseFileSystem();
+    await mkdirFusePath(adapter, "/cwd");
+    const bridge = node ? createNodeFsBridge((adapter), { cwd: "/cwd" }) : createFsBridge((adapter), { codec: nativeCodec, cwd: "/cwd" });
     expect(new Set(await exerciseBridge(bridge)).size).toBe(21);
-    expect(Buffer.from(await adapter.readFile("/cwd/work/file")).toString()).toBe("one");
+    expect(Buffer.from(await readFuseFile(adapter, "/cwd/work/file")).toString()).toBe("one");
     const stat = await bridge.stat("work/file");
     expect(stat.atime).toBeInstanceOf(Date);
     expect(stat.blocks).toBe(1);
@@ -61,13 +62,13 @@ describe("shared bridge and native oracle", () => {
   });
 
   it.each([false, true])("owns binary results and raw view writes (node=%s)", async node => {
-    const adapter = new MemoryFileSystem();
+    const adapter = createMemoryFuseFileSystem();
     const retained = new Uint8Array([1, 128, 255]);
-    await adapter.writeFile("/file", retained);
-    const core = adapter.fuse!;
+    await writeFuseFile(adapter, "/file", retained);
+    const core = adapter;
     onTestFinished(() => core.destroy());
     vi.spyOn(core, "read").mockResolvedValueOnce(retained);
-    const bridge = node ? createNodeFsBridge(adapter) : createFsBridge(adapter, { codec: nativeCodec });
+    const bridge = node ? createNodeFsBridge((adapter)) : createFsBridge((adapter), { codec: nativeCodec });
     const bytes = await bridge.readFile("/file");
     expect(Buffer.isBuffer(bytes)).toBe(node);
     expect(bytes).not.toBe(retained);
@@ -76,7 +77,7 @@ describe("shared bridge and native oracle", () => {
     bytes.fill(5);
     expect(Array.from(retained)).toEqual([4, 4, 4]);
     let captured: Uint8Array | undefined;
-    adapter.writeFile = async (_path, input) => { captured = input; };
+    core.write = async (_ino, _fh, _offset, input) => { captured = input; return input.length; };
     const source = new Uint8Array([9, 1, 128, 255, 8]);
     const pending = bridge.writeFile("/view", new DataView(source.buffer, 1, 3));
     source.fill(0);
@@ -88,36 +89,36 @@ describe("shared bridge and native oracle", () => {
   });
 
   it("preserves native Buffer/URL paths without widening portable paths", async () => {
-    const adapter = new MemoryFileSystem();
-    const node = createNodeFsBridge(adapter);
+    const adapter = createMemoryFuseFileSystem();
+    const node = createNodeFsBridge((adapter));
     await node.writeFile(Buffer.from("/buffer"), "buffer");
     await node.writeFile(new URL("file:///url"), "url");
-    const portable = createFsBridge(adapter, { codec: nativeCodec });
+    const portable = createFsBridge((adapter), { codec: nativeCodec });
     await expect(portable.readFile(Buffer.from("/buffer"))).rejects.toBeInstanceOf(TypeError);
     await expect(portable.readFile(new URL("file:///url"))).rejects.toBeInstanceOf(TypeError);
     expect(await node.readFile("/url", "utf8")).toBe("url");
   });
 
   it("requires a codec, with no ambient default", () => {
-    const adapter = new MemoryFileSystem();
+    const adapter = createMemoryFuseFileSystem();
     for (const options of [undefined, {}, { codec: {} }]) {
-      expect(() => createFsBridge(adapter, options as FsBridgeOptions)).toThrow(TypeError);
+      expect(() => createFsBridge((adapter), options as FsBridgeOptions)).toThrow(TypeError);
     }
   });
 
   it("owns encoded bytes before asynchronous adapter effects", async () => {
     const retained = new Uint8Array([1, 2, 3]);
-    const adapter = new MemoryFileSystem();
-    const bridge = createFsBridge(adapter, { codec: { ...nativeCodec, encode: () => retained } });
+    const adapter = createMemoryFuseFileSystem();
+    const bridge = createFsBridge((adapter), { codec: { ...nativeCodec, encode: () => retained } });
     const pending = bridge.writeFile("/file", "text");
     retained.fill(0);
     await pending;
-    expect(Array.from(await adapter.readFile("/file"))).toEqual([1, 2, 3]);
+    expect(Array.from(await readFuseFile(adapter, "/file"))).toEqual([1, 2, 3]);
   });
 
   it.each([false, true])("retains guards, optional backend refusal and pre-abort (node=%s)", async node => {
-    const adapter = new MemoryFileSystem();
-    const create = (cwd: string) => node ? createNodeFsBridge(adapter, { cwd }) : createFsBridge(adapter, { cwd, codec: nativeCodec });
+    const adapter = createMemoryFuseFileSystem();
+    const create = (cwd: string) => node ? createNodeFsBridge((adapter), { cwd }) : createFsBridge((adapter), { cwd, codec: nativeCodec });
     expect(() => create("relative")).toThrow("cwd must be an absolute virtual path");
     expect(() => create("/bad\0path")).toThrow("cwd must be an absolute virtual path");
     const bridge = create("/");
@@ -126,16 +127,14 @@ describe("shared bridge and native oracle", () => {
     await expect(bridge.cp("/", "/copy", { dereference: true })).rejects.toMatchObject({ code: "ENOTSUP" });
     const controller = new AbortController();
     controller.abort("original");
-    const calls = vi.spyOn(adapter.fuse!, "lookup");
+    const calls = vi.spyOn(adapter, "lookup");
     await expect(bridge.readFile("/file", { signal: controller.signal })).rejects.toMatchObject({ code: "ABORT_ERR" });
     expect(calls).not.toHaveBeenCalled();
-    const missing = new Proxy(adapter, {
-      get(target, key) {
-        if (key === "link" || key === "readlink" || key === "chmod" || key === "utimes" || key === "truncate") return undefined;
-        const value: unknown = Reflect.get(target, key);
-        return typeof value === "function" ? value.bind(target) : value;
-      }
-    });
+    await writeFuseFile(adapter, "/a", new Uint8Array());
+    const missing = { ...adapter };
+    delete missing.link;
+    delete missing.setattr;
+    missing.readlink = async () => { throw new FsError("ENOTSUP"); };
     const limited = node ? createNodeFsBridge(missing) : createFsBridge(missing, { codec: nativeCodec });
     for (const pending of [limited.link("/a", "/b"), limited.readlink("/a"), limited.chmod("/a", 0o600), limited.utimes("/a", 1, 2), limited.truncate("/a")]) {
       await expect(pending).rejects.toMatchObject({ code: "ENOTSUP" });
@@ -143,10 +142,10 @@ describe("shared bridge and native oracle", () => {
   });
 
   it("refuses unsupported codecs before adapter calls, including name conversion", async () => {
-    const adapter = new MemoryFileSystem();
-    const calls = [vi.spyOn(adapter.fuse!, "lookup"), vi.spyOn(adapter, "writeFile"), vi.spyOn(adapter, "readdir"), vi.spyOn(adapter, "mkdir"), vi.spyOn(adapter, "realpath")];
+    const adapter = createMemoryFuseFileSystem();
+    const calls = [vi.spyOn(adapter, "lookup"), vi.spyOn(adapter, "write"), vi.spyOn(adapter, "readdir"), vi.spyOn(adapter, "mkdir")];
     const codec: FsBridgeCodec = { ...nativeCodec, isEncoding: name => name === "hex" };
-    const bridge = createFsBridge(adapter, { codec });
+    const bridge = createFsBridge((adapter), { codec });
     for (const operation of [
       () => bridge.readFile("/file", "utf8"),
       () => bridge.writeFile("/file", "data"),
@@ -163,22 +162,22 @@ describe("shared bridge and native oracle", () => {
       encode(text, encoding) { expect(this).toBe(codec); return nativeCodec.encode(text, encoding); },
       decode(bytes, encoding) { expect(this).toBe(codec); return nativeCodec.decode(bytes, encoding); }
     };
-    const adapter = new MemoryFileSystem();
-    const bridge = createFsBridge(adapter, { codec });
+    const adapter = createMemoryFuseFileSystem();
+    const bridge = createFsBridge((adapter), { codec });
     await bridge.writeFile("/file", "data");
     expect(await bridge.readFile("/file", "utf8")).toBe("data");
     const failure = new FsError("EIO");
-    onTestFinished(() => adapter.fuse!.destroy());
-    vi.spyOn(adapter.fuse!, "read").mockRejectedValue(failure);
+    onTestFinished(() => adapter.destroy());
+    vi.spyOn(adapter, "read").mockRejectedValue(failure);
     await expect(bridge.readFile("/file", "utf8")).rejects.toMatchObject({code: "EIO", syscall: "readFile", path: "/file", cause: failure});
   });
 
   it.each([false, true])("confines cwd resolution and link creation (node=%s)", async node => {
-    const adapter = new MemoryFileSystem();
-    await adapter.mkdir("/cwd");
-    const bridge = node ? createNodeFsBridge(adapter, { cwd: "/cwd" }) : createFsBridge(adapter, { codec: nativeCodec, cwd: "/cwd" });
+    const adapter = createMemoryFuseFileSystem();
+    await mkdirFusePath(adapter, "/cwd");
+    const bridge = node ? createNodeFsBridge((adapter), { cwd: "/cwd" }) : createFsBridge((adapter), { codec: nativeCodec, cwd: "/cwd" });
     await expect(bridge.writeFile("../outside", "denied")).rejects.toMatchObject({ code: "EACCES" });
-    await expect(adapter.readFile("/outside")).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readFuseFile(adapter, "/outside")).rejects.toMatchObject({ code: "ENOENT" });
     await expect(bridge.symlink("../outside", "escape")).rejects.toMatchObject({ code: "EACCES" });
     await bridge.writeFile("file", "inside");
     await bridge.symlink("file", "link");
@@ -189,9 +188,9 @@ describe("shared bridge and native oracle", () => {
   });
 
   it.each([false, true])("cleans borrowed cancellation and retains ABORT_ERR mapping (node=%s)", async node => {
-    const adapter = new MemoryFileSystem();
-    await adapter.writeFile("/file", new TextEncoder().encode("contents"));
-    const core = adapter.fuse!;
+    const adapter = createMemoryFuseFileSystem();
+    await writeFuseFile(adapter, "/file", new TextEncoder().encode("contents"));
+    const core = adapter;
     onTestFinished(() => core.destroy());
     let fail!: (error: unknown) => void, enter!: () => void, retired!: () => void;
     const entered = new Promise<void>(resolve => {enter = resolve;});
@@ -204,7 +203,7 @@ describe("shared bridge and native oracle", () => {
     const call = new AbortController();
     const added = vi.spyOn(host.signal, "addEventListener");
     const removed = vi.spyOn(host.signal, "removeEventListener");
-    const bridge = node ? createNodeFsBridge(adapter, { signal: host.signal }) : createFsBridge(adapter, { codec: nativeCodec, signal: host.signal });
+    const bridge = node ? createNodeFsBridge((adapter), { signal: host.signal }) : createFsBridge((adapter), { codec: nativeCodec, signal: host.signal });
     const pending = bridge.readFile("/file", { encoding: "utf8", signal: call.signal });
     await entered;
     const reason = { borrowed: true };

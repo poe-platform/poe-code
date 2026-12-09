@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
-import { MemoryFileSystem, withFileSystemQuota } from 'poe-code/safe-fs/core';
+import { MemoryFileSystem, createQuotaFuseFileSystem } from 'poe-code/safe-fs/core';
 import { Shell, agentCommands } from 'poe-code/safe-bash';
 import { pythonCommands } from 'poe-code/safe-bash/commands/python';
 import { createWorker, createOfflineCache, delayedFileSystem } from './public-runtime-fixture.mjs';
@@ -15,7 +15,7 @@ for (const profile of ['memory', 'delayed', 'quota', 'quota-delayed']) {
     const storage = new MemoryFileSystem();
     await storage.mkdir('/work');
     await storage.mkdir('/tmp');
-    const bounded = profile.startsWith('quota') ? withFileSystemQuota(storage, { maxBytes: 32 * 1024 * 1024 }) : storage;
+    const bounded = profile.startsWith('quota') ? createQuotaFuseFileSystem((storage).fuse, { maxBytes: 32 * 1024 * 1024 }) : storage;
     const delayed = delayedFileSystem(bounded);
     const fs = profile.endsWith('delayed') ? delayed.fs : bounded;
     for (const mode of ['create', 'edit', 'verify', 'streams']) {

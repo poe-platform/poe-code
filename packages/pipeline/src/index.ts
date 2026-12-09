@@ -6,7 +6,6 @@ export type {
   McpSpawnServer,
   ExecutionSelection,
   PipelineConfig,
-  PipelineFileSystem,
   PipelineFinalizationStatus,
   PipelineMetrics,
   PipelinePlan,
@@ -39,10 +38,15 @@ export { readPlanFile, writeTaskStatus } from "./plan/writer.js";
 export { buildExecutionPrompt, resolveFileIncludes, selectNextExecution } from "./run/runner.js";
 export { runPipeline } from "./run/pipeline.js";
 export { createPipelineDashboardCallbacks } from "./run/dashboard.js";
-export { runPipelineSequence, type PipelineSequenceOptions, type PipelineSequenceResult } from "./run/sequence.js";
-export { includePipelineInitialization, cancelPipelineInitialization } from "./run/initialization-result.js";
+export {
+  runPipelineSequence,
+  type PipelineSequenceOptions,
+  type PipelineSequenceResult
+} from "./run/sequence.js";
+export {
+  includePipelineInitialization,
+  cancelPipelineInitialization
+} from "./run/initialization-result.js";
 export { interpolatePipelineVars } from "./vars/interpolate.js";
 export { resolvePipelineVars } from "./vars/resolve.js";
 export { validateResolvedPromptVars } from "./vars/validate.js";
-
-export { createPipelineFileSystem } from "./filesystem.js";

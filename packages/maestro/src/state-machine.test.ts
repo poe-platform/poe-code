@@ -2,27 +2,21 @@ import {
   openTaskList,
   InvalidTransitionError,
   validateMachine,
-  type TaskListFs,
-  type Tasks,
+  type Tasks
 } from "@poe-code/task-list";
-import { createFsFromVolume, Volume } from "memfs";
-import { describe, expect, it } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { maestroTaskStateMachine, type MaestroTaskEvent, type MaestroTaskState } from "./index.js";
 
-function createTaskListFs(): TaskListFs {
-  const volume = Volume.fromJSON({}, "/");
-  const rawFs = createFsFromVolume(volume).promises;
-
-  return rawFs as unknown as TaskListFs;
-}
-
 async function createMaestroTasks(): Promise<Tasks> {
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
   const taskList = await openTaskList({
     type: "yaml-file",
     path: "/repo/tasks.yaml",
     create: true,
-    fs: createTaskListFs(),
-    stateMachine: maestroTaskStateMachine,
+    fs,
+    stateMachine: maestroTaskStateMachine
   });
 
   return taskList.list("maestro");
@@ -63,7 +57,7 @@ const eventsByState: Record<MaestroTaskState, readonly MaestroTaskEvent[]> = {
   "human-review": ["accept", "fail"],
   done: ["archive"],
   failed: ["archive"],
-  archived: [],
+  archived: []
 };
 
 const transitionCases: Array<{
@@ -78,14 +72,16 @@ const transitionCases: Array<{
   { from: "human-review", event: "accept", to: "done" },
   { from: "human-review", event: "fail", to: "failed" },
   { from: "done", event: "archive", to: "archived" },
-  { from: "failed", event: "archive", to: "archived" },
+  { from: "failed", event: "archive", to: "archived" }
 ];
 
 const allEvents = Object.keys(maestroTaskStateMachine.events) as MaestroTaskEvent[];
 
 describe("maestroTaskStateMachine", () => {
   it("does not allow callers to mutate exported event transitions", () => {
-    expect(() => (maestroTaskStateMachine.events.complete.from as MaestroTaskState[]).push("queued")).toThrow();
+    expect(() =>
+      (maestroTaskStateMachine.events.complete.from as MaestroTaskState[]).push("queued")
+    ).toThrow();
     expect(maestroTaskStateMachine.events.complete.from).toEqual(["agent-running"]);
   });
 
@@ -97,16 +93,16 @@ describe("maestroTaskStateMachine", () => {
     const tasks = await createMaestroTasks();
 
     await expect(tasks.create({ id: "implement", name: "Implement" })).resolves.toMatchObject({
-      state: "queued",
+      state: "queued"
     });
     await expect(tasks.fire("implement", "start")).resolves.toMatchObject({
-      state: "agent-running",
+      state: "agent-running"
     });
     await expect(tasks.fire("implement", "handoff")).resolves.toMatchObject({
-      state: "human-review",
+      state: "human-review"
     });
     await expect(tasks.fire("implement", "accept")).resolves.toMatchObject({
-      state: "done",
+      state: "done"
     });
   });
 

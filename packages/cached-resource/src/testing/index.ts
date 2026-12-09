@@ -1,8 +1,9 @@
-import { Volume, createFsFromVolume } from "memfs";
-import { vi } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { dirname, mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { vi, onTestFinished } from "vitest";
 import type { CachedData } from "../types.js";
 import type { CachedResource, CacheStats } from "../create-cached-resource.js";
-import type { DiskCacheFs } from "../disk-cache.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 
 export type MockCachedResource<T> = {
   [K in keyof CachedResource<T>]: CachedResource<T>[K] extends (...args: infer A) => infer R
@@ -10,20 +11,14 @@ export type MockCachedResource<T> = {
     : CachedResource<T>[K];
 };
 
-export function createMemFs(files: Record<string, string> = {}): DiskCacheFs {
-  const vol = Volume.fromJSON(files, "/");
-  const fs = createFsFromVolume(vol).promises;
-  return {
-    readFile: (p: string, encoding: "utf8") =>
-      fs.readFile(p, encoding) as Promise<string>,
-    writeFile: (p: string, data: string, options?: { encoding?: "utf8"; flag?: string }) =>
-      fs.writeFile(p, data, options) as Promise<void>,
-    rename: (from: string, to: string) => fs.rename(from, to) as Promise<void>,
-    mkdir: (p: string, options?: { recursive?: boolean }) =>
-      fs.mkdir(p, options) as Promise<void>,
-    unlink: (p: string) => fs.unlink(p) as Promise<void>,
-    realpath: (p: string) => fs.realpath(p) as Promise<string>,
-  };
+export async function createMemFs(files: Record<string, string> = {}): Promise<FuseFileSystem> {
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  for (const [path, content] of Object.entries(files)) {
+    await mkdirFusePath(fs, dirname(path), { recursive: true });
+    await writeFuseFile(fs, path, new TextEncoder().encode(content));
+  }
+  return fs;
 }
 
 export function createMockCachedResource<T>(bundledData: T): MockCachedResource<T> {

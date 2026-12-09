@@ -120,7 +120,7 @@ describe("#726 real filesystem read allocation boundary (guarded memfs only)", (
   });
 
   it("rejects untrusted bridge read options rather than forwarding allocation sizes", async () => {
-    const bridge = createNodeFsBridge(new RealFileSystem("/machine"));
+    const bridge = createNodeFsBridge((new RealFileSystem("/machine")).fuse!);
     const requests = allocationGuard();
     for (const key of ["chunkSize", "maxBytes", "highWaterMark"]) {
       await expect(Reflect.apply(bridge.readFile, bridge, ["/file", { [key]: Number.MAX_SAFE_INTEGER }])).rejects.toThrow();

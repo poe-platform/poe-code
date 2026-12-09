@@ -1,13 +1,19 @@
-import type { DirectoryEntry, FileSystem, FsOptions } from "../contracts/filesystem.js";
+import type { FsOptions } from "../contracts/filesystem.js";
+import type { FuseFileSystem, FuseStat, ResolvedFusePath } from "../contracts/fuse.js";
+import { finishCleanup } from "../contracts/cleanup.js";
 import { composeAbortSignals } from "../contracts/abort.js";
 import { FsError, toFsError } from "../contracts/errors.js";
-import { iterateFuseDirectory, readFuseFile, writeFuseFile } from "../fs/fuse-runtime.js";
+import { iterateFuseDirectory, readFuseFile, writeFuseFile, statFusePath, accessFusePath, realpathFusePath, resolveFusePath, openFuseFile } from "../fs/fuse-runtime.js";
+import { resolveFuseParent, mkdirFusePath, removeFusePath, rmdirFusePath, renameFusePath, linkFusePath, symlinkFusePath, setattrFusePath } from "../fs/fuse-path-mutations.js";
+import { BytePath } from "../contracts/object.js";
+import { compareFuseInodes } from "../fs/fuse-identity.js";
+import { rootFuseFileSystem } from "../fs/fuse-rooted.js";
 import { bridgeDirent, bridgeStats } from "./stats.js";
 import { booleanValue, checkSignal, onlyKeys, record, withSignal } from "./values.js";
-import { assertBridgePath, checkedBridgePath } from "./confinement.js";
+import { assertBridgePath, relativeBridgePath } from "./confinement.js";
 import type {
   BridgePrimitives, BufferEncodingOption, FsBridgeCodec, FsBridgeDirent, FsBridgeEncoding,
-  FsBridgeFileSystem, FsBridgeStats, MakeDirectoryOptions, Mode, ObjectEncodingOptions, StatOptions
+  FsBridgeStats, MakeDirectoryOptions, Mode, ObjectEncodingOptions, StatOptions
 } from "./types.js";
 
 type Encoding = FsBridgeEncoding | "buffer";
@@ -58,11 +64,11 @@ function timeValue(value: unknown): number {
 }
 
 export class FileSystemBridge<Binary extends Uint8Array> {
-  static getProvider(bridge: object): FileSystem | undefined {
+  static getProvider(bridge: object): FuseFileSystem | undefined {
     return #fs in bridge ? bridge.#fs : undefined;
   }
 
-  readonly #fs: FsBridgeFileSystem;
+  readonly #fs: FuseFileSystem;
   readonly #cwd: string;
   readonly #root: string;
   readonly #signal: AbortSignal | undefined;
@@ -72,7 +78,7 @@ export class FileSystemBridge<Binary extends Uint8Array> {
   readonly #primitives: BridgePrimitives<Binary>;
   readonly #codec: FsBridgeCodec;
 
-  constructor(fs: FileSystem, options: { readonly cwd?: string; readonly root?: string; readonly signal?: AbortSignal; readonly readFileMaxBytes?: number; readonly reserveReadFile?: () => () => void }, primitives: BridgePrimitives<Binary>) {
+  constructor(fs: FuseFileSystem, options: { readonly cwd?: string; readonly root?: string; readonly signal?: AbortSignal; readonly readFileMaxBytes?: number; readonly reserveReadFile?: () => () => void }, primitives: BridgePrimitives<Binary>) {
     if (fs === undefined) throw new TypeError("An explicit filesystem is required");
     const cwd = options.cwd ?? "/";
     if (!primitives.paths.isAbsolute(cwd) || cwd.includes("\0")) throw new TypeError("cwd must be an absolute virtual path");
@@ -122,9 +128,10 @@ export class FileSystemBridge<Binary extends Uint8Array> {
 
   async #call<Value>(
     paths: readonly unknown[],
-    operation: (options: FsOptions, resolved: readonly string[]) => Promise<Value>,
+    operation: (options: FsOptions, resolved: readonly string[], fs: FuseFileSystem) => Promise<Value>,
     signal?: unknown,
-    noFollow: readonly number[] = []
+    noFollow: readonly number[] = [],
+    createRootMode?: number
   ): Promise<Value> {
     if (signal !== undefined && !(signal instanceof AbortSignal)) throw new TypeError("Invalid AbortSignal");
     const signalScope = signal !== undefined && this.#signal !== undefined && signal !== this.#signal
@@ -135,14 +142,43 @@ export class FileSystemBridge<Binary extends Uint8Array> {
       const options = combined === undefined ? {} : { signal: combined };
       return await withSignal(combined, async () => {
         const absolute = paths.map((path) => this.#path(path));
-        const resolved = [...absolute];
-        if (this.#root !== "/") {
-          for (let index = 0; index < absolute.length; index++) {
-            resolved[index] = await checkedBridgePath(this.#fs, this.#root, absolute[index]!, options, !noFollow.includes(index));
-          }
+        if (this.#root === '/') return operation(options, absolute, this.#fs);
+        let root: ResolvedFusePath;
+        try { root = await resolveFusePath(this.#fs, this.#root, options); }
+        catch (error) {
+          if (createRootMode === undefined || !hasCode(error, 'ENOENT')) throw error;
+          const parent = await resolveFuseParent(this.#fs, this.#root, options).catch(error => {
+            if (hasCode(error, 'ENOENT')) throw new FsError('EACCES');
+            throw error;
+          });
+          try {
+            const canonical = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(parent.canonicalPath.bytes());
+            if (canonical !== this.#primitives.paths.dirname(this.#root)) throw new FsError('EACCES');
+            if (!this.#fs.mkdir) throw new FsError('ENOTSUP');
+            const entry = await this.#fs.mkdir(parent.ino, parent.name, createRootMode, options);
+            root = { ...entry,
+              ancestors: [...parent.ancestors, { parent: parent.ino, name: parent.name, ino: entry.ino }],
+              canonicalPath: new BytePath(new TextEncoder().encode(this.#root)),
+              forget: async () => { try { await this.#fs.forget(entry.ino, 1); } finally { await parent.forget(); } }
+            };
+          } catch (error) { await parent.forget().catch(() => {}); throw error; }
         }
-        checkSignal(combined);
-        return operation(options, resolved);
+        let failed = false;
+        try {
+          if (new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(root.canonicalPath.bytes()) !== this.#root)
+            throw new FsError('EACCES');
+          const fs = rootFuseFileSystem(this.#fs, root);
+          const resolved = absolute.map(path => relativeBridgePath(this.#root, path));
+          for (let index = 0; index < resolved.length; index++) {
+            try {
+              const entry = await resolveFusePath(fs, resolved[index]!, { ...options, followFinal: !noFollow.includes(index) });
+              await entry.forget();
+            } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; }
+          }
+          checkSignal(combined);
+          return await operation(options, resolved, fs);
+        } catch (error) { failed = true; throw error; }
+        finally { await root.forget().catch(error => { if (!failed) throw error; }); }
       });
     } finally {
       signalScope?.dispose();
@@ -161,11 +197,9 @@ export class FileSystemBridge<Binary extends Uint8Array> {
     const release = this.#reserveReadFile?.();
     let pending: Promise<Uint8Array> | undefined;
     try {
-      const bytes = await this.#call([path], (signal, resolved) => {
+      const bytes = await this.#call([path], (signal, resolved, fs) => {
         const readOptions = { ...signal, ...(maxBytes === undefined ? {} : { maxBytes }) };
-        pending = this.#fs.fuse === undefined
-          ? this.#fs.readFile(resolved[0]!, readOptions)
-          : readFuseFile(this.#fs.fuse, resolved[0]!, readOptions).catch(error => {
+        pending = readFuseFile(fs, resolved[0]!, readOptions).catch(error => {
             if (error instanceof FsError && !(signal.signal?.aborted && error === signal.signal.reason)) {
               throw toFsError(error, { syscall: "readFile", path: typeof path === "string" ? path : resolved[0]! });
             }
@@ -198,16 +232,13 @@ export class FileSystemBridge<Binary extends Uint8Array> {
     if (typeof data === "string") bytes = this.#primitives.copyBytes(this.#codec.encode(data, codec));
     else if (ArrayBuffer.isView(data)) bytes = this.#primitives.copyBytes(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
     else throw new TypeError("writeFile accepts a string or ArrayBuffer view; streams and file handles are unsupported");
-    await this.#call([path], (signal, resolved) => {
-      const core = this.#fs.fuse;
-      return core?.create && core.write && core.append && core.setattr
-        ? writeFuseFile(core, resolved[0]!, bytes, { ...signal, flag, mode }).catch(error => {
+    await this.#call([path], (signal, resolved, fs) => {
+      return writeFuseFile(fs, resolved[0]!, bytes, { ...signal, flag, mode }).catch(error => {
           if (error instanceof FsError && !(signal.signal?.aborted && error === signal.signal.reason)) {
             throw toFsError(error, { syscall: "writeFile", path: typeof path === "string" ? path : resolved[0]! });
           }
           throw error;
-        })
-        : this.#fs.writeFile(resolved[0]!, bytes, { ...signal, flag, mode });
+        });
     }, options.signal);
   }
 
@@ -225,7 +256,7 @@ export class FileSystemBridge<Binary extends Uint8Array> {
   async stat(path: unknown, value?: unknown): Promise<FsBridgeStats> {
     const options = optionsRecord(value, ["bigint"]);
     if (booleanValue(options.bigint)) unsupported("stat bigint");
-    return bridgeStats(await this.#call([path], (signal, resolved) => this.#fs.stat(resolved[0]!, signal)));
+    return bridgeStats(await this.#call([path], (signal, resolved, fs) => statFusePath(fs, resolved[0]!, signal)));
   }
 
   lstat(path: unknown, options?: StatOptions & { bigint?: false | undefined }): Promise<FsBridgeStats>;
@@ -234,7 +265,7 @@ export class FileSystemBridge<Binary extends Uint8Array> {
   async lstat(path: unknown, value?: unknown): Promise<FsBridgeStats> {
     const options = optionsRecord(value, ["bigint"]);
     if (booleanValue(options.bigint)) unsupported("lstat bigint");
-    return bridgeStats(await this.#call([path], (signal, resolved) => this.#fs.lstat(resolved[0]!, signal), undefined, [0]));
+    return bridgeStats(await this.#call([path], (signal, resolved, fs) => statFusePath(fs, resolved[0]!, { ...signal, followFinal: false }), undefined, [0]));
   }
 
   readdir(path: unknown, options?: FsBridgeEncoding | (ObjectEncodingOptions & { withFileTypes?: false | undefined; recursive?: boolean | undefined }) | null): Promise<string[]>;
@@ -247,7 +278,7 @@ export class FileSystemBridge<Binary extends Uint8Array> {
     const withFileTypes = booleanValue(options.withFileTypes);
     const recursive = booleanValue(options.recursive);
     const root = this.#path(path);
-    const entries: { name: Uint8Array; parentPath: string; relative: Uint8Array; type: DirectoryEntry["type"] }[] = [];
+    const entries: { name: Uint8Array; parentPath: string; relative: Uint8Array; type: FuseStat["type"] }[] = [];
     const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
     const decode = (bytes: Uint8Array, encoding: string): string => {
       if (["utf8", "utf-8"].includes(encoding.toLowerCase())) {
@@ -260,19 +291,10 @@ export class FileSystemBridge<Binary extends Uint8Array> {
     while (pending.length > 0) {
       const directory = pending.shift();
       if (directory === undefined) break;
-      const children = await this.#call([directory], async (signal, resolved) => {
-        const fuse = this.#fs.fuse;
-        if (fuse !== undefined) {
-          const found = [];
-          for await (const entry of iterateFuseDirectory(fuse, resolved[0]!, signal)) found.push(entry);
-          return found;
-        }
-        return (await this.#fs.readdir(resolved[0]!, signal)).map(entry => {
-          if (entry.name === "" || entry.name === "." || entry.name === ".." || entry.name.includes("/") || entry.name.includes("\0")) {
-            throw new TypeError("Invalid directory entry from filesystem");
-          }
-          return { name: this.#textBytes(entry.name), type: entry.type };
-        });
+      const children = await this.#call([directory], async (signal, resolved, fs) => {
+        const found = [];
+        for await (const entry of iterateFuseDirectory(fs, resolved[0]!, signal)) found.push(entry);
+        return found;
       });
       const prefix = this.#primitives.paths.relative(root, directory);
       const prefixBytes = this.#textBytes(prefix === "" ? "" : prefix + "/");
@@ -307,7 +329,7 @@ export class FileSystemBridge<Binary extends Uint8Array> {
       let candidate = target;
       while (true) {
         try {
-          await this.#call([candidate], (signal, resolved) => this.#fs.stat(resolved[0]!, signal));
+          await this.#call([candidate], (signal, resolved, fs) => statFusePath(fs, resolved[0]!, signal));
           break;
         } catch (error) {
           if (!hasCode(error, "ENOENT")) throw error;
@@ -319,20 +341,17 @@ export class FileSystemBridge<Binary extends Uint8Array> {
         }
       }
     }
-    await this.#call([target], (signal, resolved) => this.#fs.mkdir(resolved[0]!, { ...signal, mode, recursive }));
+    await this.#call([target], (signal, resolved, fs) => mkdirFusePath(fs, resolved[0]!, { ...signal, mode, recursive }), undefined, [], recursive ? mode : undefined);
     return firstCreated;
   }
 
   async access(path: unknown, mode = 0): Promise<void> {
     if (!Number.isInteger(mode) || mode < 0 || mode > 7) throw new TypeError("Invalid access mode");
-    await this.#call([path], (signal, resolved) => this.#fs.access(resolved[0]!, mode, signal));
+    await this.#call([path], (signal, resolved, fs) => accessFusePath(fs, resolved[0]!, mode, signal));
   }
 
   async unlink(path: unknown): Promise<void> {
-    await this.#call([path], async (signal, resolved) => {
-      if (!this.#fs.unlink) unsupported("unlink");
-      await this.#fs.unlink(resolved[0]!, signal);
-    }, undefined, [0]);
+    await this.#call([path], (signal, resolved, fs) => removeFusePath(fs, resolved[0]!, signal), undefined, [0]);
   }
 
   async rm(path: unknown, value?: unknown): Promise<void> {
@@ -341,7 +360,7 @@ export class FileSystemBridge<Binary extends Uint8Array> {
     if (options.retryDelay !== undefined) unsupported("rm retryDelay");
     const recursive = booleanValue(options.recursive);
     const force = booleanValue(options.force);
-    await this.#call([path], (signal, resolved) => this.#fs.rm(resolved[0]!, { ...signal, recursive, force }), undefined, [0]);
+    await this.#call([path], (signal, resolved, fs) => removeFusePath(fs, resolved[0]!, { ...signal, recursive, force }), undefined, [0]);
   }
 
   async rmdir(path: unknown, value?: unknown): Promise<void> {
@@ -352,19 +371,50 @@ export class FileSystemBridge<Binary extends Uint8Array> {
       if ((await this.readdir(path)).length > 0) throw fsError("ENOTEMPTY", "rmdir", this.#path(path));
       if (options.maxRetries !== undefined && options.maxRetries !== 0) unsupported("rmdir retries");
       if (options.retryDelay !== undefined) unsupported("rmdir retryDelay");
-      const method = this.#fs.rmdir;
-      if (method === undefined) unsupported("atomic rmdir");
-      await this.#call([path], (signal, resolved) => method.call(this.#fs, resolved[0]!, signal), undefined, [0]);
+      await this.#call([path], (signal, resolved, fs) => rmdirFusePath(fs, resolved[0]!, signal), undefined, [0]);
     } else await this.rm(path, options);
   }
 
   async rename(source: unknown, destination: unknown): Promise<void> {
-    await this.#call([source, destination], (signal, resolved) => this.#fs.rename(resolved[0]!, resolved[1]!, signal), undefined, [0, 1]);
+    await this.#call([source, destination], (signal, resolved, fs) => renameFusePath(fs, resolved[0]!, resolved[1]!, signal), undefined, [0, 1]);
   }
 
   async copyFile(source: unknown, destination: unknown, mode = 0): Promise<void> {
     if (mode !== 0 && mode !== 1) unsupported("copyFile mode");
-    await this.#call([source, destination], (signal, resolved) => this.#fs.copyFile(resolved[0]!, resolved[1]!, { ...signal, exclusive: mode === 1 }));
+    await this.#call([source, destination], async (signal, resolved, fs) => {
+      if (!fs.write || !fs.setattr) unsupported('copyFile');
+      const input = await openFuseFile(fs, resolved[0]!, { ...signal, flag: 'r' });
+      let output: Awaited<ReturnType<typeof openFuseFile>> | undefined;
+      let failed = false;
+      try {
+        if (input.attr.type !== 'file') throw new FsError(input.attr.type === 'directory' ? 'EISDIR' : 'EINVAL');
+        output = await openFuseFile(fs, resolved[1]!, { ...signal, flag: mode === 1 ? 'wx' : 'a', writeOperation: 'write', mode: (input.attr.mode ?? 0o666) & 0o7777 });
+        const same = await compareFuseInodes(fs, input.ino, fs, output.ino, signal);
+        if (same !== false) throw new FsError(same ? 'EINVAL' : 'ENOTSUP');
+        await fs.setattr(output.ino, { size: 0n }, output.fh, signal);
+        let offset = 0n;
+        for (;;) {
+          const chunk = await fs.read(input.ino, input.fh, offset, 65536, signal);
+          if (!(chunk instanceof Uint8Array) || chunk.length > 65536) throw new FsError('EIO');
+          if (!chunk.length) break;
+          let written = 0;
+          while (written < chunk.length) {
+            const count = await fs.write(output.ino, output.fh, offset + BigInt(written), chunk.subarray(written), signal);
+            if (!Number.isSafeInteger(count) || count <= 0 || count > chunk.length - written) throw new FsError('EIO');
+            written += count;
+          }
+          offset += BigInt(chunk.length);
+        }
+        if (fs.flush) await fs.flush(output.ino, output.fh, signal);
+      } catch (error) { failed = true; throw error; }
+      finally {
+        await finishCleanup(async () => {
+          const results = await Promise.allSettled([input.release(), output?.release()]);
+          const failure = results.find(result => result.status === 'rejected');
+          if (failure?.status === 'rejected') throw failure.reason;
+        }, failed);
+      }
+    });
   }
 
   async cp(source: unknown, destination: unknown, value?: unknown): Promise<void> {
@@ -425,9 +475,13 @@ export class FileSystemBridge<Binary extends Uint8Array> {
   readlink(path: unknown, options?: ObjectEncodingOptions | BufferEncodingOption | string | null): Promise<string | Binary>;
   async readlink(path: unknown, value?: unknown): Promise<string | Binary> {
     const codec = this.#encoding(optionsRecord(value, ["encoding"]).encoding, "utf8", true);
-    const method = this.#fs.readlink;
-    if (method === undefined) unsupported("readlink");
-    const target = await this.#call([path], (signal, resolved) => method.call(this.#fs, resolved[0]!, signal), undefined, [0]);
+    const target = await this.#call([path], async (signal, resolved, fs) => {
+      const entry = await resolveFusePath(fs, resolved[0]!, { ...signal, followFinal: false });
+      let failed = false;
+      try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await this.#fs.readlink(entry.ino, signal)); }
+      catch (error) { failed = true; throw error; }
+      finally { await entry.forget().catch(error => { if (!failed) throw error; }); }
+    }, undefined, [0]);
     return codec === "buffer" ? this.#textBytes(target) : this.#codec.decode(this.#textBytes(target), codec);
   }
 
@@ -436,7 +490,8 @@ export class FileSystemBridge<Binary extends Uint8Array> {
   realpath(path: unknown, options?: ObjectEncodingOptions | BufferEncodingOption | string | null): Promise<string | Binary>;
   async realpath(path: unknown, value?: unknown): Promise<string | Binary> {
     const codec = this.#encoding(optionsRecord(value, ["encoding"]).encoding, "utf8", true);
-    const target = await this.#call([path], (signal, resolved) => this.#fs.realpath(resolved[0]!, signal));
+    const local = await this.#call([path], (signal, resolved, fs) => realpathFusePath(fs, resolved[0]!, signal));
+    const target = this.#root === '/' ? local : this.#root + (local === '/' ? '' : local);
     assertBridgePath(this.#root, target);
     return codec === "buffer" ? this.#textBytes(target) : this.#codec.decode(this.#textBytes(target), codec);
   }
@@ -469,36 +524,28 @@ export class FileSystemBridge<Binary extends Uint8Array> {
     if (this.#root !== "/" && this.#primitives.paths.isAbsolute(linkTarget)) {
       throw fsError("ENOTSUP", "symlink", destination);
     }
-    const method = this.#fs.symlink;
-    if (method === undefined) unsupported("symlink");
-    await this.#call([destination, absoluteTarget], (signal, resolved) => method.call(this.#fs, linkTarget, resolved[0]!, signal), undefined, [0]);
+    await this.#call([destination, absoluteTarget], (signal, resolved, fs) => symlinkFusePath(fs, linkTarget, resolved[0]!, signal), undefined, [0]);
   }
 
   async link(existing: unknown, path: unknown): Promise<void> {
-    const method = this.#fs.link;
-    if (method === undefined) unsupported("link");
-    await this.#call([existing, path], (signal, resolved) => method.call(this.#fs, resolved[0]!, resolved[1]!, signal), undefined, [1]);
+    await this.#call([existing, path], (signal, resolved, fs) => linkFusePath(fs, resolved[0]!, resolved[1]!, signal), undefined, [1]);
   }
 
   async chmod(path: unknown, value: unknown): Promise<void> {
     const mode = modeValue(value, 0);
-    const method = this.#fs.chmod;
-    if (method === undefined) unsupported("chmod");
-    await this.#call([path], (signal, resolved) => method.call(this.#fs, resolved[0]!, mode, signal));
+    await this.#call([path], (signal, resolved, fs) => setattrFusePath(fs, resolved[0]!, { mode }, signal));
   }
 
   async utimes(path: unknown, atime: unknown, mtime: unknown): Promise<void> {
     const accessTime = timeValue(atime);
     const modificationTime = timeValue(mtime);
-    const method = this.#fs.utimes;
-    if (method === undefined) unsupported("utimes");
-    await this.#call([path], (signal, resolved) => method.call(this.#fs, resolved[0]!, accessTime, modificationTime, signal));
+    await this.#call([path], (signal, resolved, fs) => setattrFusePath(fs, resolved[0]!, {
+      atimeNs: BigInt(Math.trunc(accessTime * 1e6)), mtimeNs: BigInt(Math.trunc(modificationTime * 1e6)),
+    }, signal));
   }
 
   async truncate(path: unknown, length = 0): Promise<void> {
     if (!Number.isInteger(length)) throw new TypeError("Invalid truncate length");
-    const method = this.#fs.truncate;
-    if (method === undefined) unsupported("truncate");
-    await this.#call([path], (signal, resolved) => method.call(this.#fs, resolved[0]!, Math.max(0, length), signal));
+    await this.#call([path], (signal, resolved, fs) => setattrFusePath(fs, resolved[0]!, { size: BigInt(Math.max(0, length)) }, signal));
   }
 }

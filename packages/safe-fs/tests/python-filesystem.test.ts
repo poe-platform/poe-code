@@ -281,11 +281,11 @@ it("exclusive open bypasses following capability probes and atomically refuses f
 });
 
 it("preserves readonly mutation precedence over descriptor capability refusal", async () => {
-  const { withFileSystemQuota } = await import("../src/fs/quota/index.js");
+  const { createQuotaFuseFileSystem } = await import("../src/fs/quota/index.js");
   const { DeviceFileSystem } = await import("../src/fs/devices/index.js");
   const fs = new MemoryFileSystem();
   await fs.writeFile("/file", bytes("safe"));
-  const readonly = new ReadOnlyFileSystem(withFileSystemQuota(fs, { maxBytes: 4 }));
+  const readonly = new ReadOnlyFileSystem(createQuotaFuseFileSystem((fs).fuse!, { maxBytes: 4 }));
   await expect(readonly.open("/file", { access: "write" })).rejects.toMatchObject({ code: "EROFS" });
   for (const view of [readonly, new DeviceFileSystem(readonly)]) {
     const service = new PythonFileSystem( view.fuse!, { cwd: "/" });

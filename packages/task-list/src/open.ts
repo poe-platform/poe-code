@@ -1,4 +1,4 @@
-import { taskListFileSystem } from "./filesystem.js";
+import { openDefaultFileSystem } from "#task-list-host";
 import { ghIssuesBackend } from "./backends/gh-issues.js";
 import { resolveAuth, resolveEndpoint } from "./backends/gh-issues-client.js";
 import { markdownDirBackend } from "./backends/markdown-dir.js";
@@ -29,7 +29,7 @@ export async function openTaskList(options: OpenTaskListOptions): Promise<TaskLi
     case "yaml-file":
       return openFileBackend(options as FileBackendOptions);
     case "gh-issues":
-      return openGhIssuesBackend(options as OpenGhIssuesOptions);
+      return { ...(await openGhIssuesBackend(options as OpenGhIssuesOptions)), async close() {} };
     default:
       throw new Error(`Unknown task list backend type "${String(type)}".`);
   }
@@ -45,31 +45,45 @@ async function openFileBackend(options: FileBackendOptions): Promise<TaskList> {
   const markdownOptions = type === "markdown-dir" ? (options as OpenMarkdownDirOptions) : undefined;
   const defaults = getOwnProperty(options, "defaults") as FileBackendOptions["defaults"];
 
-  const deps: BackendDeps = {
-    path: getOwnProperty(options, "path") as string,
-    defaults: {
-      metadata: readDefaultMetadata(defaults)
-    },
-    singleList:
-      markdownOptions === undefined
-        ? undefined
-        : (getOwnProperty(markdownOptions, "singleList") as OpenMarkdownDirOptions["singleList"]),
-    frontmatterMode:
-      markdownOptions === undefined
-        ? "strict"
-        : ((getOwnProperty(
-            markdownOptions,
-            "frontmatterMode"
-          ) as OpenMarkdownDirOptions["frontmatterMode"]) ?? "strict"),
-    create: (getOwnProperty(options, "create") as boolean | undefined) ?? false,
-    fs: taskListFileSystem(getOwnProperty(options, "fs") as FileBackendOptions["fs"]),
-    stateMachine
-  };
+  const injected = getOwnProperty(options, "fs") as FileBackendOptions["fs"];
+  const fs = injected ?? (await openDefaultFileSystem("/"));
+  try {
+    const deps: BackendDeps = {
+      path: getOwnProperty(options, "path") as string,
+      defaults: {
+        metadata: readDefaultMetadata(defaults)
+      },
+      singleList:
+        markdownOptions === undefined
+          ? undefined
+          : (getOwnProperty(markdownOptions, "singleList") as OpenMarkdownDirOptions["singleList"]),
+      frontmatterMode:
+        markdownOptions === undefined
+          ? "strict"
+          : ((getOwnProperty(
+              markdownOptions,
+              "frontmatterMode"
+            ) as OpenMarkdownDirOptions["frontmatterMode"]) ?? "strict"),
+      create: (getOwnProperty(options, "create") as boolean | undefined) ?? false,
+      fs,
+      stateMachine
+    };
 
-  return factory(deps);
+    const store = await factory(deps);
+    let closing: Promise<void> | undefined;
+    return {
+      ...store,
+      close() {
+        return (closing ??= injected ? Promise.resolve() : fs.destroy());
+      }
+    };
+  } catch (error) {
+    if (!injected) await fs.destroy().catch(() => {});
+    throw error;
+  }
 }
 
-async function openGhIssuesBackend(options: OpenGhIssuesOptions): Promise<TaskList> {
+async function openGhIssuesBackend(options: OpenGhIssuesOptions): Promise<Omit<TaskList, "close">> {
   const auth = getOwnProperty(options, "auth") as OpenGhIssuesOptions["auth"];
   const explicitToken =
     auth && hasOwnProperty(auth, "token") ? (auth.token as string | undefined) : undefined;

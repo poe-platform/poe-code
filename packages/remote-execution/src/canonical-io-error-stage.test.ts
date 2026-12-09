@@ -1,3 +1,4 @@
+import { fileSystem } from "../testing/filesystem.js";
 import { expect, it, vi } from 'vitest';
 import { createJobBinding, type JobFileRequest } from './job-binding.js';
 import { createDescriptorMaterialization } from './descriptors.js';
@@ -7,14 +8,13 @@ const invocation = { sessionId: 's', epoch: 'e', buildId: 'build', sourceAuthori
 
 it.each(['read', 'write', 'append'] as const)('reports malformed canonical %s receipts at that operation without undoing storage', async operation => {
  const credential = {};
- const close = vi.fn(async () => {});
+ const fs = await fileSystem();
+ const close = vi.spyOn(fs, "release");
  let content = Uint8Array.of(1);
  const mutate = vi.fn(async () => { content = Uint8Array.of(255); return 2; });
  const binding = createJobBinding({ ...invocation, credential, maxHandles: 1, maxCallbacks: 3, maxIoBytes: 1,
-  fs: { objects: { open: async () => ({ identity: {}, type: 'file',
-   stat: async () => ({ type: 'file', size: BigInt(content.length) }),
-   read: async () => Uint8Array.of(1, 2), write: mutate, append: mutate, close,
-  }) } },
+  fs: { ...fs, read: async () => Uint8Array.of(1, 2), write: mutate,
+    append: async () => ({ count: await mutate(), offset: 0n }) },
   prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
   run: async input => {
    const base = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'file' };

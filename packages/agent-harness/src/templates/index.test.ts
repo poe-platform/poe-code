@@ -58,7 +58,7 @@ describe("builtin harness templates", () => {
       });
 
       const flow: string[] = [];
-      const spawn = vi.fn(async () => ({
+      const spawn = vi.fn(async (ignoredAgent: string, ignoredOptions: { prompt: string; check?: boolean }) => ({
         durationMs: 1,
         exitCode: 0,
         stderr: "",

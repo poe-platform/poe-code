@@ -113,6 +113,8 @@ Exported types include `AgentSkillConfig`, `AgentSupportResult`, `SkillScope`, `
 
 `agentSkillConfigs` is internal and is not exported.
 
+The asynchronous skill APIs accept a caller-owned `FuseFileSystem` through `SkillRuntimeOptions.fs`. Discovery, bridging, and cleanup use that same native filesystem; keep it open until all bridge manifests are cleaned, then call `destroy()`.
+
 ## CLI Commands
 
 | Command                      | Purpose                                                                                             |

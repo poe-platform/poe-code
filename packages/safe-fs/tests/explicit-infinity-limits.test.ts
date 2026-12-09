@@ -1,8 +1,10 @@
+import { mkdirFusePath } from '../src/fs/fuse-path-mutations.js';
+import { readFuseFile, writeFuseFile, readFuseDirectory, readFuseFileStream } from '../src/fs/fuse-runtime.js';
 import { expect, test } from "vitest";
 import { collectBytes } from "../src/contracts/io.js";
 import { MemoryFileSystem, tryReadMemoryFileViewSync } from "../src/fs/memory/index.js";
 import { OverlayFileSystem } from "../src/fs/overlay/index.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { MockS3Client, S3FileSystem } from "../src/fs/s3/index.js";
 import { WebDavFileSystem } from "../src/fs/webdav/webdav.js";
 import { DeviceFileSystem } from "../src/fs/devices/index.js";
@@ -47,13 +49,13 @@ test("WebDAV accepts unlimited response, XML, listing and per-read bytes", async
 });
 
 test("quota accepts unlimited storage, scan entries and scan depth", async () => {
-  const fs = withFileSystemQuota(new MemoryFileSystem(), {
+  const fs = createQuotaFuseFileSystem((new MemoryFileSystem()).fuse!, {
     maxBytes: Infinity, maxScanEntries: Infinity, maxScanDepth: Infinity,
   });
-  await fs.mkdir("/dir");
-  await fs.writeFile("/dir/f", bytes);
-  await fs.appendFile("/dir/f", bytes);
-  expect(await fs.readFile("/dir/f")).toEqual(Uint8Array.of(...bytes, ...bytes));
+  await mkdirFusePath(fs, "/dir");
+  await writeFuseFile(fs, "/dir/f", bytes);
+  await writeFuseFile(fs, "/dir/f", bytes, { flag: "a" });
+  expect(await readFuseFile(fs, "/dir/f")).toEqual(Uint8Array.of(...bytes, ...bytes));
 });
 
 test("collectBytes accepts explicit unlimited memory", async () => {
@@ -69,9 +71,9 @@ test.each([NaN, -Infinity, -1, 0.5, Number.MAX_SAFE_INTEGER + 1])("resource limi
   expect(() => tryReadMemoryFileViewSync(memory, "/f", value)).toThrow(expect.objectContaining({ code: "EINVAL" }));
   await expect(new DeviceFileSystem(memory).readFile("/dev/null", { maxBytes: value })).rejects.toMatchObject({ code: "EINVAL" });
   expect(() => new OverlayFileSystem({ upper: memory, lower: memory, maxBufferBytes: value })).toThrow();
-  expect(() => withFileSystemQuota(memory, { maxBytes: value })).toThrow();
+  expect(() => createQuotaFuseFileSystem((memory).fuse!, { maxBytes: value })).toThrow();
   for (const key of ["maxScanEntries", "maxScanDepth"]) {
-    expect(() => withFileSystemQuota(memory, { maxBytes: Infinity, [key]: value })).toThrow();
+    expect(() => createQuotaFuseFileSystem((memory).fuse!, { maxBytes: Infinity, [key]: value })).toThrow();
   }
   const transport = new MockS3Client({ buckets: ["bucket"] });
   for (const key of ["maxReadBytes", "maxStreamBytes", "maxListEntries", "maxRequests"]) {
@@ -106,22 +108,22 @@ for (const adapter of ["memory", "overlay", "mount", "device", "readonly", "quot
     const dav = new MockDav();
     dav.files.set("/f", bytes);
     const transport = new MockS3Client({ buckets: ["bucket"] });
-    const fs = adapter === "memory" ? memory
-      : adapter === "overlay" ? new OverlayFileSystem({ upper: new MemoryFileSystem(), lower: memory })
-      : adapter === "mount" ? new MountFileSystem({ root: memory })
-      : adapter === "device" ? new DeviceFileSystem(memory)
-      : adapter === "readonly" ? new ReadOnlyFileSystem(memory)
-      : adapter === "quota" ? withFileSystemQuota(memory, { maxBytes: Infinity })
-      : adapter === "s3" ? new S3FileSystem({ transport, bucket: "bucket" })
-      : adapter === "webdav" ? new WebDavFileSystem({ baseUrl: "https://example.invalid/dav/", fetch: dav.fetch })
+    const fs = adapter === "memory" ? memory.fuse!
+      : adapter === "overlay" ? new OverlayFileSystem({ upper: new MemoryFileSystem(), lower: memory }).fuse!
+      : adapter === "mount" ? new MountFileSystem({ root: memory }).fuse!
+      : adapter === "device" ? new DeviceFileSystem(memory).fuse!
+      : adapter === "readonly" ? new ReadOnlyFileSystem(memory).fuse!
+      : adapter === "quota" ? createQuotaFuseFileSystem((memory).fuse!, { maxBytes: Infinity })
+      : adapter === "s3" ? new S3FileSystem({ transport, bucket: "bucket" }).fuse!
+      : adapter === "webdav" ? new WebDavFileSystem({ baseUrl: "https://example.invalid/dav/", fetch: dav.fetch }).fuse!
       : await createS3NamespaceFileSystem({ client: transport, bucket: "bucket", key: "manifest",
         maxBytes: Infinity, maxEntries: Infinity, maxManifestBytes: Infinity, maxAttempts: Infinity,
         maxStagedBytes: Infinity, maxStagedPages: Infinity, maxFileBytes: Infinity, maxOpenFiles: Infinity });
-    if (adapter === "s3" || adapter === "namespace") await fs.writeFile("/f", bytes);
-    expect(await fs.readFile("/f", { maxBytes: Infinity })).toEqual(bytes);
-    expect(await fs.readdir("/", { maxEntries: Infinity })).toEqual(await fs.readdir("/"));
-    await expect(fs.readFile("/f", { maxBytes: 2 })).rejects.toMatchObject({ code: "EFBIG" });
-    await expect(fs.readdir("/", { maxEntries: 0 })).rejects.toMatchObject({ code: "EFBIG" });
+    if (adapter === "s3" || adapter === "namespace") await writeFuseFile(fs, "/f", bytes);
+    expect(await collectBytes(readFuseFileStream(fs, "/f", { maxBytes: Infinity }), {})).toEqual(bytes);
+    expect(await readFuseDirectory(fs, "/", { maxEntries: Infinity })).toEqual(await readFuseDirectory(fs, "/"));
+    await expect(readFuseFile(fs, "/f", { maxBytes: 2 })).rejects.toMatchObject({ code: "EFBIG" });
+    await expect(readFuseDirectory(fs, "/", { maxEntries: 0 })).rejects.toMatchObject({ code: "EFBIG" });
   });
 }
 

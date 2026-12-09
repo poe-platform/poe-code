@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { createDeviceFileSystem } from "../src/fs/devices/index.js";
 import { scopeFileSystem } from "../src/fs/scoped.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { createMemoryFileSystem } from "../src/fs/memory/index.js";
 
 async function fixture() {
@@ -139,7 +139,7 @@ test("reserves publication metadata before modifying any source entry", async ()
 
 test("quota wrappers withhold unsupported source-set mutation", async () => {
   const { fs } = await fixture();
-  assert.equal(withFileSystemQuota(fs, { maxBytes: 100 }).publishStagedFileSet, undefined);
+  assert.equal(createQuotaFuseFileSystem((fs).fuse!, { maxBytes: 100 }).publishStagedFileSet, undefined);
 });
 
 

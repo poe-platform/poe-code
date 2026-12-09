@@ -5,7 +5,7 @@ import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
 import { MountFileSystem } from "../src/fs/mount/index.js";
 import { DeviceFileSystem } from "../src/fs/devices/index.js";
 import { OverlayFileSystem } from "../src/fs/overlay/index.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { scopeFileSystem } from "../src/fs/scoped.js";
 import { openRetainedReadFile } from "../src/fs/capabilities.js";
 
@@ -14,10 +14,10 @@ const wrappers: Record<string, (filesystem: FileSystem) => FileSystem> = {
   mount: filesystem => new MountFileSystem({ root: filesystem }),
   device: filesystem => new DeviceFileSystem(filesystem),
   overlay: filesystem => new OverlayFileSystem({ upper: new MemoryFileSystem(), lower: filesystem }),
-  quota: filesystem => withFileSystemQuota(filesystem, { maxBytes: 32 }),
+  quota: filesystem => createQuotaFuseFileSystem((filesystem).fuse!, { maxBytes: 32 }),
   scope: filesystem => scopeFileSystem(filesystem, vi.fn(), new AbortController().signal),
   nested: filesystem => new ReadOnlyFileSystem(new DeviceFileSystem(new MountFileSystem({
-    root: withFileSystemQuota(filesystem, { maxBytes: 32 }),
+    root: createQuotaFuseFileSystem((filesystem).fuse!, { maxBytes: 32 }),
   }))),
 };
 

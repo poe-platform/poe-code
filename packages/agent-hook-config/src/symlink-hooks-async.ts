@@ -3,7 +3,7 @@ import { UserError } from "@poe-code/user-error";
 import { getAgentConfig, resolveHookPath, type AgentHookConfig } from "./configs.js";
 import { hasOwnErrorCode } from "./error-codes.js";
 import { assertNoSymbolicLink } from "./path-safety-async.js";
-import { hookOperations, defaultHookRuntime, type HookOperations, type HookRuntimeOptions } from "./filesystem.js";
+import { hookOperations, type HookOperations, type HookRuntimeOptions } from "./filesystem.js";
 
 /** Marks the refusal to clobber a hook file poe-code did not generate. */
 export const userAuthoredHookFileCode = "POE_USER_AUTHORED_HOOK_FILE";
@@ -121,7 +121,7 @@ export async function symlinkHooks(
   targetAgentId: string,
   cwd: string,
   homeDir: string,
-  scope: SymlinkScope, runtime: HookRuntimeOptions = defaultHookRuntime()
+  scope: SymlinkScope, runtime: HookRuntimeOptions
 ): Promise<SymlinkResult> {
   const io = hookOperations(runtime);
   const source = requireAgentConfig(sourceAgentId);

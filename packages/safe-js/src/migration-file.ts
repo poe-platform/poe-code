@@ -1,5 +1,5 @@
 import { hostFs, hostCwd } from "#safe-js-platform";
-import {createFsBridge, type FileSystem} from "@poe-code/safe-fs/core";
+import {createFsBridge, resolveFuseParent, type FuseFileSystem} from "@poe-code/safe-fs/core";
 import {fsCodec} from "./modules/fs-codec.js";
 import path from "./modules/paths.js";
 import { hasOwnErrorCode } from "./error-codes.js";
@@ -13,7 +13,7 @@ import type { SafeJSSnapshot } from "./restore.js";
 import { serializeSafeJSSnapshot } from "./snapshot/dump-format.js";
 
 export type SnapshotMigrationFileOptions = {
-  adapter?: FileSystem;
+  adapter?: FuseFileSystem;
   snapshotPath: string;
   sourcePath: string;
   targetSourcePath?: string;
@@ -86,35 +86,46 @@ export async function migrateSnapshotFile(options: SnapshotMigrationFileOptions)
     let created = false;
     try {
       if (adapter) {
-        if (!adapter.open || !adapter.link || !adapter.unlink)
-          throw new TypeError("Migration filesystem must support retained writes, hard links and unlink.");
-        const handle = await adapter.open(temporaryPath, {access: "write", creation: "exclusive", mode: 0o600});
-        created = true;
+        if (!adapter.createAnonymous || !adapter.write || !adapter.fsync || !adapter.link)
+          throw new TypeError("Migration filesystem must support anonymous files, retained writes, sync and hard links.");
+        const parent = await resolveFuseParent(adapter, outputPath!);
+        let file: Awaited<ReturnType<NonNullable<FuseFileSystem["createAnonymous"]>>> | undefined;
+        let failed = false;
         try {
+          file = await adapter.createAnonymous(parent.ino, 0o600);
           const bytes = new TextEncoder().encode(contents);
           let position = 0;
           while (position < bytes.byteLength) {
-            const written = await handle.write(bytes.subarray(position), position);
-            if (!Number.isSafeInteger(written) || written <= 0 || written > bytes.byteLength - position)
+            const chunk = bytes.subarray(position, position + 65536);
+            const written = await adapter.write(file.ino, file.fh, BigInt(position), chunk);
+            if (!Number.isSafeInteger(written) || written <= 0 || written > chunk.length)
               throw new Error("Migration filesystem returned an invalid write count.");
             position += written;
           }
-          await handle.sync(false);
-        } finally {await handle.close();}
+          await adapter.fsync(file.ino, file.fh, false);
+          const linked = await adapter.link(file.ino, parent.ino, parent.name);
+          await adapter.forget(linked.ino, 1);
+        } catch (error) { failed = true; throw error; }
+        finally {
+          const cleanup = await Promise.allSettled([
+            parent.forget(),
+            ...(file ? [adapter.release(file.ino, file.fh), adapter.forget(file.ino, 1)] : [])
+          ]);
+          if (!failed) {
+            const rejection = cleanup.find(result => result.status === "rejected");
+            if (rejection?.status === "rejected") await Promise.reject(rejection.reason);
+          }
+        }
       } else {
         const handle = await hostFs.open(temporaryPath, "wx", 0o600);
         created = true;
         try {
           await handle.writeFile(contents, "utf8");
           await handle.sync();
-        } finally {
-          await handle.close();
-        }
+        } finally { await handle.close(); }
+        await hostFs.link(temporaryPath, outputPath!);
       }
-      try {
-        if (adapter) await adapter.link!(temporaryPath, outputPath!);
-        else await hostFs.link(temporaryPath, outputPath!);
-      } catch (error) {
+    } catch (error) {
         if (hasOwnErrorCode(error, "EEXIST"))
           throw Object.assign(
             new Error(
@@ -124,11 +135,9 @@ export async function migrateSnapshotFile(options: SnapshotMigrationFileOptions)
             { code: "EEXIST" }
           );
         throw error;
-      }
     } finally {
       if (created) {
-        if (adapter) await adapter.unlink!(temporaryPath);
-        else await hostFs.unlink(temporaryPath);
+        await hostFs.unlink(temporaryPath);
       }
     }
   }

@@ -159,13 +159,13 @@ expect(mockCache.get).toHaveBeenCalledWith({ offline: true });
 
 ### `createMemFs(files?)`
 
-Creates an in-memory filesystem (`DiskCacheFs`) backed by `memfs`. Useful for testing lower-level cache functions directly.
+Creates a native `FuseFileSystem` in memory and releases it after the current test. Use it to test cache functions with isolated storage. Injected filesystems remain caller-owned; default host sessions are acquired and closed by each disk operation.
 
 ```ts
 import { createMemFs } from "@poe-code/cached-resource/testing";
 import { loadFromDisk, persist } from "@poe-code/cached-resource";
 
-const fs = createMemFs();
+const fs = await createMemFs();
 
 await persist({ id: 1 }, config, { fs });
 const result = await loadFromDisk(config, { fs });

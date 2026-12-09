@@ -15,7 +15,7 @@ function kernelExports(bash, filesystem) {
     `export { createFilesystemHost, createFilesystemClient, encodeWorkerFailure, decodeWorkerFailure } from ${JSON.stringify(resolve(bash, "worker/filesystem.js"))};`,
     `export { Shell } from ${JSON.stringify(resolve(bash, "shell/index.js"))};`,
     `export { createMemoryFileSystem } from ${JSON.stringify(resolve(dirname(filesystem), "fs/memory/index.js"))};`,
-    `export { resolvePath, normalizePath, readBytes, withFileSystemQuota, FsError } from ${JSON.stringify(filesystem)};`,
+    `export { resolvePath, normalizePath, readBytes, createQuotaFuseFileSystem, FsError } from ${JSON.stringify(filesystem)};`,
     `export { createAgentCommands } from ${JSON.stringify(resolve(bash, "plugins/index.js"))};`,
     `export { createNodeRegexProvider as createWorkerRegexProvider } from ${JSON.stringify(resolve(bash, "commands/regex-execution/client.js"))};`
   ].join("\n");

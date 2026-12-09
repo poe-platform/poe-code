@@ -3,7 +3,7 @@ import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { createDeviceFileSystem } from "../src/fs/devices/index.js";
 import { createMountFileSystem } from "../src/fs/mount/index.js";
 import { createReadOnlyFileSystem } from "../src/fs/readonly/index.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { scopeFileSystem } from "../src/fs/scoped.js";
 import type { FileResizeOperation, FileResizeOptions } from "../src/contracts/filesystem.js";
 
@@ -34,7 +34,7 @@ describe("atomic resize adapter boundaries", () => {
  it("readonly and quota wrappers do not expose an unguarded atomic mutation", () => {
   const backend=fixture();
   const readonly=createReadOnlyFileSystem(backend);
-  const quota=withFileSystemQuota(backend,{maxBytes:1024});
+  const quota=createQuotaFuseFileSystem((backend).fuse!, {maxBytes:1024});
   expect(readonly.capabilities.atomicResize).toBe(false);
   expect(quota.capabilities.atomicResize).toBe(false);
   expect(quota.resizeFile).toBeUndefined();

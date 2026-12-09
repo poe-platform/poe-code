@@ -1,5 +1,5 @@
 import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
-import { resolve, type FileSystem as ResolveFileSystem } from "@poe-code/config-extends";
+import { resolveDocuments } from "@poe-code/config-extends";
 import { createTimestamp, isNotFound, type FileSystem } from "@poe-code/config-mutations";
 import { hasOwnErrorCode } from "./errors.js";
 import type { ConfigDocument } from "./types.js";
@@ -64,7 +64,7 @@ async function readMergedStoredDocument(
 
   await assertConfigPathSafe(fs, projectPath);
   const projectDocument = await readStoredDocument(fs, projectPath, recoverInvalid);
-  const resolved = await resolve(
+  const resolved = await resolveDocuments(
     [
       {
         source: "project",
@@ -77,7 +77,9 @@ async function readMergedStoredDocument(
       }
     ],
     {
-      fs: createResolvedConfigFs(fs, globalPath, globalDocument.content),
+      readDocument: filePath => filePath === globalPath
+        ? Promise.resolve(globalDocument.content)
+        : fs.readFile(filePath, "utf8"),
       autoExtend: true
     }
   );
@@ -169,22 +171,6 @@ function defineDataProperty(object: Record<string, unknown>, key: string, value:
     value,
     writable: true
   });
-}
-
-function createResolvedConfigFs(
-  fs: FileSystem,
-  globalPath: string,
-  globalContent: string
-): ResolveFileSystem {
-  return {
-    readFile(filePath: string, _encoding: BufferEncoding) {
-      if (filePath === globalPath) {
-        return Promise.resolve(globalContent);
-      }
-
-      return fs.readFile(filePath, "utf8");
-    }
-  };
 }
 
 export async function writeDocument(

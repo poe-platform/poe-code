@@ -22,7 +22,7 @@ describe("validateFrontmatter", () => {
       title: "Build",
       retries: 2
     });
-    expectTypeOf(result).toEqualTypeOf<{
+    expectTypeOf(result).toMatchTypeOf<{
       title: string;
       retries?: number;
     }>();

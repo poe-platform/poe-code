@@ -1,7 +1,7 @@
 # agent-harness-tools-rust
 
 Run ordered harness work with a persistent Rust queue and self-contained Node addon.
-The package is additive and has no npm runtime dependencies.
+The package uses the shared SafeFS FUSE runtime for filesystem access.
 
 - Queue plans and follow-up messages, including plans still being validated.
 - Preserve submission order when validation completes out of order.
@@ -12,11 +12,11 @@ The package is additive and has no npm runtime dependencies.
 - Resolve loop agents and map source paths into execution worktrees.
 - Discover workflow documents with project overrides and symlink/traversal checks.
 - Discover markdown plans, filter kinds, and sort ready plans before drafts.
-- Open plan task lists and archive plans with finalization metadata using Node or SafeFS storage.
+- Open plan task lists and archive plans with finalization metadata using native SafeFS storage.
 - Summarize completed plans, follow-up messages and pending work.
 - Generate distinct plan log directories and UTC role filenames.
 - Reject log directories whose canonical ancestors escape the state directory.
-- Replay or follow managed job logs from Node or SafeFS storage without splitting UTF-8 characters.
+- Replay or follow managed job logs from native SafeFS storage without splitting UTF-8 characters.
 - Wait for decimal exit status with cancellation and symlink checks.
 - Register and select custom execution factories by runtime type.
 - Run commands inline or detached with persisted job lifecycle updates.
@@ -67,9 +67,8 @@ scope takes about 9–10 ms native versus 5–6 ms in TypeScript. This surface d
 not currently show a performance advantage; real filesystem latency is additional.
 
 Use `ensureSafeRunLogDir({planPath, runner, homeDir, fs})` to create a log
-directory through your filesystem adapter. With `realpath`, it checks existing
-ancestors before creating the final directory and validates the result afterward.
-Without `realpath`, checks are lexical. Rust formats ASCII labels and UTC filename
+directory through a native `FuseFileSystem`. Creation retains the state directory
+inode and rejects symlinks that escape it. Rust formats ASCII labels and UTC filename
 components; Node supplies SHA-256, platform paths, dates and filesystem operations.
 
 Use `discoverPlans({cwd, homeDir, planDirectory, fs})` to list plans or
@@ -78,6 +77,9 @@ SDK and its Rust codecs share the harness addon. Node retains filesystem access,
 metadata hooks and display-path sorting; Rust selects file IDs, validates readiness
 and formats readiness labels and queue summaries. Broader YAML editing limits of
 the owned task-list implementation still apply.
+Close the task list returned by `openPlanList` when finished. Default filesystem
+instances are owned by the operation or returned task list; injected instances
+remain caller-owned.
 
 A local memfs benchmark of 32 discoveries over 32 markdown plans takes about
 34–38 ms native versus 58–65 ms in TypeScript. This scoped result does not establish
@@ -86,7 +88,9 @@ performance on other filesystems or platforms.
 `streamLogFile({fs}, jobId, {sinceByte, follow})` yields byte offsets and decoded
 text; `waitForExit({fs}, jobId, {signal})` reads exit status. Rust checks job IDs,
 quotes the `wrapForLogTee` command and finds complete UTF-8 prefixes. Node owns
-file reads, buffers, watchers and timers. The adapter releases watchers even when
+bounded file reads, buffers, watchers and timers. Each pull reads at most 64 KiB
+from the current byte offset. Supply an optional watcher as `streamLogFile({fs, watch}, ...)`.
+The adapter releases watchers even when
 they notify synchronously. It retains the original behavior for incomplete trailing
 UTF-8 bytes when a job exits. These APIs do not execute the generated shell command.
 
@@ -106,9 +110,10 @@ Node retains streams, promises, cancellation, input delivery, workspace operatio
 and caller-supplied state. Real process-group timeout behavior has separate macOS integration evidence;
 it is not counted among the in-memory unit cases.
 
-`resolvePoeCommandExecution({cwd, env, argv, tool, context, runtime})` loads global
+`await resolvePoeCommandExecution({cwd, env, argv, tool, context, runtime})` loads global
 and project runtime configuration, applies overrides and selects a registered
-factory. Supply `context.state` to retain your state manager. The owned configuration
+factory. Supply `context.state` to retain your state manager and `context.fs` for
+an injected native filesystem. The owned configuration
 SDK shares the harness addon; Rust checks requested capabilities in lazy priority
 order and Node retains property getters and exception identities.
 

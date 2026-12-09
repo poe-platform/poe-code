@@ -1,10 +1,15 @@
-import { expect, it } from "vitest";
-import { createPipelineSimulation, failTurn, successTurn } from "../testing/simulation.js";
+import { expect, it, onTestFinished } from "vitest";
+import {
+  createPipelineSimulation as createSimulation,
+  failTurn,
+  successTurn
+} from "../testing/simulation.js";
 import { runPipeline } from "./pipeline.js";
 import { parsePlan, pipelineDocumentSchema } from "../plan/parser.js";
 
 it("validates the durable setup marker", () => {
-  const document = (value: string) => `kind: pipeline\nversion: 1\ntasks: []\nsetupCompleted: ${value}\n`;
+  const document = (value: string) =>
+    `kind: pipeline\nversion: 1\ntasks: []\nsetupCompleted: ${value}\n`;
   expect(parsePlan(document("true")).setupCompleted).toBe(true);
   expect(parsePlan(document("false")).setupCompleted).toBe(false);
   expect(() => parsePlan(document("done"))).toThrow("setupCompleted");
@@ -13,9 +18,12 @@ it("validates the durable setup marker", () => {
 
 it("skips inherited setup after completion even when the task fails", async () => {
   const first = await createPipelineSimulation({
-    plan: { tasks: [{ id: "work", title: "Work", prompt: "Work", status: "open" }], teardown: null },
+    plan: {
+      tasks: [{ id: "work", title: "Work", prompt: "Work", status: "open" }],
+      teardown: null
+    },
     projectStepsSetup: { prompt: "Prepare" },
-    turns: [successTurn(), failTurn()]
+    turns: [successTurn(), failTurn("failed")]
   }).run();
   const second = await createPipelineSimulation({
     plan: await first.readPlan(),
@@ -36,7 +44,7 @@ it.each(["success", "failure", "cancellation"])("persists setup only after %s", 
         { id: "two", title: "Two", prompt: "Second", status: "open" }
       ]
     },
-    turns: [outcome === "success" ? successTurn() : failTurn(), successTurn()],
+    turns: [outcome === "success" ? successTurn() : failTurn("failed"), successTurn()],
     config: { maxRuns: 1 }
   }).run();
   if (outcome === "cancellation") {
@@ -69,3 +77,14 @@ it.each(["success", "failure", "cancellation"])("persists setup only after %s", 
   });
   expect(prompts).toEqual(outcome === "success" ? ["Second"] : ["Prepare", "First", "Second"]);
 });
+
+function createPipelineSimulation(options: Parameters<typeof createSimulation>[0]) {
+  const simulation = createSimulation(options);
+  return {
+    async run() {
+      const result = await simulation.run();
+      onTestFinished(() => result.fs.destroy());
+      return result;
+    }
+  };
+}

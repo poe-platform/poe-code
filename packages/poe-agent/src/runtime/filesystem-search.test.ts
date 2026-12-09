@@ -10,7 +10,7 @@ it("matches portable glob syntax without following symbolic directory entries", 
     await fs.writeFile(file, new Uint8Array());
   }
   await fs.symlink("/outside", "/repo/src/link");
-  const bridge = createFsBridge(fs, { cwd: "/repo", root: "/", codec: {
+  const bridge = createFsBridge((fs).fuse!, { cwd: "/repo", root: "/", codec: {
     isEncoding: encoding => encoding === "utf8",
     encode: text => new TextEncoder().encode(text), decode: bytes => new TextDecoder().decode(bytes)
   } });

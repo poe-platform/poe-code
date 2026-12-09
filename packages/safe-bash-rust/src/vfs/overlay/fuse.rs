@@ -842,7 +842,7 @@ impl FuseFileSystem for OverlayFuse {
             };
             let mut result = failure.map_or(Ok(()), Err);
             for file in files.into_values() {
-                let next = self.close_backing(&Held::File(file, Default::default()));
+                let next = self.close_backing(&Held::File(file, FuseReleaseOptions { discard: true }));
                 result = result.and(next);
             }
             for dir in directories.into_values() {
@@ -1364,7 +1364,7 @@ impl FuseFileSystem for OverlayFuse {
 impl Drop for Shared {
     fn drop(&mut self) {
         let Ok(state) = self.state.get_mut() else { return; };
-        for file in state.files.values() { let _ = self.layers[file.layer].release(file.ino, file.fh, &Default::default()); }
+        for file in state.files.values() { let _ = self.layers[file.layer].release(file.ino, file.fh, &FuseReleaseOptions { discard: true }); }
         for directory in state.directories.values() {
             for (layer, backing) in directory.layers.iter().enumerate() {
                 if let Some((ino, dh)) = backing { let _ = self.layers[layer].releasedir(*ino, *dh); }

@@ -322,3 +322,30 @@ for (const view of ["direct", "mount", "overlay"]) test(`failed output discards 
     } finally { await fs.destroy(); await raw.destroy(); await lower.destroy(); }
   }
 });
+
+for (const view of ["mount", "overlay"]) test(`view destruction discards private writes but explicit release publishes through ${view}`, async () => {
+  for (const action of ["destroy", "release"]) {
+    const raw = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+    await writeFuseFile(raw, "/file", bytes("original"));
+    let pending = new Uint8Array(), releases = 0;
+    const provider = { ...raw,
+      async append(_ino, _fh, data: Uint8Array) { pending = data.slice(); return { count: data.length, position: 8n }; },
+      async release(ino, fh, options?: { discard?: boolean }) {
+        releases++;
+        if (pending.length && !options?.discard) await raw.append!(ino, fh, pending);
+        pending = new Uint8Array(); await raw.release(ino, fh);
+      },
+    };
+    const fs = view === "mount" ? createMountFuseFileSystem([{ path: "/", core: provider }])
+      : createOverlayFuseFileSystem({ lower, upper: provider });
+    try {
+      const entry = await fs.lookup(fs.root, bytes("file"));
+      const fh = await fs.open(entry.ino, { access: "write", writeOperation: "append" });
+      await fs.append!(entry.ino, fh, bytes("private")); await fs.forget(entry.ino, 1);
+      if (action === "release") await fs.release(entry.ino, fh);
+      await fs.destroy();
+      assert.equal(releases, 1);
+      assert.deepEqual(await readFuseFile(raw, "/file"), bytes(action === "release" ? "originalprivate" : "original"));
+    } finally { await fs.destroy(); await raw.destroy(); await lower.destroy(); }
+  }
+});

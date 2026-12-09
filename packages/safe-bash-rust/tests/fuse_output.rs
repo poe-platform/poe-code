@@ -1303,3 +1303,33 @@ fn failed_and_dropped_output_discards_private_payload_through_views() {
         }
     }
 }
+
+#[test]
+fn view_teardown_discards_private_writes_but_explicit_release_publishes() {
+    use safe_bash_rust::vfs::mount::{FuseMount, MountFuse};
+    use safe_bash_rust::vfs::overlay::OverlayFuse;
+    use std::sync::{Arc, atomic::Ordering};
+    for view in ["mount", "overlay"] {
+        for action in ["destroy", "drop", "release"] {
+            let storage = MemoryVfs::new(); storage.write_file("/file", b"original").unwrap();
+            let mut provider = PartialFs::new(&storage);
+            provider.conditional = true; provider.private_payload = true;
+            let provider = Arc::new(provider);
+            let fs: Box<dyn FuseFileSystem> = if view == "mount" {
+                Box::new(MountFuse::new(vec![FuseMount { path: "/".into(), core: provider.clone(), read_only: false }]).unwrap())
+            } else { Box::new(OverlayFuse::new(Arc::new(MemoryVfs::new().fuse()), provider.clone()).unwrap()) };
+            let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+            let fh = fuse_async::block_on(fs.open(file.ino, &FuseOpenOptions { access: FuseAccess::Write, special: None, synchronization: None, write_operation: Some(FuseWriteOperation::Append) }, &Default::default())).unwrap();
+            fs.append(file.ino, fh, b"private", &Default::default()).unwrap();
+            fs.forget(file.ino, 1).unwrap();
+            match action {
+                "destroy" => fuse_async::block_on(fs.destroy()).unwrap(),
+                "release" => fs.release(file.ino, fh, &Default::default()).unwrap(),
+                _ => {},
+            }
+            drop(fs);
+            assert_eq!(storage.read_file("/file").unwrap(), if action == "release" { b"originalprivate".as_slice() } else { b"original" }, "{view}/{action}");
+            assert_eq!(provider.releases.load(Ordering::Relaxed), 1);
+        }
+    }
+}

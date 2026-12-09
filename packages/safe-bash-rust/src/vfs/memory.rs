@@ -1,6 +1,8 @@
 mod fuse;
 pub use fuse::MemoryFuse;
 mod descriptor;
+mod ledger;
+use ledger::{Allocation, MemoryLedger, Reservation};
 mod staged;
 mod transfer;
 use descriptor::DirectoryReadState;
@@ -42,6 +44,7 @@ enum MemoryNode {
 
 #[derive(Debug)]
 struct SymlinkStatus {
+    _target_charge: Reservation,
     nlink: AtomicU64,
     mode: AtomicU32,
     revision: AtomicU64,
@@ -51,15 +54,17 @@ struct SymlinkStatus {
 }
 
 impl SymlinkStatus {
-    fn new(mode: u32, now: f64) -> Arc<Self> {
-        Arc::new(Self {
+    fn new(mode: u32, now: f64, target: &str, ledger: &Arc<MemoryLedger>) -> Result<Arc<Self>, String> {
+        let bytes = target.encode_utf16().count() * 2;
+        Ok(Arc::new(Self {
+            _target_charge: ledger.reserve(bytes, bytes)?,
             nlink: 1.into(),
             mode: mode.into(),
             revision: 0.into(),
             ctime_bits: now.to_bits().into(),
             atime_bits: now.to_bits().into(),
             mtime_bits: now.to_bits().into(),
-        })
+        }))
     }
 }
 
@@ -129,7 +134,7 @@ impl MemoryNode {
 #[derive(Debug)]
 struct MemoryFile {
     revision: u64,
-    data: Arc<Vec<u8>>,
+    data: Arc<Allocation>,
     publication: Option<u64>,
     mode: u32,
     atime_ms: f64,
@@ -143,22 +148,13 @@ struct MemoryFile {
 }
 
 impl MemoryFile {
-    fn resize_data(&mut self, size: usize) -> Result<&mut Vec<u8>, String> {
-        if Arc::get_mut(&mut self.data).is_none() {
-            let mut detached = Vec::new();
-            detached
-                .try_reserve_exact(size)
-                .map_err(|_| "ENOSPC: insufficient memory")?;
-            detached.extend_from_slice(&self.data[..size.min(self.data.len())]);
-            self.data = Arc::new(detached);
+    fn resize_data(&mut self, size: usize, maximum: usize, exact: bool) -> Result<&mut Allocation, String> {
+        if exact || Arc::get_mut(&mut self.data).is_none() {
+            self.data = Arc::new(self.data.detached(size)?);
+        } else {
+            Arc::get_mut(&mut self.data).unwrap().resize(size, maximum)?;
         }
-        let data = Arc::get_mut(&mut self.data).unwrap();
-        if size > data.len() {
-            data.try_reserve(size - data.len())
-                .map_err(|_| "ENOSPC: insufficient memory")?;
-        }
-        data.resize(size, 0);
-        Ok(data)
+        Ok(Arc::get_mut(&mut self.data).unwrap())
     }
 
     fn status_changed(&mut self, now: f64) {
@@ -176,7 +172,7 @@ impl MemoryFile {
 }
 
 struct StreamSnapshot {
-    data: Arc<Vec<u8>>,
+    data: Arc<Allocation>,
     file: RetainedFile,
 }
 
@@ -248,6 +244,9 @@ pub(crate) fn fill_random(bytes: &mut [u8]) -> Result<(), String> {
 pub struct MemoryVfsLimits {
     pub max_total_bytes: usize,
     pub max_file_bytes: usize,
+    /// Owned buffer capacity and retained names/symlink targets. Independent
+    /// of logical inode sizes; omitted limits leave this domain unlimited.
+    pub max_retained_bytes: usize,
     pub max_entries: usize,
     pub max_symlink_hops: usize,
     /// Bounds for inode namespace creation, rename and FUSE traversal. Raw storage
@@ -261,6 +260,7 @@ impl Default for MemoryVfsLimits {
         Self {
             max_total_bytes: 256 * 1024 * 1024,
             max_file_bytes: usize::MAX,
+            max_retained_bytes: usize::MAX,
             max_entries: 100_000,
             max_symlink_hops: 32,
             max_path_bytes: usize::MAX,
@@ -310,6 +310,7 @@ struct MemoryState {
     devices: Devices,
     device_generation: u64,
     nodes: BTreeMap<String, MemoryNode>,
+    name_charges: BTreeMap<String, Reservation>,
     symlink_entries: usize,
     files: HashMap<u64, MemoryFile>,
     extra_links: HashMap<u64, LinkGroup>,
@@ -320,38 +321,42 @@ struct MemoryState {
     staged_entries: usize,
     anonymous_entries: usize,
     limits: MemoryVfsLimits,
+    ledger: Arc<MemoryLedger>,
 }
 
 impl MemoryState {
-    fn insert_symlink(&mut self, resolved: String, target: &str) {
+    fn name_bytes(path: &str) -> usize {
+        path.rsplit('/').next().unwrap().encode_utf16().count() * 2
+    }
+
+    fn reserve_name(&self, path: &str) -> Result<Option<Reservation>, String> {
+        if self.nodes.contains_key(path) { return Ok(None); }
+        let bytes = Self::name_bytes(path);
+        self.ledger.reserve(bytes, bytes).map(Some)
+    }
+
+    fn insert_symlink(&mut self, resolved: String, target: &str, status: Arc<SymlinkStatus>, charge: Reservation) {
         let now = super::now_ms();
         self.parent_changed(&resolved, now);
         let ino = self.allocate_ino();
-        self.insert_node(
-            resolved,
-            MemoryNode::Symlink {
-                ino,
-                target: Arc::from(target),
-                status: SymlinkStatus::new(0o120777, now),
-                birthtime_ms: now,
-            },
-        );
+        self.insert_node(resolved, MemoryNode::Symlink {
+            ino, target: Arc::from(target), status, birthtime_ms: now,
+        }, charge);
     }
 
-    fn insert_node(&mut self, path: String, node: MemoryNode) {
+    fn insert_node(&mut self, path: String, node: MemoryNode, charge: Reservation) {
+        self.name_charges.insert(path.clone(), charge);
         self.symlink_entries += usize::from(matches!(node, MemoryNode::Symlink { .. }));
-        if matches!(
-            self.nodes.insert(path, node),
-            Some(MemoryNode::Symlink { .. })
-        ) {
+        if matches!(self.nodes.insert(path, node), Some(MemoryNode::Symlink { .. })) {
             self.symlink_entries -= 1;
         }
     }
 
-    fn take_node(&mut self, path: &str) -> Option<MemoryNode> {
+    fn take_node(&mut self, path: &str) -> Option<(MemoryNode, Reservation)> {
         let node = self.nodes.remove(path)?;
+        let charge = self.name_charges.remove(path).unwrap();
         self.symlink_entries -= usize::from(matches!(node, MemoryNode::Symlink { .. }));
-        Some(node)
+        Some((node, charge))
     }
 
     fn admit_namespace_path(&self, path: &str) -> Result<(), String> {
@@ -416,7 +421,7 @@ impl MemoryState {
             ino,
             MemoryFile {
                 revision: 0,
-                data: Arc::default(),
+                data: Arc::new(Allocation::empty(self.ledger.clone())),
                 publication: None,
                 mode,
                 atime_ms: now,
@@ -435,9 +440,10 @@ impl MemoryState {
     fn insert_new_file(
         &mut self,
         path: String,
-        data: Vec<u8>,
+        data: Allocation,
         mode: u32,
         publication: Option<u64>,
+        charge: Reservation,
     ) -> u64 {
         let ino = self.allocate_ino();
         let now = super::now_ms();
@@ -458,11 +464,11 @@ impl MemoryState {
             },
         );
         self.parent_changed(&path, now);
-        self.insert_node(path, MemoryNode::File { ino });
+        self.insert_node(path, MemoryNode::File { ino }, charge);
         ino
     }
 
-    fn insert_directory(&mut self, path: String, node: MemoryNode) {
+    fn insert_directory(&mut self, path: String, node: MemoryNode, charge: Reservation) {
         if path != "/" && !self.nodes.contains_key(&path) {
             *self
                 .child_dirs
@@ -474,14 +480,16 @@ impl MemoryState {
         {
             handle.lock().unwrap().path = Some(path.clone());
         }
-        self.insert_node(path, node);
+        self.insert_node(path, node, charge);
     }
 
-    fn create_directory(&mut self, path: String, mode: u32) {
+    fn create_directory(&mut self, path: String, mode: u32) -> Result<(), String> {
+        let charge = self.reserve_name(&path)?.ok_or("EEXIST: directory exists")?;
         let now = super::now_ms();
         self.parent_changed(&path, now);
         let ino = self.allocate_ino();
-        self.insert_directory(path, MemoryNode::directory(ino, mode, now));
+        self.insert_directory(path, MemoryNode::directory(ino, mode, now), charge);
+        Ok(())
     }
 
     fn removed_directory(&mut self, path: &str) {
@@ -571,9 +579,15 @@ impl MemoryVfs {
         for old in &paths {
             state.admit_namespace_path(&format!("{to}{}", &old[from.len()..]))?;
         }
-        if target.is_some() { Self::unlink_locked(state, &to); }
+        let growth = if target.is_some() { 0 } else { MemoryState::name_bytes(&to).saturating_sub(MemoryState::name_bytes(&from)) };
+        let mut extra = Some(state.ledger.reserve(growth, growth)?);
+        let mut target_charge = Self::unlink_locked(state, &to);
         for old in paths {
-            let mut node = state.take_node(&old).unwrap();
+            let (mut node, mut charge) = state.take_node(&old).unwrap();
+            if old == from {
+                if let Some(replaced) = target_charge.take() { charge = replaced; }
+                else { charge.merge(extra.take().unwrap()); charge.resize(MemoryState::name_bytes(&to))?; }
+            }
             if old == from {
                 let now = super::now_ms();
                 state.parent_changed(&from, now);
@@ -583,9 +597,9 @@ impl MemoryVfs {
             let new = format!("{to}{}", &old[from.len()..]);
             if matches!(node, MemoryNode::Directory { .. }) {
                 state.removed_directory(&old);
-                state.insert_directory(new, node);
+                state.insert_directory(new, node, charge);
             } else {
-                state.insert_node(new, node);
+                state.insert_node(new, node, charge);
             }
         }
         Ok(true)
@@ -643,12 +657,12 @@ impl MemoryVfs {
         {
             return Err(format!("EACCES: permission denied, symlink '{path}'"));
         }
-        if guard_entry.is_some_and(|(_, expected)| expected.is_some()) {
-            Self::unlink_locked(&mut guard, &resolved);
-        } else if guard.entry_count() >= guard.limits.max_entries {
+        if guard_entry.is_none_or(|(_, expected)| expected.is_none()) && guard.entry_count() >= guard.limits.max_entries {
             return Err("ENOSPC: inode limit exceeded".to_string());
         }
-        guard.insert_symlink(resolved, target);
+        let status = SymlinkStatus::new(0o120777, super::now_ms(), target, &guard.ledger)?;
+        let charge = guard.reserve_name(&resolved)?.or(Self::unlink_locked(&mut guard, &resolved)).unwrap();
+        guard.insert_symlink(resolved, target, status, charge);
         self.bump_generation();
         Ok(())
     }
@@ -707,6 +721,8 @@ impl MemoryVfs {
             "/".to_string(),
             MemoryNode::directory(1, 0o40755, super::now_ms()),
         );
+        let ledger = MemoryLedger::new(limits.max_retained_bytes);
+        let name_charges = BTreeMap::from([("/".into(), ledger.reserve(0, 0).unwrap())]);
         Self {
             // The built-in device view has its own identity scope.
             id: NEXT_FS_ID.fetch_add(2, Ordering::Relaxed),
@@ -715,6 +731,7 @@ impl MemoryVfs {
                 devices: Devices::Extended,
                 device_generation: 0,
                 nodes,
+                name_charges,
                 symlink_entries: 0,
                 files: HashMap::new(),
                 extra_links: HashMap::new(),
@@ -722,6 +739,7 @@ impl MemoryVfs {
                 total_bytes: 0,
                 staged_entries: 0,
                 anonymous_entries: 0,
+                ledger,
                 limits,
             })),
             generation: Arc::new(AtomicU64::new(1)),
@@ -1147,13 +1165,11 @@ impl MemoryVfs {
         // Reserve the new inode and its contents before detaching the old one. Open readers
         // retain the old file and its byte charge until they close their last descriptor.
         state.admit_new_file(after.len())?;
-        let mut data = Vec::new();
-        data.try_reserve_exact(after.len())
-            .map_err(|_| "ENOSPC: insufficient memory")?;
-        data.extend_from_slice(after);
-        Self::unlink_locked(state, &entry);
+        let charge = state.reserve_name(&entry)?;
+        let data = Allocation::copy(&state.ledger, after, after.len())?;
+        let charge = charge.or(Self::unlink_locked(state, &entry)).unwrap();
         state.total_bytes += data.len();
-        Ok(state.insert_new_file(entry, data, mode, None))
+        Ok(state.insert_new_file(entry, data, mode, None, charge))
     }
 
     fn store_file(
@@ -1173,6 +1189,7 @@ impl MemoryVfs {
             Some(MemoryNode::File { ino }) => Some(*ino),
             _ => None,
         };
+        let name_charge = state.reserve_name(&resolved)?;
         let old_len = existing.map_or(0, |ino| state.files[&ino].data.len());
         if existing.is_none() && state.entry_count() >= state.limits.max_entries {
             return Err("ENOSPC: inode limit exceeded".into());
@@ -1197,29 +1214,26 @@ impl MemoryVfs {
         if let Some(ino) = existing {
             let file = state.files.get_mut(&ino).unwrap();
             if let Some(tail) = suffix {
-                file.resize_data(new_len)?[old_len..].copy_from_slice(tail);
+                file.resize_data(new_len, state.limits.max_file_bytes, false)?[old_len..].copy_from_slice(tail);
             } else {
-                file.data = Arc::new(data.to_vec());
+                file.data = Arc::new(Allocation::copy(&state.ledger, data, data.len())?);
             }
             file.publication = publication;
             file.mtime_ms = super::now_ms();
             file.status_changed(file.mtime_ms);
         } else {
-            let mut contents = Vec::new();
-            contents
-                .try_reserve_exact(new_len)
-                .map_err(|_| "ENOSPC: insufficient memory")?;
-            contents.extend_from_slice(data);
+            let mut contents = Allocation::copy(&state.ledger, data, new_len)?;
             if let Some(tail) = suffix {
-                contents.extend_from_slice(tail);
+                contents[data.len()..].copy_from_slice(tail);
             }
-            state.insert_new_file(resolved, contents, create_mode, publication);
+            let charge = name_charge.or(Self::unlink_locked(state, &resolved)).unwrap();
+            state.insert_new_file(resolved, contents, create_mode, publication, charge);
         }
         state.total_bytes = next_total;
         Ok(())
     }
 
-    fn link_node(state: &mut MemoryState, mut node: MemoryNode, dst: String) -> Result<(), String> {
+    fn link_node(state: &mut MemoryState, mut node: MemoryNode, dst: String, charge: Reservation) -> Result<(), String> {
         if matches!(node, MemoryNode::Directory { .. }) {
             return Err("EPERM: operation not permitted".into());
         }
@@ -1245,7 +1259,7 @@ impl MemoryVfs {
         let now = super::now_ms();
         state.parent_changed(&dst, now);
         node.status_changed(&mut state.files, now);
-        state.insert_node(dst, node);
+        state.insert_node(dst, node, charge);
         Ok(())
     }
 
@@ -1393,18 +1407,26 @@ impl MemoryVfs {
                 .checked_sub(bytes.len())
                 .ok_or("ENOSPC: file system byte budget exceeded")?;
         }
-        for (path, st) in parents.into_iter().rev() {
+        let files = files.into_iter().map(|(path, bytes, mode)| {
+            let charge = state.reserve_name(&path)?;
+            Allocation::copy(&state.ledger, &bytes, bytes.len()).map(|data| (path, data, mode, charge))
+        }).collect::<Result<Vec<_>, String>>()?;
+        let parents = parents.into_iter().map(|(path, stat)| {
+            let charge = state.reserve_name(&path)?.ok_or("EEXIST: batch parent exists")?;
+            Ok((path, stat, charge))
+        }).collect::<Result<Vec<_>, String>>()?;
+        for (path, st, charge) in parents.into_iter().rev() {
             let mut node = MemoryNode::directory(state.allocate_ino(), st.mode, st.mtime_ms);
             if let MemoryNode::Directory { atime_ms, .. } = &mut node {
                 *atime_ms = st.atime_ms;
             }
             state.parent_changed(&path, super::now_ms());
-            state.insert_directory(path, node);
+            state.insert_directory(path, node, charge);
         }
-        for (path, bytes, mode) in files {
-            Self::unlink_locked(state, &path);
+        for (path, bytes, mode, charge) in files {
+            let charge = charge.or(Self::unlink_locked(state, &path)).unwrap();
             state.total_bytes += bytes.len();
-            state.insert_new_file(path, bytes, 0o100000 | mode, None);
+            state.insert_new_file(path, bytes, 0o100000 | mode, None, charge);
         }
         self.bump_generation();
         Ok(())
@@ -1432,6 +1454,10 @@ impl MemoryVfs {
         {
             return Err("ENOSPC: inode limit exceeded".into());
         }
+        let parents = parents.into_iter().map(|(path, stat)| {
+            let charge = upper.reserve_name(&path)?.ok_or("EEXIST: overlay parent exists")?;
+            Ok((path, stat, charge))
+        }).collect::<Result<Vec<_>, String>>()?;
         if let FileWrite::Edit {
             original,
             before,
@@ -1458,8 +1484,9 @@ impl MemoryVfs {
             return Ok(());
         }
         if let FileWrite::Symlink { target, .. } = operation {
-            Self::unlink_locked(&mut upper, path);
-            upper.insert_symlink(path.to_owned(), target);
+            let status = SymlinkStatus::new(0o120777, super::now_ms(), target, &upper.ledger)?;
+            let charge = upper.reserve_name(path)?.or(Self::unlink_locked(&mut upper, path)).unwrap();
+            upper.insert_symlink(path.to_owned(), target, status, charge);
         } else {
             let initial = if append && creating && atime.is_some() {
                 let Some(MemoryNode::File { ino }) = base.nodes.get(path) else {
@@ -1490,13 +1517,13 @@ impl MemoryVfs {
                 let ino = upper.nodes[path].ino();
                 upper.files.get_mut(&ino).unwrap().atime_ms = atime;
             }
-            for (parent, st) in parents {
+            for (parent, st, charge) in parents {
                 let mut node = MemoryNode::directory(upper.allocate_ino(), st.mode, now);
                 if let MemoryNode::Directory { atime_ms, .. } = &mut node {
                     *atime_ms = st.atime_ms;
                 }
                 upper.parent_changed(&parent, now);
-                upper.insert_directory(parent, node);
+                upper.insert_directory(parent, node, charge);
             }
             upper.directory_changed("/", now);
         }
@@ -1544,6 +1571,10 @@ impl MemoryVfs {
         {
             return Err("ENOSPC: inode limit exceeded".into());
         }
+        let directories = directories.into_iter().map(|(parent, mode, atime)| {
+            let charge = upper.reserve_name(parent)?.ok_or("EEXIST: overlay parent exists")?;
+            Ok((parent, mode, atime, charge))
+        }).collect::<Result<Vec<_>, String>>()?;
         if let Some(file) = file {
             Self::store_file(&mut upper, path.to_owned(), &file.data, st.mode, None, None)?;
             let ino = upper.nodes[path].ino();
@@ -1554,7 +1585,7 @@ impl MemoryVfs {
         let now = super::now_ms();
         // Publishing a staged copy changes the upper root, even for a nested destination.
         upper.directory_changed("/", now);
-        for (parent, mode, previous_atime) in directories {
+        for (parent, mode, previous_atime, charge) in directories {
             upper.parent_changed(parent, now);
             let ino = upper.allocate_ino();
             upper.insert_directory(
@@ -1573,7 +1604,7 @@ impl MemoryVfs {
                     mtime_ms: if parent == path { st.mtime_ms } else { now },
                     ctime_ms: now,
                     birthtime_ms: now,
-                },
+                }, charge,
             );
         }
         self.bump_generation();
@@ -1669,7 +1700,7 @@ impl MemoryVfs {
             if state.entry_count() >= state.limits.max_entries {
                 return Err("ENOSPC: inode limit exceeded".into());
             }
-            state.create_directory(entry.clone(), 0o040000 | mode.unwrap_or(0o777));
+            state.create_directory(entry.clone(), 0o040000 | mode.unwrap_or(0o777))?;
         }
         let Some(MemoryNode::Directory {
             mode: permissions,
@@ -1968,7 +1999,7 @@ impl MemoryVfs {
                         return Err("EACCES".into());
                     }
                     if state.entry_count() >= state.limits.max_entries { return Err("ENOSPC".into()); }
-                    state.create_directory(entry.to_owned(), 0o40000 | mode);
+                    state.create_directory(entry.to_owned(), 0o40000 | mode)?;
                     self.bump_generation();
                     if !last && mode & 0o100 == 0 { return Err("EACCES".into()); }
                 }
@@ -2093,9 +2124,9 @@ impl MemoryVfs {
         Ok(())
     }
 
-    fn unlink_locked(guard: &mut MemoryState, k: &str) {
-        let Some(mut node) = guard.take_node(k) else {
-            return;
+    fn unlink_locked(guard: &mut MemoryState, k: &str) -> Option<Reservation> {
+        let Some((mut node, charge)) = guard.take_node(k) else {
+            return None;
         };
         let now = super::now_ms();
         guard.parent_changed(k, now);
@@ -2104,7 +2135,7 @@ impl MemoryVfs {
         if matches!(node, MemoryNode::Directory { .. }) {
             node.detach_directory_reads();
             guard.removed_directory(k);
-            return;
+            return Some(charge);
         }
         let ino = node.ino();
         if let Some(extra) = guard.extra_links.get_mut(&ino) {
@@ -2121,6 +2152,7 @@ impl MemoryVfs {
                 guard.total_bytes -= guard.files.remove(&ino).unwrap().data.len();
             }
         }
+        Some(charge)
     }
 
     fn ensure_parent_dirs_locked(state: &mut MemoryState, path: &str) -> Result<(), FsError> {
@@ -2158,7 +2190,7 @@ impl MemoryVfs {
                             "ENOSPC: inode limit exceeded",
                         ));
                     }
-                    state.create_directory(resolved, 0o40777);
+                    state.create_directory(resolved, 0o40777).map_err(|e| FsError::new(FsErrorCode::NoSpace, e))?;
                 }
             }
         }
@@ -2603,9 +2635,16 @@ impl SafeBashFs for MemoryVfs {
             if needed > state.limits.max_entries.saturating_sub(state.entry_count()) {
                 return Err("ENOSPC: inode limit exceeded".into());
             }
+            let missing = missing.into_iter().map(|dir| {
+                let charge = state.reserve_name(dir)?.unwrap();
+                Ok((dir, charge))
+            }).collect::<Result<Vec<_>, String>>()?;
             Self::store_file(&mut state, dest, data, 0o100666, None, None)?;
-            for dir in missing {
-                state.create_directory(dir.to_owned(), 0o40777);
+            for (dir, charge) in missing {
+                let now = super::now_ms();
+                let ino = state.allocate_ino();
+                state.parent_changed(dir, now);
+                state.insert_directory(dir.to_owned(), MemoryNode::directory(ino, 0o40777, now), charge);
             }
         } else {
             if parent_mode & 0o300 != 0o300 {
@@ -2719,22 +2758,15 @@ impl SafeBashFs for MemoryVfs {
         {
             return Err("ENOSPC: file system byte budget exceeded".into());
         }
-        let mut snapshot = Vec::new();
-        snapshot
-            .try_reserve_exact(original.data.len())
-            .map_err(|_| "ENOSPC: insufficient memory")?;
-        snapshot.extend_from_slice(&original.data);
-        let mut contents = Vec::new();
-        contents
-            .try_reserve_exact(data.len())
-            .map_err(|_| "ENOSPC: insufficient memory")?;
-        contents.extend_from_slice(data);
-        Self::unlink_locked(&mut state, &dest);
-        Self::unlink_locked(&mut state, &source);
+        let dest_charge = state.reserve_name(&dest)?;
+        let snapshot = Allocation::copy(&state.ledger, &original.data, original.data.len())?;
+        let contents = Allocation::copy(&state.ledger, data, data.len())?;
+        let dest_charge = dest_charge.or(Self::unlink_locked(&mut state, &dest)).unwrap();
+        let source_charge = Self::unlink_locked(&mut state, &source).unwrap();
         state.total_bytes += snapshot.len() + contents.len();
-        let backup_ino = state.insert_new_file(dest, snapshot, mode, None);
+        let backup_ino = state.insert_new_file(dest, snapshot, mode, None, dest_charge);
         state.files.get_mut(&backup_ino).unwrap().set_times(times);
-        state.insert_new_file(source, contents, mode, None);
+        state.insert_new_file(source, contents, mode, None, source_charge);
         self.bump_generation();
         Ok(())
     }
@@ -3045,7 +3077,7 @@ impl SafeBashFs for MemoryVfs {
         if state.entry_count() >= state.limits.max_entries {
             return Err("ENOSPC: inode limit exceeded".into());
         }
-        state.create_directory(path, 0o40000 | (mode & 0o7777));
+        state.create_directory(path, 0o40000 | (mode & 0o7777))?;
         self.bump_generation();
         Ok(())
     }
@@ -3070,7 +3102,7 @@ impl SafeBashFs for MemoryVfs {
                 if guard.entry_count() >= guard.limits.max_entries {
                     return Err("ENOSPC: inode limit exceeded".to_string());
                 }
-                guard.create_directory(resolved, 0o40777);
+                guard.create_directory(resolved, 0o40777)?;
             }
         }
         self.bump_generation();
@@ -3263,7 +3295,8 @@ impl SafeBashFs for MemoryVfs {
         {
             return Err("EACCES: permission denied".into());
         }
-        Self::link_node(&mut state, node, dst)?;
+        let charge = state.reserve_name(&dst)?.ok_or("EEXIST: hardlink destination exists")?;
+        Self::link_node(&mut state, node, dst, charge)?;
         self.bump_generation();
         Ok(())
     }
@@ -3469,6 +3502,7 @@ impl SafeBashFs for MemoryVfs {
             devices: current.devices,
             device_generation: current.device_generation + 1,
             nodes: BTreeMap::new(),
+            name_charges: BTreeMap::new(),
             symlink_entries: 0,
             files: HashMap::new(),
             extra_links: HashMap::new(),
@@ -3477,10 +3511,11 @@ impl SafeBashFs for MemoryVfs {
             staged_entries: current.staged_entries,
             anonymous_entries: current.anonymous_entries,
             limits: current.limits.clone(),
+            ledger: current.ledger.clone(),
         };
         // Namespace replacement keeps the retained root authority. Ordinary
         // child directories and files still detach and retain their old bytes.
-        guard.insert_directory("/".to_string(), current.nodes["/"].clone());
+        guard.insert_directory("/".to_string(), current.nodes["/"].clone(), guard.ledger.reserve(0, 0)?);
         guard.directory_changed("/", super::now_ms());
         for entry in entries {
             if entry.kind == VfsEntryKind::Directory {
@@ -3493,13 +3528,14 @@ impl SafeBashFs for MemoryVfs {
                 }
                 Self::ensure_parent_dirs_locked(&mut guard, &norm).map_err(|e| e.message)?;
                 let ino = guard.allocate_ino();
+                let charge = guard.reserve_name(&norm)?.or_else(|| guard.name_charges.remove(&norm)).unwrap();
                 guard.insert_directory(
                     norm,
                     MemoryNode::directory(
                         ino,
                         if entry.mode != 0 { entry.mode } else { 0o40755 },
                         super::now_ms(),
-                    ),
+                    ), charge,
                 );
             }
         }
@@ -3511,7 +3547,8 @@ impl SafeBashFs for MemoryVfs {
                 return Err("EINVAL: duplicate snapshot entry".into());
             }
             if let Some(existing) = entry.link_group.and_then(|id| groups.get(&id)) {
-                Self::link_node(&mut guard, existing.clone(), norm)?;
+                let charge = guard.reserve_name(&norm)?.unwrap();
+                Self::link_node(&mut guard, existing.clone(), norm, charge)?;
                 continue;
             }
             if entry.kind == VfsEntryKind::File {
@@ -3534,21 +3571,16 @@ impl SafeBashFs for MemoryVfs {
                     .ok_or("EINVAL: missing symlink target")?;
                 let now = super::now_ms();
                 let ino = guard.allocate_ino();
+                let charge = guard.reserve_name(&norm)?.unwrap();
+                let status = SymlinkStatus::new(if entry.mode != 0 { entry.mode } else { 0o120777 }, now, &target, &guard.ledger)?;
                 guard.insert_node(
                     norm.clone(),
                     MemoryNode::Symlink {
                         ino,
                         target: target.into(),
-                        status: SymlinkStatus::new(
-                            if entry.mode != 0 {
-                                entry.mode
-                            } else {
-                                0o120777
-                            },
-                            now,
-                        ),
+                        status,
                         birthtime_ms: now,
-                    },
+                    }, charge,
                 );
             }
             if let Some(group) = entry.link_group {

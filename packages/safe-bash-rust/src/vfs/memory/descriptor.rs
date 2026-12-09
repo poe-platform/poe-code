@@ -212,7 +212,7 @@ impl RetainedFile {
             .ok()
             .and_then(|n| n.checked_add(data.len()))
             .ok_or("EFBIG: file too large")?;
-        self.resize_locked(state, size.max(end))?;
+        self.resize_locked(state, size.max(end), false)?;
         Arc::get_mut(&mut state.files.get_mut(&self.ino).unwrap().data).unwrap()
             [end - data.len()..end]
             .copy_from_slice(data);
@@ -224,25 +224,22 @@ impl RetainedFile {
         self.resize_locked(
             &mut state,
             usize::try_from(size).map_err(|_| "EFBIG: file too large")?,
+            true,
         )
     }
 
-    pub(super) fn resize_locked(&self, state: &mut MemoryState, size: usize) -> Result<(), String> {
+    pub(super) fn resize_locked(&self, state: &mut MemoryState, size: usize, exact: bool) -> Result<(), String> {
         if size > state.limits.max_file_bytes || size > isize::MAX as usize {
             return Err("EFBIG: file too large".into());
         }
         let file = state.files.get_mut(&self.ino).unwrap();
-        let old = file.data.len();
         let total = (state.total_bytes - file.data.len())
             .checked_add(size)
             .ok_or("ENOSPC: byte limit exceeded")?;
         if total > state.limits.max_total_bytes {
             return Err("ENOSPC: byte limit exceeded".into());
         }
-        let data = file.resize_data(size)?;
-        if size < old {
-            data.shrink_to_fit();
-        }
+        file.resize_data(size, state.limits.max_file_bytes, exact)?;
         file.publication = None;
         file.mtime_ms = crate::vfs::now_ms();
         file.status_changed(file.mtime_ms);

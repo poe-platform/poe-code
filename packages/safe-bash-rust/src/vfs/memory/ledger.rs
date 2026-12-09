@@ -1,0 +1,188 @@
+use std::sync::{Arc, Mutex};
+
+/// One backing store owns this ledger, including buffers detached from its
+/// current namespace and private publication input.
+#[derive(Debug)]
+pub(super) struct MemoryLedger {
+    used: Mutex<usize>,
+    maximum: usize,
+}
+
+impl MemoryLedger {
+    pub(super) fn new(maximum: usize) -> Arc<Self> {
+        Arc::new(Self {
+            used: Mutex::new(0),
+            maximum,
+        })
+    }
+
+    pub(super) fn reserve(
+        self: &Arc<Self>,
+        minimum: usize,
+        preferred: usize,
+    ) -> Result<Reservation, String> {
+        let mut used = self
+            .used
+            .lock()
+            .map_err(|_| "EIO: memory ledger poisoned")?;
+        let available = self.maximum - *used;
+        if minimum > available {
+            return Err("ENOSPC: retained memory limit exceeded".into());
+        }
+        let bytes = preferred.min(available).max(minimum);
+        *used += bytes;
+        Ok(Reservation {
+            ledger: self.clone(),
+            bytes,
+        })
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct Reservation {
+    ledger: Arc<MemoryLedger>,
+    bytes: usize,
+}
+
+impl Reservation {
+    pub(super) fn resize(&mut self, bytes: usize) -> Result<(), String> {
+        if bytes > self.bytes {
+            let mut extra = self
+                .ledger
+                .reserve(bytes - self.bytes, bytes - self.bytes)?;
+            extra.bytes = 0;
+        } else {
+            *self
+                .ledger
+                .used
+                .lock()
+                .map_err(|_| "EIO: memory ledger poisoned")? -= self.bytes - bytes;
+        }
+        self.bytes = bytes;
+        Ok(())
+    }
+
+    pub(super) fn merge(&mut self, mut extra: Self) {
+        debug_assert!(Arc::ptr_eq(&self.ledger, &extra.ledger));
+        self.bytes += extra.bytes;
+        extra.bytes = 0;
+    }
+}
+
+impl Drop for Reservation {
+    fn drop(&mut self) {
+        *self.ledger.used.lock().unwrap() -= self.bytes;
+    }
+}
+
+/// Allocation ownership returns its capacity exactly once, independently of
+/// inode lifetime. A stream and its inode share the surrounding Arc.
+#[derive(Debug)]
+pub(super) struct Allocation {
+    data: Vec<u8>,
+    reservation: Reservation,
+}
+
+impl Allocation {
+    pub(super) fn empty(ledger: Arc<MemoryLedger>) -> Self {
+        Self {
+            data: Vec::new(),
+            reservation: Reservation { ledger, bytes: 0 },
+        }
+    }
+
+    fn allocate(ledger: &Arc<MemoryLedger>, size: usize, preferred: usize) -> Result<Self, String> {
+        let reservation = ledger.reserve(size, preferred)?;
+        let mut data = Vec::new();
+        data.try_reserve_exact(reservation.bytes)
+            .map_err(|_| "ENOSPC: insufficient memory")?;
+        data.resize(size, 0);
+        Ok(Self { data, reservation })
+    }
+
+    pub(super) fn copy(
+        ledger: &Arc<MemoryLedger>,
+        bytes: &[u8],
+        size: usize,
+    ) -> Result<Self, String> {
+        let mut allocation = Self::allocate(ledger, size, size)?;
+        let length = bytes.len().min(size);
+        allocation.data[..length].copy_from_slice(&bytes[..length]);
+        Ok(allocation)
+    }
+
+    pub(super) fn detached(&self, size: usize) -> Result<Self, String> {
+        Self::copy(&self.reservation.ledger, &self.data, size)
+    }
+
+    pub(super) fn resize(&mut self, size: usize, maximum: usize) -> Result<(), String> {
+        if size > self.data.capacity() {
+            let preferred = size
+                .max(self.data.len().saturating_mul(2))
+                .max(64)
+                .min(maximum);
+            // The old allocation remains charged until the replacement is ready.
+            let mut replacement = Self::allocate(&self.reservation.ledger, size, preferred)?;
+            replacement.data[..self.data.len()].copy_from_slice(&self.data);
+            *self = replacement;
+        } else {
+            self.data.resize(size, 0);
+        }
+        Ok(())
+    }
+
+    pub(super) fn take(&mut self) -> Self {
+        let empty = Self::empty(self.reservation.ledger.clone());
+        std::mem::replace(self, empty)
+    }
+
+    pub(super) fn as_slice(&self) -> &[u8] {
+        &self.data
+    }
+}
+
+impl std::ops::Deref for Allocation {
+    type Target = [u8];
+    fn deref(&self) -> &[u8] {
+        &self.data
+    }
+}
+impl std::ops::DerefMut for Allocation {
+    fn deref_mut(&mut self) -> &mut [u8] {
+        &mut self.data
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replacement_peak_and_failure_keep_the_old_allocation_charged() {
+        let ledger = MemoryLedger::new(6);
+        let mut data = Allocation::copy(&ledger, b"abc", 3).unwrap();
+        assert!(data.resize(4, 4).unwrap_err().starts_with("ENOSPC:"));
+        assert_eq!(data.as_slice(), b"abc");
+        assert_eq!(*ledger.used.lock().unwrap(), 3);
+        drop(data);
+        let data = Allocation::copy(&ledger, b"abcdef", 6).unwrap();
+        assert_eq!(data.len(), 6);
+    }
+
+    #[test]
+    fn growth_clamps_slack_and_returns_capacity_after_the_last_owner() {
+        let ledger = MemoryLedger::new(100);
+        let mut data = Allocation::empty(ledger.clone());
+        data.resize(1, 100).unwrap();
+        assert_eq!(*ledger.used.lock().unwrap(), 64);
+        data.resize(64, 100).unwrap();
+        assert_eq!(*ledger.used.lock().unwrap(), 64);
+        assert!(data.resize(65, 100).is_err());
+        let data = Arc::new(data);
+        let held = data.clone();
+        drop(data);
+        assert_eq!(*ledger.used.lock().unwrap(), 64);
+        drop(held);
+        assert_eq!(*ledger.used.lock().unwrap(), 0);
+    }
+}

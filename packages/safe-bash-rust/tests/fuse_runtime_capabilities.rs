@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 struct Provider {
     inner: safe_bash_rust::vfs::memory::MemoryFuse,
     implicit: bool,
+    snapshot_rmdir: bool,
     native: bool,
     refuse: bool,
     fail_cleanup: bool,
@@ -22,6 +23,7 @@ impl Provider {
         Self {
             inner: storage.fuse(),
             implicit: false,
+            snapshot_rmdir: false,
             native: false,
             refuse: false,
             fail_cleanup: false,
@@ -41,6 +43,7 @@ impl Provider {
     fn capabilities(&self, mut stat: FuseStat) -> FuseStat {
         if stat.metadata.kind == VfsEntryKind::Directory {
             stat.implicit_directory = self.implicit;
+            stat.snapshot_rmdir = self.snapshot_rmdir;
             stat.recursive_removal = self.native;
         }
         stat
@@ -114,7 +117,7 @@ impl FuseFileSystem for Provider {
         &'a self,
         parent: FuseInode,
         name: &'a [u8],
-        mode: u32,
+        mode: Option<u32>,
         options: &'a FuseMkdirOptions<'a>,
     ) -> FuseFuture<'a, FuseDirectoryCreation> {
         Box::pin(async move {
@@ -122,7 +125,7 @@ impl FuseFileSystem for Provider {
                 self.materialized
                     .lock()
                     .unwrap()
-                    .push((name.to_vec(), mode));
+                    .push((name.to_vec(), mode.expect("materialization retains the observed mode")));
                 let entry = self
                     .inner
                     .lookup(parent, name, &options.mutation.operation)?;
@@ -132,7 +135,7 @@ impl FuseFileSystem for Provider {
                     mode_restore: None,
                 })
             } else {
-                self.inner.mkdir(parent, name, mode, options).await
+                self.inner.mkdir(parent, name, Some(mode.unwrap_or(0o700)), options).await
             }
         })
     }
@@ -240,7 +243,7 @@ fn recursive_mkdir_materializes_implicit_ancestors_using_observed_modes() {
             b"/alias",
             &FuseMkdirPathOptions {
                 recursive: true,
-                mode: 0o777,
+                mode: Some(0o777),
                 ..Default::default()
             }
         ))
@@ -379,4 +382,52 @@ fn revision_guarded_recursive_removal_stays_atomic_even_with_native_capability()
             .iter()
             .all(|context| !context.active())
     );
+}
+
+
+#[test]
+fn mount_preserves_snapshot_rmdir_only_for_writable_routes() {
+    use safe_bash_rust::vfs::mount::{FuseMount, MountFuse};
+
+    let storage = MemoryVfs::new();
+    let mut provider = Provider::new(&storage);
+    provider.snapshot_rmdir = true;
+    let provider: Arc<dyn FuseFileSystem> = Arc::new(provider);
+    let mount = MountFuse::new(vec![
+        FuseMount { path: "/".into(), core: provider.clone(), read_only: false },
+        FuseMount { path: "/readonly".into(), core: provider, read_only: true },
+    ]).unwrap();
+    assert!(mount.getattr(mount.root(), None, &Default::default()).unwrap().snapshot_rmdir);
+    let mut readonly = resolve_fuse_path(&mount, b"/readonly", &Default::default()).unwrap();
+    assert!(!readonly.entry.stat.snapshot_rmdir);
+    assert!(!mount.getattr(readonly.entry.ino, None, &Default::default()).unwrap().snapshot_rmdir);
+    readonly.forget().unwrap();
+}
+
+
+#[test]
+fn mkdir_forwards_default_mode_through_mounts_to_the_owning_provider() {
+    use safe_bash_rust::vfs::mount::{FuseMount, MountFuse};
+
+    let storage = MemoryVfs::new();
+    let owner = Arc::new(Provider::new(&storage));
+    let mount = MountFuse::new(vec![FuseMount {
+        path: "/".into(), core: owner, read_only: false,
+    }]).unwrap();
+    for (name, mode, expected) in [
+        (b"/default".as_slice(), None, 0o700),
+        (b"/public", Some(0o777), 0o777),
+        (b"/shared", Some(0o755), 0o755),
+    ] {
+        fuse_async::block_on(mkdir_fuse_path(&mount, name, &FuseMkdirPathOptions {
+            mode, ..Default::default()
+        })).unwrap();
+        let mut entry = resolve_fuse_path(&mount, name, &Default::default()).unwrap();
+        assert_eq!(entry.entry.stat.metadata.mode & 0o7777, expected);
+        entry.forget().unwrap();
+    }
+    let leaf = storage.fuse();
+    let entry = fuse_async::block_on(leaf.mkdir(leaf.root(), b"leaf", None, &Default::default())).unwrap();
+    assert_eq!(entry.entry.stat.metadata.mode & 0o7777, 0o777);
+    leaf.forget(entry.entry.ino, 1).unwrap();
 }

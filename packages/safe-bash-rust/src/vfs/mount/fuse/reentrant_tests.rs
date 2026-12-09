@@ -164,7 +164,7 @@ impl FuseFileSystem for CallbackFuse {
         link(ino: FuseInode, parent: FuseInode, name: &'a [u8], options: &'a FuseLinkOptions<'a>) -> FuseEntry, &options.mutation.operation;
         setattr(ino: FuseInode, changes: &'a FuseAttributes, fh: Option<FuseFileHandle>, options: &'a FuseSetattrOptions<'a>) -> FuseStat, &options.mutation.operation;
         open(ino: FuseInode, open: &'a FuseOpenOptions, options: &'a FuseMutationOptions<'a>) -> FuseFileHandle, &options.operation;
-        mkdir(parent: FuseInode, name: &'a [u8], mode: u32, options: &'a FuseMkdirOptions<'a>) -> FuseDirectoryCreation, &options.mutation.operation;
+        mkdir(parent: FuseInode, name: &'a [u8], mode: Option<u32>, options: &'a FuseMkdirOptions<'a>) -> FuseDirectoryCreation, &options.mutation.operation;
     }
     forward! {
         same_inode(ino: FuseInode, other: FuseInode, options: &FuseOptions<'_>) -> Result<Option<bool>, String>;
@@ -912,7 +912,7 @@ fn mutations_retain_inputs_and_guards_across_reentrant_callbacks() {
             "mkdir" => fuse_async::block_on(fs.mkdir(
                 parent.ino,
                 b"new",
-                0o755,
+                Some(0o755),
                 &FuseMkdirOptions {
                     mutation,
                     ..Default::default()
@@ -1034,7 +1034,7 @@ fn pending_directory_creation_retains_inputs_and_observes_destruction() {
     let parent = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
     *core.pending.lock().unwrap() = Some(("mkdir", crate::CancellationToken::new()));
     let options = FuseMkdirOptions::default();
-    let mut creation = fs.mkdir(parent.ino, b"new", 0o700, &options);
+    let mut creation = fs.mkdir(parent.ino, b"new", Some(0o700), &options);
     let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
     assert!(creation.as_mut().poll(&mut cx).is_pending());
     fs.forget(parent.ino, 1).unwrap();
@@ -1291,7 +1291,7 @@ fn caller_cancellation_is_visible_inside_a_backing_mkdir_poll() {
     let result = fuse_async::block_on(fs.mkdir(
         fs.root(),
         b"new",
-        0o700,
+        Some(0o700),
         &FuseMkdirOptions {
             mutation: FuseMutationOptions {
                 operation: FuseOptions {

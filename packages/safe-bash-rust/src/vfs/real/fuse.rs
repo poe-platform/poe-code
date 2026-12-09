@@ -425,6 +425,12 @@ impl RealFuse {
         let mut metadata_stat = RealVfs::file_stat(metadata.clone())?;
         metadata_stat.revision = Some(node.revision);
         let mut stat = FuseStat::new(self.scope, metadata_stat);
+        if matches!(metadata.mode() & 0o170000, 0o020000 | 0o060000) {
+            // Linux dev_t splits both components across high and low bits.
+            let dev = metadata.rdev();
+            stat.rdev_major = Some(((dev >> 8) & 0xfff) | ((dev >> 32) & 0xffff_f000));
+            stat.rdev_minor = Some((dev & 0xff) | ((dev >> 12) & 0xffff_ff00));
+        }
         stat.anonymous_files = stat.metadata.kind == VfsEntryKind::Directory;
         stat.permissions = true;
         let nanoseconds =
@@ -826,10 +832,11 @@ impl FuseFileSystem for RealFuse {
         &'a self,
         parent: FuseInode,
         name: &'a [u8],
-        mode: u32,
+        mode: Option<u32>,
         options: &'a FuseMkdirOptions<'a>,
     ) -> FuseFuture<'a, FuseDirectoryCreation> {
         Box::pin(async move {
+            let mode = mode.unwrap_or(0o777);
             let mut state = self.admit()?;
             let name = component(name)?;
             let directory = self.node(&state, parent)?.file.as_raw_fd();

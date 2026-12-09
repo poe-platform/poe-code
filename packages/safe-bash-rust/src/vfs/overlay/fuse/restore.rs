@@ -86,7 +86,7 @@ mod tests {
             let backing = block_on(upper.mkdir(
                 upper.root(),
                 b"dir",
-                0o700,
+                Some(0o700),
                 &FuseMkdirOptions {
                     restore_mode: Some(0o555),
                     ..Default::default()

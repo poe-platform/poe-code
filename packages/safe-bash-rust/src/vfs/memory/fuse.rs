@@ -1067,10 +1067,11 @@ impl FuseFileSystem for MemoryFuse {
         &'a self,
         parent: FuseInode,
         name: &'a [u8],
-        mode: u32,
+        mode: Option<u32>,
         options: &'a FuseMkdirOptions<'a>,
     ) -> FuseFuture<'a, FuseDirectoryCreation> {
         Box::pin(async move {
+            let mode = mode.unwrap_or(0o777);
             let mut session = self.admit()?;
             let mut storage = self.storage.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
             let (path, current) =

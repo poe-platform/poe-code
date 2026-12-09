@@ -211,7 +211,7 @@ impl OverlayFuse {
                         .mkdir(
                             upper_parent,
                             &node.name,
-                            before.metadata.mode & 0o7777,
+                            Some(before.metadata.mode & 0o7777),
                             &FuseMkdirOptions {
                                 mutation: FuseMutationOptions {
                                     operation: options.clone(),

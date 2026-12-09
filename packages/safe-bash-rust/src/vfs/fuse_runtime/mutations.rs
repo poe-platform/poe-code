@@ -77,19 +77,11 @@ pub fn resolve_fuse_parent<'a>(
     })
 }
 
+#[derive(Default)]
 pub struct FuseMkdirPathOptions<'a> {
     pub resolution: ResolveFusePathOptions<'a>,
     pub recursive: bool,
-    pub mode: u32,
-}
-impl Default for FuseMkdirPathOptions<'_> {
-    fn default() -> Self {
-        Self {
-            resolution: Default::default(),
-            recursive: false,
-            mode: 0o777,
-        }
-    }
+    pub mode: Option<u32>,
 }
 
 /// Recursive creation returns the spelling of the first new directory. That
@@ -126,7 +118,7 @@ pub async fn mkdir_fuse_path(
                                     .mkdir(
                                         binding.parent,
                                         &binding.name,
-                                        stat.metadata.mode & 0o7777,
+                                        Some(stat.metadata.mode & 0o7777),
                                         &FuseMkdirOptions {
                                             mutation: FuseMutationOptions {
                                                 operation: resolution.operation.clone(),

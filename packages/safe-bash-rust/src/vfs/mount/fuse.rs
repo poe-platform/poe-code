@@ -282,6 +282,7 @@ impl MountFuse {
         stat.tree_removal &= !mount.read_only && node.route.is_none();
         stat.recursive_removal &= !mount.read_only && node.route.is_none();
         if mount.read_only {
+            stat.snapshot_rmdir = false;
             stat.tree_cleanup = false;
             stat.anonymous_files = false;
             stat.atomic_publication = false;
@@ -1609,7 +1610,7 @@ impl FuseFileSystem for MountFuse {
         &'a self,
         parent: FuseInode,
         name: &'a [u8],
-        mode: u32,
+        mode: Option<u32>,
         options: &'a FuseMkdirOptions<'a>,
     ) -> FuseFuture<'a, FuseDirectoryCreation> {
         Box::pin(async move {

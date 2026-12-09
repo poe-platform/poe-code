@@ -55,8 +55,16 @@ pub enum FuseSpecialType {
     Socket,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FuseWriteOperation {
+    Write,
+    Append,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct FuseOpenOptions {
+    /// Require this payload operation before acquiring the handle.
+    pub write_operation: Option<FuseWriteOperation>,
     pub access: FuseAccess,
     pub special: Option<FuseSpecialType>,
 }
@@ -100,6 +108,10 @@ pub struct FuseRevision {
 #[derive(Clone, Debug, PartialEq)]
 pub struct FuseStat {
     pub metadata: FileStat,
+    pub atime_ns: Option<i128>,
+    pub mtime_ns: Option<i128>,
+    pub ctime_ns: Option<i128>,
+    pub birthtime_ns: Option<i128>,
     pub revision: Option<FuseRevision>,
     /// The directory exists through descendants; mkdir may persist it.
     pub implicit_directory: bool,
@@ -121,7 +133,21 @@ impl FuseStat {
                     identity,
                     version,
                 });
+        let nanoseconds = |milliseconds: f64| {
+            if !milliseconds.is_finite() {
+                return None;
+            }
+            (milliseconds.trunc() as i128)
+                .checked_mul(1_000_000)
+                .and_then(|whole| {
+                    whole.checked_add((milliseconds.fract() * 1_000_000.0 + 0.5).floor() as i128)
+                })
+        };
         Self {
+            atime_ns: nanoseconds(metadata.atime_ms),
+            mtime_ns: nanoseconds(metadata.mtime_ms),
+            ctime_ns: metadata.ctime_ms.and_then(nanoseconds),
+            birthtime_ns: metadata.birthtime_ms.and_then(nanoseconds),
             metadata,
             revision,
             implicit_directory: false,
@@ -170,6 +196,8 @@ pub enum FuseCreateFlag {
 }
 
 pub struct FuseCreateOptions<'a> {
+    /// Refuse unsupported payload operations before creating or truncating.
+    pub write_operation: Option<FuseWriteOperation>,
     pub mutation: FuseMutationOptions<'a>,
     pub expected: FuseExpected,
     pub flag: FuseCreateFlag,
@@ -184,6 +212,7 @@ pub struct FuseCreateOptions<'a> {
 impl Default for FuseCreateOptions<'_> {
     fn default() -> Self {
         Self {
+            write_operation: None,
             mutation: FuseMutationOptions::default(),
             expected: FuseExpected::Any,
             flag: FuseCreateFlag::Write,

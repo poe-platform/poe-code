@@ -65,6 +65,7 @@ pub(super) fn open_resolved<'a>(
     controls: &FuseOptions<'_>,
 ) -> Result<OpenedFuseFile<'a>, String> {
     let open = FuseOpenOptions {
+        write_operation: open.write_operation,
         access: open.access,
         special: open.special.or_else(|| {
             (path.entry.stat.metadata.mode & 0o170000 == 0o020000)
@@ -226,6 +227,7 @@ fn read_chunks<'a>(
         resolved,
         &FuseOpenOptions {
             access: FuseAccess::Read,
+            write_operation: None,
             special: None,
         },
         controls,

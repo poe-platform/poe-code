@@ -69,6 +69,7 @@ fn publication_is_private_and_keeps_replaced_handles_alive() {
             old.ino,
             &FuseOpenOptions {
                 access: FuseAccess::ReadWrite,
+                write_operation: None,
                 special: None,
             },
             &Default::default(),
@@ -324,6 +325,7 @@ fn backup_uses_independent_bytes_and_preserve_identity_updates_aliases() {
                 entry.ino,
                 &FuseOpenOptions {
                     access: FuseAccess::ReadWrite,
+                    write_operation: None,
                     special: None,
                 },
                 &Default::default(),
@@ -430,7 +432,7 @@ fn symlink_backup_and_companion_removal_do_not_follow_targets() {
 }
 
 #[test]
-fn size_and_storage_limits_stop_pulls_and_release_private_bytes() {
+fn publication_size_limits_stop_pulls_and_logical_capacity_checks_at_commit() {
     for storage_limit in [false, true] {
         let storage = MemoryVfs::new();
         if storage_limit {
@@ -452,7 +454,7 @@ fn size_and_storage_limits_stop_pulls_and_release_private_bytes() {
                 .unwrap_err()
                 .starts_with(if storage_limit { "ENOSPC:" } else { "EFBIG:" })
         );
-        assert_eq!(polls.load(Ordering::Relaxed), 2);
+        assert_eq!(polls.load(Ordering::Relaxed), if storage_limit { 4 } else { 2 });
         assert_eq!(closes.load(Ordering::Relaxed), 1);
         assert!(storage.lstat("/file").is_err());
         storage.write_file("/reuse", b"abc").unwrap();
@@ -526,12 +528,8 @@ fn failed_source_close_does_not_publish_and_dropping_pending_future_reclaims_sta
             .poll(&mut Context::from_waker(&waker))
             .is_pending()
     );
-    assert!(
-        storage
-            .write_file("/reuse", b"abc")
-            .unwrap_err()
-            .starts_with("ENOSPC:")
-    );
+    // A pending private publication does not occupy logical live-file bytes.
+    storage.write_file("/reuse", b"abc").unwrap();
     drop(publication);
     storage.write_file("/reuse", b"abc").unwrap();
     ready(fs.destroy()).unwrap();

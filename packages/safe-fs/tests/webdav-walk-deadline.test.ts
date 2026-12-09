@@ -1,5 +1,6 @@
+import { statFusePath, writeFuseFile } from '@poe-code/safe-fs/core';
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WebDavFileSystem } from "../src/fs/webdav/webdav.js";
+import { createWebDavFuseFileSystem } from "../src/fs/webdav/webdav.js";
 import { MockDav } from "./migration/fs/webdav/mock.js";
 
 afterEach(() => { vi.useRealTimers(); });
@@ -17,7 +18,7 @@ describe("WebDAV ancestor-walk deadlines", () => {
       }
       const methods: string[] = [];
       const acquire = vi.fn(async function* () { yield new Uint8Array([1]); });
-      const remote = new WebDavFileSystem({
+      const remote = createWebDavFuseFileSystem({
         baseUrl: "https://example.invalid/dav/",
         timeoutMs: 10,
         requestStreamSupport: true,
@@ -29,10 +30,10 @@ describe("WebDAV ancestor-walk deadlines", () => {
       });
       const path = parent + "/missing";
       const pending = (operation === "stat"
-        ? remote.stat(path)
+        ? statFusePath(remote, path)
         : operation === "writeFile"
-          ? remote.writeFile(path, new Uint8Array([1]), { flag: "wx" })
-          : remote.writeStream(path, { [Symbol.asyncIterator]: acquire }, { flag: "wx" })
+          ? writeFuseFile(remote, path, new Uint8Array([1]), { flag: "wx" })
+          : writeFuseFile(remote, path, { [Symbol.asyncIterator]: acquire }, { flag: "wx" })
       ).catch(error => error);
       await vi.runAllTimersAsync();
       expect(await pending).toMatchObject({ code: "ETIMEDOUT" });
@@ -47,12 +48,12 @@ describe("WebDAV ancestor-walk deadlines", () => {
     vi.useFakeTimers();
     const fetch = vi.fn();
     const acquire = vi.fn(async function* () { yield new Uint8Array([1]); });
-    const remote = new WebDavFileSystem({ baseUrl: "https://example.invalid/dav/", fetch, requestStreamSupport: true });
+    const remote = createWebDavFuseFileSystem({ baseUrl: "https://example.invalid/dav/", fetch, requestStreamSupport: true });
     const options = { pathLimits: { maxPathComponents: 256, maxPathBytes: 65_536 } };
     for (const path of ["/directory".repeat(257), "/" + "é".repeat(32_768)]) {
-      const pending = operation === "stat" ? remote.stat(path, options)
-        : operation === "writeFile" ? remote.writeFile(path, new Uint8Array([1]), options)
-          : remote.writeStream(path, { [Symbol.asyncIterator]: acquire }, options);
+      const pending = operation === "stat" ? statFusePath(remote, path, options)
+        : operation === "writeFile" ? writeFuseFile(remote, path, new Uint8Array([1]), options)
+          : writeFuseFile(remote, path, { [Symbol.asyncIterator]: acquire }, options);
       await expect(pending).rejects.toMatchObject({ code: "ENAMETOOLONG" });
     }
     expect(fetch).not.toHaveBeenCalled();
@@ -62,11 +63,11 @@ describe("WebDAV ancestor-walk deadlines", () => {
 
   it("admits paths exactly at configured component and byte boundaries", async () => {
     const fetch = vi.fn(async () => new Response(null, { status: 404 }));
-    const remote = new WebDavFileSystem({ baseUrl: "https://example.invalid/dav/", fetch });
+    const remote = createWebDavFuseFileSystem({ baseUrl: "https://example.invalid/dav/", fetch });
     for (const path of ["/d".repeat(256), "/" + "x".repeat(65_535)]) {
-      await expect(remote.stat(path, { pathLimits: { maxPathComponents: 256, maxPathBytes: 65_536 } })).rejects.toMatchObject({ code: "ENOENT" });
+      await expect(statFusePath(remote, path, { pathLimits: { maxPathComponents: 256, maxPathBytes: 65_536 } })).rejects.toMatchObject({ code: "ENOENT" });
     }
-    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it("isolates concurrent walks even when the caller reuses an options object", async () => {
@@ -74,23 +75,23 @@ describe("WebDAV ancestor-walk deadlines", () => {
     const mock = new MockDav();
     mock.files.set("/directory", null);
     mock.files.set("/file", new Uint8Array([1]));
-    const remote = new WebDavFileSystem({
+    const remote = createWebDavFuseFileSystem({
       baseUrl: "https://example.invalid/dav/", timeoutMs: 10,
       fetch: async (url, init) => {
-        await new Promise(resolve => setTimeout(resolve, url.endsWith("/file") ? 8 : 6));
+        await new Promise(resolve => setTimeout(resolve, new URL(url).pathname === "/dav/" ? 0 : url.endsWith("/file") ? 8 : 6));
         return mock.fetch(url, init);
       }
     });
     const options = {};
-    const first = remote.stat("/directory/missing", options).catch(error => error);
+    const first = statFusePath(remote, "/directory/missing", options).catch(error => error);
     await vi.advanceTimersByTimeAsync(5);
     let secondSettled = false;
-    const second = remote.stat("/file", options).finally(() => { secondSettled = true; });
+    const second = statFusePath(remote, "/file", options).finally(() => { secondSettled = true; });
     await vi.advanceTimersByTimeAsync(5);
     expect(await first).toMatchObject({ code: "ETIMEDOUT" });
     expect(secondSettled).toBe(false);
     await vi.runAllTimersAsync();
-    expect(await second).toMatchObject({ type: "file", size: 1 });
+    expect(await second).toMatchObject({ type: "file", size: 1n });
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -98,14 +99,14 @@ describe("WebDAV ancestor-walk deadlines", () => {
     vi.useFakeTimers();
     const mock = new MockDav();
     mock.files.set("/directory", null);
-    const remote = new WebDavFileSystem({
+    const remote = createWebDavFuseFileSystem({
       baseUrl: "https://example.invalid/dav/", timeoutMs: 10,
       fetch: async (url, init) => {
-        await new Promise(resolve => setTimeout(resolve, 6));
+        await new Promise(resolve => setTimeout(resolve, init.method === "PROPFIND" ? 2 : 8));
         return mock.fetch(url, init);
       }
     });
-    const pending = remote.writeFile("/directory/file", new Uint8Array([1]), { flag: "wx" });
+    const pending = writeFuseFile(remote, "/directory/file", new Uint8Array([1]), { flag: "wx" });
     await vi.runAllTimersAsync();
     await pending;
     expect(mock.files.get("/directory/file")).toEqual(new Uint8Array([1]));
@@ -117,21 +118,21 @@ describe("WebDAV ancestor-walk deadlines", () => {
     const caller = new AbortController();
     const reason = new Error("caller cancellation");
     let requests = 0;
-    const remote = new WebDavFileSystem({
+    const remote = createWebDavFuseFileSystem({
       baseUrl: "https://example.invalid/dav/", timeoutMs: 10,
-      fetch: async () => {
-        const status = requests++ === 0 ? 404 : 500;
+      fetch: async (url, init) => {
+        const first = requests++ === 0;
         await new Promise(resolve => setTimeout(resolve, 4));
-        return new Response(null, { status });
+        return first ? new MockDav().fetch(url, init) : new Response(null, { status: 500 });
       }
     });
-    const pending = remote.stat("/directory/missing", { signal: caller.signal }).catch(error => error);
+    const pending = statFusePath(remote, "/directory/missing", { signal: caller.signal }).catch(error => error);
     await vi.advanceTimersByTimeAsync(5);
     if (cancelled) caller.abort(reason);
     await vi.advanceTimersByTimeAsync(3);
     const error = await pending;
-    expect(error).toMatchObject({ code: cancelled ? "ECANCELED" : "EIO" });
-    if (cancelled) expect(error.cause).toBe(reason);
+    if (cancelled) expect(error).toBe(reason);
+    else expect(error).toMatchObject({ code: "EIO" });
     expect(requests).toBe(2);
     expect(vi.getTimerCount()).toBe(0);
   });

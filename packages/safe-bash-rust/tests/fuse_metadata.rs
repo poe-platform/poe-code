@@ -145,6 +145,7 @@ fn metadata_validation_is_atomic_and_resizing_uses_captured_access() {
             file.ino,
             &FuseOpenOptions {
                 access: FuseAccess::ReadWrite,
+                write_operation: None,
                 special: None,
             },
             &Default::default(),
@@ -155,6 +156,7 @@ fn metadata_validation_is_atomic_and_resizing_uses_captured_access() {
             file.ino,
             &FuseOpenOptions {
                 access: FuseAccess::Read,
+                write_operation: None,
                 special: None,
             },
             &Default::default(),
@@ -237,6 +239,7 @@ fn metadata_validation_is_atomic_and_resizing_uses_captured_access() {
     assert_eq!(stat.metadata.size, 2);
     assert_eq!(stat.metadata.atime_ms, 123.456789);
     assert_eq!(stat.metadata.mtime_ms, 456.0);
+    assert_eq!(stat.mtime_ns, Some(456_000_000));
     assert_eq!(
         fs.read(file.ino, writable, 0, 10, &Default::default())
             .unwrap(),
@@ -314,6 +317,7 @@ fn metadata_guards_and_flush_observe_retained_handles_without_reacquisition() {
             file.ino,
             &FuseOpenOptions {
                 access: FuseAccess::ReadWrite,
+                write_operation: None,
                 special: None,
             },
             &Default::default(),

@@ -8,12 +8,12 @@ struct Publication<'a> {
     id: u64,
     pins: Vec<u64>,
     // Drop private bytes before notifying destruction that this operation ended.
-    file: Option<RetainedFile>,
+    data: Vec<u8>,
 }
 
 impl Drop for Publication<'_> {
     fn drop(&mut self) {
-        self.file.take();
+        drop(std::mem::take(&mut self.data));
         let done = {
             let mut session = self.fs.session.lock().unwrap();
             for id in &self.pins {
@@ -179,10 +179,10 @@ impl MemoryFuse {
         options: &FusePublicationOptions<'_>,
     ) -> Result<Publication<'a>, String> {
         let mut session = self.admit()?;
-        let mut storage = self
+        let storage = self
             .storage
             .state
-            .write()
+            .read()
             .map_err(|_| "EIO: storage lock poisoned")?;
         self.publication_locations(&session, &storage, parent, name, options, false)?;
         let mut pins = vec![parent];
@@ -203,12 +203,6 @@ impl MemoryFuse {
         for ino in &pins {
             self.inode(&session, *ino)?;
         }
-        let ino = storage.create_anonymous_file(0o100000 | options.mode.unwrap_or(0o666))?;
-        let file = RetainedFile {
-            fs: self.storage.clone(),
-            ino,
-            access: crate::vfs::RedirectAccess::ReadWrite,
-        };
         let id = session.allocate();
         for ino in &pins {
             session.inodes.get_mut(&ino.id).unwrap().handles += 1;
@@ -220,7 +214,7 @@ impl MemoryFuse {
             fs: self,
             id,
             pins: pins.into_iter().map(|ino| ino.id).collect(),
-            file: Some(file),
+            data: Vec::new(),
         })
     }
 
@@ -231,7 +225,7 @@ impl MemoryFuse {
         source: Box<dyn FuseByteSource + 'a>,
         options: &'a FusePublicationOptions<'a>,
     ) -> Result<FusePublishedEntry, String> {
-        let publication = self.begin_publication(parent, name, options)?;
+        let mut publication = self.begin_publication(parent, name, options)?;
         // Source drops before the operation guard, including if this future is
         // abandoned. Destruction is notified only after source resources retire.
         let mut source = source;
@@ -269,9 +263,24 @@ impl MemoryFuse {
                 {
                     return Err("EFBIG: publication size limit exceeded".into());
                 }
-                // Bounded incremental copies are charged to the existing storage
-                // ledger. A rejected chunk is never followed by another pull.
-                publication.file.as_ref().unwrap().write(None, &chunk)?;
+                // Private input is bounded by the publication and per-file limits.
+                // Logical file capacity is checked against the committed result,
+                // after the producer closes and the target is revalidated.
+                let maximum = self
+                    .storage
+                    .state
+                    .read()
+                    .map_err(|_| "EIO: storage lock poisoned")?
+                    .limits
+                    .max_file_bytes;
+                if chunk.len() > maximum.saturating_sub(length) {
+                    return Err("EFBIG: file too large".into());
+                }
+                publication
+                    .data
+                    .try_reserve(chunk.len())
+                    .map_err(|_| "ENOSPC: insufficient memory")?;
+                publication.data.extend_from_slice(&chunk);
                 length += chunk.len();
             }
             Ok(())
@@ -300,7 +309,7 @@ impl MemoryFuse {
         }
         drop(source);
         result?;
-        self.commit_publication(parent, name, options, publication.file.as_ref().unwrap())
+        self.commit_publication(parent, name, options, &mut publication.data)
     }
 
     fn commit_publication(
@@ -308,7 +317,7 @@ impl MemoryFuse {
         parent: FuseInode,
         name: &[u8],
         options: &FusePublicationOptions<'_>,
-        stage: &RetainedFile,
+        stage: &mut Vec<u8>,
     ) -> Result<FusePublishedEntry, String> {
         let mut session = self.admit()?;
         let mut storage = self
@@ -361,14 +370,45 @@ impl MemoryFuse {
         } else {
             None
         };
+        let reclaimable = match storage.nodes.get(&locations.target) {
+            Some(MemoryNode::File { ino })
+                if options.preserve_identity
+                    || (backup.is_none()
+                        && storage.files[ino].opens == 0
+                        && !storage.extra_links.contains_key(ino)) =>
+            {
+                storage.files[ino].reclaimable_bytes()
+            }
+            _ => 0,
+        };
+        let backup_bytes = match &backup {
+            Some(Backup::File(data, ..)) => data.len(),
+            _ => 0,
+        };
+        let total = (storage.total_bytes - reclaimable)
+            .checked_add(stage.len())
+            .and_then(|bytes| bytes.checked_add(backup_bytes))
+            .ok_or("ENOSPC: byte limit exceeded")?;
+        if total > storage.limits.max_total_bytes {
+            return Err("ENOSPC: byte limit exceeded".into());
+        }
+        if stage.len() > storage.limits.max_file_bytes {
+            return Err("EFBIG: file too large".into());
+        }
+        if !options.preserve_identity
+            && !storage.nodes.contains_key(&locations.target)
+            && storage.entry_count() >= storage.limits.max_entries
+        {
+            return Err("ENOSPC: inode limit exceeded".into());
+        }
         let now = crate::vfs::now_ms();
         if options.preserve_identity {
             let MemoryNode::File { ino } = storage.nodes[&locations.target] else {
                 return Err("EINVAL: identity preservation requires a regular file".into());
             };
-            let data = std::mem::take(&mut storage.files.get_mut(&stage.ino).unwrap().data);
+            let data = Arc::new(std::mem::take(stage));
             let old_size = storage.files[&ino].reclaimable_bytes();
-            storage.total_bytes -= old_size;
+            storage.total_bytes = storage.total_bytes - old_size + data.len();
             let file = storage.files.get_mut(&ino).unwrap();
             file.data = data;
             if let Some(mode) = options.mode {
@@ -380,16 +420,14 @@ impl MemoryFuse {
             storage.parent_changed(&locations.target, now);
         } else {
             MemoryVfs::unlink_locked(&mut storage, &locations.target);
-            let file = storage.files.get_mut(&stage.ino).unwrap();
-            file.anonymous = false;
-            file.linked = true;
-            file.set_times(times);
-            storage.anonymous_entries -= 1;
-            storage.parent_changed(&locations.target, now);
-            storage.insert_node(
+            storage.total_bytes += stage.len();
+            let ino = storage.insert_new_file(
                 locations.target.clone(),
-                MemoryNode::File { ino: stage.ino },
+                std::mem::take(stage),
+                0o100000 | options.mode.unwrap_or(0o666),
+                None,
             );
+            storage.files.get_mut(&ino).unwrap().set_times(times);
         }
         if let Some(backup) = backup {
             let path = locations.backup.unwrap();

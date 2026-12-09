@@ -399,9 +399,20 @@ impl RealFuse {
         let node = state.nodes.get_mut(&id).unwrap();
         node.revision = revision;
         node.metadata = metadata.clone();
-        let mut stat = RealVfs::file_stat(metadata)?;
-        stat.revision = Some(node.revision);
-        Ok(FuseStat::new(self.scope, stat))
+        let mut metadata_stat = RealVfs::file_stat(metadata.clone())?;
+        metadata_stat.revision = Some(node.revision);
+        let mut stat = FuseStat::new(self.scope, metadata_stat);
+        let nanoseconds =
+            |seconds: i64, nanos: i64| i128::from(seconds) * 1_000_000_000 + i128::from(nanos);
+        stat.atime_ns = Some(nanoseconds(metadata.atime(), metadata.atime_nsec()));
+        stat.mtime_ns = Some(nanoseconds(metadata.mtime(), metadata.mtime_nsec()));
+        stat.ctime_ns = Some(nanoseconds(metadata.ctime(), metadata.ctime_nsec()));
+        stat.birthtime_ns = metadata.created().ok().map(|time| {
+            time.duration_since(std::time::UNIX_EPOCH)
+                .map(|duration| duration.as_nanos() as i128)
+                .unwrap_or_else(|error| -(error.duration().as_nanos() as i128))
+        });
+        Ok(stat)
     }
     fn acquired_file(
         &self,

@@ -1,4 +1,11 @@
 import type { FsOptions } from "../contracts/filesystem.js";
+import type { AbortSignalScope } from "../contracts/abort.js";
+
+/** A shared path walk owns each transport's metadata deadline until it settles. */
+export const traversalScopeKey = Symbol("fuse-traversal-scope");
+export type TraversalOptions = FsOptions & {
+  readonly [traversalScopeKey]?: Map<object, AbortSignalScope>;
+};
 
 export interface ScopedTransportBudgetFrame {
   credit: number;

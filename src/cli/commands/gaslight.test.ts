@@ -1,3 +1,5 @@
+import type { MockInstance } from "vitest";
+import type { RunQueueItem } from "@poe-code/agent-harness-tools";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Command } from "commander";
 import { createFsFromVolume, Volume } from "memfs";
@@ -133,7 +135,7 @@ describe("gaslight command", () => {
       const submit = createDashboardMock.mock.calls[0]![0].onSubmit;
       await submit({ kind: "message", text: "Review the result" });
       await submit({ kind: "plan", text: "docs/plans/b.md" });
-      expect(options.queue.getSnapshot().items.map((item) => item.kind === "plan" ? item.path : item.text)).toEqual(["docs/plans/a.md", "Review the result", "docs/plans/b.md"]);
+      expect(options.queue.getSnapshot().items.map((item: RunQueueItem) => item.kind === "plan" ? item.path : item.text)).toEqual(["docs/plans/a.md", "Review the result", "docs/plans/b.md"]);
       await options.spawn("codex", { prompt: "Review the result", cwd: "/repo", model: "chosen", mode: "read", signal: options.signal, resumeThreadId: "previous" });
       return { rounds: [], plans: [], durationMs: 0 };
     });
@@ -202,9 +204,9 @@ describe("gaslight command", () => {
     let initialFiles: ReturnType<Volume["toJSON"]>;
     let container: ReturnType<typeof createCliContainer>;
     let program: Command;
-    let logger: ReturnType<typeof vi.fn>;
-    let prompts: ReturnType<typeof vi.fn>;
-    let signalRegistration: ReturnType<typeof vi.spyOn<typeof process, "once">>;
+    let logger: ReturnType<typeof vi.fn<(message: string) => void>>;
+    let prompts: ReturnType<typeof vi.fn<() => Promise<Record<string, unknown>> >>;
+    let signalRegistration: MockInstance<typeof process.once>;
     const executionMocks = [
       runGaslightMock,
       runGaslightDaemonMock,
@@ -314,7 +316,7 @@ describe("gaslight command", () => {
           expect(loadGaslightConfigMock).toHaveBeenCalledWith(
             "/repo",
             "/home/test",
-            container.fs,
+            undefined,
             "custom.yaml"
           );
           expect(readFile.mock.calls.map(([filePath]) => filePath)).not.toContain(

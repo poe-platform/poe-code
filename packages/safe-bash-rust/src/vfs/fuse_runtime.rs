@@ -23,6 +23,7 @@ use super::VfsEntryKind;
 use super::fuse::*;
 use std::collections::VecDeque;
 
+#[derive(Clone)]
 pub struct ResolveFusePathOptions<'a> {
     pub operation: FuseOptions<'a>,
     pub follow_final: bool,

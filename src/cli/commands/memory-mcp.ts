@@ -1,3 +1,4 @@
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/node";
 import type { Command } from "commander";
 import {
   openMemory,
@@ -26,13 +27,25 @@ export function registerMemoryMcpCommand(program: Command, container: CliContain
         return;
       }
 
-      const root = await resolveConfiguredMemoryRoot({
-        cwd: container.env.cwd,
-        env: container.env.variables,
-        fs: container.fs,
-        configPath: container.env.configPath,
-        projectConfigPath: container.env.projectConfigPath
-      });
+      const fs = await openRealFuseFileSystem("/");
+      let failed = false;
+      let root: string;
+      try {
+        root = await resolveConfiguredMemoryRoot({
+          cwd: container.env.cwd,
+          env: container.env.variables,
+          fs,
+          configPath: container.env.configPath,
+          projectConfigPath: container.env.projectConfigPath
+        });
+      } catch (error) {
+        failed = true;
+        throw error;
+      } finally {
+        await fs.destroy().catch((error) => {
+          if (!failed) throw error;
+        });
+      }
       const handle = openMemory({ root });
       const allowWrites =
         options.allowWrites === true ||

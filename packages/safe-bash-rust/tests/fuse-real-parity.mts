@@ -226,3 +226,22 @@ test("real special metadata and directory entries do not open devices", async ()
     await assert.rejects(devices.open(entry.ino), { code: "ENOTSUP" }); await devices.forget(entry.ino, 1);
   } finally { await fs.destroy(); await devices.destroy(); await new Promise<void>(resolve => socket.close(() => resolve())); await host.rm(root, { recursive: true }); }
 });
+
+test("real timestamps retain nanoseconds before and after unlink", async () => {
+  const root = await tree();
+  await host.writeFile(path.join(root, "file"), "data");
+  const fs = await openRealFuseFileSystem(root);
+  try {
+    const entry = await fs.lookup(fs.root, bytes("file"));
+    const atime = 1796789000123456789n, mtime = -876543211n;
+    const changed = await fs.setattr!(entry.ino, { atimeNs: atime, mtimeNs: mtime });
+    const observed = await host.stat(path.join(root, "file"), { bigint: true });
+    assert.equal(observed.atimeNs, atime); assert.equal(observed.mtimeNs, mtime);
+    assert.equal(changed.atimeNs, atime); assert.equal(changed.mtimeNs, mtime);
+    assert.equal(changed.ctimeNs, observed.ctimeNs);
+    await host.unlink(path.join(root, "file"));
+    const retained = await fs.getattr(entry.ino);
+    assert.equal(retained.atimeNs, atime); assert.equal(retained.mtimeNs, mtime);
+    await fs.forget(entry.ino, 1);
+  } finally { await fs.destroy(); await host.rm(root, { recursive: true }); }
+});

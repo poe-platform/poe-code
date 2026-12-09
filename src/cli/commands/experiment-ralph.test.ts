@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Volume, createFsFromVolume } from "memfs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { nodeFs, resetFs, seedFs } from "./testing/filesystem.js";
 import { Command, Help } from "commander";
 import { createCliContainer, type CliContainer } from "../container.js";
 import { hasOwnErrorCode } from "../../utils/error-codes.js";
@@ -97,11 +98,10 @@ beforeEach(() => {
   });
 });
 
-function createMemFs(files: Record<string, string> = {}): FileSystem {
-  const volume = Volume.fromJSON(files, "/");
-  volume.mkdirSync(cwd, { recursive: true });
-  volume.mkdirSync(homeDir, { recursive: true });
-  return createFsFromVolume(volume).promises as unknown as FileSystem;
+async function createMemFs(files: Record<string, string> = {}): Promise<FileSystem> {
+  await resetFs(cwd, homeDir);
+  await seedFs(files);
+  return nodeFs as unknown as FileSystem;
 }
 
 async function withObjectPrototypeCode<T>(code: string, callback: () => Promise<T>): Promise<T> {
@@ -175,13 +175,13 @@ function withMockedTerminal<T>(
     if (stdinDescriptor) {
       Object.defineProperty(process.stdin, "isTTY", stdinDescriptor);
     } else {
-      delete (process.stdin as NodeJS.ReadStream & { isTTY?: boolean }).isTTY;
+      Reflect.deleteProperty(process.stdin, "isTTY");
     }
 
     if (stdoutDescriptor) {
       Object.defineProperty(process.stdout, "isTTY", stdoutDescriptor);
     } else {
-      delete (process.stdout as NodeJS.WriteStream & { isTTY?: boolean }).isTTY;
+      Reflect.deleteProperty(process.stdout, "isTTY");
     }
   });
 }
@@ -213,7 +213,8 @@ function createDashboardMock(): {
       start,
       stop,
       destroy,
-      onCommand
+      onCommand,
+      getPerformance: vi.fn<Dashboard["getPerformance"]>()
     },
     appendOutput,
     updateStats,
@@ -251,7 +252,7 @@ describe.each([
   let initialFiles: ReturnType<Volume["toJSON"]>;
   let program: Command;
   let logs: string[];
-  let prompts: ReturnType<typeof vi.fn>;
+  let prompts: ReturnType<typeof vi.fn<() => Promise<Record<string, unknown>> >>;
   const forbiddenCalls = [
     sdkRunRalph,
     sdkRunExperiment,
@@ -412,7 +413,7 @@ describe.each([
     let initialFiles: ReturnType<Volume["toJSON"]>;
     let program: Command;
     let logs: string[];
-    let prompts: ReturnType<typeof vi.fn>;
+    let prompts: ReturnType<typeof vi.fn<() => Promise<Record<string, unknown>> >>;
     const configuredAgents = ["claude-code:front-claude", "codex:front-codex"];
 
     beforeEach(() => {
@@ -557,7 +558,7 @@ describe.each(["ralph", "experiment"] as const)("%s queued-work summary", (comma
       .mockResolvedValueOnce({ stdout: "", stderr: "Review failed", exitCode: 1 });
     const logs: string[] = [];
     const container = createCliContainer({
-      fs: createMemFs({ "/repo/one.md": "# First", "/repo/two.md": "# Second" }),
+      fs: await createMemFs({ "/repo/one.md": "# First", "/repo/two.md": "# Second" }),
       prompts: vi.fn(), env: { cwd, homeDir }, logger: (message) => { logs.push(message); }
     });
     const program = createBaseProgram();
@@ -579,7 +580,7 @@ describe("experiment run command", () => {
     const ui = createDashboardMock();
     vi.mocked(createDashboard).mockReturnValueOnce(ui.dashboard);
     const container = createCliContainer({
-      fs: createMemFs({ "/repo/one.md": "# First", "/repo/two.md": "# Second", "/repo/three.md": "# Third" }),
+      fs: await createMemFs({ "/repo/one.md": "# First", "/repo/two.md": "# Second", "/repo/three.md": "# Third" }),
       prompts: vi.fn(), env: { cwd, homeDir }, logger: () => {}
     });
     vi.mocked(sdkSpawn).mockImplementation(() => ({ events: (async function* () {})(), result: Promise.resolve({ stdout: "Done", stderr: "", exitCode: 0 }) }) as ReturnType<typeof sdkSpawn>);
@@ -607,7 +608,7 @@ describe("experiment run command", () => {
       return { docPath: input.docPath, stopReason: "max_experiments", experimentsCompleted: 1, experimentsKept: 1, totalDurationMs: 0 };
     });
     vi.mocked(sdkSpawn.autonomous).mockResolvedValue({ stdout: "", stderr: "", exitCode: 0 });
-    const container = createCliContainer({ fs: createMemFs({ "/repo/one.md": "# First" }), prompts: vi.fn(), env: { cwd, homeDir }, logger: () => {} });
+    const container = createCliContainer({ fs: await createMemFs({ "/repo/one.md": "# First" }), prompts: vi.fn(), env: { cwd, homeDir }, logger: () => {} });
     const program = createBaseProgram();
     registerExperimentCommand(program, container);
     await program.parseAsync(["node", "cli", "--yes", "experiment", "run", "one.md", "--after-plan", "Review", "--after-plan", "Verify"]);
@@ -625,7 +626,8 @@ describe("experiment run command", () => {
       options.onExperimentComplete?.(1, {
         commit: "abc123",
         status: "keep",
-        score: 2,
+        scores: { score: 2 },
+        agentOutput: "",
         output: "tests: score=2, passed=true",
         durationMs: 1500,
         timestamp: "2026-04-01T00:00:00.000Z"
@@ -642,7 +644,7 @@ describe("experiment run command", () => {
 
     let loggerOutput = "";
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -685,7 +687,7 @@ describe("experiment run command", () => {
 
   it("passes runtime flags to the experiment SDK", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -721,7 +723,7 @@ describe("experiment run command", () => {
 
   it("passes worktree flags to the experiment SDK", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -752,7 +754,7 @@ describe("experiment run command", () => {
 
   it("rejects malformed max-experiments values before starting the loop", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -782,7 +784,7 @@ describe("experiment run command", () => {
   it("previews experiment runs without executing the loop", async () => {
     const logs: string[] = [];
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -813,7 +815,7 @@ describe("experiment run command", () => {
 
   it("runs multiple positional experiment docs sequentially", async () => {
     const container = createCliContainer({
-      fs: createMemFs({ "/repo/docs/a.md": "# A", "/repo/docs/b.md": "# B" }),
+      fs: await createMemFs({ "/repo/docs/a.md": "# A", "/repo/docs/b.md": "# B" }),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -845,7 +847,7 @@ describe("experiment run command", () => {
 
   it("discovers the first doc and default agent with --yes", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/plan-b.md": experimentPlanDoc("B"),
         "/repo/docs/plans/plan-a.md": experimentPlanDoc("A")
       }),
@@ -868,7 +870,7 @@ describe("experiment run command", () => {
   });
 
   it("uses core.defaultAgent for experiment run with --yes and preserves the model", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": "# Loop"
     });
     const container = createCliContainer({
@@ -904,7 +906,7 @@ describe("experiment run command", () => {
 
   it("prompts for the experiment agent when core.defaultAgent exists without --yes", async () => {
     selectMock.mockResolvedValueOnce("codex");
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": "# Loop"
     });
     const container = createCliContainer({
@@ -945,7 +947,7 @@ describe("experiment run command", () => {
   });
 
   it("prefers the single frontmatter agent over core.defaultAgent and --yes for experiment run", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": [
         "---",
         "agent: claude:anthropic/claude-sonnet-4.6",
@@ -981,7 +983,7 @@ describe("experiment run command", () => {
 
   it("discovers docs from the shared plan directory config when it points home", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/.poe-code/config.json": JSON.stringify({
           plan: { plan_directory: "~/docs/plans" }
         }),
@@ -1009,7 +1011,7 @@ describe("experiment run command", () => {
     selectMock.mockResolvedValueOnce("docs/plans/plan-a.md").mockResolvedValueOnce("codex");
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/plan-b.md": experimentPlanDoc("B"),
         "/repo/docs/plans/plan-a.md": experimentPlanDoc("A")
       }),
@@ -1052,7 +1054,7 @@ describe("experiment run command", () => {
 
   it("rejects missing doc selection in non-interactive mode", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/plan-a.md": experimentPlanDoc("A")
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1076,7 +1078,7 @@ describe("experiment run command", () => {
 
   it("rejects missing run agent selection in non-interactive mode", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1101,7 +1103,7 @@ describe("experiment run command", () => {
 
   it("preserves multi-agent frontmatter arrays for experiment run", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": ["---", "agent:", "  - claude", "  - codex", "---", "# Loop"].join(
           "\n"
         )
@@ -1126,7 +1128,7 @@ describe("experiment run command", () => {
 
   it("preserves comma-separated CLI agents for experiment run", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "---\nagent: [goose, codex]\n---\n# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1157,7 +1159,7 @@ describe("experiment run command", () => {
 
   it("rejects unsupported single CLI agents with a validation error", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1185,7 +1187,7 @@ describe("experiment run command", () => {
 
   it("fails fast on unknown single frontmatter agents", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": ["---", "agent: mystery-agent", "---", "# Loop"].join("\n")
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1205,7 +1207,7 @@ describe("experiment run command", () => {
 
   it("fails before prompting when no experiment docs exist", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -1257,7 +1259,7 @@ describe("experiment run command", () => {
     });
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1322,7 +1324,7 @@ describe("experiment run command", () => {
     vi.mocked(createDashboard).mockReturnValueOnce(dashboardMock.dashboard);
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/.poe-code/config.json": JSON.stringify({
           experiment: { tui: true }
         }),
@@ -1362,7 +1364,7 @@ describe("experiment run command", () => {
     vi.setSystemTime(new Date(0));
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/.poe-code/config.json": JSON.stringify({
           experiment: { tui: true }
         }),
@@ -1406,7 +1408,7 @@ describe("experiment run command", () => {
     vi.mocked(createDashboard).mockReturnValueOnce(dashboardMock.dashboard);
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1449,7 +1451,7 @@ describe("experiment run command", () => {
     vi.setSystemTime(new Date(0));
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1490,7 +1492,7 @@ describe("experiment run command", () => {
 
   it("falls back to the logger path when --tui is used without a TTY stdout", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1571,7 +1573,7 @@ describe("experiment run command", () => {
     });
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1662,7 +1664,7 @@ describe("experiment run command", () => {
 
     const logs: string[] = [];
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1717,7 +1719,7 @@ describe("experiment run command", () => {
 
       const logs: string[] = [];
       const container = createCliContainer({
-        fs: createMemFs({
+        fs: await createMemFs({
           "/repo/docs/loop.md": "# Loop"
         }),
         prompts: vi.fn().mockResolvedValue({}),
@@ -1763,7 +1765,8 @@ describe("experiment journal command", () => {
       {
         commit: "abc1234",
         status: "keep",
-        score: 2,
+        scores: { score: 2 },
+        agentOutput: "",
         output: "tests: score=2, passed=true",
         durationMs: 1500,
         timestamp: "2026-04-01T00:00:00.000Z"
@@ -1771,7 +1774,8 @@ describe("experiment journal command", () => {
       {
         commit: "def5678",
         status: "discard",
-        score: 1,
+        scores: { score: 1 },
+        agentOutput: "",
         output: "tests: score=1, passed=true",
         durationMs: 900,
         timestamp: "2026-04-01T00:10:00.000Z"
@@ -1780,7 +1784,7 @@ describe("experiment journal command", () => {
 
     let loggerOutput = "";
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1806,7 +1810,7 @@ describe("experiment journal command", () => {
   });
 
   it("does not repair invalid project config while displaying a journal", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": "# Loop",
       "/repo/.poe-code/config.json": "{ invalid json\n"
     });
@@ -1830,7 +1834,7 @@ describe("experiment journal command", () => {
   });
 
   it("does not repair invalid project config while previewing a journal entry", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": "# Loop",
       "/repo/.poe-code/config.json": "{ invalid json\n"
     });
@@ -1867,7 +1871,7 @@ describe("experiment journal command", () => {
 
   it("rejects journal scores with non-numeric metric values", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1899,7 +1903,7 @@ describe("experiment journal command", () => {
 
   it("rejects journal duration values with trailing text", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1931,7 +1935,7 @@ describe("experiment journal command", () => {
 
   it("discovers the first doc with --yes", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/plan-b.md": experimentPlanDoc("B"),
         "/repo/docs/plans/plan-a.md": experimentPlanDoc("A")
       }),
@@ -1962,7 +1966,7 @@ describe("experiment validate command", () => {
   it("validates a valid experiment doc and reports success", async () => {
     let loggerOutput = "";
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": [
           "---",
           "agent: claude-code",
@@ -1996,7 +2000,7 @@ describe("experiment validate command", () => {
   });
 
   it("does not repair invalid project config while previewing validation", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": [
         "---",
         "agent: claude-code",
@@ -2030,7 +2034,7 @@ describe("experiment validate command", () => {
 
   it("reports errors for missing required fields", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/bad.md": [
           "---",
           "baseline: null",
@@ -2056,7 +2060,7 @@ describe("experiment validate command", () => {
 
   it("reports status inconsistency when kept exceeds experiment count", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/inconsistent.md": [
           "---",
           "agent: claude-code",
@@ -2087,7 +2091,7 @@ describe("experiment validate command", () => {
   it("validates a chain of metrics", async () => {
     let loggerOutput = "";
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/chain.md": [
           "---",
           "agent: claude-code",
@@ -2126,7 +2130,7 @@ describe("experiment validate command", () => {
   it("discovers doc with --yes", async () => {
     let loggerOutput = "";
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/plan-a.md": [
           "---",
           "kind: experiment",
@@ -2161,9 +2165,9 @@ describe("experiment validate command", () => {
 });
 
 describe("experiment plan directory help surface", () => {
-  it("lists the plan directory query as a verb command keeping plan-path as an alias", () => {
+  it("lists the plan directory query as a verb command keeping plan-path as an alias", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd: "/repo", homeDir: "/home/test" },
       logger: () => {}
@@ -2181,9 +2185,9 @@ describe("experiment plan directory help surface", () => {
     ]);
   });
 
-  it("does not add plan-path to the options of experiment subcommands", () => {
+  it("does not add plan-path to the options of experiment subcommands", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd: "/repo", homeDir: "/home/test" },
       logger: () => {}
@@ -2196,9 +2200,9 @@ describe("experiment plan directory help surface", () => {
     expect(experiment.options.map((option) => option.long)).not.toContain("--plan-path");
   });
 
-  it("describes install without leaking the internal skill path", () => {
+  it("describes install without leaking the internal skill path", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd: "/repo", homeDir: "/home/test" },
       logger: () => {}
@@ -2223,7 +2227,7 @@ describe("experiment plan-path command", () => {
   });
 
   it("prints the resolved plans path for the verb-form command", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const container = createCliContainer({
       fs,
@@ -2240,7 +2244,7 @@ describe("experiment plan-path command", () => {
   });
 
   it("prints the resolved plans path", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const container = createCliContainer({
       fs,
@@ -2257,7 +2261,7 @@ describe("experiment plan-path command", () => {
   });
 
   it("does not repair invalid project config while printing the plan path", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/.poe-code/config.json": "{ invalid json\n"
     });
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
@@ -2295,7 +2299,7 @@ describe("experiment install command", () => {
   });
 
   it("installs the experiment skill and scaffolds local experiments directory", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -2325,7 +2329,7 @@ describe("experiment install command", () => {
   });
 
   it("skips an existing experiment skill instead of failing without --force", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/.claude/skills/poe-code-experiment-plan/SKILL.md": "# Customized\n"
     });
     const logs: string[] = [];
@@ -2359,7 +2363,7 @@ describe("experiment install command", () => {
   });
 
   it("overwrites an existing experiment skill with --force and shows the diff", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/.claude/skills/poe-code-experiment-plan/SKILL.md": "# Customized\n"
     });
     const logs: string[] = [];
@@ -2395,7 +2399,7 @@ describe("experiment install command", () => {
   });
 
   it("reports a forced experiment skill overwrite as a dry-run overwrite", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/.claude/skills/poe-code-experiment-plan/SKILL.md": "# Customized\n"
     });
     const logs: string[] = [];
@@ -2431,7 +2435,7 @@ describe("experiment install command", () => {
   });
 
   it("does not treat inherited stat codes as missing experiment install paths", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const statError = new Error("experiment stat denied");
     const originalStat = fs.stat.bind(fs);
     vi.spyOn(fs, "stat").mockImplementation(async (filePath) => {
@@ -2465,7 +2469,7 @@ describe("experiment install command", () => {
   });
 
   it("does not install the skill when run.yaml scaffolding fails", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const writeFile = fs.writeFile.bind(fs);
     vi.spyOn(fs, "writeFile").mockImplementation(async (filePath, data, options) => {
       if (filePath === "/repo/.poe-code/experiments/run.yaml") {
@@ -2503,7 +2507,7 @@ describe("experiment install command", () => {
   });
 
   it("cleans a partial run.yaml when scaffolding fails in an existing experiments directory", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/.poe-code/experiments/existing.md": "# Existing\n"
     });
     const writeFile = fs.writeFile.bind(fs);
@@ -2548,7 +2552,7 @@ describe("experiment install command", () => {
   it("does not follow a run.yaml symlink inserted before experiment scaffolding", async () => {
     const runYamlPath = "/repo/.poe-code/experiments/run.yaml";
     const outsidePath = "/outside/run.yaml";
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [outsidePath]: "outside-state\n"
     });
     const writeFile = fs.writeFile.bind(fs);
@@ -2587,7 +2591,7 @@ describe("experiment install command", () => {
   });
 
   it("defaults to claude-code and local scope with --yes", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -2609,7 +2613,7 @@ describe("experiment install command", () => {
   });
 
   it("does not repair invalid global config while previewing experiment installation", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/home/test/.poe-code/config.json": "{ invalid json\n"
     });
     const container = createCliContainer({
@@ -2630,7 +2634,7 @@ describe("experiment install command", () => {
   });
 
   it("uses core.defaultAgent for install with --yes and drops the model portion", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -2656,7 +2660,7 @@ describe("experiment install command", () => {
   });
 
   it("rejects --local and --global together", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -2673,7 +2677,7 @@ describe("experiment install command", () => {
 
   it("rejects missing install agent selection in non-interactive mode", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -2694,7 +2698,7 @@ describe("experiment install command", () => {
 
   it("rejects missing install scope selection in non-interactive mode", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -2716,7 +2720,7 @@ describe("experiment install command", () => {
   });
 
   it("installs to global scope when --global is specified", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -2746,7 +2750,7 @@ describe("experiment install command", () => {
   });
 
   it("does not recreate experiments directory if it already exists", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.mkdir("/repo/.poe-code/experiments", { recursive: true });
     await fs.writeFile("/repo/.poe-code/experiments/existing.md", "# Existing", {
       encoding: "utf8"
@@ -2795,7 +2799,7 @@ describe("ralph run command", () => {
     const ui = createDashboardMock();
     vi.mocked(createDashboard).mockReturnValueOnce(ui.dashboard);
     const container = createCliContainer({
-      fs: createMemFs({ "/repo/one.md": "# First", "/repo/two.md": "# Second", "/repo/three.md": "# Third" }),
+      fs: await createMemFs({ "/repo/one.md": "# First", "/repo/two.md": "# Second", "/repo/three.md": "# Third" }),
       prompts: vi.fn(), env: { cwd, homeDir }, logger: () => {}
     });
     vi.mocked(sdkSpawn).mockImplementation(() => ({
@@ -2826,13 +2830,13 @@ describe("ralph run command", () => {
       return { docPath: input.docPath, stopReason: "max_iterations", iterationsCompleted: 1, totalDurationMs: 0 };
     });
     vi.mocked(sdkSpawn.autonomous).mockResolvedValue({ stdout: "", stderr: "", exitCode: 0 });
-    const container = createCliContainer({ fs: createMemFs({ "/repo/one.md": "# First" }), prompts: vi.fn(), env: { cwd, homeDir }, logger: () => {} });
+    const container = createCliContainer({ fs: await createMemFs({ "/repo/one.md": "# First" }), prompts: vi.fn(), env: { cwd, homeDir }, logger: () => {} });
     const program = createBaseProgram();
     registerRalphCommand(program, container);
     await program.parseAsync(["node", "cli", "--yes", "ralph", "run", "one.md", "--after-plan", "Review", "--after-plan", "Verify"]);
     expect(sdkSpawn.autonomous).toHaveBeenCalledTimes(3);
-    expect(vi.mocked(sdkSpawn.autonomous).mock.calls[1]?.[1].prompt).toContain("Review");
-    expect(vi.mocked(sdkSpawn.autonomous).mock.calls[2]?.[1].prompt).toContain("Verify");
+    expect(vi.mocked(sdkSpawn.autonomous).mock.calls[1]?.[1]).toMatchObject({ prompt: expect.stringContaining("Review") });
+    expect(vi.mocked(sdkSpawn.autonomous).mock.calls[2]?.[1]).toMatchObject({ prompt: expect.stringContaining("Verify") });
   });
 
   afterEach(() => {
@@ -2844,7 +2848,7 @@ describe("ralph run command", () => {
 
   it("calls the Ralph SDK with explicit CLI options", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -2882,7 +2886,7 @@ describe("ralph run command", () => {
 
   it("passes ralph archive config to the SDK", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/.poe-code/config.json": JSON.stringify({
           ralph: { "auto-archive": false }
         }),
@@ -2916,7 +2920,7 @@ describe("ralph run command", () => {
 
   it("lets --archive override disabled ralph archive config", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/.poe-code/config.json": JSON.stringify({
           ralph: { "auto-archive": false }
         }),
@@ -2951,7 +2955,7 @@ describe("ralph run command", () => {
 
   it("passes worktree flags to the Ralph SDK run", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -2985,7 +2989,7 @@ describe("ralph run command", () => {
   it("does not execute Ralph loops during dry-run previews", async () => {
     const logs: string[] = [];
     const container = createCliContainer({
-      fs: createMemFs({ "/repo/docs/loop.md": "# Loop" }),
+      fs: await createMemFs({ "/repo/docs/loop.md": "# Loop" }),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: (message) => logs.push(message)
@@ -3001,7 +3005,7 @@ describe("ralph run command", () => {
 
   it("runs multiple positional Ralph docs sequentially", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/a.md": "# A",
         "/repo/docs/b.md": "# B"
       }),
@@ -3038,7 +3042,7 @@ describe("ralph run command", () => {
   });
 
   it("does not recover invalid global config during dry-run previews", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/home/test/.poe-code/config.json": "{invalid json",
       "/repo/docs/loop.md": "---\nagent: claude-code\niterations: 1\n---\n# Loop"
     });
@@ -3063,7 +3067,7 @@ describe("ralph run command", () => {
 
   it("passes runtime flags to the Ralph SDK", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -3104,7 +3108,7 @@ describe("ralph run command", () => {
 
   it("reads agent and iterations from frontmatter and skips prompts", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": [
           "---",
           "agent:",
@@ -3139,7 +3143,7 @@ describe("ralph run command", () => {
   });
 
   it("uses core.defaultAgent for ralph run with --yes when frontmatter omits agent", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": [
         "---",
         "iterations: 4",
@@ -3180,7 +3184,7 @@ describe("ralph run command", () => {
 
   it("prompts for the Ralph agent when core.defaultAgent exists without --yes", async () => {
     selectMock.mockResolvedValueOnce("codex");
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": [
         "---",
         "iterations: 4",
@@ -3226,7 +3230,7 @@ describe("ralph run command", () => {
   });
 
   it("prefers frontmatter agent over core.defaultAgent for ralph run", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": [
         "---",
         "agent: codex",
@@ -3267,7 +3271,7 @@ describe("ralph run command", () => {
   });
 
   it("preserves the model from core.defaultAgent for ralph run with --yes", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": [
         "---",
         "iterations: 4",
@@ -3311,7 +3315,7 @@ describe("ralph run command", () => {
   });
 
   it("prefers core.defaultAgent over --yes for ralph run", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": [
         "---",
         "iterations: 4",
@@ -3355,7 +3359,7 @@ describe("ralph run command", () => {
     promptTextMock.mockResolvedValue("4");
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/plan-b.md": ralphPlanDoc("B"),
         "/repo/docs/plans/plan-a.md": ralphPlanDoc("A")
       }),
@@ -3402,7 +3406,7 @@ describe("ralph run command", () => {
 
   it("rejects missing doc selection in non-interactive mode", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/plan-a.md": ralphPlanDoc("A")
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -3427,7 +3431,7 @@ describe("ralph run command", () => {
 
   it("rejects missing run agent selection in non-interactive mode", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": ["---", "iterations: 4", "---", "# Loop"].join("\n")
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -3453,7 +3457,7 @@ describe("ralph run command", () => {
 
   it("rejects missing run iterations in non-interactive mode", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": ["---", "agent: codex", "---", "# Loop"].join("\n")
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -3479,7 +3483,7 @@ describe("ralph run command", () => {
 
   it("rejects run iterations with trailing suffixes", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": ["---", "agent: codex", "iterations: 4", "---", "# Loop"].join("\n")
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -3501,7 +3505,7 @@ describe("ralph run command", () => {
     selectMock.mockResolvedValueOnce("docs/plans/plan-a.md");
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/plan-a.md": [
           "---",
           "kind: ralph",
@@ -3537,7 +3541,7 @@ describe("ralph run command", () => {
 
   it("lets CLI flags override frontmatter values", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": [
           "---",
           "agent: codex",
@@ -3578,7 +3582,7 @@ describe("ralph run command", () => {
 
   it("lets an explicit CLI agent override frontmatter array fan-out", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": [
           "---",
           "agent:",
@@ -3614,7 +3618,7 @@ describe("ralph run command", () => {
 
   it("fails before prompting for agent when no Ralph docs exist", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -3633,7 +3637,7 @@ describe("ralph run command", () => {
 
   it("uses defaults with --yes when frontmatter does not provide values", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/plan-b.md": ralphPlanDoc("B"),
         "/repo/docs/plans/plan-a.md": ralphPlanDoc("A")
       }),
@@ -3659,7 +3663,7 @@ describe("ralph run command", () => {
 
   it("fails fast on unknown agent names in frontmatter", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": [
           "---",
           "agent: mystery-agent",
@@ -3687,7 +3691,7 @@ describe("ralph run command", () => {
 
   it("rejects unknown CLI agent names with a validation error", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": [
           "---",
           "iterations: 4",
@@ -3732,7 +3736,7 @@ describe("ralph run command", () => {
     });
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -3792,7 +3796,7 @@ describe("ralph run command", () => {
     vi.mocked(createDashboard).mockReturnValueOnce(dashboardMock.dashboard);
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/.poe-code/config.json": JSON.stringify({
           ralph: { tui: true }
         }),
@@ -3832,7 +3836,7 @@ describe("ralph run command", () => {
     vi.setSystemTime(new Date(0));
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/.poe-code/config.json": JSON.stringify({
           ralph: { tui: true }
         }),
@@ -3876,7 +3880,7 @@ describe("ralph run command", () => {
     vi.mocked(createDashboard).mockReturnValueOnce(dashboardMock.dashboard);
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -3919,7 +3923,7 @@ describe("ralph run command", () => {
     vi.setSystemTime(new Date(0));
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -3960,7 +3964,7 @@ describe("ralph run command", () => {
 
   it("falls back to the logger path when --tui is used with non-terminal output", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -4017,7 +4021,7 @@ describe("ralph run command", () => {
 
     const logs: string[] = [];
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -4071,7 +4075,7 @@ describe("ralph run command", () => {
 
       const logs: string[] = [];
       const container = createCliContainer({
-        fs: createMemFs({
+        fs: await createMemFs({
           "/repo/docs/loop.md": "# Loop"
         }),
         prompts: vi.fn().mockResolvedValue({}),
@@ -4143,7 +4147,7 @@ describe("ralph run command", () => {
     });
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -4219,7 +4223,7 @@ describe("ralph init command", () => {
   });
 
   it("updates an existing doc preserving body and runtime status", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": [
         "---",
         "status:",
@@ -4268,7 +4272,7 @@ describe("ralph init command", () => {
   it("does not follow a doc symlink inserted before config publish", async () => {
     const docPath = "/repo/docs/loop.md";
     const outsidePath = "/outside/loop.md";
-    const baseFs = createMemFs({
+    const baseFs = await createMemFs({
       [docPath]: "# My Plan\n\nBody",
       [outsidePath]: "outside-state\n"
     });
@@ -4325,7 +4329,7 @@ describe("ralph init command", () => {
   it("cleans a partial doc temp file when config publish fails", async () => {
     const docPath = "/repo/docs/loop.md";
     const initial = "# My Plan\n\nBody";
-    const baseFs = createMemFs({
+    const baseFs = await createMemFs({
       [docPath]: initial
     });
     let temporaryPath: string | undefined;
@@ -4382,7 +4386,7 @@ describe("ralph init command", () => {
 
   it("errors when the doc does not exist", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -4396,7 +4400,7 @@ describe("ralph init command", () => {
   });
 
   it("uses CLI prompts when agent and iterations are omitted", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/plans/plan-a.md": ralphPlanDoc("A")
     });
     selectMock.mockResolvedValueOnce("docs/plans/plan-a.md").mockResolvedValueOnce("codex");
@@ -4428,7 +4432,7 @@ describe("ralph init command", () => {
   });
 
   it("uses defaults with --yes", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": "# A"
     });
     const container = createCliContainer({
@@ -4458,7 +4462,7 @@ describe("ralph init command", () => {
 
   it("rejects missing init agent selection in non-interactive mode", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -4483,7 +4487,7 @@ describe("ralph init command", () => {
 
   it("rejects missing init iterations in non-interactive mode", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -4510,7 +4514,7 @@ describe("ralph init command", () => {
   it("previews initialization without rewriting the document", async () => {
     const original = "# A\n";
     const logs: string[] = [];
-    const fs = createMemFs({ "/repo/docs/loop.md": original });
+    const fs = await createMemFs({ "/repo/docs/loop.md": original });
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -4543,9 +4547,9 @@ describe("wrong frontmatter kind reporting", () => {
 
   const planDoc = ["---", "kind: plan", "version: 1", "---", "# Plan", "", "Body"].join("\n");
 
-  function createPlanContainer(): CliContainer {
+  async function createPlanContainer(): Promise<CliContainer> {
     return createCliContainer({
-      fs: createMemFs({ "/repo/docs/plans/32-agent-goal.md": planDoc }),
+      fs: await createMemFs({ "/repo/docs/plans/32-agent-goal.md": planDoc }),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -4563,7 +4567,7 @@ describe("wrong frontmatter kind reporting", () => {
 
   it("reports a kind mismatch instead of not found for experiment validate", async () => {
     const program = createBaseProgram();
-    registerExperimentCommand(program, createPlanContainer());
+    registerExperimentCommand(program, await createPlanContainer());
 
     const error = await captureError(() =>
       program.parseAsync(["node", "cli", "experiment", "validate", "docs/plans/32-agent-goal.md"])
@@ -4578,7 +4582,7 @@ describe("wrong frontmatter kind reporting", () => {
 
   it("reports a kind mismatch instead of not found for experiment journal", async () => {
     const program = createBaseProgram();
-    registerExperimentCommand(program, createPlanContainer());
+    registerExperimentCommand(program, await createPlanContainer());
 
     const error = await captureError(() =>
       program.parseAsync(["node", "cli", "experiment", "journal", "docs/plans/32-agent-goal.md"])
@@ -4592,7 +4596,7 @@ describe("wrong frontmatter kind reporting", () => {
 
   it("reports a kind mismatch instead of not found for ralph run", async () => {
     const program = createBaseProgram();
-    registerRalphCommand(program, createPlanContainer());
+    registerRalphCommand(program, await createPlanContainer());
 
     const error = await captureError(() =>
       program.parseAsync([
@@ -4616,7 +4620,7 @@ describe("wrong frontmatter kind reporting", () => {
 
   it("still reports missing docs as not found", async () => {
     const program = createBaseProgram();
-    registerExperimentCommand(program, createPlanContainer());
+    registerExperimentCommand(program, await createPlanContainer());
 
     const error = await captureError(() =>
       program.parseAsync(["node", "cli", "experiment", "validate", "docs/plans/absent.md"])
@@ -4628,7 +4632,7 @@ describe("wrong frontmatter kind reporting", () => {
 
   it("names the required kind when no experiment doc is discovered", async () => {
     const program = createBaseProgram();
-    registerExperimentCommand(program, createPlanContainer());
+    registerExperimentCommand(program, await createPlanContainer());
 
     const error = await captureError(() =>
       program.parseAsync(["node", "cli", "experiment", "validate"])
@@ -4641,7 +4645,7 @@ describe("wrong frontmatter kind reporting", () => {
 
   it("names the required kind when no ralph doc is discovered", async () => {
     const program = createBaseProgram();
-    registerRalphCommand(program, createPlanContainer());
+    registerRalphCommand(program, await createPlanContainer());
 
     const error = await captureError(() =>
       program.parseAsync(["node", "cli", "--yes", "ralph", "run", "--agent", "codex"])
@@ -4653,7 +4657,7 @@ describe("wrong frontmatter kind reporting", () => {
   });
 
   it("scaffolds ralph frontmatter onto a plan-kind doc via ralph init", async () => {
-    const fs = createMemFs({ "/repo/docs/plans/32-agent-goal.md": planDoc });
+    const fs = await createMemFs({ "/repo/docs/plans/32-agent-goal.md": planDoc });
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -4695,7 +4699,7 @@ describe("ralph validate command", () => {
   it("validates a valid Ralph doc and reports success", async () => {
     let loggerOutput = "";
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": [
           "---",
           "kind: ralph",
@@ -4729,7 +4733,7 @@ describe("ralph validate command", () => {
   it("reports multi-agent frontmatter and status progress", async () => {
     let loggerOutput = "";
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": [
           "---",
           "kind: ralph",
@@ -4764,7 +4768,7 @@ describe("ralph validate command", () => {
   it("reports errors for missing required fields", async () => {
     let loggerOutput = "";
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/bad.md": ralphPlanDoc("Bad")
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -4785,7 +4789,7 @@ describe("ralph validate command", () => {
 
   it("rejects unsupported frontmatter agents", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": [
           "---",
           "kind: ralph",
@@ -4813,7 +4817,7 @@ describe("ralph validate command", () => {
 
   it("rejects a doc whose kind is not ralph", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": experimentPlanDoc("Loop")
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -4831,7 +4835,7 @@ describe("ralph validate command", () => {
   it("discovers the first doc with --yes", async () => {
     let loggerOutput = "";
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/plan-b.md": [
           "---",
           "kind: ralph",
@@ -4862,7 +4866,7 @@ describe("ralph validate command", () => {
   });
 
   it("does not repair invalid project config while previewing validation", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": [
         "---",
         "kind: ralph",
@@ -4896,3 +4900,16 @@ describe("ralph validate command", () => {
     await expect(fs.readdir("/repo/.poe-code")).resolves.toEqual(["config.json"]);
   });
 });
+
+vi.mock("@poe-code/safe-fs/node", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@poe-code/safe-fs/node")>()),
+  openRealFuseFileSystem: async () => (await import("./testing/filesystem.js")).core
+}));
+
+
+
+
+vi.mock("../../../packages/agent-harness-tools/src/default-filesystem.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../packages/agent-harness-tools/src/default-filesystem.ts")>()),
+  openDefaultFileSystem: async () => (await import("./testing/filesystem.js")).core
+}));

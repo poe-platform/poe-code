@@ -19,6 +19,5 @@ export { createFileSystem, readConfigRecord, validateFileSystemConfig } from "./
 export type { FileSystemConfig, FileSystemAdapterDescriptor, FileSystemAdapterRegistry } from "./config.js";
 export { createPortableFileSystemAdapterRegistry } from "./config.portable.js";
 
-export { readFileStream } from "./fs/read-file-stream.js";
 
 export { PagedStorage, PagedStorageCache, IntegerTable, type PagedStorageContext } from "./storage.js";

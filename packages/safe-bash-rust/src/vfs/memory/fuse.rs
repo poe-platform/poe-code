@@ -2035,6 +2035,7 @@ mod tests {
                 device.ino,
                 &FuseOpenOptions {
                     access: FuseAccess::ReadWrite,
+                    write_operation: None,
                     special: Some(FuseSpecialType::Character),
                 },
                 &FuseOptions::default(),
@@ -2056,6 +2057,7 @@ mod tests {
                 fs.root(),
                 &FuseOpenOptions {
                     access: FuseAccess::Read,
+                    write_operation: None,
                     special: None
                 },
                 &FuseOptions::default()

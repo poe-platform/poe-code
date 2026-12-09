@@ -1,3 +1,4 @@
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/node";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { readFile, stat } from "node:fs/promises";
@@ -91,6 +92,9 @@ async function resolvePipelineCommandConfig(
   archive: boolean;
   tui: boolean;
 }> {
+  const fs = await openRealFuseFileSystem("/");
+  let failed = false;
+  try {
   const [configDoc, pipelineYamlConfig] = await Promise.all([
     (options.readOnly ? readMergedDocumentReadonly : readMergedDocument)(
       container.fs,
@@ -98,9 +102,9 @@ async function resolvePipelineCommandConfig(
       container.env.projectConfigPath
     ),
     loadPipelineConfig({
+      fs,
       cwd: container.env.cwd,
-      homeDir: container.env.homeDir,
-      fs: container.fs
+      homeDir: container.env.homeDir
     })
   ]);
   const pipelineConfig = resolveScope(
@@ -123,6 +127,8 @@ async function resolvePipelineCommandConfig(
     archive: pipelineConfig["auto-archive"] === true,
     tui: pipelineConfig.tui === true
   };
+  } catch (error) { failed = true; throw error; }
+  finally { await fs.destroy().catch(error => { if (!failed) throw error; }); }
 }
 
 const DEFAULT_PIPELINE_AGENT = "claude-code";
@@ -638,7 +644,6 @@ export function registerPipelineCommand(program: Command, container: CliContaine
           ...(options.plan ? { plan: options.plan } : {}),
           ...(options.plans && options.plans.length > 0 ? { plans: options.plans } : {}),
           assumeYes: flags.assumeYes,
-          fs: container.fs,
           ...createPipelinePlanPromptHandlers("Pipeline run cancelled.")
         });
 
@@ -688,7 +693,6 @@ export function registerPipelineCommand(program: Command, container: CliContaine
         ...(options.plan ? { plan: options.plan } : {}),
         ...(options.plans && options.plans.length > 0 ? { plans: options.plans } : {}),
         assumeYes: flags.assumeYes,
-        fs: container.fs,
         ...createPipelinePlanPromptHandlers("Pipeline run cancelled.")
       });
 
@@ -975,13 +979,19 @@ export function registerPipelineCommand(program: Command, container: CliContaine
         const content = await container.fs.readFile(absolutePath, "utf8");
 
         const draftPlan = parsePlan(content);
-        const steps = await loadResolvedSteps({
+        const fs = await openRealFuseFileSystem("/");
+        let failed = false;
+        let steps: Awaited<ReturnType<typeof loadResolvedSteps>>;
+        try {
+          steps = await loadResolvedSteps({
+          fs,
           cwd: container.env.cwd,
           homeDir: container.env.homeDir,
-          fs: container.fs,
           name: draftPlan.extends,
           stepOverrides: draftPlan.stepOverrides
         });
+        } catch (error) { failed = true; throw error; }
+        finally { await fs.destroy().catch(error => { if (!failed) throw error; }); }
         const plan = parsePlan(content, { availableSteps: steps.steps });
 
         const total = plan.tasks.length;

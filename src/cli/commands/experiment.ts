@@ -386,8 +386,7 @@ async function resolveDocPath(options: {
   const docs = await discoverExperimentDocs({
     cwd: options.container.env.cwd,
     homeDir: options.container.env.homeDir,
-    planDirectory: options.planDirectory,
-    fs: options.container.fs
+    planDirectory: options.planDirectory
   });
   if (docs.length === 0) {
     throw new ValidationError(

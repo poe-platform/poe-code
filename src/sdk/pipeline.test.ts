@@ -1,7 +1,12 @@
-import { MemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createFsFromVolume, fs, vol, Volume } from "memfs";
-import type { PipelineFileSystem, PipelineRunOptions, PipelineRunResult } from "@poe-code/pipeline";
+import {
+  nodeFs,
+  resetFs,
+  seedFs as seedNativeFs,
+  core
+} from "../cli/commands/testing/filesystem.js";
+import { createFs } from "../../packages/pipeline/testing/filesystem.js";
+import type { PipelineRunOptions, PipelineRunResult } from "@poe-code/pipeline";
 
 const workspaceRunPipelineMock = vi.hoisted(() => vi.fn());
 const sdkSpawnAutonomousMock = vi.hoisted(() => vi.fn());
@@ -9,10 +14,10 @@ const runWithOptionalWorktreeMock = vi.hoisted(() => vi.fn());
 const pipelineSkillPlanPath = new URL("../templates/pipeline/SKILL_plan.md", import.meta.url)
   .pathname;
 
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
+vi.mock("@poe-code/safe-fs/node", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@poe-code/safe-fs/node")>()),
+  openRealFuseFileSystem: async () => (await import("../cli/commands/testing/filesystem.js")).core
+}));
 
 vi.mock("./spawn.js", () => ({
   spawn: {
@@ -51,17 +56,9 @@ const workspaceResult: PipelineRunResult = {
   }
 };
 
-function seedFs(files: Record<string, string>): void {
-  vol.reset();
-  vol.fromJSON(
-    {
-      [pipelineSkillPlanPath]: "Pipeline skill template",
-      ...files
-    },
-    "/"
-  );
-  vol.mkdirSync(cwd, { recursive: true });
-  vol.mkdirSync(homeDir, { recursive: true });
+async function seedFs(files: Record<string, string>): Promise<void> {
+  await resetFs(cwd, homeDir);
+  await seedNativeFs({ [pipelineSkillPlanPath]: "Pipeline skill template", ...files });
 }
 
 function initializedPlan(body = "# Feature\nShip it.\n"): string {
@@ -119,7 +116,7 @@ describe("SDK pipeline", () => {
   });
 
   it("runs directly when the target file already has tasks", async () => {
-    seedFs({
+    await seedFs({
       "/repo/feature.md": initializedPlan(),
       "/repo/.poe-code/worktrees/pipeline/feature.md": initializedPlan()
     });
@@ -150,7 +147,7 @@ describe("SDK pipeline", () => {
   });
 
   it("wraps the whole pipeline run in one worktree when enabled", async () => {
-    seedFs({
+    await seedFs({
       "/repo/feature.md": initializedPlan(),
       "/repo/.poe-code/worktrees/pipeline/feature.md": initializedPlan()
     });
@@ -183,10 +180,16 @@ describe("SDK pipeline", () => {
   it.each(["completed", "max_runs", "nothing_to_run", "failed", "cancelled"] as const)(
     "classifies %s without changing the returned workflow result",
     async (stopReason) => {
-      seedFs({ "/repo/.poe-code/worktrees/pipeline/feature.md": initializedPlan() });
+      await seedFs({ "/repo/.poe-code/worktrees/pipeline/feature.md": initializedPlan() });
       const value = { ...workspaceResult, stopReason };
       workspaceRunPipelineMock.mockResolvedValueOnce(value);
-      const result = await runPipeline({ agent: "codex", cwd, homeDir, plan: "feature.md", worktree: true });
+      const result = await runPipeline({
+        agent: "codex",
+        cwd,
+        homeDir,
+        plan: "feature.md",
+        worktree: true
+      });
 
       expect(result).toBe(value);
       const input = runWithOptionalWorktreeMock.mock.calls[0]![0];
@@ -195,10 +198,8 @@ describe("SDK pipeline", () => {
   );
 
   it("uses an injected filesystem for explicit plan initialization preflight", async () => {
-    seedFs({});
-    const injectedFs = createFsFromVolume(
-      Volume.fromJSON({ "/virtual/feature.md": initializedPlan() }, "/")
-    ).promises as unknown as PipelineFileSystem;
+    await seedFs({});
+    const injectedFs = await createFs({ "/virtual/feature.md": initializedPlan() });
     workspaceRunPipelineMock.mockResolvedValueOnce(workspaceResult);
 
     const result = await runPipeline({
@@ -214,19 +215,33 @@ describe("SDK pipeline", () => {
     expect(workspaceRunPipelineMock).toHaveBeenCalledTimes(1);
   });
 
-  it("reads explicit plans from a SafeFS byte filesystem during preflight", async () => {
-    seedFs({});
-    const injectedFs = new MemoryFileSystem();
-    await injectedFs.mkdir("/virtual", { recursive: true });
-    await injectedFs.writeFile("/virtual/feature.md", new TextEncoder().encode(initializedPlan()));
+  it("borrows native cores through initialization and execution", async () => {
+    const injectedFs = await createFs({ "/virtual/feature.md": initializedPlan() });
+    const destroy = vi.spyOn(injectedFs, "destroy");
     workspaceRunPipelineMock.mockResolvedValue(workspaceResult);
-    await expect(runPipeline({ cwd: "/virtual", homeDir, plan: "feature.md", agent: "codex", fs: injectedFs })).resolves.toMatchObject({ stopReason: "completed" });
+    await expect(
+      runPipeline({ cwd: "/virtual", homeDir, plan: "feature.md", agent: "codex", fs: injectedFs })
+    ).resolves.toMatchObject({ stopReason: "completed" });
     expect(sdkSpawnAutonomousMock).not.toHaveBeenCalled();
-    expect(workspaceRunPipelineMock).toHaveBeenCalledWith(expect.objectContaining({ fs: injectedFs }));
+    expect(workspaceRunPipelineMock).toHaveBeenCalledWith(
+      expect.objectContaining({ fs: injectedFs })
+    );
+    expect(destroy).not.toHaveBeenCalled();
+  });
+
+  it("retires owned cores and preserves the original execution failure", async () => {
+    await seedFs({ "/repo/feature.md": initializedPlan() });
+    const primary = new Error("run failed");
+    workspaceRunPipelineMock.mockRejectedValue(primary);
+    vi.mocked(core.destroy).mockRejectedValue(new Error("close failed"));
+    await expect(runPipeline({ cwd, homeDir, plan: "feature.md", agent: "codex" })).rejects.toBe(
+      primary
+    );
+    expect(core.destroy).toHaveBeenCalledOnce();
   });
 
   it("supports home-relative explicit plan paths during initialization preflight", async () => {
-    seedFs({
+    await seedFs({
       "/home/test/plans/feature.md": initializedPlan()
     });
     workspaceRunPipelineMock.mockResolvedValueOnce(workspaceResult);
@@ -244,12 +259,12 @@ describe("SDK pipeline", () => {
   });
 
   it("initializes the source file in place when the target file has no frontmatter", async () => {
-    seedFs({
+    await seedFs({
       "/repo/feature.md": "# Feature\nShip it.\n"
     });
 
-    const runAgent = vi.fn(async () => {
-      await fs.promises.writeFile("/repo/feature.md", initializedPlan());
+    const runAgent = vi.fn(async (_input: Parameters<NonNullable<PipelineRunOptions["runAgent"]>>[0]) => {
+      await nodeFs.writeFile("/repo/feature.md", initializedPlan());
       return {
         stdout: "initialized",
         stderr: "",
@@ -257,7 +272,7 @@ describe("SDK pipeline", () => {
       };
     });
     workspaceRunPipelineMock.mockImplementationOnce(async () => {
-      const content = await fs.promises.readFile("/repo/feature.md", "utf8");
+      const content = await nodeFs.readFile("/repo/feature.md", "utf8");
       expect(content).toContain("tasks:");
       expect(content).toContain("# Feature");
       return workspaceResult;
@@ -281,85 +296,110 @@ describe("SDK pipeline", () => {
     { inputTokens: 120, outputTokens: 45, cachedTokens: 10 },
     { inputTokens: 120, outputTokens: 45 },
     undefined
-  ])("includes automatic initialization time and usage %j in the result and plan summary", async (usage) => {
-    seedFs({ "/repo/feature.md": "---\ntasks: []\n---\n# Feature\n" });
-    let now = 1_000;
-    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
-    const onPlanResolved = vi.fn();
-    const summary = { planPath: "feature.md", done: 0, failed: 0, open: 1, total: 1 };
-    const engineResult = {
-      ...workspaceResult,
-      metrics: {
-        ...workspaceResult.metrics,
-        totalInputTokens: 7,
-        totalOutputTokens: 3,
-        totalCachedTokens: 2
+  ])(
+    "includes automatic initialization time and usage %j in the result and plan summary",
+    async (usage) => {
+      await seedFs({ "/repo/feature.md": "---\ntasks: []\n---\n# Feature\n" });
+      let now = 1_000;
+      const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+      const onPlanResolved = vi.fn();
+      const summary = { planPath: "feature.md", done: 0, failed: 0, open: 1, total: 1 };
+      const engineResult = {
+        ...workspaceResult,
+        metrics: {
+          ...workspaceResult.metrics,
+          totalInputTokens: 7,
+          totalOutputTokens: 3,
+          totalCachedTokens: 2
+        }
+      };
+      const runAgent = vi.fn(async (_input: Parameters<NonNullable<PipelineRunOptions["runAgent"]>>[0]) => {
+        now += 2_000;
+        await nodeFs.writeFile("/repo/feature.md", initializedPlan());
+        return { stdout: "initialized", stderr: "", exitCode: 0, usage };
+      });
+      workspaceRunPipelineMock.mockImplementationOnce(async (options: PipelineRunOptions) => {
+        options.onPlanResolved?.(summary);
+        return engineResult;
+      });
+      try {
+        const result = await runPipeline({
+          agent: "codex",
+          cwd,
+          homeDir,
+          plan: "feature.md",
+          runAgent,
+          onPlanResolved
+        });
+        expect(result.totalDurationMs).toBe(2_100);
+        expect(result.metrics).toEqual({
+          ...workspaceResult.metrics,
+          totalInputTokens: 7 + (usage?.inputTokens ?? 0),
+          totalOutputTokens: 3 + (usage?.outputTokens ?? 0),
+          totalCachedTokens: 2 + (usage?.cachedTokens ?? 0)
+        });
+        expect(onPlanResolved).toHaveBeenCalledExactlyOnceWith({
+          ...summary,
+          ...(usage ? { initializationUsage: usage } : {})
+        });
+        expect(engineResult.totalDurationMs).toBe(100);
+        expect(engineResult.metrics).toEqual({
+          ...workspaceResult.metrics,
+          totalInputTokens: 7,
+          totalOutputTokens: 3,
+          totalCachedTokens: 2
+        });
+      } finally {
+        clock.mockRestore();
       }
-    };
-    const runAgent = vi.fn(async () => {
-      now += 2_000;
-      await fs.promises.writeFile("/repo/feature.md", initializedPlan());
-      return { stdout: "initialized", stderr: "", exitCode: 0, usage };
-    });
-    workspaceRunPipelineMock.mockImplementationOnce(async (options: PipelineRunOptions) => {
-      options.onPlanResolved?.(summary);
-      return engineResult;
-    });
-    try {
-      const result = await runPipeline({
-        agent: "codex", cwd, homeDir, plan: "feature.md", runAgent, onPlanResolved
-      });
-      expect(result.totalDurationMs).toBe(2_100);
-      expect(result.metrics).toEqual({
-        ...workspaceResult.metrics,
-        totalInputTokens: 7 + (usage?.inputTokens ?? 0),
-        totalOutputTokens: 3 + (usage?.outputTokens ?? 0),
-        totalCachedTokens: 2 + (usage?.cachedTokens ?? 0)
-      });
-      expect(onPlanResolved).toHaveBeenCalledExactlyOnceWith({
-        ...summary, ...(usage ? { initializationUsage: usage } : {})
-      });
-      expect(engineResult.totalDurationMs).toBe(100);
-      expect(engineResult.metrics).toEqual({
-        ...workspaceResult.metrics,
-        totalInputTokens: 7,
-        totalOutputTokens: 3,
-        totalCachedTokens: 2
-      });
-    } finally {
-      clock.mockRestore();
     }
-  });
+  );
 
-  it.each(["returned", "thrown", "unknown"] as const)("reports interrupted initialization with %s usage", async (mode) => {
-    seedFs({ "/repo/feature.md": "---\ntasks: []\n---\n# Feature\n" });
-    let now = 1_000;
-    vi.spyOn(Date, "now").mockImplementation(() => now);
-    const controller = new AbortController();
-    const usage = { inputTokens: 120, outputTokens: 45, cachedTokens: 10 };
-    const runAgent = vi.fn(async () => {
-      now += 2_500;
-      controller.abort();
-      if (mode !== "returned") throw Object.assign(new Error("cancelled"), { name: "AbortError", ...(mode === "thrown" ? { usage } : {}) });
-      return { stdout: "", stderr: "", exitCode: 0, usage };
-    });
-    const result = await runPipeline({ agent: "codex", cwd, homeDir, plan: "feature.md", signal: controller.signal, runAgent });
-    expect(result.stopReason).toBe("cancelled");
-    expect(result.totalDurationMs).toBe(2_500);
-    expect(result.runsCompleted).toBe(0);
-    expect(result.metrics).toMatchObject({
-      tasksCompleted: 0, tasksFailed: 0, stepsCompleted: 0,
-      totalInputTokens: mode === "unknown" ? 0 : 120,
-      totalOutputTokens: mode === "unknown" ? 0 : 45,
-      totalCachedTokens: mode === "unknown" ? 0 : 10
-    });
-    expect(runAgent).toHaveBeenCalledTimes(1);
-    expect(workspaceRunPipelineMock).not.toHaveBeenCalled();
-    expect(await fs.promises.readFile("/repo/feature.md", "utf8")).toContain("tasks: []");
-  });
+  it.each(["returned", "thrown", "unknown"] as const)(
+    "reports interrupted initialization with %s usage",
+    async (mode) => {
+      await seedFs({ "/repo/feature.md": "---\ntasks: []\n---\n# Feature\n" });
+      let now = 1_000;
+      vi.spyOn(Date, "now").mockImplementation(() => now);
+      const controller = new AbortController();
+      const usage = { inputTokens: 120, outputTokens: 45, cachedTokens: 10 };
+      const runAgent = vi.fn(async (_input: Parameters<NonNullable<PipelineRunOptions["runAgent"]>>[0]) => {
+        now += 2_500;
+        controller.abort();
+        if (mode !== "returned")
+          throw Object.assign(new Error("cancelled"), {
+            name: "AbortError",
+            ...(mode === "thrown" ? { usage } : {})
+          });
+        return { stdout: "", stderr: "", exitCode: 0, usage };
+      });
+      const result = await runPipeline({
+        agent: "codex",
+        cwd,
+        homeDir,
+        plan: "feature.md",
+        signal: controller.signal,
+        runAgent
+      });
+      expect(result.stopReason).toBe("cancelled");
+      expect(result.totalDurationMs).toBe(2_500);
+      expect(result.runsCompleted).toBe(0);
+      expect(result.metrics).toMatchObject({
+        tasksCompleted: 0,
+        tasksFailed: 0,
+        stepsCompleted: 0,
+        totalInputTokens: mode === "unknown" ? 0 : 120,
+        totalOutputTokens: mode === "unknown" ? 0 : 45,
+        totalCachedTokens: mode === "unknown" ? 0 : 10
+      });
+      expect(runAgent).toHaveBeenCalledTimes(1);
+      expect(workspaceRunPipelineMock).not.toHaveBeenCalled();
+      expect(await nodeFs.readFile("/repo/feature.md", "utf8")).toContain("tasks: []");
+    }
+  );
 
   it("does not run automatic initialization when already aborted", async () => {
-    seedFs({
+    await seedFs({
       "/repo/feature.md": "# Feature\nShip it.\n"
     });
     const controller = new AbortController();
@@ -382,7 +422,7 @@ describe("SDK pipeline", () => {
   });
 
   it("rejects when automatic initialization exits nonzero", async () => {
-    seedFs({
+    await seedFs({
       "/repo/feature.md": "# Feature\nShip it.\n"
     });
     const runAgent = vi.fn().mockResolvedValue({
@@ -415,12 +455,12 @@ describe("SDK pipeline", () => {
       content: ["---", "tasks: []", "---", "# Feature", ""].join("\n")
     }
   ])("initializes when the target file has $name", async ({ content }) => {
-    seedFs({
+    await seedFs({
       "/repo/feature.md": content
     });
 
-    const runAgent = vi.fn(async () => {
-      await fs.promises.writeFile("/repo/feature.md", initializedPlan());
+    const runAgent = vi.fn(async (_input: Parameters<NonNullable<PipelineRunOptions["runAgent"]>>[0]) => {
+      await nodeFs.writeFile("/repo/feature.md", initializedPlan());
       return {
         stdout: "initialized",
         stderr: "",
@@ -443,7 +483,7 @@ describe("SDK pipeline", () => {
   });
 
   it("retries timed out init runs before executing the workspace pipeline", async () => {
-    seedFs({
+    await seedFs({
       "/repo/feature.md": "# Feature\nShip it.\n"
     });
 
@@ -452,7 +492,7 @@ describe("SDK pipeline", () => {
       .fn()
       .mockRejectedValueOnce(timeoutError)
       .mockImplementationOnce(async () => {
-        await fs.promises.writeFile("/repo/feature.md", initializedPlan());
+        await nodeFs.writeFile("/repo/feature.md", initializedPlan());
         return {
           stdout: "initialized",
           stderr: "",
@@ -460,7 +500,7 @@ describe("SDK pipeline", () => {
         };
       });
     workspaceRunPipelineMock.mockImplementationOnce(async () => {
-      const content = await fs.promises.readFile("/repo/feature.md", "utf8");
+      const content = await nodeFs.readFile("/repo/feature.md", "utf8");
       expect(content).toContain("tasks:");
       return workspaceResult;
     });
@@ -479,7 +519,7 @@ describe("SDK pipeline", () => {
   });
 
   it("retries timed out agent runs before succeeding", async () => {
-    seedFs({
+    await seedFs({
       "/repo/feature.md": initializedPlan()
     });
 
@@ -512,12 +552,12 @@ describe("SDK pipeline", () => {
   });
 
   it("does not retry a timed out agent after cancellation", async () => {
-    seedFs({
+    await seedFs({
       "/repo/feature.md": initializedPlan()
     });
     const controller = new AbortController();
     const timeoutError = createActivityTimeoutError();
-    const runAgent = vi.fn(async () => {
+    const runAgent = vi.fn(async (_input: Parameters<NonNullable<PipelineRunOptions["runAgent"]>>[0]) => {
       controller.abort();
       throw timeoutError;
     });
@@ -547,7 +587,7 @@ describe("SDK pipeline", () => {
   });
 
   it("passes pipeline step options through the default SDK spawn runner", async () => {
-    seedFs({
+    await seedFs({
       "/repo/feature.md": initializedPlan()
     });
 
@@ -595,7 +635,7 @@ describe("SDK pipeline", () => {
   });
 
   it("does not retry non-timeout errors", async () => {
-    seedFs({
+    await seedFs({
       "/repo/feature.md": initializedPlan()
     });
 
@@ -624,7 +664,7 @@ describe("SDK pipeline", () => {
   });
 
   it("throws after exhausting activity-timeout retries", async () => {
-    seedFs({
+    await seedFs({
       "/repo/feature.md": initializedPlan()
     });
 

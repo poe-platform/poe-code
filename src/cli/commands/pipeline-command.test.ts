@@ -1,7 +1,6 @@
-import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { core, nodeFs, resetFs, seedFs } from "./testing/filesystem.js";
 import { Command, Help } from "commander";
 import { createCliContainer } from "../container.js";
 import { hasOwnErrorCode } from "../../utils/error-codes.js";
@@ -132,15 +131,10 @@ function pipelinePlanYaml(lines: string[]): string {
   return ["kind: pipeline", "version: 1", ...lines].join("\n");
 }
 
-function createMemFs(files: Record<string, string> = {}): FileSystem {
-  const volume = new Volume();
-  volume.mkdirSync(cwd, { recursive: true });
-  volume.mkdirSync(homeDir, { recursive: true });
-  for (const [filePath, content] of Object.entries(files)) {
-    volume.mkdirSync(path.dirname(filePath), { recursive: true });
-    volume.writeFileSync(filePath, content);
-  }
-  return createFsFromVolume(volume).promises as unknown as FileSystem;
+async function createMemFs(files: Record<string, string> = {}): Promise<FileSystem> {
+  await resetFs(cwd, homeDir);
+  await seedFs(files);
+  return nodeFs as unknown as FileSystem;
 }
 
 async function withObjectPrototypeCode<T>(code: string, callback: () => Promise<T>): Promise<T> {
@@ -242,7 +236,8 @@ function createDashboardMock(): {
       start,
       stop,
       destroy,
-      onCommand
+      onCommand,
+      getPerformance: vi.fn<Dashboard["getPerformance"]>()
     },
     appendOutput,
     updateStats,
@@ -264,7 +259,7 @@ describe("pipeline run command", () => {
   it("asks for a subcommand and exits non-zero when invoked bare", async () => {
     let loggerOutput = "";
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: (message) => {
@@ -286,9 +281,9 @@ describe("pipeline run command", () => {
     expect(sdkRunPipeline).not.toHaveBeenCalled();
   });
 
-  it("documents that plans are archived by default", () => {
+  it("documents that plans are archived by default", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -305,7 +300,7 @@ describe("pipeline run command", () => {
   });
 
   it("calls the pipeline SDK with the CLI options", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.writeFile("/repo/custom-plan.yaml", "tasks: []\n", { encoding: "utf8" });
     const container = createCliContainer({
       fs,
@@ -349,7 +344,7 @@ describe("pipeline run command", () => {
   });
 
   it("passes pipeline archive config to the SDK", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/.poe-code/config.json": JSON.stringify({
         pipeline: { "auto-archive": false }
       }),
@@ -384,7 +379,7 @@ describe("pipeline run command", () => {
   });
 
   it("lets --archive override disabled pipeline archive config", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/.poe-code/config.json": JSON.stringify({
         pipeline: { "auto-archive": false }
       }),
@@ -420,7 +415,7 @@ describe("pipeline run command", () => {
   });
 
   it("wraps multiple pipeline plans in one worktree from the CLI", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/plan-a.md": "tasks: []\n",
       "/repo/plan-b.md": "tasks: []\n"
     });
@@ -475,7 +470,7 @@ describe("pipeline run command", () => {
   it.each(["failed", "cancelled", "completed", "max_runs", "nothing_to_run"] as const)(
     "classifies a %s sequence outcome before worktree reconciliation",
     async (stopReason) => {
-      const fs = createMemFs({ "/repo/plan-a.md": "tasks: []\n", "/repo/plan-b.md": "tasks: []\n" });
+      const fs = await createMemFs({ "/repo/plan-a.md": "tasks: []\n", "/repo/plan-b.md": "tasks: []\n" });
       const container = createCliContainer({
         fs,
         prompts: vi.fn().mockResolvedValue({}),
@@ -519,7 +514,7 @@ describe("pipeline run command", () => {
       "---",
       ""
     ].join("\n");
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/plans/plan.md": planContent
     });
     const container = createCliContainer({
@@ -566,7 +561,7 @@ describe("pipeline run command", () => {
       "---",
       ""
     ].join("\n");
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/plans/plan.md": planContent
     });
     const container = createCliContainer({
@@ -605,7 +600,7 @@ describe("pipeline run command", () => {
   });
 
   it("does not recover malformed config while dry-running a pipeline", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/plans/plan.md": [
         "---",
         "kind: pipeline",
@@ -646,7 +641,7 @@ describe("pipeline run command", () => {
   });
 
   it("reads plan.plan_directory for pipeline discovery", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
     await fs.writeFile(
       `${homeDir}/.poe-code/config.json`,
@@ -685,7 +680,7 @@ describe("pipeline run command", () => {
   });
 
   it("uses core.defaultAgent for pipeline run with --yes and preserves the model", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
     await fs.writeFile(
       `${homeDir}/.poe-code/config.json`,
@@ -716,7 +711,7 @@ describe("pipeline run command", () => {
 
   it("prompts for the pipeline run agent when core.defaultAgent exists without --yes", async () => {
     selectMock.mockResolvedValueOnce("goose");
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
     await fs.writeFile(
       `${homeDir}/.poe-code/config.json`,
@@ -755,7 +750,7 @@ describe("pipeline run command", () => {
     resolvePipelineLoopAgentMock.mockResolvedValueOnce({ cancelled: true });
 
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -783,7 +778,7 @@ describe("pipeline run command", () => {
   });
 
   it("rejects missing run agent selection in non-interactive mode", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.writeFile("/repo/plan.yaml", "tasks: []\n", { encoding: "utf8" });
     const container = createCliContainer({
       fs,
@@ -809,7 +804,7 @@ describe("pipeline run command", () => {
 
   it("rejects discovered plan selection in non-interactive mode", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/plan-a.md": PIPELINE_MD_EMPTY
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -833,7 +828,7 @@ describe("pipeline run command", () => {
 
   it("rejects manual plan path prompts in non-interactive dry-run mode", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -854,7 +849,7 @@ describe("pipeline run command", () => {
   });
 
   it("defaults to claude-code and resolves agent aliases", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.writeFile("/repo/plan.yaml", "tasks: []\n", { encoding: "utf8" });
     const container = createCliContainer({
       fs,
@@ -885,7 +880,7 @@ describe("pipeline run command", () => {
 
   it.each(["0", "2abc"])("rejects invalid max-runs value %s", async (maxRuns) => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -909,7 +904,7 @@ describe("pipeline run command", () => {
 
   it("rejects malformed max-runs before dry-running a pipeline", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/plan.md": PIPELINE_MD_EMPTY
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -968,7 +963,7 @@ describe("pipeline run command", () => {
       };
     });
 
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.mkdir("/repo/docs/plans", { recursive: true });
     await fs.writeFile("/repo/docs/plans/plan.md", PIPELINE_MD_EMPTY, {
       encoding: "utf8"
@@ -1019,7 +1014,7 @@ describe("pipeline run command", () => {
       lastStepName: "test"
     });
 
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.mkdir("/repo/docs/plans", { recursive: true });
     await fs.writeFile("/repo/docs/plans/plan.md", PIPELINE_MD_EMPTY, {
       encoding: "utf8"
@@ -1070,7 +1065,7 @@ describe("pipeline run command", () => {
       }
     });
 
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.mkdir("/repo/docs/plans", { recursive: true });
     await fs.writeFile("/repo/docs/plans/plan.md", PIPELINE_MD_EMPTY, {
       encoding: "utf8"
@@ -1139,7 +1134,7 @@ describe("pipeline run command", () => {
         }
       });
 
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.writeFile("/repo/plan-a.yaml", "tasks: []\n", { encoding: "utf8" });
     await fs.writeFile("/repo/plan-b.yaml", "tasks: []\n", { encoding: "utf8" });
     const container = createCliContainer({
@@ -1195,7 +1190,7 @@ describe("pipeline run command", () => {
         return { exitCode: 0, stdout: "Reviewed", stderr: "" };
       })()
     }));
-    const fs = createMemFs({ "/repo/one.md": PIPELINE_MD_EMPTY, "/repo/two.md": PIPELINE_MD_EMPTY });
+    const fs = await createMemFs({ "/repo/one.md": PIPELINE_MD_EMPTY, "/repo/two.md": PIPELINE_MD_EMPTY });
     const container = createCliContainer({ fs, prompts: vi.fn().mockResolvedValue({}), env: { cwd, homeDir }, logger: (line) => logs.push(line) });
     const program = createBaseProgram();
     registerPipelineCommand(program, container);
@@ -1234,7 +1229,7 @@ describe("pipeline run command", () => {
       order.push(options.prompt.includes("Review first plan") ? "review" : "verify");
       return { events: (async function* () {})(), result: Promise.resolve({ exitCode: 0, stdout: "Done", stderr: "" }) };
     });
-    const fs = createMemFs();
+    const fs = await createMemFs();
     for (const file of ["one.md", "two.md", "three.md"]) await fs.writeFile(`/repo/${file}`, PIPELINE_MD_EMPTY, { encoding: "utf8" });
     const container = createCliContainer({ fs, prompts: vi.fn().mockResolvedValue({}), env: { cwd, homeDir }, logger: (line) => logs.push(line) });
     const program = createBaseProgram();
@@ -1265,7 +1260,7 @@ describe("pipeline run command", () => {
       return { stopReason: "completed", planPath: "custom-plan.yaml", runsCompleted: 1, totalDurationMs: 2000,
         metrics: { totalInputTokens: 120, totalOutputTokens: 45, totalCachedTokens: 0, tasksCompleted: Number(taskCompleted), tasksFailed: 0, stepsCompleted: 1 } };
     });
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.writeFile("/repo/custom-plan.yaml", "tasks: []\n", { encoding: "utf8" });
     const container = createCliContainer({ fs, prompts: vi.fn(), env: { cwd, homeDir }, logger: () => {} });
     const program = createBaseProgram();
@@ -1300,7 +1295,7 @@ describe("pipeline run command", () => {
         metrics: { totalInputTokens: 120, totalOutputTokens: 45, totalCachedTokens: 0, tasksCompleted: 0, tasksFailed: 0, stepsCompleted: 0 }
       };
     });
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.writeFile("/repo/custom-plan.yaml", "tasks: []\n", { encoding: "utf8" });
     const container = createCliContainer({ fs, prompts: vi.fn(), env: { cwd, homeDir }, logger: message => logs.push(message) });
     const program = createBaseProgram();
@@ -1327,7 +1322,7 @@ describe("pipeline run command", () => {
     const dashboardMock = createDashboardMock();
     vi.mocked(createDashboard).mockReturnValueOnce(dashboardMock.dashboard);
 
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.mkdir("/repo/.poe-code", { recursive: true });
     await fs.writeFile(
       "/repo/.poe-code/config.json",
@@ -1371,7 +1366,7 @@ describe("pipeline run command", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(0));
 
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.mkdir("/repo/.poe-code", { recursive: true });
     await fs.writeFile(
       "/repo/.poe-code/config.json",
@@ -1419,7 +1414,7 @@ describe("pipeline run command", () => {
     const dashboardMock = createDashboardMock();
     vi.mocked(createDashboard).mockReturnValueOnce(dashboardMock.dashboard);
 
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.writeFile("/repo/custom-plan.yaml", "tasks: []\n", { encoding: "utf8" });
 
     const container = createCliContainer({
@@ -1463,7 +1458,7 @@ describe("pipeline run command", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(0));
 
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.writeFile("/repo/custom-plan.yaml", "tasks: []\n", { encoding: "utf8" });
 
     const container = createCliContainer({
@@ -1505,7 +1500,7 @@ describe("pipeline run command", () => {
   });
 
   it("falls back to the logger path when --tui is used with non-terminal output", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.writeFile("/repo/custom-plan.yaml", "tasks: []\n", { encoding: "utf8" });
     const container = createCliContainer({
       fs,
@@ -1560,7 +1555,7 @@ describe("pipeline run command", () => {
       expect(displayedStats.currentAction).toBeDefined();
       throw new Error("fake execution failed");
     });
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.writeFile("/repo/custom-plan.yaml", "tasks: []\n", { encoding: "utf8" });
     const container = createCliContainer({
       fs,
@@ -1624,7 +1619,7 @@ describe("pipeline run command", () => {
     });
 
     const logs: string[] = [];
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.writeFile("/repo/custom-plan.yaml", "tasks: []\n", { encoding: "utf8" });
     const container = createCliContainer({
       fs,
@@ -1694,7 +1689,7 @@ describe("pipeline run command", () => {
       });
 
       const logs: string[] = [];
-      const fs = createMemFs();
+      const fs = await createMemFs();
       await fs.writeFile("/repo/custom-plan.yaml", "tasks: []\n", { encoding: "utf8" });
       const container = createCliContainer({
         fs,
@@ -1831,7 +1826,7 @@ describe("pipeline run command", () => {
       };
     });
 
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.writeFile("/repo/custom-plan.yaml", "tasks: []\n", { encoding: "utf8" });
     const container = createCliContainer({
       fs,
@@ -1948,9 +1943,9 @@ describe("pipeline run command", () => {
       }));
 
     const actualSdk = await vi.importActual<typeof import("../../sdk/pipeline.js")>("../../sdk/pipeline.js");
-    vi.mocked(sdkRunPipeline).mockImplementationOnce((options) => actualSdk.runPipeline({ ...options, agent: "poe-agent", fs, archive: false }));
+    vi.mocked(sdkRunPipeline).mockImplementationOnce((options) => actualSdk.runPipeline({ ...options, agent: "poe-agent", fs: core, archive: false }));
 
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.writeFile("/repo/custom-plan.yaml", "---\nkind: pipeline\nversion: 1\nsetup: null\nteardown: null\ntasks:\n  - id: work\n    title: Inspect repo\n    prompt: Inspect repo\n    status: open\n---\n", { encoding: "utf8" });
     const container = createCliContainer({
       fs,
@@ -2009,7 +2004,7 @@ describe("pipeline init command", () => {
 
   it("rejects --source together with --sources", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -2034,7 +2029,7 @@ describe("pipeline init command", () => {
 
   it("rejects --yes without any sources", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -2068,7 +2063,7 @@ describe("pipeline init command", () => {
       };
     });
 
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/plans/alpha.md": "# Alpha\n",
       "/repo/docs/plans/beta.md": "# Beta\n"
     });
@@ -2132,7 +2127,7 @@ describe("pipeline init command", () => {
 
   it("dry-runs pipeline init without invoking the SDK", async () => {
     const logs: string[] = [];
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/plans/alpha.md": "# Alpha\n"
     });
     const container = createCliContainer({
@@ -2167,7 +2162,7 @@ describe("pipeline init command", () => {
   });
 
   it("uses core.defaultAgent for init with --yes and preserves the model", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/plans/alpha.md": "# Alpha\n"
     });
     await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
@@ -2215,7 +2210,7 @@ describe("pipeline init command", () => {
 
   it("prompts for the pipeline init agent when core.defaultAgent exists without --yes", async () => {
     selectMock.mockResolvedValueOnce("goose");
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/plans/alpha.md": "# Alpha\n"
     });
     await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
@@ -2264,7 +2259,7 @@ describe("pipeline init command", () => {
     resolvePipelineLoopAgentMock.mockResolvedValueOnce({ cancelled: true });
 
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -2293,7 +2288,7 @@ describe("pipeline init command", () => {
 
   it("rejects missing init agent selection in non-interactive mode", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/alpha.md": "# Alpha\n"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -2326,7 +2321,7 @@ describe("pipeline init command", () => {
 
   it("rejects source selection in non-interactive mode", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/alpha.md": "# Alpha\n"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -2354,9 +2349,9 @@ describe("pipeline validate command", () => {
     vi.clearAllMocks();
   });
 
-  it("describes markdown plans in help output", () => {
+  it("describes markdown plans in help output", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -2376,7 +2371,7 @@ describe("pipeline validate command", () => {
   });
 
   it("validates a plan file and reports success", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.mkdir("/repo/.poe-code/pipeline/plans", { recursive: true });
     await fs.writeFile(
       "/repo/.poe-code/pipeline/plans/plan-demo.yaml",
@@ -2412,7 +2407,7 @@ describe("pipeline validate command", () => {
   });
 
   it("validates step references against steps.yaml", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.mkdir("/repo/.poe-code/pipeline/plans", { recursive: true });
     await fs.writeFile(
       "/repo/.poe-code/pipeline/steps.yaml",
@@ -2454,7 +2449,7 @@ describe("pipeline validate command", () => {
   });
 
   it("--preview renders expanded prompt for a stepless task", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.mkdir("/repo/.poe-code/pipeline/plans", { recursive: true });
     await fs.writeFile(
       "/repo/.poe-code/pipeline/plans/plan-demo.yaml",
@@ -2492,7 +2487,7 @@ describe("pipeline validate command", () => {
   });
 
   it("--preview expands vars into prompts", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.mkdir("/repo/.poe-code/pipeline/plans", { recursive: true });
     await fs.writeFile(
       "/repo/.poe-code/pipeline/plans/plan-demo.yaml",
@@ -2533,7 +2528,7 @@ describe("pipeline validate command", () => {
   });
 
   it("--preview expands file-backed vars into prompts", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.mkdir("/repo/.poe-code/pipeline/plans", { recursive: true });
     await fs.mkdir("/repo/docs/plans", { recursive: true });
     await fs.writeFile("/repo/docs/plans/feature.md", "# Feature Plan\nBuild the thing.", {
@@ -2582,7 +2577,7 @@ describe("pipeline validate command", () => {
   });
 
   it.each(["direct", "variable", "document"])("--preview preserves literal source text through %s references", async (referenceKind) => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const content = "Literal $$ $& $` $' {{file 'second.txt'}}";
     const include = "{{file 'source.txt'}}";
     const key = referenceKind === "document" ? "context_doc" : "context";
@@ -2613,7 +2608,7 @@ describe("pipeline validate command", () => {
   });
 
   it("--preview renders each step for a stepped task", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.mkdir("/repo/.poe-code/pipeline/plans", { recursive: true });
     await fs.writeFile(
       "/repo/.poe-code/pipeline/steps.yaml",
@@ -2672,9 +2667,9 @@ describe("pipeline validate command", () => {
 });
 
 describe("pipeline plan directory help surface", () => {
-  it("lists the plan directory query as a verb command keeping plan-path as an alias", () => {
+  it("lists the plan directory query as a verb command keeping plan-path as an alias", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -2692,9 +2687,9 @@ describe("pipeline plan directory help surface", () => {
     ]);
   });
 
-  it("does not add plan-path to the options of pipeline subcommands", () => {
+  it("does not add plan-path to the options of pipeline subcommands", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -2707,9 +2702,9 @@ describe("pipeline plan directory help surface", () => {
     expect(pipeline.options.map((option) => option.long)).not.toContain("--plan-path");
   });
 
-  it("describes install without leaking the internal skill path", () => {
+  it("describes install without leaking the internal skill path", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -2734,7 +2729,7 @@ describe("pipeline plan-path command", () => {
   });
 
   it("prints the shared plans path for the verb-form command", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.mkdir("/repo/.poe-code", { recursive: true });
 
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
@@ -2753,7 +2748,7 @@ describe("pipeline plan-path command", () => {
   });
 
   it("prints the shared plans path", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.mkdir("/repo/.poe-code", { recursive: true });
 
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
@@ -2772,7 +2767,7 @@ describe("pipeline plan-path command", () => {
   });
 
   it("does not recover malformed project config while printing the path", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/.poe-code/config.json": "{ invalid json\n"
     });
     const container = createCliContainer({
@@ -2809,7 +2804,7 @@ describe("pipeline install command", () => {
   });
 
   it("installs the pipeline skill and scaffolds local steps and plans paths", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -2839,7 +2834,7 @@ describe("pipeline install command", () => {
   });
 
   it("defaults to claude-code and local scope with --yes", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -2860,7 +2855,7 @@ describe("pipeline install command", () => {
   });
 
   it("does not treat inherited stat codes as missing pipeline install paths", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const statError = new Error("pipeline stat denied");
     const originalStat = fs.stat.bind(fs);
     vi.spyOn(fs, "stat").mockImplementation(async (filePath) => {
@@ -2894,7 +2889,7 @@ describe("pipeline install command", () => {
   });
 
   it("uses core.defaultAgent for install with --yes and drops the model portion", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
     await fs.writeFile(
       `${homeDir}/.poe-code/config.json`,
@@ -2923,7 +2918,7 @@ describe("pipeline install command", () => {
     resolvePipelineLoopAgentMock.mockResolvedValueOnce({ cancelled: true });
 
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -2951,7 +2946,7 @@ describe("pipeline install command", () => {
 
   it("rejects missing install agent selection in non-interactive mode", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -2972,7 +2967,7 @@ describe("pipeline install command", () => {
 
   it("rejects missing install scope selection in non-interactive mode", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -2992,7 +2987,7 @@ describe("pipeline install command", () => {
 
   it("reports already installed instead of claiming an install when every step is skipped", async () => {
     const logs: string[] = [];
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/.poe-code/pipeline/steps.yaml": pipelineStepsTemplate,
       "/repo/.claude/skills/poe-code-pipeline-plan/SKILL.md":
         pipelineSkillPlan + "\n\n" + skillPlanConfigSection("pipeline")
@@ -3031,7 +3026,7 @@ describe("pipeline install command", () => {
   it("reports an install when the skill and pipeline files are created", async () => {
     const logs: string[] = [];
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: (message) => logs.push(message)
@@ -3060,7 +3055,7 @@ describe("pipeline install command", () => {
 
   it("does not claim a would-install dry run when every step is skipped", async () => {
     const logs: string[] = [];
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/.poe-code/pipeline/steps.yaml": pipelineStepsTemplate,
       "/repo/.claude/skills/poe-code-pipeline-plan/SKILL.md":
         pipelineSkillPlan + "\n\n" + skillPlanConfigSection("pipeline")
@@ -3094,7 +3089,7 @@ describe("pipeline install command", () => {
   });
 
   it("does not overwrite steps.yaml without --force", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await fs.mkdir("/repo/.poe-code/pipeline", { recursive: true });
     await fs.writeFile("/repo/.poe-code/pipeline/steps.yaml", "EXISTING_STEPS", {
       encoding: "utf8"
@@ -3141,7 +3136,7 @@ describe("pipeline install command", () => {
 
   it("overwrites an existing pipeline skill with --force and shows the diff", async () => {
     const skillPath = "/repo/.claude/skills/poe-code-pipeline-plan/SKILL.md";
-    const fs = createMemFs({ [skillPath]: "# Customized\n" });
+    const fs = await createMemFs({ [skillPath]: "# Customized\n" });
     const logs: string[] = [];
     const container = createCliContainer({
       fs,
@@ -3193,7 +3188,7 @@ describe("pipeline install command", () => {
 
   it("cleans a partial steps.yaml when initial scaffold creation fails", async () => {
     const stepsPath = "/repo/.poe-code/pipeline/steps.yaml";
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const originalWriteFile = fs.writeFile.bind(fs);
     vi.spyOn(fs, "writeFile").mockImplementation(async (filePath, data, options) => {
       if (String(filePath) === stepsPath) {
@@ -3234,7 +3229,7 @@ describe("pipeline install command", () => {
 
   it("cleans a partial forced steps temp file and restores the prior steps.yaml", async () => {
     const stepsPath = "/repo/.poe-code/pipeline/steps.yaml";
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [stepsPath]: "EXISTING_STEPS"
     });
     const originalWriteFile = fs.writeFile.bind(fs);
@@ -3288,7 +3283,7 @@ describe("pipeline install command", () => {
   });
 
   it("does not install the skill or plans directory when steps creation fails", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -3326,7 +3321,7 @@ describe("pipeline install command", () => {
   it("does not follow a steps.yaml symlink inserted before pipeline scaffolding", async () => {
     const stepsPath = "/repo/.poe-code/pipeline/steps.yaml";
     const outsidePath = "/outside/steps.yaml";
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [outsidePath]: "outside-state\n"
     });
     const originalWriteFile = fs.writeFile.bind(fs);
@@ -3365,7 +3360,7 @@ describe("pipeline install command", () => {
   });
 
   it("does not recover malformed config while dry-running install defaults", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [`${homeDir}/.poe-code/config.json`]: "{ invalid json\n"
     });
     const container = createCliContainer({
@@ -3385,3 +3380,14 @@ describe("pipeline install command", () => {
     expect(await fs.readdir(`${homeDir}/.poe-code`)).toEqual(["config.json"]);
   });
 });
+
+vi.mock("@poe-code/safe-fs/node", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@poe-code/safe-fs/node")>()),
+  openRealFuseFileSystem: async () => (await import("./testing/filesystem.js")).core
+}));
+vi.mock("../../../packages/pipeline/src/default-filesystem.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../packages/pipeline/src/default-filesystem.ts")>()),
+  openDefaultFileSystem: async () => (await import("./testing/filesystem.js")).core
+}));
+
+

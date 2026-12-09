@@ -1,5 +1,6 @@
+import { statFusePath, readFuseDirectory } from '@poe-code/safe-fs/core';
 import { afterEach, expect, it, vi } from "vitest";
-import { WebDavFileSystem } from "../src/fs/webdav/webdav.js";
+import { createWebDavFuseFileSystem } from "../src/fs/webdav/webdav.js";
 import * as xml from "../src/fs/webdav/xml.js";
 import { multistatus, resource, xmlResponse } from "./migration/fs/webdav/mock.js";
 
@@ -16,12 +17,12 @@ it.each([
   "<?pi x?>".repeat(1024),
 ])("bounds non-DAV XML structure independently of response count", async extra => {
   const parser = vi.spyOn(xml, "parseXmlSteps");
-  const fs = new WebDavFileSystem({
+  const fs = createWebDavFuseFileSystem({
     baseUrl: "https://example.invalid/dav/", maxEntries: 1, maxXmlBytes: 2 * 1024 * 1024,
     xmlLimits: { maxNodes: 512, maxContentNodes: 512, maxDepth: 256, maxAttributes: 512 },
     fetch: async () => xmlResponse(multistatus(resource("/dav/", true), extra)),
   });
-  await expect(fs.stat("/")).rejects.toMatchObject({ code: "EFBIG" });
+  await expect(statFusePath(fs, "/")).rejects.toMatchObject({ code: "EFBIG" });
   expect(parser).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
     maxNodes: 512, maxContentNodes: 512, maxDepth: 256,
   }));
@@ -38,47 +39,47 @@ it.each(["cancel", "timeout"])("honors %s while parsing XML", async mode => {
   });
   if (mode === "timeout") vi.useFakeTimers();
   try {
-    const fs = new WebDavFileSystem({
+    const fs = createWebDavFuseFileSystem({
       baseUrl: "https://example.invalid/dav/", timeoutMs: 10,
       fetch: async () => xmlResponse(multistatus(resource("/dav/", true), "<x/>".repeat(10_000))),
     });
-    await expect(fs.stat("/", { signal: caller.signal })).rejects.toMatchObject({
-      code: mode === "cancel" ? "ECANCELED" : "ETIMEDOUT",
-    });
+    const result = statFusePath(fs, "/", { signal: caller.signal });
+    if (mode === "cancel") await expect(result).rejects.toBe("during parsing");
+    else await expect(result).rejects.toMatchObject({ code: "ETIMEDOUT" });
   } finally { vi.useRealTimers(); }
 });
 
 it("accepts deeply nested metadata with no default XML structure limits", async () => {
-  const fs = new WebDavFileSystem({
+  const fs = createWebDavFuseFileSystem({
     baseUrl: "https://example.invalid/dav/",
     fetch: async () => xmlResponse(multistatus(resource("/dav/", true), "<x>".repeat(300) + "</x>".repeat(300))),
   });
-  await expect(fs.stat("/")).resolves.toMatchObject({ type: "directory" });
+  await expect(statFusePath(fs, "/")).resolves.toMatchObject({ type: "directory" });
 });
 
 it("passes unlimited XML text and structure budgets by default", async () => {
   const parser = vi.spyOn(xml, "parseXmlSteps");
-  const fs = new WebDavFileSystem({ baseUrl: "https://example.invalid/dav/",
+  const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.invalid/dav/",
     fetch: async () => xmlResponse(multistatus(resource("/dav/", true))) });
-  await fs.stat("/");
+  await statFusePath(fs, "/");
   expect(parser).toHaveBeenCalledWith(expect.any(String), { maxTextLength: Infinity, expectedEncoding: "UTF-8" });
 });
 
 it("accepts more than 100000 XML nodes by default", async () => {
   const body = multistatus(resource("/dav/", true), "<x/>".repeat(100_001));
-  const fs = new WebDavFileSystem({ baseUrl: "https://example.invalid/dav/",
+  const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.invalid/dav/",
     fetch: async () => xmlResponse(body) });
-  await expect(fs.readdir("/")).resolves.toEqual([]);
+  await expect(readFuseDirectory(fs, "/")).resolves.toEqual([]);
 });
 
 it("enforces an explicitly configured XML attribute limit", async () => {
-  const fs = new WebDavFileSystem({ baseUrl: "https://example.invalid/dav/", xmlLimits: { maxAttributes: 1 },
+  const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.invalid/dav/", xmlLimits: { maxAttributes: 1 },
     fetch: async () => xmlResponse(multistatus(resource("/dav/", true), '<x a="1" b="2"/>')) });
-  await expect(fs.stat("/")).rejects.toMatchObject({ code: "EFBIG" });
+  await expect(statFusePath(fs, "/")).rejects.toMatchObject({ code: "EFBIG" });
 });
 
 it("accepts metadata bytes above the former default ceiling", async () => {
-  const fs = new WebDavFileSystem({ baseUrl: "https://example.invalid/dav/",
+  const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.invalid/dav/",
     fetch: async () => xmlResponse(multistatus(resource("/dav/", true), "<x>" + "a".repeat(1024 * 1024) + "</x>")) });
-  await expect(fs.stat("/")).resolves.toMatchObject({ type: "directory" });
+  await expect(statFusePath(fs, "/")).resolves.toMatchObject({ type: "directory" });
 });

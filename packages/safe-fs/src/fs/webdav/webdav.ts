@@ -13,6 +13,7 @@ import type { XmlElement, XmlLimits } from "./xml.js";
 import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseDirectoryHandle, FuseRevision, FuseStat, FuseMutationOptions } from "../../contracts/fuse.js";
 import { BytePath, fileOffset } from "../../contracts/object.js";
 import { scopeFuseFileSystem } from "../fuse-scoped.js";
+import { traversalScopeKey, type TraversalOptions } from "../../platform/transport-budget.js";
 
 export type WebDavFetch = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -59,7 +60,7 @@ export interface WebDavFuseOptions {
   readonly maxEntries?: number;
   /** XML structure ceilings; unlimited unless configured. */
   readonly xmlLimits?: Pick<XmlLimits, "maxNodes" | "maxContentNodes" | "maxDepth" | "maxAttributes">;
-  /** Per-request timeout; unlimited unless configured. */
+  /** Per-request and aggregate path-walk timeout; unlimited unless configured. */
   readonly timeoutMs?: number;
   readonly overwritePolicy?: "lock" | "etag";
   readonly atomicEmptyDirectory?: WebDavAtomicEmptyDirectoryBinding;
@@ -269,7 +270,6 @@ class WebDavTransport {
     };
     const component = (input: Uint8Array): string => {
       if (!(input instanceof Uint8Array) || !input.length || input.includes(0) || input.includes(47)) return error("EINVAL");
-      if (input.length > 255) return error("ENAMETOOLONG");
       let name: string; try { name = decoder.decode(new Uint8Array(input)); } catch { return error("ENOTSUP"); }
       if (name === "." || name === "..") return error("EINVAL"); return name;
     };
@@ -670,7 +670,9 @@ class WebDavTransport {
     consume: (response: Response, signal: AbortSignal) => AsyncIterable<T>, collection = false,
     received?: (response: Response, late: boolean) => void): AsyncGenerator<T> {
     if (options.signal?.aborted) fail("ECANCELED", method, path);
-    const deadline = createRequestTimeout(this.timeoutMs);
+    const traversal = (options as TraversalOptions)[traversalScopeKey];
+    const deadline = traversal?.get(this) ?? createRequestTimeout(this.timeoutMs);
+    traversal?.set(this, deadline);
     const timeout = deadline.signal;
     try {
       const headers = new Headers(this.headers);
@@ -742,7 +744,7 @@ class WebDavTransport {
         if (response?.body && !response.body.locked) void response.body.cancel().catch(() => {});
       }
     } finally {
-      deadline.dispose();
+      if (!traversal) deadline.dispose();
     }
   }
 

@@ -465,7 +465,7 @@ export function registerGaslightCommand(program: Command, container: CliContaine
     const gaslightConfig = await loadGaslightConfig(
       container.env.cwd,
       container.env.homeDir,
-      container.fs,
+      undefined,
       options.config
     );
     const { agent, model } = await resolveAgentAndModel(
@@ -510,7 +510,6 @@ export function registerGaslightCommand(program: Command, container: CliContaine
       cwd: container.env.cwd,
       homeDir: container.env.homeDir,
       worktree: pickWorktreeOptions(options as Record<string, unknown>),
-      fs: container.fs,
       onEvent(event: GaslightEvent) {
         if (event.type === "round.started") {
           logger.resolved("Prompt", event.prompt);
@@ -580,7 +579,7 @@ export function registerGaslightCommand(program: Command, container: CliContaine
     const gaslightConfig = await loadGaslightConfig(
       container.env.cwd,
       container.env.homeDir,
-      container.fs,
+      undefined,
       options.config
     );
     const { agent, model } = await resolveAgentAndModel(
@@ -627,8 +626,7 @@ export function registerGaslightCommand(program: Command, container: CliContaine
         cwd: container.env.cwd,
         homeDir: container.env.homeDir,
         worktree: pickWorktreeOptions(options as Record<string, unknown>),
-        fs: container.fs,
-        signal: controller.signal,
+          signal: controller.signal,
         onEvent(event: GaslightDaemonEvent) {
           if (event.type === "plan.started") logger.resolved("Plan", event.planPath);
           if (event.type === "plan.failed") logger.error(`${event.planPath}: ${event.error}`);
@@ -687,8 +685,7 @@ export function registerGaslightCommand(program: Command, container: CliContaine
         ...(options.keepData ? { keepDataPath: options.keepData } : {}),
         cwd: container.env.cwd,
         homeDir: container.env.homeDir,
-        fs: container.fs,
-        onEvent(event: GaslightIngestEvent) {
+          onEvent(event: GaslightIngestEvent) {
           if (event.type === "prompts.extracted") {
             extractedPrompts = event.prompts;
             extractedTraces = event.traces;

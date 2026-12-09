@@ -1,5 +1,5 @@
 import { Shell } from "@poe-platform/safe-bash";
-import { createMemoryFileSystem } from "@poe-platform/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-platform/safe-fs";
 import { createWgetCommand, createWgetCommands, wgetCommands } from "@poe-platform/safe-bash/commands/wget";
 import { getCommandArguments, commandRuntimeIdentity } from "@poe-platform/safe-bash/contracts/command";
 import { FsError } from "@poe-platform/safe-bash/contracts/errors";
@@ -10,7 +10,7 @@ function check(value, message) { if (!value) throw new Error(message); }
 export const verification = (async () => {
   check(FsError === filesystemError, "canonical filesystem error identity");
   check(createWgetCommands().map(command => command.name).join() === "wget", "wget-only registration");
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const encoder = new TextEncoder();
   const payload = Uint8Array.of(0, 255, 128, 10);
   const requests = [], authorized = [];
@@ -26,7 +26,7 @@ export const verification = (async () => {
     },
   };
   const command = createWgetCommand(options);
-  const shell = new Shell({ fs: fs.fuse }).use(wgetCommands(options));
+  const shell = new Shell({ fs }).use(wgetCommands(options));
   shell.use({ name: "wget-boundary-witness", setup(host) {
     host.commands.register({ ...command, runtimeIdentity: commandRuntimeIdentity, execute(context) {
       if (context.args[0] === "raw") {
@@ -43,11 +43,11 @@ export const verification = (async () => {
     } });
   } });
   try {
-    await fs.writeFile("/script.sh", encoder.encode("wget -q -O /download https://offline.invalid/start; wget -q -i - -O -"));
+    await writeFuseFile(fs, "/script.sh", encoder.encode("wget -q -O /download https://offline.invalid/start; wget -q -i - -O -"));
     const result = await shell.exec("sh /script.sh", { stdin: "https://offline.invalid/file\n" });
     check(result.exitCode === 0 && result.stderr === "", "VFS script and stdin URL list: " + result.stderr);
     check([...result.stdoutBytes].join() === [...payload].join(), "binary stdout publication");
-    check([...await fs.readFile("/download")].join() === [...payload].join(), "binary VFS publication");
+    check([...await readFuseFile(fs, "/download")].join() === [...payload].join(), "binary VFS publication");
     check(authorized.join() === requests.join() && requests.length === 3, "authorization at every redirect");
     check(disposals === requests.length, "response cleanup");
     const pipe = await shell.exec("raw-byte 10 | wget -q -i - -O - https://offline.invalid/file");
@@ -58,7 +58,7 @@ export const verification = (async () => {
     shell.use(wgetCommands({ ...options, replace: true, limits: { ...options.limits, maxDownloadBytes: 3 } }));
     check((await shell.exec("wget -q -O - https://offline.invalid/file")).exitCode !== 0, "explicit download quota");
   } finally { await shell.dispose(); }
-  const collision = new Shell({ fs: fs.fuse }).use(wgetCommands(options)).use(wgetCommands(options));
+  const collision = new Shell({ fs }).use(wgetCommands(options)).use(wgetCommands(options));
   try {
     let rejected = false;
     try { await collision.exec(":"); } catch (error) { rejected = error.message.includes("already registered"); }
@@ -67,7 +67,7 @@ export const verification = (async () => {
   const reason = new Error("wget cancellation");
   const controller = new AbortController();
   let disposed = false;
-  const cancelled = new Shell({ fs: fs.fuse }).use(wgetCommands({ ...options, async transport() {
+  const cancelled = new Shell({ fs }).use(wgetCommands({ ...options, async transport() {
     return { status: 200, statusText: "OK", headers: [], body: (async function* () { controller.abort(reason); yield payload; })(),
       async dispose() { disposed = true; } };
   } }));

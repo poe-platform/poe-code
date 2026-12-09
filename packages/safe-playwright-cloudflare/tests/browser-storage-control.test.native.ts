@@ -5,8 +5,7 @@ import { buildNativeFixture, disposeNativeFixture } from "./browser-native-fixtu
 let worker: Miniflare;
 beforeAll(async () => {
 	worker = new Miniflare({
-		modules: true,
-		script: await buildNativeFixture(new URL("./browser-storage-control.test.worker.ts", import.meta.url)),
+		...await buildNativeFixture(new URL("./browser-storage-control.test.worker.ts", import.meta.url)),
 		compatibilityDate: "2026-07-08",
 		compatibilityFlags: ["nodejs_compat"],
 		browserRendering: { binding: "BROWSER" },

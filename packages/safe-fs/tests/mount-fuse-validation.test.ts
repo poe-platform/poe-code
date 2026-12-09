@@ -1,6 +1,7 @@
+import { mkdirFusePath, writeFuseFile } from "../src/runtime-core.js";
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import type { FuseDirectoryHandle, FuseFileSystem } from "../src/contracts/fuse.js";
 import { createMountFuseFileSystem } from "../src/fs/mount/fuse.js";
 const bytes = (value: string) => new TextEncoder().encode(value);
@@ -9,9 +10,9 @@ const code = (expected: string) => (error: unknown) => (error as { code?: string
 const source = (path: string, core: FuseFileSystem) => ({ path, core, readOnly: false });
 
 test("mounted publication admission follows the available native publication method", async () => {
-  const backing = new MemoryFileSystem();
-  await backing.mkdir("/dir");
-  const delegate = { ...backing.fuse! };
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/dir");
+  const delegate = { ...backing };
   delete delegate.publish;
   const core = createMountFuseFileSystem([source("/", delegate)]);
   try {
@@ -20,12 +21,12 @@ test("mounted publication admission follows the available native publication met
     assert.equal(directory.attr.atomicPublication, false);
     assert.equal((await core.getattr(directory.ino)).atomicPublication, false);
     await core.forget(directory.ino, 1);
-  } finally { await core.destroy(); await backing.fuse!.destroy(); }
+  } finally { await core.destroy(); await backing.destroy(); }
 });
 
 function deferred() { let resolve!: () => void; const promise = new Promise<void>(done => { resolve = done; }); return { promise, resolve }; }
 function listing(total = 96) {
-  const base = new MemoryFileSystem().fuse!, high = 0x8000000000000000n;
+  const base = createMemoryFuseFileSystem(), high = 0x8000000000000000n;
   const calls: { offset: bigint; maximum: number }[] = [], state: { failure?: Error } = {};
   const core: FuseFileSystem = { ...base, readdir: async (_ino, _dh, offset, maximum) => {
     calls.push({ offset, maximum });
@@ -70,7 +71,7 @@ test("validation of evicted ordinal cookies probes zero without replay or distur
 });
 
 test("synthetic-only pages use zero-entry backing authority checks and preserve revocation", async () => {
-  const backing = listing(), core = createMountFuseFileSystem([source("/", backing.core), source("/mounted", new MemoryFileSystem().fuse!)]);
+  const backing = listing(), core = createMountFuseFileSystem([source("/", backing.core), source("/mounted", createMemoryFuseFileSystem())]);
   const dh = await core.opendir(core.root);
   try {
     assert.deepEqual(await core.readdir(core.root, dh, 0n, 0), { entries: [], eof: false });
@@ -86,7 +87,7 @@ test("synthetic-only pages use zero-entry backing authority checks and preserve 
 });
 
 test("purely synthetic directories validate their handle and issued ordinals without backing reads", async () => {
-  const backing = listing(), core = createMountFuseFileSystem([source("/", backing.core), source("/missing/inner", new MemoryFileSystem().fuse!)]);
+  const backing = listing(), core = createMountFuseFileSystem([source("/", backing.core), source("/missing/inner", createMemoryFuseFileSystem())]);
   try {
     const entry = await core.lookup(core.root, bytes("missing")), dh = await core.opendir(entry.ino);
     assert.deepEqual(await core.readdir(entry.ino, dh, 0n, 0), { entries: [], eof: false });
@@ -98,7 +99,7 @@ test("purely synthetic directories validate their handle and issued ordinals wit
 });
 
 test("zero-entry validation does not reset raw-cookie cycle detection", async () => {
-  const base = new MemoryFileSystem().fuse!; let reads = 0;
+  const base = createMemoryFuseFileSystem(); let reads = 0;
   const backing: FuseFileSystem = { ...base, readdir: async (_ino, _dh, offset, maximum) => {
     if (!maximum) return { entries: [], eof: false };
     reads++;
@@ -115,7 +116,7 @@ test("zero-entry validation does not reset raw-cookie cycle detection", async ()
 });
 
 test("malformed validation pages reject and backing failures keep their exact reason", async () => {
-  const base = new MemoryFileSystem().fuse!;
+  const base = createMemoryFuseFileSystem();
   for (const page of [null, { entries: [], eof: true }, { entries: [{ name: bytes("invalid"), type: "file", nextOffset: 1n }], eof: false }, { entries: {}, eof: false }]) {
     const core = createMountFuseFileSystem([source("/", { ...base, readdir: async () => page as never })]), dh = await core.opendir(core.root);
     await assert.rejects(core.readdir(core.root, dh, 0n, 0), code("EIO")); await core.destroy();
@@ -139,7 +140,7 @@ test("invalid validation cookies, foreign handles and early cancellation do not 
 });
 
 test("release drains admitted validation and late cancellation preserves cleanup ownership", async () => {
-  const base = new MemoryFileSystem().fuse!, started = deferred(), finish = deferred(), controller = new AbortController(), reason = new Error("late abort");
+  const base = createMemoryFuseFileSystem(), started = deferred(), finish = deferred(), controller = new AbortController(), reason = new Error("late abort");
   let released = 0;
   const backing: FuseFileSystem = { ...base,
     readdir: async () => { started.resolve(); await finish.promise; controller.abort(reason); return { entries: [], eof: false }; },
@@ -153,21 +154,21 @@ test("release drains admitted validation and late cancellation preserves cleanup
 });
 
 test("validation forwards Memory generation invalidation at both rewind and issued offsets", async () => {
-  const fs = new MemoryFileSystem(); await fs.writeFile("/first", bytes("value"));
-  const core = createMountFuseFileSystem([source("/", fs.fuse!)]), dh = await core.opendir(core.root);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/first", bytes("value"));
+  const core = createMountFuseFileSystem([source("/", fs)]), dh = await core.opendir(core.root);
   try {
     const first = await core.readdir(core.root, dh, 0n, 1), offset = first.entries[0]!.nextOffset;
     assert.deepEqual(await core.readdir(core.root, dh, offset, 0), { entries: [], eof: false });
-    await fs.writeFile("/second", bytes("new"));
+    await writeFuseFile(fs, "/second", bytes("new"));
     await assert.rejects(core.readdir(core.root, dh, 0n, 0), code("EAGAIN"));
     await assert.rejects(core.readdir(core.root, dh, offset, 0), code("EAGAIN"));
   } finally { await core.destroy(); }
 });
 
 test("purely virtual validation does not acquire unrelated lower-root read authority", async () => {
-  const base = new MemoryFileSystem().fuse!, denied = Object.assign(new Error("root read denied"), { code: "EACCES" }); let admissions = 0;
+  const base = createMemoryFuseFileSystem(), denied = Object.assign(new Error("root read denied"), { code: "EACCES" }); let admissions = 0;
   const backing = { ...base, opendir: async () => { admissions++; throw denied; } };
-  const core = createMountFuseFileSystem([source("/", backing), source("/virtual/child", new MemoryFileSystem().fuse!)]);
+  const core = createMountFuseFileSystem([source("/", backing), source("/virtual/child", createMemoryFuseFileSystem())]);
   try {
     await assert.rejects(core.opendir(core.root), error => error === denied);
     const parent = await core.lookup(core.root, bytes("virtual")), dh = await core.opendir(parent.ino);

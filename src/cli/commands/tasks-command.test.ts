@@ -1,11 +1,11 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { core, nodeFs, resetFs, seedFs, snapshot } from "./testing/filesystem.js";
+import { core, resetFs, seedFs, snapshot } from "./testing/filesystem.js";
 import { Command } from "commander";
 import { log } from "toolcraft-design";
 import { createCliContainer } from "../container.js";
 import { ErrorLogger } from "../error-logger.js";
 import { OperationCancelledError } from "../errors.js";
-import type { FileSystem } from "../../utils/file-system.js";
 import type {
   MoveTasksOptions,
   SyncGhProjectReport,
@@ -66,29 +66,8 @@ vi.mock("../../providers/index.js", () => ({
   getDefaultProviders: () => []
 }));
 
-vi.mock("node:fs/promises", () => ({
-  access: async (...args: Parameters<typeof nodeFs.access>) => (await import("./testing/filesystem.js")).nodeFs.access(...args),
-  appendFile: async (...args: Parameters<typeof nodeFs.appendFile>) => (await import("./testing/filesystem.js")).nodeFs.appendFile(...args),
-  chmod: async (...args: Parameters<typeof nodeFs.chmod>) => (await import("./testing/filesystem.js")).nodeFs.chmod(...args),
-  copyFile: async (...args: Parameters<typeof nodeFs.copyFile>) => (await import("./testing/filesystem.js")).nodeFs.copyFile(...args),
-  cp: async (...args: Parameters<typeof nodeFs.cp>) => (await import("./testing/filesystem.js")).nodeFs.cp(...args),
-  link: async (...args: Parameters<typeof nodeFs.link>) => (await import("./testing/filesystem.js")).nodeFs.link(...args),
-  lstat: async (...args: Parameters<typeof nodeFs.lstat>) => (await import("./testing/filesystem.js")).nodeFs.lstat(...args),
-  mkdir: async (...args: Parameters<typeof nodeFs.mkdir>) => (await import("./testing/filesystem.js")).nodeFs.mkdir(...args),
-  mkdtemp: async (...args: Parameters<typeof nodeFs.mkdtemp>) => (await import("./testing/filesystem.js")).nodeFs.mkdtemp(...args),
-  readFile: async (...args: Parameters<typeof nodeFs.readFile>) => (await import("./testing/filesystem.js")).nodeFs.readFile(...args),
-  readdir: async (...args: Parameters<typeof nodeFs.readdir>) => (await import("./testing/filesystem.js")).nodeFs.readdir(...args),
-  readlink: async (...args: Parameters<typeof nodeFs.readlink>) => (await import("./testing/filesystem.js")).nodeFs.readlink(...args),
-  realpath: async (...args: Parameters<typeof nodeFs.realpath>) => (await import("./testing/filesystem.js")).nodeFs.realpath(...args),
-  unlink: async (...args: Parameters<typeof nodeFs.unlink>) => (await import("./testing/filesystem.js")).nodeFs.unlink(...args),
-  rename: async (...args: Parameters<typeof nodeFs.rename>) => (await import("./testing/filesystem.js")).nodeFs.rename(...args),
-  rm: async (...args: Parameters<typeof nodeFs.rm>) => (await import("./testing/filesystem.js")).nodeFs.rm(...args),
-  rmdir: async (...args: Parameters<typeof nodeFs.rmdir>) => (await import("./testing/filesystem.js")).nodeFs.rmdir(...args),
-  stat: async (...args: Parameters<typeof nodeFs.stat>) => (await import("./testing/filesystem.js")).nodeFs.stat(...args),
-  symlink: async (...args: Parameters<typeof nodeFs.symlink>) => (await import("./testing/filesystem.js")).nodeFs.symlink(...args),
-  truncate: async (...args: Parameters<typeof nodeFs.truncate>) => (await import("./testing/filesystem.js")).nodeFs.truncate(...args),
-  utimes: async (...args: Parameters<typeof nodeFs.utimes>) => (await import("./testing/filesystem.js")).nodeFs.utimes(...args),
-  writeFile: async (...args: Parameters<typeof nodeFs.writeFile>) => (await import("./testing/filesystem.js")).nodeFs.writeFile(...args)
+vi.mock("@poe-code/safe-fs/fs/real", () => ({
+  openRealFuseFileSystem: async () => (await import("./testing/filesystem.js")).core
 }));
 vi.mock("@poe-code/safe-fs/node", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@poe-code/safe-fs/node")>()),
@@ -113,7 +92,7 @@ function createBaseProgram(): Command {
 
 function createContainer(logs: string[] = []): ReturnType<typeof createCliContainer> {
   return createCliContainer({
-    fs: nodeFs as unknown as FileSystem,
+    fs: core,
     prompts: vi.fn().mockResolvedValue({}),
     env: { cwd, homeDir },
     logger: (message) => logs.push(message)
@@ -1431,15 +1410,24 @@ states:
       '{"owner":"agent"}'
     ]);
 
-    const content = await nodeFs.readFile(`${cwd}/tasks/plans/foo.md`, "utf8");
+    const content = await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     expect(content).toContain("name: Renamed");
     expect(content).toContain("owner: agent");
     expect(content).toContain("Updated description");
   });
 
+  it.each([`${cwd}/body.md`, "body.md"])("set reads native description file %s relative to cwd", async (file) => {
+    await seedTaskWorkspace();
+    await seedFs({ [`${cwd}/body.md`]: "Description from native storage", "/body.md": "Wrong root description" });
+    const logs: string[] = [];
+    await runTasks(["set", "plans/foo", "--description-file", file], logs);
+    expect(process.exitCode).not.toBe(1);
+    expect(await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toContain("Description from native storage");
+  });
+
   it("set rejects empty updates without rewriting markdown tasks", async () => {
     await seedTaskWorkspace();
-    const before = await nodeFs.readFile(`${cwd}/tasks/plans/foo.md`, "utf8");
+    const before = await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const logs: string[] = [];
 
     await runTasks(["set", "plans/foo"], logs);
@@ -1448,12 +1436,12 @@ states:
     expect(logs).toEqual([
       "[error] Provide at least one of --name, --description, --description-file, or --metadata-json."
     ]);
-    expect(await nodeFs.readFile(`${cwd}/tasks/plans/foo.md`, "utf8")).toBe(before);
+    expect(await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe(before);
   });
 
   it("set rejects both --description-file and --description together", async () => {
     await seedTaskWorkspace();
-    await nodeFs.writeFile(`${cwd}/body.md`, "from file");
+    await writeFuseFile(core, `${cwd}/body.md`, new TextEncoder().encode("from file"));
     const logs: string[] = [];
 
     await runTasks(
@@ -1479,12 +1467,12 @@ states:
 
   it("set previews updates without mutating markdown tasks", async () => {
     await seedTaskWorkspace();
-    const before = await nodeFs.readFile(`${cwd}/tasks/plans/foo.md`, "utf8");
+    const before = await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const logs: string[] = [];
 
     await runTasks(["--dry-run", "set", "plans/foo", "--name", "Renamed"], logs);
 
-    expect(await nodeFs.readFile(`${cwd}/tasks/plans/foo.md`, "utf8")).toBe(before);
+    expect(await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe(before);
     expect(logs).toEqual(["[dry-run] Would update task plans/foo."]);
   });
 
@@ -1493,19 +1481,19 @@ states:
 
     await runTasks(["set-state", "plans/foo", "done"]);
 
-    const content = await nodeFs.readFile(`${cwd}/tasks/plans/foo.md`, "utf8");
+    const content = await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     expect(content).toContain("state: done");
     expect(process.exitCode).toBeUndefined();
   });
 
   it("set-state previews transitions without mutating markdown tasks", async () => {
     await seedTaskWorkspace({ state: "queued" });
-    const before = await nodeFs.readFile(`${cwd}/tasks/plans/foo.md`, "utf8");
+    const before = await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const logs: string[] = [];
 
     await runTasks(["--dry-run", "set-state", "plans/foo", "done"], logs);
 
-    expect(await nodeFs.readFile(`${cwd}/tasks/plans/foo.md`, "utf8")).toBe(before);
+    expect(await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe(before);
     expect(logs).toEqual(["[dry-run] Would set task plans/foo state to done."]);
   });
 
@@ -1526,18 +1514,18 @@ states:
 
     await runTasks(["next", "plans/foo"]);
 
-    const content = await nodeFs.readFile(`${cwd}/tasks/plans/foo.md`, "utf8");
+    const content = await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     expect(content).toContain("state: agent-running");
   });
 
   it("next previews transitions without mutating markdown tasks", async () => {
     await seedTaskWorkspace({ state: "queued" });
-    const before = await nodeFs.readFile(`${cwd}/tasks/plans/foo.md`, "utf8");
+    const before = await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const logs: string[] = [];
 
     await runTasks(["--dry-run", "next", "plans/foo"], logs);
 
-    expect(await nodeFs.readFile(`${cwd}/tasks/plans/foo.md`, "utf8")).toBe(before);
+    expect(await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe(before);
     expect(logs).toEqual(["[dry-run] Would set task plans/foo state to agent-running."]);
   });
 
@@ -1592,13 +1580,13 @@ states:
 
   it("next refuses to advance out of a gate state", async () => {
     await seedTaskWorkspace({ state: "awaiting-build", workflowFrontmatter: gateWorkflow });
-    const before = await nodeFs.readFile(`${cwd}/tasks/plans/foo.md`, "utf8");
+    const before = await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const logs: string[] = [];
 
     await runTasks(["next", "plans/foo"], logs);
 
     expect(process.exitCode).toBe(2);
-    expect(await nodeFs.readFile(`${cwd}/tasks/plans/foo.md`, "utf8")).toBe(before);
+    expect(await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe(before);
     expect(logs.some((line) => line.includes("awaiting-build") && line.includes("gate"))).toBe(true);
   });
 
@@ -1607,19 +1595,19 @@ states:
 
     await runTasks(["next", "plans/foo", "--force"]);
 
-    expect(await nodeFs.readFile(`${cwd}/tasks/plans/foo.md`, "utf8")).toContain("state: build");
+    expect(await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toContain("state: build");
     expect(process.exitCode).toBeUndefined();
   });
 
   it("set-state refuses to skip over a gate state", async () => {
     await seedTaskWorkspace({ state: "idea", workflowFrontmatter: gateWorkflow });
-    const before = await nodeFs.readFile(`${cwd}/tasks/plans/foo.md`, "utf8");
+    const before = await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const logs: string[] = [];
 
     await runTasks(["set-state", "plans/foo", "build"], logs);
 
     expect(process.exitCode).toBe(2);
-    expect(await nodeFs.readFile(`${cwd}/tasks/plans/foo.md`, "utf8")).toBe(before);
+    expect(await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe(before);
     expect(logs.some((line) => line.includes("awaiting-build") && line.includes("gate"))).toBe(true);
   });
 
@@ -1653,7 +1641,8 @@ states:
     expect(logs).toEqual(["[error] Provide exactly one of --file or --message."]);
   });
 
-  it("comment against gh-issues posts through the backend comment method", async () => {
+  it.each([["--message", "Ship it"], ["--file", "body.md"], ["--file", `${cwd}/body.md`]])("comment against gh-issues posts using %s %s", async (option, value) => {
+    await seedFs({ [`${cwd}/body.md`]: "Ship it", "/body.md": "Wrong root comment" });
     await seedWorkflow(`
 tasks:
   type: gh-issues
@@ -1737,7 +1726,7 @@ states:
       );
 
     try {
-      await runTasks(["comment", "octo-org/7#42", "--message", "Ship it"]);
+      await runTasks(["comment", "octo-org/7#42", option, value]);
 
       expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).query)).toEqual([
         expect.stringContaining("query Project"),

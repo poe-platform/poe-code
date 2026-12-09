@@ -1,12 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { vol } from "memfs";
+import { createFs } from "../../packages/pipeline/testing/filesystem.js";
 
-const spawnAutonomousMock = vi.hoisted(() => vi.fn());
+const { spawnAutonomousMock, openNativeFs } = vi.hoisted(() => ({ spawnAutonomousMock: vi.fn(), openNativeFs: vi.fn() }));
+vi.mock("@poe-code/safe-fs/node", () => ({ openRealFuseFileSystem: openNativeFs }));
 
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
+
 
 vi.mock("./spawn.js", () => ({
   spawn: Object.assign(vi.fn(), {
@@ -19,16 +17,12 @@ const { runPipelineInit } = await import("./pipeline.js");
 const cwd = "/repo";
 const homeDir = "/home/test";
 
-function seedFs(files: Record<string, string>): void {
-  vol.reset();
-  vol.fromJSON(files, "/");
-  vol.mkdirSync(cwd, { recursive: true });
-  vol.mkdirSync(homeDir, { recursive: true });
-}
+
 
 describe("SDK pipeline init", () => {
   beforeEach(() => {
     spawnAutonomousMock.mockReset();
+    openNativeFs.mockReset();
   });
 
   afterEach(() => {
@@ -36,7 +30,7 @@ describe("SDK pipeline init", () => {
   });
 
   it("processes two sources successfully", async () => {
-    seedFs({
+    const fs = await createFs({
       "/repo/.poe-code/.keep": "",
       "/repo/docs/plans/alpha.md": "# Alpha\nFirst source.\n",
       "/repo/docs/plans/beta.md": "# Beta\nSecond source.\n"
@@ -50,6 +44,7 @@ describe("SDK pipeline init", () => {
     const onSourceComplete = vi.fn();
 
     const result = await runPipelineInit({
+      fs,
       agent: "codex",
       model: "gpt-5.2",
       cwd,
@@ -140,7 +135,7 @@ describe("SDK pipeline init", () => {
   });
 
   it("stops on the first failed source", async () => {
-    seedFs({
+    const fs = await createFs({
       "/repo/.poe-code/.keep": "",
       "/repo/docs/plans/alpha.md": "# Alpha\nFirst source.\n",
       "/repo/docs/plans/beta.md": "# Beta\nSecond source.\n"
@@ -152,6 +147,7 @@ describe("SDK pipeline init", () => {
       .mockResolvedValueOnce({ stdout: "beta", stderr: "boom", exitCode: 1 });
 
     const result = await runPipelineInit({
+      fs,
       agent: "codex",
       cwd,
       homeDir,
@@ -180,7 +176,7 @@ describe("SDK pipeline init", () => {
   });
 
   it("returns failed when the agent runner throws for a source", async () => {
-    seedFs({
+    const fs = await createFs({
       "/repo/.poe-code/.keep": "",
       "/repo/docs/plans/alpha.md": "# Alpha\nFirst source.\n",
       "/repo/docs/plans/beta.md": "# Beta\nSecond source.\n"
@@ -192,6 +188,7 @@ describe("SDK pipeline init", () => {
       .mockRejectedValueOnce(new Error("spawn failed"));
 
     const result = await runPipelineInit({
+      fs,
       agent: "codex",
       cwd,
       homeDir,
@@ -220,7 +217,7 @@ describe("SDK pipeline init", () => {
   });
 
   it("returns cancelled before starting when already aborted", async () => {
-    seedFs({
+    const fs = await createFs({
       "/repo/.poe-code/.keep": "",
       "/repo/docs/plans/alpha.md": "# Alpha\nFirst source.\n"
     });
@@ -231,6 +228,7 @@ describe("SDK pipeline init", () => {
     const onSourceStart = vi.fn();
 
     const result = await runPipelineInit({
+      fs,
       agent: "codex",
       cwd,
       homeDir,
@@ -256,7 +254,7 @@ describe("SDK pipeline init", () => {
   });
 
   it("returns cancelled when aborted between sources", async () => {
-    seedFs({
+    const fs = await createFs({
       "/repo/.poe-code/.keep": "",
       "/repo/docs/plans/alpha.md": "# Alpha\nFirst source.\n",
       "/repo/docs/plans/beta.md": "# Beta\nSecond source.\n"
@@ -269,6 +267,7 @@ describe("SDK pipeline init", () => {
     });
 
     const result = await runPipelineInit({
+      fs,
       agent: "codex",
       cwd,
       homeDir,
@@ -298,7 +297,7 @@ describe("SDK pipeline init", () => {
   });
 
   it("returns cancelled when the final source aborts while resolving", async () => {
-    seedFs({
+    const fs = await createFs({
       "/repo/.poe-code/.keep": "",
       "/repo/docs/plans/alpha.md": "# Alpha\nFirst source.\n"
     });
@@ -310,6 +309,7 @@ describe("SDK pipeline init", () => {
     });
 
     const result = await runPipelineInit({
+      fs,
       agent: "codex",
       cwd,
       homeDir,
@@ -331,4 +331,41 @@ describe("SDK pipeline init", () => {
     });
     expect(runAgent).toHaveBeenCalledTimes(1);
   });
+});
+
+for (const borrowed of [false, true]) it(`pipeline init keeps storage alive through execution, borrowed=${borrowed}`, async () => {
+  const fs = await createFs({ "/repo/source.md": "# Native source" });
+  const destroy = vi.spyOn(fs, "destroy"); openNativeFs.mockReset().mockResolvedValue(fs);
+  const result = await runPipelineInit({
+    ...(borrowed ? { fs } : {}), agent: "codex", cwd, homeDir, assumeYes: true,
+    sources: [{ absolutePath: "/repo/source.md", relativePath: "source.md", title: "Native source" }],
+    runAgent: async input => {
+      expect(destroy).not.toHaveBeenCalled();
+      await expect(fs.getattr(fs.root)).resolves.toMatchObject({ type: "directory" });
+      expect(input.prompt).toContain("# Native source");
+      return { exitCode: 0, stdout: "", stderr: "" };
+    }
+  });
+  expect(result).toEqual({ stopReason: "done", sourcesProcessed: 1 });
+  expect(destroy).toHaveBeenCalledTimes(borrowed ? 0 : 1);
+  expect(openNativeFs).toHaveBeenCalledTimes(borrowed ? 0 : 1);
+});
+
+for (const outcome of ["failed", "cancelled", "done"] as const) it(`owned storage cleanup preserves pipeline ${outcome} outcome`, async () => {
+  const fs = await createFs({ "/repo/source.md": "# Source" });
+  const cleanupFailure = new Error("storage cleanup failed");
+  const destroy = fs.destroy.bind(fs);
+  vi.spyOn(fs, "destroy").mockImplementationOnce(async () => { await destroy(); throw cleanupFailure; });
+  openNativeFs.mockResolvedValue(fs);
+  const controller = new AbortController();
+  const operation = runPipelineInit({
+    agent: "codex", cwd, homeDir, assumeYes: true, signal: controller.signal,
+    sources: [{ absolutePath: "/repo/source.md", relativePath: "source.md", title: "Source" }],
+    runAgent: async () => {
+      if (outcome === "cancelled") controller.abort();
+      return { exitCode: outcome === "failed" ? 1 : 0, stdout: "", stderr: "" };
+    }
+  });
+  if (outcome === "done") await expect(operation).rejects.toBe(cleanupFailure);
+  else await expect(operation).resolves.toEqual({ stopReason: outcome, sourcesProcessed: 0, ...(outcome === "failed" ? { failedSource: "source.md" } : {}) });
 });

@@ -408,7 +408,7 @@ export function spawn(
       if (spawnConfig && spawnConfig.kind === "cli") {
         resolveEventsOnce(emptyEvents);
         const model = await resolveModel();
-        return spawnNonStreaming(service, {
+        return await spawnNonStreaming(service, {
           prompt: options.prompt,
           cwd,
           model,
@@ -443,7 +443,7 @@ export function spawn(
       }
 
       const model = await resolveModel();
-      return spawnCore(container, service, {
+      return await spawnCore(container, service, {
         prompt: options.prompt,
         cwd,
         model,
@@ -466,10 +466,10 @@ export function spawn(
       await workspace?.cleanup?.().catch(() => undefined);
       let cleanupFailed = failed;
       try {
-        await ownedContainer?.contextFactory.dispose();
-      } catch (error) {
-        cleanupFailed = true;
-        if (!failed) throw error;
+        await ownedContainer?.contextFactory.dispose().catch(error => {
+          cleanupFailed = true;
+          if (!failed) throw error;
+        });
       } finally {
         await fs?.destroy().catch(error => { if (!cleanupFailed) throw error; });
       }

@@ -1,5 +1,5 @@
 import { spawn as spawnChildProcess } from "node:child_process";
-import * as nodeFs from "node:fs/promises";
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -605,28 +605,29 @@ async function resolveProcessWorkspace(
     return {};
   }
 
-  const resolved = await resolveWorkspace(cwd, {
-    baseDir: process.cwd(),
-    homeDir: resolveWorkspaceHomeDir(stateDir),
-    mode: "edit",
-    exec: async (command, args, options) =>
-      execWorkspaceCommand(command, args, options?.cwd, commandSignal()),
-    fs: {
-      mkdir: async (target, options) => {
-        await nodeFs.mkdir(target, options);
-      },
-      stat: async (target) => await nodeFs.stat(target),
-      lstat: async (target) => await nodeFs.lstat(target),
-      rm: async (target, options) => {
-        await nodeFs.rm(target, options);
+  const fs = await openRealFuseFileSystem("/", { signal: commandSignal() });
+  try {
+    const resolved = await resolveWorkspace(cwd, {
+      baseDir: process.cwd(),
+      homeDir: resolveWorkspaceHomeDir(stateDir),
+      mode: "edit",
+      exec: async (command, args, options) =>
+        execWorkspaceCommand(command, args, options?.cwd, commandSignal()),
+      fs
+    });
+    return {
+      cwd: resolved.cwd,
+      async cleanup() {
+        let failed = false;
+        try { await resolved.cleanup?.(); }
+        catch (error) { failed = true; throw error; }
+        finally { await fs.destroy().catch(error => { if (!failed) throw error; }); }
       }
-    }
-  });
-
-  return {
-    cwd: resolved.cwd,
-    cleanup: resolved.cleanup
-  };
+    };
+  } catch (error) {
+    await fs.destroy().catch(() => undefined);
+    throw error;
+  }
 }
 
 function resolveWorkspaceHomeDir(stateDir: string): string {

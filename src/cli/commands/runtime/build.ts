@@ -1,3 +1,4 @@
+import { realpathFusePath } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import type { Command } from "commander";
 import {
@@ -42,7 +43,7 @@ async function executeRuntimeBuild(
   const resources = createExecutionResources(container, flags, "runtime:build");
   const state = createStateManager(
     container.env.homeDir,
-    container.fs as unknown as Parameters<typeof createStateManager>[1]
+    container.fs
   );
   const readConfigDocument = flags.dryRun ? readMergedDocumentReadonly : readMergedDocument;
   const document = await readConfigDocument(
@@ -107,9 +108,9 @@ async function requireRuntimeBuildPaths(
     throw new Error(`${label} runtime requires a Dockerfile at ${dockerfilePath}.`);
   }
   const buildContext = path.resolve(container.env.cwd, runtime.build_context ?? ".");
-  const canonicalCwd = await container.fs.realpath(container.env.cwd);
-  const canonicalDockerfilePath = await container.fs.realpath(dockerfilePath);
-  const canonicalBuildContext = await container.fs.realpath(buildContext);
+  const canonicalCwd = await realpathFusePath(container.fs, container.env.cwd);
+  const canonicalDockerfilePath = await realpathFusePath(container.fs, dockerfilePath);
+  const canonicalBuildContext = await realpathFusePath(container.fs, buildContext);
   assertRuntimePathInsideCwd(canonicalCwd, canonicalDockerfilePath, "runtime.dockerfile");
   assertRuntimePathInsideCwd(canonicalCwd, canonicalBuildContext, "runtime.build_context");
 

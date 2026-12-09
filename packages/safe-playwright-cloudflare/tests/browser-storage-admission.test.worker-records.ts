@@ -1,3 +1,4 @@
+import { writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readPlaywrightStorageState } from "@poe-platform/safe-bash/playwright";
 import { SHELL_PLAYWRIGHT_LIMITS } from "./persistent-playwright.fixture";
@@ -63,12 +64,9 @@ export async function mobileStorage(f: Fixture, input: Origins) {
 	});
 	const checkpoint = await f.run(["eval", "() => undefined", "--json"]);
 	assert.equal(checkpoint.exitCode, 0, JSON.stringify(checkpoint));
-	await f.fs.writeFile(
-		"/mobile.json",
-		new TextEncoder().encode(
+	await writeFuseFile(f.fs, "/mobile.json", new TextEncoder().encode(
 			JSON.stringify(suppliedState(input.imported, "mobile-imported")),
-		),
-	);
+		));
 	const loaded = await f.run(["state-load", "mobile.json", "--json"]);
 	assert.equal(loaded.exitCode, 0, JSON.stringify(loaded));
 	assert.deepEqual(await mobileProbe(page), before);
@@ -200,7 +198,7 @@ export async function checkpointBaseline(
 			0,
 		);
 		const standard = JSON.parse(
-			new TextDecoder().decode(await fs.readFile("/standard.json")),
+			new TextDecoder().decode(await readFuseFile(fs, "/standard.json")),
 		);
 		assert.equal(JSON.stringify(standard).includes('"indexedDB"'), false);
 		const previous = await profiles.load(session.name);
@@ -218,10 +216,7 @@ export async function checkpointBaseline(
 			context.storageState = native;
 		}
 	} else {
-		await fs.writeFile(
-			"/empty.json",
-			new TextEncoder().encode('{"cookies":[],"origins":[]}'),
-		);
+		await writeFuseFile(fs, "/empty.json", new TextEncoder().encode('{"cookies":[],"origins":[]}'));
 		const result = await run(["state-load", "empty.json", "--json"]);
 		assert.equal(result.exitCode, 0, JSON.stringify(result));
 		const after = client.inspectSessions()[0];

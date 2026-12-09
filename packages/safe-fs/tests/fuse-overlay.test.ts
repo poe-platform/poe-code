@@ -12,6 +12,27 @@ import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 import { FsError } from "../src/contracts/errors.js";
 const bytes = (text: string) => new TextEncoder().encode(text);
 const text = (value: Uint8Array) => new TextDecoder().decode(value);
+test("overlay supports ordinary creation over external lower storage without advertising atomic comparison", async () => {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    await writeFuseFile(lower, "/existing", bytes("original"));
+    // A native external provider cannot participate in in-process atomic inspection.
+    const fs = createOverlayFuseFileSystem({ lower: { ...lower }, upper });
+    try {
+        assert.equal((await fs.getattr(fs.root)).atomicPublication, false);
+        await writeFuseFile(fs, "/created", bytes("new"), { flag: "wx" });
+        await writeFuseFile(fs, "/existing", bytes("changed"));
+        assert.equal(text(await readFuseFile(fs, "/existing")), "changed");
+        assert.equal(text(await readFuseFile(lower, "/existing")), "original");
+        await assert.rejects(readFuseFile(lower, "/created"), { code: "ENOENT" });
+        await assert.rejects(writeFuseFile(fs, "/created", bytes("collision"), { flag: "wx" }), { code: "EEXIST" });
+        await assert.rejects(fs.create!(fs.root, bytes("guarded"), { flag: "wx", expected: null }), { code: "ENOTSUP" });
+        await assert.rejects(readFuseFile(fs, "/guarded"), { code: "ENOENT" });
+    } finally {
+        await fs.destroy();
+        await upper.destroy();
+        await lower.destroy();
+    }
+});
 for (const layer of ["upper", "lower"] as const)
     for (const readiness of ["absent", "ENOTSUP", "unknown", "blocked", "ready"] as const) {
         test(`overlay retains ${layer} ${readiness} read observation`, async () => {
@@ -42,7 +63,7 @@ for (const layer of ["upper", "lower"] as const)
         });
     }
 test("overlay FUSE copies retained lower inodes for writes and preserves previously opened readers", async () => {
-    let lower = createMemoryFuseFileSystem();
+    const lower = createMemoryFuseFileSystem();
         const upper = createMemoryFuseFileSystem();
     await mkdirFusePath(lower, "/nested");
     await writeFuseFile(lower, "/nested/file", bytes("original"));
@@ -60,7 +81,7 @@ test("overlay FUSE copies retained lower inodes for writes and preserves previou
     await fs.destroy();
 });
 test("overlay FUSE merges directories and whiteouts lower entries without mutating lower", async () => {
-    let lower = createMemoryFuseFileSystem();
+    const lower = createMemoryFuseFileSystem();
         const upper = createMemoryFuseFileSystem();
     await writeFuseFile(lower, "/lower", bytes("l"));
     await writeFuseFile(upper, "/upper", bytes("u"));
@@ -81,7 +102,7 @@ test("overlay FUSE merges directories and whiteouts lower entries without mutati
     await fs.destroy();
 });
 test("overlay copy-up reads its source even when the requested destination handle is write-only", async () => {
-    let lower = createMemoryFuseFileSystem();
+    const lower = createMemoryFuseFileSystem();
         const upper = createMemoryFuseFileSystem();
     await writeFuseFile(lower, "/file", bytes("before"));
     const fs = createOverlayFuseFileSystem({ lower, upper });
@@ -92,7 +113,7 @@ test("overlay copy-up reads its source even when the requested destination handl
     await fs.destroy();
 });
 test("overlay FUSE writes remain attached after file replacement and parent rename", async () => {
-    let lower = createMemoryFuseFileSystem();
+    const lower = createMemoryFuseFileSystem();
         const upper = createMemoryFuseFileSystem();
     await mkdirFusePath(lower, "/dir");
     await writeFuseFile(lower, "/dir/file", bytes("old"));
@@ -110,7 +131,7 @@ test("overlay FUSE writes remain attached after file replacement and parent rena
     await fs.destroy();
 });
 test("overlay publication compares lower revisions at commit and preserves retained readers", async () => {
-    let lower = createMemoryFuseFileSystem();
+    const lower = createMemoryFuseFileSystem();
         const upper = createMemoryFuseFileSystem();
     await writeFuseFile(lower, "/file", bytes("old"));
     const fs = createOverlayFuseFileSystem({ lower, upper });
@@ -177,7 +198,7 @@ test("overlay publication rejects identity preservation before acquiring the sou
     await fs.destroy();
 });
 test("overlay creation cleanup owns its directory beyond the borrowed view lifetime", async () => {
-    let lower = createMemoryFuseFileSystem();
+    const lower = createMemoryFuseFileSystem();
         const upper = createMemoryFuseFileSystem();
     const overlay = createOverlayFuseFileSystem({ lower, upper }), fs = overlay;
     const dir = await fs.mkdir!(fs.root, bytes("scratch"), 0o700, { ownCleanup: true });
@@ -280,7 +301,7 @@ for (const mutation of ["create", "publish"] as const)
         }
     });
 test("overlay refuses stale guarded create before copy-up", async () => {
-    let lower = createMemoryFuseFileSystem();
+    const lower = createMemoryFuseFileSystem();
         const upper = createMemoryFuseFileSystem();
     await writeFuseFile(lower, "/file", bytes("original"));
     const fs = createOverlayFuseFileSystem({ lower, upper });
@@ -328,7 +349,7 @@ test("overlay publication permits producer scratch operations without releasing 
 for (const sourceLayer of ["upper", "lower"] as const)
     for (const backupLayer of ["upper", "lower", "missing"] as const)
         test(`overlay publication backs up ${sourceLayer} source over ${backupLayer} destination`, async () => {
-            let lower = createMemoryFuseFileSystem();
+            const lower = createMemoryFuseFileSystem();
         const upper = createMemoryFuseFileSystem();
             await writeFuseFile((sourceLayer === "upper" ? upper : lower), "/file", bytes("old"));
             if (backupLayer !== "missing")
@@ -347,7 +368,7 @@ for (const sourceLayer of ["upper", "lower"] as const)
         });
 for (const sourceLayer of ["upper", "lower"] as const)
     test(`overlay backup snapshots ${sourceLayer} bytes independently of retained writers`, async () => {
-        let lower = createMemoryFuseFileSystem();
+        const lower = createMemoryFuseFileSystem();
         const upper = createMemoryFuseFileSystem();
         const backing = sourceLayer === "upper" ? upper : lower;
         await writeFuseFile(backing, "/file", bytes("old"));
@@ -379,7 +400,7 @@ for (const sourceLayer of ["upper", "lower"] as const)
     });
 for (const sourceLayer of ["upper", "lower"] as const)
     test(`overlay retains writable ${sourceLayer} handles on a detached replacement inode`, async () => {
-        let lower = createMemoryFuseFileSystem();
+        const lower = createMemoryFuseFileSystem();
         const upper = createMemoryFuseFileSystem();
         await writeFuseFile((sourceLayer === "upper" ? upper : lower), "/file", bytes("old"));
         const fs = createOverlayFuseFileSystem({ lower, upper });
@@ -400,7 +421,7 @@ for (const sourceLayer of ["upper", "lower"] as const)
     });
 for (const changed of ["file", "backup"] as const)
     test(`overlay backup publication rejects ${changed} changed by its producer and retires copy-up`, async () => {
-        let lower = createMemoryFuseFileSystem();
+        const lower = createMemoryFuseFileSystem();
         const upper = createMemoryFuseFileSystem();
         await writeFuseFile(lower, "/file", bytes("old"));
         await writeFuseFile(lower, "/backup", bytes("prior"));
@@ -418,7 +439,7 @@ for (const changed of ["file", "backup"] as const)
 for (const sourceLayer of ["upper", "lower"] as const)
     for (const changed of ["file", "backup"] as const)
         test(`overlay backup compares retained ${sourceLayer} ${changed} writes before its atomic commit`, async () => {
-            let lower = createMemoryFuseFileSystem();
+            const lower = createMemoryFuseFileSystem();
         const upper = createMemoryFuseFileSystem();
             const backing = sourceLayer === "upper" ? upper : lower;
             await writeFuseFile(backing, "/file", bytes("old"));
@@ -501,7 +522,7 @@ test("overlay lower identity-preserving publication retains its token and upper 
 });
 for (const blocker of ["reader", "hardlink"] as const)
     test(`overlay refuses lower identity preservation with a retained ${blocker}`, async () => {
-        let lower = createMemoryFuseFileSystem();
+        const lower = createMemoryFuseFileSystem();
         const upper = createMemoryFuseFileSystem();
         await writeFuseFile(lower, "/file", bytes("old"));
         if (blocker === "hardlink")
@@ -518,7 +539,7 @@ for (const blocker of ["reader", "hardlink"] as const)
         await fs.destroy();
     });
 test("overlay failed backup copy-up preserves an upper replacement made by the producer", async () => {
-    let lower = createMemoryFuseFileSystem();
+    const lower = createMemoryFuseFileSystem();
         const upper = createMemoryFuseFileSystem();
     await writeFuseFile(lower, "/file", bytes("old"));
     const fs = createOverlayFuseFileSystem({ lower, upper }), original = await fs.lookup(fs.root, bytes("file"));
@@ -534,7 +555,7 @@ test("overlay failed backup copy-up preserves an upper replacement made by the p
     await fs.destroy();
 });
 test("overlay reader acquisition waits for an identity-preserving copy-up before opening", async () => {
-    let lower = createMemoryFuseFileSystem();
+    const lower = createMemoryFuseFileSystem();
         const upper = createMemoryFuseFileSystem();
     await writeFuseFile(lower, "/file", bytes("old"));
     const upperCore = upper, publish = upperCore.publish!.bind(upperCore);
@@ -560,7 +581,7 @@ test("overlay reader acquisition waits for an identity-preserving copy-up before
 }, 1000);
 for (const changed of ["file", "backup"] as const)
     test(`overlay publication cannot resurrect a lower ${changed} removed by its producer`, async () => {
-        let lower = createMemoryFuseFileSystem();
+        const lower = createMemoryFuseFileSystem();
         const upper = createMemoryFuseFileSystem();
         await writeFuseFile(lower, "/file", bytes("old"));
         await writeFuseFile(lower, "/backup", bytes("prior"));
@@ -584,7 +605,7 @@ for (const changed of ["file", "backup"] as const)
         }
     });
 test("overlay publication preserves a concurrent lower removal while its producer is suspended", async () => {
-    let lower = createMemoryFuseFileSystem();
+    const lower = createMemoryFuseFileSystem();
         const upper = createMemoryFuseFileSystem();
     await writeFuseFile(lower, "/file", bytes("old"));
     const fs = createOverlayFuseFileSystem({ lower, upper }), original = await fs.lookup(fs.root, bytes("file"));
@@ -638,7 +659,7 @@ for (const changed of ["file", "backup", "missing"] as const) {
 for (const writeOperation of ["write", "append"] as const)
     for (const existing of [false, true]) {
         test(`overlay refuses missing ${writeOperation} before copy-up or creation, existing ${existing}`, async () => {
-            let lower = createMemoryFuseFileSystem();
+            const lower = createMemoryFuseFileSystem();
         const upper = createMemoryFuseFileSystem();
             if (existing)
                 await writeFuseFile(lower, "/file", bytes("original"));
@@ -659,7 +680,7 @@ for (const writeOperation of ["write", "append"] as const)
         });
     }
 test("overlay refuses invalid requested payload operations before copy-up", async () => {
-    let lower = createMemoryFuseFileSystem();
+    const lower = createMemoryFuseFileSystem();
         const upper = createMemoryFuseFileSystem();
     await writeFuseFile(lower, "/file", bytes("original"));
     const fs = createOverlayFuseFileSystem({ lower, upper });

@@ -7,22 +7,24 @@ test.each([
   { name: "source", entry: "./src/index.ts", directory: "src" },
   { name: "package export", entry: "@poe-code/safe-playwright-cloudflare", directory: "dist" },
 ])("$name and trace lifecycle run in workerd without nodejs_compat", async ({ entry, directory }) => {
+  const output = new URL("../../../out/cloudflare-trace-portable/", import.meta.url).pathname;
   const bundle = await build({
     stdin: { resolveDir: new URL("../", import.meta.url).pathname, contents: `
       import { createCloudflarePlaywrightAdapter } from ${JSON.stringify(entry)};
       import { generateBrowserActionCode } from "./${directory}/browser-codegen.js";
-      import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+      import { mkdirFusePath, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+      import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
       import { createZipCodec } from "@poe-code/office-package/zip";
       import { writeTraceArchive } from "./${directory}/browser-trace-archive.js";
       import { captureBrowserArtifact } from "./${directory}/browser-artifact.js";
       import { validateTraceLimits } from "./${directory}/browser-trace-budget.js";
       export default { async fetch() {
-        const fs = createMemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const adapter = createCloudflarePlaywrightAdapter(undefined, undefined, undefined, { artifactFileSystem: fs });
-        await fs.mkdir("/trace");
-        await fs.mkdir("/tmp", { recursive: true });
-        await fs.writeFile("/trace/文.ts", new TextEncoder().encode("export const café = 42;"));
-        await fs.writeFile("/trace/events", new TextEncoder().encode('{"type":"event"}\\n'));
+        await mkdirFusePath(fs, "/trace");
+        await mkdirFusePath(fs, "/tmp", { recursive: true });
+        await writeFuseFile(fs, "/trace/文.ts", new TextEncoder().encode("export const café = 42;"));
+        await writeFuseFile(fs, "/trace/events", new TextEncoder().encode('{"type":"event"}\\n'));
         const admitted = [];
         const bytes = await captureBrowserArtifact(zipFile => writeTraceArchive({ fs, entries: [{ name: "trace.trace", value: "/trace/events" }], zipFile,
           calls: [{ id: 1, stack: [{ file: "/trace/文.ts" }] }], includeSources: true,
@@ -50,22 +52,27 @@ test.each([
           const abort = new AbortController();
           try {
             await captureBrowserArtifact(async path => {
-              await fs.writeFile(path, new TextEncoder().encode("partial"));
+              await writeFuseFile(fs, path, new TextEncoder().encode("partial"));
               if (mode === "producer") throw new Error("Producer failed");
               if (mode === "abort") abort.abort(new Error("Capture aborted"));
             }, { signal: abort.signal, maxBytes: mode === "limit" ? 1 : 65536, extension: "zip" }, fs);
-          } catch (error) { failures.push({ mode, message: error.message, files: await fs.readdir("/tmp") }); }
+          } catch (error) { failures.push({ mode, message: error.message, files: await readFuseDirectory(fs, "/tmp").then(entries => entries.map(entry => new TextDecoder().decode(entry.name))) }); }
         }
-        return Response.json({ failures, files: await fs.readdir("/tmp"), code, contents, admitted, adapter: typeof adapter.acquire, buffer: typeof globalThis.Buffer, bytes: bytes.length });
+        return Response.json({ failures, files: await readFuseDirectory(fs, "/tmp").then(entries => entries.map(entry => new TextDecoder().decode(entry.name))), code, contents, admitted, adapter: typeof adapter.acquire, buffer: typeof globalThis.Buffer, bytes: bytes.length });
       } };
     ` },
     bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", target: "es2022", write: false,
+    outdir: output, loader: { ".wasm": "copy" },
     // The optional browser provider is loaded only when acquiring a browser.
     // Exercise the complete adapter-owned graph without mocking its modules.
     external: ["@cloudflare/playwright", "cloudflare:workers"],
     tsconfigRaw: { compilerOptions: {} },
   });
-  const worker = new Miniflare({ modules: [{ type: "ESModule", path: "worker.js", contents: bundle.outputFiles[0]!.text }], compatibilityDate: "2026-07-08" });
+  const script = bundle.outputFiles.find(file => file.path.endsWith("/stdin.js"))!;
+  const worker = new Miniflare({ modulesRoot: output,
+    modules: [{ type: "ESModule", path: script.path, contents: script.text },
+      ...bundle.outputFiles.filter(file => file !== script).map(file => ({ type: "CompiledWasm" as const, path: file.path, contents: file.contents }))],
+    compatibilityDate: "2026-07-08" });
   try {
     const response = await worker.dispatchFetch("http://fixture/");
     expect(response.status, await response.clone().text()).toBe(200);

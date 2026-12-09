@@ -2,7 +2,8 @@ import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { Volume, createFsFromVolume } from "memfs";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { createMockRunner } from "@poe-code/process-runner/testing";
 import type {
   LauncherFileSystem,
@@ -13,6 +14,13 @@ import type {
 
 const resolveWorkspaceMock = vi.hoisted(() => vi.fn());
 const spawnMock = vi.hoisted(() => vi.fn());
+const openWorkspaceFs = vi.hoisted(() => vi.fn());
+
+vi.mock("@poe-code/safe-fs/fs/real", () => ({ openRealFuseFileSystem: openWorkspaceFs }));
+
+beforeEach(() => {
+  openWorkspaceFs.mockReset().mockImplementation(async () => createMemoryFuseFileSystem());
+});
 
 vi.mock("node:child_process", () => ({
   spawn: spawnMock
@@ -1028,7 +1036,12 @@ describe("createSupervisor", () => {
   });
 
   it("cleans up resolved workspaces when the supervisor stops", async () => {
-    const cleanup = vi.fn(async () => {});
+    const workspaceFs = createMemoryFuseFileSystem();
+    const destroy = vi.spyOn(workspaceFs, "destroy");
+    openWorkspaceFs.mockResolvedValueOnce(workspaceFs);
+    const cleanup = vi.fn(async () => {
+      await expect(workspaceFs.getattr(workspaceFs.root)).resolves.toMatchObject({ type: "directory" });
+    });
     resolveWorkspaceMock.mockResolvedValue({
       cleanup,
       cwd: "/tmp/workspaces/poe-code",
@@ -1048,18 +1061,23 @@ describe("createSupervisor", () => {
     });
 
     await supervisor.start();
+    expect(resolveWorkspaceMock.mock.calls[0][1].fs).toBe(workspaceFs);
+    expect(destroy).not.toHaveBeenCalled();
     const stopPromise = supervisor.stop();
     handle.finish({ exitCode: 0 });
     await stopPromise;
 
     expect(cleanup).toHaveBeenCalledTimes(1);
+    expect(destroy).toHaveBeenCalledOnce();
   });
 
   it("does not launch after workspace preparation is signal terminated", async () => {
     const child = createWorkspaceCommandChild();
-    spawnMock.mockReturnValue(child);
-    queueMicrotask(() => {
-      child.emit("close", null, "SIGTERM");
+    spawnMock.mockImplementation(() => {
+      queueMicrotask(() => {
+        child.emit("close", null, "SIGTERM");
+      });
+      return child;
     });
     resolveWorkspaceMock.mockImplementation(async (_locator: string, options: { exec: (command: string, args: string[]) => Promise<{ exitCode: number }> }) => {
       const result = await options.exec("git", ["clone"]);
@@ -1084,9 +1102,11 @@ describe("createSupervisor", () => {
 
   it("ignores inherited numeric workspace command error codes", async () => {
     const child = createWorkspaceCommandChild();
-    spawnMock.mockReturnValue(child);
-    queueMicrotask(() => {
-      child.emit("error", new Error("spawn failed"));
+    spawnMock.mockImplementation(() => {
+      queueMicrotask(() => {
+        child.emit("error", new Error("spawn failed"));
+      });
+      return child;
     });
     resolveWorkspaceMock.mockImplementation(async (_locator: string, options: { exec: (command: string, args: string[]) => Promise<{ exitCode: number }> }) => {
       const result = await options.exec("git", ["clone"]);

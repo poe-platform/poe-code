@@ -12,7 +12,7 @@ let server: Awaited<ReturnType<typeof serveOrigin>>;
 let history: Awaited<ReturnType<typeof serveOrigin>>;
 let initial: Awaited<ReturnType<typeof serveOrigin>>;
 let imported: Awaited<ReturnType<typeof serveOrigin>>;
-let script: string;
+let fixture: Awaited<ReturnType<typeof buildNativeFixture>>;
 const persistence = new URL(
 	`../../../out/issue-2/native/native-profile-${crypto.randomUUID()}/`,
 	import.meta.url,
@@ -22,7 +22,7 @@ beforeAll(async () => {
 	history = await serveOrigin();
 	initial = await serveOrigin();
 	imported = await serveOrigin();
-	script = await buildNativeFixture(
+	fixture = await buildNativeFixture(
 		new URL("./browser-storage-admission.test.worker.ts", import.meta.url),
 	);
 	worker = createWorker();
@@ -30,8 +30,7 @@ beforeAll(async () => {
 }, 30000);
 function createWorker() {
 	return new Miniflare({
-		modules: true,
-		script,
+		...fixture,
 		compatibilityDate: "2026-07-08",
 		compatibilityFlags: ["nodejs_compat"],
 		browserRendering: { binding: "BROWSER" },

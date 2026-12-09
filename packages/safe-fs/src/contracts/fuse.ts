@@ -349,7 +349,11 @@ export interface FuseFileSystem {
   publish?(parent: FuseInode, name: Uint8Array, source: ByteSource, options: FusePublicationOptions): Promise<FusePublishedEntry>;
   /** Atomically publish a symlink without following the current entry. */
   publishSymlink?(parent: FuseInode, name: Uint8Array, target: Uint8Array, options: Omit<FusePublicationOptions, "preserveIdentity">): Promise<FuseEntry>;
-  /** Same ownership-transfer and failure semantics as forget. */
+  /** Revoke this handle immediately. A view may defer backing cleanup while
+   * admitted operations still borrow the handle, including reentrant close from
+   * that operation. Completion transfers cleanup ownership; it does not prove
+   * backing storage has been reclaimed. destroy drains deferred cleanup and
+   * reports its failures. Idle cleanup failures are returned here. */
   release(ino: FuseInode, fh: FuseFileHandle): Promise<void>;
   readlink(ino: FuseInode, options?: FsOptions): Promise<Uint8Array>;
   /** Acquire directory read authority and an independent inode pin. */
@@ -373,8 +377,8 @@ export interface FuseFileSystem {
    * No snapshot or monotonic cookie ordering is implied.
    */
   readdir(ino: FuseInode, dh: FuseDirectoryHandle, offset: bigint, maxEntries: number, options?: FsOptions): Promise<FuseDirectoryPage>;
-  /** Drain admitted reads and retire the directory pin. Same ownership-transfer
-   * and failure semantics as release. */
+  /** Revoke the directory handle and retire its pin after admitted reads.
+   * Same deferred cleanup ownership and failure semantics as release. */
   releasedir(ino: FuseInode, dh: FuseDirectoryHandle): Promise<void>;
 }
 

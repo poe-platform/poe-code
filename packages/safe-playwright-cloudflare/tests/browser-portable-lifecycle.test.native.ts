@@ -3,8 +3,8 @@ import { Miniflare } from "miniflare";
 import { buildNativeFixture, disposeNativeFixture } from "./browser-native-fixture.js";
 
 test.each(["run-code", "screenshot", "trace"])("workerd without Node compatibility executes %s through the public controller", async scenario => {
-  const script = await buildNativeFixture(new URL("./browser-portable-lifecycle.test.worker.ts", import.meta.url), ["workerd"]);
-  const worker = new Miniflare({ modules: true, script, compatibilityDate: "2026-07-08",
+  const fixture = await buildNativeFixture(new URL("./browser-portable-lifecycle.test.worker.ts", import.meta.url), ["workerd"]);
+  const worker = new Miniflare({ ...fixture, compatibilityDate: "2026-07-08",
     browserRendering: { binding: "BROWSER" }, workerLoaders: { LOADER: {} } });
   try {
     const response = await worker.dispatchFetch(`http://fixture/${scenario}`);

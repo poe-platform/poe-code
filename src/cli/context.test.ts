@@ -3,7 +3,6 @@ import { describe, it, expect, vi, onTestFinished } from "vitest";
 import { createFs } from "../../packages/config-mutations/testing/native.js";
 import { createCommandContextFactory } from "./context.js";
 import { createLoggerFactory } from "./logger.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { CommandRunner } from "../utils/command-checks.js";
 
 const runner: CommandRunner = async () => ({
@@ -36,7 +35,7 @@ describe("dry run change reporting", () => {
     });
     const fs = await createFs();
     const factory = createCommandContextFactory({ fs });
-  onTestFinished(() => factory.dispose());
+    onTestFinished(() => factory.dispose());
     return {
       logs,
       fs,

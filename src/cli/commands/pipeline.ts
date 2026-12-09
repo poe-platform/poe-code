@@ -921,6 +921,7 @@ export function registerPipelineCommand(program: Command, container: CliContaine
         }
 
         const result = await sdkRunPipelineInit({
+          fs: container.fs,
           agent,
           cwd: container.env.cwd,
           homeDir: container.env.homeDir,

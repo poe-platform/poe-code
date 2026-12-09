@@ -5,10 +5,11 @@ import { executeInWorker } from "./execution.js";
 // Keep the real in-memory filesystem and quota behavior without bundling the
 // browser command registry. Browser compatibility lives in session.integration.ts.
 vi.mock("./engine/index.js", async () => {
-  const { createMemoryFileSystem } = await import("@poe-code/safe-fs/fs/memory");
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs/fs/memory");
   const { createQuotaFuseFileSystem } = await import("@poe-code/safe-fs/fs/quota");
   return {
-    createMemoryFileSystem,
+    ...await import("@poe-code/safe-fs/runtime-core"),
+    createMemoryFuseFileSystem,
     createQuotaFuseFileSystem,
     supportedCommands: ["cat", "pwd"],
     browserLimits: { maxOutputBytes: 65536, maxSourceBytes: 16384, maxCommands: 1000, maxLoopIterations: 1000 }

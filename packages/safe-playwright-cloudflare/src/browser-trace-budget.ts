@@ -1,5 +1,6 @@
+import { mkdirFusePath, removeFusePath } from "@poe-code/safe-fs/runtime-core";
 import { frameByteLength } from "./browser-run-code-budget.js";
-import type { FileSystem } from "@poe-code/safe-fs/core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/core";
 import type { BrowserContext } from "@cloudflare/playwright";
 import { PlaywrightResourceLimitError } from "@poe-platform/safe-bash/playwright";
 import { serializeTraceStacks, writeTraceArchive, type TraceArchiveEntry, type TraceCallData, type TraceLimits } from "./browser-trace-archive.js";
@@ -114,7 +115,7 @@ class Recording {
   private readonly stopErrors = new Set<unknown>();
   failure?: Error;
 
-  constructor(readonly native: NativeRecorder, readonly directory: string, readonly limits: Required<TraceLimits>, readonly fs: FileSystem, readonly local: LocalUtils, readonly dispatcher: DispatcherGuard) {
+  constructor(readonly native: NativeRecorder, readonly directory: string, readonly limits: Required<TraceLimits>, readonly fs: FuseFileSystem, readonly local: LocalUtils, readonly dispatcher: DispatcherGuard) {
     const writer = native._fs;
     this.syncNative = writer.syncAndGetError.bind(writer);
     const mkdir = writer.mkdir.bind(writer), write = writer.writeFile.bind(writer);
@@ -428,7 +429,7 @@ class Recording {
       if (nativeError) errors.push(nativeError);
       for (const id of this.stacks.keys()) await this.discardStacks(id);
       this.dispatcher.recordings.delete(this.directory);
-      await this.fs.rm(this.directory, { recursive: true, force: true });
+      await removeFusePath(this.fs, this.directory, { recursive: true, force: true });
       for (const record of [...this.pending.values(), ...this.pageRecords]) record.guard.stop();
       for (const entry of this.requestRecords.keys()) this.dropRequest(entry);
       this.files.clear(); this.retired.length = 0; this.pending.clear(); this.pageRecords.clear();
@@ -461,7 +462,7 @@ function prepareDispatcher(local: LocalUtils): DispatcherGuard {
 
 /** Private bridge qualified only against @cloudflare/playwright 1.3.6. A new
  * recorder owns every callback, dedup set, queue and pathname for one recording. */
-export function prepareBrowserTraceBudget(context: BrowserContext, limits: Required<TraceLimits>, fs: FileSystem | undefined): { check(signal: AbortSignal): Promise<void>; release(): Promise<void> } {
+export function prepareBrowserTraceBudget(context: BrowserContext, limits: Required<TraceLimits>, fs: FuseFileSystem | undefined): { check(signal: AbortSignal): Promise<void>; release(): Promise<void> } {
   const client = context.tracing as unknown as ClientTracing;
   const connection = client._connection;
   const native = connection?.toImpl(client) as NativeRecorder | undefined;
@@ -526,14 +527,14 @@ export function prepareBrowserTraceBudget(context: BrowserContext, limits: Requi
       if (active?.failure) client._resetStackCounter?.();
       await active?.dispose();
       const directory = `/tmp/playwright-artifacts-${crypto.randomUUID()}`;
-      await fs.mkdir(directory, { mode: 0o700 });
-      if (released) { await fs.rm(directory, { recursive: true, force: true }); throw new Error("Browser trace context is closed"); }
+      await mkdirFusePath(fs, directory, { mode: 0o700 });
+      if (released) { await removeFusePath(fs, directory, { recursive: true, force: true }); throw new Error("Browser trace context is closed"); }
       try {
         const recorder = new Recorder(native._context, directory);
         if (snapshotter) { recorder._snapshotter = snapshotter; snapshotter._delegate = recorder; }
         active = new Recording(recorder, directory, limits, fs, local, dispatcher);
       }
-      catch (error) { await fs.rm(directory, { recursive: true, force: true }); throw error; }
+      catch (error) { await removeFusePath(fs, directory, { recursive: true, force: true }); throw error; }
       dispatcher.recordings.set(directory, active);
       client._tracesDir = directory;
       try { await sourceStart(options); active.throwIfFailed(); }

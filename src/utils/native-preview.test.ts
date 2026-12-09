@@ -1,9 +1,70 @@
 import { describe, expect, it, vi } from "vitest";
 import { createFs, readText } from "../../packages/config-mutations/testing/native.js";
-import { mkdirFusePath, writeFuseFile, renameFusePath, removeFusePath, symlinkFusePath, readlinkFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, writeFuseFile, renameFusePath, removeFusePath, symlinkFusePath, readlinkFusePath, statFusePath, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { createDryRunFileSystem, DryRunRecorder, formatDryRunOperations } from "./dry-run.js";
 
 describe("native preview storage", () => {
+  it("keeps the baseline when native create truncates an existing entry", async ({ onTestFinished }) => {
+    const base = await createFs({ "/config": "old" });
+    const recorder = new DryRunRecorder(), fs = createDryRunFileSystem(base, recorder);
+    onTestFinished(() => fs.destroy());
+    const entry = await fs.create!(fs.root, new TextEncoder().encode("config"), { flag: "w" });
+    await fs.write!(entry.ino, entry.fh, 0n, new TextEncoder().encode("new"));
+    await fs.release(entry.ino, entry.fh);
+    await fs.forget(entry.ino, 1);
+    expect(recorder.drain()).toEqual([{ type: "writeFile", path: "/config", previousContent: "old", nextContent: "new" }]);
+  });
+  it("allows private staging and records native publication only after it succeeds", async ({ onTestFinished }) => {
+    const base = await createFs();
+    const recorder = new DryRunRecorder(), fs = createDryRunFileSystem(base, recorder);
+    onTestFinished(() => fs.destroy());
+    const privateFile = await fs.createAnonymous!(fs.root, 0o600);
+    await fs.write!(privateFile.ino, privateFile.fh, 0n, new TextEncoder().encode("private"));
+    await fs.release(privateFile.ino, privateFile.fh);
+    await fs.forget(privateFile.ino, 1);
+    expect(recorder.drain()).toEqual([]);
+    const name = new TextEncoder().encode("config");
+    const published = await fs.publish!(fs.root, name, (async function* () { yield new TextEncoder().encode("new"); })(), { expected: null });
+    await fs.forget(published.ino, 1);
+    expect(recorder.drain()).toEqual([{ type: "writeFile", path: "/config", previousContent: null, nextContent: "new" }]);
+    await expect(fs.publish!(fs.root, name, (async function* () { yield new TextEncoder().encode("conflict"); })(), { expected: null })).rejects.toMatchObject({ code: "EEXIST" });
+    expect(recorder.drain()).toEqual([]);
+    await expect(statFusePath(base, "/config")).rejects.toMatchObject({ code: "ENOENT" });
+  });
+  it("tracks retained file writes after their directory is renamed", async ({ onTestFinished }) => {
+    const base = await createFs({ "/repo/old/file": "old" });
+    const recorder = new DryRunRecorder(), fs = createDryRunFileSystem(base, recorder);
+    onTestFinished(() => fs.destroy());
+    const entry = await resolveFusePath(fs, "/repo/old/file");
+    const fh = await fs.open(entry.ino, { access: "readwrite" });
+    await renameFusePath(fs, "/repo/old", "/repo/new");
+    await fs.write!(entry.ino, fh, 0n, new TextEncoder().encode("new"));
+    await fs.release(entry.ino, fh);
+    await entry.forget();
+    expect(recorder.drain()).toContainEqual({ type: "writeFile", path: "/repo/new/file", previousContent: "old", nextContent: "new" });
+  });
+  it("records native symlink publication and preserves cancellation", async ({ onTestFinished }) => {
+    const base = await createFs();
+    const recorder = new DryRunRecorder(), fs = createDryRunFileSystem(base, recorder);
+    onTestFinished(() => fs.destroy());
+    const bytes = new TextEncoder();
+    const entry = await fs.publishSymlink!(fs.root, bytes.encode("link"), bytes.encode("target"), { expected: null });
+    await fs.forget(entry.ino, 1);
+    expect(recorder.drain()).toEqual([{ type: "symlink", path: "/link", target: "target" }]);
+    const failure = new Error("cancelled");
+    await expect(fs.publish!(fs.root, bytes.encode("file"), (async function* () {})(), { expected: null, signal: AbortSignal.abort(failure) })).rejects.toBe(failure);
+    expect(recorder.drain()).toEqual([]);
+  });
+  it("does not inspect the base for an already cancelled publication", async ({ onTestFinished }) => {
+    const base = await createFs({ "/config": "secret" });
+    const lookup = vi.spyOn(base, "lookup");
+    const recorder = new DryRunRecorder(), fs = createDryRunFileSystem(base, recorder);
+    onTestFinished(() => fs.destroy());
+    const failure = new Error("cancelled");
+    await expect(fs.publish!(fs.root, new TextEncoder().encode("config"), (async function* () {})(), { expected: null, signal: AbortSignal.abort(failure) })).rejects.toBe(failure);
+    expect(lookup).not.toHaveBeenCalled();
+    expect(recorder.drain()).toEqual([]);
+  });
   it("isolates native mutations and folds staged writes into the destination diff", async ({ onTestFinished }) => {
     const base = await createFs({ "/repo/config.json": '{"model":"old"}' });
     const recorder = new DryRunRecorder(), fs = createDryRunFileSystem(base, recorder);

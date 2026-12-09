@@ -28,6 +28,7 @@ interface Node {
   references: number;
   backingReferences: number;
   boundaryDirectory?: FuseDirectoryHandle;
+  retainedFile?: FuseFileHandle;
   opens: number;
   closing: number;
   readonly pending: Set<Promise<void>>;
@@ -179,15 +180,16 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
       if (!variants.size) namespace.delete(node.backing);
       if (!namespace.size) identities.delete(node.mount);
     }
-    const deferred = node.backingReferences, boundaryDirectory = node.boundaryDirectory;
-    node.backingReferences = 0; delete node.boundaryDirectory;
+    const deferred = node.backingReferences, boundaryDirectory = node.boundaryDirectory, retainedFile = node.retainedFile;
+    node.backingReferences = 0; delete node.boundaryDirectory; delete node.retainedFile;
     const unpinBoundary = (): void => {
       if (node.boundary !== node) { node.boundary.dependents--; retire(node.boundary); }
     };
-    if (deferred || boundaryDirectory !== undefined) {
+    if (deferred || boundaryDirectory !== undefined || retainedFile !== undefined) {
       const retiring = Promise.resolve().then(async () => {
         const results = await Promise.allSettled([
           ...(deferred ? [Promise.resolve().then(() => node.mount.core.forget(node.backing!, deferred))] : []),
+          ...(retainedFile === undefined ? [] : [Promise.resolve().then(() => node.mount.core.release(node.backing!, retainedFile))]),
           ...(boundaryDirectory === undefined ? [] : [Promise.resolve().then(() => node.mount.core.releasedir(node.backing!, boundaryDirectory))]),
         ]);
         const failure = results.find(result => result.status === "rejected");
@@ -236,13 +238,14 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
     if (!Number.isSafeInteger(count) || count < 0 || count > node.references) fail("EINVAL");
     if (!count) return;
     node.references -= count;
-    const admitted = node.references || node.opens || node === root ? [] : [...node.pending];
+    // An admitted backing call may itself forget this inode. Keep its authority
+    // until retirement instead of waiting for the call that is awaiting us.
+    const pinned = node.dependents > 0 || node.pending.size > 0;
     let settle!: () => void;
     const marker = new Promise<void>(resolve => { settle = resolve; });
     node.pending.add(marker);
     try {
-      await Promise.allSettled(admitted);
-      const forwarded = Math.min(count, Math.max(0, node.backingReferences - (node.dependents ? 1 : 0)));
+      const forwarded = Math.min(count, Math.max(0, node.backingReferences - (pinned ? 1 : 0)));
       node.backingReferences -= forwarded;
       if (forwarded) await node.mount.core.forget(node.backing!, forwarded);
     }
@@ -258,28 +261,44 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
     if (!held || held.node.token !== ino) fail("EBADF");
     return held;
   };
+  const closeHandle = async (held: Handle | Directory, close: () => Promise<void>): Promise<void> => {
+    const node = held.node;
+    node.opens--; node.closing++;
+    const finish = async (): Promise<void> => {
+      try { await close(); }
+      finally { node.closing--; retire(node); }
+    };
+    if (!held.pending.size) return finish();
+    // Reentrant reads may close their own handle. Revoke it immediately, then
+    // drain only its admitted operations; unrelated handles must stay bounded.
+    const retiring = Promise.allSettled([...held.pending]).then(finish)
+      .catch(reason => { cleanupFailure ??= { reason }; })
+      .finally(() => { retirements.delete(retiring); });
+    retirements.add(retiring);
+  };
   const release = async (fh: FuseFileHandle, held: Handle): Promise<void> => {
     handles.delete(fh);
-    const node = held.node, admitted = [...node.pending];
-    node.opens--; node.closing++;
-    try { await Promise.allSettled(admitted); await node.mount.core.release(node.backing!, held.backing); }
-    finally { node.closing--; retire(node); }
+    const node = held.node;
+    return closeHandle(held, async () => {
+      if (mountRoots.get(node.mount) !== node && node.pending.size && !node.backingReferences && !node.opens && node.retainedFile === undefined) {
+        node.retainedFile = held.backing;
+      } else await node.mount.core.release(node.backing!, held.backing);
+    });
   };
   const releasedir = async (dh: FuseDirectoryHandle, held: Directory): Promise<void> => {
     directories.delete(dh);
-    const node = held.node, admitted = [...node.pending];
-    node.opens--; node.closing++;
-    try {
-      await Promise.allSettled(admitted);
-      if (held.backing !== undefined) {
-        // Keep the existing token alive for boundaries and operations admitted during close.
-        if (mountRoots.get(node.mount) !== node && (node.dependents || node.pending.size) && !node.backingReferences && node.boundaryDirectory === undefined) {
-          node.boundaryDirectory = held.backing;
-        } else await node.mount.core.releasedir(node.backing!, held.backing);
-      }
-    } finally {
-      held.checkpoints.clear(); node.closing--; retire(node);
-    }
+    const node = held.node;
+    return closeHandle(held, async () => {
+      try {
+        if (held.backing !== undefined) {
+          // One retained handle is enough to keep a boundary or admitted inode
+          // operation alive after public references have been revoked.
+          if (mountRoots.get(node.mount) !== node && (node.dependents || node.pending.size) && !node.backingReferences && !node.opens && node.boundaryDirectory === undefined) {
+            node.boundaryDirectory = held.backing;
+          } else await node.mount.core.releasedir(node.backing!, held.backing);
+        }
+      } finally { held.checkpoints.clear(); }
+    });
   };
   const origin = (node: Node): Position => ({ ordinal: 0n, synthetic: node.route?.children.values().next().value,
     backing: 0n, anchor: 0n, power: 1n, distance: 0n });

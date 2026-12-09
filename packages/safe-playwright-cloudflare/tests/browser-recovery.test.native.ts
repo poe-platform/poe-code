@@ -20,8 +20,8 @@ test('forced owner reset during outstanding POST inspects unknown outcome and re
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Missing origin');
   const persistence = new URL(`../../../out/issue-112/native-${crypto.randomUUID()}/`, import.meta.url).pathname;
-  const script = await buildNativeFixture(new URL('./browser-recovery.test.worker.ts', import.meta.url));
-  const createWorker = () => new Miniflare({ modules: true, script, compatibilityDate: '2026-07-08',
+  const fixture = await buildNativeFixture(new URL('./browser-recovery.test.worker.ts', import.meta.url));
+  const createWorker = () => new Miniflare({ ...fixture, compatibilityDate: '2026-07-08',
     compatibilityFlags: ['nodejs_compat'], browserRendering: { binding: 'BROWSER' },
     kvNamespaces: ['RECOVERY'], kvPersist: persistence });
   let worker = createWorker();

@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import type {
 	BrowserContext,
@@ -5,7 +6,7 @@ import type {
 	Page,
 } from "@cloudflare/playwright";
 import { Shell } from "@poe-platform/safe-bash/shell";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import {
 	createPlaywrightCli,
 	type PlaywrightLease,
@@ -61,8 +62,8 @@ export async function assertBrowserStorageReplacement(env: Env) {
 			},
 		},
 	});
-	const fs = createMemoryFileSystem();
-	const shell = new Shell({ fs: fs.fuse! }).use(cli.plugin);
+	const fs = createMemoryFuseFileSystem();
+	const shell = new Shell({ fs: fs }).use(cli.plugin);
 	const run = async (script: string) => {
 		const result = await shell.exec(`playwright-cli ${script}`);
 		assert.equal(result.exitCode, 0, result.stderr);
@@ -72,7 +73,7 @@ export async function assertBrowserStorageReplacement(env: Env) {
 		await run("state-save /readback.json");
 		const value: unknown = JSON.parse(
 			new TextDecoder().decode(
-				await fs.readFile("/readback.json", { maxBytes: 65536 }),
+				await readFuseFile(fs, "/readback.json", { maxBytes: 65536 }),
 			),
 		);
 		return parsePlaywrightStorageState(value, { maxBytes: 65536 });
@@ -117,9 +118,7 @@ export async function assertBrowserStorageReplacement(env: Env) {
 		let publicPages = 0;
 		context.on("page", () => publicPages++);
 		const origins = ["https://a.storage.example", "https://c.storage.example"];
-		await fs.writeFile(
-			"/load.json",
-			new TextEncoder().encode(
+		await writeFuseFile(fs, "/load.json", new TextEncoder().encode(
 				JSON.stringify({
 					cookies: [
 						{
@@ -152,8 +151,7 @@ export async function assertBrowserStorageReplacement(env: Env) {
 						],
 					})),
 				}),
-			),
-		);
+			));
 		await run("state-load /load.json");
 		assert.equal(context.pages().length, 2);
 		assert.equal(
@@ -237,10 +235,7 @@ export async function assertBrowserStorageReplacement(env: Env) {
 		assert.equal(idbOnly.indexedDB?.[0]?.name, "auth-db");
 		await assertProfileOriginRestore(env, checkpoint);
 		publicPages = 0;
-		await fs.writeFile(
-			"/empty.json",
-			new TextEncoder().encode('{"cookies":[],"origins":[]}'),
-		);
+		await writeFuseFile(fs, "/empty.json", new TextEncoder().encode('{"cookies":[],"origins":[]}'));
 		await run("state-load /empty.json");
 		assert.deepEqual(await readState(), { cookies: [], origins: [] });
 		assert.deepEqual(

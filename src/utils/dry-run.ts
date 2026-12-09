@@ -1,7 +1,7 @@
 import { basename } from "node:path";
 import { createTwoFilesPatch } from "diff";
 import chalk from "chalk";
-import { posixPath, type FuseFileSystem, type FuseInode, type FuseFileHandle } from "@poe-code/safe-fs/contracts";
+import { posixPath, type FuseFileSystem, type FuseInode, type FuseFileHandle, type FsOptions } from "@poe-code/safe-fs/contracts";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { createOverlayFuseFileSystem } from "@poe-code/safe-fs/fs/overlay";
 
@@ -102,23 +102,36 @@ export function createDryRunFileSystem(
 ): FuseFileSystem {
   const upper = createMemoryFuseFileSystem();
   const fs = createOverlayFuseFileSystem({ lower: base, upper });
-  const displayPaths = new WeakMap<FuseInode, string>();
-  const pending = new Map<FuseFileHandle, { path: string; previousContent: string | null }>();
+  // Names are diagnostics only. Keep their lineage so retained handles follow
+  // preview renames without ever resolving a diagnostic name for authority.
+  interface DisplayEntry { parent?: DisplayEntry; name: string }
+  const names = new WeakMap<FuseInode, DisplayEntry>();
+  names.set(fs.root, { name: "/" });
+  const pending = new Map<FuseFileHandle, { entry: DisplayEntry; previousContent: string | null }>();
   const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
-  const displayPath = async (ino: FuseInode, name?: Uint8Array): Promise<string> => {
-    const parent = displayPaths.get(ino) ?? decoder.decode((await fs.getpath!(ino)).bytes());
-    return name === undefined ? parent : posixPath.join(parent, decoder.decode(name));
+  const displayPath = (entry: DisplayEntry): string => entry.parent
+    ? posixPath.join(displayPath(entry.parent), entry.name) : entry.name;
+  const childName = (parent: FuseInode, name: Uint8Array): DisplayEntry | undefined => {
+    const parentName = names.get(parent);
+    return parentName ? { parent: parentName, name: decoder.decode(name) } : undefined;
+  };
+  const remember = (ino: FuseInode, entry: DisplayEntry | undefined): void => {
+    if (!entry) return;
+    const previous = names.get(ino);
+    if (previous) Object.assign(previous, entry);
+    else names.set(ino, entry);
   };
   // Read through retained authority. Display paths are never used to acquire files.
-  const readText = async (ino: FuseInode): Promise<string | null> => {
+  const readText = async (ino: FuseInode, options: FsOptions = {}): Promise<string | null> => {
+    options.signal?.throwIfAborted();
     try {
-      if ((await fs.getattr(ino)).type !== "file") return null;
-      const fh = await fs.open(ino, { access: "read" });
+      if ((await fs.getattr(ino, undefined, options)).type !== "file") return null;
+      const fh = await fs.open(ino, { ...options, access: "read" });
       try {
         const text = new TextDecoder("utf-8", { ignoreBOM: true });
         let result = "", offset = 0n;
         while (true) {
-          const bytes = await fs.read(ino, fh, offset, 65_536);
+          const bytes = await fs.read(ino, fh, offset, 65_536, options);
           if (bytes.length === 0) return result + text.decode();
           result += text.decode(bytes, { stream: true });
           offset += BigInt(bytes.length);
@@ -127,93 +140,125 @@ export function createDryRunFileSystem(
         await fs.release(ino, fh);
       }
     } catch {
+      options.signal?.throwIfAborted();
       return null;
     }
   };
-  const readEntry = async (parent: FuseInode, name: Uint8Array): Promise<string | null> => {
+  const readEntry = async (parent: FuseInode, name: Uint8Array, options: FsOptions = {}): Promise<string | null> => {
+    options.signal?.throwIfAborted();
     try {
-      const entry = await fs.lookup(parent, name);
-      try { return await readText(entry.ino); }
+      const entry = await fs.lookup(parent, name, options);
+      try { return await readText(entry.ino, options); }
       finally { await fs.forget(entry.ino, 1); }
-    } catch { return null; }
+    } catch { options.signal?.throwIfAborted(); return null; }
   };
-  const beginWrite = async (ino: FuseInode, fh: FuseFileHandle): Promise<void> => {
-    if (!pending.has(fh)) pending.set(fh, { path: await displayPath(ino), previousContent: await readText(ino) });
+  const beginWrite = async (ino: FuseInode, fh: FuseFileHandle, options: FsOptions = {}): Promise<void> => {
+    options.signal?.throwIfAborted();
+    const entry = names.get(ino);
+    if (entry && !pending.has(fh)) pending.set(fh, { entry, previousContent: await readText(ino, options) });
   };
   let destruction: Promise<void> | undefined;
   return {
     ...fs,
     async lookup(parent, name, options) {
-      const path = await displayPath(parent, name);
       const entry = await fs.lookup(parent, name, options);
-      displayPaths.set(entry.ino, path);
+      remember(entry.ino, childName(parent, name));
       return entry;
     },
     async create(parent, name, options) {
-      const path = await displayPath(parent, name);
+      const previousContent = await readEntry(parent, name, options);
       const entry = await fs.create!(parent, name, options);
-      displayPaths.set(entry.ino, path);
-      pending.set(entry.fh, { path, previousContent: null });
+      const display = childName(parent, name);
+      remember(entry.ino, display);
+      if (display) pending.set(entry.fh, { entry: display, previousContent });
       return entry;
     },
     async write(ino, fh, offset, bytes, options) {
-      await beginWrite(ino, fh);
+      await beginWrite(ino, fh, options);
       return fs.write!(ino, fh, offset, bytes, options);
     },
     async append(ino, fh, bytes, options) {
-      await beginWrite(ino, fh);
+      await beginWrite(ino, fh, options);
       return fs.append!(ino, fh, bytes, options);
     },
     async setattr(ino, changes, fh, options) {
-      const path = await displayPath(ino);
+      options?.signal?.throwIfAborted();
+      const entry = names.get(ino);
       let previousContent: string | null = null;
-      if (changes.size !== undefined) {
-        if (fh !== undefined) await beginWrite(ino, fh);
-        else previousContent = await readText(ino);
+      if (entry && changes.size !== undefined) {
+        if (fh !== undefined) await beginWrite(ino, fh, options);
+        else previousContent = await readText(ino, options);
       }
       const result = await fs.setattr!(ino, changes, fh, options);
-      if (changes.mode !== undefined) recorder.record({ type: "chmod", path, mode: changes.mode });
-      if (changes.size !== undefined && fh === undefined) recorder.record({ type: "writeFile", path, previousContent, nextContent: await readText(ino) ?? "" });
+      if (entry) {
+        const path = displayPath(entry);
+        if (changes.mode !== undefined) recorder.record({ type: "chmod", path, mode: changes.mode });
+        if (changes.size !== undefined && fh === undefined) recorder.record({ type: "writeFile", path, previousContent, nextContent: await readText(ino) ?? "" });
+      }
       return result;
     },
     async release(ino, fh) {
       const change = pending.get(fh);
       pending.delete(fh);
       try {
-        if (change) recorder.record({ type: "writeFile", ...change, nextContent: await readText(ino) ?? "" });
+        if (change) recorder.record({ type: "writeFile", path: displayPath(change.entry), previousContent: change.previousContent, nextContent: await readText(ino) ?? "" });
       } finally {
         await fs.release(ino, fh);
       }
     },
     async mkdir(parent, name, mode, options) {
-      const path = await displayPath(parent, name);
       const result = await fs.mkdir!(parent, name, mode, options);
-      recorder.record({ type: "mkdir", path });
+      const entry = childName(parent, name);
+      remember(result.ino, entry);
+      if (entry) recorder.record({ type: "mkdir", path: displayPath(entry) });
       return result;
     },
     async symlink(parent, name, target, options) {
-      const path = await displayPath(parent, name);
-      const entry = await fs.symlink!(parent, name, target, options);
-      recorder.record({ type: "symlink", path, target: decoder.decode(target) });
-      return entry;
+      const result = await fs.symlink!(parent, name, target, options);
+      const entry = childName(parent, name);
+      remember(result.ino, entry);
+      if (entry) recorder.record({ type: "symlink", path: displayPath(entry), target: decoder.decode(target) });
+      return result;
+    },
+    async publish(parent, name, source, options) {
+      const previousContent = await readEntry(parent, name, options);
+      const result = await fs.publish!(parent, name, source, options);
+      const entry = childName(parent, name);
+      remember(result.ino, entry);
+      if (entry) recorder.record({ type: "writeFile", path: displayPath(entry), previousContent, nextContent: await readText(result.ino) ?? "" });
+      return result;
+    },
+    async publishSymlink(parent, name, target, options) {
+      const result = await fs.publishSymlink!(parent, name, target, options);
+      const entry = childName(parent, name);
+      remember(result.ino, entry);
+      if (entry) recorder.record({ type: "symlink", path: displayPath(entry), target: decoder.decode(target) });
+      return result;
     },
     async rename(parent, name, destination, newName, options) {
-      const from = await displayPath(parent, name), to = await displayPath(destination, newName);
-      const previousContent = await readEntry(destination, newName);
-      await fs.rename!(parent, name, destination, newName, options);
-      const staged = recorder.takeStagedWrite(from);
-      recorder.record(staged ? { type: "writeFile", path: to, previousContent, nextContent: staged.nextContent } : { type: "rename", from, to });
+      const fromEntry = childName(parent, name), toEntry = childName(destination, newName);
+      const previousContent = await readEntry(destination, newName, options);
+      const source = await fs.lookup(parent, name, options);
+      try {
+        await fs.rename!(parent, name, destination, newName, options);
+        remember(source.ino, toEntry);
+        if (fromEntry && toEntry) {
+          const from = displayPath(fromEntry), to = displayPath(toEntry);
+          const staged = recorder.takeStagedWrite(from);
+          recorder.record(staged ? { type: "writeFile", path: to, previousContent, nextContent: staged.nextContent } : { type: "rename", from, to });
+        }
+      } finally { await fs.forget(source.ino, 1); }
     },
     async unlink(parent, name, options) {
-      const path = await displayPath(parent, name);
       const result = await fs.unlink!(parent, name, options);
-      recorder.record({ type: "unlink", path });
+      const entry = childName(parent, name);
+      if (entry) recorder.record({ type: "unlink", path: displayPath(entry) });
       return result;
     },
     async rmdir(parent, name, options) {
-      const path = await displayPath(parent, name);
       const result = await fs.rmdir!(parent, name, options);
-      recorder.record({ type: "rm", path, options: { recursive: true } });
+      const entry = childName(parent, name);
+      if (entry) recorder.record({ type: "rm", path: displayPath(entry), options: { recursive: true } });
       return result;
     },
     destroy() {
@@ -650,4 +695,3 @@ export function describesChange(operation: DryRunOperation): boolean {
   }
   return true;
 }
-

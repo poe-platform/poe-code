@@ -1,16 +1,17 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import type { BrowserContext, BrowserWorker } from "@cloudflare/playwright";
 import { DurableObject } from "cloudflare:workers";
-import { RealFileSystem } from "@poe-code/safe-fs/fs/real";
-import { createMemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
 import { createPlaywrightCli } from "@poe-platform/safe-bash/playwright";
 import { createCloudflarePlaywrightAdapter } from "../src/index.js";
 
 function fixture(binding: BrowserWorker, failure: string) {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let batch = -1;
   const cli = createPlaywrightCli({
     adapter: createCloudflarePlaywrightAdapter(binding, undefined, undefined, {
-      traceCapture: "archive", artifactFileSystem: new RealFileSystem({ root: "/" }), traceLimits: {
+      traceCapture: "archive", traceLimits: {
         maxBytes: 1024 * 1024, maxFiles: 512, maxArchiveBytes: failure === "archive" ? 512 : 64 * 1024,
       },
     }),
@@ -38,11 +39,11 @@ function fixture(binding: BrowserWorker, failure: string) {
   return {
     async run(commands: string[]) {
       // A request owns its Shell, while the browser controller survives between requests.
-      const shell = new Shell({ fs: fs.fuse! }).use({ name: cli.plugin.name, setup: cli.plugin.setup });
+      const shell = new Shell({ fs: fs }).use({ name: cli.plugin.name, setup: cli.plugin.setup });
       try {
         const results = [];
         for (const command of commands) results.push(await shell.exec(`playwright-cli ${command}`));
-        return { results, sessions: cli.inspectSessions().map(session => session.name), files: (await fs.readdir("/.playwright-cli")).map(entry => entry.name) };
+        return { results, sessions: cli.inspectSessions().map(session => session.name), files: (await readFuseDirectory(fs, "/.playwright-cli")).map(entry => new TextDecoder().decode(entry.name)) };
       } finally { await shell.dispose(); }
     },
     dispose: cli.dispose,

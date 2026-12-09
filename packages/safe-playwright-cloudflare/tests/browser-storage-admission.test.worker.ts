@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { failureText } from "./browser-native-failure";
 import assert from "node:assert/strict";
 import { transactionCommitBarrier } from "./browser-storage-commit.test.worker-cases";
@@ -5,7 +6,6 @@ import { DurableObject } from "cloudflare:workers";
 import type { BrowserWorker } from "@cloudflare/playwright";
 import {
 	CommandRegistry,
-	createMemoryFileSystem,
 	Shell,
 	toByteSource,
 	type InvocationCleanup,
@@ -143,8 +143,8 @@ function fixture(env: Env, owner: string, binding = env.BROWSER, limits?: Parame
 		runtime: { ownerId: owner, loader: env.BROWSER_RUN_CODE_LOADER },
 		...(limits === undefined ? {} : { limits }),
 	});
-	const fs = createMemoryFileSystem();
-	const host = new Shell({ fs: fs.fuse!, commands: new CommandRegistry() });
+	const fs = createMemoryFuseFileSystem();
+	const host = new Shell({ fs: fs, commands: new CommandRegistry() });
 	client.plugin.setup(host);
 	const command = host.commands.get("playwright-cli");
 	async function run(args: string[], signal = new AbortController().signal) {
@@ -159,7 +159,7 @@ function fixture(env: Env, owner: string, binding = env.BROWSER, limits?: Parame
 				stdin: toByteSource(new Uint8Array()),
 				cwd: "/",
 				env: {},
-				fs: fs.fuse!,
+				fs: fs,
 				signal,
 				registerCleanup: (cleanup) => cleanups.push(cleanup),
 				stdout: {

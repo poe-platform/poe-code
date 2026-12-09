@@ -1,7 +1,10 @@
+import { readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
-import { Volume, createFsFromVolume } from "memfs";
+import { createFs } from "../../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { FuseInode } from "@poe-code/safe-fs/contracts";
 import { resolveProjectConfigPath } from "@poe-code/poe-code-config/core";
 import {
   registerExecutionEnvFactory,
@@ -11,8 +14,7 @@ import {
 } from "@poe-code/agent-harness-tools";
 import { buildDockerRuntimeTemplate } from "@poe-code/process-runner";
 import { createCliContainer } from "../container.js";
-import { hasOwnErrorCode } from "../../utils/error-codes.js";
-import type { FileSystem } from "../../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { registerRuntimeCommand } from "./runtime/index.js";
 
 const designSystemMocks = vi.hoisted(() => ({
@@ -55,11 +57,10 @@ function createBaseProgram(): Command {
   return program;
 }
 
-function createMemFs(files: Record<string, string> = {}): FileSystem {
-  const volume = Volume.fromJSON(files, "/");
-  volume.mkdirSync(cwd, { recursive: true });
-  volume.mkdirSync(homeDir, { recursive: true });
-  return createFsFromVolume(volume).promises as unknown as FileSystem;
+async function createMemFs(files: Record<string, string> = {}): Promise<FuseFileSystem> {
+  const fs = await createFs(files, homeDir);
+  await mkdirFusePath(fs, cwd, { recursive: true });
+  return fs;
 }
 
 async function withObjectPrototypeCode<T>(code: string, callback: () => Promise<T>): Promise<T> {
@@ -81,23 +82,8 @@ async function withObjectPrototypeCode<T>(code: string, callback: () => Promise<
   }
 }
 
-async function replaceWithSymlink(
-  fs: Pick<FileSystem, "symlink" | "unlink">,
-  filePath: string,
-  target: string
-): Promise<void> {
-  try {
-    await fs.unlink(filePath);
-  } catch (error) {
-    if (!hasOwnErrorCode(error, "ENOENT")) {
-      throw error;
-    }
-  }
-  await fs.symlink(target, filePath);
-}
-
 function createContainer(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   logs: string[] = [],
   prompts = vi.fn().mockResolvedValue({})
 ) {
@@ -278,30 +264,31 @@ describe("runtime command", () => {
   });
 
   it("initializes runtime config and default Dockerfile with --yes defaults", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const container = createContainer(fs);
     const program = createBaseProgram();
     registerRuntimeCommand(program, container);
 
     await program.parseAsync(["node", "cli", "--yes", "runtime", "init"]);
 
-    await expect(fs.readFile(projectConfigPath, "utf8")).resolves.toContain('"type": "docker"');
-    await expect(fs.readFile(dockerfilePath, "utf8")).resolves.toContain(
+    await expect(readFuseFile(fs, projectConfigPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toContain('"type": "docker"');
+    await expect(readFuseFile(fs, dockerfilePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toContain(
       "npm i -g poe-code"
     );
   });
 
   it("does not follow a Dockerfile symlink inserted before default Dockerfile creation", async () => {
     const outsidePath = "/outside/Dockerfile";
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [outsidePath]: "outside-state\n"
     });
-    const writeFile = fs.writeFile.bind(fs);
-    vi.spyOn(fs, "writeFile").mockImplementation(async (filePath, data, options) => {
-      if (filePath === dockerfilePath) {
-        await replaceWithSymlink(fs, dockerfilePath, outsidePath);
+    const create = fs.create!.bind(fs);
+    vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
+      if (new TextDecoder().decode(name) === "Dockerfile") {
+        const link = await fs.symlink!(parent, name, new TextEncoder().encode(outsidePath));
+        await fs.forget(link.ino, 1);
       }
-      await writeFile(filePath, data, options);
+      return create(parent, name, options);
     });
     const container = createContainer(fs);
     const program = createBaseProgram();
@@ -311,19 +298,24 @@ describe("runtime command", () => {
       code: "EEXIST"
     });
 
-    await expect(fs.readFile(outsidePath, "utf8")).resolves.toBe("outside-state\n");
+    await expect(readFuseFile(fs, outsidePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe("outside-state\n");
   });
 
   it("cleans a partial default Dockerfile when creation fails", async () => {
-    const fs = createMemFs();
-    const writeFile = fs.writeFile.bind(fs);
-    vi.spyOn(fs, "writeFile").mockImplementation(async (filePath, data, options) => {
-      if (filePath === dockerfilePath) {
-        await writeFile(filePath, "partial Dockerfile\n", options);
+    const fs = await createMemFs();
+    const create = fs.create!.bind(fs), write = fs.write!.bind(fs);
+    let dockerIno: FuseInode | undefined;
+    vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
+      const entry = await create(parent, name, options);
+      if (new TextDecoder().decode(name) === "Dockerfile") dockerIno = entry.ino;
+      return entry;
+    });
+    vi.spyOn(fs, "write").mockImplementation(async (ino, fh, offset, bytes, options) => {
+      if (ino === dockerIno) {
+        await write(ino, fh, offset, bytes.subarray(0, 3), options);
         throw new Error("Dockerfile disk full");
       }
-
-      await writeFile(filePath, data, options);
+      return write(ino, fh, offset, bytes, options);
     });
     const container = createContainer(fs);
     const program = createBaseProgram();
@@ -335,11 +327,11 @@ describe("runtime command", () => {
       ).rejects.toThrow("Dockerfile disk full");
     });
 
-    await expect(fs.readFile(dockerfilePath, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readFuseFile(fs, dockerfilePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("deep-merges only runtime.type on an initialized project", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [projectConfigPath]: `${JSON.stringify(
         {
           runtime: {
@@ -359,8 +351,8 @@ describe("runtime command", () => {
 
     await program.parseAsync(["node", "cli", "runtime", "init", "--type", "host", "--yes"]);
 
-    await expect(fs.readFile(dockerfilePath, "utf8")).resolves.toBe("FROM custom\n");
-    await expect(fs.readFile(projectConfigPath, "utf8")).resolves.toMatchInlineSnapshot(`
+    await expect(readFuseFile(fs, dockerfilePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe("FROM custom\n");
+    await expect(readFuseFile(fs, projectConfigPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toMatchInlineSnapshot(`
       "{
         "runtime": {
           "type": "host",
@@ -381,7 +373,7 @@ describe("runtime command", () => {
   });
 
   it("snapshots runtime templates ls output grouped by backend", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [statePath]: `${JSON.stringify(
         {
           docker: {
@@ -409,7 +401,7 @@ describe("runtime command", () => {
   });
 
   it("reports an empty state instead of placeholder rows when no templates are cached", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
     const container = createContainer(fs, logs);
     const program = createBaseProgram();
@@ -425,7 +417,7 @@ describe("runtime command", () => {
   });
 
   it("caps runtime templates list at --limit, keeping the newest builds", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [statePath]: `${JSON.stringify(
         {
           docker: {
@@ -463,7 +455,7 @@ describe("runtime command", () => {
   });
 
   it("filters runtime templates list by --since and restores every build with --all", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [statePath]: `${JSON.stringify(
         {
           docker: {
@@ -494,7 +486,7 @@ describe("runtime command", () => {
   });
 
   it("snapshots runtime templates clear output and removes local template entries", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [statePath]: `${JSON.stringify(
         {
           docker: {
@@ -519,7 +511,7 @@ describe("runtime command", () => {
     await program.parseAsync(["node", "cli", "--yes", "runtime", "templates", "clear"]);
 
     expect(stripAnsi(logs.join("\n"))).toMatchSnapshot();
-    await expect(fs.readFile(statePath, "utf8")).resolves.toMatchInlineSnapshot(`
+    await expect(readFuseFile(fs, statePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toMatchInlineSnapshot(`
       "{
         "docker": {}
       }
@@ -543,7 +535,7 @@ describe("runtime command", () => {
       null,
       2
     )}\n`;
-    const fs = createMemFs({ [statePath]: stateJson });
+    const fs = await createMemFs({ [statePath]: stateJson });
     const logs: string[] = [];
     const container = createContainer(fs, logs);
     const program = createBaseProgram();
@@ -563,11 +555,11 @@ describe("runtime command", () => {
 
     expect(designSystemMocks.confirmOrCancel).not.toHaveBeenCalled();
     expect(stripAnsi(logs.join("\n"))).toContain("abc123");
-    await expect(fs.readFile(statePath, "utf8")).resolves.toBe(stateJson);
+    await expect(readFuseFile(fs, statePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(stateJson);
   });
 
   it("snapshots runtime jobs ls output and marks missing running sandboxes as lost", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-running.json")]: `${JSON.stringify(
         createJobEntry({ id: "job-running", env_id: "env-running", status: "running" }),
         null,
@@ -589,13 +581,13 @@ describe("runtime command", () => {
     await program.parseAsync(["node", "cli", "runtime", "jobs", "ls"]);
 
     expect(stripAnsi(logs.join("\n"))).toMatchSnapshot();
-    await expect(fs.readFile(path.join(jobsDir, "job-missing.json"), "utf8")).resolves.toContain(
+    await expect(readFuseFile(fs, path.join(jobsDir, "job-missing.json")).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toContain(
       '"status": "lost"'
     );
   });
 
   it("caps runtime jobs list at --limit, keeping the newest jobs", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-stale.json")]: `${JSON.stringify(
         createJobEntry({
           id: "job-stale",
@@ -631,7 +623,7 @@ describe("runtime command", () => {
   });
 
   it("filters runtime jobs list by --since and restores every job with --all", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-stale.json")]: `${JSON.stringify(
         createJobEntry({
           id: "job-stale",
@@ -658,7 +650,7 @@ describe("runtime command", () => {
 
   it("keeps a running job when status inspection cannot reach its sandbox", async () => {
     const jobPath = path.join(jobsDir, "job-unreachable.json");
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [jobPath]: `${JSON.stringify(
         createJobEntry({ id: "job-unreachable", env_id: "env-unreachable", status: "running" }),
         null,
@@ -673,12 +665,12 @@ describe("runtime command", () => {
     await program.parseAsync(["node", "cli", "runtime", "jobs", "ls"]);
 
     expect(stripAnsi(logs.join("\n"))).toContain("running");
-    await expect(fs.readFile(jobPath, "utf8")).resolves.toContain('"status": "running"');
+    await expect(readFuseFile(fs, jobPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toContain('"status": "running"');
   });
 
   it("previews runtime jobs ls without reconciling live sandbox status", async () => {
     const jobPath = path.join(jobsDir, "job-missing.json");
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [jobPath]: `${JSON.stringify(
         createJobEntry({ id: "job-missing", env_id: "env-missing", status: "running" }),
         null,
@@ -694,11 +686,11 @@ describe("runtime command", () => {
 
     expect(runtimeEvents.attached).toEqual([]);
     expect(logs.join("\n")).toContain("Dry run");
-    await expect(fs.readFile(jobPath, "utf8")).resolves.toContain('"status": "running"');
+    await expect(readFuseFile(fs, jobPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toContain('"status": "running"');
   });
 
   it("snapshots runtime jobs show output for an explicitly selected job", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-exited.json")]: `${JSON.stringify(
         {
           ...createJobEntry({ id: "job-exited", env_id: "env-exited", status: "exited" }),
@@ -722,7 +714,7 @@ describe("runtime command", () => {
 
   it("shows the newest job detail without acting on its sandbox when the job id is omitted", async () => {
     const jobPath = path.join(jobsDir, "job-newest.json");
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-older.json")]: `${JSON.stringify(
         createJobEntry({
           id: "job-older",
@@ -755,11 +747,11 @@ describe("runtime command", () => {
     expect(output).toContain("job-newest");
     expect(output).not.toContain("job-older");
     expect(runtimeEvents.attached).toEqual([]);
-    await expect(fs.readFile(jobPath, "utf8")).resolves.toContain('"status": "running"');
+    await expect(readFuseFile(fs, jobPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toContain('"status": "running"');
   });
 
   it("snapshots runtime jobs logs output", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-logs.json")]: `${JSON.stringify(
         createJobEntry({ id: "job-logs", env_id: "env-logs", status: "exited" }),
         null,
@@ -784,7 +776,7 @@ describe("runtime command", () => {
   });
 
   it("preserves split lines and blank lines when dumping runtime job logs", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-logs.json")]: `${JSON.stringify(
         createJobEntry({ id: "job-logs", env_id: "env-logs", status: "exited" }),
         null,
@@ -823,7 +815,7 @@ describe("runtime command", () => {
       const jobData = JSON.stringify(
         createJobEntry({ id: "job-error", env_id: "env-error", status: "running" })
       );
-      const fs = createMemFs({ [jobPath]: jobData });
+      const fs = await createMemFs({ [jobPath]: jobData });
       const logs: string[] = [];
       const error = new Error(`${failure} failed`);
       const settled = vi.fn();
@@ -883,7 +875,7 @@ describe("runtime command", () => {
         expect(runtimeEvents.closed).toEqual([]);
         expect(process.listenerCount("SIGINT")).toBe(listeners);
         expect(vi.getTimerCount()).toBe(0);
-        await expect(fs.readFile(jobPath, "utf8")).resolves.toBe(jobData);
+        await expect(readFuseFile(fs, jobPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(jobData);
         expect(logs).toEqual(["complete line", "partial diagnostic"]);
       } finally {
         release();
@@ -896,7 +888,7 @@ describe("runtime command", () => {
 
   it("requests full replay when dumping runtime job logs without since", async () => {
     const streamOptions: Array<Parameters<JobHandle["stream"]>[0]> = [];
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-logs.json")]: `${JSON.stringify(
         createJobEntry({ id: "job-logs", env_id: "env-logs", status: "exited" }),
         null,
@@ -926,7 +918,7 @@ describe("runtime command", () => {
 
   it("omits the byte cursor when dumping runtime job logs with since", async () => {
     const streamOptions: Array<Parameters<JobHandle["stream"]>[0]> = [];
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-logs.json")]: `${JSON.stringify(
         createJobEntry({ id: "job-logs", env_id: "env-logs", status: "exited" }),
         null,
@@ -967,7 +959,7 @@ describe("runtime command", () => {
 
   it("omits the byte cursor when attaching to runtime job logs with since", async () => {
     const streamOptions: Array<Parameters<JobHandle["stream"]>[0]> = [];
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-attach.json")]: `${JSON.stringify(
         createJobEntry({ id: "job-attach", env_id: "env-attach", status: "running" }),
         null,
@@ -1010,7 +1002,7 @@ describe("runtime command", () => {
     "detaches a blocked attach without stopping or syncing the job (syncOnExit: %s)",
     async (syncOnExit) => {
       vi.useFakeTimers();
-      const fs = createMemFs({
+      const fs = await createMemFs({
         [path.join(jobsDir, "job-attach.json")]: JSON.stringify(
           createJobEntry({ id: "job-attach", env_id: "env-attach", status: "running" })
         )
@@ -1080,7 +1072,7 @@ describe("runtime command", () => {
   );
 
   it("still syncs on natural attach completion", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-attach.json")]: JSON.stringify(
         createJobEntry({ id: "job-attach", env_id: "env-attach", status: "running" })
       )
@@ -1102,7 +1094,7 @@ describe("runtime command", () => {
   });
 
   it("preserves split lines and blank lines when attaching to runtime job logs", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-attach.json")]: `${JSON.stringify(
         createJobEntry({ id: "job-attach", env_id: "env-attach", status: "running" }),
         null,
@@ -1136,7 +1128,7 @@ describe("runtime command", () => {
     const logChunkReady = new Promise<void>((resolve) => {
       releaseLogChunk = resolve;
     });
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-logs.json")]: `${JSON.stringify(
         createJobEntry({ id: "job-logs", env_id: "env-logs", status: "exited" }),
         null,
@@ -1166,7 +1158,7 @@ describe("runtime command", () => {
   });
 
   it("previews runtime job logs without attaching to the sandbox", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-logs.json")]: `${JSON.stringify(
         createJobEntry({ id: "job-logs", env_id: "env-logs", status: "exited" }),
         null,
@@ -1185,7 +1177,7 @@ describe("runtime command", () => {
   });
 
   it("rejects invalid since values before previewing runtime job logs", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-logs.json")]: `${JSON.stringify(
         createJobEntry({ id: "job-logs", env_id: "env-logs", status: "exited" }),
         null,
@@ -1216,7 +1208,7 @@ describe("runtime command", () => {
   });
 
   it("errors with candidate jobs when the omitted job id stays ambiguous", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-one.json")]: `${JSON.stringify(
         createJobEntry({
           id: "job-one",
@@ -1252,7 +1244,7 @@ describe("runtime command", () => {
   });
 
   it("rejects attaching to an explicitly selected exited job", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-exited.json")]: `${JSON.stringify(
         createJobEntry({ id: "job-exited", env_id: "env-exited", status: "exited" }),
         null,
@@ -1272,7 +1264,7 @@ describe("runtime command", () => {
   });
 
   it("previews attaching and sync-on-exit without attaching to the sandbox", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-attach.json")]: `${JSON.stringify(
         createJobEntry({ id: "job-attach", env_id: "env-attach", status: "running" }),
         null,
@@ -1302,7 +1294,7 @@ describe("runtime command", () => {
   });
 
   it("rejects invalid since values before previewing runtime job attach", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-attach.json")]: `${JSON.stringify(
         createJobEntry({ id: "job-attach", env_id: "env-attach", status: "running" }),
         null,
@@ -1333,7 +1325,7 @@ describe("runtime command", () => {
   });
 
   it("syncs with overwrite policy and closes the sandbox when requested", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-sync.json")]: `${JSON.stringify(
         createJobEntry({
           id: "job-sync",
@@ -1371,11 +1363,11 @@ describe("runtime command", () => {
       }
     ]);
     expect(runtimeEvents.closed).toEqual(["env-sync"]);
-    await expect(fs.readFile(path.join(jobsDir, "job-sync.json"), "utf8")).rejects.toThrow();
+    await expect(readFuseFile(fs, path.join(jobsDir, "job-sync.json")).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).rejects.toThrow();
   });
 
   it("rejects refused local conflicts instead of reporting sync success", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-sync.json")]: `${JSON.stringify(
         createJobEntry({ id: "job-sync", env_id: "env-sync", status: "exited" }),
         null,
@@ -1399,7 +1391,7 @@ describe("runtime command", () => {
   });
 
   it("previews syncing a runtime job without downloading its workspace", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-sync.json")]: `${JSON.stringify(
         createJobEntry({ id: "job-sync", env_id: "env-sync", status: "exited" }),
         null,
@@ -1430,7 +1422,7 @@ describe("runtime command", () => {
   });
 
   it("rejects syncing an explicitly selected pending job before attachment", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-pending.json")]: `${JSON.stringify(
         createJobEntry({ id: "job-pending", env_id: "", status: "pending" }),
         null,
@@ -1450,7 +1442,7 @@ describe("runtime command", () => {
   });
 
   it("stops a job, marks it killed, and syncs through the shared primitive", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-stop.json")]: `${JSON.stringify(
         createJobEntry({ id: "job-stop", env_id: "env-stop", status: "running" }),
         null,
@@ -1483,10 +1475,10 @@ describe("runtime command", () => {
     ]);
 
     expect(signals).toEqual(["SIGTERM"]);
-    await expect(fs.readFile(path.join(jobsDir, "job-stop.json"), "utf8")).resolves.toContain(
+    await expect(readFuseFile(fs, path.join(jobsDir, "job-stop.json")).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toContain(
       '"status": "killed"'
     );
-    await expect(fs.readFile(path.join(jobsDir, "job-stop.json"), "utf8")).resolves.toContain(
+    await expect(readFuseFile(fs, path.join(jobsDir, "job-stop.json")).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toContain(
       '"exit_code": 130'
     );
     expect(runtimeEvents.downloads).toEqual([
@@ -1497,7 +1489,7 @@ describe("runtime command", () => {
   it("escalates stopping a job when SIGTERM delivery stalls", async () => {
     vi.useFakeTimers();
     try {
-      const fs = createMemFs({
+      const fs = await createMemFs({
         [path.join(jobsDir, "job-stop.json")]: `${JSON.stringify(
           createJobEntry({ id: "job-stop", env_id: "env-stop", status: "running" }),
           null,
@@ -1536,7 +1528,7 @@ describe("runtime command", () => {
       await vi.waitFor(() => expect(signals).toEqual(["SIGTERM", "SIGKILL"]));
       await stop;
 
-      await expect(fs.readFile(path.join(jobsDir, "job-stop.json"), "utf8")).resolves.toContain(
+      await expect(readFuseFile(fs, path.join(jobsDir, "job-stop.json")).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toContain(
         '"status": "killed"'
       );
     } finally {
@@ -1546,7 +1538,7 @@ describe("runtime command", () => {
 
   it("previews stopping a runtime job without killing or rewriting it", async () => {
     const jobPath = path.join(jobsDir, "job-stop.json");
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [jobPath]: `${JSON.stringify(
         createJobEntry({ id: "job-stop", env_id: "env-stop", status: "running" }),
         null,
@@ -1574,12 +1566,12 @@ describe("runtime command", () => {
     expect(logs.join("\n")).toContain("Dry run");
     expect(logs.join("\n")).toContain("would stop runtime job job-stop.");
     expect(logs.join("\n")).not.toContain("sync its workspace");
-    await expect(fs.readFile(jobPath, "utf8")).resolves.toContain('"status": "running"');
+    await expect(readFuseFile(fs, jobPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toContain('"status": "running"');
   });
 
   it("previews opening a runtime sandbox shell without attaching", async () => {
     const logs: string[] = [];
-    const container = createContainer(createMemFs(), logs);
+    const container = createContainer(await createMemFs(), logs);
     const program = createBaseProgram();
     registerRuntimeCommand(program, container);
 
@@ -1599,7 +1591,7 @@ describe("runtime command", () => {
 
   it("rejects unknown runtime backends before previewing a sandbox shell", async () => {
     const logs: string[] = [];
-    const container = createContainer(createMemFs(), logs);
+    const container = createContainer(await createMemFs(), logs);
     const program = createBaseProgram();
     registerRuntimeCommand(program, container);
 
@@ -1622,7 +1614,7 @@ describe("runtime command", () => {
   });
 
   it("opens a runtime sandbox shell in its saved job working directory", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-sandbox.json")]: `${JSON.stringify(
         createJobEntry({ id: "job-sandbox", env_id: "env-sandbox", status: "running" }),
         null,
@@ -1648,7 +1640,7 @@ describe("runtime command", () => {
       const initialJob = `${JSON.stringify(
         createJobEntry({ id: "job-stop", env_id: "env-stop", status: "running" }), null, 2
       )}\n`;
-      const fs = createMemFs({ [jobPath]: initialJob });
+      const fs = await createMemFs({ [jobPath]: initialJob });
       const kill = vi.fn().mockResolvedValue(undefined);
       jobHandles.set("env-stop", createJobHandle({ status: "running", kill }));
       const logs: string[] = [];
@@ -1663,13 +1655,13 @@ describe("runtime command", () => {
       if (dryRun) {
         expect(runtimeEvents.attached).toEqual([]);
         expect(kill).not.toHaveBeenCalled();
-        await expect(fs.readFile(jobPath, "utf8")).resolves.toBe(initialJob);
+        await expect(readFuseFile(fs, jobPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(initialJob);
         expect(logs.join("\n")).toContain("Dry run: would stop runtime job job-stop.");
         expect(logs.join("\n")).not.toContain("Stopped runtime job");
       } else {
         expect(runtimeEvents.attached).toHaveLength(1);
         expect(kill).toHaveBeenCalledExactlyOnceWith("SIGTERM");
-        expect(JSON.parse(await fs.readFile(jobPath, "utf8"))).toMatchObject({
+        expect(JSON.parse(await readFuseFile(fs, jobPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)))).toMatchObject({
           status: "killed", exit_code: 130
         });
         expect(logs.join("\n")).toContain("Stopped runtime job job-stop.");
@@ -1682,7 +1674,7 @@ describe("runtime command", () => {
   });
 
   it("stops a job without syncing by default", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [path.join(jobsDir, "job-stop.json")]: `${JSON.stringify(
         createJobEntry({ id: "job-stop", env_id: "env-stop", status: "running" }),
         null,
@@ -1707,14 +1699,14 @@ describe("runtime command", () => {
 
     expect(signals).toEqual(["SIGTERM"]);
     expect(runtimeEvents.downloads).toEqual([]);
-    await expect(fs.readFile(path.join(jobsDir, "job-stop.json"), "utf8")).resolves.toContain(
+    await expect(readFuseFile(fs, path.join(jobsDir, "job-stop.json")).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toContain(
       '"status": "killed"'
     );
   });
 
   it("rejects stopping an explicitly selected exited job without replacing its result", async () => {
     const jobPath = path.join(jobsDir, "job-exited.json");
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [jobPath]: `${JSON.stringify(
         { ...createJobEntry({ id: "job-exited", env_id: "env-exited", status: "exited" }), exit_code: 7 },
         null,
@@ -1731,12 +1723,12 @@ describe("runtime command", () => {
     ).rejects.toThrow('Runtime job "job-exited" is not available for this command.');
 
     expect(runtimeEvents.attached).toEqual([]);
-    await expect(fs.readFile(jobPath, "utf8")).resolves.toContain('"exit_code": 7');
+    await expect(readFuseFile(fs, jobPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toContain('"exit_code": 7');
   });
 
   it("rejects stopping an explicitly selected pending job without updating state", async () => {
     const jobPath = path.join(jobsDir, "job-pending.json");
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [jobPath]: `${JSON.stringify(
         createJobEntry({ id: "job-pending", env_id: "", status: "pending" }),
         null,
@@ -1752,11 +1744,11 @@ describe("runtime command", () => {
     ).rejects.toThrow('Runtime job "job-pending" is not available for this command.');
 
     expect(runtimeEvents.attached).toEqual([]);
-    await expect(fs.readFile(jobPath, "utf8")).resolves.toContain('"status": "pending"');
+    await expect(readFuseFile(fs, jobPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toContain('"status": "pending"');
   });
 
   it("builds docker runtime templates through the exposed helper", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [projectConfigPath]: `${JSON.stringify({ runtime: { type: "docker" } }, null, 2)}\n`,
       [dockerfilePath]: "FROM custom\n"
     });
@@ -1779,7 +1771,7 @@ describe("runtime command", () => {
   });
 
   it("rejects missing dockerfiles before previewing docker runtime builds", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [projectConfigPath]: `${JSON.stringify({ runtime: { type: "docker" } }, null, 2)}\n`
     });
     const logs: string[] = [];
@@ -1796,7 +1788,7 @@ describe("runtime command", () => {
   });
 
   it("rejects docker runtime builds with build contexts outside the project", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [projectConfigPath]: `${JSON.stringify(
         { runtime: { type: "docker", dockerfile: "Dockerfile", build_context: ".." } },
         null,
@@ -1815,7 +1807,7 @@ describe("runtime command", () => {
   });
 
   it("does not build when a docker image is pinned in config", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [projectConfigPath]: `${JSON.stringify(
         { runtime: { type: "docker", image: "ghcr.io/example/poe-runtime:1" } },
         null,
@@ -1837,7 +1829,7 @@ describe("runtime command", () => {
 
   it("does not recover malformed project config while previewing a runtime build", async () => {
     const malformedConfig = "{ invalid json\n";
-    const fs = createMemFs({ [projectConfigPath]: malformedConfig });
+    const fs = await createMemFs({ [projectConfigPath]: malformedConfig });
     const container = createContainer(fs);
     const program = createBaseProgram();
     registerRuntimeCommand(program, container);
@@ -1846,7 +1838,7 @@ describe("runtime command", () => {
       program.parseAsync(["node", "cli", "--dry-run", "runtime", "build", "--runtime", "docker"])
     ).rejects.toThrow();
 
-    await expect(fs.readFile(projectConfigPath, "utf8")).resolves.toBe(malformedConfig);
-    await expect(fs.readdir(path.dirname(projectConfigPath))).resolves.toEqual(["config.json"]);
+    await expect(readFuseFile(fs, projectConfigPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(malformedConfig);
+    await expect(readFuseDirectory(fs, path.dirname(projectConfigPath)).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
   });
 });

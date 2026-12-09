@@ -1,3 +1,4 @@
+import { readFuseDirectory, statFusePath, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type { Command } from "commander";
 import * as path from "node:path";
 import { select, isCancel, cancel, getTheme, renderTable } from "toolcraft-design";
@@ -9,7 +10,7 @@ import {
   getAgentConfig,
   installSkill,
   resolveSkillDir,
-  resolveSkillReference,
+  resolveSkillReferenceAsync,
   unconfigure,
   resolveAgentSupport,
   type SkillResolutionFailure,
@@ -186,15 +187,15 @@ async function collectInstalledSkills(
 
       let entries: string[];
       try {
-        entries = await container.fs.readdir(skillDir);
+        entries = await readFuseDirectory(container.fs, skillDir).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)));
       } catch {
         continue;
       }
 
       for (const entry of [...entries].sort()) {
         const skillPath = path.join(skillDir, entry);
-        const stats = await container.fs.stat(skillPath).catch(() => undefined);
-        if (stats?.isDirectory() !== true) {
+        const stats = await statFusePath(container.fs, skillPath).catch(() => undefined);
+        if (stats?.type !== "directory") {
           continue;
         }
         skills.push({ ref: `${agentId}/${entry}`, scope, skillPath });
@@ -315,12 +316,12 @@ export function registerSkillCommand(program: Command, container: CliContainer):
       const sourcePath = path.isAbsolute(options.file)
         ? options.file
         : path.resolve(container.env.cwd, options.file);
-      if (!(await container.fs.stat(sourcePath).catch(() => undefined))) {
+      if (!(await statFusePath(container.fs, sourcePath).catch(() => undefined))) {
         throw new UserError(
           `Skill file not found: ${sourcePath}\nPass --file <path> pointing at an existing SKILL.md.`
         );
       }
-      const content = await container.fs.readFile(sourcePath, "utf8");
+      const content = await readFuseFile(container.fs, sourcePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
 
       resources.logger.intro(`skill install ${resolvedAgent}`);
 
@@ -409,9 +410,9 @@ export function registerSkillCommand(program: Command, container: CliContainer):
 
       resources.logger.intro(`skill bridge ${resolvedAgent}`);
 
-      const resolutions = refs.map((ref) =>
-        resolveSkillReference(ref, container.env.cwd, container.env.homeDir)
-      );
+      const resolutions = await Promise.all(refs.map((ref) =>
+        resolveSkillReferenceAsync(ref, { fs: container.fs, cwd: container.env.cwd, homeDir: container.env.homeDir })
+      ));
       const failures = resolutions.filter(
         (resolution): resolution is SkillResolutionFailure => resolution.kind !== "resolved"
       );
@@ -643,7 +644,7 @@ export function registerSkillCommand(program: Command, container: CliContainer):
 
       if (!options.force && targetPath) {
         try {
-          const entries = await container.fs.readdir(targetPath);
+          const entries = await readFuseDirectory(container.fs, targetPath).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)));
           if (entries.length > 0) {
             resources.logger.warn(
               `Kept ${displayPath} for ${resolvedAgent}: it holds ${entries.length} entr${entries.length === 1 ? "y" : "ies"} of skills poe-code does not manage.`

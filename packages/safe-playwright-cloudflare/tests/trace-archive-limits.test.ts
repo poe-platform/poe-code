@@ -1,17 +1,17 @@
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { Volume } from "memfs";
 import { writeTraceArchive } from "../src/browser-trace-archive.js";
-import type { FileSystem } from "@poe-code/safe-fs/core";
+import { createMemfsFuseFileSystem } from "../src/memfs-fuse.js";
 
-vi.mock("@poe-code/safe-fs/core", () => ({ dirname: () => "/output" }));
 vi.mock("@poe-platform/safe-bash/playwright", () => ({ PlaywrightResourceLimitError: class extends Error {} }));
 const writeZipArchive = vi.hoisted(() => vi.fn(async (_archive: unknown, _limits: unknown, _signal: AbortSignal) => new Uint8Array()));
 vi.mock("@poe-code/office-package/zip", () => ({ createZipCodec: () => ({ writeZipArchive }) }));
 
 test("trace export forwards unlimited codec metadata limits and selected resource quotas", async () => {
-  const fs = new Volume().promises;
+  const fs = createMemfsFuseFileSystem(new Volume());
+  onTestFinished(() => fs.destroy());
   await writeTraceArchive({ entries: [], calls: [], includeSources: false,
-    fs: fs as unknown as FileSystem, zipFile: "/output/trace.zip",
+    fs, zipFile: "/output/trace.zip",
     signal: new AbortController().signal, admitInput() {},
     limits: { maxArchiveBytes: 1000, maxBytes: 500, maxFiles: 3 },
   });

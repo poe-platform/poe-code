@@ -29,7 +29,7 @@ async function executeRuntimeTemplatesClear(
   const resources = createExecutionResources(container, flags, "runtime:templates:clear");
   const state = createStateManager(
     container.env.homeDir,
-    container.fs as unknown as Parameters<typeof createStateManager>[1]
+    container.fs
   );
   const entriesByBackend = await Promise.all(
     backends.map(async (backend) => ({

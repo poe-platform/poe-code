@@ -1,8 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { failureText } from "./browser-native-failure";
 import { RpcTarget } from "cloudflare:workers";
 import assert from "node:assert/strict";
 import { Shell } from "@poe-platform/safe-bash/shell";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createPlaywrightCli } from "@poe-platform/safe-bash/playwright";
 import {
 	acquire,
@@ -421,8 +422,8 @@ export default {
 					break;
 				}
 				case "/syntax": {
-					const fs = new MemoryFileSystem();
-					const shell = new Shell({ fs: fs.fuse! });
+					const fs = createMemoryFuseFileSystem();
+					const shell = new Shell({ fs: fs });
 					shell.use(createPlaywrightCli({ adapter: {
 						browsers: { chromium: { headed: false } },
 						async acquire() { return { context: f.context, executeCode: f.execute, onClosed() { return () => {}; }, async release() {} }; },
@@ -438,7 +439,7 @@ export default {
 							assert.equal(result.exitCode, 0, result.stdout + result.stderr);
 							assert.ok(result.stdout.includes(source.includes('bare statement') ? 'bare statement' : 'function expression'), result.stdout);
 						}
-						await fs.writeFile('/script.js', new TextEncoder().encode('const title = await page.title(); return { title };'));
+						await writeFuseFile(fs, '/script.js', new TextEncoder().encode('const title = await page.title(); return { title };'));
 						const fromFile = await shell.exec('playwright-cli run-code --filename=/script.js');
 						assert.equal(fromFile.exitCode, 0, fromFile.stdout + fromFile.stderr);
 						assert.ok(fromFile.stdout.includes('function expression'), fromFile.stdout);
@@ -535,7 +536,7 @@ export default {
 					break;
 				}
 				case "/output-cli": {
-					const shell = new Shell({ fs: new MemoryFileSystem().fuse! });
+					const shell = new Shell({ fs: createMemoryFuseFileSystem() });
 					let releases = 0;
 					shell.use(createPlaywrightCli({ limits: { maxCommandBytes: 1024 }, adapter: {
 						browsers: { chromium: { headed: false } },

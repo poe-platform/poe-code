@@ -595,9 +595,13 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           let guard = inherited;
           if (!existing?.upper && entry.lower && lowerVisible(childPath(entry, name))) {
             const inspection = fuseAtomicInspections.get(lower);
-            if (!inspection || !fuseAtomicInspections.has(upper)) return fail("ENOTSUP");
-            const revision = observed?.revision && revisions.get(observed.revision)?.revision;
-            guard = () => { inherited?.(); if (inspection.lookup(entry.lower!.ino, bytes)?.revision !== revision) fail("EAGAIN"); };
+            if (inspection && fuseAtomicInspections.has(upper)) {
+              const revision = observed?.revision && revisions.get(observed.revision)?.revision;
+              guard = () => { inherited?.(); if (inspection.lookup(entry.lower!.ino, bytes)?.revision !== revision) fail("EAGAIN"); };
+            } else if (options.expected !== undefined) return fail("ENOTSUP");
+            // Ordinary copy-on-write creation is serialized in this view. An
+            // external lower remains independently mutable; it cannot provide
+            // atomic revision comparison across the two backing stores.
           }
           const controls = { ...options, ...(guard ? { [fuseCommitGuard]: guard } : {}) };
           if (existing) await ensureUpper(existing, controls);

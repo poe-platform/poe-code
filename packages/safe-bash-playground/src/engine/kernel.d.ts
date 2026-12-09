@@ -1,8 +1,7 @@
 declare module "virtual:safe-bash-kernel" {
   export { createFilesystemHost, createFilesystemClient, encodeWorkerFailure, decodeWorkerFailure } from "@poe-platform/safe-bash/worker-filesystem";
-  export { createQuotaFuseFileSystem } from "@poe-code/safe-fs/core";
+  export { createQuotaFuseFileSystem, createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile, statFusePath, removeFusePath, readFuseDirectory, realpathFusePath } from "@poe-code/safe-fs/core";
   export {
-    createMemoryFileSystem,
     resolvePath,
     normalizePath,
     readBytes,

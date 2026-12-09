@@ -1,6 +1,7 @@
+import { readFuseFile, statFusePath } from "./engine/index.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSession } from "./session.js";
-import { createMemoryFileSystem, createFilesystemClient, decodeWorkerFailure } from "./engine/index.js";
+import { createMemoryFuseFileSystem, createFilesystemClient, decodeWorkerFailure } from "./engine/index.js";
 import { executeInWorker } from "./execution.js";
 import { browserWorkerRuntime } from "./engine/workers.mjs";
 import type { ExecutionMessage } from "./execution-protocol.js";
@@ -65,13 +66,13 @@ describe("dedicated playground execution", () => {
   it.each([0, 7])("settles result %s only after all retained cleanup drains despite close rejection", async exitCode => {
     const workers = controlledWorkers();
     vi.useFakeTimers();
-    const filesystem = createMemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
     let release!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
     const failedClose = vi.fn(async () => { throw new Error("retained cleanup failure"); });
     const heldClose = vi.fn(() => held);
-    vi.spyOn(filesystem.fuse!, "release").mockImplementationOnce(failedClose).mockImplementationOnce(heldClose);
-    const running = executeInWorker(filesystem.fuse!, "controlled", "/", "help", vi.fn());
+    vi.spyOn(filesystem, "release").mockImplementationOnce(failedClose).mockImplementationOnce(heldClose);
+    const running = executeInWorker(filesystem, "controlled", "/", "help", vi.fn());
     let settled: Awaited<typeof running> | undefined;
     void running.then(result => { settled = result; });
     const worker = workers[0]!;
@@ -97,10 +98,10 @@ describe("dedicated playground execution", () => {
   it.each([false, 0, "", null, undefined, NaN])("surfaces falsey cleanup-only failure %s without losing completed output", async reason => {
     const workers = controlledWorkers();
     vi.useFakeTimers();
-    const filesystem = createMemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
     const close = vi.fn(async () => { throw reason; });
-    vi.spyOn(filesystem.fuse!, "release").mockImplementation(close);
-    const running = executeInWorker(filesystem.fuse!, "controlled", "/", "help", vi.fn());
+    vi.spyOn(filesystem, "release").mockImplementation(close);
+    const running = executeInWorker(filesystem, "controlled", "/", "help", vi.fn());
     const worker = workers[0]!;
     worker.emit({ kind: "ready" });
     const remote = worker.filesystem();
@@ -116,12 +117,12 @@ describe("dedicated playground execution", () => {
   it.each(["timeout", "worker error"])("preserves %s primacy and waits for retained cleanup rejection", async termination => {
     const workers = controlledWorkers();
     vi.useFakeTimers();
-    const filesystem = createMemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
     let release!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
     const close = vi.fn(async () => { await held; throw false; });
-    vi.spyOn(filesystem.fuse!, "release").mockImplementation(close);
-    const running = executeInWorker(filesystem.fuse!, "controlled", "/", "help", vi.fn());
+    vi.spyOn(filesystem, "release").mockImplementation(close);
+    const running = executeInWorker(filesystem, "controlled", "/", "help", vi.fn());
     let settled = false;
     void running.then(() => { settled = true; });
     const worker = workers[0]!;
@@ -149,10 +150,10 @@ describe("dedicated playground execution", () => {
   it("does not let throwing cleanup diagnostic conversion prevent settlement", async () => {
     const workers = controlledWorkers();
     vi.useFakeTimers();
-    const filesystem = createMemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
     const reason = { toString() { throw new Error("diagnostic conversion"); } };
-    vi.spyOn(filesystem.fuse!, "release").mockImplementation(async () => { throw reason; });
-    const running = executeInWorker(filesystem.fuse!, "controlled", "/", "help", vi.fn());
+    vi.spyOn(filesystem, "release").mockImplementation(async () => { throw reason; });
+    const running = executeInWorker(filesystem, "controlled", "/", "help", vi.fn());
     workers[0]!.emit({ kind: "ready" });
     const remote = workers[0]!.filesystem();
     await remote.createAnonymous!(remote.root, 0o600);
@@ -165,12 +166,12 @@ describe("dedicated playground execution", () => {
   it("continues resource cleanup when worker termination and auxiliary close throw", async () => {
     const workers = controlledWorkers();
     vi.useFakeTimers();
-    const filesystem = createMemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
     const close = vi.fn(async () => {});
-    vi.spyOn(filesystem.fuse!, "release").mockImplementation(close);
+    vi.spyOn(filesystem, "release").mockImplementation(close);
     const auxiliaryClose = vi.fn(() => { throw new Error("auxiliary close failed"); });
     vi.spyOn(browserWorkerRuntime, "create").mockReturnValue({ worker: Object.assign(new EventTarget(), { postMessage: vi.fn() }), close: auxiliaryClose });
-    const running = executeInWorker(filesystem.fuse!, "controlled", "/", "help", vi.fn());
+    const running = executeInWorker(filesystem, "controlled", "/", "help", vi.fn());
     const worker = workers[0]!;
     worker.terminate.mockImplementation(() => { throw new Error("termination failed"); });
     worker.emit({ kind: "ready" });
@@ -201,7 +202,7 @@ describe("dedicated playground execution", () => {
   it("terminates a worker that never acknowledges startup", async () => {
     const workers = controlledWorkers();
     vi.useFakeTimers();
-    const result = executeInWorker(createMemoryFileSystem().fuse!, "echo blocked", "/", "help", vi.fn());
+    const result = executeInWorker(createMemoryFuseFileSystem(), "echo blocked", "/", "help", vi.fn());
     await vi.advanceTimersByTimeAsync(5000);
     expect(await result).toMatchObject({ exitCode: 124 });
     expect(workers[0]!.terminate).toHaveBeenCalledTimes(1);
@@ -209,10 +210,10 @@ describe("dedicated playground execution", () => {
 
   it("retains acknowledged writes, ignores stale messages, and restarts after hard termination", async () => {
     const workers = controlledWorkers();
-    const filesystem = createMemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
     const state = vi.fn();
     vi.useFakeTimers();
-    const running = executeInWorker(filesystem.fuse!, "blocked work", "/", "help", state);
+    const running = executeInWorker(filesystem, "blocked work", "/", "help", state);
     const worker = workers[0]!;
     worker.emit({ kind: "ready" });
     worker.emit({ kind: "state", cwd: "/saved" });
@@ -223,12 +224,12 @@ describe("dedicated playground execution", () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(await running).toMatchObject({ exitCode: 124 });
     expect(state).toHaveBeenLastCalledWith("/saved");
-    expect(await filesystem.readFile("/kept")).toEqual(new Uint8Array([7]));
+    expect(await readFuseFile(filesystem, "/kept")).toEqual(new Uint8Array([7]));
     worker.emit({ kind: "fs", identity: 2, method: "create", args: [remote.root, new TextEncoder().encode("late"), { flag: "wx", access: "readwrite" }] });
     worker.emit({ kind: "state", cwd: "/late" });
-    await expect(filesystem.stat("/late")).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(statFusePath(filesystem, "/late")).rejects.toMatchObject({ code: "ENOENT" });
     expect(state).toHaveBeenCalledTimes(1);
-    const next = executeInWorker(filesystem.fuse!, "echo next", "/", "help", state);
+    const next = executeInWorker(filesystem, "echo next", "/", "help", state);
     expect(workers).toHaveLength(2);
     workers[1]!.emit({ kind: "ready" });
     workers[1]!.emit({ kind: "result", result: { stdout: "next\n", stderr: "", exitCode: 0 } });
@@ -239,7 +240,7 @@ describe("dedicated playground execution", () => {
 
   it.each(["error", "messageerror"])("fails closed on worker %s", async (event) => {
     const workers = controlledWorkers();
-    const running = executeInWorker(createMemoryFileSystem().fuse!, "echo never", "/", "help", vi.fn());
+    const running = executeInWorker(createMemoryFuseFileSystem(), "echo never", "/", "help", vi.fn());
     workers[0]!.dispatchEvent(Object.assign(new Event(event, { cancelable: true }), { message: "worker crashed" }));
     expect(await running).toMatchObject({ exitCode: 1, stdout: "" });
     expect(workers[0]!.terminate).toHaveBeenCalledTimes(1);
@@ -247,7 +248,7 @@ describe("dedicated playground execution", () => {
 
   it("rejects malformed completion messages instead of returning an invalid result", async () => {
     const workers = controlledWorkers();
-    const running = executeInWorker(createMemoryFileSystem().fuse!, "echo never", "/", "help", vi.fn());
+    const running = executeInWorker(createMemoryFuseFileSystem(), "echo never", "/", "help", vi.fn());
     workers[0]!.emit({ kind: "ready" });
     workers[0]!.dispatchEvent(new MessageEvent("message", { data: { kind: "result" } }));
     expect(await running).toMatchObject({ exitCode: 1, stderr: expect.stringContaining("Invalid worker result") });
@@ -260,7 +261,7 @@ describe("dedicated playground execution", () => {
     const auxiliary = Object.assign(new EventTarget(), { postMessage: vi.fn() });
     vi.spyOn(browserWorkerRuntime, "create").mockReturnValue({ worker: auxiliary, close });
     vi.useFakeTimers();
-    const running = executeInWorker(createMemoryFileSystem().fuse!, "grep pattern", "/", "help", vi.fn());
+    const running = executeInWorker(createMemoryFuseFileSystem(), "grep pattern", "/", "help", vi.fn());
     workers[0]!.emit({ kind: "ready" });
     workers[0]!.emit({ kind: "aux-create", identity: 1, worker: "regex", data: {} });
     workers[0]!.emit({ kind: "aux-message", identity: 1, value: { search: "pattern" } });
@@ -289,16 +290,16 @@ describe("dedicated playground execution", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     let started!: () => void;
     const busy = new Promise<void>((resolve) => { started = resolve; });
-    const filesystem = createMemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
     try {
-      const running = executeInWorker(filesystem.fuse!, "block", "/", "help", started);
+      const running = executeInWorker(filesystem, "block", "/", "help", started);
       await Promise.race([busy, running.then(result => { throw new Error(`Worker exited before blocking: ${result.stderr}`); })]);
       await delay(1);
       await vi.advanceTimersByTimeAsync(5000);
       expect(await running).toMatchObject({ exitCode: 124 });
       await fixture.close();
       expect(fixture.workers.size).toBe(0);
-      expect(await executeInWorker(filesystem.fuse!, "next", "/", "help", vi.fn())).toMatchObject({ stdout: "recovered", exitCode: 0 });
+      expect(await executeInWorker(filesystem, "next", "/", "help", vi.fn())).toMatchObject({ stdout: "recovered", exitCode: 0 });
     } finally {
       await fixture.close();
     }

@@ -3,8 +3,8 @@ import { Miniflare } from "miniflare";
 import { buildNativeFixture } from "./browser-native-fixture.js";
 
 test.each(["recording", "archive"] as const)("native %s trace overflow returns a shell result and permits a later request to recover", async failure => {
-  const script = await buildNativeFixture(new URL("./browser-trace-shell.test.worker.ts", import.meta.url));
-  const worker = new Miniflare({ modules: true, script, compatibilityDate: "2026-07-08", compatibilityFlags: ["nodejs_compat"], browserRendering: { binding: "BROWSER" },
+  const fixture = await buildNativeFixture(new URL("./browser-trace-shell.test.worker.ts", import.meta.url));
+  const worker = new Miniflare({ ...fixture, compatibilityDate: "2026-07-08", compatibilityFlags: ["nodejs_compat"], browserRendering: { binding: "BROWSER" },
     durableObjects: { TRACE: { className: "TraceShellSessions", useSQLite: true } } });
   const run = async (path: string) => {
     const response = await worker.dispatchFetch(`http://fixture/${path}`);

@@ -7,12 +7,11 @@ import {
 
 let worker: Miniflare;
 beforeAll(async () => {
-	const script = await buildNativeFixture(
+	const fixture = await buildNativeFixture(
 		new URL("./browser-snapshot-json.test.worker.ts", import.meta.url),
 	);
 	worker = new Miniflare({
-		modules: true,
-		script,
+		...fixture,
 		compatibilityDate: "2026-07-08",
 		compatibilityFlags: ["nodejs_compat"],
 		browserRendering: { binding: "BROWSER" },

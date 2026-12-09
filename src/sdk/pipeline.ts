@@ -1,6 +1,5 @@
 import { openRealFuseFileSystem } from "@poe-code/safe-fs/node";
 import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
-import * as fsPromises from "node:fs/promises";
 import { parse as parseYaml } from "yaml";
 import {
   resolveAbsolutePlanPath,
@@ -69,6 +68,7 @@ type PipelineAgentRunnerResult = Awaited<ReturnType<PipelineAgentRunner>>;
 const PIPELINE_ACTIVITY_TIMEOUT_RETRY_COUNT = 3;
 
 export interface PipelineInitRunOptions {
+  fs?: PipelineRunOptions["fs"];
   agent: string;
   model?: string;
   cwd: string;
@@ -335,20 +335,10 @@ export async function runPipelineInit(
   let sourcesProcessed = 0;
   const totalSources = options.sources.length;
 
-  for (const [sourceIndex, source] of options.sources.entries()) {
-    if (options.signal?.aborted) {
-      return {
-        stopReason: "cancelled",
-        sourcesProcessed
-      };
-    }
-
-    const displayIndex = sourceIndex + 1;
-
-    try {
-      options.onSourceStart?.(source, displayIndex, totalSources);
-
-      const sourceDocContent = await fsPromises.readFile(source.absolutePath, "utf8");
+  let fs = options.fs;
+  let completed = false;
+  try {
+    for (const [sourceIndex, source] of options.sources.entries()) {
       if (options.signal?.aborted) {
         return {
           stopReason: "cancelled",
@@ -356,56 +346,76 @@ export async function runPipelineInit(
         };
       }
 
-      const prompt = buildPipelineInitPrompt({
-        question: options.question,
-        sourceDocPath: source.relativePath,
-        sourceDocContent,
-        skillContent: pipelineSkillPlan
-      });
-      const result = await runAgent({
-        agent: options.agent,
-        prompt,
-        cwd: options.cwd,
-        ...(options.model ? { model: options.model } : {}),
-        ...(options.signal ? { signal: options.signal } : {})
-      });
+      const displayIndex = sourceIndex + 1;
 
-      if (options.signal?.aborted) {
-        return {
-          stopReason: "cancelled",
-          sourcesProcessed
-        };
-      }
+      try {
+        options.onSourceStart?.(source, displayIndex, totalSources);
 
-      options.onSourceComplete?.(source, displayIndex, totalSources, result);
+        fs ??= await openRealFuseFileSystem("/", { signal: options.signal });
+        const sourceDocContent = await readFuseFile(fs, source.absolutePath, { signal: options.signal }).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
+        if (options.signal?.aborted) {
+          return {
+            stopReason: "cancelled",
+            sourcesProcessed
+          };
+        }
 
-      if (result.exitCode !== 0) {
+        const prompt = buildPipelineInitPrompt({
+          question: options.question,
+          sourceDocPath: source.relativePath,
+          sourceDocContent,
+          skillContent: pipelineSkillPlan
+        });
+        const result = await runAgent({
+          agent: options.agent,
+          prompt,
+          cwd: options.cwd,
+          ...(options.model ? { model: options.model } : {}),
+          ...(options.signal ? { signal: options.signal } : {})
+        });
+
+        if (options.signal?.aborted) {
+          return {
+            stopReason: "cancelled",
+            sourcesProcessed
+          };
+        }
+
+        options.onSourceComplete?.(source, displayIndex, totalSources, result);
+
+        if (result.exitCode !== 0) {
+          return {
+            stopReason: "failed",
+            sourcesProcessed,
+            failedSource: source.relativePath
+          };
+        }
+
+        sourcesProcessed += 1;
+      } catch (error) {
+        if (options.signal?.aborted || isAbortError(error)) {
+          return {
+            stopReason: "cancelled",
+            sourcesProcessed
+          };
+        }
+
         return {
           stopReason: "failed",
           sourcesProcessed,
           failedSource: source.relativePath
         };
       }
-
-      sourcesProcessed += 1;
-    } catch (error) {
-      if (options.signal?.aborted || isAbortError(error)) {
-        return {
-          stopReason: "cancelled",
-          sourcesProcessed
-        };
-      }
-
-      return {
-        stopReason: "failed",
-        sourcesProcessed,
-        failedSource: source.relativePath
-      };
     }
-  }
 
-  return {
-    stopReason: "done",
-    sourcesProcessed
-  };
+    completed = true;
+    return {
+      stopReason: "done",
+      sourcesProcessed
+    };
+  } finally {
+    if (!options.fs) await fs?.destroy().catch(error => {
+      if (completed) throw error;
+    });
+  }
 }

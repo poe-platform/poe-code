@@ -4,9 +4,9 @@ import { beforeAll, expect, test } from "vitest";
 import { Miniflare } from "miniflare";
 import { buildNativeFixture } from "./browser-native-fixture.js";
 
-let script: string;
+let fixture: Awaited<ReturnType<typeof buildNativeFixture>>;
 beforeAll(async () => {
-  script = await buildNativeFixture(
+  fixture = await buildNativeFixture(
     new URL("./browser-session-capacity.test.worker.ts", import.meta.url)
   );
 });
@@ -56,8 +56,7 @@ test.each([
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Missing origin");
   const worker = new Miniflare({
-    modules: true,
-    script,
+    ...fixture,
     compatibilityDate: "2026-07-08",
     compatibilityFlags: ["nodejs_compat"],
     browserRendering: { binding: "BROWSER" },

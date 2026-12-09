@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { DurableObject } from "cloudflare:workers";
 import { sessions, type BrowserWorker } from "@cloudflare/playwright";
 import { checkpointBrowserProfile, createPlaywrightCli } from "@poe-platform/safe-bash/playwright";
-import { standardCommands, seqCommands, createMemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { standardCommands, seqCommands, Shell } from "@poe-platform/safe-bash";
 import { createCloudflarePlaywrightAdapter } from "../src/index.js";
 
 interface Env {
@@ -30,11 +31,11 @@ export class CapacitySessions extends DurableObject<Env> {
       async delete() {}
     }
   });
-  #fs = createMemoryFileSystem();
+  #fs = createMemoryFuseFileSystem();
 
   async run(command: string) {
     const before = this.#requests.length;
-    const shell = new Shell({ fs: this.#fs.fuse! })
+    const shell = new Shell({ fs: this.#fs })
       .use(standardCommands())
       .use(seqCommands())
       .use({ name: this.#cli.plugin.name, setup: this.#cli.plugin.setup });

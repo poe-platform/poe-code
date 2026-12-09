@@ -1,3 +1,11 @@
+Native `FuseFileSystem.release` and `releasedir` revoke a handle immediately.
+When an admitted operation still borrows that handle, a view may defer backing
+cleanup so a reentrant close cannot wait on its own caller. A resolved close
+transfers cleanup ownership; it does not prove backing storage was reclaimed.
+`destroy` drains deferred cleanup and reports its failures. An idle handle's
+cleanup failure is returned by its close operation. Inode retention is separate
+from handle borrowing; unrelated handles do not wait for the inode's operations.
+
 # Optional file descriptors
 
 Immutable backends can opt into the explicit non-POSIX

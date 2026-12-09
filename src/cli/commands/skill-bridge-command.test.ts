@@ -1,18 +1,18 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
-import type { FileSystem } from "../utils/file-system.js";
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 
-const { resolveSkillReferenceMock } = vi.hoisted(() => {
-  return { resolveSkillReferenceMock: vi.fn() };
+const { resolveSkillReferenceAsyncMock } = vi.hoisted(() => {
+  return { resolveSkillReferenceAsyncMock: vi.fn() };
 });
 
-// resolveSkillReference walks the real filesystem, so the seam is mocked here:
-// its own resolution rules are covered by agent-skill-config's unit tests.
+// Resolution rules are covered by agent-skill-config; this suite checks CLI rendering.
 vi.mock("@poe-code/agent-skill-config/node", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("@poe-code/agent-skill-config/node");
   return {
     ...actual,
-    resolveSkillReference: resolveSkillReferenceMock
+    resolveSkillReferenceAsync: resolveSkillReferenceAsyncMock
   };
 });
 
@@ -21,16 +21,17 @@ import { createProgram } from "../program.js";
 const cwd = "/repo";
 const homeDir = "/home/test";
 
-function createMemFs(): FileSystem {
-  const vol = new Volume();
-  vol.mkdirSync(cwd, { recursive: true });
-  vol.mkdirSync(homeDir, { recursive: true });
-  return createFsFromVolume(vol).promises as unknown as FileSystem;
+async function createMemFs(): Promise<FuseFileSystem> {
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await mkdirFusePath(fs, cwd, { recursive: true });
+  await mkdirFusePath(fs, homeDir, { recursive: true });
+  return fs;
 }
 
-function createTestProgram(logs: string[]) {
+async function createTestProgram(logs: string[]) {
   return createProgram({
-    fs: createMemFs(),
+    fs: await createMemFs(),
     prompts: vi.fn().mockResolvedValue({}),
     env: { cwd, homeDir },
     logger: (message) => {
@@ -42,7 +43,7 @@ function createTestProgram(logs: string[]) {
 
 describe("skill bridge command", () => {
   beforeEach(() => {
-    resolveSkillReferenceMock.mockReset();
+    resolveSkillReferenceAsyncMock.mockReset();
   });
 
   afterEach(() => {
@@ -50,7 +51,7 @@ describe("skill bridge command", () => {
   });
 
   it("previews where a reference resolves and where it would be bridged", async () => {
-    resolveSkillReferenceMock.mockReturnValue({
+    resolveSkillReferenceAsyncMock.mockReturnValue({
       kind: "resolved",
       ref: "claude-code/reviewer",
       name: "reviewer",
@@ -60,7 +61,7 @@ describe("skill bridge command", () => {
     });
     const logs: string[] = [];
 
-    await createTestProgram(logs).parseAsync([
+    await (await createTestProgram(logs)).parseAsync([
       "node",
       "cli",
       "skill",
@@ -71,14 +72,14 @@ describe("skill bridge command", () => {
     ]);
 
     const output = logs.join("\n");
-    expect(resolveSkillReferenceMock).toHaveBeenCalledWith("claude-code/reviewer", cwd, homeDir);
+    expect(resolveSkillReferenceAsyncMock).toHaveBeenCalledWith("claude-code/reviewer", { fs: expect.objectContaining({ lookup: expect.any(Function) }), cwd, homeDir });
     expect(output).toContain("claude-code/reviewer");
     expect(output).toContain(".claude/skills/reviewer");
     expect(output).toContain(".codex/skills/reviewer");
   });
 
   it("shortens a user-scope source to ~ and targets the spawn agent's local dir", async () => {
-    resolveSkillReferenceMock.mockReturnValue({
+    resolveSkillReferenceAsyncMock.mockReturnValue({
       kind: "resolved",
       ref: "shared",
       name: "shared",
@@ -86,7 +87,7 @@ describe("skill bridge command", () => {
       scope: "user"
     });
     const logs: string[] = [];
-    const program = createTestProgram(logs);
+    const program = await createTestProgram(logs);
 
     await program.parseAsync(["node", "cli", "skill", "bridge", "shared", "--agent", "codex"]);
 
@@ -96,14 +97,14 @@ describe("skill bridge command", () => {
   });
 
   it("reports every searched path for an unresolved reference", async () => {
-    resolveSkillReferenceMock.mockReturnValue({
+    resolveSkillReferenceAsyncMock.mockReturnValue({
       kind: "not-found",
       ref: "missing",
       searchedPaths: [`${cwd}/.poe-code/skills/missing`, `${homeDir}/.poe-code/skills/missing`]
     });
 
     await expect(
-      createTestProgram([]).parseAsync([
+      (await createTestProgram([])).parseAsync([
         "node",
         "cli",
         "skill",
@@ -116,16 +117,16 @@ describe("skill bridge command", () => {
   });
 
   it("reports a malformed reference with the expected syntax", async () => {
-    resolveSkillReferenceMock.mockReturnValue({ kind: "malformed", ref: "a/b/c" });
+    resolveSkillReferenceAsyncMock.mockReturnValue({ kind: "malformed", ref: "a/b/c" });
 
     await expect(
-      createTestProgram([]).parseAsync(["node", "cli", "skill", "bridge", "a/b/c", "--agent", "codex"])
+      (await createTestProgram([])).parseAsync(["node", "cli", "skill", "bridge", "a/b/c", "--agent", "codex"])
     ).rejects.toThrow(/<agentId>\/<name>/);
   });
 
   it("rejects an unknown bridge target agent", async () => {
     await expect(
-      createTestProgram([]).parseAsync([
+      (await createTestProgram([])).parseAsync([
         "node",
         "cli",
         "skill",

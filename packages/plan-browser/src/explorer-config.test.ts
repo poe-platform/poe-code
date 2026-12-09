@@ -1,13 +1,11 @@
+import { createNativeFs } from "../testing/filesystem.js";
+
+import { readFuseFile, statFusePath, setattrFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+
 import type { ActionContext, Row } from "toolcraft-design";
 import { buildPlanExplorerConfig } from "./explorer-config.js";
-import type { ActionFs, DiscoveryFs, PlanEntry } from "./types.js";
-
-function createMemFs(files: Record<string, string> = {}): ActionFs & DiscoveryFs {
-  const volume = Volume.fromJSON(files, "/");
-  return createFsFromVolume(volume).promises as unknown as ActionFs & DiscoveryFs;
-}
+import type { PlanEntry } from "./types.js";
 
 function plan(overrides: Partial<PlanEntry> = {}): PlanEntry {
   return {
@@ -24,12 +22,17 @@ function plan(overrides: Partial<PlanEntry> = {}): PlanEntry {
   };
 }
 
-function actionContext(row: Row, overrides: Partial<ActionContext<void>> = {}): ActionContext<void> {
+function actionContext(
+  row: Row,
+  overrides: Partial<ActionContext<void>> = {}
+): ActionContext<void> {
   return {
     row,
     rows: [row],
     filter: "",
     refresh: vi.fn(async () => undefined),
+    reloadDetail: vi.fn(),
+    openModal: vi.fn(async () => undefined),
     suspendAnd: vi.fn(async (fn) => fn()),
     toast: vi.fn(),
     confirm: vi.fn(async () => true),
@@ -59,7 +62,7 @@ describe("buildPlanExplorerConfig", () => {
 
     const config = buildPlanExplorerConfig({
       plans: [initial],
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       variables: {},
       onRefresh
     });
@@ -70,10 +73,14 @@ describe("buildPlanExplorerConfig", () => {
     expect(config.mouse).toBe(false);
     const detailPane = config.panes?.[1];
     expect(detailPane?.title).toBe("Plan");
-    expect(detailPane?.kind === "detail" ? detailPane.titleForRow?.((await config.rows())[0]) : undefined).toBe("/repo/docs/plans/feature.md");
+    expect(
+      detailPane?.kind === "detail"
+        ? detailPane.titleForRow?.((await config.rows!())[0])
+        : undefined
+    ).toBe("/repo/docs/plans/feature.md");
     expect(config.reorder).toBeDefined();
     expect(config.refresh).toEqual(expect.any(Function));
-    await expect(config.rows()).resolves.toEqual([
+    await expect(config.rows!()).resolves.toEqual([
       {
         id: "/repo/docs/plans/feature.md",
         title: "feature.md",
@@ -85,7 +92,7 @@ describe("buildPlanExplorerConfig", () => {
     expect(onRefresh).not.toHaveBeenCalled();
 
     await config.refresh!();
-    await expect(config.rows()).resolves.toEqual([
+    await expect(config.rows!()).resolves.toEqual([
       {
         id: "/repo/docs/plans/fresh.md",
         title: "fresh.md",
@@ -106,12 +113,12 @@ describe("buildPlanExplorerConfig", () => {
     });
     const config = buildPlanExplorerConfig({
       plans: [ready, draft],
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       variables: {},
       onRefresh: async () => [ready, draft]
     });
 
-    expect((await config.rows()).map((row) => row.title)).toEqual(["ready.md ✓", "feature.md"]);
+    expect((await config.rows!()).map((row) => row.title)).toEqual(["ready.md ✓", "feature.md"]);
   });
 
   it("keeps plan order stable while toggling readiness", async () => {
@@ -124,7 +131,7 @@ describe("buildPlanExplorerConfig", () => {
       absolutePath: "/repo/docs/plans/other.md"
     });
     const selectedReady = { ...selected, readiness: "ready" as const };
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/selected.md": "---\nreadiness: draft\n---\n# Selected\n",
       "/repo/docs/plans/other.md": "# Other\n"
     });
@@ -135,13 +142,13 @@ describe("buildPlanExplorerConfig", () => {
       variables: {},
       onRefresh
     });
-    const rows = await config.rows();
+    const rows = await config.rows!();
     const refresh = vi.fn(async () => config.refresh!());
     const ctx = actionContext(rows[1]!, { refresh });
 
     await config.actions.find((action) => action.id === "readiness")!.handler(ctx);
 
-    expect((await config.rows()).map((row) => row.title)).toEqual(["other.md", "selected.md ✓"]);
+    expect((await config.rows!()).map((row) => row.title)).toEqual(["other.md", "selected.md ✓"]);
     expect(refresh).toHaveBeenCalledOnce();
     expect(ctx.toast).toHaveBeenCalledWith("Marked selected.md ready", "info");
   });
@@ -165,35 +172,50 @@ describe("buildPlanExplorerConfig", () => {
       readiness: "draft",
       updatedAt: 1_000
     });
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       [first.absolutePath]: "# First",
       [second.absolutePath]: "# Second",
       [draft.absolutePath]: "# Draft"
     });
-    await fs.utimes(first.absolutePath, new Date(3_000), new Date(3_000));
-    await fs.utimes(second.absolutePath, new Date(2_000), new Date(2_000));
-    await fs.utimes(draft.absolutePath, new Date(1_000), new Date(1_000));
+    await setattrFusePath(fs, first.absolutePath, {
+      atimeNs: BigInt(3_000) * 1000000n,
+      mtimeNs: BigInt(3_000) * 1000000n
+    });
+    await setattrFusePath(fs, second.absolutePath, {
+      atimeNs: BigInt(2_000) * 1000000n,
+      mtimeNs: BigInt(2_000) * 1000000n
+    });
+    await setattrFusePath(fs, draft.absolutePath, {
+      atimeNs: BigInt(1_000) * 1000000n,
+      mtimeNs: BigInt(1_000) * 1000000n
+    });
     const config = buildPlanExplorerConfig({
       plans: [first, second, draft],
       fs,
       variables: {},
       onRefresh: async () => [
-        { ...second, updatedAt: (await fs.stat(second.absolutePath)).mtimeMs },
+        {
+          ...second,
+          updatedAt: Number((await statFusePath(fs, second.absolutePath)).mtimeNs) / 1e6
+        },
         first,
         draft
       ]
     });
-    const [firstRow, secondRow, draftRow] = await config.rows();
+    const [firstRow, secondRow, draftRow] = await config.rows!();
 
-    await config.reorder!.onReorder(
-      [secondRow!.id, firstRow!.id, draftRow!.id],
-      { movedId: secondRow!.id, refresh: async () => config.refresh!(), toast: vi.fn() }
+    await config.reorder!.onReorder([secondRow!.id, firstRow!.id, draftRow!.id], {
+      movedId: secondRow!.id,
+      refresh: async () => config.refresh!(),
+      toast: vi.fn()
+    });
+
+    expect(Number((await statFusePath(fs, second.absolutePath)).mtimeNs) / 1e6).toBeGreaterThan(
+      3_000
     );
-
-    expect((await fs.stat(second.absolutePath)).mtimeMs).toBeGreaterThan(3_000);
-    expect((await fs.stat(first.absolutePath)).mtimeMs).toBe(3_000);
-    expect((await fs.stat(draft.absolutePath)).mtimeMs).toBe(1_000);
-    expect((await config.rows()).map((row) => row.title)).toEqual([
+    expect(Number((await statFusePath(fs, first.absolutePath)).mtimeNs) / 1e6).toBe(3_000);
+    expect(Number((await statFusePath(fs, draft.absolutePath)).mtimeNs) / 1e6).toBe(1_000);
+    expect((await config.rows!()).map((row) => row.title)).toEqual([
       "second.md ✓",
       "first.md ✓",
       "draft.md"
@@ -214,17 +236,21 @@ describe("buildPlanExplorerConfig", () => {
     });
     const config = buildPlanExplorerConfig({
       plans: [ready, draft],
-      fs: createMemFs({ [ready.absolutePath]: "# Ready", [draft.absolutePath]: "# Draft" }),
+      fs: await createNativeFs({
+        [ready.absolutePath]: "# Ready",
+        [draft.absolutePath]: "# Draft"
+      }),
       variables: {},
       onRefresh: async () => [ready, draft]
     });
-    const [readyRow, draftRow] = await config.rows();
+    const [readyRow, draftRow] = await config.rows!();
 
     await expect(
-      config.reorder!.onReorder(
-        [draftRow!.id, readyRow!.id],
-        { movedId: draftRow!.id, refresh: vi.fn(), toast: vi.fn() }
-      )
+      config.reorder!.onReorder([draftRow!.id, readyRow!.id], {
+        movedId: draftRow!.id,
+        refresh: vi.fn(),
+        toast: vi.fn()
+      })
     ).rejects.toThrow("Plans can only be reordered within the same readiness group");
   });
 
@@ -246,33 +272,43 @@ describe("buildPlanExplorerConfig", () => {
       absolutePath: "/repo/docs/plans/draft.md",
       updatedAt: 1_000
     });
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       [moved.absolutePath]: "# Moved",
       [ready.absolutePath]: "# Ready",
       [draft.absolutePath]: "# Draft"
     });
-    await fs.utimes(moved.absolutePath, new Date(3_000), new Date(3_000));
-    await fs.utimes(ready.absolutePath, new Date(2_000), new Date(2_000));
-    await fs.utimes(draft.absolutePath, new Date(1_000), new Date(1_000));
+    await setattrFusePath(fs, moved.absolutePath, {
+      atimeNs: BigInt(3_000) * 1000000n,
+      mtimeNs: BigInt(3_000) * 1000000n
+    });
+    await setattrFusePath(fs, ready.absolutePath, {
+      atimeNs: BigInt(2_000) * 1000000n,
+      mtimeNs: BigInt(2_000) * 1000000n
+    });
+    await setattrFusePath(fs, draft.absolutePath, {
+      atimeNs: BigInt(1_000) * 1000000n,
+      mtimeNs: BigInt(1_000) * 1000000n
+    });
     const config = buildPlanExplorerConfig({
       plans: [moved, ready, draft],
       fs,
       variables: {},
       onRefresh: async () => [ready, moved, draft]
     });
-    const [movedRow, readyRow, draftRow] = await config.rows();
+    const [movedRow, readyRow, draftRow] = await config.rows!();
 
     await expect(
-      config.reorder!.onReorder(
-        [readyRow!.id, movedRow!.id, draftRow!.id],
-        { movedId: movedRow!.id, refresh: vi.fn(), toast: vi.fn() }
-      )
+      config.reorder!.onReorder([readyRow!.id, movedRow!.id, draftRow!.id], {
+        movedId: movedRow!.id,
+        refresh: vi.fn(),
+        toast: vi.fn()
+      })
     ).resolves.toBeUndefined();
   });
 
   it("loads detail markdown for the matching entry", async () => {
     const entry = plan();
-    const fs = createMemFs();
+    const fs = await createNativeFs();
     const loadDetailMarkdown = vi.fn(async () => "# Feature\n\nPreview");
     const config = buildPlanExplorerConfig({
       plans: [entry],
@@ -281,9 +317,9 @@ describe("buildPlanExplorerConfig", () => {
       onRefresh: async () => [entry],
       loadDetailMarkdown
     });
-    const [row] = await config.rows();
+    const [row] = await config.rows!();
 
-    const items = await config.detail.items(row!, {
+    const items = await config.detail!.items(row!, {
       width: 80,
       height: 20,
       signal: new AbortController().signal,
@@ -309,7 +345,7 @@ describe("buildPlanExplorerConfig", () => {
     });
     const config = buildPlanExplorerConfig({
       plans: [entry],
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       variables: {},
       homeDir: "/Users/kjopek",
       onRefresh: async () => [entry]
@@ -318,21 +354,21 @@ describe("buildPlanExplorerConfig", () => {
 
     expect(
       detailPane?.kind === "detail"
-        ? detailPane.titleForRow?.((await config.rows())[0])
+        ? detailPane.titleForRow?.((await config.rows!())[0])
         : undefined
     ).toBe("~/Workspace/poe-code/docs/plans/feature.md");
   });
 
   it("collects the save reason in an in-layout text overlay", async () => {
     const entry = plan();
-    const fs = createMemFs({ [entry.absolutePath]: "# Feature" });
+    const fs = await createNativeFs({ [entry.absolutePath]: "# Feature" });
     const config = buildPlanExplorerConfig({
       plans: [entry],
       fs,
       variables: {},
       onRefresh: async () => [entry]
     });
-    const [row] = await config.rows();
+    const [row] = await config.rows!();
     const ctx = actionContext(row!, { promptText: vi.fn(async () => "Waiting for API") });
 
     await config.actions.find((action) => action.id === "save-for-later")!.handler(ctx);
@@ -342,7 +378,11 @@ describe("buildPlanExplorerConfig", () => {
       label: "Why are you saving this plan for later?",
       placeholder: "Reason"
     });
-    await expect(fs.readFile("/repo/docs/plans/later/feature.md", "utf8")).resolves.toContain("Waiting for API");
+    await expect(
+      readFuseFile(fs, "/repo/docs/plans/later/feature.md").then((bytes) =>
+        new TextDecoder().decode(bytes)
+      )
+    ).resolves.toContain("Waiting for API");
   });
 
   it("keeps duplicate visible rows bound to their displayed entries", async () => {
@@ -360,15 +400,15 @@ describe("buildPlanExplorerConfig", () => {
     });
     const config = buildPlanExplorerConfig({
       plans: [first, second],
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       variables: {},
       onRefresh: async () => [first, second],
       loadDetailMarkdown: async (entry) => `# ${entry.title}`
     });
-    const rows = await config.rows();
+    const rows = await config.rows!();
 
     expect(rows[0]?.id).not.toBe(rows[1]?.id);
-    const items = await config.detail.items(rows[0]!, {
+    const items = await config.detail!.items(rows[0]!, {
       width: 80,
       height: 20,
       signal: new AbortController().signal,
@@ -395,15 +435,15 @@ describe("buildPlanExplorerConfig", () => {
     );
     const config = buildPlanExplorerConfig({
       plans: [entry],
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       variables: {},
       onRefresh: async () => [entry],
       loadDetailMarkdown
     });
-    const [row] = await config.rows();
+    const [row] = await config.rows!();
     const controller = new AbortController();
 
-    const pending = config.detail.items(row!, {
+    const pending = config.detail!.items(row!, {
       width: 80,
       height: 20,
       signal: controller.signal,
@@ -422,11 +462,11 @@ describe("buildPlanExplorerConfig", () => {
     });
     const config = buildPlanExplorerConfig({
       plans: [entry],
-      fs: createMemFs({ "/repo/docs/plans/edit-me.md": "# Edit me" }),
+      fs: await createNativeFs({ "/repo/docs/plans/edit-me.md": "# Edit me" }),
       variables: { EDITOR: "true" },
       onRefresh: async () => [entry]
     });
-    const [row] = await config.rows();
+    const [row] = await config.rows!();
     const ctx = actionContext(row!);
 
     await config.actions.find((action) => action.id === "edit")!.handler(ctx);
@@ -445,7 +485,7 @@ describe("buildPlanExplorerConfig", () => {
       path: "docs/plans/delete-me.md",
       absolutePath: "/repo/docs/plans/delete-me.md"
     });
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/archive-me.md": "# Archive",
       "/repo/docs/plans/delete-me.md": "# Delete"
     });
@@ -455,15 +495,23 @@ describe("buildPlanExplorerConfig", () => {
       variables: {},
       onRefresh: async () => []
     });
-    const rows = await config.rows();
+    const rows = await config.rows!();
     const archiveCtx = actionContext(rows[0]!);
     const deleteCtx = actionContext(rows[1]!);
 
     await config.actions.find((action) => action.id === "archive")!.handler(archiveCtx);
     await config.actions.find((action) => action.id === "delete")!.handler(deleteCtx);
 
-    await expect(fs.readFile("/repo/docs/plans/archive/archive-me.md", "utf8")).resolves.toBe("# Archive");
-    await expect(fs.readFile("/repo/docs/plans/delete-me.md", "utf8")).rejects.toThrow();
+    await expect(
+      readFuseFile(fs, "/repo/docs/plans/archive/archive-me.md").then((bytes) =>
+        new TextDecoder().decode(bytes)
+      )
+    ).resolves.toBe("# Archive");
+    await expect(
+      readFuseFile(fs, "/repo/docs/plans/delete-me.md").then((bytes) =>
+        new TextDecoder().decode(bytes)
+      )
+    ).rejects.toThrow();
     expect(config.actions.find((action) => action.id === "archive")?.destructive).toBe(true);
     expect(config.actions.find((action) => action.id === "delete")?.destructive).toBe(true);
     expect(config.actions.find((action) => action.id === "delete")?.accelerator).toBe("x");
@@ -486,10 +534,22 @@ describe("buildPlanExplorerConfig", () => {
       absolutePath: "/repo/docs/plans/later/deferred.md",
       savedForLater: { reason: "Existing reason" }
     });
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/active.md": "# Active\n",
-      "/repo/docs/plans/remembered.md": ["---", "saved_for_later:", "  reason: Existing reason", "---", "# Remembered"].join("\n"),
-      "/repo/docs/plans/later/deferred.md": ["---", "saved_for_later:", "  reason: Existing reason", "---", "# Deferred"].join("\n")
+      "/repo/docs/plans/remembered.md": [
+        "---",
+        "saved_for_later:",
+        "  reason: Existing reason",
+        "---",
+        "# Remembered"
+      ].join("\n"),
+      "/repo/docs/plans/later/deferred.md": [
+        "---",
+        "saved_for_later:",
+        "  reason: Existing reason",
+        "---",
+        "# Deferred"
+      ].join("\n")
     });
     const promptSaveReason = vi.fn(async () => "Blocked on API contract");
     const config = buildPlanExplorerConfig({
@@ -499,7 +559,7 @@ describe("buildPlanExplorerConfig", () => {
       onRefresh: async () => [],
       promptSaveReason
     });
-    const rows = await config.rows();
+    const rows = await config.rows!();
     const saveAction = config.actions.find((action) => action.id === "save-for-later")!;
 
     await saveAction.handler(actionContext(rows[0]!));
@@ -507,9 +567,21 @@ describe("buildPlanExplorerConfig", () => {
     await saveAction.handler(actionContext(rows[2]!));
 
     expect(promptSaveReason).toHaveBeenCalledOnce();
-    await expect(fs.readFile("/repo/docs/plans/later/active.md", "utf8")).resolves.toContain("reason: Blocked on API contract");
-    await expect(fs.readFile("/repo/docs/plans/later/remembered.md", "utf8")).resolves.toContain("reason: Existing reason");
-    await expect(fs.readFile("/repo/docs/plans/deferred.md", "utf8")).resolves.toContain("reason: Existing reason");
+    await expect(
+      readFuseFile(fs, "/repo/docs/plans/later/active.md").then((bytes) =>
+        new TextDecoder().decode(bytes)
+      )
+    ).resolves.toContain("reason: Blocked on API contract");
+    await expect(
+      readFuseFile(fs, "/repo/docs/plans/later/remembered.md").then((bytes) =>
+        new TextDecoder().decode(bytes)
+      )
+    ).resolves.toContain("reason: Existing reason");
+    await expect(
+      readFuseFile(fs, "/repo/docs/plans/deferred.md").then((bytes) =>
+        new TextDecoder().decode(bytes)
+      )
+    ).resolves.toContain("reason: Existing reason");
   });
 
   it("labels saved-for-later rows with their own group and reason", async () => {
@@ -526,12 +598,12 @@ describe("buildPlanExplorerConfig", () => {
     });
     const config = buildPlanExplorerConfig({
       plans: [activeEntry, laterEntry],
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       variables: {},
       onRefresh: async () => [activeEntry, laterEntry]
     });
 
-    await expect(config.rows()).resolves.toEqual([
+    await expect(config.rows!()).resolves.toEqual([
       expect.objectContaining({
         title: "active.md",
         subtitle: "design doc",
@@ -554,7 +626,7 @@ describe("buildPlanExplorerConfig", () => {
       path: "docs/plans/delete.md",
       absolutePath: "/repo/docs/plans/delete.md"
     });
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/archive.md": "# Archive",
       "/repo/docs/plans/delete.md": "# Delete"
     });
@@ -564,7 +636,7 @@ describe("buildPlanExplorerConfig", () => {
       variables: {},
       onRefresh: async () => []
     });
-    const rows = await config.rows();
+    const rows = await config.rows!();
     const archiveCtx = actionContext(rows[0]!, {
       refresh: vi.fn(async () => {
         throw new Error("refresh failed");
@@ -576,8 +648,12 @@ describe("buildPlanExplorerConfig", () => {
       })
     });
 
-    await expect(config.actions.find((action) => action.id === "archive")!.handler(archiveCtx)).resolves.toBeUndefined();
-    await expect(config.actions.find((action) => action.id === "delete")!.handler(deleteCtx)).resolves.toBeUndefined();
+    await expect(
+      config.actions.find((action) => action.id === "archive")!.handler(archiveCtx)
+    ).resolves.toBeUndefined();
+    await expect(
+      config.actions.find((action) => action.id === "delete")!.handler(deleteCtx)
+    ).resolves.toBeUndefined();
     expect(archiveCtx.toast).toHaveBeenCalledWith("Archived archive.md; refresh failed", "warning");
     expect(deleteCtx.toast).toHaveBeenCalledWith("Deleted delete.md; refresh failed", "error");
   });
@@ -591,7 +667,7 @@ describe("buildPlanExplorerConfig", () => {
       path: "docs/plans/new.md",
       absolutePath: "/repo/docs/plans/new.md"
     });
-    const fs = createMemFs({ "/repo/docs/plans/new.md": "# New" });
+    const fs = await createNativeFs({ "/repo/docs/plans/new.md": "# New" });
     const config = buildPlanExplorerConfig({
       plans: [initial],
       fs,
@@ -599,23 +675,70 @@ describe("buildPlanExplorerConfig", () => {
       onRefresh: async () => [refreshed]
     });
 
-    await config.rows();
+    await config.rows!();
     await config.refresh!();
-    const rows = await config.rows();
-    await config.actions.find((action) => action.id === "archive")!.handler(actionContext(rows[0]!));
+    const rows = await config.rows!();
+    await config.actions
+      .find((action) => action.id === "archive")!
+      .handler(actionContext(rows[0]!));
 
-    await expect(fs.readFile("/repo/docs/plans/archive/new.md", "utf8")).resolves.toBe("# New");
+    await expect(
+      readFuseFile(fs, "/repo/docs/plans/archive/new.md").then((bytes) =>
+        new TextDecoder().decode(bytes)
+      )
+    ).resolves.toBe("# New");
   });
 
-  it("does not expose a new-plan action", () => {
+  it("does not expose a new-plan action", async () => {
     const entry = plan();
     const config = buildPlanExplorerConfig({
       plans: [entry],
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       variables: {},
       onRefresh: async () => [entry]
     });
     expect(config.actions.some((action) => action.id === "new")).toBe(false);
     expect(config.actions.some((action) => action.key === "n")).toBe(false);
+  });
+  it("reorders through the retained plan inode after its pathname becomes a symlink", async () => {
+    const first = plan({ absolutePath: "/repo/docs/plans/first.md", path: "docs/plans/first.md" });
+    const second = plan({
+      absolutePath: "/repo/docs/plans/second.md",
+      path: "docs/plans/second.md"
+    });
+    const fs = await createNativeFs({
+      [first.absolutePath]: "# First",
+      [second.absolutePath]: "# Second",
+      "/outside.md": "outside"
+    });
+    const outside = await statFusePath(fs, "/outside.md");
+    const lookup = fs.lookup.bind(fs);
+    let swapped = false;
+    vi.spyOn(fs, "lookup").mockImplementation(async (parent, name, options) => {
+      const entry = await lookup(parent, name, options);
+      if (!swapped && new TextDecoder().decode(name) === "second.md") {
+        swapped = true;
+        await fs.rename!(parent, name, parent, new TextEncoder().encode("retained.md"));
+        await fs.symlink!(parent, name, new TextEncoder().encode("/outside.md"));
+      }
+      return entry;
+    });
+    const config = buildPlanExplorerConfig({
+      plans: [first, second],
+      fs,
+      variables: {},
+      onRefresh: async () => [first, second]
+    });
+    const [firstRow, secondRow] = await config.rows!();
+    await config.reorder!.onReorder([secondRow!.id, firstRow!.id], {
+      movedId: secondRow!.id,
+      refresh: async () => {},
+      toast: vi.fn()
+    });
+    expect(swapped).toBe(true);
+    expect((await statFusePath(fs, "/outside.md")).mtimeNs).toBe(outside.mtimeNs);
+    expect((await statFusePath(fs, "/repo/docs/plans/retained.md")).mtimeNs).toBeGreaterThan(
+      (await statFusePath(fs, first.absolutePath)).mtimeNs!
+    );
   });
 });

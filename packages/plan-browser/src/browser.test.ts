@@ -1,10 +1,13 @@
+import { createNativeFs } from "../testing/filesystem.js";
+
+import { removeFusePath, setattrFusePath } from "@poe-code/safe-fs/runtime-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+
 import { resolveConfigPath, resolveProjectConfigPath } from "@poe-code/poe-code-config/core";
 import type { ActionContext, Row } from "toolcraft-design";
 import { buildPlanExplorerConfig } from "./explorer-config.js";
 import { runPlanBrowser } from "./browser.js";
-import type { ActionFs, DiscoveryFs, PlanEntry } from "./types.js";
+import type { PlanEntry } from "./types.js";
 
 const {
   archivePlanMock,
@@ -35,13 +38,6 @@ const cwd = "/repo";
 const homeDir = "/home/test";
 const stdinTTYDescriptor = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
 
-function createMemFs(files: Record<string, string> = {}): ActionFs & DiscoveryFs {
-  const volume = Volume.fromJSON(files, "/");
-  volume.mkdirSync(cwd, { recursive: true });
-  volume.mkdirSync(homeDir, { recursive: true });
-  return createFsFromVolume(volume).promises as unknown as ActionFs & DiscoveryFs;
-}
-
 function plan(overrides: Partial<PlanEntry> = {}): PlanEntry {
   return {
     path: "docs/plans/feature.md",
@@ -52,6 +48,7 @@ function plan(overrides: Partial<PlanEntry> = {}): PlanEntry {
     format: "markdown",
     title: "Feature",
     updatedAt: 1,
+    readiness: "draft",
     ...overrides
   };
 }
@@ -62,6 +59,8 @@ function actionContext(row: Row): ActionContext<void> {
     rows: [row],
     filter: "",
     refresh: vi.fn(async () => undefined),
+    reloadDetail: vi.fn(),
+    openModal: vi.fn(async () => undefined),
     suspendAnd: vi.fn(async (fn) => fn()),
     toast: vi.fn(),
     confirm: vi.fn(async () => true),
@@ -102,7 +101,7 @@ describe("plan browser", () => {
       path: "docs/plans/archive/feature.md",
       absolutePath: "/repo/docs/plans/archive/feature.md"
     });
-    const fs = createMemFs({ "/repo/docs/plans/archive/feature.md": "# Feature" });
+    const fs = await createNativeFs({ "/repo/docs/plans/archive/feature.md": "# Feature" });
     const config = buildPlanExplorerConfig({
       plans: [archivedPlan],
       fs,
@@ -114,7 +113,7 @@ describe("plan browser", () => {
     expect(config.actions.map((action) => action.id)).toEqual(["edit", "unarchive", "delete"]);
     expect(config.reorder).toBeUndefined();
 
-    const rows = await config.rows();
+    const rows = await config.rows!();
     const ctx = actionContext(rows[0]!);
     await config.actions.find((action) => action.id === "unarchive")!.handler(ctx);
 
@@ -138,7 +137,7 @@ describe("plan browser", () => {
       typeLabel: "Experiment",
       detail: "minimize / open"
     });
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/feature.md": "# Feature",
       "/repo/docs/plans/metric.md": "# Metric"
     });
@@ -150,7 +149,7 @@ describe("plan browser", () => {
       onRefresh: async () => [pipelinePlan, experimentPlan]
     });
 
-    const rows = await config.rows();
+    const rows = await config.rows!();
     expect(rows).toEqual([
       {
         id: "/repo/docs/plans/feature.md",
@@ -188,7 +187,7 @@ describe("plan browser", () => {
   });
 
   it("never dumps a plan body when stdin is not a TTY and lists candidates instead", async () => {
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/feature.md": "# Feature\n\nPreview body",
       "/repo/docs/plans/second.md": "# Second\n\nOther body"
     });
@@ -208,9 +207,9 @@ describe("plan browser", () => {
       runExplorerImpl
     }).catch((thrown: unknown) => thrown as Error);
 
-    expect(error.message).toContain("Plan browsing needs an interactive terminal");
-    expect(error.message).toContain("docs/plans/feature.md");
-    expect(error.message).toContain("docs/plans/second.md");
+    expect((error as Error).message).toContain("Plan browsing needs an interactive terminal");
+    expect((error as Error).message).toContain("docs/plans/feature.md");
+    expect((error as Error).message).toContain("docs/plans/second.md");
 
     expect(runExplorerImpl).not.toHaveBeenCalled();
     expect(stdoutWrite.mock.calls.map(([chunk]) => String(chunk)).join("")).not.toContain(
@@ -219,7 +218,7 @@ describe("plan browser", () => {
   });
 
   it("never dumps a plan body when stdin TTY status is undefined", async () => {
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/feature.md": "# Feature\n\nPreview body"
     });
     const runExplorerImpl = vi.fn(async () => null);
@@ -248,7 +247,7 @@ describe("plan browser", () => {
   });
 
   it("writes no-plans output without launching the explorer", async () => {
-    const fs = createMemFs();
+    const fs = await createNativeFs();
     const runExplorerImpl = vi.fn(async () => null);
     const stdoutWrite = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
     setStdinTTY(true);
@@ -268,28 +267,34 @@ describe("plan browser", () => {
   });
 
   it("launches the explorer with discovered plans and refreshes through discovery", async () => {
-    const fs = createMemFs({
+    const fs = await createNativeFs({
       "/repo/docs/plans/feature.md": "# Feature",
       "/repo/docs/plans/second.md": "# Second"
     });
-    const timedFs = fs as ActionFs &
-      DiscoveryFs & {
-        utimes(path: string, atime: Date, mtime: Date): Promise<void>;
-      };
-    await timedFs.utimes("/repo/docs/plans/feature.md", new Date(2), new Date(2));
-    await timedFs.utimes("/repo/docs/plans/second.md", new Date(1), new Date(1));
-    const runExplorerImpl = vi.fn(async (config) => {
-      const rows = await config.rows();
-      expect(rows.map((row) => row.title)).toEqual(["feature.md", "second.md"]);
-
-      await fs.unlink("/repo/docs/plans/second.md");
-      await config.refresh!();
-      await expect(config.rows()).resolves.toEqual([
-        expect.objectContaining({ title: "feature.md" })
-      ]);
-      expect(config.actions.some((action) => action.id === "new")).toBe(false);
-      return null;
+    await setattrFusePath(fs, "/repo/docs/plans/feature.md", {
+      atimeNs: BigInt(2) * 1000000n,
+      mtimeNs: BigInt(2) * 1000000n
     });
+    await setattrFusePath(fs, "/repo/docs/plans/second.md", {
+      atimeNs: BigInt(1) * 1000000n,
+      mtimeNs: BigInt(1) * 1000000n
+    });
+    const runExplorerImpl = vi.fn(
+      async (
+        config: Parameters<NonNullable<Parameters<typeof runPlanBrowser>[0]["runExplorerImpl"]>>[0]
+      ) => {
+        const rows = await config.rows!();
+        expect(rows.map((row) => row.title)).toEqual(["feature.md", "second.md"]);
+
+        await removeFusePath(fs, "/repo/docs/plans/second.md");
+        await config.refresh!();
+        await expect(config.rows!()).resolves.toEqual([
+          expect.objectContaining({ title: "feature.md" })
+        ]);
+        expect(config.actions.some((action) => action.id === "new")).toBe(false);
+        return null;
+      }
+    );
     setStdinTTY(true);
 
     await runPlanBrowser({

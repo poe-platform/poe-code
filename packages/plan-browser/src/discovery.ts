@@ -1,5 +1,14 @@
 import path from "node:path";
-import * as fsPromises from "node:fs/promises";
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/node";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import {
+  readFuseFile,
+  readFuseDirectory,
+  resolveFusePath,
+  realpathFusePath,
+  rootFuseFileSystem,
+  statFusePath
+} from "@poe-code/safe-fs/runtime-core";
 import { parsePlan } from "@poe-code/pipeline";
 import { comparePlanReadiness } from "@poe-code/agent-harness-tools";
 import {
@@ -9,34 +18,7 @@ import {
 } from "@poe-code/poe-code-config/core";
 import { hasOwnErrorCode } from "./error-codes.js";
 import { readPlanMetadata, readSavedForLaterMetadata, splitFrontmatter } from "./format.js";
-import type { DiscoveryFs, PlanEntry, PlanKind, PlanReadiness } from "./types.js";
-
-function createDefaultFs(): DiscoveryFs {
-  return {
-    readFile: fsPromises.readFile as DiscoveryFs["readFile"],
-    writeFile: fsPromises.writeFile as DiscoveryFs["writeFile"],
-    readdir: fsPromises.readdir,
-    realpath: fsPromises.realpath,
-    stat: async (filePath) => {
-      const stat = await fsPromises.stat(filePath);
-      return {
-        isFile: () => stat.isFile(),
-        isDirectory: () => stat.isDirectory(),
-        atimeMs: stat.atimeMs,
-        mtimeMs: stat.mtimeMs
-      };
-    },
-    lstat: async (filePath: string) => {
-      const stat = await fsPromises.lstat(filePath);
-      return { isSymbolicLink: () => stat.isSymbolicLink() };
-    },
-    mkdir: async (directoryPath, mkdirOptions) => {
-      await fsPromises.mkdir(directoryPath, mkdirOptions);
-    },
-    rename: fsPromises.rename,
-    unlink: fsPromises.unlink
-  };
-}
+import type { PlanEntry, PlanKind, PlanReadiness } from "./types.js";
 
 function isNotFound(error: unknown): boolean {
   return hasOwnErrorCode(error, "ENOENT");
@@ -111,7 +93,7 @@ function isSavedForLaterPath(absolutePath: string): boolean {
 }
 
 async function resolveSharedPlanDirectory(options: {
-  fs: DiscoveryFs;
+  fs: FuseFileSystem;
   configPath: string;
   projectConfigPath: string;
   variables?: Record<string, string | undefined>;
@@ -122,7 +104,7 @@ async function resolveSharedPlanDirectory(options: {
   }
 
   const document = await readMergedDocumentReadonly(
-    options.fs as Parameters<typeof readMergedDocumentReadonly>[0],
+    options.fs,
     options.configPath,
     options.projectConfigPath
   );
@@ -180,7 +162,7 @@ function readPlanReadiness(content: string, filePath: string): PlanReadiness {
 async function discoverSharedPlans(options: {
   cwd: string;
   homeDir: string;
-  fs: DiscoveryFs;
+  fs: FuseFileSystem;
   configPath: string;
   projectConfigPath: string;
   kind?: PlanKind;
@@ -189,7 +171,7 @@ async function discoverSharedPlans(options: {
 }): Promise<PlanEntry[]> {
   const displayDir = await resolveSharedPlanDirectory(options);
   const absoluteDir = resolveAbsoluteDirectory(displayDir, options.cwd, options.homeDir);
-  const canonicalDir = await options.fs.realpath(absoluteDir).catch((error: unknown) => {
+  const canonicalDir = await realpathFusePath(options.fs, absoluteDir).catch((error: unknown) => {
     if (isNotFound(error)) {
       return undefined;
     }
@@ -232,7 +214,7 @@ async function discoverSharedPlans(options: {
 async function discoverPlanDirectoryEntries(options: {
   cwd: string;
   homeDir: string;
-  fs: DiscoveryFs;
+  fs: FuseFileSystem;
   configPath: string;
   projectConfigPath: string;
   kind?: PlanKind;
@@ -242,112 +224,139 @@ async function discoverPlanDirectoryEntries(options: {
   savedForLaterDirectory: boolean;
   archived?: boolean;
 }): Promise<PlanEntry[]> {
-  let entries: string[];
+  let root;
   try {
-    entries = await options.fs.readdir(options.absoluteDir);
+    root = await resolveFusePath(options.fs, options.absoluteDir);
   } catch (error) {
-    if (isNotFound(error)) {
-      return [];
-    }
+    if (isNotFound(error)) return [];
     throw error;
   }
-
-  const plans: PlanEntry[] = [];
-  for (const name of entries) {
-    if (!isSupportedPlanFile(name)) {
-      continue;
-    }
-
-    const absolutePath = path.join(options.absoluteDir, name);
-    const canonicalPath = await options.fs.realpath(absolutePath).catch((error: unknown) => {
-      if (isNotFound(error)) {
-        return undefined;
+  let failed = false;
+  try {
+    if (
+      new TextDecoder("utf-8", { fatal: true }).decode(root.canonicalPath.bytes()) !==
+      path.resolve(options.absoluteDir)
+    )
+      throw new Error(`Plan directory must not be a symbolic link: ${options.displayDir}`);
+    const fs = rootFuseFileSystem(options.fs, root);
+    const entries = await readFuseDirectory(fs, "/");
+    const plans: PlanEntry[] = [];
+    for (const entry of entries) {
+      const name = new TextDecoder("utf-8", { fatal: true }).decode(entry.name);
+      if (!isSupportedPlanFile(name)) {
+        continue;
       }
-      throw error;
-    });
-    if (canonicalPath === undefined) {
-      continue;
-    }
-    if (canonicalPath !== path.resolve(absolutePath)) {
-      throw new Error(
-        `Plan file must not be a symbolic link: ${path.join(options.displayDir, name)}`
+
+      const absolutePath = path.join(options.absoluteDir, name);
+      const stat = await statFusePath(fs, `/${name}`, { followFinal: false }).catch(
+        (error: unknown) => {
+          if (isNotFound(error)) {
+            return undefined;
+          }
+          throw error;
+        }
       );
-    }
-    const stat = await options.fs.stat(absolutePath).catch((error: unknown) => {
-      if (isNotFound(error)) {
-        return undefined;
+      if (stat === undefined) {
+        continue;
       }
-      throw error;
-    });
-    if (stat === undefined) {
-      continue;
-    }
-    if (!stat.isFile()) {
-      continue;
-    }
+      if (stat.type === "symlink") {
+        try {
+          await statFusePath(fs, `/${name}`);
+        } catch (error) {
+          if (isNotFound(error)) continue;
+        }
+        throw new Error(
+          `Plan file must not be a symbolic link: ${path.join(options.displayDir, name)}`
+        );
+      }
+      if (stat.type !== "file") {
+        continue;
+      }
 
-    const displayPath = path.join(options.displayDir, name);
-    const content = await options.fs.readFile(absolutePath, "utf8");
-    let kind = classifyPlanKind(content, displayPath, options.archived);
-    const savedForLater = options.savedForLaterDirectory
-      ? (readSavedForLaterMetadata(content, displayPath) ?? {})
-      : readSavedForLaterMetadata(content, displayPath);
+      const displayPath = path.join(options.displayDir, name);
+      const content = new TextDecoder().decode(
+        await readFuseFile(fs, `/${name}`, { noFollow: true })
+      );
+      let kind = classifyPlanKind(content, displayPath, options.archived);
+      const savedForLater = options.savedForLaterDirectory
+        ? (readSavedForLaterMetadata(content, displayPath) ?? {})
+        : readSavedForLaterMetadata(content, displayPath);
 
-    let metadata: Awaited<ReturnType<typeof readPlanMetadata>>;
-    try {
-      metadata = await readPlanMetadata({
-        kind,
-        absolutePath,
+      let metadata: Awaited<ReturnType<typeof readPlanMetadata>>;
+      try {
+        metadata = await readPlanMetadata({
+          kind,
+          absolutePath: `/${name}`,
+          path: displayPath,
+          fs,
+          content
+        });
+      } catch (error) {
+        if (!options.archived || kind === "plan") throw error;
+        kind = "plan";
+        metadata = await readPlanMetadata({
+          kind,
+          absolutePath: `/${name}`,
+          path: displayPath,
+          fs,
+          content
+        });
+      }
+
+      if (options.kind && kind !== options.kind) {
+        continue;
+      }
+
+      plans.push({
         path: displayPath,
-        fs: options.fs,
-        content
-      });
-    } catch (error) {
-      if (!options.archived || kind === "plan") throw error;
-      kind = "plan";
-      metadata = await readPlanMetadata({
-        kind,
         absolutePath,
-        path: displayPath,
-        fs: options.fs,
-        content
+        kind,
+        typeLabel: getPlanTypeLabel(kind),
+        runner: getPlanRunner(kind),
+        format: metadata.format,
+        title: metadata.title,
+        detail: metadata.detail,
+        updatedAt: Number(stat.mtimeNs ?? 0n) / 1e6,
+        readiness: readPlanReadiness(content, displayPath),
+        ...(savedForLater === undefined ? {} : { savedForLater })
       });
     }
 
-    if (options.kind && kind !== options.kind) {
-      continue;
-    }
-
-    plans.push({
-      path: displayPath,
-      absolutePath,
-      kind,
-      typeLabel: getPlanTypeLabel(kind),
-      runner: getPlanRunner(kind),
-      format: metadata.format,
-      title: metadata.title,
-      detail: metadata.detail,
-      updatedAt: stat.mtimeMs,
-      readiness: readPlanReadiness(content, displayPath),
-      ...(savedForLater === undefined ? {} : { savedForLater })
+    return plans;
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    await root.forget().catch((error: unknown) => {
+      if (!failed) throw error;
     });
   }
-
-  return plans;
 }
 
 export async function discoverAllPlans(options: {
   cwd: string;
   homeDir: string;
-  fs?: DiscoveryFs;
+  fs?: FuseFileSystem;
   configPath: string;
   projectConfigPath: string;
   kind?: PlanKind;
   archived?: boolean;
   variables?: Record<string, string | undefined>;
 }): Promise<PlanEntry[]> {
-  const fs = options.fs ?? createDefaultFs();
-  const results = await discoverSharedPlans({ ...options, fs });
+  const fs = options.fs ?? (await openRealFuseFileSystem("/"));
+  let failed = false;
+  let results: PlanEntry[];
+  try {
+    results = await discoverSharedPlans({ ...options, fs });
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    if (!options.fs)
+      await fs.destroy().catch((error: unknown) => {
+        if (!failed) throw error;
+      });
+  }
 
   return results.sort((left, right) => {
     const leftSaved = isSavedForLaterPath(left.absolutePath) ? 1 : 0;

@@ -1,7 +1,8 @@
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { runExplorer, type ExplorerConfig } from "toolcraft-design";
 import { discoverAllPlans } from "./discovery.js";
 import { buildPlanExplorerConfig } from "./explorer-config.js";
-import type { ActionFs, DiscoveryFs, PlanKind } from "./types.js";
+import type { PlanKind } from "./types.js";
 
 type RunExplorerImpl = (config: ExplorerConfig<void>) => Promise<void | null>;
 
@@ -10,7 +11,7 @@ export async function runPlanBrowser(options: {
   homeDir: string;
   configPath: string;
   projectConfigPath: string;
-  fs: DiscoveryFs & Partial<ActionFs>;
+  fs: FuseFileSystem;
   kind?: PlanKind;
   archived?: boolean;
   variables?: Record<string, string | undefined>;
@@ -49,7 +50,7 @@ export async function runPlanBrowser(options: {
   const config = buildPlanExplorerConfig({
     plans,
     archived: options.archived,
-    fs: options.fs as ActionFs & DiscoveryFs,
+    fs: options.fs,
     variables: options.variables ?? process.env,
     homeDir: options.homeDir,
     onRefresh: discover

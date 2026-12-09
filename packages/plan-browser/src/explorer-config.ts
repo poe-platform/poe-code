@@ -1,3 +1,5 @@
+import { statFusePath, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+import { FsError, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import path from "node:path";
 import { formatPlanReadinessLabel } from "@poe-code/agent-harness-tools";
 import type { Action, ExplorerConfig, Row } from "toolcraft-design";
@@ -12,17 +14,17 @@ import {
   unarchivePlan
 } from "./actions.js";
 import { loadPlanPreviewMarkdown } from "./format.js";
-import type { ActionFs, DiscoveryFs, PlanEntry } from "./types.js";
+import type { PlanEntry } from "./types.js";
 
 export interface BuildPlanExplorerConfigOptions {
   plans: PlanEntry[];
   archived?: boolean;
-  fs: ActionFs & DiscoveryFs;
+  fs: FuseFileSystem;
   variables: Record<string, string | undefined>;
   homeDir?: string;
   onRefresh: () => Promise<PlanEntry[]>;
   promptSaveReason?: (entry: PlanEntry) => Promise<string | null>;
-  loadDetailMarkdown?: (entry: PlanEntry, fs: ActionFs & DiscoveryFs) => Promise<string>;
+  loadDetailMarkdown?: (entry: PlanEntry, fs: FuseFileSystem) => Promise<string>;
 }
 
 export function buildPlanExplorerConfig(
@@ -51,7 +53,7 @@ export function buildPlanExplorerConfig(
       handler: async (ctx) => {
         const entry = getEntry(entryByRowId, ctx.row.id);
         const readiness = entry.readiness === "ready" ? "draft" : "ready";
-        await setPlanReadiness(entry.absolutePath, readiness, options.fs as ActionFs);
+        await setPlanReadiness(entry.absolutePath, readiness, options.fs);
         preserveOrderOnNextRefresh = true;
         try {
           await ctx.refresh();
@@ -81,7 +83,7 @@ export function buildPlanExplorerConfig(
       handler: async (ctx) => {
         const entry = getEntry(entryByRowId, ctx.row.id);
         if (isSavedForLaterEntry(entry)) {
-          await restorePlanFromLater(entry, options.fs as ActionFs);
+          await restorePlanFromLater(entry, options.fs);
           try {
             await ctx.refresh();
             ctx.toast(`Restored ${path.basename(entry.path)}`, "info");
@@ -109,7 +111,7 @@ export function buildPlanExplorerConfig(
           return;
         }
 
-        await savePlanForLater(entry, options.fs as ActionFs, { reason });
+        await savePlanForLater(entry, options.fs, { reason });
         try {
           await ctx.refresh();
           ctx.toast(`Saved ${path.basename(entry.path)} for later`, "info");
@@ -125,7 +127,7 @@ export function buildPlanExplorerConfig(
       destructive: true,
       handler: async (ctx) => {
         const entry = getEntry(entryByRowId, ctx.row.id);
-        await archivePlan(entry, options.fs as ActionFs);
+        await archivePlan(entry, options.fs);
         try {
           await ctx.refresh();
           ctx.toast(`Archived ${path.basename(entry.path)}`, "warning");
@@ -140,7 +142,7 @@ export function buildPlanExplorerConfig(
       label: "Unarchive",
       handler: async (ctx) => {
         const entry = getEntry(entryByRowId, ctx.row.id);
-        await unarchivePlan(entry, options.fs as ActionFs);
+        await unarchivePlan(entry, options.fs);
         try {
           await ctx.refresh();
           ctx.toast(`Unarchived ${path.basename(entry.path)}`, "info");
@@ -156,7 +158,7 @@ export function buildPlanExplorerConfig(
       destructive: true,
       handler: async (ctx) => {
         const entry = getEntry(entryByRowId, ctx.row.id);
-        await deletePlan(entry, options.fs as ActionFs);
+        await deletePlan(entry, options.fs);
         try {
           await ctx.refresh();
           ctx.toast(`Deleted ${path.basename(entry.path)}`, "error");
@@ -233,17 +235,42 @@ export function buildPlanExplorerConfig(
                 : undefined;
               const next = sameOrderingGroup(nextCandidate, moved) ? nextCandidate : undefined;
 
-              const [movedStat, previousStat, nextStat] = await Promise.all([
-                options.fs.stat(moved.absolutePath),
-                previous === undefined ? undefined : options.fs.stat(previous.absolutePath),
-                next === undefined ? undefined : options.fs.stat(next.absolutePath)
-              ]);
-              const updatedAt = resolveMovedTimestamp(previousStat?.mtimeMs, nextStat?.mtimeMs);
-              await options.fs.utimes(
-                moved.absolutePath,
-                new Date(movedStat.atimeMs ?? movedStat.mtimeMs),
-                new Date(updatedAt)
-              );
+              if (!options.fs.setattr) throw new FsError("ENOTSUP");
+              const movedFile = await resolveFusePath(options.fs, moved.absolutePath, {
+                followFinal: false
+              });
+              let failed = false;
+              try {
+                if (movedFile.attr.type !== "file")
+                  throw new Error(`Plan must be a regular file: ${moved.path}`);
+                const [previousStat, nextStat] = await Promise.all([
+                  previous === undefined
+                    ? undefined
+                    : statFusePath(options.fs, previous.absolutePath, { followFinal: false }),
+                  next === undefined
+                    ? undefined
+                    : statFusePath(options.fs, next.absolutePath, { followFinal: false })
+                ]);
+                const updatedAt = resolveMovedTimestamp(
+                  previousStat?.mtimeNs === undefined
+                    ? undefined
+                    : Number(previousStat.mtimeNs) / 1e6,
+                  nextStat?.mtimeNs === undefined ? undefined : Number(nextStat.mtimeNs) / 1e6
+                );
+                await options.fs.setattr!(movedFile.ino, {
+                  ...(movedFile.attr.atimeNs === undefined
+                    ? {}
+                    : { atimeNs: movedFile.attr.atimeNs }),
+                  mtimeNs: BigInt(Math.round(updatedAt * 1e6))
+                });
+              } catch (error) {
+                failed = true;
+                throw error;
+              } finally {
+                await movedFile.forget().catch((error: unknown) => {
+                  if (!failed) throw error;
+                });
+              }
               await ctx.refresh();
               ctx.toast(`Reordered ${path.basename(moved.path)}`, "info");
             }

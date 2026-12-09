@@ -67,6 +67,8 @@ It also respects the existing environment variable:
 - `editPlan()`
 - `setPlanReadiness()`
 
+Filesystem arguments use the shared native `FuseFileSystem` core. Injected cores remain owned by the caller. Discovery opens and closes its own native host core when `fs` is omitted. Archive and restore retain admitted directory inodes and never overwrite an existing destination.
+
 Archive and delete are marked as destructive explorer actions. The explorer owns
 the confirmation prompt before dispatching either file action.
 

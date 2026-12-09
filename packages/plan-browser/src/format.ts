@@ -1,13 +1,12 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import path from "node:path";
 import { parsePlan, type PipelineTask } from "@poe-code/pipeline";
-import {
-  parseExperimentFrontmatter,
-  type ExperimentFrontmatter
-} from "@poe-code/experiment-loop";
+import { parseExperimentFrontmatter, type ExperimentFrontmatter } from "@poe-code/experiment-loop";
 import { parseFrontmatter, type RalphFrontmatter } from "@poe-code/ralph";
 import { parseSuperintendentDoc } from "@poe-code/superintendent";
 import { parseDocument, stringify } from "yaml";
-import type { DiscoveryFs, PlanEntry, SavedForLaterMetadata } from "./types.js";
+import type { PlanEntry, SavedForLaterMetadata } from "./types.js";
 
 const FRONTMATTER_FENCE = "---";
 
@@ -42,17 +41,15 @@ export function formatRalphDetail(frontmatter: RalphFrontmatter): string {
   return parts.join(" · ");
 }
 
-export function formatExperimentDetail(
-  frontmatter: ExperimentFrontmatter,
-  state: string
-): string {
+export function formatExperimentDetail(frontmatter: ExperimentFrontmatter, state: string): string {
   const parts: string[] = [];
 
-  const metrics = frontmatter.metric === undefined
-    ? []
-    : Array.isArray(frontmatter.metric)
-      ? frontmatter.metric
-      : [frontmatter.metric];
+  const metrics =
+    frontmatter.metric === undefined
+      ? []
+      : Array.isArray(frontmatter.metric)
+        ? frontmatter.metric
+        : [frontmatter.metric];
   if (metrics.length > 0) {
     const directions = Array.from(new Set(metrics.map((metric) => metric.direction)));
     parts.push(directions.join("/"));
@@ -77,9 +74,10 @@ function parseSavedForLaterMetadata(value: unknown): SavedForLaterMetadata | und
   }
 
   const reasonValue = getOwnEntry(value, "reason");
-  const reason = typeof reasonValue === "string" && reasonValue.trim().length > 0
-    ? reasonValue.trim()
-    : undefined;
+  const reason =
+    typeof reasonValue === "string" && reasonValue.trim().length > 0
+      ? reasonValue.trim()
+      : undefined;
 
   return reason === undefined ? {} : { reason };
 }
@@ -150,7 +148,10 @@ function readBody(content: string, bodyStart: number): string {
   return content.slice(bodyStart);
 }
 
-export function splitFrontmatter(content: string, filePath: string): {
+export function splitFrontmatter(
+  content: string,
+  filePath: string
+): {
   body: string;
   data: Record<string, unknown> | undefined;
 } {
@@ -205,7 +206,11 @@ export function readSavedForLaterMetadata(
     : parseSavedForLaterMetadata(getOwnEntry(data, "saved_for_later"));
 }
 
-function setSavedForLaterReasonInYaml(yamlContent: string, filePath: string, reason: string): string {
+function setSavedForLaterReasonInYaml(
+  yamlContent: string,
+  filePath: string,
+  reason: string
+): string {
   const document = parseDocument(yamlContent.trim().length > 0 ? yamlContent : "{}");
   if (document.errors.length > 0) {
     throw new Error(`${filePath}: invalid YAML: ${document.errors[0]?.message}`);
@@ -260,9 +265,7 @@ export function formatSuperintendentDetail(frontmatter: Record<string, unknown>)
 
   if (state === "review") {
     const reviewTurn = status === undefined ? undefined : getOwnEntry(status, "review_turn");
-    return typeof reviewTurn === "number"
-      ? `review ${reviewTurn}`
-      : "review";
+    return typeof reviewTurn === "number" ? `review ${reviewTurn}` : "review";
   }
 
   if (state.length > 0) {
@@ -324,10 +327,7 @@ function formatPipelineTaskDetails(task: PipelineTask): string | null {
   return entries.length > 0 ? `Step status: ${entries.join(", ")}` : null;
 }
 
-export function formatPipelinePlanMarkdown(options: {
-  title: string;
-  content: string;
-}): string {
+export function formatPipelinePlanMarkdown(options: { title: string; content: string }): string {
   const plan = parsePlan(options.content);
   const lines: string[] = [
     `# ${options.title}`,
@@ -365,11 +365,13 @@ function resolveExperimentJournalPath(absolutePath: string): string {
 }
 
 export async function readExperimentState(
-  fs: Pick<DiscoveryFs, "readFile">,
+  fs: FuseFileSystem,
   absolutePath: string
 ): Promise<string> {
   try {
-    const content = await fs.readFile(resolveExperimentJournalPath(absolutePath), "utf8");
+    const content = new TextDecoder().decode(
+      await readFuseFile(fs, resolveExperimentJournalPath(absolutePath), { noFollow: true })
+    );
     return getLastExperimentState(content);
   } catch (error) {
     const code = isRecord(error) ? getOwnEntry(error, "code") : undefined;
@@ -382,9 +384,11 @@ export async function readExperimentState(
 
 export async function loadPlanPreviewMarkdown(
   entry: Pick<PlanEntry, "absolutePath" | "format" | "kind" | "title">,
-  fs: Pick<DiscoveryFs, "readFile">
+  fs: FuseFileSystem
 ): Promise<string> {
-  const content = await fs.readFile(entry.absolutePath, "utf8");
+  const content = new TextDecoder().decode(
+    await readFuseFile(fs, entry.absolutePath, { noFollow: true })
+  );
 
   if (entry.kind === "pipeline") {
     return formatPipelinePlanMarkdown({
@@ -409,11 +413,14 @@ export async function readPlanMetadata(options: {
   kind: PlanEntry["kind"];
   absolutePath: string;
   path: string;
-  fs: Pick<DiscoveryFs, "readFile">;
+  fs: FuseFileSystem;
   content?: string;
 }): Promise<Pick<PlanEntry, "title" | "detail" | "format">> {
   const content = normalizeLineEndings(
-    options.content ?? await options.fs.readFile(options.absolutePath, "utf8")
+    options.content ??
+      new TextDecoder().decode(
+        await readFuseFile(options.fs, options.absolutePath, { noFollow: true })
+      )
   );
   const fallbackName = path.basename(options.path);
 

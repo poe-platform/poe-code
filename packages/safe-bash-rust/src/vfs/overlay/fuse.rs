@@ -1,4 +1,5 @@
 mod copy_up;
+mod namespace;
 use crate::CancellationToken;
 use crate::vfs::fuse::*;
 use crate::vfs::{EntryIdentity, VfsEntryKind};
@@ -71,6 +72,7 @@ impl Cursor {
 #[derive(Clone)]
 struct Directory {
     node: u64,
+    generation: u64,
     layers: [Option<(FuseInode, FuseDirectoryHandle)>; 2],
     cursor: Cursor,
     high_water: u64,
@@ -890,7 +892,7 @@ impl FuseFileSystem for OverlayFuse {
                     }
                 }
                 let (layer, backing) = if open.access.writable() {
-                    (0, self.copy_up(ino.id, &controls).await?)
+                    (0, self.copy_up(ino.id, &controls, &Default::default()).await?)
                 } else {
                     node.selected()
                 };
@@ -936,6 +938,15 @@ impl FuseFileSystem for OverlayFuse {
                 }
             })
         })
+    }
+    fn mkdir<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &'a [u8],
+        mode: u32,
+        options: &'a FuseMkdirOptions<'a>,
+    ) -> FuseFuture<'a, FuseDirectoryCreation> {
+        Box::pin(self.make_directory(parent, name, mode, options))
     }
     fn file_info(
         &self,
@@ -1056,6 +1067,7 @@ impl FuseFileSystem for OverlayFuse {
         let (node, _operation) = self.admit(ino)?;
         let mut directory = Directory {
             node: ino.id,
+            generation: self.state.lock().unwrap().generation,
             layers: [None, None],
             cursor: Cursor::default(),
             high_water: 0,
@@ -1111,6 +1123,9 @@ impl FuseFileSystem for OverlayFuse {
             let operation = self.operation(&mut state, vec![ino], Some(dh.id))?;
             (held, operation)
         };
+        if held.generation != self.state.lock().unwrap().generation {
+            return Err("EAGAIN: overlay directory changed".into());
+        }
         for (layer, backing) in held.layers.iter().enumerate() {
             if let Some((ino, dh)) = backing {
                 self.layers[layer].readdir(*ino, *dh, 0, 0, options)?;
@@ -1138,9 +1153,15 @@ impl FuseFileSystem for OverlayFuse {
             return Err("EAGAIN: overlay directory changed".into());
         }
         let entries = self.page(&held, &mut cursor, maximum, options)?;
-        if let Some(held) = self.state.lock().unwrap().directories.get_mut(&dh.id) {
-            held.cursor = cursor;
-            held.high_water = held.high_water.max(cursor.ordinal);
+        {
+            let mut state = self.state.lock().unwrap();
+            if held.generation != state.generation {
+                return Err("EAGAIN: overlay directory changed".into());
+            }
+            if let Some(held) = state.directories.get_mut(&dh.id) {
+                held.cursor = cursor;
+                held.high_water = held.high_water.max(cursor.ordinal);
+            }
         }
         Ok(FuseDirectoryPage {
             entries,

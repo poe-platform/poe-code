@@ -31,6 +31,13 @@ export class PythonDirectory {
   this.#tail=work.catch(()=>{});return work;
  }
  close():Promise<void>{
-  return this.#closing??=this.#tail.then(async()=>{this.#first=undefined;await this.#iterator.return?.();});
+  return this.#closing??=this.#tail.then(async()=>{
+   this.#first=undefined;
+   try{await this.#iterator.return?.();}
+   catch(error){
+    const signal=this.#options.signal;
+    if(!signal?.aborted||!Object.is(error,signal.reason))throw error;
+   }
+  });
  }
 }

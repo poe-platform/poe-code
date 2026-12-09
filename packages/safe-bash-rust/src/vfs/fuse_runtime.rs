@@ -1,4 +1,10 @@
 //! Path traversal over retained FUSE authority, shared by filesystem consumers.
+mod io;
+pub use io::{
+    FuseReadOptions, FuseReadStream, OpenedFuseFile, open_fuse_file, read_fuse_file,
+    read_fuse_file_stream,
+};
+
 use super::VfsEntryKind;
 use super::fuse::*;
 use std::collections::VecDeque;

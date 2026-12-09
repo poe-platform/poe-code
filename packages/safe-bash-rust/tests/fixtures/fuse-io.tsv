@@ -1,0 +1,13 @@
+file	stream	0	-	-	OK	616263646566
+file	stream	1	4	-	OK	626364
+file	stream	6	-	-	OK	-
+file	stream	0	0	-	OK	-
+file	stream	4	3	-	EINVAL	-
+file	stream	0	-	5	EFBIG	-
+file	stream	0	-	6	OK	616263646566
+file	collect	0	-	5	EFBIG	-
+file	collect	0	-	6	OK	616263646566
+null	collect	0	-	-	OK	-
+zero	collect	0	-	-	EFBIG	-
+zero	stream	0	5	-	OK	0000000000
+directory	collect	0	-	-	EISDIR	-

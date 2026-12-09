@@ -390,6 +390,18 @@ impl FuseFileSystem for GatedFs {
             self.inner.symlink(parent, name, target, options).await
         })
     }
+    fn publish_symlink<'a>(&'a self, parent: FuseInode, name: &'a [u8], target: &'a [u8], options: &'a FusePublicationOptions<'a>) -> FuseFuture<'a, FuseEntry> {
+        Box::pin(async move {
+            use std::future::Future;
+            let mut ready = Box::pin(self.gate.cancelled());
+            let mut cancel = options.mutation.operation.cancel.map(|token| Box::pin(token.cancelled()));
+            std::future::poll_fn(|cx| {
+                if cancel.as_mut().is_some_and(|cancel| cancel.as_mut().poll(cx).is_ready()) { return std::task::Poll::Ready(options.mutation.operation.check()); }
+                ready.as_mut().poll(cx).map(|_| Ok(()))
+            }).await?;
+            self.inner.publish_symlink(parent, name, target, options).await
+        })
+    }
     fn publish<'a>(&'a self, parent: FuseInode, name: &'a [u8], source: Box<dyn FuseByteSource + 'a>, options: &'a FusePublicationOptions<'a>) -> FuseFuture<'a, FusePublishedEntry> {
         self.inner.publish(parent, name, source, options)
     }
@@ -1881,4 +1893,48 @@ fn overlay_anonymous_cancellation_after_backing_acquisition_releases_private_fil
     assert!(result.unwrap_err().starts_with("ECANCELED:"));
     assert_eq!(upper.releases.load(std::sync::atomic::Ordering::Relaxed), 1);
     block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_symlink_publication_replaces_lower_and_keeps_retained_target() {
+    let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+    let link = block_on(lower.symlink(lower.root(), b"link", b"before", &Default::default())).unwrap(); lower.forget(link.ino, 1).unwrap();
+    let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+    let before = fs.lookup(fs.root(), b"link", &Default::default()).unwrap();
+    let after = block_on(fs.publish_symlink(fs.root(), b"link", b"after", &FusePublicationOptions { expected: before.stat.revision.clone(), ..Default::default() })).unwrap();
+    assert_ne!(before.ino, after.ino);
+    assert_eq!(fs.readlink(before.ino, &Default::default()).unwrap(), b"before");
+    assert_eq!(fs.readlink(after.ino, &Default::default()).unwrap(), b"after");
+    let current = fs.lookup(fs.root(), b"link", &Default::default()).unwrap(); assert_eq!(current.ino, after.ino);
+    assert!(block_on(fs.publish_symlink(fs.root(), b"link", b"stale", &FusePublicationOptions { expected: before.stat.revision, ..Default::default() })).unwrap_err().starts_with("EAGAIN:"));
+    fs.forget(before.ino, 1).unwrap(); fs.forget(after.ino, 2).unwrap(); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_symlink_publication_checks_target_before_copy_up() {
+    let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+    let dir = block_on(lower.mkdir(lower.root(), b"parent", 0o755, &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap();
+    let fs = OverlayFuse::new(lower, upper.clone()).unwrap(); let parent = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
+    for target in [b"".as_slice(), b"invalid\0target".as_slice()] {
+        assert!(block_on(fs.publish_symlink(parent.ino, b"link", target, &Default::default())).unwrap_err().starts_with("EINVAL:"));
+    }
+    assert!(upper.lookup(upper.root(), b"parent", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    fs.forget(parent.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_symlink_publication_checks_lower_revision_at_the_upper_commit() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
+    seed(lower.as_ref(), b"/file", b"original");
+    let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+    let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    let options = FusePublicationOptions { expected: file.stat.revision, ..Default::default() };
+    let mut pending = fs.publish_symlink(fs.root(), b"file", b"target", &options);
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(pending.as_mut().poll(&mut cx).is_pending()); fs.forget(file.ino, 1).unwrap();
+    seed(lower.as_ref(), b"/file", b"concurrent"); upper.gate.cancel();
+    assert!(block_on(pending).unwrap_err().starts_with("EAGAIN:"));
+    assert!(upper.lookup(upper.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), b"concurrent"); block_on(fs.destroy()).unwrap();
 }

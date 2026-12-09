@@ -993,7 +993,19 @@ impl FuseFileSystem for OverlayFuse {
         source: Box<dyn FuseByteSource + 'a>,
         options: &'a FusePublicationOptions<'a>,
     ) -> FuseFuture<'a, FusePublishedEntry> {
-        Box::pin(self.publish_file(parent, name, source, options))
+        Box::pin(self.publish_entry(parent, name, publication::Content::File(source), options))
+    }
+    fn publish_symlink<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &'a [u8],
+        target: &'a [u8],
+        options: &'a FusePublicationOptions<'a>,
+    ) -> FuseFuture<'a, FuseEntry> {
+        Box::pin(async move {
+            self.publish_entry(parent, name, publication::Content::Symlink(target), options)
+                .await.map(|published| published.entry)
+        })
     }
     fn mkdir<'a>(
         &'a self,

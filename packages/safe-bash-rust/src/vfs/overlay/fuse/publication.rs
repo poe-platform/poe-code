@@ -1,11 +1,16 @@
 use super::*;
 
+pub(super) enum Content<'a> {
+    File(Box<dyn FuseByteSource + 'a>),
+    Symlink(&'a [u8]),
+}
+
 impl OverlayFuse {
-    pub(super) async fn publish_file<'a>(
+    pub(super) async fn publish_entry<'a>(
         &'a self,
         parent: FuseInode,
         name: &'a [u8],
-        source: Box<dyn FuseByteSource + 'a>,
+        content: Content<'a>,
         options: &'a FusePublicationOptions<'a>,
     ) -> Result<FusePublishedEntry, String> {
         let result = async {
@@ -13,6 +18,17 @@ impl OverlayFuse {
             std::str::from_utf8(name).map_err(|_| "ENOTSUP: overlay names require UTF-8")?;
             if options.mode.is_some_and(|mode| mode > 0o7777) {
                 return Err("EINVAL: invalid publication mode".into());
+            }
+            if let Content::Symlink(target) = &content {
+                if target.is_empty() || target.contains(&0) {
+                    return Err("EINVAL: invalid symlink target".into());
+                }
+                if options.max_bytes.is_some_and(|limit| target.len() > limit) {
+                    return Err("EFBIG: symlink target exceeds publication limit".into());
+                }
+                if options.preserve_identity {
+                    return Err("ENOTSUP: symlink identity publication unavailable".into());
+                }
             }
             if options.backup.is_some() || !options.remove.is_empty() || options.own_cleanup {
                 return Err("ENOTSUP: overlay publication cleanup and companion mutations unavailable".into());
@@ -45,8 +61,11 @@ impl OverlayFuse {
                 Some(expected) if existing.as_ref().and_then(|(_, entry)| entry.stat.revision.as_ref()) != Some(expected) => return Err("EAGAIN: overlay publication target changed".into()),
                 _ => (),
             }
-            if existing.as_ref().is_some_and(|(_, entry)| entry.stat.metadata.kind != VfsEntryKind::File) {
-                return Err("EINVAL: publication target is not a regular file".into());
+            if existing.as_ref().is_some_and(|(_, entry)| {
+                entry.stat.metadata.kind != VfsEntryKind::File
+                    && (!matches!(&content, Content::Symlink(_)) || entry.stat.metadata.kind != VfsEntryKind::Symlink)
+            }) {
+                return Err("EINVAL: invalid publication target kind".into());
             }
             let parent_node = self.state.lock().unwrap().nodes[&parent.id].clone();
             let existing_node = existing.as_ref().map(|(_, entry)| self.state.lock().unwrap().nodes[&entry.ino.id].clone());
@@ -83,7 +102,13 @@ impl OverlayFuse {
             // Producer callbacks may create scratch entries through this view.
             // Atomic backing observations still guard the destination at commit.
             drop(mutation);
-            let published = self.layers[0].publish(upper, name, source, &mapped).await?;
+            let published = match content {
+                Content::File(source) => self.layers[0].publish(upper, name, source, &mapped).await?,
+                Content::Symlink(target) => FusePublishedEntry {
+                    entry: self.layers[0].publish_symlink(upper, name, target, &mapped).await?,
+                    cleanup: None,
+                },
+            };
             let backing = published.entry.ino;
             match self.adopt_upper(parent, name, published.entry) {
                 Ok(entry) => Ok(FusePublishedEntry { entry, cleanup: None }),

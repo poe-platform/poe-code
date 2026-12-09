@@ -193,6 +193,18 @@ pub struct FuseMkdirOptions<'a> {
 }
 
 #[derive(Default)]
+pub struct FuseRenameOptions<'a> {
+    pub mutation: FuseMutationOptions<'a>,
+    pub no_replace: bool,
+}
+
+#[derive(Default)]
+pub struct FuseLinkOptions<'a> {
+    pub mutation: FuseMutationOptions<'a>,
+    pub expected: FuseExpected,
+}
+
+#[derive(Default)]
 pub struct FuseRemoveOptions<'a> {
     pub mutation: FuseMutationOptions<'a>,
     pub expected: Option<FuseRevision>,
@@ -394,6 +406,25 @@ pub trait FuseFileSystem: Send + Sync {
         _options: &FuseMutationOptions<'_>,
     ) -> Result<FuseEntry, String> {
         Err("ENOTSUP: symlink creation unavailable".into())
+    }
+    fn rename(
+        &self,
+        _parent: FuseInode,
+        _name: &[u8],
+        _destination: FuseInode,
+        _new_name: &[u8],
+        _options: &FuseRenameOptions<'_>,
+    ) -> Result<(), String> {
+        Err("ENOTSUP: rename unavailable".into())
+    }
+    fn link(
+        &self,
+        _ino: FuseInode,
+        _parent: FuseInode,
+        _name: &[u8],
+        _options: &FuseLinkOptions<'_>,
+    ) -> Result<FuseEntry, String> {
+        Err("ENOTSUP: hardlinks unavailable".into())
     }
     fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String>;
     fn readlink(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;

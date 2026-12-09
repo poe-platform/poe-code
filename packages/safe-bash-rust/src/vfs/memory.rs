@@ -507,6 +507,80 @@ impl Default for MemoryVfs {
 }
 
 impl MemoryVfs {
+    fn rename_nodes_locked(state: &mut MemoryState, from: String, to: String, no_replace: bool) -> Result<bool, String> {
+        let node = state.nodes.get(&from).ok_or("ENOENT: missing rename source")?;
+        let is_dir = matches!(node, MemoryNode::Directory { .. });
+        let target = state.nodes.get(&to);
+        let target_dir = matches!(target, Some(MemoryNode::Directory { .. }));
+        if no_replace && target.is_some() {
+            return Err("EEXIST: file already exists".into());
+        }
+        if from == to || target.is_some_and(|other| other.ino() == node.ino()) {
+            return Ok(false);
+        }
+        let prefix = format!("{from}/");
+        if is_dir && to.starts_with(&prefix) {
+            return Err("EINVAL: invalid argument".into());
+        }
+        for path in [&from, &to] {
+            let parent = parent_posix_path(path).unwrap();
+            if let Some(MemoryNode::Directory { mode, .. }) = state.nodes.get(&parent)
+                && mode & 0o300 != 0o300
+            {
+                return Err("EACCES: permission denied".into());
+            }
+        }
+        if target.is_some() {
+            if !is_dir && target_dir {
+                return Err("EISDIR: illegal operation on a directory".into());
+            }
+            if is_dir && !target_dir {
+                return Err("ENOTDIR: not a directory".into());
+            }
+            let children = format!("{to}/");
+            if target_dir
+                && state
+                    .nodes
+                    .range(children.clone()..)
+                    .next()
+                    .is_some_and(|(k, _)| k.starts_with(&children))
+            {
+                return Err("ENOTEMPTY: directory not empty".into());
+            }
+        }
+        let mut paths = vec![from.clone()];
+        if is_dir {
+            paths.extend(
+                state
+                    .nodes
+                    .range(prefix.clone()..)
+                    .take_while(|(k, _)| k.starts_with(&prefix))
+                    .map(|(k, _)| k.clone()),
+            );
+        }
+        for old in &paths {
+            state.admit_namespace_path(&format!("{to}{}", &old[from.len()..]))?;
+        }
+        if target.is_some() { Self::unlink_locked(state, &to); }
+        for old in paths {
+            let mut node = state.take_node(&old).unwrap();
+            if old == from {
+                let now = super::now_ms();
+                state.parent_changed(&from, now);
+                state.parent_changed(&to, now);
+                node.status_changed(&mut state.files, now);
+            }
+            let new = format!("{to}{}", &old[from.len()..]);
+            if matches!(node, MemoryNode::Directory { .. }) {
+                state.removed_directory(&old);
+                state.insert_directory(new, node);
+            } else {
+                state.insert_node(new, node);
+            }
+        }
+        Ok(true)
+    }
+
     fn install_symlink(
         &self,
         target: &str,
@@ -2799,70 +2873,7 @@ impl SafeBashFs for MemoryVfs {
         if destination.ends_with('/') && !is_dir {
             return Err("ENOTDIR: not a directory".into());
         }
-        if no_replace && target.is_some() {
-            return Err("EEXIST: file already exists".into());
-        }
-        if from == to || target.is_some_and(|other| other.ino() == node.ino()) {
-            return Ok(());
-        }
-        let prefix = format!("{from}/");
-        if is_dir && to.starts_with(&prefix) {
-            return Err("EINVAL: invalid argument".into());
-        }
-        for path in [&from, &to] {
-            let parent = parent_posix_path(path).unwrap();
-            if let Some(MemoryNode::Directory { mode, .. }) = state.nodes.get(&parent)
-                && mode & 0o300 != 0o300
-            {
-                return Err("EACCES: permission denied".into());
-            }
-        }
-        if target.is_some() {
-            if !is_dir && target_dir {
-                return Err("EISDIR: illegal operation on a directory".into());
-            }
-            if is_dir && !target_dir {
-                return Err("ENOTDIR: not a directory".into());
-            }
-            let children = format!("{to}/");
-            if target_dir
-                && state
-                    .nodes
-                    .range(children.clone()..)
-                    .next()
-                    .is_some_and(|(k, _)| k.starts_with(&children))
-            {
-                return Err("ENOTEMPTY: directory not empty".into());
-            }
-            Self::unlink_locked(&mut state, &to);
-        }
-        let mut paths = vec![from.clone()];
-        if is_dir {
-            paths.extend(
-                state
-                    .nodes
-                    .range(prefix.clone()..)
-                    .take_while(|(k, _)| k.starts_with(&prefix))
-                    .map(|(k, _)| k.clone()),
-            );
-        }
-        for old in paths {
-            let mut node = state.take_node(&old).unwrap();
-            if old == from {
-                let now = super::now_ms();
-                state.parent_changed(&from, now);
-                state.parent_changed(&to, now);
-                node.status_changed(&mut state.files, now);
-            }
-            let new = format!("{to}{}", &old[from.len()..]);
-            if matches!(node, MemoryNode::Directory { .. }) {
-                state.removed_directory(&old);
-                state.insert_directory(new, node);
-            } else {
-                state.insert_node(new, node);
-            }
-        }
-        self.bump_generation();
+        if Self::rename_nodes_locked(&mut state, from, to, no_replace)? { self.bump_generation(); }
         Ok(())
     }
 

@@ -976,6 +976,93 @@ impl FuseFileSystem for MemoryFuse {
         self.retain(&mut session, &mut storage, &path)
     }
 
+    fn rename(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        destination: FuseInode,
+        new_name: &[u8],
+        options: &FuseRenameOptions<'_>,
+    ) -> Result<(), String> {
+        let session = self.admit()?;
+        let mut storage = self
+            .storage
+            .state
+            .write()
+            .map_err(|_| "EIO: storage lock poisoned")?;
+        let (from, _) =
+            self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
+        let (to, _) = self.mutation_location(
+            &session,
+            &storage,
+            destination,
+            new_name,
+            &options.mutation,
+            false,
+        )?;
+        if MemoryVfs::rename_nodes_locked(&mut storage, from, to, options.no_replace)? {
+            self.storage.bump_generation();
+        }
+        Ok(())
+    }
+
+    fn link(
+        &self,
+        ino: FuseInode,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseLinkOptions<'_>,
+    ) -> Result<FuseEntry, String> {
+        let mut session = self.admit()?;
+        let source = self.inode(&session, ino)?;
+        let mut storage = self
+            .storage
+            .state
+            .write()
+            .map_err(|_| "EIO: storage lock poisoned")?;
+        let (path, current) =
+            self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
+        let node = match &source.pin {
+            Pin::File(file) if storage.files[&file.ino].linked => {
+                MemoryNode::File { ino: file.ino }
+            }
+            Pin::File(_) => return Err("ENOENT: cannot resurrect an unlinked file".into()),
+            Pin::Symlink { node, .. } => {
+                let MemoryNode::Symlink { status, .. } = node else {
+                    unreachable!()
+                };
+                if status.nlink.load(Ordering::Relaxed) == 0 {
+                    return Err("ENOENT: cannot resurrect an unlinked symlink".into());
+                }
+                node.clone()
+            }
+            Pin::Directory(_) => return Err("EPERM: directory hardlinks are forbidden".into()),
+            Pin::Device { .. } => return Err("ENOTSUP: device hardlinks unavailable".into()),
+        };
+        self.check_expected(current.as_ref(), &options.expected)?;
+        if current.is_some() && matches!(options.expected, FuseExpected::Any) {
+            return Err("EEXIST: hardlink destination exists".into());
+        }
+        if let Some(stat) = &current {
+            if stat.kind == VfsEntryKind::Directory {
+                return Err("EISDIR: hardlink destination is a directory".into());
+            }
+            if stat.identity.as_ref() == Some(&source.identity) {
+                return self.retain(&mut session, &mut storage, &path);
+            }
+        }
+        // Admission credits only the name replaced in this same atomic commit.
+        if storage.entry_count() - usize::from(current.is_some()) >= storage.limits.max_entries {
+            return Err("ENOSPC: inode limit exceeded".into());
+        }
+        if current.is_some() {
+            MemoryVfs::unlink_locked(&mut storage, &path);
+        }
+        MemoryVfs::link_node(&mut storage, node, path.clone())?;
+        self.storage.bump_generation();
+        self.retain(&mut session, &mut storage, &path)
+    }
+
     fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String> {
         let mut session = self.admit()?;
         self.file(&session, ino, fh)?;

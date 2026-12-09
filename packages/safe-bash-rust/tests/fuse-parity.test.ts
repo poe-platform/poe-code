@@ -167,3 +167,42 @@ test("guarded creation and removal receipts reject stale and foreign revisions",
     assert.deepEqual(await storage.readFile("/alias"), encode("changed"));
   } finally { await fs.destroy(); }
 });
+
+test("shared rename fixtures preserve entry identity and type rules", async () => {
+  for (const fixture of readFileSync(new URL("./fixtures/fuse-rename.tsv", import.meta.url), "utf8").trim().split("\n")) {
+    const [name, parentName, newName, noReplace, expected] = fixture.split("\t") as [string, string, string, string, string];
+    const storage = new MemoryFileSystem();
+    await storage.mkdir("/dir/sub", { recursive: true });
+    await storage.mkdir("/empty");
+    await storage.writeFile("/file", encode("data"));
+    await storage.symlink("file", "/link");
+    const fs = storage.fuse!;
+    try {
+      const dir = await fs.lookup(fs.root, encode("dir")), sub = await fs.lookup(dir.ino, encode("sub"));
+      const source = await fs.lookup(fs.root, encode(name));
+      const parent = parentName === "root" ? fs.root : sub.ino;
+      if (expected !== "ok") await assert.rejects(fs.rename!(fs.root, encode(name), parent, encode(newName), { noReplace: noReplace === "true" }), { code: expected }, fixture);
+      else {
+        await fs.rename!(fs.root, encode(name), parent, encode(newName), { noReplace: noReplace === "true" });
+        assert.equal((await fs.lookup(parent, encode(newName))).ino, source.ino, fixture);
+      }
+    } finally { await fs.destroy(); }
+  }
+});
+
+test("hardlinks share retained inodes and never resurrect unlinked entries", async () => {
+  const storage = new MemoryFileSystem();
+  await storage.writeFile("/file", encode("original"));
+  const fs = storage.fuse!;
+  try {
+    const file = await fs.lookup(fs.root, encode("file"));
+    const alias = await fs.link!(file.ino, fs.root, encode("alias"));
+    assert.equal(alias.ino, file.ino);
+    assert.equal(alias.attr.nlink, 2n);
+    await fs.unlink!(fs.root, encode("file"));
+    await fs.unlink!(fs.root, encode("alias"));
+    await assert.rejects(fs.link!(file.ino, fs.root, encode("resurrect")), { code: "ENOENT" });
+    await assert.rejects(storage.lstat("/resurrect"), { code: "ENOENT" });
+    await fs.forget(file.ino, 2);
+  } finally { await fs.destroy(); }
+});

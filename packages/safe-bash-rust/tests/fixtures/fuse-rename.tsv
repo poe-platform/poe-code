@@ -1,0 +1,9 @@
+file	root	dir	false	EISDIR
+dir	root	file	false	ENOTDIR
+dir	sub	cycle	false	EINVAL
+file	root	file	true	EEXIST
+file	root	file	false	ok
+dir	root	renamed	false	ok
+link	root	file	false	ok
+dir	root	empty	false	ok
+file	root	absent	true	ok

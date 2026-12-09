@@ -3,7 +3,6 @@ export type {
   ChainLayer,
   DataLayer,
   DocumentLayer,
-  FileSystem,
   ParsedDocument,
   ResolvedDocument,
   ResolveOptions
@@ -13,11 +12,11 @@ export { findBase } from "./discover.js";
 export { parseDocument } from "./parse.js";
 export { mergeLayers } from "./merge.js";
 
-export { resolve } from "./resolve.js";
+export { resolve, resolveDocuments } from "./resolve.js";
+export type { DocumentResolveOptions } from "./resolve.js";
 export { resolvePromptDocument } from "./prompt-document.js";
 export type {
   PromptDocumentBaseDocument,
-  PromptDocumentFileSystem,
   ResolvedPromptDocument,
   ResolvePromptDocumentInput
 } from "./prompt-document.js";

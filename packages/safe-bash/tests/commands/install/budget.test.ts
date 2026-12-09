@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, FsError, withFileSystemQuota } from "@poe-code/safe-fs";
+import { createMemoryFileSystem, FsError, createQuotaFuseFileSystem } from "@poe-code/safe-fs";
 import type { InvocationCleanup } from "../../../src/contracts/index.js";
 import type { FileSystem, FuseInode } from "@poe-code/safe-fs/runtime-core";
 import { commandRuntimeIdentity } from "../../../src/contracts/command.js";
@@ -139,7 +139,7 @@ test("native output budget rejection retains admitted prefix and releases handle
 
 test("quota-backed native output retains exact committed prefix and preserves exclusive mode", async () => {
   const { backing } = await fixture();
-  const quota = withFileSystemQuota(backing, { maxBytes: 6 }).fuse!;
+  const quota = createQuotaFuseFileSystem((backing).fuse!, { maxBytes: 6 });
   let closed = 0;
   const host = wrapped(quota, {
     read: (ino, handle, offset, size, options) => quota.read(ino, handle, offset, Math.min(size, 2), options),

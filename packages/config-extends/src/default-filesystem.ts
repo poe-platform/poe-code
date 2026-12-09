@@ -1,1 +1,1 @@
-export { createHostFileSystem as createDefaultFileSystem } from "@poe-code/safe-fs/node";
+export { openRealFuseFileSystem as openDefaultFileSystem } from "@poe-code/safe-fs/node";

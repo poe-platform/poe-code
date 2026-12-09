@@ -7,7 +7,7 @@ import type { ByteSource } from '../../../../safe-fs/src/contracts/io.js';
 import { MemoryFileSystem } from '../../../../safe-fs/src/fs/memory/index.js';
 import { DeviceFileSystem } from '../../../../safe-fs/src/fs/devices/index.js';
 import { MountFileSystem } from '../../../../safe-fs/src/fs/mount/index.js';
-import { withFileSystemQuota } from '../../../../safe-fs/src/fs/quota/index.js';
+import { createQuotaFuseFileSystem } from '../../../../safe-fs/src/fs/quota/index.js';
 import { ReadOnlyFileSystem } from '../../../../safe-fs/src/fs/readonly/index.js';
 import { scopeFileSystem } from '../../../../safe-fs/src/fs/scoped.js';
 import {
@@ -497,7 +497,7 @@ test('readonly mount preserves global as well as selected-path versioned descrip
 
 test('quota forwards conditional profile and rejects excess private growth before publication', async () => {
   const host = await fixture();
-  const fs = withFileSystemQuota(withObjectFileDescriptors(host.namespace, host.store), { maxBytes: 17 });
+  const fs = createQuotaFuseFileSystem((withObjectFileDescriptors(host.namespace, host.store)).fuse!, { maxBytes: 17 });
   assert.equal(fs.capabilities.versionedDescriptors, true);
   assert.equal((await fs.capabilitiesFor!('/file')).versionedDescriptors, true);
   const descriptor = await fs.open!('/file', { access: 'readwrite' });
@@ -518,7 +518,7 @@ test('quota forwards conditional profile and rejects excess private growth befor
 
 test('quota cannot admit independent private writers whose later publications exceed its ceiling', async () => {
   const host = await fixture();
-  const fs = withFileSystemQuota(withObjectFileDescriptors(host.namespace, host.store), { maxBytes: 17 });
+  const fs = createQuotaFuseFileSystem((withObjectFileDescriptors(host.namespace, host.store)).fuse!, { maxBytes: 17 });
   const first = await fs.open!('/file', { access: 'write' });
   const second = await fs.open!('/other', { access: 'write' });
   const writes = await Promise.allSettled([
@@ -543,7 +543,7 @@ test('quota refuses identityless object writers but keeps versioned reads and re
     return { ...version, stat };
   };
   const adapted = withObjectFileDescriptors(host.namespace, host.store, { maxOpenFiles: 1 });
-  const fs = withFileSystemQuota(adapted, { maxBytes: 16 });
+  const fs = createQuotaFuseFileSystem((adapted).fuse!, { maxBytes: 16 });
   await assert.rejects(fs.open!('/file', { access: 'write' }), { code: 'ENOTSUP' });
   const reader = await fs.open!('/file', { access: 'read' });
   try {
@@ -627,7 +627,7 @@ test('old-version retirement error after commit retains the new lease and does n
 
 test('quota reserves pending private growth against namespace writeFile on another path', async () => {
   const host = await fixture();
-  const fs = withFileSystemQuota(withObjectFileDescriptors(host.namespace, host.store), { maxBytes: 17 });
+  const fs = createQuotaFuseFileSystem((withObjectFileDescriptors(host.namespace, host.store)).fuse!, { maxBytes: 17 });
   const descriptor = await fs.open!('/file', { access: 'write' });
   try {
     await descriptor.write(new Uint8Array([91]), 8);
@@ -641,7 +641,7 @@ test('quota reserves pending private growth against namespace writeFile on anoth
 
 test('quota releases synced growth reservations instead of charging both the receipt and namespace', async () => {
   const host = await fixture();
-  const fs = withFileSystemQuota(withObjectFileDescriptors(host.namespace, host.store), { maxBytes: 18 });
+  const fs = createQuotaFuseFileSystem((withObjectFileDescriptors(host.namespace, host.store)).fuse!, { maxBytes: 18 });
   const descriptor = await fs.open!('/file', { access: 'write' });
   try {
     await descriptor.write(new Uint8Array([91]), 8);
@@ -665,7 +665,7 @@ for (const committed of [false, true]) {
         return { ...version, async close() { await version.close(); throw 0; } };
       };
     } else host.store.publish = async () => { throw 0; };
-    const fs = withFileSystemQuota(withObjectFileDescriptors(host.namespace, host.store), { maxBytes: 18 });
+    const fs = createQuotaFuseFileSystem((withObjectFileDescriptors(host.namespace, host.store)).fuse!, { maxBytes: 18 });
     const descriptor = await fs.open!('/file', { access: 'write' });
     await descriptor.write(new Uint8Array([91]), 8);
     const closing = descriptor.close();
@@ -705,7 +705,7 @@ test('quota accepts truthful complete identity changes after conditional sync an
     bindings.set(version.revision, version.stat);
     return version;
   };
-  const fs = withFileSystemQuota(withObjectFileDescriptors(host.namespace, host.store), { maxBytes: 18 });
+  const fs = createQuotaFuseFileSystem((withObjectFileDescriptors(host.namespace, host.store)).fuse!, { maxBytes: 18 });
   const descriptor = await fs.open!('/file', { access: 'readwrite' });
   try {
     const initial = await descriptor.stat();
@@ -751,7 +751,7 @@ for (const failure of ['cancellation', 'backend error'] as const) {
       });
       return descriptor;
     };
-    const fs = withFileSystemQuota(intercepted, { maxBytes: 17 });
+    const fs = createQuotaFuseFileSystem((intercepted).fuse!, { maxBytes: 17 });
     const descriptor = await fs.open!('/file', { access: 'write' });
     let namespaceWrite: PromiseSettledResult<void> | undefined;
     try {
@@ -776,7 +776,7 @@ for (const failure of ['cancellation', 'backend error'] as const) {
 
 test('quota releases private growth after a successful shrink before publication', async () => {
   const host = await fixture();
-  const fs = withFileSystemQuota(withObjectFileDescriptors(host.namespace, host.store), { maxBytes: 17 });
+  const fs = createQuotaFuseFileSystem((withObjectFileDescriptors(host.namespace, host.store)).fuse!, { maxBytes: 17 });
   const descriptor = await fs.open!('/file', { access: 'write' });
   try {
     await descriptor.write(new Uint8Array([91]), 8);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem, createReadOnlyFileSystem, withFileSystemQuota, FileSystemQuotaError, type FuseFileSystem } from "poe-code/safe-fs";
+import { createMemoryFileSystem, createReadOnlyFileSystem, createQuotaFuseFileSystem, FileSystemQuotaError, type FuseFileSystem } from "poe-code/safe-fs";
 import { createDeviceFuseFileSystem, createMountFuseFileSystem, scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { FsError, type InvocationCleanup } from "../../src/contracts/index.js";
 import { bindFileOutputBudget, openFileOutput } from "../../src/contracts/filesystem-output.js";
@@ -200,7 +200,7 @@ test("exclusive output charges counted budget before payload consumption", async
 
 test("exclusive native output keeps quota enforcement", async () => {
   const backing = createMemoryFileSystem();
-  const fs = withFileSystemQuota(backing, { maxBytes: 2 }).fuse!;
+  const fs = createQuotaFuseFileSystem((backing).fuse!, { maxBytes: 2 });
   const context = { fs, signal: new AbortController().signal };
   const target = await openFileOutput(context, "/out", { flag: "wx", mode: 0o600 });
   await target.sink.write(Uint8Array.of(1, 2));

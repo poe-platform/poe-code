@@ -1,4 +1,4 @@
-import { readTextFile } from "./filesystem.js";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { path } from "./paths.js";
 import { hasOwnErrorCode } from "./error-codes.js";
 import type { ResolveOptions } from "./types.js";
@@ -12,6 +12,14 @@ export async function findBase(
   name: string,
   bases: string[],
   fs: ResolveOptions["fs"]
+): Promise<DiscoveredBase> {
+  return findDocumentBase(name, bases, async filePath => new TextDecoder().decode(await readFuseFile(fs, filePath)));
+}
+
+export async function findDocumentBase(
+  name: string,
+  bases: string[],
+  readDocument: (path: string) => Promise<string>
 ): Promise<DiscoveredBase> {
   const checkedPaths: string[] = [];
 
@@ -32,7 +40,7 @@ export async function findBase(
 
       try {
         return {
-          content: await readTextFile(fs, filePath),
+          content: await readDocument(filePath),
           filePath
         };
       } catch (error) {

@@ -19,15 +19,17 @@ Workers and browsers use the portable SDK entrypoint without Node compatibility.
 
 ```ts
 import { createReadSection } from "@poe-code/markdown-reader";
-import { MemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
-const fs = new MemoryFileSystem();
-await fs.writeFile("/guide.md", new TextEncoder().encode("# Welcome\nHello!"));
+const fs = createMemoryFuseFileSystem();
+await writeFuseFile(fs, "/guide.md", new TextEncoder().encode("# Welcome\nHello!"));
 const read = createReadSection({ fs, cwd: "/" });
 const result = await read({ file: "guide.md", section: "Welcome" });
+await fs.destroy();
 ```
 
-The Node entrypoint also supplies the host filesystem and stdio MCP server.
+The Node entrypoint also supplies the host filesystem and stdio MCP server. Each host read closes its native filesystem session; injected FUSE cores remain owned by the caller.
 
 ## Resolution rules
 

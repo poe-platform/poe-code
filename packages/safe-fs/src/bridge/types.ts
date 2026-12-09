@@ -1,4 +1,3 @@
-import type { FileSystem, FsOptions } from "../contracts/filesystem.js";
 
 export interface FsBridgeCodec {
   isEncoding(encoding: string): boolean;
@@ -16,10 +15,6 @@ export interface FsBridgeOptions {
   readonly readFileMaxBytes?: number;
   /** Reserve host resources; release after decoding and actual backend settlement, including cancellation. */
   readonly reserveReadFile?: () => () => void;
-}
-
-export interface FsBridgeFileSystem extends FileSystem {
-  rmdir?(path: string, options?: FsOptions): Promise<void>;
 }
 
 export type FsBridgeEncoding = "ascii" | "utf8" | "utf-8" | "utf16le" | "utf-16le"

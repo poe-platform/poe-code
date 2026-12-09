@@ -18,7 +18,7 @@ export async function runBrowserBridgeChecks(): Promise<string[]> {
     decode: bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
   };
   const adapter = new MemoryFileSystem();
-  const bridge = createFsBridge(adapter, { codec });
+  const bridge = createFsBridge((adapter).fuse!, { codec });
   check("all 21 bridge operations", new Set(await exerciseBridge(bridge)).size === 21);
   const bytes = await bridge.readFile("/work/file");
   check("honest Uint8Array result", bytes instanceof Uint8Array && Object.getPrototypeOf(bytes) === Uint8Array.prototype);
@@ -37,7 +37,7 @@ export async function runBrowserBridgeChecks(): Promise<string[]> {
   controller.abort(reason);
   try { await compareEntries(adapter, "/work", adapter, "/outside", { signal: controller.signal }); throw new Error("expected cancellation"); }
   catch (error) { check("comparison preserves original cancellation reason", error === reason); }
-  const cancelled = createFsBridge(adapter, { codec, signal: controller.signal });
+  const cancelled = createFsBridge((adapter).fuse!, { codec, signal: controller.signal });
   try { await cancelled.readFile("/work/file"); throw new Error("expected bridge cancellation"); }
   catch (error) { check("bridge keeps ABORT_ERR instead of substituting reason", error !== reason && typeof error === "object" && error !== null && "code" in error && error.code === "ABORT_ERR"); }
   const lower = new MemoryFileSystem();
@@ -45,7 +45,7 @@ export async function runBrowserBridgeChecks(): Promise<string[]> {
   await lower.writeFile("/file", new TextEncoder().encode("lower"));
   const overlay = new OverlayFileSystem({ lower: new ReadOnlyFileSystem(lower), upper });
   const mounted = new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/nested/data": overlay, "/nested/readonly": new ReadOnlyFileSystem(overlay) } });
-  const mountedBridge = createFsBridge(mounted, { codec, cwd: "/nested" });
+  const mountedBridge = createFsBridge((mounted).fuse!, { codec, cwd: "/nested" });
   await mountedBridge.writeFile("data/file", "upper");
   check("shared overlay copy-up through bridge", await mountedBridge.readFile("readonly/file", "utf8") === "upper" && new TextDecoder().decode(await lower.readFile("/file")) === "lower");
   check("canonical readonly alias through mount", await compareEntries(mounted, "/nested/data/file", mounted, "/nested/readonly/file") === "same");
@@ -57,10 +57,10 @@ export async function runBrowserBridgeChecks(): Promise<string[]> {
   const first = new MemoryFileSystem();
   const second = new MemoryFileSystem();
   await first.symlink("../second", "/escape");
-  const confined = createFsBridge(new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/first": first, "/second": second } }), { codec });
+  const confined = createFsBridge((new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/first": first, "/second": second } })).fuse!, { codec });
   try { await confined.mkdir("/first/escape/created", { recursive: true }); throw new Error("expected mount refusal"); }
   catch (error) { check("mount confinement is retained by bridge", error instanceof DirectFsError && error.code === "EACCES"); }
-  const cwdBridge = createFsBridge(adapter, { codec, cwd: "/work" });
+  const cwdBridge = createFsBridge((adapter).fuse!, { codec, cwd: "/work" });
   await adapter.writeFile("/outside/secret", new TextEncoder().encode("outside"));
   await adapter.symlink("/outside", "/work/escape");
   for (const path of ["/outside/secret", "../outside/secret", "/work-sibling/secret", "escape/secret", "escape/../secret"]) {
@@ -85,7 +85,7 @@ export async function runBrowserBridgeChecks(): Promise<string[]> {
   await mountBackend.writeFile("/mnt/work/file", new TextEncoder().encode("outside"));
   await mountBackend.symlink("/mnt/work/file", "/work/link");
   await mountBackend.symlink("/mnt/work", "/work/dir");
-  const mountedCwd = createFsBridge(new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/mnt": mountBackend } }), { codec, cwd: "/mnt/work" });
+  const mountedCwd = createFsBridge((new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/mnt": mountBackend } })).fuse!, { codec, cwd: "/mnt/work" });
   for (const operation of [() => mountedCwd.readFile("link"), () => mountedCwd.writeFile("link", "denied"), () => mountedCwd.copyFile("file", "dir/file"), () => mountedCwd.rename("file", "dir/new")]) {
     try { await operation(); throw new Error("expected canonical original-operand refusal"); }
     catch (error) { check("mounted canonical operand disagreement denied", error instanceof DirectFsError && error.code === "EACCES"); }
@@ -98,7 +98,7 @@ export async function runBrowserBridgeChecks(): Promise<string[]> {
   await mountedCwd.symlink("file", "relative");
   check("relative target migration preserves stored text and destination", await mountedCwd.readlink("relative") === "file" && await mountedCwd.readFile("relative", "utf8") === "decoy");
   const empty = new MemoryFileSystem();
-  const missingBoundary = createFsBridge(empty, { codec, cwd: "/new/root" });
+  const missingBoundary = createFsBridge((empty).fuse!, { codec, cwd: "/new/root" });
   try { await missingBoundary.mkdir("nested", { recursive: true }); throw new Error("expected outside ancestor refusal"); }
   catch (error) { check("missing outside ancestor creation denied", error instanceof DirectFsError && error.code === "EACCES"); }
   check("missing boundary refusal has no ancestor effects", (await empty.readdir("/")).length === 0);

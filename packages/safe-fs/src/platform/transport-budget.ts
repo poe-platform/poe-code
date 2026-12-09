@@ -11,7 +11,7 @@ export function enableS3TransportBudget(): void {
   hasRegisteredS3FileSystem = true;
 }
 
-const budgetKey = Symbol("scoped-transport-budget");
+export const budgetKey = Symbol("scoped-transport-budget");
 type BudgetOptions = FsOptions & { readonly [budgetKey]?: readonly ScopedTransportBudgetFrame[] };
 
 export function scopeTransportOptions(options: FsOptions, admit: (options?: FsOptions) => void, credit: number): FsOptions {

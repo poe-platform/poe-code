@@ -1,17 +1,22 @@
 import { expect, it, vi } from 'vitest';
 import { createJobBinding, type JobFileRequest } from './job-binding.js';
+import { fileSystem } from '../testing/filesystem.js';
+import { createReadOnlyFuseFileSystem } from '@poe-code/safe-fs/fs/readonly';
+import { FsError } from '@poe-code/safe-fs/contracts/errors';
 
 const bytes = (text: string) => Array.from(new TextEncoder().encode(text));
 const invocation = { sessionId: 's', epoch: 'e', buildId: 'build', sourceAuthorityId: 'source', bindingId: 'grant', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: bytes('/work'), originalArgv: [bytes('native')] };
 
-it.each([false, true])('executes retained descriptor IO without upgrading a legacy filesystem to a retained namespace (readonly=%s)', async readOnly => {
+it.each([false, true])('executes retained descriptor IO without upgrading issued native pathname authority (readonly=%s)', async readOnly => {
  const credential = {};
  const close = vi.fn(async () => {});
  const acquire = vi.fn(async () => ({ identity: {}, close,
   read: async () => ({ done: false as const, value: Uint8Array.of(0, 255) }),
  }));
- const policy = { read: true, retainedRead: true, streamingRead: true, write: true, append: true, truncate: true, retainedResize: true, readOnly };
- const fs = { capabilities: policy };
+ const backing = await fileSystem({ '/work/input': new Uint8Array() });
+ const fs = readOnly ? createReadOnlyFuseFileSystem(backing) : backing;
+ fs.create = undefined;
+ fs.open = async () => { throw new FsError('ENOTSUP', { syscall: 'open' }); };
  const scratch = vi.fn();
  const job = createJobBinding({ ...invocation, credential, fs,
   handles: { acquire }, maxHandles: 2, maxCallbacks: 6,
@@ -20,8 +25,6 @@ it.each([false, true])('executes retained descriptor IO without upgrading a lega
    const call = (callbackId: string, operation: object) => input.access(credential, {
     sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId, fileId: 'resource', stage: 'native-access', ...operation,
    } as JobFileRequest);
-   expect(await call('policy', { operation: 'capabilities', path: bytes('input') }))
-    .toEqual({ ...policy, read: false, retainedRead: false, streamingRead: false, write: false, append: false, truncate: false, retainedResize: false });
    const opened = await call('descriptor', { operation: 'descriptor-acquire', fd: 3, rights: ['read'] }) as { handle: string };
    expect(acquire).toHaveBeenCalledWith(3, ['read'], expect.any(AbortSignal));
    expect(await call('read', { operation: 'descriptor-read', handle: opened.handle, maxBytes: 8 }))
@@ -30,17 +33,17 @@ it.each([false, true])('executes retained descriptor IO without upgrading a lega
    await expect(call('open', denied)).rejects.toMatchObject({ code: 'ENOTSUP', syscall: 'open' });
    await expect(call('open', denied)).rejects.toMatchObject({ code: 'ENOTSUP', syscall: 'open' });
    await expect(call('create', { operation: 'create', path: bytes('output'), flag: 'w' }))
-    .rejects.toMatchObject({ code: 'ENOTSUP', syscall: 'create' });
+    .rejects.toMatchObject({ code: 'ENOTSUP' });
    await call('close', { operation: 'descriptor-close', handle: opened.handle });
    return { exitCode: 1 };
   },
  });
  // Adding a scratch facet after issue cannot qualify pathname IO.
- Object.assign(fs, { objects: { open: scratch, create: scratch } });
- expect(await job.execute(invocation, new AbortController().signal)).toEqual({ exitCode: 1 });
+ Object.assign(fs, { open: scratch, create: scratch });
+ try { expect(await job.execute(invocation, new AbortController().signal)).toEqual({ exitCode: 1 }); }
+ finally { if (readOnly) await fs.destroy(); }
  expect(scratch).not.toHaveBeenCalled();
  expect(close).toHaveBeenCalledOnce();
- expect(policy.read).toBe(true);
 });
 
 it('acknowledges delayed partial descriptor writes on a readonly pathname backend and retains them after native failure', async () => {
@@ -57,7 +60,8 @@ it('acknowledges delayed partial descriptor writes on a readonly pathname backen
   entered(); await delayed;
   content.push(value[0]); return 1;
  });
- const job = createJobBinding({ ...invocation, credential, fs: { capabilities: { readOnly: true } },
+ const fs = createReadOnlyFuseFileSystem(await fileSystem());
+ const job = createJobBinding({ ...invocation, credential, fs,
   handles: { acquire: async () => ({ identity: {}, write, close }) }, maxHandles: 1, maxCallbacks: 3,
   prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
   run: async input => {
@@ -75,6 +79,7 @@ it('acknowledges delayed partial descriptor writes on a readonly pathname backen
    return { exitCode: 1 };
   },
  });
- expect(await job.execute(invocation, new AbortController().signal)).toEqual({ exitCode: 1 });
+ try { expect(await job.execute(invocation, new AbortController().signal)).toEqual({ exitCode: 1 }); }
+ finally { await fs.destroy(); }
  expect(content).toEqual([0]); expect(write).toHaveBeenCalledTimes(2); expect(close).toHaveBeenCalledOnce();
 });

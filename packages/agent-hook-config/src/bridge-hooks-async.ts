@@ -14,7 +14,7 @@ import { assertNoSymbolicLink } from "./path-safety-async.js";
 import { symlinkHooks, userAuthoredHookFileCode, type SymlinkResult } from "./symlink-hooks-async.js";
 import { transformHooks, type HookDrop } from "./transform-hooks.js";
 import { writeCodexHooks } from "./write-hooks-async.js";
-import { hookOperations, defaultHookRuntime, exclusiveHooks, type HookOperations, type HookRuntimeOptions } from "./filesystem.js";
+import { hookOperations, exclusiveHooks, type HookOperations, type HookRuntimeOptions } from "./filesystem.js";
 
 /** Strategy a caller can ask for; `auto` picks a working one. */
 export type BridgeStrategyRequest = "auto" | "symlink" | "transform";
@@ -267,7 +267,7 @@ export async function bridgeHooks(
   cwd: string,
   homeDir: string,
   runId: string,
-  opts?: { strategy?: BridgeStrategyRequest; scope?: "project" | "user" | "merged" }, runtime: HookRuntimeOptions = defaultHookRuntime()
+  opts: { strategy?: BridgeStrategyRequest; scope?: "project" | "user" | "merged" } | undefined, runtime: HookRuntimeOptions
 ): Promise<BridgeHookManifest> {
   return exclusiveHooks(runtime, async () => {
     const io = hookOperations(runtime);
@@ -385,7 +385,7 @@ export async function bridgeHooks(
   });
 }
 
-export async function cleanupBridgedHooks(manifest: BridgeHookManifest, runtime: HookRuntimeOptions = defaultHookRuntime()): Promise<void> {
+export async function cleanupBridgedHooks(manifest: BridgeHookManifest, runtime: HookRuntimeOptions): Promise<void> {
   return exclusiveHooks(runtime, async () => {
     const io = hookOperations(runtime);
     const state = bridgeStates.get(manifest) ?? (manifest.bridgeId ? providerManifests.get(io.provider)?.get(manifest.bridgeId) : undefined);

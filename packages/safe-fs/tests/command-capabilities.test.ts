@@ -3,7 +3,7 @@ import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
 import { MountFileSystem } from "../src/fs/mount/index.js";
 import { OverlayFileSystem } from "../src/fs/overlay/index.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { S3FileSystem } from "../src/fs/s3/filesystem.js";
 import { MockS3Client } from "../src/fs/s3/mock.js";
 import { WebDavFileSystem } from "../src/fs/webdav/webdav.js";
@@ -63,7 +63,7 @@ describe("semantic command capabilities", () => {
     const mounted = new MountFileSystem({ root: memory, mounts: { "/readonly": readonly } });
     expect(await mounted.capabilitiesFor("/new")).toMatchObject({ write: true, randomAccessWrite: true });
     expect(await mounted.capabilitiesFor("/readonly/new")).toMatchObject({ write: false, randomAccessWrite: false });
-    expect(await withFileSystemQuota(mounted, { maxBytes: 64 }).capabilitiesFor!("/readonly/new")).toMatchObject({ streamingWrite: false });
+    expect(await createQuotaFuseFileSystem((mounted).fuse!, { maxBytes: 64 }).capabilitiesFor!("/readonly/new")).toMatchObject({ streamingWrite: false });
     expect(await new ReadOnlyFileSystem(mounted).capabilitiesFor("/new")).toMatchObject({ write: false });
     await expect(memory.stat("/new")).rejects.toMatchObject({ code: "ENOENT" });
   });
@@ -98,7 +98,7 @@ describe("semantic command capabilities", () => {
   });
 
   it("quota streams report their incremental route, not the underlying atomic stream", () => {
-    const fs = withFileSystemQuota(declared({ write: true, append: false, streamingWrite: true, streamingAppend: true }), { maxBytes: 64 });
+    const fs = createQuotaFuseFileSystem((declared({ write: true, append: false, streamingWrite: true, streamingAppend: true })).fuse!, { maxBytes: 64 });
     expect(fs.capabilities.streamingWrite).toBe(false);
     expect(fs.capabilities.streamingAppend).toBe(false);
   });
@@ -109,7 +109,7 @@ describe("semantic command capabilities", () => {
     expect(unknown.capabilities.append).toBeUndefined();
     expect(new MountFileSystem({ root: unknown }).capabilities.append).toBeUndefined();
     expect(new OverlayFileSystem({ upper: unknown, lower: new MemoryFileSystem() }).capabilities.append).toBeUndefined();
-    expect(withFileSystemQuota(unknown, { maxBytes: 64 }).capabilities.streamingAppend).toBeUndefined();
+    expect(createQuotaFuseFileSystem((unknown).fuse!, { maxBytes: 64 }).capabilities.streamingAppend).toBeUndefined();
     expect(new ReadOnlyFileSystem(unknown).capabilities.append).toBe(false);
   });
 

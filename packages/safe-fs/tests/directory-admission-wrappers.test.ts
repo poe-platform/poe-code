@@ -5,7 +5,7 @@ import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { MountFileSystem } from "../src/fs/mount/index.js";
 import { OverlayFileSystem } from "../src/fs/overlay/index.js";
 import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 
 const bounded = (maxEntries: number, signal?: AbortSignal): FsOptions & { maxEntries: number } => ({ maxEntries, ...(signal ? { signal } : {}) });
 async function directory(names: readonly string[]) {
@@ -75,7 +75,7 @@ test("quota transparently forwards directory admission options", async () => {
   const backend = await directory([]);
   const read = vi.spyOn(backend, "readdir");
   const options = bounded(0);
-  assert.deepEqual(await withFileSystemQuota(backend, { maxBytes: 64 }).readdir("/", options), []);
+  assert.deepEqual(await createQuotaFuseFileSystem((backend).fuse!, { maxBytes: 64 }).readdir("/", options), []);
   assert.equal(read.mock.calls[0]?.[1], options);
 });
 

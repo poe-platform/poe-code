@@ -1,9 +1,9 @@
-import {createFsBridge, type FileSystem} from "@poe-code/safe-fs/core";
+import {createFsBridge, type FuseFileSystem} from "@poe-code/safe-fs/core";
 import {fsCodec} from "./modules/fs-codec.js";
 import {createRootedSourceResolver} from "./modules/source-files.js";
 import {awaitWithSignal} from "./interp/cancel.js";
 import {parseSourceModule} from "./parse/source-module.js";
-import { hostFs } from "#safe-js-platform";
+import { hostFs, openHostSourceFileSystem } from "#safe-js-platform";
 import path, { dirname, extname } from "./modules/paths.js";
 import { formatWithOptions } from "#safe-js-platform";
 
@@ -51,7 +51,7 @@ export type WriteMarkdownFile = (
 ) => Promise<void>;
 
 export type RunCliOptions = {
-  adapter?: FileSystem;
+  adapter?: FuseFileSystem;
   cwd?: string;
   env?: EnvModuleOptions;
   mcp?: McpModuleOptions;
@@ -152,16 +152,19 @@ export async function runCli(
                   await (options.readFile ?? readFile)(path.resolve(cwd, parsed.fsConfig), "utf8")
                 )
               );
+        const ownedAdapter = configuredFs?.adapter
+          ?? (parsed.fs && options.adapter === undefined ? await openHostSourceFileSystem() : undefined);
+        let failed = true;
+        try {
         await assertHarnessFile({
           displayPath: parsed.filepath,
           filepath,
           statFile: options.stat ?? stat
         });
-
-        return await runScriptFile(filepath, parsed, {
+        const result = await runScriptFile(filepath, parsed, {
           cwd,
           configuredFs,
-          adapter: options.adapter,
+          adapter: options.adapter ?? (parsed.fs ? ownedAdapter : undefined),
           env: options.env,
           mcp: options.mcp,
           modulesFor: options.modulesFor,
@@ -172,6 +175,12 @@ export async function runCli(
           stdout,
           writeFile: options.writeFile ?? writeFile
         });
+        failed = result !== 0;
+        return result;
+        } finally {
+          try { await ownedAdapter?.destroy(); }
+          catch (error) { if (!failed) await Promise.reject(error); }
+        }
       } catch (error) {
         if (brokenPipe.closed) {
           return 0;
@@ -399,7 +408,7 @@ async function runScriptFile(
     stderr: CliStream;
     stdout: CliStream;
     writeFile: WriteMarkdownFile;
-    adapter?: FileSystem;
+    adapter?: FuseFileSystem;
   }
 ): Promise<number> {
   const [{ run }, { restore }, { dump, dumpCurrent }, { createLintModulesFromRuntimeRegistry }, { makeFsModule }, { makeMcpModule }] = await Promise.all([
@@ -412,10 +421,9 @@ async function runScriptFile(
     kind: loaded.frontmatter.kind,
     version: loaded.frontmatter.version
   };
-  if (parsed.fs && options.adapter && !options.adapter.fuse) throw new TypeError("Configured filesystem has no native FUSE core");
   const runtime = await createRuntime(loaded.frontmatter, meta, {
     fs: parsed.fs
-      ? { root: path.resolve(options.cwd, parsed.fsRoot ?? dirname(filepath)), ...(options.adapter ? {adapter: options.adapter.fuse!} : {}) }
+      ? { root: path.resolve(options.cwd, parsed.fsRoot ?? dirname(filepath)), adapter: options.adapter! }
       : undefined,
     modulesFor: options.modulesFor,
     stderr: options.stderr,
@@ -769,7 +777,7 @@ async function writeCurrentSnapshot(
     cwd: string;
     stderr: CliStream;
     writeFile: WriteMarkdownFile;
-    adapter?: FileSystem;
+    adapter?: FuseFileSystem;
   },
   capture: typeof import("./snapshot/dump.js").dumpCurrent
 ): Promise<void> {
@@ -788,7 +796,7 @@ async function writeSnapshot(
   options: {
     cwd: string;
     writeFile: WriteMarkdownFile;
-    adapter?: FileSystem;
+    adapter?: FuseFileSystem;
   }
 ): Promise<void> {
   const resolvedPath = path.resolve(options.cwd, snapshotPath);

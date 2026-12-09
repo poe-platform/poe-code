@@ -4,7 +4,7 @@ import { DeviceFileSystem } from "../src/fs/devices/index.js";
 import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { MountFileSystem } from "../src/fs/mount/index.js";
 import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { PythonFileSystem } from "../src/python/index.js";
 
 it("Python unlink cannot remove a raced replacement directory", async () => {
@@ -34,9 +34,9 @@ it("mount unlink preserves backend authority while readonly and quota cannot byp
   await fs.writeFile("/file", new Uint8Array([1]));
   const mount = new MountFileSystem({ root: fs });
   await expect(new ReadOnlyFileSystem(mount).unlink("/file")).rejects.toMatchObject({ code: "EROFS" });
-  const quota = withFileSystemQuota(mount, { maxBytes: 1 });
+  const quota = createQuotaFuseFileSystem((mount).fuse!, { maxBytes: 1 });
   expect(typeof quota.unlink).toBe("function");
-  await expect(withFileSystemQuota(new ReadOnlyFileSystem(mount), { maxBytes: 1 }).unlink!("/file")).rejects.toMatchObject({ code: "EROFS" });
+  await expect(createQuotaFuseFileSystem((new ReadOnlyFileSystem(mount)).fuse!, { maxBytes: 1 }).unlink!("/file")).rejects.toMatchObject({ code: "EROFS" });
   const controller = new AbortController();
   controller.abort(false);
   await expect(quota.unlink!("/file", { signal: controller.signal })).rejects.toBe(false);

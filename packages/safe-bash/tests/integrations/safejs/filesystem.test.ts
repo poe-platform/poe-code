@@ -8,7 +8,7 @@ import { StubFileSystem } from "./stub-filesystem.js";
 
 test("reads bytes by default and honors Node encodings without changing VFS bytes", async () => {
   const fs = new StubFileSystem({ "/data/file": "héllo" });
-  const bridge = createNodeFsBridge(fs, { cwd: "/data" });
+  const bridge = createNodeFsBridge((fs).fuse!, { cwd: "/data" });
   assert.deepEqual(await bridge.readFile("file"), Buffer.from("héllo"));
   assert.equal(await bridge.readFile("file", "utf8"), "héllo");
   assert.equal(await bridge.readFile("file", { encoding: "hex" }), Buffer.from("héllo").toString("hex"));
@@ -20,7 +20,7 @@ test("reads bytes by default and honors Node encodings without changing VFS byte
 
 test("write/append use encoding, flags, and the very same filesystem", async () => {
   const fs = new StubFileSystem();
-  const bridge = createNodeFsBridge(fs);
+  const bridge = createNodeFsBridge((fs).fuse!);
   await bridge.writeFile("/file", "6869", "hex");
   assert.equal(Buffer.from(await fs.readFile("/file")).toString(), "hi");
   await bridge.appendFile("/file", "IQ==", "base64");
@@ -36,7 +36,7 @@ test("write/append use encoding, flags, and the very same filesystem", async () 
 
 test("stats and dirents have Node numeric fields, dates, and callable type predicates", async () => {
   const fs = new StubFileSystem({ "/dir/file": "body" });
-  const bridge = createNodeFsBridge(fs);
+  const bridge = createNodeFsBridge((fs).fuse!);
   await bridge.symlink("file", "/dir/link");
   const stat = await bridge.stat("/dir/link");
   assert.equal(stat.isFile(), true);
@@ -57,7 +57,7 @@ test("stats and dirents have Node numeric fields, dates, and callable type predi
 });
 
 test("directory recursion does not follow symlinks and preserves relative names", async () => {
-  const bridge = createNodeFsBridge(new StubFileSystem({ "/dir/nested/file": "body" }));
+  const bridge = createNodeFsBridge((new StubFileSystem({ "/dir/nested/file": "body" })).fuse!);
   await bridge.symlink("..", "/dir/nested/loop");
   assert.deepEqual(await bridge.readdir("/dir", { recursive: true }), ["nested", "nested/file", "nested/loop"]);
   assert.deepEqual(await bridge.readdir("/dir", "buffer"), [Buffer.from("nested")]);
@@ -68,7 +68,7 @@ test("directory recursion does not follow symlinks and preserves relative names"
 
 test("path operations remain virtual, including absolute paths and symlink targets", async () => {
   const fs = new StubFileSystem({ "/repo/file": "body" });
-  const bridge = createNodeFsBridge(fs, { cwd: "/repo" });
+  const bridge = createNodeFsBridge((fs).fuse!, { cwd: "/repo" });
   await bridge.symlink("file", "link");
   assert.equal(await bridge.readlink("link"), "file");
   assert.deepEqual(await bridge.readlink("link", "buffer"), Buffer.from("file"));
@@ -82,7 +82,7 @@ test("path operations remain virtual, including absolute paths and symlink targe
 });
 
 test("rename, exclusive copies, removals, and temporary directories stay on VFS", async () => {
-  const bridge = createNodeFsBridge(new StubFileSystem({ "/file": "body", "/full/child": "x" }));
+  const bridge = createNodeFsBridge((new StubFileSystem({ "/file": "body", "/full/child": "x" })).fuse!);
   await bridge.copyFile("/file", "/copy");
   await assert.rejects(bridge.copyFile("/file", "/copy", 1), { code: "EEXIST" });
   await bridge.rename("/copy", "/renamed");
@@ -102,7 +102,7 @@ test("rename, exclusive copies, removals, and temporary directories stay on VFS"
 });
 
 test("recursive copy handles force/exclusive semantics and rejects copy-into-self", async () => {
-  const bridge = createNodeFsBridge(new StubFileSystem({ "/src/nested/file": "body" }));
+  const bridge = createNodeFsBridge((new StubFileSystem({ "/src/nested/file": "body" })).fuse!);
   await bridge.cp("/src", "/dest", { recursive: true });
   assert.equal(await bridge.readFile("/dest/nested/file", "utf8"), "body");
   await bridge.writeFile("/dest/nested/file", "keep");
@@ -117,7 +117,7 @@ test("recursive copy handles force/exclusive semantics and rejects copy-into-sel
 });
 
 test("unsupported options and capabilities fail closed, never host-fallback", async () => {
-  const bridge = createNodeFsBridge(new StubFileSystem({ "/file": "body" }));
+  const bridge = createNodeFsBridge((new StubFileSystem({ "/file": "body" })).fuse!);
   await assert.rejects(bridge.stat("/file", { bigint: true }), { code: "ENOTSUP" });
   await assert.rejects(bridge.writeFile("/file", "x", { flush: true }), { code: "ENOTSUP" });
   await assert.rejects(bridge.readFile("/file", { flag: "r+", encoding: "utf8" }), { code: "ENOTSUP" });
@@ -140,7 +140,7 @@ test("optional metadata and atomic rmdir methods retain their receiver and signa
   fs.truncate = async function (path, length, options) { assert.equal(this, fs); seen.push([path, length, options?.signal]); };
   fs.link = async function (source, target, options) { assert.equal(this, fs); seen.push([source, target, options?.signal]); };
   fs.rmdir = async function (path, options) { assert.equal(this, fs); seen.push([path, options?.signal]); };
-  const bridge = createNodeFsBridge(fs, { signal: controller.signal });
+  const bridge = createNodeFsBridge((fs).fuse!, { signal: controller.signal });
   await bridge.chmod("/dir/file", "640");
   await bridge.utimes("/dir/file", "1.5", new Date(3000));
   await bridge.truncate("/dir/file", -1);
@@ -159,7 +159,7 @@ test("optional metadata and atomic rmdir methods retain their receiver and signa
 test("every fs call receives the explicit host cancellation signal", async () => {
   const fs = new StubFileSystem({ "/file": "body" });
   const controller = new AbortController();
-  const bridge = createNodeFsBridge(fs, { signal: controller.signal });
+  const bridge = createNodeFsBridge((fs).fuse!, { signal: controller.signal });
   await bridge.readFile("/file", "utf8");
   await bridge.stat("/file");
   await bridge.writeFile("/other", "data");
@@ -182,7 +182,7 @@ test("in-flight cancellation rejects even if a backend ignores the signal", asyn
     notify();
     return new Promise<Uint8Array>(() => undefined);
   };
-  const pending = createNodeFsBridge(fs, { signal: controller.signal }).readFile("/slow", "utf8");
+  const pending = createNodeFsBridge((fs).fuse!, { signal: controller.signal }).readFile("/slow", "utf8");
   await started;
   controller.abort();
   await assert.rejects(pending, { name: "AbortError" });
@@ -192,7 +192,7 @@ test("completed calls release cancellation links; injection never selects ambien
   const fs = new StubFileSystem({ "/file": "body" });
   const host = new AbortController();
   const call = new AbortController();
-  const bridge = createNodeFsBridge(fs, { signal: host.signal });
+  const bridge = createNodeFsBridge((fs).fuse!, { signal: host.signal });
   await bridge.readFile("/file", { encoding: "utf8", signal: call.signal });
   const passed = fs.calls[0]?.signal;
   assert.ok(passed instanceof AbortSignal);
@@ -221,7 +221,7 @@ for (const source of ["host", "call"] as const) {
         });
       }
     }
-    const bridge = createNodeFsBridge(new PendingFileSystem(), { signal: host.signal });
+    const bridge = createNodeFsBridge((new PendingFileSystem()).fuse!, { signal: host.signal });
     const pending = bridge.readFile("/file", { signal: call.signal });
     const rejection = assert.rejects(pending, { code: "ABORT_ERR" });
     await admitted;

@@ -1,4 +1,4 @@
-import type { FileSystem, FileSystemFactory } from "./contracts/filesystem.js";
+import type { FuseFileSystem } from "./contracts/fuse.js";
 
 export type FileSystemConfig = {
   readonly type: string;
@@ -6,7 +6,7 @@ export type FileSystemConfig = {
 };
 export type FileSystemAdapterDescriptor = {
   readonly validateOptions: (options: Readonly<Record<string, unknown>>) => void;
-  readonly create: FileSystemFactory;
+  readonly create: (options: Readonly<Record<string, unknown>>) => FuseFileSystem | Promise<FuseFileSystem>;
 };
 export type FileSystemAdapterRegistry = ReadonlyMap<string, FileSystemAdapterDescriptor>;
 
@@ -50,7 +50,7 @@ export function validateFileSystemConfig(value: unknown): FileSystemConfig {
 export async function createFileSystem(
   config: FileSystemConfig,
   options: { registry: FileSystemAdapterRegistry }
-): Promise<FileSystem> {
+): Promise<FuseFileSystem> {
   const validated = validateFileSystemConfig(config);
   const creation = readConfigRecord(options, "filesystem creation option", ["registry"]);
   const registry = creation.registry as FileSystemAdapterRegistry | undefined;

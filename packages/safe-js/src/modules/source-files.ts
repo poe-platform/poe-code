@@ -1,5 +1,5 @@
 import {openHostSourceFileSystem} from "#safe-js-platform";
-import {FsError, resolveFusePath, type FileSystem, type FsOptions, type FuseFileSystem, type FuseInode, type ResolvedFusePath} from "@poe-code/safe-fs/core";
+import {FsError, resolveFusePath, type FsOptions, type FuseFileSystem, type FuseInode, type ResolvedFusePath} from "@poe-code/safe-fs/core";
 
 import {awaitWithSignal} from "../interp/cancel.js";
 import path from "./paths.js";
@@ -7,7 +7,7 @@ import type {SourceResolver} from "./source-graph.js";
 
 /** Explicit filesystem grant. Dispose after the last execution using this resolver.
  * No package lookup, extension search, or URL loading. */
-export function createRootedSourceResolver(root: string, adapter?: FileSystem, {signal}: FsOptions = {}): ReturnType<typeof createSourceResolver> {
+export function createRootedSourceResolver(root: string, adapter?: FuseFileSystem, {signal}: FsOptions = {}): ReturnType<typeof createSourceResolver> {
   const creation = createSourceResolver(root, adapter, signal);
   return awaitWithSignal(creation, signal).catch(error => {
     // Cancellation can win before a noncooperative backend finishes setup.
@@ -17,15 +17,14 @@ export function createRootedSourceResolver(root: string, adapter?: FileSystem, {
   });
 }
 
-async function createSourceResolver(root: string, adapter?: FileSystem, signal?: AbortSignal): Promise<SourceResolver & {
+async function createSourceResolver(root: string, adapter?: FuseFileSystem, signal?: AbortSignal): Promise<SourceResolver & {
   entryId(filename?: string, options?: {signal?: AbortSignal}): Promise<string>;
   dispose(): Promise<void>;
 }> {
   signal?.throwIfAborted();
   const options = signal === undefined ? {} : {signal};
   const owned = adapter === undefined ? await openHostSourceFileSystem(options) : undefined;
-  const fuse = owned ?? adapter?.fuse;
-  if (fuse === undefined) throw new FsError("ENOTSUP", {syscall: "source", message: "Source filesystem requires retained directory authority."});
+  const fuse = owned ?? adapter!;
   const grantedPath = path.isAbsolute(root) ? root : `${adapter === undefined ? path.resolve(".") : ""}/${root}`;
   const granted = path.resolve(grantedPath);
   let acquired: ResolvedFusePath | undefined;

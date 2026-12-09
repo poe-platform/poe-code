@@ -1,6 +1,6 @@
 import {beforeEach,afterEach,expect,it,vi,onTestFinished} from "vitest";
 import path from "node:path";
-import {createFsBridge, MemoryFileSystem, type FuseFileSystem} from "@poe-code/safe-fs/core";
+import {createFsBridge, createMemoryFuseFileSystem, type FuseFileSystem} from "@poe-code/safe-fs/core";
 import {fsCodec} from "./modules/fs-codec.js";
 import * as platform from "#safe-js-platform";
 import {run} from "./run.js";
@@ -16,9 +16,9 @@ let directory: string;
 let grant: string;
 beforeEach(async () => {
   vi.clearAllMocks();
-  const memory = new MemoryFileSystem();
-  fs = createFsBridge(memory, {codec: fsCodec});
-  core = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  fs = createFsBridge((memory), {codec: fsCodec});
+  core = memory;
   vi.mocked(platform.hostFs.realpath).mockRejectedValue(new Error("legacy host realpath"));
   vi.mocked(platform.openHostSourceFileSystem).mockResolvedValue(core);
   directory = "/source-run";

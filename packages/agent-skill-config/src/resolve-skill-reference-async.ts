@@ -1,4 +1,4 @@
-import type { FileSystem } from "@poe-code/safe-fs";
+import type { FuseFileSystem } from "@poe-code/safe-fs";
 import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
 import { skillOperations } from "./filesystem.js";
 import { getAgentConfig, resolveAgentSupport, resolveSkillDir } from "./configs.js";
@@ -98,7 +98,7 @@ export function searchPlan(ref: string, cwd: string, homeDir: string, paths: Pic
 }
 
 export type SkillRuntimeOptions = {
-  fs: FileSystem;
+  fs: FuseFileSystem;
   cwd: string;
   homeDir: string;
   signal?: AbortSignal;

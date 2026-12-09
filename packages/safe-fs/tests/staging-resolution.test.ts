@@ -7,7 +7,7 @@ import { scopeFileSystem } from "../src/fs/scoped.js";
 import type { FileSystem } from "../src/contracts/filesystem.js";
 import { FsError } from "../src/contracts/errors.js";
 import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 
 test("Memory staging resolution records plain paths and detects replaced ancestors", async () => {
   const fs = new MemoryFileSystem();
@@ -167,7 +167,7 @@ for (const kind of ["scope", "device"] as const) for (const malformed of ["desti
 
 test("resolution admission withholds read-only and quota views", () => {
   const memory = new MemoryFileSystem();
-  for (const fs of [new ReadOnlyFileSystem(memory), withFileSystemQuota(memory, { maxBytes: 1000 })]) {
+  for (const fs of [new ReadOnlyFileSystem(memory), createQuotaFuseFileSystem((memory).fuse!, { maxBytes: 1000 })]) {
     assert.equal(fs.capabilities.synchronousStagingResolution, false);
     assert.equal(Reflect.get(fs, "prepareStagingResolution"), undefined);
   }

@@ -1,4 +1,4 @@
-import { browserLimits, createMemoryFileSystem, supportedCommands, withFileSystemQuota } from "./engine/index.js";
+import { browserLimits, createMemoryFileSystem, supportedCommands, createQuotaFuseFileSystem } from "./engine/index.js";
 import { executeInWorker } from "./execution.js";
 import { sampleFiles } from "./samples.js";
 
@@ -155,7 +155,7 @@ export async function createSession(): Promise<PlaygroundSession> {
       throw new Error("Workspace must not exceed 16 MiB");
     }
   }
-  const guardedFs = withFileSystemQuota(fs, {
+  const guardedFs = createQuotaFuseFileSystem((fs).fuse!, {
     maxBytes: MAX_WORKSPACE_BYTES,
     maxScanEntries: Number.MAX_SAFE_INTEGER,
     maxScanDepth: Number.MAX_SAFE_INTEGER
@@ -243,7 +243,7 @@ Regex searches and [[ =~ ]] run in Web Workers. Network/OS commands remain unava
     run(command) {
       return serial(async () => {
         try {
-          return await executeInWorker(guardedFs.fuse!, command, cwd, help, (nextCwd) => {
+          return await executeInWorker(guardedFs, command, cwd, help, (nextCwd) => {
             cwd = nextCwd;
           });
         } catch (error) {

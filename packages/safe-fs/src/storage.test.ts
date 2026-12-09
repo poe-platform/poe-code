@@ -1,32 +1,33 @@
+import { writeFuseFile, iterateFuseDirectory, readFuseDirectory } from '@poe-code/safe-fs/core';
 import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "./fs/memory/index.js";
+import {createMemoryFuseFileSystem} from "./fs/memory/index.js";
 import {PagedStorage, PagedStorageCache, IntegerTable} from "./storage.js";
 import type {FuseFileSystem} from "./contracts/fuse.js";
 
 it("prepares one detached backing handle before directory iteration and preserves cached data", async () => {
-  const fs = new MemoryFileSystem(), context = {fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal};
-  const storage = new PagedStorage(context, 1), open = vi.spyOn(fs.fuse!, "createAnonymous");
+  const fs = createMemoryFuseFileSystem(), context = {fs: fs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const storage = new PagedStorage(context, 1), open = vi.spyOn(fs, "createAnonymous");
   try {
     const position = await storage.append(new Uint8Array([37, 42]));
     await Promise.all([storage.prepare(), storage.prepare()]);
     expect(open).toHaveBeenCalledTimes(1);
-    await fs.writeFile("/entry", new Uint8Array());
-    for await (const entry of fs.iterateDirectory("/")) {
-      expect(entry.name).toBe("entry");
+    await writeFuseFile(fs, "/entry", new Uint8Array());
+    for await (const entry of iterateFuseDirectory(fs, "/")) {
+      expect(new TextDecoder().decode(entry.name)).toBe("entry");
       for (let index = 0; index < 4; index++) await storage.append(new Uint8Array(16384).fill(index));
     }
     expect(open).toHaveBeenCalledTimes(1);
     expect(await storage.read(position, 2)).toEqual(new Uint8Array([37, 42]));
   } finally { await storage.close(); }
-  expect((await fs.readdir("/")).map(entry => entry.name)).toEqual(["entry"]);
+  expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["entry"]);
 });
 
 it("shares a fixed page budget across independently live stores and concurrent readers", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const cache = new PagedStorageCache(2);
-  const context = {fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal};
+  const context = {fs: fs, cwd: "/", env: {}, signal: new AbortController().signal};
   const stores = Array.from({length: 20}, () => new PagedStorage(context, 2, cache));
-  const open = vi.spyOn(fs.fuse!, "createAnonymous");
+  const open = vi.spyOn(fs, "createAnonymous");
   try {
     await Promise.all(stores.map((storage, index) => storage.append(new Uint8Array(1000).fill(index))));
     expect(cache.residentBytes).toBeLessThanOrEqual(32768);
@@ -41,21 +42,21 @@ it("shares a fixed page budget across independently live stores and concurrent r
     expect(await stores[19]!.read(8, 1000)).toEqual(new Uint8Array(1000).fill(19));
   } finally { await Promise.all(stores.map(storage => storage.close())); }
   expect(cache.residentBytes).toBe(0);
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("waits for another store's eviction IO before closing a shared-cache owner", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const cache = new PagedStorageCache(1);
-  const context = {fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal};
+  const context = {fs: fs, cwd: "/", env: {}, signal: new AbortController().signal};
   const left = new PagedStorage(context, 2, cache), right = new PagedStorage(context, 2, cache);
   let entered!: () => void, release!: () => void, closed = 0;
   const pending = new Promise<void>(resolve => { entered = resolve; });
   const released = new Promise<void>(resolve => { release = resolve; });
-  const write = fs.fuse!.write!;
-  vi.spyOn(fs.fuse!, "write").mockImplementation(async (...args) => { entered(); await released; return write(...args); });
-  const releaseHandle = fs.fuse!.release;
-  vi.spyOn(fs.fuse!, "release").mockImplementation(async (...args) => { closed++; await releaseHandle(...args); });
+  const write = fs.write!;
+  vi.spyOn(fs, "write").mockImplementation(async (...args) => { entered(); await released; return write(...args); });
+  const releaseHandle = fs.release;
+  vi.spyOn(fs, "release").mockImplementation(async (...args) => { closed++; await releaseHandle(...args); });
   try {
     await left.append(new Uint8Array([37]));
     const address = right.allocate(1);
@@ -72,16 +73,16 @@ it("waits for another store's eviction IO before closing a shared-cache owner", 
     expect(await right.read(address, 1)).toEqual(new Uint8Array([42]));
   } finally { release(); await Promise.all([left.close(), right.close()]); }
   expect(cache.residentBytes).toBe(0);
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("does not lose the victim when shared-cache spill fails", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const cache = new PagedStorageCache(1);
-  const context = {fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal};
+  const context = {fs: fs, cwd: "/", env: {}, signal: new AbortController().signal};
   const left = new PagedStorage(context, 2, cache), right = new PagedStorage(context, 2, cache);
   const failure = new Error("spill failed");
-  const open = vi.spyOn(fs.fuse!, "createAnonymous").mockRejectedValueOnce(failure);
+  const open = vi.spyOn(fs, "createAnonymous").mockRejectedValueOnce(failure);
   try {
     await left.append(new Uint8Array([37]));
     const address = right.allocate(1);
@@ -93,17 +94,17 @@ it("does not lose the victim when shared-cache spill fails", async () => {
     expect(open).toHaveBeenCalledTimes(3);
   } finally { await Promise.all([left.close(), right.close()]); }
   expect(cache.residentBytes).toBe(0);
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it.each(["read", "write"] as const)("observes requester cancellation during another store's eviction: %s", async operation => {
-  const fs = new MemoryFileSystem(), cache = new PagedStorageCache(1);
+  const fs = createMemoryFuseFileSystem(), cache = new PagedStorageCache(1);
   const controller = new AbortController(), reason = new Error("requester cancelled");
-  const context = {fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal};
+  const context = {fs: fs, cwd: "/", env: {}, signal: new AbortController().signal};
   const owner = new PagedStorage(context, 2, cache);
   const requester = new PagedStorage({...context, signal: controller.signal}, 2, cache);
-  const write = fs.fuse!.write!;
-  vi.spyOn(fs.fuse!, "write").mockImplementation(async (...args) => { controller.abort(reason); return write(...args); });
+  const write = fs.write!;
+  vi.spyOn(fs, "write").mockImplementation(async (...args) => { controller.abort(reason); return write(...args); });
   try {
     await owner.append(Uint8Array.of(37));
     const address = requester.allocate(1);
@@ -111,14 +112,12 @@ it.each(["read", "write"] as const)("observes requester cancellation during anot
     expect(await owner.read(8, 1)).toEqual(Uint8Array.of(37));
   } finally { await Promise.all([owner.close(), requester.close()]); }
   expect(cache.residentBytes).toBe(0);
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("spills bounded pages through caller handles and retires scratch files", async () => {
-  const fs = new MemoryFileSystem();
-  const core = fs.fuse!;
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole-file reads forbidden"));
-  vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("whole-file writes forbidden"));
+  const fs = createMemoryFuseFileSystem();
+  const core = fs;
   const open = vi.spyOn(core, "createAnonymous");
   const storage = new PagedStorage({fs: core, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   try {
@@ -127,12 +126,12 @@ it("spills bounded pages through caller handles and retires scratch files", asyn
     expect(open).toHaveBeenCalledTimes(1);
     for (let n = 15; n >= 0; n--) expect(await storage.read(start + n * 4096, 4096)).toEqual(new Uint8Array(4096).fill(n));
   } finally {await storage.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("handles partial retained descriptor I/O and owns bytes across cache eviction", async () => {
-  const fs = new MemoryFileSystem();
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  const core = fs;
   const read = core.read, write = core.write!;
   const close = vi.spyOn(core, "release");
   let reads = 0, writes = 0;
@@ -142,12 +141,10 @@ it("handles partial retained descriptor I/O and owns bytes across cache eviction
   });
   vi.spyOn(core, "write").mockImplementation(async (ino, fh, position, buffer, options) => {
     writes++;
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
     expect(options?.signal?.aborted).toBe(false);
     return write(ino, fh, position, buffer.subarray(0, 97), options);
   });
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole-file fallback forbidden"));
-  vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("whole-file fallback forbidden"));
   const storage = new PagedStorage({fs: core, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const input = new Uint8Array(8192).fill(37);
   try {
@@ -162,15 +159,15 @@ it("handles partial retained descriptor I/O and owns bytes across cache eviction
     expect(writes).toBeGreaterThan(1);
   } finally {await Promise.all([storage.close(), storage.close()]);}
   expect(close).toHaveBeenCalledTimes(1);
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("cancels cooperative pending descriptor writes before retiring the retained handle", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let entered!: () => void;
   const writing = new Promise<void>(resolve => {entered = resolve;});
-  const close = vi.spyOn(fs.fuse!, "release");
-  vi.spyOn(fs.fuse!, "write").mockImplementation(async (_ino, _fh, _position, _bytes, options) => {
+  const close = vi.spyOn(fs, "release");
+  vi.spyOn(fs, "write").mockImplementation(async (_ino, _fh, _position, _bytes, options) => {
     entered();
     return new Promise<number>((_resolve, reject) => {
       const signal = options!.signal!;
@@ -178,7 +175,7 @@ it("cancels cooperative pending descriptor writes before retiring the retained h
       else signal.addEventListener("abort", () => reject(signal.reason), {once: true});
     });
   });
-  const storage = new PagedStorage({fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const storage = new PagedStorage({fs: fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   await storage.append(new Uint8Array(8192));
   const pending = storage.append(new Uint8Array(8192));
   const failed = pending.then(() => undefined, error => error);
@@ -187,14 +184,12 @@ it("cancels cooperative pending descriptor writes before retiring the retained h
   expect(await failed).toMatchObject({code: "ECANCELED"});
   expect(close).toHaveBeenCalledTimes(1);
   expect(() => storage.allocate(1)).toThrow(expect.objectContaining({code: "ECANCELED"}));
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("refuses unsupported backing capabilities without falling back to pathname reads or writes", async () => {
-  const fs = new MemoryFileSystem();
-  const core = fs.fuse!;
-  const read = vi.spyOn(fs, "readFile");
-  const write = vi.spyOn(fs, "writeFile");
+  const fs = createMemoryFuseFileSystem();
+  const core = fs;
   const open = vi.spyOn(core, "createAnonymous");
   const restricted = new Proxy(core, {
     get(target, key) {
@@ -206,34 +201,32 @@ it("refuses unsupported backing capabilities without falling back to pathname re
   const storage = new PagedStorage({fs: restricted, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   try {await expect(storage.append(new Uint8Array(32768))).rejects.toMatchObject({code: "ENOTSUP"});}
   finally {await storage.close();}
-  expect(read).not.toHaveBeenCalled();
-  expect(write).not.toHaveBeenCalled();
   expect(open).not.toHaveBeenCalled();
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it.each([NaN, 8.5, Infinity, Number.MAX_SAFE_INTEGER + 1])("rejects unsafe or nonintegral write position %s", async position => {
-  const fs = new MemoryFileSystem();
-  const storage = new PagedStorage({fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = createMemoryFuseFileSystem();
+  const storage = new PagedStorage({fs: fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   storage.allocate(16);
   try {await expect((async () => storage.write(position, Uint8Array.of(1)))()).rejects.toThrow("Invalid paged storage range");}
   finally {await storage.close();}
 });
 
 it.each([0, -1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])("rejects invalid integer-index cache bound %s before acquiring storage", async size => {
-  const fs = new MemoryFileSystem();
-  const open = vi.spyOn(fs.fuse!, "createAnonymous");
-  const storage = new PagedStorage({fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = createMemoryFuseFileSystem();
+  const open = vi.spyOn(fs, "createAnonymous");
+  const storage = new PagedStorage({fs: fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   try {expect(() => new IntegerTable(storage, size)).toThrow(RangeError); expect(open).not.toHaveBeenCalled();}
   finally {await storage.close();}
 });
 
 it.each(["read", "write"] as const)("rejects a zero-progress descriptor %s and still closes its retained handle", async operation => {
-  const fs = new MemoryFileSystem();
-  const close = vi.spyOn(fs.fuse!, "release");
-  if (operation === "read") vi.spyOn(fs.fuse!, "read").mockResolvedValue(new Uint8Array());
-  else vi.spyOn(fs.fuse!, "write").mockResolvedValue(0);
-  const storage = new PagedStorage({fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = createMemoryFuseFileSystem();
+  const close = vi.spyOn(fs, "release");
+  if (operation === "read") vi.spyOn(fs, "read").mockResolvedValue(new Uint8Array());
+  else vi.spyOn(fs, "write").mockResolvedValue(0);
+  const storage = new PagedStorage({fs: fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   try {
     const pending = (async () => {
       const position = await storage.append(new Uint8Array(32768));
@@ -242,37 +235,37 @@ it.each(["read", "write"] as const)("rejects a zero-progress descriptor %s and s
     await expect(pending).rejects.toMatchObject({code: "EIO"});
   } finally {await storage.close();}
   expect(close).toHaveBeenCalledTimes(1);
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("retains acquisition ownership when cancellation wins immediately after descriptor open", async () => {
-  const fs = new MemoryFileSystem();
-  const original = fs.fuse!.createAnonymous!;
+  const fs = createMemoryFuseFileSystem();
+  const original = fs.createAnonymous!;
   const controller = new AbortController();
   const reason = {cancel: "after open"};
-  const close = vi.spyOn(fs.fuse!, "release");
-  vi.spyOn(fs.fuse!, "createAnonymous").mockImplementation(async (...args) => {
+  const close = vi.spyOn(fs, "release");
+  vi.spyOn(fs, "createAnonymous").mockImplementation(async (...args) => {
     const handle = await original(...args);
     controller.abort(reason);
     return handle;
   });
-  const storage = new PagedStorage({fs: fs.fuse!, cwd: "/", env: {}, signal: controller.signal}, 1);
+  const storage = new PagedStorage({fs: fs, cwd: "/", env: {}, signal: controller.signal}, 1);
   try {await expect(storage.append(new Uint8Array(32768))).rejects.toBe(reason);}
   finally {await storage.close();}
   expect(close).toHaveBeenCalledTimes(1);
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("stores sparse integer indexes with a bounded cache through the same backing authority", async () => {
-  const fs = new MemoryFileSystem();
-  const storage = new PagedStorage({fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = createMemoryFuseFileSystem();
+  const storage = new PagedStorage({fs: fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const index = new IntegerTable(storage, 2);
   try {
     for (let n = 0n; n < 100n; n++) await index.set(n * 9999991n, n + 1n);
     for (let n = 0n; n < 100n; n++) expect(await index.get(n * 9999991n)).toBe(n + 1n);
     expect(await index.get(7n)).toBeUndefined();
   } finally {await storage.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("iterates sparse integer records in key order with bounded borrowed reads", async () => {
@@ -310,13 +303,13 @@ it("rejects mutation during integer-table traversal and propagates backing failu
 });
 
 it.each([1, 3])("reuses %i backing buffers across eviction without exposing old page bytes", async pages => {
-  const fs = new MemoryFileSystem();
-  const write = fs.fuse!.write!;
+  const fs = createMemoryFuseFileSystem();
+  const write = fs.write!;
   const buffers = new Set<ArrayBufferLike>();
-  vi.spyOn(fs.fuse!, "write").mockImplementation(async (ino, fh, offset, buffer, options) => {
+  vi.spyOn(fs, "write").mockImplementation(async (ino, fh, offset, buffer, options) => {
     buffers.add(buffer.buffer); return write(ino, fh, offset, buffer, options);
   });
-  const storage = new PagedStorage({fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal}, pages);
+  const storage = new PagedStorage({fs: fs, cwd: "/", env: {}, signal: new AbortController().signal}, pages);
   try {
     const start = storage.allocate(16384 * 8);
     for (let index = 0; index < 8; index++) await storage.write(start + index * 16384, Uint8Array.of(index + 1));
@@ -329,7 +322,7 @@ it.each([1, 3])("reuses %i backing buffers across eviction without exposing old 
     expect(owned.subarray(1)).toEqual(new Uint8Array(127));
     expect(buffers.size).toBe(pages);
   } finally {await storage.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("prunes integer-table traversal to a half-open key range", async () => {
@@ -349,12 +342,12 @@ it("prunes integer-table traversal to a half-open key range", async () => {
 });
 
 it("coalesces dirty index eviction when callers alternate with other stored data", async () => {
-  const fs = new MemoryFileSystem();
-  const write = fs.fuse!.write!; let written = 0;
-  vi.spyOn(fs.fuse!, "write").mockImplementation(async (ino, fh, offset, bytes, options) => {
+  const fs = createMemoryFuseFileSystem();
+  const write = fs.write!; let written = 0;
+  vi.spyOn(fs, "write").mockImplementation(async (ino, fh, offset, bytes, options) => {
     written += bytes.length; return write(ino, fh, offset, bytes, options);
   });
-  const storage = new PagedStorage({ fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal }, 1);
+  const storage = new PagedStorage({ fs: fs, cwd: "/", env: {}, signal: new AbortController().signal }, 1);
   const other = storage.allocate(16384), table = new IntegerTable(storage, 128);
   try {
     for (let row = 0; row < 1000; row++) { await table.set(BigInt(row * 256), BigInt(row)); await storage.read(other, 1); }
@@ -363,18 +356,18 @@ it("coalesces dirty index eviction when callers alternate with other stored data
     // Fewer than half a 16 KiB physical write per sparse update on average.
     expect(rows).toBe(1000); expect(written).toBeLessThan(1000 * 8192);
   } finally { await storage.close(); }
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it.each([16384, 65536, 1024 * 1024])("batches shared scratch pages of %i bytes with bounded retention and short I/O", async pageBytes => {
-  const fs = new MemoryFileSystem(), cache = new PagedStorageCache(1, pageBytes);
-  const context = { fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal };
+  const fs = createMemoryFuseFileSystem(), cache = new PagedStorageCache(1, pageBytes);
+  const context = { fs: fs, cwd: "/", env: {}, signal: new AbortController().signal };
   const left = new PagedStorage(context, 1, cache), right = new PagedStorage(context, 1, cache);
-  const write = fs.fuse!.write!, read = fs.fuse!.read, writes: number[] = [];
-  vi.spyOn(fs.fuse!, "write").mockImplementation(async (ino, fh, offset, bytes, options) => {
+  const write = fs.write!, read = fs.read, writes: number[] = [];
+  vi.spyOn(fs, "write").mockImplementation(async (ino, fh, offset, bytes, options) => {
     writes.push(bytes.length); return write(ino, fh, offset, bytes.subarray(0, 8192), options);
   });
-  vi.spyOn(fs.fuse!, "read").mockImplementation((ino, fh, offset, maximum, options) =>
+  vi.spyOn(fs, "read").mockImplementation((ino, fh, offset, maximum, options) =>
     read(ino, fh, offset, Math.min(maximum, 8192), options));
   try {
     const position = left.allocate(pageBytes * 2), marker = Uint8Array.of(37, 42);
@@ -389,7 +382,7 @@ it.each([16384, 65536, 1024 * 1024])("batches shared scratch pages of %i bytes w
     expect(() => left.read(position, 16385)).toThrow(RangeError);
   } finally { await left.close(); await right.close(); }
   expect(cache.residentBytes).toBe(0);
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it.each([0, 1, 16385, Infinity, NaN, 2 * 1024 * 1024])("rejects invalid scratch page size %s", size => {

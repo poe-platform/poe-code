@@ -8,7 +8,7 @@ import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { createMountFileSystem } from "../src/fs/mount/index.js";
 import { compareEntries } from "../src/fs/mount/comparison.js";
 import { createReadOnlyFileSystem } from "../src/fs/readonly/index.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { Shell } from "../../safe-bash/src/shell/index.js";
 
 vi.mock("poe-code/safe-fs/core", () => import("../src/core.js"));
@@ -55,7 +55,7 @@ it("masks aliases in a mixed mount whose global symlink creation capability is u
 
 for (const quota of [false, true]) it(`discards alias writes and copies without historical-row mutations, quota=${quota}`, async () => {
   const { root, mounted, untouched } = await fixture();
-  const view = createDeviceFileSystem(quota ? withFileSystemQuota(mounted, { maxBytes: 0 }) : mounted);
+  const view = createDeviceFileSystem(quota ? createQuotaFuseFileSystem((mounted).fuse!, { maxBytes: 0 }) : mounted);
   for (const path of ["/alias", "/relative", "/devices/null"]) {
     await view.writeFile(path, bytes("must-discard"));
     await view.appendFile(path, bytes("must-discard"));

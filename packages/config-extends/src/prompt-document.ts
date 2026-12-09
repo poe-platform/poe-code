@@ -1,14 +1,9 @@
-import { createDefaultFileSystem } from "#config-extends-filesystem";
-import type { FileSystem as SafeFileSystem } from "@poe-code/safe-fs/contracts";
-import { readTextFile } from "./filesystem.js";
+import { openDefaultFileSystem } from "#config-extends-filesystem";
+import type { FuseFileSystem, ResolvedFusePath } from "@poe-code/safe-fs/contracts";
+import { readFuseFile, resolveFusePath, rootFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { path } from "./paths.js";
 import { hasOwnErrorCode } from "./error-codes.js";
-import { resolve as resolveConfigDocument } from "./resolve.js";
-
-export interface PromptDocumentFileSystem {
-  readFile(filePath: string, encoding: "utf8"): Promise<string>;
-  realpath(filePath: string): Promise<string>;
-}
+import { resolveDocuments } from "./resolve.js";
 
 export interface PromptDocumentBaseDocument {
   filePath: string;
@@ -24,7 +19,7 @@ export interface ResolvePromptDocumentInput {
   baseDocuments?: readonly PromptDocumentBaseDocument[];
   variables?: Record<string, unknown>;
   validate?: boolean;
-  fs?: PromptDocumentFileSystem | Pick<SafeFileSystem, "capabilities" | "readFile" | "realpath">;
+  fs?: FuseFileSystem;
 }
 
 export interface ResolvedPromptDocument {
@@ -52,108 +47,68 @@ export async function resolvePromptDocument(
     ),
     ...baseDocuments.map(({ filePath: baseFilePath }) => path.dirname(baseFilePath))
   ];
-  const fs = createRootedFileSystem(
-    createDocumentFileSystem(input.fs ?? createDefaultFileSystem(), baseDocuments),
-    [cwd, ...basePaths]
-  );
-  const content = input.content ?? (await readDocumentContent(fs, filePath, input.optional));
-  const chain = [
-    { source: "document", filePath, content },
-    ...basePaths.map((basePath, index) => ({ source: `base-${index + 1}`, path: basePath }))
-  ];
-  const composed = await resolveConfigDocument(chain, { fs });
-  const rendered = await resolveConfigDocument(chain, {
-    fs,
-    view: input.variables ?? {},
-    validate: input.validate ?? true
-  });
-  const template = requirePrompt(getOwnEntry(composed.data, "prompt"), filePath);
-  const prompt = requirePrompt(getOwnEntry(rendered.data, "prompt"), filePath);
-  const { prompt: _ignored, ...metadata } = rendered.data;
-  void _ignored;
-  return {
-    template,
-    prompt,
-    metadata,
-    sources: rendered.sources,
-    source: filePath,
-    chain: rendered.chain
-  };
-}
-
-function createDocumentFileSystem(
-  fs: NonNullable<ResolvePromptDocumentInput["fs"]>,
-  documents: readonly PromptDocumentBaseDocument[]
-): PromptDocumentFileSystem {
-  const contentByPath = new Map(
-    documents.map(({ filePath, content }) => [path.resolve(filePath), content] as const)
-  );
-  return {
-    readFile(filePath) {
-      const content = contentByPath.get(path.resolve(filePath));
-      return content === undefined ? readTextFile(fs, filePath) : Promise.resolve(content);
-    },
-    realpath(filePath) {
-      const resolvedPath = path.resolve(filePath);
-      return contentByPath.has(resolvedPath) ? Promise.resolve(resolvedPath) : fs.realpath(filePath);
+  const fs = input.fs ?? await openDefaultFileSystem("/");
+  const roots = [cwd, ...basePaths];
+  const retained = new Map<string, Promise<ResolvedFusePath>>();
+  const documents = new Map(baseDocuments.map(document => [document.filePath, document.content]));
+  const readDocument = async (filePath: string): Promise<string> => {
+    const absolute = path.resolve(filePath);
+    const rootPath = roots.find(root => isInsideRoot(absolute, root));
+    if (rootPath === undefined) throw new Error(`Prompt document path escapes configured root: ${filePath}`);
+    const content = documents.get(absolute);
+    if (content !== undefined) return content;
+    let acquisition = retained.get(rootPath);
+    if (!acquisition) {
+      acquisition = resolveFusePath(fs, rootPath);
+      retained.set(rootPath, acquisition);
+    }
+    const root = await acquisition;
+    try {
+      return new TextDecoder().decode(await readFuseFile(rootFuseFileSystem(fs, root),
+        "/" + path.relative(rootPath, absolute)));
+    } catch (error) {
+      if (hasOwnErrorCode(error, "EACCES")) throw new Error(`Prompt document path escapes configured root: ${filePath}`, { cause: error });
+      throw error;
     }
   };
-}
-
-async function readDocumentContent(
-  fs: PromptDocumentFileSystem,
-  filePath: string,
-  optional: boolean | undefined
-): Promise<string> {
+  let failed = false;
+  let failure: unknown;
+  let result!: ResolvedPromptDocument;
   try {
-    return await fs.readFile(filePath, "utf8");
+    let content = input.content;
+    if (content === undefined) {
+      try { content = await readDocument(filePath); }
+      catch (error) {
+        if (!input.optional || !hasOwnErrorCode(error, "ENOENT")) throw error;
+        content = "---\nextends: true\n---\n";
+      }
+    }
+    const chain = [
+      { source: "document", filePath, content },
+      ...basePaths.map((basePath, index) => ({ source: `base-${index + 1}`, path: basePath }))
+    ];
+    const composed = await resolveDocuments(chain, { readDocument });
+    const rendered = await resolveDocuments(chain, {
+      readDocument,
+      view: input.variables ?? {},
+      validate: input.validate ?? true
+    });
+    const template = requirePrompt(getOwnEntry(composed.data, "prompt"), filePath);
+    const prompt = requirePrompt(getOwnEntry(rendered.data, "prompt"), filePath);
+    const { prompt: _ignored, ...metadata } = rendered.data;
+    void _ignored;
+    result = { template, prompt, metadata, sources: rendered.sources, source: filePath, chain: rendered.chain };
   } catch (error) {
-    if (optional && hasOwnErrorCode(error, "ENOENT")) {
-      return "---\nextends: true\n---\n";
-    }
-    throw error;
+    failed = true;
+    failure = error;
   }
-}
-
-function createRootedFileSystem(
-  fs: PromptDocumentFileSystem,
-  roots: readonly string[]
-): PromptDocumentFileSystem {
-  return {
-    async readFile(filePath, encoding) {
-      await assertRealPathInsideOriginalRoot(fs, filePath, roots);
-      return fs.readFile(filePath, encoding);
-    },
-    realpath: (filePath) => fs.realpath(filePath)
-  };
-}
-
-async function assertRealPathInsideOriginalRoot(
-  fs: PromptDocumentFileSystem,
-  filePath: string,
-  roots: readonly string[]
-): Promise<void> {
-  const resolvedPath = path.resolve(await fs.realpath(filePath));
-  const originalRoot = roots.find((root) => isInsideRoot(filePath, root));
-  if (!originalRoot) {
-    throw new Error(`Prompt document path escapes configured root: ${filePath}`);
-  }
-
-  const resolvedRoot = await resolveRootPath(fs, originalRoot);
-  if (!isInsideRoot(resolvedPath, resolvedRoot)) {
-    throw new Error(`Prompt document path escapes configured root: ${filePath}`);
-  }
-}
-
-async function resolveRootPath(
-  fs: PromptDocumentFileSystem,
-  root: string
-): Promise<string> {
-  try {
-    return path.resolve(await fs.realpath(root));
-  } catch {
-    return path.resolve(root);
-  }
+  const acquisitions = await Promise.allSettled(retained.values());
+  const cleaned = await Promise.allSettled(acquisitions.flatMap(result => result.status === "fulfilled" ? [result.value.forget()] : []));
+  if (!input.fs) cleaned.push(...await Promise.allSettled([Promise.resolve().then(() => fs.destroy())]));
+  if (failed) throw failure;
+  const cleanupFailure = cleaned.find(result => result.status === "rejected");
+  if (cleanupFailure?.status === "rejected") throw cleanupFailure.reason;
+  return result;
 }
 
 function requireAbsolutePath(filePath: string, label: string): string {

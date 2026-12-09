@@ -1,13 +1,10 @@
+import { createMemFs } from "../testing/filesystem.js";
 import { describe, expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
-import { Volume, createFsFromVolume } from "memfs";
-import type { FileSystem } from "./types.js";
+
+
 import { findBase } from "./discover.js";
 
-function createMemFs(files: Record<string, string> = {}): FileSystem {
-  const volume = Volume.fromJSON(files);
-  return createFsFromVolume(volume).promises as unknown as FileSystem;
-}
+
 
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
@@ -38,17 +35,16 @@ async function withObjectPrototypeProperties<T>(
 
 describe("findBase", () => {
   it("reads UTF-8 bytes from a SafeFS without passing a Node encoding", async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/review.md", new TextEncoder().encode("# Résumé"));
-    const readFile = vi.fn((path: string) => fs.readFile(path));
-    await expect(findBase("review", ["/"], { capabilities: fs.capabilities, readFile })).resolves.toEqual({
+    const fs = await createMemFs({ "/review.md": "# Résumé" });
+    const read = vi.spyOn(fs, 'read');
+    await expect(findBase("review", ["/"], fs)).resolves.toEqual({
       content: "# Résumé", filePath: "/review.md"
     });
-    expect(readFile).toHaveBeenCalledWith("/review.md");
+    expect(read).toHaveBeenCalledWith(expect.anything(), expect.anything(), 0n, expect.any(Number), expect.anything());
   });
 
   it("finds .md in first directory", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/first/review.md": "# Review"
     });
 
@@ -59,7 +55,7 @@ describe("findBase", () => {
   });
 
   it("finds .yaml in second directory when first has no match", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/first/other.md": "other",
       "/second/review.yaml": "title: Review"
     });
@@ -71,7 +67,7 @@ describe("findBase", () => {
   });
 
   it("finds .yml variant", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/bases/review.yml": "title: Review"
     });
 
@@ -82,7 +78,7 @@ describe("findBase", () => {
   });
 
   it("finds .json variant", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/bases/review.json": '{"title":"Review"}'
     });
 
@@ -93,7 +89,7 @@ describe("findBase", () => {
   });
 
   it("prefers first directory over second", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/first/review.md": "first",
       "/second/review.md": "second"
     });
@@ -105,7 +101,7 @@ describe("findBase", () => {
   });
 
   it("prefers .md over .yaml over .yml over .json in the same directory", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/bases/review.json": '{"format":"json"}',
       "/bases/review.yml": "format: yml",
       "/bases/review.yaml": "format: yaml",
@@ -119,7 +115,7 @@ describe("findBase", () => {
   });
 
   it("throws with all checked paths when not found", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/first/other.md": "other"
     });
 
@@ -140,7 +136,7 @@ describe("findBase", () => {
   });
 
   it("skips missing directories gracefully", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/found/review.md": "found"
     });
 
@@ -151,12 +147,11 @@ describe("findBase", () => {
   });
 
   it("rethrows non-ENOENT errors", async () => {
-    const fs: FileSystem = {
-      readFile: async () => {
+    const fs = await createMemFs();
+    fs.lookup = async () => {
         const error = new Error("permission denied") as NodeJS.ErrnoException;
         error.code = "EACCES";
         throw error;
-      }
     };
 
     await expect(findBase("review", ["/first"], fs)).rejects.toMatchObject({
@@ -166,10 +161,9 @@ describe("findBase", () => {
   });
 
   it("does not treat inherited read error codes as missing bases", async () => {
-    const fs: FileSystem = {
-      readFile: async () => {
+    const fs = await createMemFs();
+    fs.lookup = async () => {
         throw new Error("read denied");
-      }
     };
 
     await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
@@ -178,7 +172,7 @@ describe("findBase", () => {
   });
 
   it("rejects base names that traverse outside configured directories", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/project/secret.md": "external base content"
     });
 

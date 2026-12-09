@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { createMemoryFileSystem } from "../src/fs/memory/index.js";
 import { MountFileSystem } from "../src/fs/mount/index.js";
-import { FileSystemQuotaError, withFileSystemQuota } from "../src/fs/quota/index.js";
+import { FileSystemQuotaError, createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 
 for (const operation of ["write", "append", "copy", "link", "symlink", "stream"] as const) {
   test(`quota counts empty mount aliases before initial ${operation}`, async () => {
@@ -11,7 +11,7 @@ for (const operation of ["write", "append", "copy", "link", "symlink", "stream"]
     await root.writeFile("/source", new Uint8Array(5));
     const mounted = new MountFileSystem({ root, mounts: { "/a": backend, "/b": backend } });
     if (operation === "link") await backend.writeFile("/source", new Uint8Array(5));
-    const quota = withFileSystemQuota(mounted, { maxBytes: operation === "link" ? 23 : 13 });
+    const quota = createQuotaFuseFileSystem((mounted).fuse!, { maxBytes: operation === "link" ? 23 : 13 });
     const data = new Uint8Array(5);
     await assert.rejects(async () => {
       switch (operation) {
@@ -32,7 +32,7 @@ for (const operation of ["write", "truncate"] as const) {
   test(`quota meters initial retained descriptor ${operation} across mounts`, async () => {
     const backend = createMemoryFileSystem();
     const mounted = new MountFileSystem({ root: createMemoryFileSystem(), mounts: { "/a": backend, "/b": backend } });
-    const quota = withFileSystemQuota(mounted, { maxBytes: 8 });
+    const quota = createQuotaFuseFileSystem((mounted).fuse!, { maxBytes: 8 });
     const descriptor = await quota.open!("/a/file", { access: "readwrite", creation: "exclusive" });
     try {
       await assert.rejects(operation === "write" ? descriptor.write(new Uint8Array(5), 0) : descriptor.truncate(5), FileSystemQuotaError);
@@ -60,7 +60,7 @@ test("quota reserves every alias of a private conditional descriptor", async () 
     });
   };
   const mounted = new MountFileSystem({ root: createMemoryFileSystem(), mounts: { "/a": backend, "/b": backend } });
-  const quota = withFileSystemQuota(mounted, { maxBytes: 8 });
+  const quota = createQuotaFuseFileSystem((mounted).fuse!, { maxBytes: 8 });
   const descriptor = await quota.open!("/a/file", { access: "readwrite", creation: "exclusive" });
   try {
     await assert.rejects(descriptor.write(new Uint8Array(5), 0), FileSystemQuotaError);
@@ -77,7 +77,7 @@ test("initial creation counts nested aliases and accepts the exact byte boundary
   const backend = createMemoryFileSystem();
   await backend.mkdir("/nested");
   const mounted = new MountFileSystem({ root: createMemoryFileSystem(), mounts: { "/a": backend, "/b": backend } });
-  const quota = withFileSystemQuota(mounted, { maxBytes: 8 });
+  const quota = createQuotaFuseFileSystem((mounted).fuse!, { maxBytes: 8 });
   await assert.rejects(quota.writeFile("/a/nested/file", new Uint8Array(5)), FileSystemQuotaError);
   await assert.rejects(backend.stat("/nested/file"), { code: "ENOENT" });
   await quota.writeFile("/a/nested/file", new Uint8Array(4));
@@ -96,7 +96,7 @@ test("initial creation conservatively counts directories without identity eviden
     return metadata;
   };
   Object.defineProperty(mounted, "compareEntry", { value: undefined });
-  const quota = withFileSystemQuota(mounted, { maxBytes: 8 });
+  const quota = createQuotaFuseFileSystem((mounted).fuse!, { maxBytes: 8 });
   await assert.rejects(quota.writeFile("/a/file", new Uint8Array(5)), FileSystemQuotaError);
   assert.equal((await backend.readdir("/")).length, 0);
 });

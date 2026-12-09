@@ -3,7 +3,7 @@ import { test, vi } from "vitest";
 import type { FileSystem, FsOptions, RemoveOptions } from "../src/contracts/filesystem.js";
 import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { retainFileSystemCleanup, scopeFileSystem, type RetainedFileSystemCleanupView } from "../src/fs/scoped.js";
 
 function deferred() {
@@ -166,7 +166,7 @@ test("cleanup retains readonly and quota wrappers instead of exposing their unde
   controller.abort(false);
   await assert.rejects(closeReadonly(), { code: "EROFS" });
   assert.equal((await memory.lstat("/temporary")).size, 2);
-  const quota = withFileSystemQuota(memory, { maxBytes: 2 });
+  const quota = createQuotaFuseFileSystem((memory).fuse!, { maxBytes: 2 });
   let removals = 0;
   const backing = wrapped(quota, { async rm(path, options) { removals++; await quota.rm(path, options); } });
   await retainFileSystemCleanup(backing, view => view.rm("/temporary"))();

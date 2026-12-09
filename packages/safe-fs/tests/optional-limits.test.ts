@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile, statFusePath, openFuseFile } from '../src/fs/fuse-runtime.js';
 import { expect, it, vi } from "vitest";
 import { MemoryFileSystem } from "../src/fs/memory/index.js";
 import { OverlayFileSystem } from "../src/fs/overlay/index.js";
@@ -116,8 +117,8 @@ it("S3 namespace entry limits do not impose a file byte quota", async () => {
   const fs = await createS3NamespaceFileSystem({ client, bucket: "owned", key: "namespace.json",
     maxManifestBytes: 8 * 1024 * 1024, maxEntries: 10 });
   const bytes = new Uint8Array(1024 * 1024 + 1);
-  await fs.writeFile("/f", bytes);
-  expect((await fs.stat("/f")).size).toBe(bytes.length);
+  await writeFuseFile(fs, "/f", bytes);
+  expect((await statFusePath(fs, "/f")).size).toBe(BigInt(bytes.length));
 });
 
 it("S3 namespace accepts large explicit limits and keeps omitted handle quotas unlimited", async () => {
@@ -126,12 +127,12 @@ it("S3 namespace accepts large explicit limits and keeps omitted handle quotas u
   const fs = await createS3NamespaceFileSystem({ ...options, maxBytes: 67108865, maxEntries: 65537,
     maxManifestBytes: 268435457 });
   const limited = await createS3NamespaceFileSystem({ ...options, key: "limited.json", maxBytes: 1 });
-  await expect(limited.writeFile("/f", Uint8Array.of(1, 2))).rejects.toMatchObject({ code: "ENOSPC" });
-  await fs.writeFile("/f", new Uint8Array());
+  await expect(writeFuseFile(limited, "/f", Uint8Array.of(1, 2))).rejects.toMatchObject({ code: "ENOSPC" });
+  await writeFuseFile(fs, "/f", new Uint8Array());
   const handles = [];
   try {
-    for (let i = 0; i < 17; i++) handles.push(await fs.open!("/f", { access: "read" }));
-  } finally { await Promise.all(handles.map(handle => handle.close())); }
+    for (let i = 0; i < 17; i++) handles.push(await openFuseFile(fs, "/f", { flag: "r" }));
+  } finally { await Promise.all(handles.map(handle => handle.release())); }
 });
 
 it("mount buffered transfers do not impose a file quota", async () => {
@@ -174,9 +175,9 @@ it.each([undefined, Infinity])("S3 namespace manifest quota is disabled with %s"
   const fs = await createS3NamespaceFileSystem(options);
   // JSON encodes every 255 as four bytes, exceeding the former 4 MiB ceiling.
   const bytes = new Uint8Array(1024 * 1024 + 1).fill(255);
-  await fs.writeFile("/large", bytes);
+  await writeFuseFile(fs, "/large", bytes);
   const reopened = await createS3NamespaceFileSystem(options);
-  const restored = await reopened.readFile("/large");
+  const restored = await readFuseFile(reopened, "/large");
   expect(restored.byteLength).toBe(bytes.byteLength);
   expect(restored.every(byte => byte === 255)).toBe(true);
   await expect(createS3NamespaceFileSystem({ ...options, maxManifestBytes: 4 * 1024 * 1024 }))

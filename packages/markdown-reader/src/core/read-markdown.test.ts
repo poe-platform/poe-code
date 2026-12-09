@@ -1,18 +1,19 @@
 import { UserError } from "toolcraft";
-import { Volume, createFsFromVolume } from "memfs";
-import { describe, expect, it } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { mkdirFusePath, writeFuseFile, dirname } from "@poe-code/safe-fs/runtime-core";
+import { describe, expect, it, onTestFinished } from "vitest";
 import simpleFixture from "../testing/fixtures/simple.md";
 import withFrontmatterFixture from "../testing/fixtures/with-frontmatter.md";
 import { createReadMarkdown } from "./read-markdown.js";
 
-type ReadOnlyFs = {
-  readFile(path: string, encoding?: BufferEncoding): Promise<string>;
-};
-
-function createMemFs(files: Record<string, string>): ReadOnlyFs {
-  const volume = Volume.fromJSON(files, "/");
-
-  return createFsFromVolume(volume).promises as unknown as ReadOnlyFs;
+async function createMemFs(files: Record<string, string>) {
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  for (const [path, text] of Object.entries(files)) {
+    await mkdirFusePath(fs, dirname(path), { recursive: true });
+    await writeFuseFile(fs, path, new TextEncoder().encode(text));
+  }
+  return fs;
 }
 
 async function withObjectPrototypeProperties<T>(
@@ -45,7 +46,7 @@ async function withObjectPrototypeProperties<T>(
 describe("readMarkdown", () => {
   it("reads a markdown fixture into the SDK JSON shape", async () => {
     const readMarkdown = createReadMarkdown({
-      fs: createMemFs({ "/repo/docs/with-frontmatter.md": withFrontmatterFixture }),
+      fs: await createMemFs({ "/repo/docs/with-frontmatter.md": withFrontmatterFixture }),
       cwd: "/repo"
     });
 
@@ -79,7 +80,7 @@ describe("readMarkdown", () => {
 
   it("filters the TOC by numbered section level, not raw heading level", async () => {
     const readMarkdown = createReadMarkdown({
-      fs: createMemFs({ "/repo/docs/simple.md": simpleFixture }),
+      fs: await createMemFs({ "/repo/docs/simple.md": simpleFixture }),
       cwd: "/repo"
     });
 
@@ -95,7 +96,7 @@ describe("readMarkdown", () => {
 
   it("keeps nested sections out of the top level of the TOC", async () => {
     const readMarkdown = createReadMarkdown({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/nested.md": [
           "# Title",
           "",
@@ -128,7 +129,7 @@ describe("readMarkdown", () => {
 
   it("returns an empty TOC for depth 0", async () => {
     const readMarkdown = createReadMarkdown({
-      fs: createMemFs({ "/repo/docs/simple.md": simpleFixture }),
+      fs: await createMemFs({ "/repo/docs/simple.md": simpleFixture }),
       cwd: "/repo"
     });
 
@@ -141,7 +142,7 @@ describe("readMarkdown", () => {
 
   it("accepts both relative and absolute file paths", async () => {
     const readMarkdown = createReadMarkdown({
-      fs: createMemFs({ "/repo/docs/simple.md": simpleFixture }),
+      fs: await createMemFs({ "/repo/docs/simple.md": simpleFixture }),
       cwd: "/repo"
     });
 
@@ -158,7 +159,7 @@ describe("readMarkdown", () => {
 
   it("returns empty sections for an empty file and for frontmatter-only content", async () => {
     const readMarkdown = createReadMarkdown({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/empty.md": "",
         "/repo/docs/frontmatter-only.md": ["---", "title: Only Metadata", "---", ""].join("\n")
       }),
@@ -180,7 +181,7 @@ describe("readMarkdown", () => {
 
   it("reads frontmatter from carriage-return-only markdown", async () => {
     const readMarkdown = createReadMarkdown({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/metadata.md": [
           "---",
           "title: Metadata",
@@ -200,7 +201,7 @@ describe("readMarkdown", () => {
 
   it("treats a leading thematic break without a closing frontmatter fence as markdown", async () => {
     const readMarkdown = createReadMarkdown({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/thematic.md": ["---", "", "***", "", "# Real Heading", ""].join("\n")
       }),
       cwd: "/repo"
@@ -215,7 +216,7 @@ describe("readMarkdown", () => {
 
   it("treats a leading thematic break followed by colon prose as markdown", async () => {
     const readMarkdown = createReadMarkdown({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/thematic-note.md": [
           "---",
           "",
@@ -238,7 +239,8 @@ describe("readMarkdown", () => {
   it("rejects empty file paths before reading from the filesystem", async () => {
     const readMarkdown = createReadMarkdown({
       fs: {
-        async readFile(filePath) {
+        ...await createMemFs({}),
+        async getattr(filePath) {
           throw new Error(`should not read ${filePath}`);
         }
       },
@@ -255,7 +257,7 @@ describe("readMarkdown", () => {
 
   it("rejects invalid table-of-contents depths", async () => {
     const readMarkdown = createReadMarkdown({
-      fs: createMemFs({ "/repo/docs/simple.md": simpleFixture }),
+      fs: await createMemFs({ "/repo/docs/simple.md": simpleFixture }),
       cwd: "/repo"
     });
 
@@ -265,7 +267,7 @@ describe("readMarkdown", () => {
   });
 
   it("throws a UserError when the file is missing", async () => {
-    const readMarkdown = createReadMarkdown({ fs: createMemFs({}), cwd: "/repo" });
+    const readMarkdown = createReadMarkdown({ fs: await createMemFs({}), cwd: "/repo" });
 
     await expect(readMarkdown({ file: "docs/missing.md" })).rejects.toThrowError(
       new UserError("file not found: docs/missing.md")
@@ -275,7 +277,8 @@ describe("readMarkdown", () => {
   it("wraps unreadable file errors in a UserError", async () => {
     const readMarkdown = createReadMarkdown({
       fs: {
-        async readFile() {
+        ...await createMemFs({}),
+        async getattr() {
           const error = Object.assign(
             new Error("EACCES: permission denied, open '/repo/docs/secret.md'"),
             {
@@ -297,7 +300,8 @@ describe("readMarkdown", () => {
   it("does not treat inherited read error codes as missing files", async () => {
     const readMarkdown = createReadMarkdown({
       fs: {
-        async readFile() {
+        ...await createMemFs({}),
+        async getattr() {
           throw new Error("plain read failure");
         }
       },
@@ -315,7 +319,8 @@ describe("readMarkdown", () => {
     const wrappedError = new UserError("already wrapped");
     const readMarkdown = createReadMarkdown({
       fs: {
-        async readFile() {
+        ...await createMemFs({}),
+        async getattr() {
           throw wrappedError;
         }
       },
@@ -328,7 +333,8 @@ describe("readMarkdown", () => {
   it("stringifies non-Error filesystem failures into a UserError", async () => {
     const readMarkdown = createReadMarkdown({
       fs: {
-        async readFile() {
+        ...await createMemFs({}),
+        async getattr() {
           throw 123;
         }
       },
@@ -342,7 +348,7 @@ describe("readMarkdown", () => {
 
   it("throws a UserError when the frontmatter is malformed", async () => {
     const readMarkdown = createReadMarkdown({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/bad-frontmatter.md": ["---", "title: demo: broken", "---", "", "# Broken"].join(
           "\n"
         )
@@ -359,7 +365,7 @@ describe("readMarkdown", () => {
 
   it("rejects malformed frontmatter after a UTF-8 byte-order mark", async () => {
     const readMarkdown = createReadMarkdown({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/bom-frontmatter.md": "\uFEFF---\ntitle: demo: broken\n---\n\n# Broken\n"
       }),
       cwd: "/repo"

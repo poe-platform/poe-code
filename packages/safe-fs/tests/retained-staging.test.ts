@@ -4,7 +4,7 @@ import { createMemoryFileSystem } from "../src/fs/memory/index.js";
 import { createMountFileSystem } from "../src/fs/mount/index.js";
 import { createDeviceFileSystem } from "../src/fs/devices/index.js";
 import { scopeFileSystem } from "../src/fs/scoped.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { createReadOnlyFileSystem } from "../src/fs/readonly/index.js";
 import { RealFileSystem } from "../src/fs/real/index.js";
 import { FsError, type FileSystem, type StagedFileContent } from "../src/contracts/index.js";
@@ -259,7 +259,7 @@ for (const kind of ["mount", "scope", "device"] as const) test(`${kind} rejects 
 });
 
 test("quota and readonly views withhold retained cleanup capability", async () => {
-  for (const fs of [withFileSystemQuota(createMemoryFileSystem(), { maxBytes: 3 }), createReadOnlyFileSystem(createMemoryFileSystem())]) {
+  for (const fs of [createQuotaFuseFileSystem((createMemoryFileSystem()).fuse!, { maxBytes: 3 }), createReadOnlyFileSystem(createMemoryFileSystem())]) {
     assert.equal(fs.capabilities.retainedStagingCleanup, false);
     assert.notEqual((await fs.capabilitiesFor?.("/") ?? fs.capabilities).retainedStagingCleanup, true);
   }

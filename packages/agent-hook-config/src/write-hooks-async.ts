@@ -3,7 +3,7 @@ import { posixPath as path } from "@poe-code/safe-fs";
 import { hasOwnErrorCode } from "./error-codes.js";
 import type { SourceHookEntry } from "./read-hooks-async.js";
 import type { GeneratedHookEntry } from "./transform-hooks.js";
-import { hookOperations, defaultHookRuntime, type HookOperations, type HookRuntimeOptions } from "./filesystem.js";
+import { hookOperations, type HookOperations, type HookRuntimeOptions } from "./filesystem.js";
 
 export interface WriteResult {
   path: string;
@@ -122,7 +122,7 @@ export async function writeCodexHooks(
   targetPath: string,
   entries: GeneratedHookEntry[],
   runId: string,
-  opts?: { preserveGenerated?: boolean }, runtime: HookRuntimeOptions = defaultHookRuntime()
+  opts: { preserveGenerated?: boolean } | undefined, runtime: HookRuntimeOptions
 ): Promise<WriteResult> {
   const io = hookOperations(runtime);
   await assertNoSymbolicLink(targetPath, undefined, io);

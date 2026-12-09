@@ -8,8 +8,8 @@ test("portable interpreter executes in workerd without Node compatibility", { ti
     stdin: { resolveDir: new URL("../", import.meta.url).pathname, contents: `
       import * as sdk from "@poe-code/safe-js";
       import { run, makeFsModule, createRootedSourceResolver, dump, restore, parseFsConfig, resolveFsConfig, makeMcpModule, inspectSnapshotMigration, captureHostContext, FileSnapshotBackend } from "@poe-code/safe-js";
-      import { MemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
-      import { mkdirFusePath, writeFuseFile, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+      import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+      import { mkdirFusePath, writeFuseFile, readFuseFile, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
       import { StackContext } from "./dist/platform/context.js";
       import { types, createTrackedProxy } from "./dist/platform/types.js";
       import { attachSignalDumpHandler } from "./dist/runner/signal-dump.js";
@@ -127,9 +127,9 @@ test("portable interpreter executes in workerd without Node compatibility", { ti
           modules: { fs: makeFsModule(configured) }
         });
         if (configuredResult.returnValue !== "configured") throw new Error("Portable filesystem configuration failed");
-        const supplied = new MemoryFileSystem();
+        const supplied = createMemoryFuseFileSystem();
         const registry = new Map([["custom", { validateOptions() {}, create: async () => supplied }]]);
-        if ((await resolveFsConfig({ adapter: { type: "custom" } }, { registry })).adapter !== supplied.fuse)
+        if ((await resolveFsConfig({ adapter: { type: "custom" } }, { registry })).adapter !== supplied)
           throw new Error("Explicit filesystem registry lost");
         let rejectedReal = false;
         try { await resolveFsConfig({ adapter: { type: "real", options: { root: "/" } } }); }
@@ -143,10 +143,10 @@ test("portable interpreter executes in workerd without Node compatibility", { ti
           });
           if (denied.returnValue !== "EACCES") throw new Error("Worker filesystem confinement failed: " + target);
         }
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/value", new TextEncoder().encode("portable 😀"));
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/value", new TextEncoder().encode("portable 😀"));
         const execution = run('import { readFile } from "fs"; return await readFile("/value", "utf8");', {
-          modules: { fs: makeFsModule({ adapter: fs.fuse }) }
+          modules: { fs: makeFsModule({ adapter: fs }) }
         });
         const result = await execution;
         if (result.returnValue !== "portable 😀") throw new Error("Filesystem read failed");
@@ -160,40 +160,40 @@ test("portable interpreter executes in workerd without Node compatibility", { ti
         if ((await pending).returnValue !== 42) throw new Error("Promise evaluation failed");
         const saved = JSON.parse(await dump(pending));
         restore(saved, { source });
-        await fs.mkdir("/snapshots");
+        await mkdirFusePath(fs, "/snapshots");
         const backend = new FileSnapshotBackend("/snapshots/value.json", { adapter: fs });
         await backend.write(saved);
         if ((await backend.read()).sourceHash !== saved.sourceHash) throw new Error("Portable snapshot backend changed data");
         await backend.remove();
         if (await backend.read() !== undefined) throw new Error("Portable snapshot removal failed");
-        await fs.writeFile("/harness.ajs", new TextEncoder().encode("export default function () { return 42; }"));
+        await writeFuseFile(fs, "/harness.ajs", new TextEncoder().encode("export default function () { return 42; }"));
         const harness = await runHarness("/harness.ajs", { adapter: fs, modulesFor: () => ({}) });
         if (!harness.ok || harness.returnValue !== 42) throw new Error("Portable harness failed");
         const old = run("return 1;");
         await old;
         const encode = value => new TextEncoder().encode(value);
-        await fs.writeFile("/old.ajs", encode("return 1;"));
-        await fs.writeFile("/old.json", encode(await dump(old)));
-        await fs.writeFile("/new.ajs", encode("return import.meta.migration.count;"));
+        await writeFuseFile(fs, "/old.ajs", encode("return 1;"));
+        await writeFuseFile(fs, "/old.json", encode(await dump(old)));
+        await writeFuseFile(fs, "/new.ajs", encode("return import.meta.migration.count;"));
         const migration = { adapter: fs, cwd: "/", snapshotPath: "old.json", sourcePath: "old.ajs" };
         const { inspection } = await migrateSnapshotFile({ ...migration, inspect: true });
-        await fs.writeFile("/plan.json", encode(JSON.stringify({ state: { count: 2 }, reconciliation: {
+        await writeFuseFile(fs, "/plan.json", encode(JSON.stringify({ state: { count: 2 }, reconciliation: {
           checkpointDigest: inspection.checkpointDigest, quiescent: true, calls: []
         }})));
         await migrateSnapshotFile({ ...migration, targetSourcePath: "new.ajs", planPath: "plan.json", outputPath: "next.json" });
-        const migrated = JSON.parse(new TextDecoder().decode(await fs.readFile("/next.json")));
+        const migrated = JSON.parse(new TextDecoder().decode(await readFuseFile(fs, "/next.json")));
         if ((await run("return import.meta.migration.count;", { snapshot: migrated })).returnValue !== 2)
           throw new Error("Portable file migration failed");
-        await fs.mkdir("/source");
-        await fs.writeFile("/source/value.ajs", new TextEncoder().encode("export const value = 42;"));
+        await mkdirFusePath(fs, "/source");
+        await writeFuseFile(fs, "/source/value.ajs", new TextEncoder().encode("export const value = 42;"));
         const resolver = await createRootedSourceResolver("/source", fs);
         try {
           const imported = await run('export { value } from "./value.ajs";', {
             sourceType: "module", filename: await resolver.entryId(), sourceResolver: resolver
           });
           if (imported.returnValue.value !== 42) throw new Error("Source import failed");
-          await fs.writeFile("/outside.ajs", new TextEncoder().encode("export const secret = 1;"));
-          await fs.symlink("/outside.ajs", "/source/escape.ajs");
+          await writeFuseFile(fs, "/outside.ajs", new TextEncoder().encode("export const secret = 1;"));
+          await symlinkFusePath(fs, "/outside.ajs", "/source/escape.ajs");
           for (const specifier of ["../outside.ajs", "./escape.ajs"]) {
             if (await resolver(specifier, "/source/entry.ajs", {}) !== undefined)
               throw new Error("Worker source confinement failed: " + specifier);

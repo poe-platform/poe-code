@@ -1,3 +1,4 @@
+import { createFuseFixture } from "./modules/fs.conformance-cases.js";
 import { EventEmitter } from "node:events";
 
 import { fs, vol } from "memfs";
@@ -300,7 +301,7 @@ describe("SafeJS CLI", () => {
     expect(stderr.output()).toContain("Unknown module 'fs'");
   });
 
-  it("registers a real fs module rooted at the script directory for --fs", async () => {
+  it("registers a native fs module rooted at the script directory for --fs", async () => {
     const stdout = createSink();
     const stderr = createSink();
     vol.mkdirSync("/repo/harness", { recursive: true });
@@ -310,7 +311,7 @@ describe("SafeJS CLI", () => {
       'import { readFile } from "fs";\nreturn await readFile("data.txt", "utf8");\n'
     );
 
-    const exitCode = await runCli(["--fs", "harness/script.ajs"], { cwd: "/repo", stdout, stderr });
+    const exitCode = await runCli(["--fs", "harness/script.ajs"], { adapter: await createFuseFixture(vol), cwd: "/repo", stdout, stderr });
 
     expect(exitCode).toBe(0);
     expect(stderr.output()).toBe("");
@@ -339,7 +340,7 @@ describe("SafeJS CLI", () => {
       ].join("\n")
     );
 
-    const exitCode = await runCli(["--fs", "harness/script.ajs"], { cwd: "/repo", stdout, stderr });
+    const exitCode = await runCli(["--fs", "harness/script.ajs"], { adapter: await createFuseFixture(vol), cwd: "/repo", stdout, stderr });
 
     expect(exitCode).toBe(0);
     expect(stdout.output()).toBe(`${JSON.stringify({ ok: true, returnValue: "EACCES" })}\n`);
@@ -356,6 +357,7 @@ describe("SafeJS CLI", () => {
     );
 
     const exitCode = await runCli(["--fs", "--fs-root", ".", "harness/script.ajs"], {
+      adapter: await createFuseFixture(vol),
       cwd: "/repo",
       stdout,
       stderr

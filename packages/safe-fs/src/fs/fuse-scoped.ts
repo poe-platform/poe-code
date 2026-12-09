@@ -3,7 +3,10 @@ import { inheritFuseRuntimeIdentity } from "./fuse-runtime-identity.js";
 import type { FsOptions } from "../contracts/filesystem.js";
 import type { FuseEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseAncestorBinding, FuseOpenOptions, FuseStat, FuseModeRestore } from "../contracts/fuse.js";
 import { FsError } from "../contracts/errors.js";
+import { composeAbortSignals } from "../contracts/abort.js";
 import { fuseAtomicInspections } from "./fuse-atomic.js";
+import { runScopedTransportBudget } from "#safe-fs-platform";
+import { budgetKey, hasRegisteredS3FileSystem, scopeTransportOptions } from "../platform/transport-budget.js";
 
 /** Borrow the backing core and own only this invocation's references and handles.
  * Cleanup remains available after cancellation or budget exhaustion. Writable
@@ -33,7 +36,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     if (writeRoots === undefined) return stat;
     const ancestors = writable.get(ino);
     if (ancestors === undefined) return {
-      ...stat, conditionalRemoval: false, treeRemoval: false, treeCleanup: false, anonymousFiles: false, atomicPublication: false, preserveIdentityPublication: false,
+      ...stat, conditionalRemoval: false, treeRemoval: false, recursiveRemoval: false, treeCleanup: false, anonymousFiles: false, atomicPublication: false, preserveIdentityPublication: false,
     };
     return ancestors.length && !fuseAtomicInspections.has(fuse) ? { ...stat, conditionalRemoval: false } : stat;
   };
@@ -51,16 +54,6 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     settings?.signal?.throwIfAborted();
   };
   const admit = (settings?: FsOptions): void => { assertOpen(settings); charge(); };
-  const combinedSignals = new WeakMap<AbortSignal, AbortSignal>();
-  const resizeOptions = <Options extends FsOptions>(settings: Options): Options => {
-    let combined = signal;
-    if (settings.signal && settings.signal !== signal) {
-      combined = combinedSignals.get(settings.signal) ?? AbortSignal.any([signal, settings.signal]);
-      combinedSignals.set(settings.signal, combined);
-    }
-    combined.throwIfAborted();
-    return { ...settings, signal: combined };
-  };
   const lookups = new Map<FuseInode, number>();
   const borrowedBoundaries = new Map<FuseInode, number>();
   const entryBoundaries = new Map<FuseInode, Set<FuseInode>>();
@@ -150,36 +143,42 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
   const directoryOptions = (settings: FsOptions = {}): FsOptions => {
     if (closed) throw new FsError("EBADF");
     const { signal, pathLimits } = settings;
-    return { ...(signal === undefined ? {} : { signal }), ...(pathLimits === undefined ? {} : { pathLimits: { ...pathLimits } }) };
+    return { ...(settings.removal === undefined ? {} : { removal: settings.removal }), [budgetKey]: Reflect.get(settings, budgetKey), ...(signal === undefined ? {} : { signal }), ...(pathLimits === undefined ? {} : { pathLimits: { ...pathLimits } }) } as FsOptions;
   };
   const invoke = async <Value>(settings: FuseMutationOptions | undefined,
     operation: (controls: FsOptions) => Promise<Value>, cleanup?: (value: Value) => Promise<void>, preserveReceipt = false): Promise<Value> => {
     if (closed) throw new FsError("EBADF");
-    const controls = resizeOptions(settings ?? {});
-    if (controls.ancestors !== undefined && !Array.isArray(controls.ancestors)) throw new FsError("EINVAL");
-    if (controls.entries !== undefined && !Array.isArray(controls.entries)) throw new FsError("EINVAL");
-    for (const binding of controls.entries ?? []) assertInode(binding.parent);
-    for (const binding of controls.ancestors ?? []) { assertInode(binding.parent); assertInode(binding.ino); }
-    admit(controls);
-    assertOpen(controls);
-    return track(async () => {
-      let acquired = false;
-      let value!: Value;
-      try {
-        assertOpen(controls);
-        value = await operation(controls);
-        acquired = true;
-        if (!preserveReceipt) assertOpen(controls);
-        if (closed && cleanup) throw new FsError("EBADF");
-        return value;
-      } catch (error) {
-        if (acquired && cleanup) {
-          try { await cleanup(value); } catch (reason) { recordCleanupFailure(reason); }
+    const cancellation = settings?.signal && settings.signal !== signal ? composeAbortSignals([signal, settings.signal]) : undefined;
+    try {
+      const controls = { ...settings, signal: cancellation?.signal ?? signal };
+      controls.signal.throwIfAborted();
+      if (controls.ancestors !== undefined && !Array.isArray(controls.ancestors)) throw new FsError("EINVAL");
+      if (controls.entries !== undefined && !Array.isArray(controls.entries)) throw new FsError("EINVAL");
+      for (const binding of controls.entries ?? []) assertInode(binding.parent);
+      for (const binding of controls.ancestors ?? []) { assertInode(binding.parent); assertInode(binding.ino); }
+      admit(controls);
+      assertOpen(controls);
+      return await track(async () => {
+        let acquired = false;
+        let value!: Value;
+        try {
+          assertOpen(controls);
+          value = await (hasRegisteredS3FileSystem
+            ? runScopedTransportBudget(admit, () => operation(scopeTransportOptions(controls, admit, 1)))
+            : operation(controls));
+          acquired = true;
+          if (!preserveReceipt) assertOpen(controls);
+          if (closed && cleanup) throw new FsError("EBADF");
+          return value;
+        } catch (error) {
+          if (acquired && cleanup) {
+            try { await cleanup(value); } catch (reason) { recordCleanupFailure(reason); }
+          }
+          if (!preserveReceipt) assertOpen(controls);
+          throw error;
         }
-        assertOpen(controls);
-        throw error;
-      }
-    });
+      });
+    } finally { cancellation?.dispose(); }
   };
   const retainEntry = <Entry extends FuseEntry>(entry: Entry): Entry => {
       lookups.set(entry.ino, (lookups.get(entry.ino) ?? 0) + 1);
@@ -287,9 +286,10 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     }), entry => forget(entry.ino, 1), true),
     publish: async (parent, name, source, settings) => {
       const controller = new AbortController();
+      const cancellation = settings.signal ? composeAbortSignals([settings.signal, controller.signal]) : undefined;
       publications.add(controller);
       try {
-        return await invoke({ ...settings, signal: settings.signal ? AbortSignal.any([settings.signal, controller.signal]) : controller.signal }, controls => onInode(parent, async () => {
+        return await invoke({ ...settings, signal: cancellation?.signal ?? controller.signal }, controls => onInode(parent, async () => {
           assertInode(parent);
           const removalGuards = (settings.remove ?? []).flatMap(binding => {
             assertInode(binding.parent); return writeOptions(binding.parent, { ...settings, ...controls }).ancestors ?? [];
@@ -310,7 +310,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
           const failure = results.find(result => result.status === "rejected");
           if (failure?.status === "rejected") throw failure.reason;
         }, true);
-      } finally { publications.delete(controller); }
+      } finally { publications.delete(controller); cancellation?.dispose(); }
     },
     publishSymlink: (parent, name, target, settings) => invoke(settings, controls => onInode(parent, async () => {
       assertInode(parent);
@@ -363,6 +363,11 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
       if (!fuse.removeTree) throw new FsError("ENOTSUP");
       await dispatch(fuse.removeTree!, controls, parent, name, writeOptions(parent, { ...settings, ...controls }));
     }), undefined, true),
+    removeRecursive: (parent, name, settings) => invoke(settings, controls => onInode(parent, async () => {
+      assertInode(parent);
+      if (!fuse.removeRecursive) throw new FsError("ENOTSUP");
+      await dispatch(fuse.removeRecursive, controls, parent, name, writeOptions(parent, { ...settings, ...controls }));
+    }), undefined, true),
     rename: (parent, name, destination, newName, settings) => invoke(settings, controls => {
       assertInode(parent); assertInode(destination);
       if (!fuse.rename) throw new FsError("ENOTSUP");
@@ -410,8 +415,10 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
         const info = await dispatch(fuse.fileInfo!, controls, ino, fh, controls);
         const seekable = info?.seekable;
         const appendPosition = info?.appendPosition;
-        if (typeof seekable !== "boolean" || appendPosition !== undefined && typeof appendPosition !== "boolean") throw new FsError("EIO");
-        return { seekable, ...(appendPosition === undefined ? {} : { appendPosition }) };
+        const wholeFile = info?.wholeFile;
+        if (typeof seekable !== "boolean" || appendPosition !== undefined && typeof appendPosition !== "boolean"
+          || wholeFile !== undefined && typeof wholeFile !== "boolean") throw new FsError("EIO");
+        return { seekable, ...(wholeFile === undefined ? {} : { wholeFile }), ...(appendPosition === undefined ? {} : { appendPosition }) };
       });
     }),
     seekEnd: (ino, fh, settings) => invoke(settings, controls => {
@@ -520,7 +527,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     release: (ino, fh) => track(() => release(ino, fh)),
     forget: (ino, count) => track(() => forget(ino, count)),
   };
-  for (const method of ["getpath", "fileInfo", "seekEnd", "probeRead", "write", "append", "setattr", "flush", "fsync", "create", "createAnonymous", "mkdir", "unlink", "rmdir", "removeTree", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishSymlink"] as const) {
+  for (const method of ["getpath", "fileInfo", "seekEnd", "probeRead", "write", "append", "setattr", "flush", "fsync", "create", "createAnonymous", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishSymlink"] as const) {
     if (!fuse[method]) delete scoped[method];
   }
   const inspection = fuseAtomicInspections.get(fuse);

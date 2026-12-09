@@ -4,7 +4,7 @@ import { createFsBridge, getFsBridgeProvider, type FsBridge } from "@poe-code/sa
 import type { FileSystem } from "@poe-code/safe-fs/contracts";
 
 export function agentFsBridge(fs: FileSystem, options: { cwd?: string; root?: string; signal?: AbortSignal } = {}): FsBridge {
-  return createFsBridge(fs, { ...options, codec: {
+  return createFsBridge((fs).fuse!, { ...options, codec: {
     isEncoding: encoding => encoding === "utf8" || encoding === "utf-8",
     encode: text => new TextEncoder().encode(text),
     decode: bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)

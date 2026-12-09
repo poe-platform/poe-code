@@ -1,5 +1,5 @@
 import { hostFs } from "#safe-js-platform";
-import { createFsBridge, type FileSystem } from "@poe-code/safe-fs/core";
+import { createFsBridge, type FuseFileSystem } from "@poe-code/safe-fs/core";
 import { fsCodec } from "../modules/fs-codec.js";
 import { dirname } from "../modules/paths.js";
 
@@ -16,7 +16,7 @@ export interface SnapshotBackend {
 }
 
 export type FileSnapshotBackendOptions = {
-  adapter?: FileSystem;
+  adapter?: FuseFileSystem;
   writeMaxAttempts?: number;
   writeRetryDelayMs?: number;
 };

@@ -8,7 +8,10 @@ const sdk = vi.hoisted(() => ({
   resolveFsConfig: vi.fn(),
   makeFsModule: vi.fn(),
   readFile: vi.fn(),
-  createNodeFileSystemAdapterRegistry: vi.fn()
+  createNodeFileSystemAdapterRegistry: vi.fn(),
+  openRealFuseFileSystem: vi.fn(),
+  destroy: vi.fn(),
+  configuredDestroy: vi.fn()
 }));
 
 vi.mock("node:fs/promises", async () => {
@@ -24,12 +27,13 @@ vi.mock("./modules/fs-config.js", () => ({
 }));
 
 vi.mock("@poe-code/safe-fs", () => ({
-  createNodeFileSystemAdapterRegistry: sdk.createNodeFileSystemAdapterRegistry
+  createNodeFileSystemAdapterRegistry: sdk.createNodeFileSystemAdapterRegistry,
+  openRealFuseFileSystem: sdk.openRealFuseFileSystem
 }));
 
 const { runCli } = await import("./cli.js");
 
-const adapter = Object.freeze({ identity: "SDK-owned adapter" });
+const adapter = Object.freeze({ identity: "SDK-owned adapter", destroy: sdk.configuredDestroy });
 const scriptPath = "/repo/scripts/script.ajs";
 const configPath = "/repo/config/filesystem.json";
 const memoryConfig = { adapter: { type: "memory", options: {} } };
@@ -54,6 +58,7 @@ describe("SafeJS CLI filesystem configuration", () => {
         'import { readFile } from "fs";\nreturn await readFile("marker.txt", "utf8");\n',
       [configPath]: JSON.stringify(memoryConfig)
     });
+    sdk.openRealFuseFileSystem.mockResolvedValue({ destroy: sdk.destroy });
     sdk.parseFsConfig.mockImplementation(JSON.parse);
     sdk.resolveFsConfig.mockResolvedValue({ adapter });
     sdk.readFile.mockResolvedValue("from configured filesystem");
@@ -66,15 +71,37 @@ describe("SafeJS CLI filesystem configuration", () => {
     vi.restoreAllMocks();
   });
 
+  it("preserves a script failure when its owned filesystem also fails to close", async () => {
+    const invocation = createInvocation();
+    sdk.readFile.mockRejectedValue(new Error("primary script failure"));
+    sdk.destroy.mockRejectedValue(new Error("secondary cleanup failure"));
+    expect(await runCli(["--fs", "scripts/script.ajs"], invocation)).not.toBe(0);
+    expect(invocation.stderr.output()).toContain("primary script failure");
+    expect(invocation.stderr.output()).not.toContain("secondary cleanup failure");
+    expect(sdk.destroy).toHaveBeenCalledOnce();
+  });
+
+  it.each(["success", "script", "validation"])("releases the configured adapter after %s", async outcome => {
+    const invocation = createInvocation();
+    if (outcome === "script") sdk.readFile.mockRejectedValue(new Error("script failed"));
+    if (outcome === "validation") invocation.stat.mockRejectedValue(new Error("validation failed"));
+    const result = await runCli(["--fs-config", configPath, "scripts/script.ajs"], invocation);
+    expect(result === 0).toBe(outcome === "success");
+    expect(sdk.configuredDestroy).toHaveBeenCalledOnce();
+    expect(sdk.openRealFuseFileSystem).not.toHaveBeenCalled();
+  });
+
   it.each([
     { args: ["--fs"], root: "/repo/scripts" },
     { args: ["--fs", "--fs-root", "roots"], root: "/repo/roots" },
     { args: ["--fs", "--fs-root", "/srv/legacy"], root: "/srv/legacy" }
-  ])("preserves legacy host-root wiring for $args", async ({ args, root }) => {
+  ])("opens and releases native host authority for $args", async ({ args, root }) => {
     const invocation = createInvocation();
 
     expect(await runCli([...args, "scripts/script.ajs"], invocation)).toBe(0);
-    expect(sdk.makeFsModule).toHaveBeenCalledExactlyOnceWith({ root });
+    expect(sdk.makeFsModule).toHaveBeenCalledExactlyOnceWith({ root, adapter: { destroy: sdk.destroy } });
+    expect(sdk.openRealFuseFileSystem).toHaveBeenCalledExactlyOnceWith("/", undefined);
+    expect(sdk.destroy).toHaveBeenCalledTimes(1);
     expect(sdk.resolveFsConfig).not.toHaveBeenCalled();
     expect(sdk.parseFsConfig).not.toHaveBeenCalled();
     expect(invocation.stderr.output()).toBe("");

@@ -1,23 +1,14 @@
-import { createFsFromVolume, Volume } from "memfs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { mkdirFusePath, writeFuseFile, removeFusePath } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, afterAll } from "vitest";
 import { deepMergeDocuments } from "./merge.js";
 import { parseRunner, parseRuntime, resolveRuntime as resolveRuntimeWithFs, runtimeConfigScope } from "./runtime.js";
 import { resolveScope } from "./resolve.js";
 
-const memory = createFsFromVolume(new Volume());
-const { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } = memory;
-memory.mkdirSync("/tmp");
-const resolveRuntime = (options: Parameters<typeof resolveRuntimeWithFs>[0]) => resolveRuntimeWithFs({
-  ...options,
-  fs: {
-    async stat(path) {
-      const value = await memory.promises.stat(path);
-      return { type: value.isDirectory() ? "directory" : "file", size: Number(value.size), mode: Number(value.mode), mtimeMs: Number(value.mtimeMs) };
-    },
-    async realpath(path) { return String(await memory.promises.realpath(path)); }
-  }
-});
+const memory = createMemoryFuseFileSystem();
+afterAll(() => memory.destroy());
+const resolveRuntime = (options: Parameters<typeof resolveRuntimeWithFs>[0]) => resolveRuntimeWithFs({ ...options, fs: memory });
 
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
@@ -324,8 +315,8 @@ describe("runtime config", () => {
   it("resolves dockerfile and build context defaults when a docker runtime builds from a Dockerfile", async () => {
     await withTempProject(async ({ cwd }) => {
       const dockerfilePath = path.join(cwd, ".poe-code", "Dockerfile");
-      mkdirSync(path.dirname(dockerfilePath), { recursive: true });
-      writeFileSync(dockerfilePath, "FROM scratch\n");
+      await mkdirFusePath(memory, path.dirname(dockerfilePath), { recursive: true });
+      await writeFuseFile(memory, dockerfilePath, new TextEncoder().encode("FROM scratch\n"));
 
       expect(await resolveRuntime({ cwd, config: { runtime: parseRuntime({ type: "docker" }) } })).toEqual({
         runtime: {
@@ -343,8 +334,8 @@ describe("runtime config", () => {
   it("ignores inherited prebuilt runtime artifact fields while resolving", async () => {
     await withTempProject(async ({ cwd }) => {
       const dockerfilePath = path.join(cwd, ".poe-code", "Dockerfile");
-      mkdirSync(path.dirname(dockerfilePath), { recursive: true });
-      writeFileSync(dockerfilePath, "FROM scratch\n");
+      await mkdirFusePath(memory, path.dirname(dockerfilePath), { recursive: true });
+      await writeFuseFile(memory, dockerfilePath, new TextEncoder().encode("FROM scratch\n"));
 
       await withObjectPrototypeProperties(
         {
@@ -370,8 +361,8 @@ describe("runtime config", () => {
   it("resolves custom dockerfile and build context paths inside the runtime cwd", async () => {
     await withTempProject(async ({ cwd }) => {
       const dockerfilePath = path.join(cwd, "containers", "Dockerfile");
-      mkdirSync(path.dirname(dockerfilePath), { recursive: true });
-      writeFileSync(dockerfilePath, "FROM scratch\n");
+      await mkdirFusePath(memory, path.dirname(dockerfilePath), { recursive: true });
+      await writeFuseFile(memory, dockerfilePath, new TextEncoder().encode("FROM scratch\n"));
 
       expect(
         await resolveRuntime({
@@ -396,9 +387,9 @@ describe("runtime config", () => {
     await withTempProject(async ({ root, cwd }) => {
       const dockerfilePath = path.join(cwd, "Dockerfile");
       const outsideDockerfilePath = path.join(root, "outside", "Dockerfile");
-      mkdirSync(path.dirname(outsideDockerfilePath), { recursive: true });
-      writeFileSync(dockerfilePath, "FROM scratch\n");
-      writeFileSync(outsideDockerfilePath, "FROM scratch\n");
+      await mkdirFusePath(memory, path.dirname(outsideDockerfilePath), { recursive: true });
+      await writeFuseFile(memory, dockerfilePath, new TextEncoder().encode("FROM scratch\n"));
+      await writeFuseFile(memory, outsideDockerfilePath, new TextEncoder().encode("FROM scratch\n"));
 
       await expect(
         resolveRuntime({
@@ -432,7 +423,7 @@ describe("runtime config", () => {
     await withTempProject(async ({ cwd }) => {
       const dockerfilePath = path.join(cwd, "Dockerfile");
       const buildContext = path.join(cwd, "missing-context");
-      writeFileSync(dockerfilePath, "FROM scratch\n");
+      await writeFuseFile(memory, dockerfilePath, new TextEncoder().encode("FROM scratch\n"));
 
       await expect(
         resolveRuntime({
@@ -599,13 +590,13 @@ describe("runtime config", () => {
 });
 
 async function withTempProject(fn: (project: { root: string; cwd: string }) => Promise<void>): Promise<void> {
-  const root = mkdtempSync(path.join(realpathSync("/tmp"), "poe-runtime-config-"));
+  const root = `/projects/${crypto.randomUUID()}`;
   const cwd = path.join(root, "project");
-  mkdirSync(cwd, { recursive: true });
+  await mkdirFusePath(memory, cwd, { recursive: true });
 
   try {
     await fn({ root, cwd });
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    await removeFusePath(memory, root, { recursive: true, force: true });
   }
 }

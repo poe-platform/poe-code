@@ -6,7 +6,7 @@ import type { GaslightFileSystem, GaslightArchiveFileSystem } from "./types.js";
 type GaslightStorage = GaslightArchiveFileSystem & { unlink?(path: string): Promise<void>; realpath?(path: string): Promise<string> };
 export function gaslightFileSystem(fs: GaslightFileSystem | FileSystem = createDefaultFileSystem()): GaslightStorage {
   if (!("capabilities" in fs)) return fs;
-  const bridge = createFsBridge(fs, { cwd: hostCwd(), root: "/", codec: {
+  const bridge = createFsBridge((fs).fuse!, { cwd: hostCwd(), root: "/", codec: {
     isEncoding: encoding => encoding === "utf8" || encoding === "utf-8",
     encode: text => new TextEncoder().encode(text),
     decode: bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)

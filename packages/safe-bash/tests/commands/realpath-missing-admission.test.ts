@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { withFileSystemQuota } from "@poe-code/safe-fs";
+import { createQuotaFuseFileSystem } from "@poe-code/safe-fs";
 import { FsError, toByteSource, type FuseFileSystem } from "../../src/contracts/index.js";
 import { filesystemCommands } from "../../src/commands/filesystem.js";
 import { evalSyncRealpath } from "../../src/shell/sync-extra-evaluators.js";
@@ -207,7 +207,7 @@ test("realpath -m accepts regular-file intermediate components", async () => {
 test("registered Shell realpath -m accepts regular prefixes on memory, quota, S3 and WebDAV filesystems", async context => {
   const filesystems = [
     createMemoryFileSystem(),
-    withFileSystemQuota(createMemoryFileSystem(), { maxBytes: 1024 }),
+    createQuotaFuseFileSystem((createMemoryFileSystem()).fuse!, { maxBytes: 1024 }),
     new S3FileSystem({ bucket: "bucket", transport: new MockS3Client({ buckets: ["bucket"] }) }),
     new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: new MockDav().fetch }),
   ];
@@ -239,7 +239,7 @@ for (const method of ["lookup", "getattr"] as const) {
 }
 
 test("realpath -m resolves missing suffixes through native quota controls", async () => {
-  const fs = withFileSystemQuota(createMemoryFileSystem(), { maxBytes: 1 }).fuse!;
+  const fs = createQuotaFuseFileSystem((createMemoryFileSystem()).fuse!, { maxBytes: 1 });
   assert.deepEqual(await execute(fs, ["-m", "/missing/child"]), {
     exitCode: 0, stdout: "/missing/child\n", stderr: "",
   });

@@ -123,14 +123,14 @@ describe("agent filesystem capability", () => {
     const fs = await workspace();
     await expect(
       agent({ fs, cwd: "/workspace" })
-        .use(filesPlugin({ fs: createNodeFsBridge(await workspace()) }))
+        .use(filesPlugin({ fs: createNodeFsBridge((await workspace()).fuse!) }))
         .acp("hello", { acpModel: model() })
     ).rejects.toMatchObject({ cause: { message: expect.stringContaining("conflict") } });
   });
 
   it("completes the Node bridge unlink contract without removing directories", async () => {
     const fs = await workspace();
-    const bridge = createNodeFsBridge(fs, { cwd: "/workspace" });
+    const bridge = createNodeFsBridge((fs).fuse!, { cwd: "/workspace" });
     await expect(bridge.unlink("home")).rejects.toMatchObject({ code: "EISDIR" });
     await bridge.unlink("sample.txt");
     await expect(fs.readFile("/workspace/sample.txt")).rejects.toMatchObject({ code: "ENOENT" });
@@ -288,7 +288,7 @@ it("writes run transcripts to the same provider and honors cancellation", async 
 it("accepts an existing Node bridge of the same provider and preserves signal cancellation", async () => {
   const fs = await workspace();
   const session = await agent({ fs, cwd: "/workspace" })
-    .use(filesPlugin({ fs: createNodeFsBridge(fs) }))
+    .use(filesPlugin({ fs: createNodeFsBridge((fs).fuse!) }))
     .acp("hello", { acpModel: model() });
   await session.dispose();
 });
@@ -305,7 +305,7 @@ it("passes the provider and namespace to internal child session creation", async
 
 it("uses virtual grep for an existing canonical Node bridge on a legacy host agent", async () => {
   const fs = await workspace();
-  const plugin = filesPlugin({ fs: createNodeFsBridge(fs), cwd: "/workspace" });
+  const plugin = filesPlugin({ fs: createNodeFsBridge((fs).fuse!), cwd: "/workspace" });
   const grep = plugin.tools!.find(tool => tool.name === "grep")!;
   const result = await grep.call({ pattern: "needle", path: "sample.txt" }, { signal: new AbortController().signal, fork: vi.fn(), spawn: vi.fn() });
   expect(result).toBe("sample.txt:virtual needle");

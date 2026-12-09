@@ -1,13 +1,13 @@
 import type { CachedData, CacheConfig, FetchOptions } from "./types.js";
 import type { MemoryCache } from "./memory-cache.js";
-import type { DiskCacheFileSystem } from "./disk-cache.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { Revalidator } from "./background-revalidator.js";
 import { loadFromDisk, persist } from "./disk-cache.js";
 import { fetchFromApi, validateFetchConfig } from "./api-fetch.js";
 
 export interface CacheOrchestratorDeps<T> {
   memoryCache: MemoryCache<T>;
-  fs: DiskCacheFileSystem;
+  fs?: FuseFileSystem;
   fetch?: (
     input: string | URL | Request,
     init?: RequestInit,

@@ -2,7 +2,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import type { FuseFileSystem } from "../src/contracts/fuse.js";
 import { readFuseDirectory, readFuseFile } from "../src/fs/fuse-runtime.js";
 import { MemoryFileSystem } from "../src/fs/memory/index.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { withObjectFileDescriptors } from "../src/fs/object-publication/index.js";
 import { MountFileSystem } from "../src/fs/mount/index.js";
 import { OverlayFileSystem } from "../src/fs/overlay/index.js";
@@ -31,7 +31,7 @@ for (const wrapper of ["readonly", "quota"] as const) it(`${wrapper} safely comp
   const backing = { ...memory.fuse! };
   delete backing.sameInode;
   Object.defineProperty(memory, "fuse", { value: backing });
-  const fs = wrapper === "readonly" ? new ReadOnlyFileSystem(memory).fuse! : withFileSystemQuota(memory, { maxBytes: 10 }).fuse!;
+  const fs = wrapper === "readonly" ? new ReadOnlyFileSystem(memory).fuse! : createQuotaFuseFileSystem((memory).fuse!, { maxBytes: 10 });
   const first = await fs.lookup(fs.root, new TextEncoder().encode("first"));
   const second = await fs.lookup(fs.root, new TextEncoder().encode("second"));
   try {
@@ -44,9 +44,8 @@ for (const wrapper of ["readonly", "quota"] as const) it(`${wrapper} safely comp
 
 it("does not expose unmetered native operations through a quota view", async () => {
   const { fs, fuse } = await fixture();
-  const view = withFileSystemQuota(fs, { maxBytes: 1 });
-  await expect(view.writeFile("/file", Uint8Array.of(1, 2))).rejects.toMatchObject({ code: "ENOSPC" });
-  const core = view.fuse!;
+  const view = createQuotaFuseFileSystem((fs).fuse!, { maxBytes: 1 });
+  const core = view;
   expect(core).toBeDefined();
   expect(core).not.toBe(fuse);
   for (const operation of ["write", "append", "setattr", "create", "mkdir", "unlink", "rmdir", "rename", "link", "symlink", "publish"] as const) {

@@ -1,6 +1,7 @@
 import { registerFuseIdentity, resolveFuseIdentity, compareFuseInodes } from "../fuse-identity.js";
 import { fuseAtomicInspections, fuseCommitGuard } from "../fuse-atomic.js";
 import { FsError, isFsError } from "../../contracts/errors.js";
+import { composeAbortSignals } from "../../contracts/abort.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
 import type { FuseDirectoryEntry, FuseDirectoryHandle, FuseDirectoryPage, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FuseModeRestore, FuseMutationOptions, FuseStat } from "../../contracts/fuse.js";
 import { BytePath, fileOffset, type ExactFileStat } from "../../contracts/object.js";
@@ -218,7 +219,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
     const node = existing ?? allocate(mount, attr.type, backing, route, domain === "self" ? undefined : domain);
     if (node.references === Number.MAX_SAFE_INTEGER || acquired && node.backingReferences === Number.MAX_SAFE_INTEGER) fail("ENOSPC");
     node.references++; if (acquired) node.backingReferences++;
-    return { ino: node.token, attr: { ...attr, conditionalRemoval: attr.conditionalRemoval === true && conditionalRemovalMounts.has(mount), treeRemoval: attr.treeRemoval === true && !mount.readOnly && !route, ...(!mount.core.publish ? {atomicPublication:false} : {}), ...(mount.readOnly ? {treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false} : {}) }, boundary: node.boundary.token };
+    return { ino: node.token, attr: { ...attr, conditionalRemoval: attr.conditionalRemoval === true && conditionalRemovalMounts.has(mount), treeRemoval: attr.treeRemoval === true && !mount.readOnly && !route, recursiveRemoval: attr.recursiveRemoval === true && !mount.readOnly && !route, ...(!mount.core.publish ? {atomicPublication:false} : {}), ...(mount.readOnly ? {treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false} : {}) }, boundary: node.boundary.token };
   };
   const boundaryOf = (parent: Node, entry: FuseEntry): Node | "self" => {
     if (entry.boundary === undefined) return parent.boundary;
@@ -487,32 +488,35 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         }, node);
       });
     },
-    publish(parent, input, source, options) {
-      options = { ...options, signal: options.signal ? AbortSignal.any([options.signal, publicationAbort.signal]) : publicationAbort.signal };
-      return invoke(async () => {
-        options.signal?.throwIfAborted();
-        const { node, name } = mutationParent(parent, input);
-        return invoke(async () => {
-          if (!node.mount.core.publish) fail("ENOTSUP");
-          const backup = options.backup;
-          if (backup && inode(backup.parent).mount !== node.mount) throw new FsError("EXDEV");
-          for (const binding of options.remove ?? []) mutationParent(binding.parent, binding.name);
-          const controls = {...mutationOptions(options, node.mount), ...(options.remove === undefined ? {} : {
-            remove: mutationOptions({entries: options.remove}, node.mount).entries!,
-          })};
-          const acquired = await dispatch(node.mount.core, node.mount.core.publish!, options, node.backing!, name, source, backup ? {
-            ...controls, backup: { ...mutationOptions(backup, node.mount), parent: mutationParent(backup.parent, backup.name).node.backing!, name: component(backup.name) },
-          } : controls);
-          try {
-            const entry = publish(node.mount, acquired.ino, undefined, acquired.attr, true, boundaryOf(node, acquired));
-            return acquired.cleanup ? { ...entry, cleanup: acquired.cleanup } : entry;
-          } catch (error) {
-            if (acquired.cleanup) await cleanAcquired(() => acquired.cleanup!.remove(), error);
-            await cleanAcquired(() => node.mount.core.forget(acquired.ino, 1), error);
-            throw error;
-          }
-        }, node);
-      });
+    async publish(parent, input, source, options) {
+      const cancellation = options.signal ? composeAbortSignals([options.signal, publicationAbort.signal]) : undefined;
+      try {
+        options = { ...options, signal: cancellation?.signal ?? publicationAbort.signal };
+        return await invoke(async () => {
+          options.signal?.throwIfAborted();
+          const { node, name } = mutationParent(parent, input);
+          return invoke(async () => {
+            if (!node.mount.core.publish) fail("ENOTSUP");
+            const backup = options.backup;
+            if (backup && inode(backup.parent).mount !== node.mount) throw new FsError("EXDEV");
+            for (const binding of options.remove ?? []) mutationParent(binding.parent, binding.name);
+            const controls = {...mutationOptions(options, node.mount), ...(options.remove === undefined ? {} : {
+              remove: mutationOptions({entries: options.remove}, node.mount).entries!,
+            })};
+            const acquired = await dispatch(node.mount.core, node.mount.core.publish!, options, node.backing!, name, source, backup ? {
+              ...controls, backup: { ...mutationOptions(backup, node.mount), parent: mutationParent(backup.parent, backup.name).node.backing!, name: component(backup.name) },
+            } : controls);
+            try {
+              const entry = publish(node.mount, acquired.ino, undefined, acquired.attr, true, boundaryOf(node, acquired));
+              return acquired.cleanup ? { ...entry, cleanup: acquired.cleanup } : entry;
+            } catch (error) {
+              if (acquired.cleanup) await cleanAcquired(() => acquired.cleanup!.remove(), error);
+              await cleanAcquired(() => node.mount.core.forget(acquired.ino, 1), error);
+              throw error;
+            }
+          }, node);
+        });
+      } finally { cancellation?.dispose(); }
     },
     publishSymlink(parent, input, target, options) {
       options = { ...options };
@@ -673,6 +677,17 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         }, node);
       });
     },
+    removeRecursive(parent, input, options = {}) {
+      options = { ...options };
+      return invoke(async () => {
+        options.signal?.throwIfAborted();
+        const { node, name } = mutationParent(parent, input);
+        return invoke(async () => {
+          if (!node.mount.core.removeRecursive) fail("ENOTSUP");
+          await dispatch(node.mount.core, node.mount.core.removeRecursive, options, node.backing!, name, mutationOptions(options, node.mount));
+        }, node);
+      });
+    },
     rename(parent, input, destination, newInput, options = {}) {
       options = { ...options };
       return invoke(async () => {
@@ -737,7 +752,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
           options.signal?.throwIfAborted();
           const attr = node.backing === undefined ? virtualStat : await dispatch(node.mount.core, node.mount.core.getattr!, options, node.backing, held?.backing, options);
           options.signal?.throwIfAborted();
-          return { ...attr, conditionalRemoval: (attr as FuseStat).conditionalRemoval === true && conditionalRemovalMounts.has(node.mount), treeRemoval: (attr as FuseStat).treeRemoval === true && !node.mount.readOnly && !node.route, ...(!node.mount.core.publish ? {atomicPublication:false} : {}), ...(node.mount.readOnly ? {treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false} : {}) };
+          return { ...attr, conditionalRemoval: (attr as FuseStat).conditionalRemoval === true && conditionalRemovalMounts.has(node.mount), treeRemoval: (attr as FuseStat).treeRemoval === true && !node.mount.readOnly && !node.route, recursiveRemoval: (attr as FuseStat).recursiveRemoval === true && !node.mount.readOnly && !node.route, ...(!node.mount.core.publish ? {atomicPublication:false} : {}), ...(node.mount.readOnly ? {treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false} : {}) };
         }, node, held);
       });
     },
@@ -786,8 +801,10 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
           options.signal?.throwIfAborted();
           const seekable = info?.seekable;
           const appendPosition = info?.appendPosition;
-          if (typeof seekable !== "boolean" || appendPosition !== undefined && typeof appendPosition !== "boolean") fail("EIO");
-          return { seekable, ...(appendPosition === undefined ? {} : { appendPosition }) };
+          const wholeFile = info?.wholeFile;
+          if (typeof seekable !== "boolean" || appendPosition !== undefined && typeof appendPosition !== "boolean"
+            || wholeFile !== undefined && typeof wholeFile !== "boolean") fail("EIO");
+          return { seekable, ...(wholeFile === undefined ? {} : { wholeFile }), ...(appendPosition === undefined ? {} : { appendPosition }) };
         }, node, held);
       });
     },
@@ -965,7 +982,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
       return destruction;
     },
   };
-  for (const method of ["getpath", "write", "append", "setattr", "flush", "fsync", "create", "mkdir", "unlink", "rmdir", "removeTree", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishSymlink"] as const) {
+  for (const method of ["getpath", "write", "append", "setattr", "flush", "fsync", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishSymlink"] as const) {
     if (!mounts.some(mount => typeof mount.core[method] === "function")) delete core[method];
   }
   registerFuseIdentity(core, (ino, options) => invoke(async () => {

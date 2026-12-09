@@ -1,5 +1,5 @@
 import { hostFs } from "#safe-js-platform";
-import {createFsBridge, type FileSystem} from "@poe-code/safe-fs/core";
+import {createFsBridge, type FuseFileSystem} from "@poe-code/safe-fs/core";
 import {fsCodec} from "../modules/fs-codec.js";
 import { basename, dirname, join } from "../modules/paths.js";
 
@@ -24,7 +24,7 @@ type WriteDumpFile = (
 export function attachSignalDumpHandler(
   result: PromiseLike<RunResult>,
   options: {
-    adapter?: FileSystem;
+    adapter?: FuseFileSystem;
     dumpPath?: string;
     dumpResult?: (result: PromiseLike<RunResult>) => Promise<string>;
     onError?: (error: unknown, signal: SignalName) => Promise<void> | void;

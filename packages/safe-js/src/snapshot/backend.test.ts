@@ -1,6 +1,7 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { vol } from "memfs";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 
 const gates = vi.hoisted(() => ({
   holdFirstRename: false,
@@ -92,9 +93,9 @@ describe("FileSnapshotBackend", () => {
   });
 
   it("stores snapshots on an explicitly granted portable filesystem", async () => {
-    const adapter = new MemoryFileSystem();
-    await adapter.mkdir("/snapshots");
-    const backend = new FileSnapshotBackend("/snapshots/run.json", { adapter });
+    const adapter = createMemoryFuseFileSystem();
+    await mkdirFusePath(adapter, "/snapshots");
+    const backend = new FileSnapshotBackend("/snapshots/run.json", { adapter: adapter });
     const snapshot = { version: 1, sourceHash: "portable", bindings: { value: "saved" } };
     await backend.write(snapshot);
     await expect(backend.read()).resolves.toEqual({ ...snapshot, version: 2 });
@@ -103,11 +104,11 @@ describe("FileSnapshotBackend", () => {
   });
 
   it("does not queue independent adapters behind a write at the same path", async () => {
-    const firstAdapter = new MemoryFileSystem();
-    const secondAdapter = new MemoryFileSystem();
+    const firstAdapter = createMemoryFuseFileSystem();
+    const secondAdapter = createMemoryFuseFileSystem();
     const started = deferred();
     const released = deferred();
-    const rename = firstAdapter.rename.bind(firstAdapter);
+    const rename = firstAdapter.rename!.bind(firstAdapter);
     vi.spyOn(firstAdapter, "rename").mockImplementation(async (...args) => {
       started.resolve();
       await released.promise;
@@ -131,17 +132,17 @@ describe("FileSnapshotBackend", () => {
   });
 
   it("serializes writes and removal across backends sharing an adapter", async () => {
-    const adapter = new MemoryFileSystem();
+    const adapter = createMemoryFuseFileSystem();
     const started = deferred();
     const released = deferred();
-    const rename = adapter.rename.bind(adapter);
+    const rename = adapter.rename!.bind(adapter);
     vi.spyOn(adapter, "rename").mockImplementationOnce(async (...args) => {
       started.resolve();
       await released.promise;
       return rename(...args);
     });
-    const first = new FileSnapshotBackend("/snapshot.json", { adapter });
-    const second = new FileSnapshotBackend("/snapshot.json", { adapter });
+    const first = new FileSnapshotBackend("/snapshot.json", { adapter: adapter });
+    const second = new FileSnapshotBackend("/snapshot.json", { adapter: adapter });
     const writing = first.write({ sourceHash: "first" });
     await started.promise;
     const next = second.write({ sourceHash: "second" });

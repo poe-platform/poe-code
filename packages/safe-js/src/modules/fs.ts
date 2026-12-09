@@ -7,7 +7,11 @@ import {
   readlinkFusePath,
   realpathFusePath,
   resolveFusePath,
+  compareFuseInodes,
+  rootFuseFileSystem,
   resolveFusePublicationTarget,
+  resolveFuseParent,
+  type ResolvedFusePath,
   mkdirFusePath,
   rmdirFusePath,
   removeFusePath,
@@ -19,33 +23,24 @@ import {
   type FuseStat
 } from "@poe-code/safe-fs/runtime-core";
 import {
-  fsConstants as nodeFsConstants,
-  hostFs as nodeFsPromises,
-  hostPlatform,
   inspect
 } from "#safe-js-platform";
 import type {
-  FsBridgeDirent as Dirent,
-  FsBridgeStats as Stats,
+  FsBridge,
   FsBridgeEncoding
 } from "@poe-code/safe-fs/core";
 type PathLike = string | Uint8Array | URL;
 
-import { dirname, isAbsolute, resolve, sep } from "./paths.js";
+import { dirname, isAbsolute, resolve } from "./paths.js";
 
 import { accessDeniedSystemError } from "#safe-js-platform";
 import { fsCodec } from "./fs-codec.js";
-import { FsError, isPathWithin } from "@poe-code/safe-fs/core";
+import { BytePath, FsError, isPathWithin } from "@poe-code/safe-fs/core";
 
 import type { Budget } from "../interp/budget.js";
 import { getOwnErrorCode, type SystemError } from "../error-codes.js";
 import { declareHostOperation, declareBudgetedHostOperation } from "../interp/host-bridge.js";
-import {
-  type CanonicalPathFs,
-  containsPath,
-  resolveCanonicalPath,
-  type Stat
-} from "./canonical-path.js";
+
 import type { PendingHostCallPolicyMode } from "../snapshot/policy.js";
 
 type FsOperationName =
@@ -196,32 +191,9 @@ export const FS_OPTION_SURFACE: Record<
   writeFile: { argument: 2, honoured: ["encoding", "mode", "flag", "flush"], refused: ["signal"] }
 };
 
-const STAT_NUMBER_FIELDS = [
-  "dev",
-  "mode",
-  "nlink",
-  "uid",
-  "gid",
-  "rdev",
-  "blksize",
-  "ino",
-  "size",
-  "blocks",
-  "atimeMs",
-  "mtimeMs",
-  "ctimeMs",
-  "birthtimeMs"
-] as const;
+type StatNumberField = "dev" | "mode" | "nlink" | "uid" | "gid" | "rdev" | "blksize" | "ino" | "size" | "blocks" | "atimeMs" | "mtimeMs" | "ctimeMs" | "birthtimeMs";
 
-const FILE_TYPE_PREDICATES = [
-  "isFile",
-  "isDirectory",
-  "isSymbolicLink",
-  "isBlockDevice",
-  "isCharacterDevice",
-  "isFIFO",
-  "isSocket"
-] as const;
+type FileTypePredicate = "isFile" | "isDirectory" | "isSymbolicLink" | "isBlockDevice" | "isCharacterDevice" | "isFIFO" | "isSocket";
 
 // node compares this encoding name case-sensitively; any other casing is an
 // invalid encoding node rejects on its own.
@@ -303,16 +275,15 @@ const NULL_BYTE = "\u0000";
 // with EACCES come from node's own table rather than a hardcoded -13.
 const [ACCESS_DENIED_ERRNO, ACCESS_DENIED_MESSAGE] = accessDeniedSystemError;
 
-export type FsImplementation = Pick<typeof nodeFsPromises, FsOperationName>;
 
 type FsHostOperation = (...args: readonly unknown[]) => unknown;
 
 type FileTypePredicates = {
-  readonly [Name in (typeof FILE_TYPE_PREDICATES)[number]]: () => boolean;
+  readonly [Name in FileTypePredicate]: () => boolean;
 };
 
 export type SandboxStats = {
-  readonly [Name in (typeof STAT_NUMBER_FIELDS)[number]]: number;
+  readonly [Name in StatNumberField]: number;
 } & FileTypePredicates;
 
 export type SandboxDirent = {
@@ -336,28 +307,17 @@ type StatOptions = {
 };
 
 export type FsModuleOptions = {
-  /** Dangling-symlink canonicalization quota; unlimited by default. */
+  fs?: never;
+  adapter: FuseFileSystem;
+  root?: string;
+  cwd?: string;
+  signal?: AbortSignal;
   maxSymlinkFollows?: number;
   hostReadMemoryLimit?: number;
   readFileMaxBytes?: number;
-} & (
-  | {
-      root?: string;
-      fs?: FsImplementation;
-      adapter?: never;
-      cwd?: never;
-      signal?: never;
-    }
-  | {
-      adapter: FuseFileSystem;
-      root?: string;
-      cwd?: string;
-      signal?: AbortSignal;
-      fs?: never;
-    }
-);
+};
 
-export type FsModule = Pick<FsImplementation, FsPassthroughName> & {
+export type FsModule = Pick<FsBridge, FsPassthroughName> & {
   readFile(path: PathLike, options: ReadFileOptions): Promise<string>;
   readlink(path: PathLike, options?: EncodingOptions): Promise<string>;
   realpath(path: PathLike, options?: EncodingOptions): Promise<string>;
@@ -382,29 +342,14 @@ export type FsModule = Pick<FsImplementation, FsPassthroughName> & {
 
 export type FsModuleExports = FsModule & { default: FsModuleExports; promises: FsModuleExports };
 
-export function makeFsModule(options: FsModuleOptions = {}): FsModuleExports {
-  assertSupportedPlatform();
+export function makeFsModule(options: FsModuleOptions): FsModuleExports {
+  if (!options?.adapter || "fs" in options) throw new TypeError("fs module requires an explicit native FUSE adapter.");
   const maxSymlinkFollows = options.maxSymlinkFollows ?? Infinity;
   const hostReadMemoryLimit = options.hostReadMemoryLimit ?? Infinity;
   const readFileMaxBytes = options.readFileMaxBytes ?? Infinity;
   for (const limit of [hostReadMemoryLimit, readFileMaxBytes, maxSymlinkFollows]) {
     if (limit !== Infinity && (!Number.isSafeInteger(limit) || limit < 0))
       throw new TypeError("Filesystem read limits must be non-negative safe integers or Infinity.");
-  }
-
-  if (options.fs && "capabilities" in options.fs) {
-    throw new TypeError("Pass safe-fs FileSystem through the adapter option, not fs.");
-  }
-
-  if (options.adapter !== undefined && options.fs !== undefined) {
-    throw new TypeError("fs module accepts either adapter or fs, not both.");
-  }
-
-  if (
-    options.adapter === undefined &&
-    (options.cwd !== undefined || options.signal !== undefined)
-  ) {
-    throw new TypeError("fs module cwd and signal require an adapter.");
   }
 
   if (
@@ -414,52 +359,6 @@ export function makeFsModule(options: FsModuleOptions = {}): FsModuleExports {
     throw new TypeError("fs module cwd must be an absolute virtual path without null bytes.");
   }
 
-  if (options.adapter !== undefined) return makeFuseFsModule(options);
-  const implementation = options.fs ?? nodeFsPromises;
-  const fs =
-    options.root === undefined
-      ? implementation
-      : makeRootedFs(implementation, options.root, maxSymlinkFollows);
-  const readFile = bindStringResult(fs, "readFile");
-  const module: FsModule = {
-    access: bind(fs, "access", "re-issue"),
-    appendFile: bind(fs, "appendFile", "read-side-effect"),
-    chmod: bind(fs, "chmod", "read-side-effect"),
-    copyFile: bind(fs, "copyFile", "read-side-effect"),
-    cp: bind(fs, "cp", "read-side-effect"),
-    link: bind(fs, "link", "read-side-effect"),
-    lstat: bindStat(fs, "lstat"),
-    mkdir: bind(fs, "mkdir", "read-side-effect"),
-    // Creates a directory, so it cannot be re-issued on resume like the other
-    // string-result operations, but its name still crosses as a Buffer for a buffer
-    // encoding and so goes through the same guard.
-    mkdtemp: bindStringResult(fs, "mkdtemp", "read-side-effect"),
-    readFile,
-    readdir: bindReaddir(fs),
-    readlink: bindStringResult(fs, "readlink"),
-    realpath: bindStringResult(fs, "realpath"),
-    rename: bind(fs, "rename", "read-side-effect"),
-    rm: bind(fs, "rm", "read-side-effect"),
-    rmdir: bind(fs, "rmdir", "read-side-effect"),
-    stat: bindStat(fs, "stat"),
-    symlink: bind(fs, "symlink", "read-side-effect"),
-    truncate: bind(fs, "truncate", "read-side-effect"),
-    utimes: bind(fs, "utimes", "read-side-effect"),
-    writeFile: bind(fs, "writeFile", "read-side-effect"),
-    constants: {
-      F_OK: nodeFsConstants.F_OK,
-      R_OK: nodeFsConstants.R_OK,
-      W_OK: nodeFsConstants.W_OK,
-      X_OK: nodeFsConstants.X_OK,
-      COPYFILE_EXCL: nodeFsConstants.COPYFILE_EXCL
-    }
-  };
-  return Object.assign(module, { default: module, promises: module }) as FsModuleExports;
-}
-
-function makeFuseFsModule(
-  options: Extract<FsModuleOptions, { adapter: FuseFileSystem }>
-): FsModuleExports {
   const core = options.adapter;
   const controls = options.signal === undefined ? {} : { signal: options.signal };
   const rootPath =
@@ -542,7 +441,7 @@ function makeFuseFsModule(
               return core.readlink(...args);
             }
           };
-    let root;
+    let root: ResolvedFusePath | undefined;
     let createdRoot = false;
     if (rootPath !== undefined) {
       try {
@@ -551,71 +450,33 @@ function makeFuseFsModule(
         options.signal?.throwIfAborted();
         if (name !== "mkdir" || !bag(args[1]).recursive || getOwnErrorCode(error) !== "ENOENT")
           throw error;
-        try {
-          const parent = await resolveFusePath(limited, dirname(rootPath), controls);
-          await parent.forget();
-        } catch {
-          throw createAccessDeniedError(name, rootPath);
-        }
-        await mkdirFusePath(limited, rootPath, {
-          ...controls,
-          mode: mode(bag(args[1]).mode, 0o777)
+        const parent = await resolveFuseParent(limited, rootPath, controls).catch(error => {
+          if (getOwnErrorCode(error) === "ENOENT") throw createAccessDeniedError(name, rootPath);
+          throw error;
         });
-        createdRoot = true;
-        root = await resolveFusePath(limited, rootPath, controls);
+        try {
+          if (!limited.mkdir) throw new FsError("ENOTSUP");
+          const entry = await limited.mkdir(parent.ino, parent.name, mode(bag(args[1]).mode, 0o777), controls);
+          const prefix = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(parent.canonicalPath.bytes());
+          root = {
+            ...entry,
+            canonicalPath: new BytePath(new TextEncoder().encode((prefix === "/" ? "" : prefix) + "/" + new TextDecoder("utf-8", { ignoreBOM: true }).decode(parent.name))),
+            ancestors: [...parent.ancestors, { parent: parent.ino, name: parent.name, ino: entry.ino }],
+            forget: async () => {
+              try { await limited.forget(entry.ino, 1); } finally { await parent.forget(); }
+            }
+          };
+          createdRoot = true;
+        } catch (error) { await parent.forget().catch(() => {}); throw error; }
       }
     }
     let failed = false;
     try {
       if (root && root.attr.type !== "directory") throw new FsError("ENOTDIR", { path: rootPath });
-      const rootDomain = root?.boundary ?? core.root;
-      const rootParts: string[] = [];
-      if (root) {
-        let current = root.ino;
-        while (current !== rootDomain) {
-          let binding;
-          for (let index = root.ancestors.length - 1; index >= 0; index--) {
-            const candidate = root.ancestors[index]!;
-            if (candidate.ino === current) { binding = candidate; break; }
-          }
-          if (!binding) throw new FsError("ENOTSUP", { syscall: name });
-          rootParts.unshift(new TextDecoder("utf-8", { fatal: true }).decode(binding.name));
-          current = binding.parent;
-        }
-      }
-      const domainRootPath = "/" + rootParts.join("/");
-      const rootSymlinks = new Set<import("@poe-code/safe-fs/runtime-core").FuseInode>();
-      const fs: FuseFileSystem = root
-        ? {
-            ...limited,
-            root: root.ino,
-            async lookup(...args) {
-              const entry = await limited.lookup(...args);
-              if (entry.boundary !== undefined && entry.boundary !== rootDomain) return entry;
-              if (entry.attr.type === "symlink") rootSymlinks.add(entry.ino);
-              return { ...entry, boundary: root.ino };
-            },
-            ...(limited.create
-              ? {
-                  async create(...args: Parameters<NonNullable<FuseFileSystem["create"]>>) {
-                    const entry = await limited.create!(...args);
-                    return entry.boundary !== undefined && entry.boundary !== rootDomain ? entry : { ...entry, boundary: root.ino };
-                  }
-                }
-              : {}),
-            async readlink(...args) {
-              const target = await limited.readlink(...args);
-              if (target[0] !== 47 || !rootSymlinks.has(args[0])) return target;
-              const absolute = new TextDecoder("utf-8", { fatal: true }).decode(target);
-              if (!isPathWithin(domainRootPath, absolute)) throw createAccessDeniedError(name, absolute);
-              return new TextEncoder().encode(
-                absolute.slice(domainRootPath === "/" ? 0 : domainRootPath.length) || "/"
-              );
-            }
-          }
-        : limited;
+      const fs = root ? rootFuseFileSystem(limited, root) : limited;
       const path = async (value: unknown): Promise<string> => {
         const raw = value as string;
+        if (!raw.length && name !== "mkdtemp") throw new FsError("ENOENT", { path: raw });
         const absolute = isAbsolute(raw) ? raw : `${cwd}/${raw}`;
         if (rootPath === undefined) return absolute;
         let local: string | undefined;
@@ -675,6 +536,10 @@ function makeFuseFsModule(
       return (createdRoot ? rootPath : result) as Value;
     } catch (error) {
       failed = true;
+      options.signal?.throwIfAborted();
+      if (rootPath !== undefined && getOwnErrorCode(error) === "EACCES")
+        throw createAccessDeniedError(name, readPath(cwd, args[0]),
+          FS_PATH_ARGUMENTS[name].length > 1 ? readPath(cwd, args[1]) : undefined);
       throw error;
     } finally {
       await root?.forget().catch((error) => {
@@ -715,7 +580,8 @@ function makeFuseFsModule(
     );
     assertSupportedOptions("readFile", args);
     assertNoBufferResult("readFile", args[1]);
-    if (bag(args[1]).flag !== undefined && bag(args[1]).flag !== "r")
+    const flag = bag(args[1]).flag ?? "r";
+    if (flag !== "r" && flag !== "r+")
       throw new FsError("ENOTSUP", { syscall: "readFile" });
     const selected = encoding(args[1]);
     const allowance = options.hostReadMemoryLimit ?? Infinity;
@@ -739,10 +605,11 @@ function makeFuseFsModule(
         fsCodec.decode(
           await readFuseFile(fs, await path(args[0]), {
             ...controls,
+            access: flag === "r+" ? "readwrite" : "read",
             maxBytes: Math.min(maximum, Number.MAX_SAFE_INTEGER)
           }),
           selected
-        )
+        ), args
       );
     } finally {
       reservedHostReadMemory -= reservation;
@@ -753,17 +620,27 @@ function makeFuseFsModule(
   const write = (name: "writeFile" | "appendFile") =>
     operation(name, "read-side-effect", async (fs, path, args) => {
       const settings = bag(args[2]);
-      const flag = settings.flag ?? (name === "appendFile" ? "a" : "w");
-      if (flag !== "w" && flag !== "wx" && flag !== "a" && flag !== "ax")
+      const requested = settings.flag ?? (name === "appendFile" ? "a" : "w");
+      if (typeof requested !== "string") throw new TypeError("Invalid file flag");
+      const readwrite = requested.endsWith("+");
+      const flag = readwrite ? requested.slice(0, -1) : requested;
+      if (flag !== "r" && flag !== "w" && flag !== "wx" && flag !== "a" && flag !== "ax")
         throw new FsError("ENOTSUP", { syscall: name });
       if (settings.flush !== undefined) boolean(settings.flush);
       const data = args[1];
-      if (typeof data !== "string" && !(data instanceof Uint8Array))
-        throw new TypeError("File data must be a string or Uint8Array");
-      const bytes = typeof data === "string" ? fsCodec.encode(data, encoding(args[2])) : data;
+      const encodeChunk = (chunk: unknown): Uint8Array => {
+        if (typeof chunk === "string") return fsCodec.encode(chunk, encoding(args[2]));
+        if (chunk instanceof Uint8Array) return chunk;
+        throw new TypeError("File data must contain strings or Uint8Arrays");
+      };
+      const bytes = Array.isArray(data)
+        ? (async function* () { for (const chunk of data) yield encodeChunk(chunk); })()
+        : encodeChunk(data);
       await writeFuseFile(fs, await path(args[0]), bytes, {
         ...controls,
         flag,
+        ...(readwrite ? { access: "readwrite" as const } : {}),
+        flush: boolean(settings.flush),
         mode: mode(settings.mode, 0o666)
       });
     });
@@ -784,14 +661,17 @@ function makeFuseFsModule(
       if (target.entry && flags === 1) throw new FsError("EEXIST", { path: destination });
       if (target.entry?.attr.type === "directory")
         throw new FsError("EISDIR", { path: destination });
-      if (target.entry && !target.entry.attr.revision) throw new FsError("ENOTSUP");
-      if (target.entry?.attr.preserveIdentityPublication === false && target.entry.attr.nlink !== 1n)
-        throw new FsError("ENOTSUP", { syscall: "copyFile", path: destination });
       input = await resolveFusePath(fs, source, controls);
       if (input.attr.type !== "file")
         throw new FsError(input.attr.type === "directory" ? "EISDIR" : "EINVAL", { path: source });
-      if (target.entry?.ino === input.ino)
-        throw new FsError("EINVAL", { path: source, dest: destination });
+      if (target.entry) {
+        const same = await compareFuseInodes(fs, input.ino, fs, target.entry.ino, controls);
+        if (same === true) return;
+        if (same === undefined || !target.entry.attr.revision)
+          throw new FsError("ENOTSUP", { syscall: "copyFile", path: destination });
+        if (target.entry.attr.preserveIdentityPublication === false && target.entry.attr.nlink !== 1n)
+          throw new FsError("ENOTSUP", { syscall: "copyFile", path: destination });
+      }
       handle = await fs.open(input.ino, { ...controls, access: "read" });
       const chunks = (async function* () {
         let offset = 0n;
@@ -914,7 +794,7 @@ function makeFuseFsModule(
       const result = await realpathFusePath(fs, await path(args[0]), controls);
       return fsCodec.decode(
         new TextEncoder().encode(
-          rootPath === undefined || rootPath === "/" ? result : rootPath + result
+          rootPath === undefined || rootPath === "/" ? result : rootPath + (result === "/" ? "" : result)
         ),
         encoding(args[1])
       );
@@ -1109,62 +989,6 @@ function makeFuseFsModule(
   }) as unknown as FsModuleExports;
 }
 
-// The module forwards node's error rather than translating it, which makes node's answer the
-// module's answer and node's answer the platform's. That holds across darwin and linux — the
-// errno differs, the code and the message do not — and stops holding on win32: node answers a
-// different code there, a path carries a drive letter root confinement has no rule for, and a
-// symlink needs a privilege a script cannot hold. Rather than half-support it, the module
-// refuses to build there, and refuses it here so an embedder is told before a script runs.
-//
-// Only win32 is named. Every other platform node runs on is POSIX and fails the way the
-// recorded two do, and a platform whose truth nobody has recorded is reported by the
-// conformance suite rather than guessed at by a guard here.
-function assertSupportedPlatform(): void {
-  if (hostPlatform !== "win32") {
-    return;
-  }
-
-  throw new Error(
-    "SafeJS's fs module does not support win32: node's fs answers a different code there (EPERM or UNKNOWN where darwin and linux answer EISDIR or ENOTEMPTY), a path carries a drive letter that root confinement has no rule for, and a symlink needs a privilege a script cannot hold. Run on darwin or linux, or build a host module for the surface you need."
-  );
-}
-
-function bind<Name extends FsOperationName>(
-  fs: FsImplementation,
-  name: Name,
-  policy: PendingHostCallPolicyMode
-): FsImplementation[Name] {
-  return declare(name, policy, (...args: readonly unknown[]) =>
-    invoke(fs, name, args)
-  ) as FsImplementation[Name];
-}
-
-function bindStringResult<Name extends "readFile" | "readlink" | "realpath" | "mkdtemp">(
-  fs: FsImplementation,
-  name: Name,
-  policy: PendingHostCallPolicyMode = "re-issue"
-): FsModule[Name] {
-  return declare(name, policy, async (...args: readonly unknown[]) => {
-    assertNoBufferResult(name, args[1]);
-    return (await invoke(fs, name, args)) as string;
-  }) as FsModule[Name];
-}
-
-function bindReaddir(fs: FsImplementation): FsModule["readdir"] {
-  return declare("readdir", "re-issue", async (...args: readonly unknown[]) => {
-    assertNoBufferResult("readdir", args[1]);
-    const entries = (await invoke(fs, "readdir", args)) as ReadonlyArray<string | Dirent>;
-    return entries.map((entry) => (typeof entry === "string" ? entry : toSandboxDirent(entry)));
-  }) as FsModule["readdir"];
-}
-
-function bindStat<Name extends "stat" | "lstat">(fs: FsImplementation, name: Name): FsModule[Name] {
-  return declare(name, "re-issue", async (...args: readonly unknown[]) => {
-    assertNoBigIntResult(name, args[1]);
-    return toSandboxStats((await invoke(fs, name, args)) as Stats);
-  }) as FsModule[Name];
-}
-
 // Every exported operation is declared here, which makes this the one place that
 // can promise node's argument validation runs first: before an unsupported result
 // is refused, and before a root rewrites the path node would have blamed.
@@ -1189,60 +1013,6 @@ function declare<TOperation extends FsHostOperation>(
   return validated as TOperation;
 }
 
-function invoke(fs: FsImplementation, name: FsOperationName, args: readonly unknown[]): unknown {
-  return Reflect.apply(fs[name] as (...operationArgs: readonly unknown[]) => unknown, fs, args);
-}
-
-// Wraps every operation so its path arguments resolve against root and are proven
-// to stay inside it. The wrapped operations keep node's own signatures and
-// results, so the bindings above are unaware a root is in play.
-// Share the queue across rooted modules using the same backend, including roots
-// that overlap. External host mutations still require backend-level confinement.
-const rootedFsOperations = new WeakMap<object, Promise<void>>();
-
-function makeRootedFs(
-  fs: FsImplementation,
-  root: string,
-  maxSymlinkFollows = Infinity
-): FsImplementation {
-  if (root.trim().length === 0) {
-    throw new Error("fs module root must be a non-empty string.");
-  }
-
-  const resolvedRoot = root;
-  const rooted: Record<string, FsHostOperation> = {};
-  const backend = fs;
-
-  for (const name of Object.keys(FS_SYSCALLS) as FsOperationName[]) {
-    rooted[name] = async (...args: readonly unknown[]) => {
-      assertRootCanConfineOptions(name, args);
-      const previous = rootedFsOperations.get(backend);
-      let release!: () => void;
-      const pending = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      rootedFsOperations.set(backend, pending);
-      await previous;
-      try {
-        // Hold the queue through the backend promise, not just path admission:
-        // a relative symlink can change targets when another guest renames it.
-        return await invoke(
-          fs,
-          name,
-          await resolvePathArguments(fs, resolvedRoot, name, args, maxSymlinkFollows)
-        );
-      } finally {
-        release();
-        if (rootedFsOperations.get(backend) === pending) {
-          rootedFsOperations.delete(backend);
-        }
-      }
-    };
-  }
-
-  return rooted as unknown as FsImplementation;
-}
-
 // Refuses the one option a root cannot confine, before any path is resolved so a refused
 // call writes nothing. node reads dereference off its own defaults with a spread and
 // validates it as a boolean, so only `true` asks for the copy that escapes.
@@ -1256,109 +1026,6 @@ function assertRootCanConfineOptions(name: FsOperationName, args: readonly unkno
   if (isObjectLike(options) && (options as { dereference?: unknown }).dereference === true) {
     throw createUnsupportedOptionError("cp", "dereference", ROOT_REFUSED_DEREFERENCE_REASON);
   }
-}
-
-async function resolvePathArguments(
-  fs: FsImplementation,
-  root: string,
-  name: FsOperationName,
-  args: readonly unknown[],
-  maxSymlinkFollows = Infinity
-): Promise<readonly unknown[]> {
-  const canonicalRoot = await resolveCanonicalPath(
-    readCanonicalPathFs(fs),
-    resolve(root),
-    maxSymlinkFollows
-  );
-  const base = canonicalRoot;
-  const resolved = [...args];
-
-  if (name === "symlink") {
-    // node stores a symlink's target verbatim and resolves a relative target
-    // against the link's own directory, so only the link path is rewritten while
-    // the target is checked as the link's directory would see it.
-    const linkPath = readPath(base, args[1]);
-    const targetPath = readPath(dirname(linkPath), args[0]);
-    resolved[1] = linkPath;
-    const parent = await invoke(fs, "realpath", [dirname(linkPath)]);
-    const checkedTarget = isAbsolute(args[0] as string)
-      ? (args[0] as string)
-      : `${parent as string}${sep}${args[0] as string}`;
-    await assertInsideRoot(
-      fs,
-      canonicalRoot,
-      name,
-      [checkedTarget, linkPath],
-      [targetPath, linkPath],
-      maxSymlinkFollows
-    );
-    return resolved;
-  }
-
-  const paths = FS_PATH_ARGUMENTS[name].map((_, index) => {
-    const path = readPath(base, args[index]);
-    resolved[index] = path;
-    return path;
-  });
-
-  await assertInsideRoot(fs, canonicalRoot, name, paths, paths, maxSymlinkFollows);
-  if (name === "mkdtemp") {
-    const prefix = args[0] as string;
-    const absolutePrefix = isAbsolute(prefix) ? prefix : `${base}${sep}${prefix}`;
-    const parent = absolutePrefix.endsWith(sep) ? absolutePrefix : dirname(absolutePrefix);
-    await assertInsideRoot(fs, canonicalRoot, name, [parent], paths, maxSymlinkFollows);
-    resolved[0] = absolutePrefix;
-  }
-  return resolved;
-}
-
-// paths carries the operation's path arguments in node's order, so a denial names
-// the whole attempted call even when only one of them escapes.
-async function assertInsideRoot(
-  fs: FsImplementation,
-  canonicalRoot: string,
-  name: FsOperationName,
-  paths: readonly string[],
-  reportedPaths: readonly string[] = paths,
-  maxSymlinkFollows = Infinity
-): Promise<void> {
-  for (const path of paths) {
-    if (await escapesRoot(fs, canonicalRoot, path, maxSymlinkFollows)) {
-      throw createAccessDeniedError(name, reportedPaths[0]!, reportedPaths[1]);
-    }
-  }
-}
-
-async function escapesRoot(
-  fs: FsImplementation,
-  canonicalRoot: string,
-  path: string,
-  maxSymlinkFollows = Infinity
-): Promise<boolean> {
-  const canonicalPath = await resolveCanonicalPath(
-    readCanonicalPathFs(fs),
-    path,
-    maxSymlinkFollows
-  );
-
-  return !(await containsPath(readStat(fs), canonicalRoot, canonicalPath));
-}
-
-// realpath and readlink are handed over as bound calls: the injected implementation
-// may keep them as methods that need their own receiver, and node's overloads widen
-// both results to Buffer, which only the no-encoding calls used here can never
-// return.
-function readCanonicalPathFs(fs: FsImplementation): CanonicalPathFs {
-  return {
-    realpath: async (path) => (await invoke(fs, "realpath", [path])) as string,
-    readlink: async (path) => (await invoke(fs, "readlink", [path])) as string
-  };
-}
-
-// Bound for the same reason as realpath above. Only dev and ino are read: they are
-// the filesystem's own answer for which file a path names.
-function readStat(fs: FsImplementation): Stat {
-  return async (path) => (await invoke(fs, "stat", [path])) as Stats;
 }
 
 // node accepts a string, a Buffer, or a URL, and rejects everything else before it
@@ -1581,37 +1248,6 @@ function readsBuffer(options: unknown, bufferByDefault: boolean): boolean {
   }
 
   return (encoding === undefined || encoding === null) && bufferByDefault;
-}
-
-function toSandboxStats(stats: Stats): SandboxStats {
-  const numbers: Record<string, number> = {};
-
-  for (const field of STAT_NUMBER_FIELDS) {
-    numbers[field] = stats[field];
-  }
-
-  return { ...numbers, ...toFileTypePredicates(stats) } as SandboxStats;
-}
-
-function toSandboxDirent(dirent: Dirent): SandboxDirent {
-  return {
-    name: dirent.name,
-    parentPath: dirent.parentPath,
-    ...toFileTypePredicates(dirent)
-  };
-}
-
-// node's predicates read a mode the host object already resolved, so the answers
-// are captured here rather than keeping the host object alive behind a closure.
-function toFileTypePredicates(source: Stats | Dirent): FileTypePredicates {
-  const predicates: Record<string, () => boolean> = {};
-
-  for (const predicate of FILE_TYPE_PREDICATES) {
-    const result = source[predicate]();
-    predicates[predicate] = () => result;
-  }
-
-  return predicates as FileTypePredicates;
 }
 
 function isObjectLike(value: unknown): boolean {

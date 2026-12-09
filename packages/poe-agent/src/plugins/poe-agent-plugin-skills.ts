@@ -143,7 +143,7 @@ function normalizeStringList(values: string[] | undefined): string[] {
 function requireRuntime(runtime: import("../runtime/filesystem.js").AgentRuntime | undefined) {
   if (!runtime) throw new Error("File skills require an agent runtime filesystem.");
   return { fs: runtime.fs, cwd: runtime.cwd, homeDir: runtime.homeDir,
-    signal: runtime.signal, nativePaths: !runtime.customFs };
+    signal: runtime.signal };
 }
 
 export default skills;

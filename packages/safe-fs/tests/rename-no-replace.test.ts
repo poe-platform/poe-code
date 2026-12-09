@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { MemoryFileSystem, MountFileSystem, OverlayFileSystem, ReadOnlyFileSystem, DeviceFileSystem, scopeFileSystem, withFileSystemQuota } from "../src/index.js";
+import { MemoryFileSystem, MountFileSystem, OverlayFileSystem, ReadOnlyFileSystem, DeviceFileSystem, scopeFileSystem, createQuotaFuseFileSystem } from "../src/index.js";
 import { RealFileSystem } from "../src/fs/real/index.js";
 import { S3FileSystem } from "../src/fs/s3/filesystem.js";
 import { MockS3Client } from "../src/fs/s3/mock.js";
@@ -10,7 +10,7 @@ const bytes = Uint8Array.of(1, 2, 3);
 const wrappers = ["mount", "quota", "devices", "scope"];
 function wrapFilesystem(wrapper: string, fs: FileSystem): FileSystem {
   if (wrapper === "mount") return new MountFileSystem({ root: fs });
-  if (wrapper === "quota") return withFileSystemQuota(fs, { maxBytes: 100 });
+  if (wrapper === "quota") return createQuotaFuseFileSystem((fs).fuse!, { maxBytes: 100 });
   if (wrapper === "devices") return new DeviceFileSystem(fs);
   return scopeFileSystem(fs, () => {}, new AbortController().signal);
 }
@@ -135,7 +135,7 @@ describe("atomic no-replace rename", () => {
       new S3FileSystem({ bucket: "bucket", transport: new MockS3Client({ buckets: ["bucket"] }), allowNonAtomicRename: true }),
       new WebDavFileSystem({ baseUrl: "https://example.invalid/dav/", fetch }),
     ];
-    for (const fs of [...adapters, ...adapters.map(fs => withFileSystemQuota(fs, { maxBytes: 100 }))]) {
+    for (const fs of [...adapters, ...adapters.map(fs => createQuotaFuseFileSystem((fs).fuse!, { maxBytes: 100 }))]) {
       await expect(fs.rename("/source", "/target", { signal: AbortSignal.abort(), ...(noReplace === undefined ? {} : { noReplace }) }))
         .rejects.toMatchObject({ code: "ECANCELED" });
     }
@@ -163,7 +163,7 @@ describe("atomic no-replace rename", () => {
     const controller = new AbortController();
     const reason = new Error("cancel no-replace rename");
     controller.abort(reason);
-    for (const fs of [...adapters, lower, new MountFileSystem({ root: lower }), withFileSystemQuota(lower, { maxBytes: 100 })]) {
+    for (const fs of [...adapters, lower, new MountFileSystem({ root: lower }), createQuotaFuseFileSystem((lower).fuse!, { maxBytes: 100 })]) {
       await expect(fs.rename("/source", "/target", { noReplace: true, signal: controller.signal })).rejects.toBe(reason);
     }
   });

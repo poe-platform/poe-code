@@ -4,7 +4,7 @@ import { installSkill, type InstallSkillFileSystem } from "./skills.js";
 
 it("installs skill content with a canonical safe-fs provider or its supported Node bridge", async () => {
   const fs = createMemoryFileSystem();
-  const bridge: InstallSkillFileSystem = createNodeFsBridge(fs, { cwd: "/" });
+  const bridge: InstallSkillFileSystem = createNodeFsBridge((fs).fuse!, { cwd: "/" });
   expect(typeof bridge.unlink).toBe("function");
   await installSkill(
     "claude",

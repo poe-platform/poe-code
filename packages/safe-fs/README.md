@@ -181,7 +181,7 @@ Omit `maxOperations` or pass `Infinity` for unlimited cleanup operations.
 | `createMemoryFileSystem()` | Isolated, nonpersistent storage with links, permissions, timestamps, and streams; each path resolution admits at most 65,536 cumulative UTF-16 code units across the input and followed symlink targets, rejecting excess with `ENAMETOOLONG` before component allocation |
 | `createRealFileSystem({ root })` | An existing host directory, with virtual paths rooted inside it; Node or qualified Workerd operations |
 | `new S3FileSystem({ transport, bucket, … })` | Bucket/prefix storage through an explicitly supplied transport in Node, browsers, and Workers |
-| `new WebDavFileSystem({ baseUrl, fetch, … })` | A WebDAV namespace through an explicitly supplied Fetch implementation |
+| `createWebDavFuseFileSystem({ baseUrl, fetch, … })` | A WebDAV namespace through an explicitly supplied Fetch implementation |
 | `createReadOnlyFileSystem(filesystem)` | Rejecting writes through one view of an existing filesystem |
 | `createMountFileSystem({ root, mounts })` | Routing absolute virtual mount paths to different filesystems |
 | `createOverlayFileSystem({ upper, lower })` | Reading through to a lower layer and writing changes to an upper layer |
@@ -310,7 +310,7 @@ There are no package environment variables, implicit credentials, or automatic `
 | Real | Required `root`: existing absolute host directory; the constructor/factory also accepts the root string directly. |
 | Mount | Required `root`: fallback filesystem. `mounts` defaults to `{}` and maps absolute virtual paths to filesystems. |
 | Overlay | Required `upper` and `lower`; `maxBufferBytes` is unlimited unless configured; it and per-read `maxBytes` accept explicit `Infinity`. |
-| Quota | `withFileSystemQuota` requires a nonnegative safe-integer `maxBytes`. It serializes mutations and counts files, symlinks, copies, hard links, truncation, and streaming writes. |
+| Quota | `createQuotaFuseFileSystem(core, limits)` accepts optional `maxBytes`, `maxFileBytes`, `maxOpenFiles`, `maxScanEntries` and `maxScanDepth`, unlimited by default. It serializes mutations and charges retained unlinked storage until cleanup completes. `withFileSystemQuota` requires a nonnegative safe-integer `maxBytes`. |
 | Node bridge | `cwd` defaults to `/`, must be an absolute virtual path; optional lifetime `signal` and trusted `readFileMaxBytes` cap forwarded to backend reads before copy/decode. |
 | Portable bridge | Same `cwd`, `signal` and `readFileMaxBytes`, plus required `codec` with `isEncoding`, `encode`, and `decode` functions. |
 | Catalog example | Required `files`: a plain record of single-component filenames to text strings; no other options. |
@@ -421,7 +421,7 @@ Each batch lists from the beginning because previous keys have been deleted; it 
 <details>
 <summary>WebDAV options</summary>
 
-`WebDavFileSystem` requires `baseUrl` and `fetch`.
+`createWebDavFuseFileSystem` requires `baseUrl` and `fetch`.
 
 | Optional field | Default / meaning |
 | --- | --- |

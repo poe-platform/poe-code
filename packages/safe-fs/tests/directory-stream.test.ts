@@ -4,7 +4,7 @@ import {beforeEach,expect,it,vi} from 'vitest';
 import {vol} from 'memfs';
 import {MemoryFileSystem} from '../src/fs/memory/index.js';
 import {RealFileSystem} from '../src/fs/real/index.js';
-import {withFileSystemQuota} from '../src/fs/quota/index.js';
+import {createQuotaFuseFileSystem} from '../src/fs/quota/index.js';
 import {ReadOnlyFileSystem} from '../src/fs/readonly/index.js';
 import type {FileSystem} from '../src/contracts/filesystem.js';
 vi.mock('node:fs/promises',async()=>{const {fs}=await import('memfs');return {...fs.promises,readdir:vi.fn(fs.promises.readdir),opendir:vi.fn()};});
@@ -60,7 +60,7 @@ it('quota and readonly retire the backing iterator on early exit',async()=>{
  const fs=new MemoryFileSystem();await fs.writeFile('/a',new Uint8Array());
  let closed=false;const original=fs.iterateDirectory.bind(fs);
  fs.iterateDirectory=async function*(path,options){try{yield* original(path,options);}finally{closed=true;}};
- const view=new ReadOnlyFileSystem(withFileSystemQuota(fs,{maxBytes:10}));
+ const view=new ReadOnlyFileSystem(createQuotaFuseFileSystem((fs).fuse!, {maxBytes:10}));
  for await(const entry of view.iterateDirectory('/')){expect(entry.name).toBe('a');break;}
  expect(closed).toBe(true);
 });

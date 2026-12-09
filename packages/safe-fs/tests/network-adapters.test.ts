@@ -1,104 +1,111 @@
+import { readFuseFile, statFusePath, writeFuseFile, resolveFusePath, compareFuseInodes, setattrFusePath } from '@poe-code/safe-fs/core';
 import { describe, expect, it, vi } from "vitest";
 import { createServer } from "node:http";
 import {
   FsError,
-  MemoryFileSystem,
+  createMemoryFuseFileSystem,
   MockS3Client,
-  ReadOnlyFileSystem,
-  S3FileSystem,
-  WebDavFileSystem,
+  createReadOnlyFuseFileSystem,
+  createS3FuseFileSystem,
+  createWebDavFuseFileSystem,
   createS3HttpTransport
 } from "@poe-code/safe-fs";
 import type { WebDavFetch } from "@poe-code/safe-fs";
+import { multistatus, resource } from "./migration/fs/webdav/mock.js";
 
 const properties =
   '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:v="urn:virtual-bash:metadata"><d:response><d:href>/dav/file</d:href><d:propstat><d:prop><d:resourcetype/><d:getcontentlength>3</d:getcontentlength><d:getetag>"version"</d:getetag><d:getlastmodified>Thu, 01 Jan 1970 00:00:01 GMT</d:getlastmodified><v:timestamps>{"version":1,"etag":"\\"version\\"","type":"file","atimeMs":2000,"mtimeMs":3000}</v:timestamps></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>';
 
 describe("explicit network adapters", () => {
   it("uses only injected WebDAV transport and explicit headers", async () => {
-    const fetch = vi.fn<WebDavFetch>(async (_url, init) =>
+    const fetch = vi.fn<WebDavFetch>(async (url, init) =>
       init.method === "PROPFIND"
-        ? new Response(properties, { status: 207 })
-        : new Response(new Uint8Array([0, 128, 255]))
+        ? new Response(new URL(url).pathname === "/dav/" ? multistatus(resource("/dav/", true)) : properties, { status: 207 })
+        : new Response(new Uint8Array([0, 128, 255]), { headers: { ETag: '"version"' } })
     );
-    const filesystem = new WebDavFileSystem({
+    const filesystem = createWebDavFuseFileSystem({
       baseUrl: "https://example.invalid/dav/",
       fetch,
       headers: { Authorization: "Bearer explicit" }
     });
-    expect(await filesystem.readFile("/file")).toEqual(new Uint8Array([0, 128, 255]));
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(await readFuseFile(filesystem, "/file", { maxBytes: 3 })).toEqual(new Uint8Array([0, 128, 255]));
+    expect(fetch).toHaveBeenCalledTimes(3);
     for (const [url, init] of fetch.mock.calls) {
-      expect(url).toBe("https://example.invalid/dav/file");
+      expect(["https://example.invalid/dav/", "https://example.invalid/dav/file"]).toContain(url);
       expect(init).toMatchObject({ redirect: "manual", credentials: "omit" });
       expect(new Headers(init.headers).get("Authorization")).toBe("Bearer explicit");
     }
     expect(String(fetch.mock.calls[0]?.[1].body)).toContain("urn:virtual-bash:metadata");
-    expect(await filesystem.stat("/file")).toMatchObject({ atimeMs: 2000, mtimeMs: 3000 });
+    expect(await statFusePath(filesystem, "/file")).toMatchObject({ atimeNs: 2000000000n, mtimeNs: 3000000000n });
+    await filesystem.destroy();
   });
 
-  it("negotiates WebDAV protocol identities through readonly views", async () => {
+  it("compares retained WebDAV references through readonly views without treating protocol text as inode authority", async () => {
     const identity =
       '<d:multistatus xmlns:d="DAV:"><d:response><d:href>/dav/file</d:href><d:propstat><d:prop><d:resource-id><d:href>urn:uuid:00000000-0000-0000-0000-000000000001</d:href></d:resource-id></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>';
-    const fetch: WebDavFetch = async (_url, init) =>
-      new Response(String(init.body).includes("<d:resource-id/>") ? identity : properties, {
+    const fetch: WebDavFetch = async (url, init) =>
+      new Response(new URL(url).pathname === "/dav/" ? multistatus(resource("/dav/", true)) : String(init.body).includes("<d:resource-id/>") ? identity : properties, {
         status: 207
       });
-    const left = new WebDavFileSystem({ baseUrl: "https://left.invalid/dav/", fetch });
-    const right = new WebDavFileSystem({ baseUrl: "https://right.invalid/dav/", fetch });
-    expect(await left.compareEntry("/file", new ReadOnlyFileSystem(right), "/file")).toBe("same");
-    const conflicting = new WebDavFileSystem({
-      baseUrl: "https://right.invalid/dav/",
-      fetch,
-      compareEntry: async () => "distinct"
-    });
-    await expect(left.compareEntry("/file", conflicting, "/file")).rejects.toMatchObject({
-      code: "EIO"
-    });
+    const left = createWebDavFuseFileSystem({ baseUrl: "https://left.invalid/dav/", fetch });
+    const right = createWebDavFuseFileSystem({ baseUrl: "https://right.invalid/dav/", fetch });
+    const readonly = createReadOnlyFuseFileSystem(left);
+    try {
+      const original = await resolveFusePath(left, "/file");
+      const alias = await resolveFusePath(readonly, "/file");
+      const independent = await resolveFusePath(right, "/file");
+      expect(await compareFuseInodes(left, original.ino, readonly, alias.ino, {})).toBe(true);
+      expect(await compareFuseInodes(left, original.ino, right, independent.ino, {})).toBeUndefined();
+      await Promise.all([original.forget(), alias.forget(), independent.forget()]);
+    } finally { await readonly.destroy(); await left.destroy(); await right.destroy(); }
   });
 
   it("preserves WebDAV error identity and rejects out-of-root responses", async () => {
-    const missing = new WebDavFileSystem({
+    const missing = createWebDavFuseFileSystem({
       baseUrl: "https://example.invalid/dav/",
       fetch: async () => new Response(null, { status: 404 })
     });
-    await expect(missing.stat("/file")).rejects.toBeInstanceOf(FsError);
-    const escaped = new WebDavFileSystem({
+    await expect(statFusePath(missing, "/file")).rejects.toBeInstanceOf(FsError);
+    const escaped = createWebDavFuseFileSystem({
       baseUrl: "https://example.invalid/dav/",
       fetch: async () =>
         new Response(properties.replace("/dav/file", "/outside/file"), { status: 207 })
     });
-    await expect(escaped.stat("/file")).rejects.toMatchObject({ code: "EACCES" });
+    await expect(statFusePath(escaped, "/file")).rejects.toMatchObject({ code: "EACCES" });
+    await missing.destroy(); await escaped.destroy();
   });
 
   it("preserves S3 wire metadata names and advisory modes", async () => {
     const transport = new MockS3Client({ buckets: ["test"] });
-    const filesystem = new S3FileSystem({ transport, bucket: "test" });
-    await filesystem.writeFile("/file", new Uint8Array([1]), { mode: 0o600 });
-    await filesystem.utimes("/file", 2000, 3000);
+    const filesystem = createS3FuseFileSystem({ transport, bucket: "test" });
+    await writeFuseFile(filesystem, "/file", new Uint8Array([1]), { mode: 0o600 });
+    await setattrFusePath(filesystem, "/file", { atimeNs: 2000000000n, mtimeNs: 3000000000n });
     const metadata = await transport.headObject({ Bucket: "test", Key: "file" });
     expect(metadata.Metadata).toMatchObject({
       "virtual-bash-mode": "384",
       "virtual-bash-atime": "2000",
       "virtual-bash-mtime": "3000"
     });
-    expect(filesystem.capabilities.permissions).toBe(false);
-    expect(await filesystem.stat("/file")).toMatchObject({ atimeMs: 2000, mtimeMs: 3000 });
+    expect(await statFusePath(filesystem, "/file")).toMatchObject({ permissions: false, atimeNs: 2000000000n, mtimeNs: 3000000000n });
+    await filesystem.destroy();
   });
 
   it("does not turn copied S3 provider metadata into authority proof", async () => {
     const transport = new MockS3Client({ buckets: ["test"] });
-    const filesystem = new S3FileSystem({ transport, bucket: "test" });
-    await filesystem.writeFile("/file", new Uint8Array([1]));
+    const filesystem = createS3FuseFileSystem({ transport, bucket: "test" });
+    await writeFuseFile(filesystem, "/file", new Uint8Array([1]));
     const headObject = transport.headObject.bind(transport);
     transport.headObject = async (input, options) => ({ ...(await headObject(input, options)) });
-    const peer = new S3FileSystem({ transport, bucket: "test" });
-    expect(await filesystem.compareEntry("/file", new ReadOnlyFileSystem(peer), "/file")).toBe(
-      "unknown"
-    );
-    const memory = new MemoryFileSystem();
-    await memory.writeFile("/file", new Uint8Array([1]));
-    expect(await memory.compareEntry("/file", peer, "/file")).toBe("unknown");
+    const peer = createS3FuseFileSystem({ transport, bucket: "test" });
+    const memory = createMemoryFuseFileSystem();
+    await writeFuseFile(memory, "/file", new Uint8Array([1]));
+    const readonly = createReadOnlyFuseFileSystem(peer);
+    try {
+      const original = await resolveFusePath(filesystem, "/file"), other = await resolveFusePath(readonly, "/file"), local = await resolveFusePath(memory, "/file");
+      expect(await compareFuseInodes(filesystem, original.ino, readonly, other.ino, {})).toBeUndefined();
+      expect(await compareFuseInodes(memory, local.ino, readonly, other.ino, {})).toBe(false);
+      await Promise.all([original.forget(), other.forget(), local.forget()]);
+    } finally { await readonly.destroy(); await memory.destroy(); await filesystem.destroy(); await peer.destroy(); }
   });
 
   it("constructs S3 HTTP without requests or ambient credential discovery", async () => {

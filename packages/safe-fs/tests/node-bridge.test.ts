@@ -1,12 +1,13 @@
+import { mkdirFusePath } from '@poe-code/safe-fs/core';
 import { describe, expect, it } from "vitest";
-import { createNodeFsBridge, MemoryFileSystem } from "@poe-code/safe-fs";
+import { createNodeFsBridge, createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import type { NodeFsImplementation } from "@poe-code/safe-fs";
 
 describe("neutral Node filesystem bridge", () => {
   it("adapts paths, bytes, stats and directory entries without an interpreter", async () => {
-    const filesystem = new MemoryFileSystem();
-    await filesystem.mkdir("/work");
-    const bridge: NodeFsImplementation = createNodeFsBridge(filesystem, { cwd: "/work" });
+    const filesystem = createMemoryFuseFileSystem();
+    await mkdirFusePath(filesystem, "/work");
+    const bridge: NodeFsImplementation = createNodeFsBridge((filesystem), { cwd: "/work" });
     await bridge.writeFile("note", "hello", "utf8");
     expect(await bridge.readFile("note", "utf8")).toBe("hello");
     expect(Buffer.isBuffer(await bridge.readFile("note"))).toBe(true);
@@ -20,7 +21,7 @@ describe("neutral Node filesystem bridge", () => {
   });
 
   it("copies recursively and preserves symlink entry semantics", async () => {
-    const bridge = createNodeFsBridge(new MemoryFileSystem());
+    const bridge = createNodeFsBridge((createMemoryFuseFileSystem()));
     await bridge.mkdir("/source");
     await bridge.writeFile("/source/file", "content");
     await bridge.cp("/source", "/copy", { recursive: true });
@@ -31,21 +32,21 @@ describe("neutral Node filesystem bridge", () => {
   });
 
   it("uses explicit cancellation and does not invoke absent rmdir fallbacks", async () => {
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
     const controller = new AbortController();
     controller.abort();
     await expect(
-      createNodeFsBridge(filesystem, { signal: controller.signal }).writeFile("/no", "no")
+      createNodeFsBridge((filesystem), { signal: controller.signal }).writeFile("/no", "no")
     ).rejects.toMatchObject({ code: "ABORT_ERR" });
-    await filesystem.mkdir("/empty");
-    Object.defineProperty(filesystem, "rmdir", { value: undefined });
-    await expect(createNodeFsBridge(filesystem).rmdir("/empty")).rejects.toMatchObject({
+    await mkdirFusePath(filesystem, "/empty");
+    delete filesystem.rmdir;
+    await expect(createNodeFsBridge((filesystem)).rmdir("/empty")).rejects.toMatchObject({
       code: "ENOTSUP"
     });
   });
 
   it("rejects unknown options and unsupported bigint stats", async () => {
-    const bridge = createNodeFsBridge(new MemoryFileSystem());
+    const bridge = createNodeFsBridge((createMemoryFuseFileSystem()));
     await expect(bridge.stat("/", { bigint: true })).rejects.toMatchObject({ code: "ENOTSUP" });
     await expect(
       bridge.readFile("/", { encoding: "utf8", unexpected: true } as never)

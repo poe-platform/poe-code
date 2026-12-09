@@ -1,4 +1,4 @@
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { FsError, type ByteSource, type CommandContext, type FuseFileSystem, type FuseInode } from "safe-bash-contracts";
 import { joinPath } from "safe-bash-contracts/path";
 import { resolveFusePath, writeFuseFile, mkdirFusePath, scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
@@ -28,7 +28,7 @@ export function decodedInput(context: CommandContext, options: CompressionComman
 
 /** Read-only decoded files for utilities that need seekable inputs (cmp/diff/pagers). */
 export function decodedContext(context: CommandContext, options: CompressionCommandOptions): CommandContext {
-  const memory = createMemoryFileSystem().fuse!;
+  const memory = createMemoryFuseFileSystem();
   const decode = decodedInput(context, options);
   const loaded = new Map<string, Promise<void>>();
   const paths = new Map<FuseInode, string>([[memory.root, "/"]]);

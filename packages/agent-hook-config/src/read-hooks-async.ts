@@ -1,7 +1,7 @@
 import { assertNoSymbolicLink } from "./path-safety-async.js";
 import { posixPath as path } from "@poe-code/safe-fs";
 import { hasOwnErrorCode } from "./error-codes.js";
-import { hookOperations, defaultHookRuntime, type HookOperations, type HookRuntimeOptions } from "./filesystem.js";
+import { hookOperations, type HookOperations, type HookRuntimeOptions } from "./filesystem.js";
 
 export interface SourceHookEntry {
   event: string;
@@ -71,7 +71,7 @@ async function readSettingsFile(filePath: string, io: HookOperations): Promise<C
 export async function readClaudeHooks(
   cwd: string,
   homeDir: string,
-  opts?: { scope?: "project" | "user" | "merged" }, runtime: HookRuntimeOptions = defaultHookRuntime()
+  opts: { scope?: "project" | "user" | "merged" } | undefined, runtime: HookRuntimeOptions
 ): Promise<HookReadResult> {
   const io = hookOperations(runtime);
   const projectPath = path.resolve(cwd, ".claude/settings.json");

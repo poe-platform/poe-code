@@ -157,10 +157,10 @@ test("entry removal preserves another hardlink and does not remove root or termi
 
 test("read-only and quota views cannot expose entry removal as a mutation bypass", async () => {
   const { ReadOnlyFileSystem } = await import("../src/fs/readonly/index.js");
-  const { withFileSystemQuota } = await import("../src/fs/quota/index.js");
+  const { createQuotaFuseFileSystem } = await import("../src/fs/quota/index.js");
   const memory = new MemoryFileSystem();
   await memory.writeFile("/entry", Uint8Array.of(1));
-  for (const fs of [new ReadOnlyFileSystem(memory), withFileSystemQuota(memory, { maxBytes: 100 })]) {
+  for (const fs of [new ReadOnlyFileSystem(memory), createQuotaFuseFileSystem((memory).fuse!, { maxBytes: 100 })]) {
     assert.equal(fs.capabilities.atomicEntryRemoval, false);
     assert.equal(fs.capabilities.atomicEntryRemovalReceipt, false);
     assert.equal(fs.removeEntryConditional, undefined);
@@ -266,17 +266,19 @@ for (const view of ["scope", "mount", "devices"] as const) {
 test("S3 namespace refuses receipt requests before mutation and retains ordinary removal", async () => {
   const { MockS3Client } = await import("../src/fs/s3/mock.js");
   const { createS3NamespaceFileSystem } = await import("../src/fs/s3/namespace.js");
+  const { readFuseFile, writeFuseFile } = await import("../src/fs/fuse-runtime.js");
   const client = new MockS3Client({ buckets: ["owned"] });
   const fs = await createS3NamespaceFileSystem({ client, bucket: "owned", key: "namespace.json" });
-  assert.equal(fs.capabilities.atomicEntryRemovalReceipt, false);
-  await fs.writeFile("/entry", Uint8Array.of(1));
-  const options = { parent: await fs.lstat("/"), expected: await fs.lstat("/entry"), returnRemainingStat: true };
+  const name = new TextEncoder().encode("entry");
+  await writeFuseFile(fs, "/entry", Uint8Array.of(1));
+  const entry = await fs.lookup(fs.root, name);
   const writes = client.requests.filter(request => request.operation === "putObject").length;
-  await assert.rejects(fs.removeEntryConditional!("/entry", options), { code: "ENOTSUP" });
+  await assert.rejects(fs.unlink!(fs.root, name, { expected: entry.attr.revision!, returnReceipt: true }), { code: "ENOTSUP" });
   assert.equal(client.requests.filter(request => request.operation === "putObject").length, writes);
-  assert.deepEqual(await fs.readFile("/entry"), Uint8Array.of(1));
-  assert.equal(await fs.removeEntryConditional!("/entry", { parent: options.parent, expected: options.expected }), undefined);
-  await assert.rejects(fs.lstat("/entry"), { code: "ENOENT" });
+  assert.deepEqual(await readFuseFile(fs, "/entry"), Uint8Array.of(1));
+  assert.equal(await fs.unlink!(fs.root, name, { expected: entry.attr.revision! }), undefined);
+  await assert.rejects(fs.lookup(fs.root, name), { code: "ENOENT" });
+  await fs.forget(entry.ino, 1); await fs.destroy();
 });
 
 test("scope captures the receipt request before charging the operation", async () => {

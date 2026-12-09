@@ -9,7 +9,7 @@ import { createMountFileSystem, createMountFuseFileSystem } from "../src/fs/moun
 import type { FuseFileSystem } from "../src/contracts/fuse.js";
 import { removeFusePath, resolveFuseParent } from "../src/fs/fuse-path-mutations.js";
 import { createOverlayFileSystem } from "../src/fs/overlay/index.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { RealFileSystem } from "../src/fs/real/index.js";
 import type { FileSystem, FsOptions } from "../src/contracts/filesystem.js";
 import { Shell } from "../../safe-bash/src/shell/shell.js";
@@ -31,7 +31,7 @@ async function fixture(kind: typeof kinds[number]) {
   for (const path of ["/folder/file", "/file", "/untouched"]) await base.writeFile(path, new Uint8Array([1]));
   let backend: FileSystem = base;
   if (kind === "overlay") backend = createOverlayFileSystem({ lower: base, upper: createMemoryFileSystem() });
-  if (kind === "quota") backend = withFileSystemQuota(base, { maxBytes: 1024 });
+  if (kind === "quota") backend = createQuotaFuseFileSystem((base).fuse!, { maxBytes: 1024 });
   if (kind === "identityless") backend = new Proxy(base, { get(target, key) {
     if (key === "fuse") return undefined;
     if (key === "capabilities") return { ...target.capabilities,

@@ -1,14 +1,12 @@
-import { Volume, createFsFromVolume } from "memfs";
+import { createMemFs as createFs } from "../../packages/config-extends/testing/filesystem.js";
+import { symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
-import { resolvePromptDocument, type PromptDocumentFileSystem } from "./prompt-document.js";
+import { resolvePromptDocument } from "./prompt-document.js";
 
-function createFs(files: Record<string, string>) {
-  return createFsFromVolume(Volume.fromJSON(files)).promises;
-}
 
 describe("resolvePromptDocument", () => {
   it("composes packaged bases, partials, and project overrides before one-pass rendering", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/prompts/review.md": [
         "---",
         "extends: true",
@@ -45,7 +43,7 @@ describe("resolvePromptDocument", () => {
   });
 
   it("supports in-memory Markdown over packaged base directories", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/package/prompts/review.md": "Base {{yield}}"
     });
 
@@ -62,7 +60,7 @@ describe("resolvePromptDocument", () => {
   });
 
   it("resolves a missing optional project override from a packaged base", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/package-a/prompts/review.md": "A"
     });
 
@@ -83,7 +81,7 @@ describe("resolvePromptDocument", () => {
   });
 
   it("rejects unresolved required variables", async () => {
-    const fs = createFs({ "/repo/prompts/review.md": "Review {{target}}." });
+    const fs = await createFs({ "/repo/prompts/review.md": "Review {{target}}." });
 
     await expect(
       resolvePromptDocument({ cwd: "/repo", filePath: "prompts/review.md", fs })
@@ -91,7 +89,7 @@ describe("resolvePromptDocument", () => {
   });
 
   it("reports missing packaged bases for optional overrides", async () => {
-    const fs = createFs({});
+    const fs = await createFs({});
 
     await expect(
       resolvePromptDocument({
@@ -105,7 +103,7 @@ describe("resolvePromptDocument", () => {
   });
 
   it("reports circular packaged-base inheritance", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/package-a/review.md": "---\nextends: true\n---\nA",
       "/package-b/review.md": "---\nextends: true\n---\nB"
     });
@@ -122,7 +120,7 @@ describe("resolvePromptDocument", () => {
   });
 
   it("rejects partial traversal outside prompt directories", async () => {
-    const fs = createFs({ "/secret.md": "secret" });
+    const fs = await createFs({ "/secret.md": "secret" });
 
     await expect(
       resolvePromptDocument({
@@ -135,7 +133,7 @@ describe("resolvePromptDocument", () => {
   });
 
   it("rejects document traversal outside cwd", async () => {
-    const fs = createFs({ "/secret.md": "secret" });
+    const fs = await createFs({ "/secret.md": "secret" });
 
     await expect(
       resolvePromptDocument({ cwd: "/repo", filePath: "../secret.md", fs })
@@ -143,7 +141,7 @@ describe("resolvePromptDocument", () => {
   });
 
   it("rejects relative base paths", async () => {
-    const fs = createFs({ "/repo/prompts/review.md": "Review" });
+    const fs = await createFs({ "/repo/prompts/review.md": "Review" });
 
     await expect(
       resolvePromptDocument({
@@ -156,12 +154,11 @@ describe("resolvePromptDocument", () => {
   });
 
   it("rejects symlink escapes from configured roots", async () => {
-    const volume = Volume.fromJSON({
+    const fs = await createFs({
       "/outside/review.md": "secret",
       "/repo/prompts/.keep": ""
     });
-    volume.symlinkSync("/outside/review.md", "/repo/prompts/review.md");
-    const fs = createFsFromVolume(volume).promises as unknown as PromptDocumentFileSystem;
+    await symlinkFusePath(fs, "/outside/review.md", "/repo/prompts/review.md");
 
     await expect(
       resolvePromptDocument({ cwd: "/repo", filePath: "prompts/review.md", fs })
@@ -169,12 +166,11 @@ describe("resolvePromptDocument", () => {
   });
 
   it("rejects project symlinks that jump into a configured base root", async () => {
-    const volume = Volume.fromJSON({
+    const fs = await createFs({
       "/package/prompts/review.md": "packaged",
       "/repo/prompts/.keep": ""
     });
-    volume.symlinkSync("/package/prompts/review.md", "/repo/prompts/review.md");
-    const fs = createFsFromVolume(volume).promises;
+    await symlinkFusePath(fs, "/package/prompts/review.md", "/repo/prompts/review.md");
 
     await expect(
       resolvePromptDocument({
@@ -187,8 +183,7 @@ describe("resolvePromptDocument", () => {
   });
 
   it("resolves optional documents against in-memory base documents", async () => {
-    const volume = Volume.fromJSON({ "/repo/.keep": "" });
-    const fs = createFsFromVolume(volume).promises;
+    const fs = await createFs({ "/repo/.keep": "" });
 
     await expect(
       resolvePromptDocument({

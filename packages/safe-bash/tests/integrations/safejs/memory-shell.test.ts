@@ -10,7 +10,7 @@ test("memory bridge preserves symlink-before-parent resolution and trailing sepa
   await fs.writeFile("/inside/target/file", Buffer.from("target"));
   await fs.writeFile("/inside/file", Buffer.from("inside"));
   await fs.symlink("/inside/target/deep", "/inside/link");
-  const bridge = createNodeFsBridge(fs, { cwd: "/inside" });
+  const bridge = createNodeFsBridge((fs).fuse!, { cwd: "/inside" });
   assert.equal(await bridge.readFile("link/../file", "utf8"), "target");
   assert.equal(await bridge.readFile("/inside/link/../file", "utf8"), "target");
   await assert.rejects(bridge.stat("file/"), { code: "ENOTDIR" });
@@ -32,7 +32,7 @@ test("memory bridge preserves symlink-before-parent resolution and trailing sepa
 
 test("memory metadata, hardlinks, and truncate operate through the bridge", async () => {
   const fs = new MemoryFileSystem();
-  const bridge = createNodeFsBridge(fs);
+  const bridge = createNodeFsBridge((fs).fuse!);
   await bridge.writeFile("/file", "hello", { mode: 0o640 });
   assert.equal((await bridge.stat("/file")).mode & 0o777, 0o640);
   await bridge.link("/file", "/alias");
@@ -67,7 +67,7 @@ test("concrete Shell accepts the structural adapter and preserves its VFS backin
   const module = makeSafeJsShellModule(shell, {
     fs: fs.fuse!, signal: controller.signal, replayPolicy: "read-side-effect", declareHostOperation: (operation) => operation,
   });
-  const bridge = createNodeFsBridge(fs, { signal: controller.signal });
+  const bridge = createNodeFsBridge((fs).fuse!, { signal: controller.signal });
   await bridge.writeFile("/input", "shared content");
   const result = await module.exec("relay < /input | relay > /output");
   assert.equal(result.exitCode, 0);

@@ -10,7 +10,7 @@ const source = ts.createSourceFile(
   readFileSync(filename, "utf8"),
   ts.ScriptTarget.Latest
 );
-const names = new Set(["FsOperationName", "FsImplementation", "FsModuleOptions"]);
+const names = new Set(["FsModuleOptions"]);
 const declarations = source.statements
   .filter((statement) => ts.isTypeAliasDeclaration(statement) && names.has(statement.name.text))
   .map((statement) => statement.getText(source));
@@ -20,16 +20,16 @@ const contract = [
   ...declarations
 ].join("\n");
 const cases = [
-  ["empty", "{}", true],
-  ["legacy root", '{ root: "/host" }', true],
-  ["legacy implementation", "{ fs: nodeFsPromises }", true],
-  ["legacy rooted implementation", '{ fs: nodeFsPromises, root: "/host" }', true],
+  ["empty", "{}", false],
+  ["legacy root", '{ root: "/host" }', false],
+  ["legacy implementation", "{ fs: nodeFsPromises }", false],
+  ["legacy rooted implementation", '{ fs: nodeFsPromises, root: "/host" }', false],
   ["adapter", "{ adapter }", true],
   ["rooted adapter", '{ adapter, root: "/virtual" }', true],
   ["adapter cwd", '{ adapter, cwd: "/work" }', true],
   ["adapter signal", "{ adapter, signal }", true],
   ["all adapter options", '{ adapter, root: "/virtual", cwd: "/work", signal }', true],
-  ["stored legacy options", "legacy", true],
+  ["stored legacy options", "legacy", false],
   ["stored adapter options", "adapted", true],
   ["conflicting implementations", "{ adapter, fs: nodeFsPromises }", false],
   ["stored conflicting implementations", "conflicting", false],

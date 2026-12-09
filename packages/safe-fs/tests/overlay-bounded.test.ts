@@ -106,13 +106,13 @@ test("slow sink applies backpressure to reused input chunks and closes failed so
   expect(upper.files.size).toBe(1);
 });
 
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 
 test("quota cannot advertise bounded streaming through a whole-file append backend", () => {
   const backend = new MemoryFileSystem();
-  const quota = withFileSystemQuota(wrapped(backend, { capabilities: {
+  const quota = createQuotaFuseFileSystem((wrapped(backend, { capabilities: {
     ...backend.capabilities, streamingAppend: false,
-  } }), { maxBytes: 1048576 });
+  } })).fuse!, { maxBytes: 1048576 });
   expect(quota.capabilities.streamingWrite).toBe(false);
 });
 
@@ -133,12 +133,12 @@ test("S3 and quota wrappers expose buffered append as a capability limitation", 
   }) });
   expect(fs.capabilities.streamingWrite).toBe(true);
   expect(fs.capabilities.streamingAppend).toBe(false);
-  expect(withFileSystemQuota(fs, { maxBytes: 1048576 }).capabilities.streamingWrite).toBe(false);
+  expect(createQuotaFuseFileSystem((fs).fuse!, { maxBytes: 1048576 }).capabilities.streamingWrite).toBe(false);
 });
 
 test("quota stream claims require the backend stream method", async () => {
   const backend = new MemoryFileSystem();
-  const fs = withFileSystemQuota(wrapped(backend, { writeStream: undefined }), { maxBytes: 1048576 });
+  const fs = createQuotaFuseFileSystem((wrapped(backend, { writeStream: undefined })).fuse!, { maxBytes: 1048576 });
   expect(fs.capabilities.streamingWrite).toBe(false);
   expect((await fs.capabilitiesFor!("/file", { create: true })).streamingAppend).toBe(false);
 });

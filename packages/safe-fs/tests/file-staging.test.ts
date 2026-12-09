@@ -6,7 +6,7 @@ import { createMemoryFileSystem } from "../src/fs/memory/index.js";
 import { createDeviceFileSystem } from "../src/fs/devices/index.js";
 import { createMountFileSystem } from "../src/fs/mount/index.js";
 import { scopeFileSystem, retainFileSystemCleanup } from "../src/fs/scoped.js";
-import { withFileSystemQuota } from "../src/fs/quota/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 
 async function fixture() {
   const fs = createMemoryFileSystem();
@@ -163,7 +163,7 @@ test("mount staging receipts preserve original identity while translating paths"
 });
 
 test("quota wrappers withhold atomic staging instead of bypassing byte accounting", async () => {
-  const fs = withFileSystemQuota(createMemoryFileSystem(), { maxBytes: 1 });
+  const fs = createQuotaFuseFileSystem((createMemoryFileSystem()).fuse!, { maxBytes: 1 });
   assert.equal(fs.capabilities.atomicFileStaging, false);
   assert.equal(fs.capabilities.atomicStagingAncestry, false);
   assert.equal((await fs.capabilitiesFor!("/new")).atomicStagingAncestry, false);
@@ -772,7 +772,7 @@ test("nested memory mounts expose and prepare complete directory validation", as
 });
 
 test("quota views clear unsupported ancestry-staging capabilities", async () => {
-  const fs = withFileSystemQuota(createMemoryFileSystem(), { maxBytes: 1024 });
+  const fs = createQuotaFuseFileSystem((createMemoryFileSystem()).fuse!, { maxBytes: 1024 });
   assert.equal(fs.capabilities.atomicFileStaging, false);
   assert.equal(fs.capabilities.atomicStagingAncestry, false);
   assert.equal((await fs.capabilitiesFor!("/new", { create: true })).atomicFileStaging, false);

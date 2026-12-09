@@ -85,6 +85,12 @@ export type FuseDirectoryHandle = { readonly [directoryHandleBrand]: true };
 declare const revisionBrand: unique symbol;
 /** Backend-qualified comparison receipt, never an identity or pathname. */
 export type FuseRevision = { readonly [revisionBrand]: true };
+/** One ordinary removal invocation, including its ancestor traversal. Runtime
+ * retires the context after cooperative work settles; providers keep aggregate
+ * counters in weak maps keyed by this object, never on shared filesystem state. */
+export interface FuseRemovalContext {
+  readonly active: boolean;
+}
 export interface FuseStat extends ExactFileStat {
   /** This directory exists only because descendants exist; mkdir may persist it. */
   readonly implicitDirectory?: boolean;
@@ -93,6 +99,8 @@ export interface FuseStat extends ExactFileStat {
   readonly conditionalRemoval?: boolean;
   /** Whether conditional atomic removal is available for this directory tree. */
   readonly treeRemoval?: boolean;
+  /** Bounded non-atomic recursive removal is available for this directory. */
+  readonly recursiveRemoval?: boolean;
   /** Admission for owning cleanup leases, anonymous files and atomic publication in this directory. */
   readonly treeCleanup?: boolean;
   readonly anonymousFiles?: boolean;
@@ -129,6 +137,10 @@ export interface FuseFileInfo {
   /** Arbitrary positioned I/O is supported by this acquired handle. This does
    * not grant read/write access, nor imply a provider-owned shared cursor. */
   readonly seekable: boolean;
+  /** Whole-file collection to EOF is supported independently of seekability
+   * (for example, a streaming object response). Caller byte limits still apply.
+   * Omitted on open-ended sequential descriptors, which require an explicit cap. */
+  readonly wholeFile?: boolean;
   /** Append captures its resulting position when observation succeeds. This
    * capability does not guarantee that a failed observation yields a position. */
   readonly appendPosition?: boolean;
@@ -300,6 +312,10 @@ export interface FuseFileSystem {
   mkdir?(parent: FuseInode, name: Uint8Array, mode: number, options?: FuseMkdirOptions): Promise<FuseDirectoryCreation>;
   unlink?(parent: FuseInode, name: Uint8Array, options?: FuseRemoveOptions): Promise<FuseRemovalReceipt | void>;
   rmdir?(parent: FuseInode, name: Uint8Array, options?: FuseRemoveOptions): Promise<FuseRemovalReceipt | void>;
+  /** Ordinary non-atomic snapshot removal. Reserve configured aggregate limits
+   * before deleting any member. Conditional revisions/receipts must be refused;
+   * callers needing atomic tree detachment use removeTree instead. */
+  removeRecursive?(parent: FuseInode, name: Uint8Array, options?: FuseRemoveOptions): Promise<void>;
   /** Atomically detach a directory tree after comparing its current entry
    * receipt. Refusal leaves the entire tree unchanged; never moves to trash. */
   removeTree?(parent: FuseInode, name: Uint8Array, options: FuseMutationOptions & { readonly expected: FuseRevision }): Promise<void>;

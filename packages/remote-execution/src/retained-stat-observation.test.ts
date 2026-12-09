@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { createJobBinding } from './job-binding.js';
+import { fileSystem } from '../testing/filesystem.js';
 
 const bytes = (value: string) => Array.from(new TextEncoder().encode(value));
 const invocation = { sessionId: 's', epoch: 'e', buildId: 'build', sourceAuthorityId: 'source', bindingId: 'grant', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: bytes('/work'), originalArgv: [] };
@@ -12,9 +13,12 @@ it.each(['prototype', 'extension'] as const)('observes live retained stat fields
  const fields = { type: 'file', get size() { return observeSize(); }, mode: 0o640, atimeNs: 1n, mtimeNs: 2n, ctimeNs: 3n, allocatedBytes: 4096n, nlink: 0n };
  const stat = profile === 'prototype' ? Object.create(fields) : fields;
  Object.defineProperty(stat, 'privateAuthority', { enumerable: true, get: extension });
- const close = vi.fn(async () => {});
+ const fs = await fileSystem({ '/work/input': new Uint8Array() });
+ const getattr = fs.getattr.bind(fs);
+ vi.spyOn(fs, 'getattr').mockImplementation((ino, fh, options) => fh === undefined ? getattr(ino, fh, options) : Promise.resolve(stat));
+ const close = vi.spyOn(fs, 'release');
  const runtime = createJobBinding({ ...invocation, credential, maxHandles: 1, maxCallbacks: 3,
-  fs: { objects: { open: async () => ({ identity: {}, type: 'file', stat: async () => stat, close }) } },
+  fs,
   prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
   run: async input => {
    const base = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'file', stage: 'native-fstat' };

@@ -84,12 +84,11 @@ export async function mkdirFusePath(fs: FuseFileSystem, path: FusePath, options:
     try {
       entry = await fs.mkdir(parent.ino, parent.name, options.mode ?? 0o777, options);
       if (options.recursive && firstCreated === undefined) {
-        const prefix = parent.canonicalPath.bytes();
-        const separator = prefix[prefix.length - 1] === 47 ? 0 : 1;
-        const created = new Uint8Array(prefix.length + separator + parent.name.length);
-        created.set(prefix); if (separator) created[prefix.length] = 47;
-        created.set(parent.name, prefix.length + separator);
-        firstCreated = new BytePath(created);
+        // This is a result spelling, never authority for a later mutation.
+        const spelling = typeof path === "string" ? new TextEncoder().encode(path) : path.bytes();
+        let end = spelling.length;
+        while (end > 1 && spelling[end - 1] === 47) end--;
+        firstCreated = new BytePath(spelling.slice(0, end));
       }
     }
     catch (error) {
@@ -119,6 +118,8 @@ export async function rmdirFusePath(fs: FuseFileSystem, path: FusePath, options:
 /** POSIX removal only. Trash is an explicit, separate operation. */
 export async function removeFusePath(fs: FuseFileSystem, path: FusePath, options: ResolveFusePathOptions & FuseRemoveOptions & { readonly recursive?: boolean; readonly force?: boolean } = {}): Promise<void> {
   options.signal?.throwIfAborted();
+  let active = true;
+  options = { ...options, removal: Object.freeze({ get active() { return active; } }) };
   let parent: Awaited<ReturnType<typeof resolveFuseParent>> | undefined;
   let failed = false;
   try {
@@ -134,7 +135,10 @@ export async function removeFusePath(fs: FuseFileSystem, path: FusePath, options
     options.signal?.throwIfAborted();
     if (!options.force || !isFsError(error, "ENOENT")) throw error;
     failed = false;
-  } finally { if (parent) await finishCleanup(parent.forget, failed); }
+  } finally {
+    try { if (parent) await finishCleanup(parent.forget, failed); }
+    finally { active = false; }
+  }
 
   async function remove(directory: Parameters<FuseFileSystem["lookup"]>[0], name: Uint8Array, trailingSlash: boolean): Promise<void> {
     const entry = await fs.lookup(directory, name, options);
@@ -147,6 +151,11 @@ export async function removeFusePath(fs: FuseFileSystem, path: FusePath, options
         return;
       }
       if (!options.recursive) throw new FsError("EISDIR");
+      if (entry.attr.recursiveRemoval) {
+        if (!fs.removeRecursive) throw new FsError("ENOTSUP");
+        await fs.removeRecursive(directory, name, options);
+        return;
+      }
       if (!fs.rmdir) throw new FsError("ENOTSUP");
       for (;;) {
         options.signal?.throwIfAborted();

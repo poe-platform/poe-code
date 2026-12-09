@@ -1,11 +1,11 @@
-import { readTextFile } from "./filesystem.js";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { path } from "./paths.js";
 import {
   getTemplatePartialNames,
   renderTemplate,
   resolveTemplatePartials
 } from "toolcraft-design/components/template";
-import { findBase } from "./discover.js";
+import { findDocumentBase } from "./discover.js";
 import { hasOwnErrorCode } from "./error-codes.js";
 import { mergeLayers } from "./merge.js";
 import { parseDocument } from "./parse.js";
@@ -42,6 +42,22 @@ interface ResolvedBase {
 export async function resolve(
   chain: ChainLayer[],
   options: ResolveOptions
+): Promise<ResolvedDocument> {
+  const { fs, ...settings } = options;
+  return resolveDocuments(chain, {
+    ...settings,
+    readDocument: async filePath => new TextDecoder().decode(await readFuseFile(fs, filePath))
+  });
+}
+
+export interface DocumentResolveOptions extends Omit<ResolveOptions, "fs"> {
+  readDocument(path: string): Promise<string>;
+}
+
+/** Compose parsed documents using a content lookup, including synthesized bases. */
+export async function resolveDocuments(
+  chain: ChainLayer[],
+  options: DocumentResolveOptions
 ): Promise<ResolvedDocument> {
   const { baseLayers, documentIndex, documentLayer } = classifyChain(chain);
   const parsedDocument = parseDocument(documentLayer.content, documentLayer.filePath);
@@ -145,7 +161,7 @@ async function resolveBaseChain({
   baseLayers: BaseLayer[];
   extendsValue: boolean | string;
   fromFilePath: string;
-  options: ResolveOptions;
+  options: DocumentResolveOptions;
   optional: boolean;
   visited: Set<string>;
   depth: number;
@@ -222,7 +238,7 @@ async function resolveBase({
   baseLayers: BaseLayer[];
   extendsValue: boolean | string;
   fromFilePath: string;
-  options: ResolveOptions;
+  options: DocumentResolveOptions;
   optional: boolean;
 }): Promise<ResolvedBase | undefined> {
   if (typeof extendsValue === "string") {
@@ -232,10 +248,10 @@ async function resolveBase({
   let discoveredBase;
 
   try {
-    discoveredBase = await findBase(
+    discoveredBase = await findDocumentBase(
       name,
       baseLayers.map((layer) => layer.path),
-      options.fs
+      options.readDocument
     );
   } catch (error) {
     if (optional && isBaseNotFoundError(error)) {
@@ -265,13 +281,13 @@ async function resolveBase({
 async function readPathValuedBase(
   extendsPath: string,
   fromFilePath: string,
-  options: ResolveOptions
+  options: DocumentResolveOptions
 ): Promise<ResolvedBase> {
   const filePath = path.resolve(path.dirname(fromFilePath), extendsPath);
 
   try {
     return {
-      content: await readTextFile(options.fs, filePath),
+      content: await options.readDocument(filePath),
       filePath,
       source: filePath
     };
@@ -371,7 +387,7 @@ async function expandPromptPartials(
   documentLayer: DataLayer,
   baseLayers: DataLayer[],
   promptFiles: string[],
-  options: ResolveOptions
+  options: DocumentResolveOptions
 ): Promise<{ baseLayers: DataLayer[]; documentLayer: DataLayer; partialFiles: string[] }> {
   const directories = unique(promptFiles.map((filePath) => path.dirname(filePath)));
   const partials: Record<string, string> = Object.create(null) as Record<string, string>;
@@ -386,7 +402,7 @@ async function expandPromptPartials(
       return;
     }
 
-    const partial = await findPartial(name, directories, options.fs);
+    const partial = await findPartial(name, directories, options.readDocument);
     partials[name] = partial.content;
     partialFiles.push(partial.filePath);
     for (const nestedName of getTemplatePartialNames(partial.content)) {
@@ -429,7 +445,7 @@ function withExpandedPrompt(layer: DataLayer, partials: Record<string, string>):
   };
 }
 
-function renderPrompt(prompt: string, options: ResolveOptions): string {
+function renderPrompt(prompt: string, options: DocumentResolveOptions): string {
   if (options.view === undefined && options.validate !== true) {
     return prompt;
   }
@@ -440,7 +456,7 @@ function renderPrompt(prompt: string, options: ResolveOptions): string {
 async function findPartial(
   name: string,
   directories: string[],
-  fs: ResolveOptions["fs"]
+  readDocument: DocumentResolveOptions["readDocument"]
 ): Promise<{ content: string; filePath: string }> {
   const checkedPaths: string[] = [];
 
@@ -450,7 +466,7 @@ async function findPartial(
     checkedPaths.push(filePath);
 
     try {
-      return { content: await readTextFile(fs, filePath), filePath };
+      return { content: await readDocument(filePath), filePath };
     } catch (error) {
       if (hasOwnErrorCode(error, "ENOENT")) {
         continue;

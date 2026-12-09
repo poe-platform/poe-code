@@ -4,7 +4,7 @@ import { createDefaultFileSystem } from "#pipeline-filesystem";
 import type { PipelineFileSystem } from "./types.js";
 
 export function createPipelineFileSystem(fs: FileSystem = createDefaultFileSystem()): PipelineFileSystem {
-  const bridge = createFsBridge(fs, { cwd: "/", root: "/", codec: {
+  const bridge = createFsBridge((fs).fuse!, { cwd: "/", root: "/", codec: {
     isEncoding: encoding => encoding === "utf8" || encoding === "utf-8",
     encode: text => new TextEncoder().encode(text),
     decode: bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)

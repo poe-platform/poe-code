@@ -1,5 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { createJobBinding } from './job-binding.js';
+import { symlinkFusePath } from '@poe-code/safe-fs/runtime-core';
+import { fileSystem } from '../testing/filesystem.js';
 
 const bytes = (value: string) => Array.from(new TextEncoder().encode(value));
 const invocation = {
@@ -9,15 +11,17 @@ const invocation = {
 };
 
 it.each([
-  ['unpaired surrogate', '\ud800', 'EILSEQ'],
-  ['embedded NUL', 'a\0b', 'EIO'],
-  ['empty target', '', 'EIO'],
-  ['non-string target', undefined, 'EIO'],
+  ['embedded NUL', new TextEncoder().encode('a\0b'), 'EIO'],
+  ['empty target', new Uint8Array(), 'EIO'],
+  ['non-byte target', undefined, 'EIO'],
+  ['text target', 'target', 'EIO'],
 ] as const)('refuses a canonical readlink %s without manufacturing target bytes', async (_name, target, code) => {
   const credential = {};
-  const readlink = vi.fn(async () => target as string);
+  const fs = await fileSystem();
+  await symlinkFusePath(fs, 'file', '/work/link');
+  const readlink = vi.spyOn(fs, 'readlink').mockResolvedValue(target as Uint8Array);
   const runtime = createJobBinding({
-    ...invocation, credential, fs: { objects: { open: vi.fn() }, readlink },
+    ...invocation, credential, fs,
     maxHandles: 1, maxCallbacks: 2,
     prepare: async () => ({ ...invocation, state: 'ready', entries: [],
       readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
@@ -34,8 +38,11 @@ it.each([
 
 it('preserves BOM, relative spelling and Unicode in a live canonical link target', async () => {
   const credential = {}; let target = '\ufeff../first/😀';
+  const fs = await fileSystem();
+  await symlinkFusePath(fs, 'file', '/work/link');
+  vi.spyOn(fs, 'readlink').mockImplementation(async () => new TextEncoder().encode(target));
   const runtime = createJobBinding({
-    ...invocation, credential, fs: { objects: { open: vi.fn() }, readlink: async () => target },
+    ...invocation, credential, fs,
     maxHandles: 1, maxCallbacks: 2,
     prepare: async () => ({ ...invocation, state: 'ready', entries: [],
       readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
@@ -46,6 +53,32 @@ it('preserves BOM, relative spelling and Unicode in a live canonical link target
           .toEqual(bytes(target));
         target = '\ufeff../../live/playlist';
       }
+      return { exitCode: 0 };
+    },
+  });
+  await runtime.execute(invocation, new AbortController().signal);
+});
+
+it.each([false, true])('admits raw link bytes using the intrinsic span and ignores overridden iterators (oversized=%s)', async oversized => {
+  const credential = {};
+  const fs = await fileSystem();
+  await symlinkFusePath(fs, 'file', '/work/link');
+  const target = Uint8Array.of(255, 254);
+  Object.defineProperty(target, 'length', { value: 1 });
+  Object.defineProperty(target, 'byteLength', { value: 1 });
+  const iterator = vi.fn(() => { throw new Error('target iterator is not byte authority'); });
+  Object.defineProperty(target, Symbol.iterator, { value: iterator });
+  vi.spyOn(fs, 'readlink').mockResolvedValue(target);
+  const runtime = createJobBinding({ ...invocation, credential, fs,
+    maxHandles: 1, maxCallbacks: 1, maxIoBytes: oversized ? 1 : 2,
+    prepare: async () => ({ ...invocation, state: 'ready', entries: [],
+      readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
+    run: async input => {
+      const result = input.access(credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
+        callbackId: 'link', fileId: 'link', stage: 'native-readlink', operation: 'readlink', path: bytes('link') });
+      if (oversized) await expect(result).rejects.toMatchObject({ code: 'EFBIG', syscall: 'readlink' });
+      else await expect(result).resolves.toEqual([255, 254]);
+      expect(iterator).not.toHaveBeenCalled();
       return { exitCode: 0 };
     },
   });

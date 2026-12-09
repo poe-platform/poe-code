@@ -11,7 +11,7 @@ export interface MemoryRuntime {
 }
 
 export function memoryFileSystem(runtime: MemoryRuntime) {
-  return createFsBridge(runtime.fs ?? createDefaultFileSystem(), { cwd: "/", root: "/", signal: runtime.signal, codec: {
+  return createFsBridge((runtime.fs ?? createDefaultFileSystem()).fuse!, { cwd: "/", root: "/", signal: runtime.signal, codec: {
     isEncoding: encoding => encoding === "utf8" || encoding === "utf-8",
     encode: text => new TextEncoder().encode(text),
     decode: bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)

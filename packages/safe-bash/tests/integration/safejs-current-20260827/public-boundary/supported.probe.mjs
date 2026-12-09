@@ -102,7 +102,7 @@ for (const [label, reason] of [["Error", new Error("private abort reason")], ["r
     const fs = await memory();
     let effects = 0;
     fs.readFile = () => { effects += 1; throw new Error("Forbidden backend call"); };
-    const bridge = createNodeFsBridge(fs, { signal: AbortSignal.abort(reason) });
+    const bridge = createNodeFsBridge((fs).fuse, { signal: AbortSignal.abort(reason) });
     const error = await rejected(bridge.readFile("/work/anything", "utf8"));
     assert.equal(error.name, "AbortError");
     assert.equal(error.code, "ABORT_ERR");

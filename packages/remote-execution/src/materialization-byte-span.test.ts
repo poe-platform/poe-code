@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { BytePath } from '@poe-code/safe-fs/contracts/object';
+import { fileSystem } from '../testing/filesystem.js';
 import { createFileServer } from './files.js';
 import { createJobBinding, type JobFileRequest } from './job-binding.js';
 import { uploadDescriptor } from './upload-descriptor.js';
@@ -7,21 +7,22 @@ import { uploadDescriptor } from './upload-descriptor.js';
 it.each(['write', 'append'] as const)('admits indexed %s octets without invoking a transport iterator', async operation => {
  const b = (text: string) => Array.from(new TextEncoder().encode(text));
  const invocation = { sessionId: 's', epoch: 'e', buildId: 'build', sourceAuthorityId: 'source', bindingId: 'grant', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: b('/work'), originalArgv: [] };
- const credential = {}; const identity = {};
- const write = vi.fn(async (_position: bigint, bytes: Uint8Array) => bytes.length);
- const append = vi.fn(async (bytes: Uint8Array) => bytes.length);
+ const credential = {};
+ const fs = await fileSystem();
+ const write = vi.spyOn(fs, 'write');
+ const append = vi.spyOn(fs, 'append');
  const iterator = vi.fn(() => { throw new Error('transport iterator is not octet authority'); });
  const bytes = [255];
  Object.defineProperty(bytes, Symbol.iterator, { value: iterator });
  const runtime = createJobBinding({ ...invocation, credential, maxHandles: 1, maxCallbacks: 2, maxIoBytes: 1,
-  fs: { objects: { open: async () => ({ identity, type: 'file', stat: async () => ({ type: 'file', size: 0n }), write, append, close: async () => {} }) } },
+  fs,
   prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
   run: async input => {
    const base = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'file', stage: 'native-write' };
    const opened = await input.access(credential, { ...base, callbackId: 'open', operation: 'open', path: b('file'), access: 'write' }) as { handle: string };
    expect(await input.access(credential, { ...base, callbackId: 'write', operation, handle: opened.handle, position: '0', bytes })).toBe(1);
    expect(iterator).not.toHaveBeenCalled();
-   expect(operation === 'write' ? write.mock.calls[0]?.[1] : append.mock.calls[0]?.[0]).toEqual(Uint8Array.of(255));
+   expect(operation === 'write' ? write.mock.calls[0]?.[3] : append.mock.calls[0]?.[2]).toEqual(Uint8Array.of(255));
    return { exitCode: 1 };
   },
  });
@@ -36,9 +37,10 @@ it.each(['write', 'append', 'descriptor-write'] as const)('refuses oversized %s 
  Object.defineProperty(bytes, 'length', { value: 1 });
  Object.defineProperty(bytes, 'byteLength', { value: 1 });
  const cloneMetadata = vi.fn(() => { throw new Error('oversized frame reached cloning'); });
- const open = vi.fn();
+ const fs = await fileSystem();
+ const open = vi.spyOn(fs, 'open');
  const runtime = createJobBinding({ ...invocation, credential, maxHandles: 1, maxCallbacks: 1, maxIoBytes: 1,
-  fs: { objects: { open } },
+  fs,
   prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
   run: async input => {
    const request = { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'write', fileId: 'file', stage: 'native-write', operation, handle: 'unopened', position: '0', bytes };
@@ -59,7 +61,7 @@ it.each([{ bytes: [256] }, { bytes: new Array<number>(1) }])('refuses malformed 
  Object.defineProperty(bytes, Symbol.iterator, { value: function* () {} });
  const cloneMetadata = vi.fn(() => { throw new Error('invalid octets reached cloning'); });
  const runtime = createJobBinding({ ...invocation, credential, maxHandles: 1, maxCallbacks: 1, maxIoBytes: 1,
-  fs: { objects: { open: vi.fn() } },
+  fs: await fileSystem(),
   prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
   run: async input => {
    const request = { sessionId: 's', epoch: 'e', jobId: input.jobId, callbackId: 'write', fileId: 'file', stage: 'native-write', operation: 'write' as const, handle: 'unopened', position: '0', bytes };
@@ -98,11 +100,11 @@ it('bounds live canonical reads and directory carriers before retaining their by
  const b = (text: string) => Array.from(new TextEncoder().encode(text));
  const invocation = { sessionId: 's', epoch: 'e', buildId: 'build', sourceAuthorityId: 'source', bindingId: 'grant', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: b('/work'), originalArgv: [b('native')] };
  const credential = {};
+ const fs = await fileSystem();
+ vi.spyOn(fs, 'read').mockResolvedValue(bytes);
+ vi.spyOn(fs, 'readdir').mockResolvedValue({ entries: [{ name: bytes, type: 'file', nextOffset: 1n }], eof: true });
  const runtime = createJobBinding({ ...invocation, credential, maxHandles: 1, maxCallbacks: 3, maxIoBytes: 1,
-  fs: { objects: {
-   open: async () => ({ identity: {}, type: 'file', stat: async () => ({ type: 'file', size: 2n }), read: async () => bytes, close: async () => {} }),
-   readdir: async () => [{ name: new BytePath(bytes), type: 'file' }],
-  } } as never,
+  fs,
   prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'namespace', state: 'complete' }] }),
   run: async input => {
    let sequence = 0;

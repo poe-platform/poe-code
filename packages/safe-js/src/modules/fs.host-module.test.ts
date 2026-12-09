@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, type FuseFileSystem } from "@poe-code/safe-fs/core";
 import { dump } from "../dump.js";
 import { readHostOperationPolicy } from "../interp/host-bridge.js";
 import { restore } from "../restore.js";
@@ -8,7 +8,7 @@ import {
   HostOperationResumePolicyError,
   resolvePendingHostCallResumePolicy
 } from "../snapshot/policy.js";
-import { makeFsModule, type FsImplementation } from "./fs.js";
+import { makeFsModule } from "./fs.js";
 
 // The fs module is a host module, so the bridge's journal, cancellation, and snapshot
 // machinery govern it. These cases pin the edges that machinery is responsible for
@@ -25,7 +25,7 @@ describe("fs host module bridge behavior", () => {
     'import { promises } from "node:fs"; export const text = await promises.default.readFile("/repo/alpha.txt", "utf8");',
     'import fs from "node:fs/promises"; export const text = await fs.default.promises.readFile("/repo/alpha.txt", "utf8");'
   ])("resolves nested filesystem aliases in guest ESM: %s", async (source) => {
-    const fs = createFsModule();
+    const fs = await createFsModule();
     expect(fs.default).toBe(fs);
     expect(fs.promises).toBe(fs);
     expect(fs.promises.default).toBe(fs);
@@ -46,7 +46,7 @@ describe("fs host module bridge behavior", () => {
       "return JSON.stringify(values);"
     ].join("\n");
 
-    await expect(run(source, { modules: { fs: createFsModule() } })).resolves.toMatchObject({
+    await expect(run(source, { modules: { fs: await createFsModule() } })).resolves.toMatchObject({
       ok: true,
       returnValue: JSON.stringify(["alpha-body", "beta-body", "gamma-body"])
     });
@@ -71,7 +71,7 @@ describe("fs host module bridge behavior", () => {
       "}"
     ].join("\n");
 
-    const finished = await run(source, { modules: { fs: createFsModule() } });
+    const finished = await run(source, { modules: { fs: await createFsModule() } });
 
     expect(finished.ok).toBe(true);
     if (!finished.ok) {
@@ -104,7 +104,7 @@ describe("fs host module bridge behavior", () => {
       ");"
     ].join("\n");
 
-    const finished = await run(source, { modules: { fs: createFsModule() } });
+    const finished = await run(source, { modules: { fs: await createFsModule() } });
 
     expect(finished.ok).toBe(true);
     if (!finished.ok) {
@@ -136,8 +136,8 @@ describe("fs host module bridge behavior", () => {
 
     const result = run(source, {
       modules: {
-        fs: createFsModule({
-          readFile: async () => {
+        fs: await createFsModule({
+          read: async () => {
             started.resolve();
             return new Promise(() => undefined);
           }
@@ -160,8 +160,8 @@ describe("fs host module bridge behavior", () => {
     const started = createDeferred<void>();
     const result = run('import { readFile } from "fs";\nreturn await readFile("/repo/alpha.txt", "utf8");', {
       modules: {
-        fs: createFsModule({
-          readFile: () => {
+        fs: await createFsModule({
+          read: () => {
             started.resolve();
             return new Promise(() => undefined);
           }
@@ -181,35 +181,36 @@ describe("fs host module bridge behavior", () => {
 
   it("re-runs a pending readFile after restore under the re-issue policy", async () => {
     const source = 'import { readFile } from "fs";\nreturn await readFile("/repo/alpha.txt", "utf8");';
-    const hanging = createDeferred<string>();
+    const hanging = createDeferred<Uint8Array>();
+    const started = createDeferred<void>();
     let firstReads = 0;
     const first = run(source, {
       modules: {
-        fs: createFsModule({
-          readFile: () => {
+        fs: await createFsModule({
+          read: () => {
             firstReads += 1;
+            started.resolve();
             return hanging.promise;
           }
         })
       }
     });
     const snapshotPromise = dump(first);
-
-    await flushMicrotasks();
+    await started.promise;
     const snapshot = JSON.parse(await snapshotPromise);
     expect(firstReads).toBe(1);
 
-    const reference = createReference();
+    const reference = await createReference();
     let resumedReads = 0;
 
     await expect(
       run(source, {
         modules: {
           fs: makeFsModule({
-            fs: Object.assign({}, reference, {
-              readFile: (...args: Parameters<FsImplementation["readFile"]>) => {
+            adapter: Object.assign({}, reference, {
+              read: (...args: Parameters<FuseFileSystem["read"]>) => {
                 resumedReads += 1;
-                return reference.readFile(...args);
+                return reference.read(...args);
               }
             })
           })
@@ -220,9 +221,9 @@ describe("fs host module bridge behavior", () => {
       ok: true,
       returnValue: "alpha-body"
     });
-    expect(resumedReads).toBe(1);
+    expect(resumedReads).toBe(2);
 
-    hanging.resolve("alpha-body");
+    hanging.resolve(new Uint8Array());
     await first;
   });
 
@@ -232,33 +233,34 @@ describe("fs host module bridge behavior", () => {
       'await writeFile("/repo/out.txt", "written");',
       'return "done";'
     ].join("\n");
-    const hanging = createDeferred<undefined>();
-    const writes: string[] = [];
+    const hanging = createDeferred<number>();
+    const started = createDeferred<void>();
+    const writes: Uint8Array[] = [];
     const implementation = {
-      writeFile: (path: unknown) => {
-        writes.push(String(path));
+      write: (_ino: unknown, _fh: unknown, _offset: bigint, bytes: Uint8Array) => {
+        writes.push(bytes);
+        started.resolve();
         return hanging.promise;
       }
     };
-    const first = run(source, { modules: { fs: createFsModule(implementation) } });
+    const first = run(source, { modules: { fs: await createFsModule(implementation) } });
     const snapshotPromise = dump(first);
-
-    await flushMicrotasks();
+    await started.promise;
     const snapshot = JSON.parse(await snapshotPromise);
-    expect(writes).toEqual(["/repo/out.txt"]);
+    expect(writes).toEqual([new TextEncoder().encode("written")]);
 
     await expect(
       run(source, {
-        modules: { fs: createFsModule(implementation) },
+        modules: { fs: await createFsModule(implementation) },
         snapshot: restore(snapshot, { source })
       })
     ).rejects.toMatchObject({
       action: "external-reconciliation",
       name: "HostCallResumabilityError"
     });
-    expect(writes).toEqual(["/repo/out.txt"]);
+    expect(writes).toEqual([new TextEncoder().encode("written")]);
 
-    hanging.resolve(undefined);
+    hanging.resolve(7);
     await expect(first).resolves.toMatchObject({
       ok: true,
       returnValue: "done"
@@ -269,7 +271,7 @@ describe("fs host module bridge behavior", () => {
     // A run registers the module's declared operations, leaving only an operation the
     // module never declared missing from the policy table.
     await run('import { readFile } from "fs";\nreturn await readFile("/repo/alpha.txt", "utf8");', {
-      modules: { fs: createFsModule() }
+      modules: { fs: await createFsModule() }
     });
 
     expect(() =>
@@ -298,8 +300,8 @@ describe("fs host module bridge behavior", () => {
     ).toEqual({ kind: "re-issue" });
   });
 
-  it("declares a resume policy for every exported fs operation", () => {
-    expect(readDeclaredPolicies(createFsModule())).toEqual({
+  it("declares a resume policy for every exported fs operation", async () => {
+    expect(readDeclaredPolicies(await createFsModule())).toEqual({
       access: "re-issue",
       appendFile: "read-side-effect",
       chmod: "read-side-effect",
@@ -325,12 +327,15 @@ describe("fs host module bridge behavior", () => {
   });
 });
 
-function createReference(): FsImplementation {
-  return createFsFromVolume(Volume.fromJSON(VOLUME, "/")).promises as unknown as FsImplementation;
+async function createReference(): Promise<FuseFileSystem> {
+  const core = createMemoryFuseFileSystem();
+  await mkdirFusePath(core, "/repo");
+  for (const [path, text] of Object.entries(VOLUME)) await writeFuseFile(core, path, new TextEncoder().encode(text));
+  return core;
 }
 
-function createFsModule(overrides: Partial<FsImplementation> = {}) {
-  return makeFsModule({ fs: Object.assign({}, createReference(), overrides) });
+async function createFsModule(overrides: Partial<FuseFileSystem> = {}) {
+  return makeFsModule({ adapter: Object.assign(await createReference(), overrides) });
 }
 
 // Reports a missing policy as "undeclared" rather than undefined, because toEqual drops
@@ -354,8 +359,3 @@ function createDeferred<T>() {
   return { promise, resolve };
 }
 
-async function flushMicrotasks(iterations = 20) {
-  for (let index = 0; index < iterations; index += 1) {
-    await Promise.resolve();
-  }
-}

@@ -8,7 +8,7 @@ import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { shellValueBytes, shellValueFromBytes, type ShellValue } from "../../../src/contracts/value.js";
 import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 import { createMemoryFileSystem as canonicalMemoryFileSystem } from "../../../../safe-fs/src/fs/memory/index.js";
-import { withFileSystemQuota } from "poe-code/safe-fs";
+import { createQuotaFuseFileSystem } from "poe-code/safe-fs";
 import { Shell } from "../../../src/shell/shell.js";
 import { createTruncateCommand, truncateCommands } from "../../../src/commands/truncate/index.js";
 import { run, withoutBlockMetadata, wrapped } from "./helpers.js";
@@ -191,7 +191,7 @@ for (const errorCode of ["ENOSPC", "EFBIG"] as const) {
 test("review: quota refuses expansion before the eager memory allocation", async () => {
   const memory = createMemoryFileSystem();
   await memory.writeFile("/file", Uint8Array.of(255, 0, 128));
-  const fs = withFileSystemQuota(memory, { maxBytes: 8 });
+  const fs = createQuotaFuseFileSystem((memory).fuse!, { maxBytes: 8 });
   const result = await invoke(["-s9", "file"], fs.fuse!);
   assert.equal(result.exitCode, 1);
   assert.equal(result.stderr.toString(), "truncate: failed to truncate 'file' at 9 bytes: No space left on device\n");

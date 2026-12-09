@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { FileDescriptor, FileStat, OpenFileOptions } from "../src/contracts/filesystem.js";
 import { MemoryFileSystem } from "../src/fs/memory/index.js";
-import { FileSystemQuotaError, withFileSystemQuota } from "../src/fs/quota/index.js";
+import { FileSystemQuotaError, createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -16,7 +16,7 @@ async function fixture(maxBytes = 6, options: OpenFileOptions = { access: "readw
   await source.writeFile("/file", bytes("abc"));
   const retained = await source.open("/file", options);
   const acquire = vi.spyOn(source, "open").mockResolvedValueOnce(retained);
-  const quota = withFileSystemQuota(source, { maxBytes });
+  const quota = createQuotaFuseFileSystem((source).fuse!, { maxBytes });
   return { source, retained, acquire, quota };
 }
 
@@ -26,7 +26,7 @@ describe("quota descriptor acquisition review", () => {
     await source.writeFile("/file", bytes("abc"));
     const original = Object.getOwnPropertyDescriptor(source, property);
     const failure = new Error(`${property} getter failed`);
-    const quota = withFileSystemQuota(source, { maxBytes: 4 });
+    const quota = createQuotaFuseFileSystem((source).fuse!, { maxBytes: 4 });
     Object.defineProperty(source, property, { configurable: true, get() { throw failure; } });
     try {
       await expect(quota.open!("/file", { access: "readwrite" })).rejects.toBe(failure);
@@ -48,7 +48,7 @@ describe("quota descriptor acquisition review", () => {
     Object.defineProperty(source, "capabilities", {
       value: { ...source.capabilities, get open() { controller.abort(false); return true; } },
     });
-    const quota = withFileSystemQuota(source, { maxBytes: 3 });
+    const quota = createQuotaFuseFileSystem((source).fuse!, { maxBytes: 3 });
     await expect(quota.open!("/new", {
       access: "write", creation: "exclusive", signal: controller.signal,
     })).rejects.toBe(false);
@@ -362,7 +362,7 @@ describe("quota descriptor position and empty write review", () => {
       close: async () => { await Promise.all([retained.close(), append.close()]); },
     };
     vi.spyOn(source, "open").mockResolvedValueOnce(adapter);
-    const quota = withFileSystemQuota(source, { maxBytes: 4 });
+    const quota = createQuotaFuseFileSystem((source).fuse!, { maxBytes: 4 });
     const descriptor = await quota.open!("/file", { access: "readwrite", append: true });
     try {
       expect(descriptor.capabilities.positionedAppendWrite).toBe(true);

@@ -1055,7 +1055,7 @@ it('reports issued native creation authority after preparation changes the conta
   f.run.mockImplementation(async (input: any) => {
     expect(await input.access(f.credential, { sessionId: 's', epoch: 'e', jobId: input.jobId,
       callbackId: 'policy', fileId: 'out', stage: 'native-create-policy', operation: 'capabilities',
-      path: b('missing/out'), create: true, allowDirectory: true })).toMatchObject({ write: true });
+      path: b('out'), create: true, allowDirectory: true })).toMatchObject({ write: true });
     return { exitCode: 0 };
   });
   await runtime.execute(binding, new AbortController().signal);

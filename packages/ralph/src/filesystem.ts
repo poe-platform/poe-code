@@ -5,7 +5,7 @@ import type { RalphFileSystem } from "./types.js";
 
 export function ralphFileSystem(fs: RalphFileSystem | FileSystem = createDefaultFileSystem()): RalphFileSystem {
   if (!("capabilities" in fs)) return fs;
-  const bridge = createFsBridge(fs, { cwd: "/", root: "/", codec: {
+  const bridge = createFsBridge((fs).fuse!, { cwd: "/", root: "/", codec: {
     isEncoding: encoding => encoding === "utf8" || encoding === "utf-8",
     encode: text => new TextEncoder().encode(text),
     decode: bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)

@@ -6,12 +6,12 @@ implementation bundled, with declarations and license notices, into safe-bash;
 consumers never install or publish it separately.
 
 ```ts
-import { Shell, createMemoryFileSystem } from '@poe-platform/safe-bash';
+import { Shell, createMemoryFuseFileSystem, writeFuseFile } from '@poe-platform/safe-bash';
 import { foldCommands } from '@poe-platform/safe-bash/commands/fold';
 
-const fs = createMemoryFileSystem();
-await fs.writeFile('/input', new TextEncoder().encode('\u754c\u754c\u754c\n'));
-const shell = new Shell({ fs: fs.fuse! }).use(foldCommands());
+const fs = createMemoryFuseFileSystem();
+await writeFuseFile(fs, '/input', new TextEncoder().encode('\u754c\u754c\u754c\n'));
+const shell = new Shell({ fs: fs }).use(foldCommands());
 try {
   console.log((await shell.exec('fold -b -w5 /input')).stdout); // \u754c\n\u754c\n\u754c\n
 } finally {

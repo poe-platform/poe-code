@@ -1,13 +1,15 @@
 import { registerFuseIdentity, resolveFuseIdentity, compareFuseInodes } from "../fuse-identity.js";
 import { inheritFuseRuntimeIdentity } from "../fuse-runtime-identity.js";
 import { FsError } from "../../contracts/errors.js";
+import { composeAbortSignals } from "../../contracts/abort.js";
+import { budgetKey } from "../../platform/transport-budget.js";
 import type { FuseAppendResult, FuseAttributes, FuseDirectoryEntry, FuseDirectoryHandle, FuseDirectoryPage, ResolvedFusePath, FuseEntry, FuseFileHandle, FuseFileInfo, FuseFileSystem, FuseInode, FuseReadiness, FuseStat, FuseModeRestore, FuseMutationOptions } from "../../contracts/fuse.js";
 import type { ExactFileStat, OpenFileObjectOptions } from "../../contracts/object.js";
 import { BytePath, fileOffset } from "../../contracts/object.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
 import { resolveFusePath } from "../fuse-runtime.js";
 import { createDeviceYield } from "./stream.js";
-import { deviceNames } from "./path.js";
+const deviceNames = ["null", "zero", "random", "urandom"] as const;
 
 export interface FuseDescriptorSource {
   readonly identity: object;
@@ -169,7 +171,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       options.signal?.throwIfAborted();
       node.references++;
       // Synthetic devices belong to this view's borrowed root domain.
-      return { ino: node.token, attr: {...attr,treeRemoval:false,...node===root?{}:{conditionalRemoval:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}}, boundary: root.token };
+      return { ino: node.token, attr: {...attr,treeRemoval:false,recursiveRemoval:false,...node===root?{}:{conditionalRemoval:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}}, boundary: root.token };
     } finally { node.pending.delete(acquiring); retire(node); }
   };
   const descriptorEntry = (fd: number, options: FsOptions): Promise<FuseEntry> => {
@@ -179,7 +181,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
   };
   const directoryOptions = (options: FsOptions = {}): FsOptions => {
     const { signal, pathLimits } = options;
-    return { ...(signal === undefined ? {} : { signal }), ...(pathLimits === undefined ? {} : { pathLimits: { ...pathLimits } }) };
+    return { ...(options.removal === undefined ? {} : { removal: options.removal }), [budgetKey]: Reflect.get(options, budgetKey), ...(signal === undefined ? {} : { signal }), ...(pathLimits === undefined ? {} : { pathLimits: { ...pathLimits } }) } as FsOptions;
   };
   const directoryHandle = (ino: FuseInode, dh: FuseDirectoryHandle): DirectoryHandle => {
     const held = directories.get(dh);
@@ -579,6 +581,13 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       if (!backing!.removeTree) fail("ENOTSUP");
       await dispatch(backing!.removeTree!, options, node.backing!, name, mutationOptions(options));
     },
+    async removeRecursive(parent, input, options = {}) {
+      options = { ...options };
+      options.signal?.throwIfAborted();
+      const { node, name } = mutationParent(parent, input);
+      if (!backing!.removeRecursive) fail("ENOTSUP");
+      await dispatch(backing!.removeRecursive, options, node.backing!, name, mutationOptions(options));
+    },
     async rename(parent, input, destination, newInput, options = {}) {
       const source = mutationParent(parent, input), target = mutationParent(destination, newInput);
       options.signal?.throwIfAborted();
@@ -633,7 +642,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       const node = held?.node ?? inode(ino);
       const attr = node.backing !== undefined ? await dispatch(backing!.getattr!, options, node.backing, held?.backing, options)
         : node.source ? await node.source.getattr(options) : virtualStat(node);
-      return node.kind === "backing" ? attr : {...attr,treeRemoval:false,...node===root?{}:{conditionalRemoval:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}};
+      return node.kind === "backing" ? attr : {...attr,treeRemoval:false,recursiveRemoval:false,...node===root?{}:{conditionalRemoval:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}};
     },
     async access(ino, mask, options = {}) {
       options.signal?.throwIfAborted();
@@ -693,8 +702,10 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       options.signal?.throwIfAborted();
       const seekable = info?.seekable;
       const appendPosition = info?.appendPosition;
-      if (typeof seekable !== "boolean" || appendPosition !== undefined && typeof appendPosition !== "boolean") fail("EIO");
-      return { seekable, ...(appendPosition === undefined ? {} : { appendPosition }) };
+      const wholeFile = info?.wholeFile;
+      if (typeof seekable !== "boolean" || appendPosition !== undefined && typeof appendPosition !== "boolean"
+        || wholeFile !== undefined && typeof wholeFile !== "boolean") fail("EIO");
+      return { seekable, ...(wholeFile === undefined ? {} : { wholeFile }), ...(appendPosition === undefined ? {} : { appendPosition }) };
     },
     async seekEnd(ino, fh, options = {}) {
       options = { ...options };
@@ -919,16 +930,18 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     symlink: (parent, name, target, options) => invoke(() => operations.symlink!(parent, name, target, options), parent),
     publish: (parent, name, source, options) => invoke(async () => {
       const controller = new AbortController();
+      const cancellation = options.signal ? composeAbortSignals([options.signal, controller.signal]) : undefined;
       publications.add(controller);
       try {
         return await operations.publish!(parent, name, source, { ...options,
-          signal: options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal });
-      } finally { publications.delete(controller); }
+          signal: cancellation?.signal ?? controller.signal });
+      } finally { publications.delete(controller); cancellation?.dispose(); }
     }, parent),
     publishSymlink: (parent, name, target, options) => invoke(() => operations.publishSymlink!(parent, name, target, options), parent),
     unlink: (parent, name, options) => invoke(() => operations.unlink!(parent, name, options), parent),
     rmdir: (parent, name, options) => invoke(() => operations.rmdir!(parent, name, options), parent),
     removeTree: (parent, name, options) => invoke(() => operations.removeTree!(parent, name, options), parent),
+    removeRecursive: (parent, name, options) => invoke(() => operations.removeRecursive!(parent, name, options), parent),
     prepareTreeCleanup: (parent, name, ino, options) => invoke(() => operations.prepareTreeCleanup!(parent, name, ino, options), parent),
     checkEntries: options => invoke(() => operations.checkEntries!(options)),
     checkTreeCleanup: (cleanup, ino, options) => invoke(() => operations.checkTreeCleanup!(cleanup, ino, options), ino),
@@ -963,7 +976,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       return destruction;
     },
   };
-  for (const method of ["getpath", "setattr", "create", "mkdir", "unlink", "rmdir", "removeTree", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishSymlink"] as const) {
+  for (const method of ["getpath", "setattr", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishSymlink"] as const) {
     if (!backing?.[method] && (backing || method !== "getpath")) delete core[method];
   }
   registerFuseIdentity(core, (ino, options) => invoke(async () => {

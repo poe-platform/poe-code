@@ -1,6 +1,6 @@
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import path from "node:path";
-import {createFsBridge, MemoryFileSystem, type FuseFileSystem} from "@poe-code/safe-fs/core";
+import {createFsBridge, createMemoryFuseFileSystem, type FuseFileSystem} from "@poe-code/safe-fs/core";
 import {fsCodec} from "./fs-codec.js";
 import * as platform from "#safe-js-platform";
 import {createRootedSourceResolver} from "./source-files.js";
@@ -20,9 +20,9 @@ let core: FuseFileSystem | undefined;
 let resolver: Awaited<ReturnType<typeof createRootedSourceResolver>> | undefined;
 beforeEach(async () => {
   vi.clearAllMocks();
-  const memory = new MemoryFileSystem();
-  fs = createFsBridge(memory, {codec: fsCodec});
-  core = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  fs = createFsBridge((memory), {codec: fsCodec});
+  core = memory;
   vi.mocked(platform.hostFs.realpath).mockRejectedValue(new Error("legacy host realpath"));
   vi.mocked(platform.openHostSourceFileSystem).mockResolvedValue(core);
   vi.spyOn(core, "destroy");
@@ -138,7 +138,8 @@ it.each(["file", "directory"])("keeps the acquired host inode when a %s replaces
   });
   expect(await resolver("./dep.js", entry(), {}))
     .toEqual({id: path.join(grant, "dep.js"), source: "export const value=1"});
-  expect(release).toHaveBeenCalledOnce();
+  const sourceInode = vi.mocked(core!.open).mock.calls[0]![0];
+  expect(release.mock.calls.filter(([ino]) => ino === sourceInode)).toHaveLength(1);
 });
 
 it("closes the host source handle after cancellation during open", async () => {

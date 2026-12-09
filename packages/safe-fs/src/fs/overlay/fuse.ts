@@ -7,6 +7,7 @@ import { isPathWithin } from "../../contracts/virtual-path.js";
 import { scopeFuseFileSystem } from "../fuse-scoped.js";
 import { resolveFusePath } from "../fuse-runtime.js";
 import { fuseAtomicInspections, fuseCommitGuard } from "../fuse-atomic.js";
+import { budgetKey } from "../../platform/transport-budget.js";
 
 interface Side { core: FuseFileSystem; ino: FuseInode; copy?: FusePublishedEntry }
 interface Node {
@@ -27,13 +28,36 @@ interface DirectoryCursor { ordinal: bigint; phase: 0 | 1 | 2; offset: bigint }
 interface Directory { node: Node; upper?: { side: Side; dh: FuseDirectoryHandle }; lower?: { side: Side; dh: FuseDirectoryHandle }; cursor: DirectoryCursor; highWater: bigint; invalidated: boolean }
 interface Revision { side: Side; revision: FuseRevision; generation?: number }
 
-/** Overlay authority consists of retained layer inodes. Paths are used only for
- * whiteout bookkeeping shared with the existing overlay namespace. */
-export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFileSystem, state: {
-  whiteouts: Set<string>; opaque: Set<string>; hidden: Set<string>;
-  maxBufferBytes: number;
-  mutate<T>(options: FsOptions, operation: () => Promise<T>): Promise<T>;
-}): FuseFileSystem {
+export interface OverlayFuseFileSystemOptions {
+  readonly upper: FuseFileSystem;
+  readonly lower: FuseFileSystem;
+  readonly maxBufferBytes?: number;
+}
+
+/** Copy-on-write authority and whiteouts belong to this retained inode view. */
+export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOptions): FuseFileSystem {
+  const { upper, lower, maxBufferBytes = Infinity } = options;
+  if (upper === lower) throw new TypeError("Overlay upper and lower must be distinct backends");
+  if (maxBufferBytes !== Infinity && (!Number.isSafeInteger(maxBufferBytes) || maxBufferBytes < 0)) throw new RangeError("Invalid overlay buffer limit");
+  const whiteouts = new Set<string>(), opaque = new Set<string>();
+  let queue = Promise.resolve();
+  const mutate = async <T>(controls: FsOptions, operation: () => Promise<T>): Promise<T> => {
+    controls.signal?.throwIfAborted();
+    const previous = queue;
+    let release!: () => void;
+    queue = new Promise<void>(resolve => { release = resolve; });
+    try {
+      if (!controls.signal) await previous;
+      else await new Promise<void>((resolve, reject) => {
+        const signal = controls.signal!;
+        const abort = () => { signal.removeEventListener("abort", abort); reject(signal.reason); };
+        signal.addEventListener("abort", abort, { once: true });
+        void previous.then(() => { signal.removeEventListener("abort", abort); resolve(); });
+      });
+    } catch (error) { void previous.then(release); throw error; }
+    try { controls.signal?.throwIfAborted(); return await operation(); }
+    finally { release(); }
+  };
   const nodes = new Map<FuseInode, Node>(), files = new Map<FuseFileHandle, File>(), directories = new Map<FuseDirectoryHandle, Directory>();
   const revisions = new WeakMap<FuseRevision, Revision>();
   const revisionCache = new Map([upper, lower].map(layer => [layer, new WeakMap<FuseRevision, FuseRevision>()]));
@@ -59,9 +83,8 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
     return { bytes, name };
   };
   const childPath = (parent: Node, name: string): string => `${parent.path === "/" ? "" : parent.path}/${name}`;
-  const hidden = (path: string): boolean => [...state.hidden].some(root => isPathWithin(root, path));
-  const lowerVisible = (path: string): boolean => ![...state.whiteouts].some(root => isPathWithin(root, path))
-    && ![...state.opaque].some(root => root !== path && isPathWithin(root, path));
+  const lowerVisible = (path: string): boolean => ![...whiteouts].some(root => isPathWithin(root, path))
+    && ![...opaque].some(root => root !== path && isPathWithin(root, path));
   const guarded = <T extends FuseMutationOptions>(settings: T): T => {
     if ("entries" in settings && settings.entries !== undefined) return fail("ENOTSUP");
     const ancestors = settings.ancestors?.map(binding => ({ parent: node(binding.parent), target: node(binding.ino), ...component(binding.name) }));
@@ -73,7 +96,6 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
       inherited?.();
       for (const binding of ancestors) {
         const path = childPath(binding.parent, binding.name);
-        if (hidden(path)) fail("EAGAIN");
         if (binding.parent.lower && binding.target.lower
           && !low.matches(binding.parent.lower.ino, binding.bytes, binding.target.lower.ino)) fail("EAGAIN");
         const visibleUpper = binding.parent.upper && high.lookup(binding.parent.upper.ino, binding.bytes);
@@ -93,7 +115,7 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
   };
   const qualify = (entry: Node, side: Side, stat: FuseStat): FuseStat => {
     const upperStat = side.core === upper ? stat : fuseAtomicInspections.get(upper)?.getattr(upper.root);
-    const admission = { treeRemoval: false,
+    const admission = { treeRemoval: false, recursiveRemoval: false,
       conditionalRemoval: stat.type === "directory" && upperStat?.conditionalRemoval === true
         && fuseAtomicInspections.has(upper) && fuseAtomicInspections.has(lower),
       treeCleanup: stat.type === "directory" && upperStat?.treeCleanup === true && !!upper.prepareTreeCleanup,
@@ -144,7 +166,6 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
   };
   const acquire = async (parent: Node, input: Uint8Array, options: FsOptions = {}): Promise<Node> => {
     const { bytes, name } = component(input), path = childPath(parent, name);
-    if (hidden(path)) fail("ENOENT");
     const authority = selected(parent);
     if ((await authority.core.getattr(authority.ino, undefined, options)).type !== "directory") fail("ENOTDIR");
     await authority.core.access(authority.ino, 1, options);
@@ -197,9 +218,9 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
     if (entry.upper) return entry.upper;
     if (!entry.parent || !entry.lower) return fail("EBADF");
     const guard = (options as FsOptions & { [fuseCommitGuard]?: () => void })[fuseCommitGuard];
-    options = { ...(options.signal ? { signal: options.signal } : {}),
+    options = { ...(options.removal === undefined ? {} : { removal: options.removal }), [budgetKey]: Reflect.get(options, budgetKey), ...(options.signal ? { signal: options.signal } : {}),
       ...(options.pathLimits ? { pathLimits: options.pathLimits } : {}),
-      ...(guard ? { [fuseCommitGuard]: guard } : {}) };
+      ...(guard ? { [fuseCommitGuard]: guard } : {}) } as FsOptions;
     const source = entry.lower;
     const before = await source.core.getattr(source.ino, undefined, options);
     const times = { ...(before.atimeNs === undefined ? {} : { atimeNs: before.atimeNs }),
@@ -223,12 +244,12 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
             const bytes = await source.core.read(source.ino, fh, offset, 65536, options);
             if (!bytes.length) break;
             offset += BigInt(bytes.length);
-            if (state.maxBufferBytes !== Infinity && offset > BigInt(state.maxBufferBytes)) fail("EFBIG");
+            if (maxBufferBytes !== Infinity && offset > BigInt(maxBufferBytes)) fail("EFBIG");
             yield bytes;
           }
           const after = await source.core.getattr(source.ino, fh, options);
           if (!before.revision || before.revision !== after.revision) fail("EAGAIN");
-        })(), { ...options, expected: null, maxBytes: state.maxBufferBytes, mode: (before.mode ?? 0o666) & 0o7777,
+        })(), { ...options, expected: null, maxBytes: maxBufferBytes, mode: (before.mode ?? 0o666) & 0o7777,
           ...times, ...(ownCleanup ? { ownCleanup: true } : {}) });
       } finally { await source.core.release(source.ino, fh); }
     } else return fail("ENOTSUP");
@@ -262,7 +283,7 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
       for (const entry of page.entries) {
         cursor.offset = entry.nextOffset;
         const { bytes, name } = component(entry.name), path = childPath(held.node, name);
-        if (hidden(path) || cursor.phase === 1 && !lowerVisible(path)) continue;
+        if (cursor.phase === 1 && !lowerVisible(path)) continue;
         if (cursor.phase === 1) {
           const high = await maybe(held.node.upper, bytes, options);
           if (high) { await upper.forget(high.ino, 1); continue; }
@@ -278,13 +299,13 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
   const keepCleanup = (entry: Node, backing: FuseTreeCleanup): FuseTreeCleanup => {
     entry.handles++;
     let completion: Promise<void> | undefined;
-    const finish = (remove: boolean, options: FsOptions): Promise<void> => completion ??= state.mutate({}, async () => {
+    const finish = (remove: boolean, options: FsOptions): Promise<void> => completion ??= mutate({}, async () => {
       cleanups.delete(cleanup);
       let failed: unknown;
       try {
         if (remove) {
           await backing.remove(options);
-          state.whiteouts.add(entry.path); state.opaque.delete(entry.path); invalidate();
+          whiteouts.add(entry.path); opaque.delete(entry.path); invalidate();
         } else await backing.close();
       } catch (error) { failed = error; }
       finally {
@@ -308,7 +329,7 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
         const page = await readDirectory(held, cursor, 128, options);
         for (const child of page) {
           retainedBytes += child.name.byteLength + 64;
-          if (retainedBytes > state.maxBufferBytes) fail("EFBIG");
+          if (retainedBytes > maxBufferBytes) fail("EFBIG");
           children.push(child);
         }
       }
@@ -332,7 +353,7 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
     let existing: Node | undefined, priorBackup: Node | undefined, copied: Side | undefined;
     let committed = false;
     try {
-      const prepared = await state.mutate(options, async () => {
+      const prepared = await mutate(options, async () => {
         try { existing = await acquire(parentNode, bytes, options); } catch (error) { if (!isFsError(error, "ENOENT")) throw error; }
         const observed = existing && await attr(existing, options);
         const originallyUpper = existing?.upper;
@@ -368,7 +389,7 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
           const visible = lowerVisible(childPath(parentNode, target.name));
           guards.push(() => {
             const path = childPath(parentNode, target.name);
-            if (hidden(path) || lowerTarget && lowerVisible(path) !== visible
+            if (lowerTarget && lowerVisible(path) !== visible
               || target.entry && parentNode.children.get(target.name) !== target.entry) fail("EAGAIN");
           });
           if (lowerTarget && parentNode.lower && visible) {
@@ -392,7 +413,7 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
         if (high && !expected) return fail("ENOTSUP");
         return { destination, controls: {
           ...controls, expected: expected!,
-          maxBytes: Math.min(options.maxBytes ?? Infinity, state.maxBufferBytes),
+          maxBytes: Math.min(options.maxBytes ?? Infinity, maxBufferBytes),
           ...(backup ? { backup: { ...backup, parent: destination.ino, name: backupName!.bytes,
             expected: priorBackup?.upper && backupStat?.revision ? revisions.get(backupStat.revision)!.revision : null,
             ancestors: [], [fuseCommitGuard]: guard } } : {}),
@@ -466,7 +487,7 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
         const side = requested === "read" ? current : await ensureUpper(entry, options);
         return keepFile(entry, side, await side.core.open(side.ino, options));
       };
-      return state.mutate(options, operation);
+      return mutate(options, operation);
     },
     async fileInfo(ino, fh, options) { const held = file(ino, fh); if (!held.side.core.fileInfo) return fail("ENOTSUP"); return held.side.core.fileInfo(held.side.ino, held.fh, options); },
     async seekEnd(ino, fh, options) { const held = file(ino, fh); if (!held.side.core.seekEnd) return fail("ENOTSUP"); return held.side.core.seekEnd(held.side.ino, held.fh, options); },
@@ -496,7 +517,7 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
           } } : {}) };
         return qualify(entry, side, await side.core.setattr(side.ino, changes, held?.side === side ? held.fh : undefined, controls));
       };
-      return state.mutate(options, operation);
+      return mutate(options, operation);
     },
     async flush(ino, fh, options) { const held = file(ino, fh); if (!held.side.core.flush) return fail("ENOTSUP"); await held.side.core.flush(held.side.ino, held.fh, options); },
     async fsync(ino, fh, dataOnly, options) { const held = file(ino, fh); if (!held.side.core.fsync) return fail("ENOTSUP"); await held.side.core.fsync(held.side.ino, held.fh, dataOnly, options); },
@@ -506,7 +527,7 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
       const entry = node(ino), held: Directory = { node: entry, cursor: { ordinal: 0n, phase: 0, offset: 0n }, highWater: 0n, invalidated: false };
       try {
         if (entry.upper) held.upper = { side: entry.upper, dh: await upper.opendir(entry.upper.ino, options) };
-        if (entry.lower && !state.opaque.has(entry.path)) held.lower = { side: entry.lower, dh: await lower.opendir(entry.lower.ino, options) };
+        if (entry.lower && !opaque.has(entry.path)) held.lower = { side: entry.lower, dh: await lower.opendir(entry.lower.ino, options) };
       } catch (error) { if (held.upper) await cleanupAfterFailure(() => upper.releasedir(held.upper!.side.ino, held.upper!.dh)); throw error; }
       const dh = {} as FuseDirectoryHandle; directories.set(dh, held); entry.handles++; return dh;
     },
@@ -535,7 +556,7 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
       options = guarded(options);
       if (options.writeOperation !== undefined && !upper[options.writeOperation]) fail("ENOTSUP");
       const { bytes, name } = component(input), entry = node(parent);
-      return state.mutate(options, async () => {
+      return mutate(options, async () => {
         let existing: Node | undefined;
         try { existing = await acquire(entry, bytes, options); } catch (error) { if (!isFsError(error, "ENOENT")) throw error; }
         try {
@@ -575,7 +596,7 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
       });
     },
     createAnonymous(parent, mode, options = {}) {
-      return state.mutate(options, async () => {
+      return mutate(options, async () => {
         const side = await ensureUpper(node(parent), options);
         if (!upper.createAnonymous) return fail("ENOTSUP");
         const created = await upper.createAnonymous(side.ino, mode, options);
@@ -591,7 +612,7 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
       if (options.expected !== undefined && options.expected !== null) return Promise.reject(new FsError("EAGAIN"));
       if (options.materialize && (options.ownCleanup || options.restoreMode !== undefined || options.expected !== undefined)) return Promise.reject(new FsError("ENOTSUP"));
       const entry = node(parent), { bytes, name } = component(input);
-      return state.mutate(options, async () => {
+      return mutate(options, async () => {
         let existing: Node | undefined;
         try { existing = await acquire(entry, bytes, options); } catch (error) { if (!isFsError(error, "ENOENT")) throw error; }
         if (existing) {
@@ -616,13 +637,13 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
         const created = await upper.mkdir(side.ino, bytes, mode, options);
         let result: Node | undefined;
         try {
-          const path = childPath(entry, name); if (state.whiteouts.has(path)) state.opaque.add(path);
+          const path = childPath(entry, name); if (whiteouts.has(path)) opaque.add(path);
           result = adoptUpper(entry, bytes, name, created); invalidate();
           let restoring: Promise<void> | undefined;
           return { ...describe(result, qualify(result, result.upper!, created.attr)),
             ...(created.cleanup ? { cleanup: keepCleanup(result, created.cleanup) } : {}),
             ...(created.modeRestore ? { modeRestore: { restore() {
-              return restoring ??= state.mutate({}, async () => { await created.modeRestore!.restore(); invalidate(); });
+              return restoring ??= mutate({}, async () => { await created.modeRestore!.restore(); invalidate(); });
             } } } : {}),
           };
         } catch (error) {
@@ -637,7 +658,7 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
       options = guarded(options);
       const parentNode = node(parent), entry = node(ino), { bytes } = component(input);
       if (!upper.prepareTreeCleanup) return Promise.reject(new FsError("ENOTSUP"));
-      return state.mutate(options, async () => {
+      return mutate(options, async () => {
         const current = await acquire(parentNode, bytes, options);
         try {
           if (current !== entry) fail("EAGAIN");
@@ -652,7 +673,7 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
     unlink(parent, input, options = {}) {
       const parentNode = node(parent), { bytes } = component(input);
       options = guarded(options);
-      return state.mutate(options, async () => {
+      return mutate(options, async () => {
         const entry = await acquire(parentNode, bytes, options);
         try {
           const observed = await attr(entry, options), receipt = options.expected === undefined ? undefined : revisions.get(options.expected);
@@ -675,7 +696,7 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
           }
           if (!entry.upper) (options as typeof options & { [fuseCommitGuard]?: () => void })[fuseCommitGuard]?.();
           const parentStat = options.returnReceipt ? remaining?.parent ?? parentInspection!.getattr(parentSide.ino) : undefined;
-          state.whiteouts.add(entry.path); invalidate();
+          whiteouts.add(entry.path); invalidate();
           if (parentStat) return {
             entry: remaining ? qualify(entry, entry.upper!, remaining.entry) : { ...observed, nlink: 0n },
             parent: qualify(parentNode, parentSide, parentStat),
@@ -686,7 +707,7 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
     rmdir(parent, input, options = {}) {
       const parentNode = node(parent), { bytes } = component(input);
       options = guarded(options);
-      return state.mutate(options, async () => {
+      return mutate(options, async () => {
         const entry = await acquire(parentNode, bytes, options);
         try {
           const observed = await attr(entry, options), receipt = options.expected === undefined ? undefined : revisions.get(options.expected);
@@ -716,7 +737,7 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
             remaining = await upper.rmdir((await ensureUpper(parentNode, options)).ino, entry.name, controls);
           } else guard();
           const parentStat = options.returnReceipt ? remaining?.parent ?? parentInspection!.getattr(parentSide.ino) : undefined;
-          state.whiteouts.add(entry.path); state.opaque.delete(entry.path); invalidate();
+          whiteouts.add(entry.path); opaque.delete(entry.path); invalidate();
           if (parentStat) return {
             entry: remaining ? qualify(entry, entry.upper!, remaining.entry) : { ...observed, nlink: 0n },
             parent: qualify(parentNode, parentSide, parentStat),
@@ -727,7 +748,7 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
     rename(parent, input, destination, newInput, options = {}) {
       options = guarded(options);
       const origin = node(parent), target = node(destination), { bytes, name } = component(newInput), sourceName = component(input).bytes;
-      return state.mutate(options, async () => {
+      return mutate(options, async () => {
         const entry = await acquire(origin, sourceName, options);
         let replaced: Node | undefined;
         try {
@@ -750,8 +771,8 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
           const sourceParent = await ensureUpper(origin, options), destinationParent = await ensureUpper(target, options);
           if (!upper.rename) return fail("ENOTSUP");
           await upper.rename(sourceParent.ino, entry.name, destinationParent.ino, bytes, options);
-          state.whiteouts.add(before); state.whiteouts.add(after);
-          if ((await attr(entry, options)).type === "directory") state.opaque.add(after);
+          whiteouts.add(before); whiteouts.add(after);
+          if ((await attr(entry, options)).type === "directory") opaque.add(after);
           origin.children.delete(decoder.decode(entry.name)); origin.dependents--;
           entry.parent = target; entry.name = bytes; target.children.set(name, entry); target.dependents++;
           for (const retained of nodes.values()) if (isPathWithin(before, retained.path)) retained.path = after + retained.path.slice(before.length);
@@ -765,7 +786,7 @@ export function createOverlayFuseFileSystem(upper: FuseFileSystem, lower: FuseFi
     symlink(parent, input, target, options = {}) {
       options = guarded(options);
       const parentNode = node(parent), { bytes, name } = component(input), ownedTarget = new Uint8Array(target);
-      return state.mutate(options, async () => {
+      return mutate(options, async () => {
         try { const existing = await acquire(parentNode, bytes, options); await forget(existing, 1); return fail("EEXIST"); }
         catch (error) { if (!isFsError(error, "ENOENT")) throw error; }
         const side = await ensureUpper(parentNode, options); if (!upper.symlink) return fail("ENOTSUP");

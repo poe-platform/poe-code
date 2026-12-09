@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { basename, dirname, join } from "node:path/posix";
-import { createMemoryFileSystem, createMountFileSystem, createOverlayFileSystem, createReadOnlyFileSystem, withFileSystemQuota, MemoryFileSystem, FsError } from "poe-code/safe-fs";
+import { createMemoryFileSystem, createMountFileSystem, createOverlayFileSystem, createReadOnlyFileSystem, createQuotaFuseFileSystem, MemoryFileSystem, FsError } from "poe-code/safe-fs";
 import type { FileSystem } from "poe-code/safe-fs";
 
 async function reference(fs: FileSystem, path: string): Promise<string> {
@@ -233,7 +233,7 @@ test("composed filesystems mask the backend's missing-target operation", async (
     createReadOnlyFileSystem(backend),
     createMountFileSystem({ root: backend }),
     createOverlayFileSystem({ upper: createMemoryFileSystem(), lower: backend }),
-    withFileSystemQuota(backend, { maxBytes: 32 }),
+    createQuotaFuseFileSystem((backend).fuse!, { maxBytes: 32 }),
   ];
   for (const fs of views) {
     assert.equal(fs.canonicalizeMissingTarget, undefined);

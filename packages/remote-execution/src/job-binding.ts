@@ -1,8 +1,8 @@
 import { EndpointCapabilityGap, type EndpointLease, type NativeEndpointRequest } from './endpoint.js';
 import { BytePath, decodeFileOffset, decodeObjectMetadata } from '@poe-code/safe-fs/contracts/object';
-import { FsError } from '@poe-code/safe-fs/contracts/errors';
+import { FsError, isFsError } from '@poe-code/safe-fs/contracts/errors';
 import type { FuseFileSystem, FuseInode, WireObjectMetadata } from '@poe-code/safe-fs/contracts';
-import { openFuseFile, resolveFusePath, resolveFuseParent, iterateFuseDirectory, mkdirFusePath, rmdirFusePath, removeFusePath, renameFusePath } from '@poe-code/safe-fs/runtime-core';
+import { openFuseFile, resolveFusePath, resolveFuseParent, resolveFusePublicationTarget, iterateFuseDirectory, mkdirFusePath, rmdirFusePath, removeFusePath, renameFusePath } from '@poe-code/safe-fs/runtime-core';
 import type { EffectStore, CanonicalEffectManifest, FileEffect } from './effects.js';
 import type { RetainedReadFile } from './files.js';
 import { admitCanonicalMetadata } from './canonical-metadata.js';
@@ -729,18 +729,31 @@ export function createJobBinding(options: JobBindingOptions) {
             return listing;
           }
           if (request.operation === 'capabilities') {
+            const target = request.create
+              ? await resolveFusePublicationTarget(fs, path(request.path), { signal })
+              : await resolveFusePath(fs, path(request.path), { signal });
+            let writable = true, readOnly = false;
+            try {
+              await fs.access('ino' in target ? target.ino : target.entry?.ino ?? target.parent, 2, { signal });
+            } catch (error) {
+              signal.throwIfAborted();
+              if (!isFsError(error, 'EROFS') && !isFsError(error, 'EACCES')) throw error;
+              writable = false;
+              readOnly = isFsError(error, 'EROFS');
+            } finally { await target.forget(); }
             // Native operation presence grants only its own primitive. Compound
             // publication and provider guarantees are admitted by each operation.
             const observed = {
+              readOnly,
               read: true, streamingRead: true, retainedRead: true, readdir: true,
               stat: true, access: true, realpath: true, readlink: true,
-              write: !!fs.create && !!fs.write, append: !!fs.create && !!fs.append,
-              streamingWrite: !!fs.create && !!fs.write, streamingAppend: !!fs.create && !!fs.append,
-              descriptorWriteStream: !!fs.create && !!fs.write, exclusiveCreate: !!fs.create,
-              truncate: !!fs.setattr, retainedResize: !!fs.setattr,
-              mkdir: !!fs.mkdir, remove: !!fs.unlink, removeDirectory: !!fs.rmdir,
-              rename: !!fs.rename, symlinks: !!fs.symlink, hardlinks: !!fs.link,
-              randomAccessWrite: !!fs.write,
+              write: writable && !!fs.create && !!fs.write, append: writable && !!fs.create && !!fs.append,
+              streamingWrite: writable && !!fs.create && !!fs.write, streamingAppend: writable && !!fs.create && !!fs.append,
+              descriptorWriteStream: writable && !!fs.create && !!fs.write, exclusiveCreate: writable && !!fs.create,
+              truncate: writable && !!fs.setattr, retainedResize: writable && !!fs.setattr,
+              mkdir: writable && !!fs.mkdir, remove: writable && !!fs.unlink, removeDirectory: writable && !!fs.rmdir,
+              rename: writable && !!fs.rename, symlinks: writable && !!fs.symlink, hardlinks: writable && !!fs.link,
+              randomAccessWrite: writable && !!fs.write,
             };
             if (new TextEncoder().encode(JSON.stringify(observed)).length > maxIo) throw new FsError('EFBIG');
             return observed;
@@ -754,8 +767,12 @@ export function createJobBinding(options: JobBindingOptions) {
               if (request.operation === 'path-access') return await fs.access(entry.ino, request.mode ?? 0, { signal });
               if (request.operation === 'realpath' || request.operation === 'readlink') {
                 const bytes = request.operation === 'realpath' ? entry.canonicalPath.bytes() : await fs.readlink(entry.ino, { signal });
-                if (bytes.length > maxIo) throw new FsError('EFBIG', { syscall: request.operation });
-                return Array.from(bytes);
+                if (Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag)!.get!.call(bytes) !== 'Uint8Array')
+                  throw new FsError('EIO', { syscall: request.operation });
+                const span = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'byteLength')!.get!.call(bytes) as number;
+                if (span > maxIo) throw new FsError('EFBIG', { syscall: request.operation });
+                if (!span || Uint8Array.prototype.includes.call(bytes, 0)) throw new FsError('EIO', { syscall: request.operation });
+                return Array.from(new Uint8Array(bytes));
               }
               return admitCanonicalMetadata(await fs.getattr(entry.ino, undefined, { signal }), request.operation === 'path-lstat' ? 'lstat' : 'stat');
             } finally { await entry.forget(); }

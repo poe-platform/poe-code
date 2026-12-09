@@ -118,11 +118,9 @@ it("checks input capabilities through explicit memfs without writes or implicit 
   const result = await createDocxInspectionCommandEngine({ limits }).execute({
     args: ["capabilities", "/source.docx", "--json"].map((value) => encoder.encode(value)),
     cwd: "/",
-    filesystem: streamingFixture({
-      async readFile(path) {
-        return new Uint8Array(volume.readFileSync(path) as Uint8Array);
-      }
-    }),
+    filesystem: streamingFixture(async function* (path) {
+        yield new Uint8Array(volume.readFileSync(path) as Uint8Array);
+      }),
     stdin: {
       [Symbol.asyncIterator]() {
         return {
@@ -210,12 +208,10 @@ it("shares admitted-byte capability behavior with the public SDK and rejects uns
       encoder.encode(value)
     ),
     cwd: "/",
-    filesystem: streamingFixture({
-      async readFile() {
+    filesystem: streamingFixture(async function* () {
         reads++;
-        return bytes;
-      }
-    }),
+        yield bytes;
+      }),
     stdin: {
       async *[Symbol.asyncIterator]() {
         yield bytes;
@@ -253,12 +249,10 @@ it("preserves capability failure categories and publishes no successful partial 
         ...(mode === "limit" ? ["--limit", "compressedInput=1"] : [])
       ].map((value) => encoder.encode(value)),
       cwd: "/",
-      filesystem: streamingFixture({
-        async readFile() {
+      filesystem: streamingFixture(async function* () {
           if (mode === "io") throw new Error("Private input details");
-          return new Uint8Array([3, 5, 7]);
-        }
-      }),
+          yield new Uint8Array([3, 5, 7]);
+        }),
       stdin: {
         async *[Symbol.asyncIterator]() {
           yield new Uint8Array();
@@ -319,11 +313,9 @@ it("bounds the selected capabilities serialization independently of the alternat
       (value) => encoder.encode(value)
     ),
     cwd: "/",
-    filesystem: streamingFixture({
-      async readFile(path) {
-        return new Uint8Array(volume.readFileSync(path) as Uint8Array);
-      }
-    }),
+    filesystem: streamingFixture(async function* (path) {
+        yield new Uint8Array(volume.readFileSync(path) as Uint8Array);
+      }),
     stdin: {
       [Symbol.asyncIterator]() {
         return {

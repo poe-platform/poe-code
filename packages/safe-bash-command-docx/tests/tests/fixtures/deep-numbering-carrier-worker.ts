@@ -1,8 +1,9 @@
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { Volume } from "memfs";
 import { Document, DocumentBudget, createDocxInspectionCommandEngine, editDocumentLists, executeDocumentBatch, extractDocumentText, readDocumentArchive } from "../../../src/sdk.js";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { textFixture, textContext as fixtureContext, w } from "../../../../safe-bash-docx-engine/tests/fixtures/text.js";
 import { readPackage } from "../../../../safe-bash-docx-engine/tests/assertions.js";
@@ -54,16 +55,16 @@ if (route) {
     assert.equal(r.results.length, 1); assert.equal(r.results[0]!.affected, 1);
     if (dryRun) assert.equal(r.publication!.output, null);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", seed); await fs.writeFile("/destination", new TextEncoder().encode("Retain destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits: { xmlDepth: depth + 8, retainedBytes: 4294967296, work: 4294967296 } }) }));
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input", seed); await writeFuseFile(fs, "/destination", new TextEncoder().encode("Retain destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits: { xmlDepth: depth + 8, retainedBytes: 4294967296, work: 4294967296 } }) }));
     try {
       const command = route === "cli-batch" ? `docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}'` : `docx lists add /input --kind ${options.kind} --text '${options.text}'${scenario === "unused-level" ? " --paragraph 2 --level 1" : ""}`;
       const result = await shell.exec(command + (dryRun ? " --dry-run --json" : " --output -"));
       assert.equal(result.exitCode, 0, result.stdout + result.stderr);
       if (dryRun) { const e = JSON.parse(result.stdout); assert.equal(e.ok, true); assert.deepEqual(e.errors, []); assert.equal(e.affected, 1); assert.equal(route === "cli-batch" ? e.data.publication.output : e.data.output, null); }
       else memory.writeFileSync("/public", result.stdoutBytes);
-      assert.deepEqual(await fs.readFile("/input"), seed); assert.equal(new TextDecoder().decode(await fs.readFile("/destination")), "Retain destination");
-    } finally { await shell.dispose(); }
+      assert.deepEqual(await readFuseFile(fs, "/input"), seed); assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/destination")), "Retain destination");
+    } finally { try { await shell.dispose(); } finally { await fs.destroy(); } }
   }
   if (dryRun) assert.equal(memory.readFileSync("/public").length, 0);
   else {

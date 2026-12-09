@@ -43,7 +43,7 @@ for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const
   } else {
     const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
       args: ["xml", "set", "/input", "--part", "/_rels/.rels", "--file", "/replacement", ...(dryRun ? ["--dry-run"] : ["--output", "-"])].map(encode), cwd: "/", signal: textContext.signal,
-      filesystem: streamingFixture({ async readFile(path) { expect(["/input", "/replacement"]).toContain(path); return new Uint8Array(volume.readFileSync(path) as Buffer); } }),
+      filesystem: streamingFixture(async function* (path) { expect(["/input", "/replacement"]).toContain(path); yield new Uint8Array(volume.readFileSync(path) as Buffer); }),
       stdin: { [Symbol.asyncIterator]() { throw new Error("Unexpected stdin acquisition"); } }, stdout,
       stderr: { async write(bytes) { volume.appendFileSync("/err", bytes); } }
     });

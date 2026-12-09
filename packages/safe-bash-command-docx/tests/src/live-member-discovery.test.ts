@@ -95,11 +95,9 @@ async function execute(args: string[]) {
     ),
     cwd: "/",
     signal: context.signal,
-    filesystem: streamingFixture({
-      async readFile(path) {
-        return new Uint8Array(volume.readFileSync(path) as Buffer);
-      }
-    }),
+    filesystem: streamingFixture(async function* (path) {
+        yield new Uint8Array(volume.readFileSync(path) as Buffer);
+      }),
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: {
       async write(bytes) {
@@ -239,12 +237,10 @@ it("rejects undeclared calls, extra arguments and forged receiver fields before 
       ].map((word) => new TextEncoder().encode(word)),
       cwd: "/",
       signal: context.signal,
-      filesystem: streamingFixture({
-        async readFile() {
+      filesystem: streamingFixture(async function* () {
           reads++;
           throw new Error("Input must not be acquired.");
-        }
-      }),
+        }),
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write() {} },
       stderr: { async write() {} }

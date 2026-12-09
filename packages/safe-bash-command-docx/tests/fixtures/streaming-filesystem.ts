@@ -1,10 +1,9 @@
-import type { FileSystem, FuseFileSystem, FuseInode, FuseFileHandle, FuseStat, ByteSource } from "@poe-code/safe-fs/contracts";
+import type { FuseOpenOptions, FuseFileSystem, FuseInode, FuseFileHandle, FuseStat, ByteSource } from "@poe-code/safe-fs/contracts";
 import { FsError } from "@poe-code/safe-fs/contracts";
 
 /** Native read fixture. Each acquired handle owns its input; callback faults
  * and acquisition counters remain visible to the command tests. */
-export function streamingFixture(filesystem: Partial<FileSystem> | FuseFileSystem): FuseFileSystem {
-  if ("root" in filesystem) return filesystem;
+export function streamingFixture(openStream: (path: string, options?: FuseOpenOptions) => ByteSource): FuseFileSystem {
   const root = {} as FuseInode;
   const paths = new Map<FuseInode, string>([[root, "/"]]);
   const handles = new Map<FuseFileHandle, { ino: FuseInode; source: AsyncIterator<Uint8Array>; position: bigint; pending: Uint8Array; done: boolean }>();
@@ -17,14 +16,14 @@ export function streamingFixture(filesystem: Partial<FileSystem> | FuseFileSyste
       handles.clear(); paths.clear();
     },
     async lookup(parent, name) {
-      const ino = {} as FuseInode, prefix = path(parent), value = (prefix === "/" ? "" : prefix) + "/" + new TextDecoder().decode(name);
+      const ino = {} as FuseInode, prefix = path(parent), value = (prefix === "/" ? "" : prefix) + "/" + new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(name);
       paths.set(ino, value);
       // Generic read callbacks need no directory listing; open acquires the
       // final stream independently of these traversal-only fixture nodes.
       return { ino, attr: metadata("directory") };
     },
-    async forget(ino) { if (ino !== root && ![...handles.values()].some(handle => handle.ino === ino)) paths.delete(ino); },
-    async access(ino, mask, options) { await filesystem.access?.(path(ino), mask, options); },
+    async forget(ino) { if (ino !== root) paths.delete(ino); },
+    async access(ino) { path(ino); },
     async getattr(ino, fh) {
       if (fh) { if (handles.get(fh)?.ino !== ino) throw new FsError("EBADF"); return metadata("file"); }
       path(ino); return metadata("directory");
@@ -32,13 +31,7 @@ export function streamingFixture(filesystem: Partial<FileSystem> | FuseFileSyste
     async open(ino, options) {
       options?.signal?.throwIfAborted();
       const filename = path(ino);
-      const source: ByteSource = filesystem.readStream ? filesystem.readStream(filename, options) : {
-        async *[Symbol.asyncIterator]() {
-          if (!filesystem.readFile) throw new FsError("ENOTSUP");
-          const bytes = await filesystem.readFile(filename, options);
-          for (let offset = 0; offset < bytes.length; offset += 65536) yield bytes.slice(offset, offset + 65536);
-        }
-      };
+      const source = openStream(filename, options);
       const fh = {} as FuseFileHandle;
       handles.set(fh, { ino, source: source[Symbol.asyncIterator](), position: 0n, pending: new Uint8Array(), done: false });
       return fh;

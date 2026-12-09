@@ -1,3 +1,4 @@
+import { linkFusePath, readFuseDirectory, readFuseFile, removeFusePath, renameFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it, vi } from "vitest";
 import * as api from "../../src/sdk.js";
 import { saveFixture } from "../../../safe-bash-docx-engine/tests/fixtures/save-output.js";
@@ -28,17 +29,17 @@ it.each(["write", "close", "commit"] as const)("aborts owned staging after %s fa
   env.staged[method].mockImplementationOnce(async () => { throw new Error("private failure"); });
   await expect(env.model.save(env.sink)).rejects.toMatchObject({ code: "sink-failure", published: [], stdoutMayBePartial: false });
   expect(env.staged.abort).toHaveBeenCalledTimes(1);
-  expect(new TextDecoder().decode(await env.volume.readFile("/work/output"))).toBe("previous");
-  expect((await env.volume.stat("/work/stage").then(() => true, () => false))).toBe(false);
+  expect(new TextDecoder().decode(await readFuseFile(env.backing, "/work/output"))).toBe("previous");
+  expect((await statFusePath(env.backing, "/work/stage").then(() => true, () => false))).toBe(false);
 });
 
 it("awaits failed abort, retaining the write failure as the primary cause", async () => {
   const env = await create(), failure = new Error("write failed"), cleanup = new Error("abort failed");
-  env.staged.write.mockImplementationOnce(async chunk => { await env.volume.appendFile("/work/stage", chunk.subarray(0, 3)); throw failure; });
+  env.staged.write.mockImplementationOnce(async chunk => { await writeFuseFile(env.backing, "/work/stage", chunk.subarray(0, 3), { flag: "a" }); throw failure; });
   env.staged.abort.mockRejectedValueOnce(cleanup);
   await expect(env.model.save(env.sink)).rejects.toMatchObject({ code: "sink-failure", cause: failure, cleanupError: cleanup });
   expect(env.staged.abort).toHaveBeenCalledTimes(1);
-  expect(new TextDecoder().decode(await env.volume.readFile("/work/output"))).toBe("previous");
+  expect(new TextDecoder().decode(await readFuseFile(env.backing, "/work/output"))).toBe("previous");
 });
 
 it("does not abort staging it failed to acquire", async () => {
@@ -59,7 +60,7 @@ it.each(["stage", "write", "close"] as const)("settles cancellation during %s be
 
 it("honors a completed commit receipt even when cancellation arrives in commit", async () => {
   const controller = new AbortController(), env = await create((await saveFixture()), controller.signal);
-  env.staged.commit.mockImplementationOnce(async () => { await env.volume.rename("/work/stage", "/work/output"); controller.abort(); });
+  env.staged.commit.mockImplementationOnce(async () => { await renameFusePath(env.backing, "/work/stage", "/work/output"); controller.abort(); });
   await env.model.save(env.sink);
   expect((await api.Document((await env.bytes()))).paragraphs).toHaveLength(1);
   expect(env.staged.abort).not.toHaveBeenCalled();
@@ -98,13 +99,13 @@ it("saves and reopens a VFS document, with explicit collision and in-place inten
 });
 
 it("rejects hard-link input aliases and stale in-place sources without damaging either", async () => {
-  const env = (await saveFixture()); await env.volume.writeFile("/work/input", await textFixture(paragraph("Source")));
+  const env = (await saveFixture()); await writeFuseFile(env.backing, "/work/input", await textFixture(paragraph("Source")));
   const model = await api.Document({ path: "/work/input", capability: env.vfs }, { ...textContext, vfs: env.vfs }) as unknown as Save;
-  await env.volume.link("/work/input", "/work/alias");
+  await linkFusePath(env.backing, "/work/input", "/work/alias");
   await expect(model.save({ path: "/work/alias", capability: env.vfs }, { force: true })).rejects.toMatchObject({ code: "conflict" });
-  await env.volume.writeFile("/work/input", new TextEncoder().encode("external replacement"));
+  await writeFuseFile(env.backing, "/work/input", new TextEncoder().encode("external replacement"));
   await expect(model.save({ path: "/work/input", capability: env.vfs }, { inPlace: true })).rejects.toMatchObject({ code: "conflict" });
-  expect(new TextDecoder().decode(await env.volume.readFile("/work/alias"))).toBe("external replacement");
+  expect(new TextDecoder().decode(await readFuseFile(env.backing, "/work/alias"))).toBe("external replacement");
 });
 
 it("rejects foreign authority and bare host paths without invoking the capability", async () => {
@@ -117,11 +118,11 @@ it("rejects foreign authority and bare host paths without invoking the capabilit
 it("preserves a concurrent winner using conditional publication and cleans only its stage", async () => {
   const env = await create(), publish = env.fs.publish!.getMockImplementation()!;
   vi.mocked(env.fs.publish!).mockImplementationOnce(async (...args) => {
-    await env.volume.writeFile("/work/new", new TextEncoder().encode("winner")); return publish(...args);
+    await writeFuseFile(env.backing, "/work/new", new TextEncoder().encode("winner")); return publish(...args);
   });
   await expect(env.model.save({ path: "/work/new", capability: env.vfs })).rejects.toMatchObject({ code: "conflict", published: [] });
-  expect(new TextDecoder().decode(await env.volume.readFile("/work/new"))).toBe("winner");
-  expect((await env.volume.readdir("/work")).map(entry => entry.name).sort()).toEqual(["keep", "new", "output"]);
+  expect(new TextDecoder().decode(await readFuseFile(env.backing, "/work/new"))).toBe("winner");
+  expect((await readFuseDirectory(env.backing, "/work")).map(entry => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name)).sort()).toEqual(["keep", "new", "output"]);
 });
 
 it("rejects incapable VFS adapters and settles cleanup failure after a real commit", async () => {
@@ -166,7 +167,7 @@ it("retains both conditional publication and owned cleanup failures", async () =
   env.fs.forget.mockImplementation(async(...args)=>{await forget(...args);if(refused)throw cleanup;});
   await expect(env.model.save({ path: "/work/output", capability: env.vfs }, { force: true }))
     .rejects.toMatchObject({ code: "conflict", cause: primary, cleanupError: cleanup, published: [] });
-  expect(new TextDecoder().decode(await env.volume.readFile("/work/output"))).toBe("previous");
+  expect(new TextDecoder().decode(await readFuseFile(env.backing, "/work/output"))).toBe("previous");
 });
 
 it.each(["document", "package", "styles"] as const)("uses both required outputs through the %s owner", async owner => {
@@ -181,7 +182,7 @@ it.each(["document", "package", "styles"] as const)("uses both required outputs 
 });
 
 it.each(["package", "styles"] as const)("retains source identity in VFS %s admission", async owner => {
-  const env = (await saveFixture()); await env.volume.writeFile("/work/input", await textFixture(paragraph("Source")));
+  const env = (await saveFixture()); await writeFuseFile(env.backing, "/work/input", await textFixture(paragraph("Source")));
   const input = { path: "/work/input", capability: env.vfs }, context = { ...textContext, vfs: env.vfs };
   const model = owner === "package" ? await api.PackageView.open(input, context) : await api.openDocumentStyleModel(input, context);
   await expect((model as unknown as Save).save(input, { force: true })).rejects.toMatchObject({ code: "conflict" });
@@ -204,7 +205,7 @@ it.each(["/work/../escape", "relative", "/work\\escape", "/work/line\nbreak", "/
 });
 
 it("refuses read-only authority, unknown alias identity, and path byte overflow", async () => {
-  const env = (await saveFixture()); await env.volume.writeFile("/work/input", await textFixture(paragraph("Source")));
+  const env = (await saveFixture()); await writeFuseFile(env.backing, "/work/input", await textFixture(paragraph("Source")));
   const input = { path: "/work/input", capability: env.vfs };
   const model = await api.Document(input, { ...textContext, vfs: env.vfs }) as unknown as Save;
   env.fs.access.mockRejectedValueOnce(Object.assign(new Error("read only"),{code:"EROFS"}));
@@ -222,7 +223,7 @@ it.each(["stage", "commit"] as const)("settles VFS cancellation during %s with a
   if(method==='stage'){
     env.fs.publish.mockImplementationOnce(async(...args)=>{controller.abort();return implementation(...args);});
     await expect(env.model.save({path:'/work/new',capability:env.vfs})).rejects.toMatchObject({code:'cancelled',published:[]});
-    expect(await env.volume.stat('/work/new').then(()=>true,()=>false)).toBe(false);
+    expect(await statFusePath(env.backing, '/work/new').then(()=>true,()=>false)).toBe(false);
   }else{
     env.fs.publish.mockImplementationOnce(async(...args)=>{const receipt=await implementation(...args);controller.abort();return receipt;});
     await env.model.save({path:'/work/new',capability:env.vfs});
@@ -234,7 +235,7 @@ it("aborts a VFS save overtaken during staging and rejects mutation during commi
   const env = await create(), access = env.fs.access.getMockImplementation()!;
   env.fs.access.mockImplementationOnce(async (...args) => { env.document.add_paragraph("Later"); return access(...args); });
   await expect(env.model.save({ path: "/work/new", capability: env.vfs })).rejects.toMatchObject({ code: "conflict" });
-  expect((await env.volume.stat("/work/new").then(() => true, () => false))).toBe(false);
+  expect((await statFusePath(env.backing, "/work/new").then(() => true, () => false))).toBe(false);
   const commit = env.fs.publish.getMockImplementation()!;
   env.fs.publish.mockImplementationOnce(async (...args) => { expect(() => env.document.add_paragraph("Forbidden")).toThrow(api.PublicationError); return commit(...args); });
   await env.model.save({ path: "/work/new", capability: env.vfs });
@@ -270,12 +271,12 @@ it("captures sink methods and path options before external awaits", async () => 
   const pathSave = env.model.save(target, options);
   target.path = "/work/output"; options.force = true;
   await pathSave;
-  expect((await env.volume.stat("/work/new").then(() => true, () => false))).toBe(true);
+  expect((await statFusePath(env.backing, "/work/new").then(() => true, () => false))).toBe(true);
 });
 
 it.each(["success", "collision", "alias", "dry-run", "binary", "failure"] as const)("matches CLI publication behavior for %s", async scenario => {
   const input = await textFixture(paragraph("Source")), sdk = (await saveFixture()), cli = (await saveFixture());
-  for (const env of [sdk, cli]) await env.volume.writeFile("/work/input", input);
+  for (const env of [sdk, cli]) await writeFuseFile(env.backing, "/work/input", input);
   const document = await api.Document({ path: "/work/input", capability: sdk.vfs }, { ...textContext, vfs: sdk.vfs });
   document.add_paragraph("Added via public model");
   const batch = { version: 1, operations: [{ operation: "model.document.Document.add_paragraph.call", receiver: { resultHandle: "document" }, arguments: { text: "Added via public model" } }] };
@@ -286,18 +287,18 @@ it.each(["success", "collision", "alias", "dry-run", "binary", "failure"] as con
   const expectedCode = scenario === "collision" || scenario === "alias" ? "conflict" : scenario === "failure" ? "sink-failure" : undefined;
   const save = (document as unknown as Save).save(target, { force: scenario === "alias" || scenario === "failure", dryRun: scenario === "dry-run" });
   if (expectedCode) await expect(save).rejects.toMatchObject({ code: expectedCode }); else await save;
-  await cli.volume.writeFile("/stdout", new TextEncoder().encode(""));
+  await writeFuseFile(cli.backing, "/stdout", new TextEncoder().encode(""));
   let stderr = "";
   const result = await api.createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
     args: ["batch", "/work/input", "--ops-json", JSON.stringify(batch), "--output", scenario === "binary" ? "-" : output, ...flags].map(value => new TextEncoder().encode(value)),
     cwd: "/work", signal: textContext.signal,
     filesystem: cli.fs,
     stdin: { async *[Symbol.asyncIterator]() {} },
-    stdout: { async write(bytes) { await cli.volume.appendFile("/stdout", bytes); } },
+    stdout: { async write(bytes) { await writeFuseFile(cli.backing, "/stdout", bytes, { flag: "a" }); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   });
   expect(result.exitCode, stderr).toBe(expectedCode === "conflict" ? 1 : expectedCode ? 3 : 0);
-  if (expectedCode) expect(JSON.parse(new TextDecoder().decode(await cli.volume.readFile("/stdout")) as string)).toMatchObject({ ok: false, affected: 0, errors: [{ code: expectedCode }] });
+  if (expectedCode) expect(JSON.parse(new TextDecoder().decode(await readFuseFile(cli.backing, "/stdout")) as string)).toMatchObject({ ok: false, affected: 0, errors: [{ code: expectedCode }] });
   else if (scenario !== "dry-run") {
     const sdkBytes = (await sdk.bytes(scenario === "binary" ? "/work/output" : output)), cliBytes = (await cli.bytes(scenario === "binary" ? "/stdout" : output));
     expect(cliBytes).toEqual(sdkBytes);
@@ -305,14 +306,14 @@ it.each(["success", "collision", "alias", "dry-run", "binary", "failure"] as con
   }
   for (const env of [sdk, cli]) {
     expect((await env.bytes("/work/input"))).toEqual(input);
-    expect(new TextDecoder().decode(await env.volume.readFile("/work/keep"))).toBe("unrelated");
-    if (expectedCode || scenario === "dry-run") expect(new TextDecoder().decode(await env.volume.readFile("/work/output"))).toBe("previous");
+    expect(new TextDecoder().decode(await readFuseFile(env.backing, "/work/keep"))).toBe("unrelated");
+    if (expectedCode || scenario === "dry-run") expect(new TextDecoder().decode(await readFuseFile(env.backing, "/work/output"))).toBe("previous");
   }
 });
 
 it("commits the required three-method stage without a close extension", async () => {
   const env = await create();
-  env.sink.stage.mockImplementationOnce(async () => { await env.volume.writeFile("/work/stage", new TextEncoder().encode("")); return { write: env.staged.write, commit: env.staged.commit, abort: env.staged.abort } as never; });
+  env.sink.stage.mockImplementationOnce(async () => { await writeFuseFile(env.backing, "/work/stage", new TextEncoder().encode("")); return { write: env.staged.write, commit: env.staged.commit, abort: env.staged.abort } as never; });
   await env.model.save(env.sink);
   expect((await api.Document((await env.bytes()))).paragraphs[0]!.text).toBe("Original coastal ledger");
   expect(env.staged.close).not.toHaveBeenCalled();
@@ -320,10 +321,10 @@ it("commits the required three-method stage without a close extension", async ()
 
 
 it("rejects input mutation during VFS acquisition", async () => {
-  const env = (await saveFixture()); await env.volume.writeFile("/work/input", await textFixture(paragraph("First")));
+  const env = (await saveFixture()); await writeFuseFile(env.backing, "/work/input", await textFixture(paragraph("First")));
   env.vfs.open.mockImplementationOnce(async function* () {
     const bytes = (await env.bytes("/work/input"));
-    await env.volume.writeFile("/work/input", new TextEncoder().encode("changed while reading"));
+    await writeFuseFile(env.backing, "/work/input", new TextEncoder().encode("changed while reading"));
     yield bytes;
   });
   await expect(api.Document({ path: "/work/input", capability: env.vfs }, { ...textContext, vfs: env.vfs })).rejects.toMatchObject({ code: "conflict" });
@@ -350,7 +351,7 @@ it("settles an asynchronous abort before rejecting and keeps the model locked un
   let entered!: () => void, resume!: () => void;
   const started = new Promise<void>(resolve => { entered = resolve; }), waiting = new Promise<void>(resolve => { resume = resolve; });
   env.staged.write.mockRejectedValueOnce(new Error("write failed"));
-  env.staged.abort.mockImplementationOnce(async () => { entered(); await waiting; await env.volume.rm("/work/stage"); });
+  env.staged.abort.mockImplementationOnce(async () => { entered(); await waiting; await removeFusePath(env.backing, "/work/stage"); });
   let settled = false;
   const pending = env.model.save(env.sink).catch(error => { settled = true; throw error; });
   await started;
@@ -364,7 +365,7 @@ it("settles an asynchronous abort before rejecting and keeps the model locked un
 it("retains prototype-method ArchiveSink compatibility without invoking accessors", async () => {
   const env = await create();
   class Borrowed {
-    async write(bytes: Uint8Array) { await env.volume.writeFile("/work/output", bytes); }
+    async write(bytes: Uint8Array) { await writeFuseFile(env.backing, "/work/output", bytes); }
     async close() { throw new Error("Borrowed close must not be called"); }
   }
   await env.model.save(new Borrowed());
@@ -375,13 +376,13 @@ it("admits class-based staged capabilities with privately owned state", async ()
   const env = await create();
   class Stage {
     #closed = false;
-    async write(bytes: Uint8Array) { expect(this.#closed).toBe(false); await env.volume.appendFile("/work/stage", bytes); }
+    async write(bytes: Uint8Array) { expect(this.#closed).toBe(false); await writeFuseFile(env.backing, "/work/stage", bytes, { flag: "a" }); }
     async close() { this.#closed = true; }
-    async commit() { expect(this.#closed).toBe(true); await env.volume.rename("/work/stage", "/work/output"); }
-    async abort() { await env.volume.rm("/work/stage", { force: true }); }
+    async commit() { expect(this.#closed).toBe(true); await renameFusePath(env.backing, "/work/stage", "/work/output"); }
+    async abort() { await removeFusePath(env.backing, "/work/stage", { force: true }); }
   }
   class Sink {
-    async stage() { await env.volume.writeFile("/work/stage", new TextEncoder().encode("")); return new Stage(); }
+    async stage() { await writeFuseFile(env.backing, "/work/stage", new TextEncoder().encode("")); return new Stage(); }
   }
   await env.model.save(new Sink());
   expect((await api.Document((await env.bytes()))).paragraphs[0]!.text).toBe("Original coastal ledger");

@@ -22,7 +22,7 @@ it("exposes XML view batch behavior and truthful result schemas through the publ
   const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
     args: ["batch", "/input", "--ops-json", JSON.stringify({ version: 1, operations }), "--dry-run", "--json"].map(arg => new TextEncoder().encode(arg)),
     cwd: "/", signal: textContext.signal,
-    filesystem: streamingFixture({ async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Buffer); } }),
+    filesystem: streamingFixture(async function* (path) { yield new Uint8Array(volume.readFileSync(path) as Buffer); }),
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(bytes) { volume.appendFileSync("/stdout", bytes); } },
     stderr: { async write(bytes) { volume.appendFileSync("/stderr", bytes); } }

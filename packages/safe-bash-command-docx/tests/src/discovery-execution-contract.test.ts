@@ -22,11 +22,9 @@ async function execute(input: Uint8Array, words: string[]) {
     args: words.map((word) => new TextEncoder().encode(word)),
     cwd: "/work",
     signal: textContext.signal,
-    filesystem: streamingFixture({
-      async readFile(path) {
-        return new Uint8Array(volume.readFileSync(path) as Buffer);
-      }
-    }),
+    filesystem: streamingFixture(async function* (path) {
+        yield new Uint8Array(volume.readFileSync(path) as Buffer);
+      }),
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: {
       async write(bytes) {

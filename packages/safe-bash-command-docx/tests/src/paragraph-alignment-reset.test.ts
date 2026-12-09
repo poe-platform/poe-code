@@ -84,11 +84,9 @@ async function cli(input: Uint8Array, words: string[], operations = batch(null))
     args: words.map((word) => new TextEncoder().encode(word)),
     cwd: "/",
     signal: textContext.signal,
-    filesystem: streamingFixture({
-      async readFile(path) {
-        return new Uint8Array(volume.readFileSync(path) as Uint8Array);
-      }
-    }),
+    filesystem: streamingFixture(async function* (path) {
+        yield new Uint8Array(volume.readFileSync(path) as Uint8Array);
+      }),
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { write },
     stderr: {

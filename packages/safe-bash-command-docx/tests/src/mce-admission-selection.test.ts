@@ -1,7 +1,8 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, createDocxInspectionCommandEngine, inspectDocument, readArchive, readDocumentArchive, writeArchive } from "../../src/sdk.js";
 import { textContext, textFixture, w } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -35,15 +36,15 @@ for (const kind of ["docx", "dotx"] as const) for (const strict of [false, true]
     else if (route === "archive") await expect(readDocumentArchive(input, textContext)).rejects.toMatchObject({ code: "unsupported-profile" });
     else if (route === "sdk") await expect(inspectDocument(input, textContext)).rejects.toMatchObject({ code: "unsupported-profile" });
     else if (route === "shell") {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input.bin", input);
-      const result = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx inspect /input.bin");
-      expect(result.exitCode).toBe(1); expect(result.stderr).toContain("unsupported-profile"); expect(result.stdout).toBe(""); expect(await fs.readFile("/input.bin")).toEqual(input);
+      const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input.bin", input);
+      const result = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx inspect /input.bin");
+      expect(result.exitCode).toBe(1); expect(result.stderr).toContain("unsupported-profile"); expect(result.stdout).toBe(""); expect(await readFuseFile(fs, "/input.bin")).toEqual(input);
     }
     else {
       const volume = Volume.fromJSON({ "/out": "", "/err": "", "/input.docx": Buffer.from(input) });
       const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
         args: ["inspect", "/input.docx"].map(word => new TextEncoder().encode(word)), cwd: "/", signal: textContext.signal,
-        filesystem: streamingFixture({ async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Buffer); } }), stdin: { async *[Symbol.asyncIterator]() {} },
+        filesystem: streamingFixture(async function* (path) { yield new Uint8Array(volume.readFileSync(path) as Buffer); }), stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } }, stderr: { async write(bytes) { volume.appendFileSync("/err", bytes); } }
       });
       expect(result.exitCode).toBe(1);
@@ -67,16 +68,16 @@ for (const kind of ["docx", "dotx"] as const) for (const strict of [false, true]
   const volume = Volume.fromJSON({ "/out": "", "/cli": "", "/err": "" });
   const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
     args: ["inspect", "/input.docx", "--json"].map(word => new TextEncoder().encode(word)), cwd: "/", signal: textContext.signal,
-    filesystem: streamingFixture({ async readFile() { return input; } }), stdin: { async *[Symbol.asyncIterator]() {} },
+    filesystem: streamingFixture(async function* () { yield input; }), stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(bytes) { volume.appendFileSync("/cli", bytes); } }, stderr: { async write(bytes) { volume.appendFileSync("/err", bytes); } }
   });
   expect(result.exitCode, volume.readFileSync("/err", "utf8") as string).toBe(0);
   expect(JSON.parse(volume.readFileSync("/cli", "utf8") as string)).toMatchObject({ affected: 0, data: { counts: { paragraphs: 1, runs: 1 } } });
-  const fs = new MemoryFileSystem(); await fs.writeFile("/input.bin", input);
-  const shellResult = await new Shell({fs: fs.fuse!}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx inspect /input.bin --json");
+  const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input.bin", input);
+  const shellResult = await new Shell({fs}).use(docxCommands({engine: createDocxInspectionCommandEngine({limits: textContext.limits})})).exec("docx inspect /input.bin --json");
   expect(shellResult.exitCode, shellResult.stderr).toBe(0);
   expect(JSON.parse(shellResult.stdout)).toMatchObject({affected: 0, data: {kind, counts: {paragraphs: 1, runs: 1}}});
-  expect(await fs.readFile("/input.bin")).toEqual(input);
+  expect(await readFuseFile(fs, "/input.bin")).toEqual(input);
   await doc.save({ async write(bytes) { volume.appendFileSync("/out", bytes); } });
   const saved = new Uint8Array(volume.readFileSync("/out") as Buffer);
   expect((await Document(saved, textContext)).paragraphs.map(paragraph => paragraph.text)).toEqual(["Original"]);

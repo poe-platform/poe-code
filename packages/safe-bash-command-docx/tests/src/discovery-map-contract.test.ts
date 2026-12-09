@@ -83,11 +83,9 @@ it.each(Object.entries(docxOperationSchemas))(
         args: [command, ...target, "--json"].map((word) => new TextEncoder().encode(word)),
         cwd: "/",
         signal: textContext.signal,
-        filesystem: streamingFixture({
-          async readFile() {
+        filesystem: streamingFixture(async function* () {
             throw new Error("Discovery must not acquire a document.");
-          }
-        }),
+          }),
         stdin: {
           [Symbol.asyncIterator]() {
             return {

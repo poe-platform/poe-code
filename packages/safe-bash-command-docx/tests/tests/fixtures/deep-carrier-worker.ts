@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import assert from "node:assert/strict";
 import { Volume } from "memfs";
 import { Document, DocumentBudget, extractDocumentText, applyStyleModelBatch, createDocxInspectionCommandEngine, replaceDocumentText } from "safe-bash-command-docx/sdk";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { readPackage } from "../../../../safe-bash-docx-engine/tests/assertions.js";
 import type { ArchiveLimits } from "../../../../safe-bash-docx-engine/src/archive.js";
@@ -42,8 +43,8 @@ if (route) {
   } else if (route === "replace") {
     await replaceDocumentText(input, { find: "Isolated", with: "Replaced", all: true, output: "-", dryRun: action === "dry" }, { ...context(), encoding: { order: "input", compression: "store" }, stdout: sink });
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Retain destination"));
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits: { xmlDepth: depth + 8, retainedBytes: 4294967296, work: 4294967296 } }) }));
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", new TextEncoder().encode("Retain destination"));
+    const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits: { xmlDepth: depth + 8, retainedBytes: 4294967296, work: 4294967296 } }) }));
     try {
       const command = route === "cli-replace" ? 'docx text replace /input --find Isolated --with Replaced --all' : `docx batch /input --ops-json '${JSON.stringify({ version: 1, operations })}'`;
       const flags = action === "read" ? "--json" : action === "dry" ? "--dry-run --json" : "--output -";
@@ -52,9 +53,9 @@ if (route) {
       if (action === "read") assert.equal(JSON.parse(result.stdout).data.results[2].data, text);
       else if (action === "dry") { const envelope = JSON.parse(result.stdout); assert.equal(envelope.ok, true); assert.deepEqual(envelope.errors, []); }
       else memory.writeFileSync("/output", result.stdoutBytes);
-      assert.deepEqual(await fs.readFile("/input"), input);
-      assert.equal(new TextDecoder().decode(await fs.readFile("/destination")), "Retain destination");
-    } finally { await shell.dispose(); }
+      assert.deepEqual(await readFuseFile(fs, "/input"), input);
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/destination")), "Retain destination");
+    } finally { try { await shell.dispose(); } finally { await fs.destroy(); } }
   }
   if (action === "dry" || route === "cli" && action === "read") assert.equal(memory.readFileSync("/output").length, 0);
   else {

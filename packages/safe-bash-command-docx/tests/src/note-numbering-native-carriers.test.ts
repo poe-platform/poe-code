@@ -28,7 +28,7 @@ for (const route of ["sdk", "cli"] as const) it.each(carriers)(
     const sink = { async write(bytes: Uint8Array) { volume.appendFileSync("/out", bytes); } };
     const cli = async (args: string[]) => createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
       args: args.map(enc), cwd: "/", signal: textContext.signal,
-      filesystem: streamingFixture({ async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Buffer); } }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout: sink,
+      filesystem: streamingFixture(async function* (path) { yield new Uint8Array(volume.readFileSync(path) as Buffer); }), stdin: { async *[Symbol.asyncIterator]() {} }, stdout: sink,
       stderr: { async write(bytes) { volume.appendFileSync("/err", bytes); } }
     });
     const expected = { format: "upperRoman", start: 7, restart: "eachPage" };

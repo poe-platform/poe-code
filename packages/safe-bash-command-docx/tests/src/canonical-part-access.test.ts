@@ -1,8 +1,9 @@
 import { streamingFixture } from "../fixtures/streaming-filesystem.js";
 import { streamVolume } from "../../../safe-bash-docx-engine/tests/fixtures/stream-volume.js";
 import { Volume } from "memfs";
-import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { expect, it, onTestFinished } from "vitest";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, XmlPartView, applyStyleModelBatch, createDocxInspectionCommandEngine, getDocumentXml, inspectDocument, replaceDocumentXmlPart, writeArchive } from "../../src/sdk.js";
 import { textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
@@ -53,7 +54,7 @@ for (const strict of [false, true]) for (const encoded of [false, true]) for (co
   } else {
     const command = createDocxInspectionCommandEngine({ limits: textContext.limits });
     const run = (args: string[]) => command.execute({ args: args.map(encode), cwd: "/", signal: textContext.signal,
-      filesystem: streamingFixture({ readStream(path) { return streamVolume(volume, path); }, async readFile() { throw new Error("Unexpected whole-file read"); } }),
+      filesystem: streamingFixture((path) => { return streamVolume(volume, path); }),
       stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } }, stderr: { async write(bytes) { volume.appendFileSync("/err", bytes); } } });
     expect((await run(["xml", "get", "/input", "--part", canonical, "--raw"])).exitCode, String(volume.readFileSync("/err"))).toBe(0);
     expect(volume.readFileSync("/out")).toEqual(Buffer.from(original));
@@ -117,17 +118,18 @@ for (const strict of [false, true]) for (const encoded of [false, true]) for (co
       if (route === "cli") {
         volume.writeFileSync("/err", "");
         const result = await engine.execute({ args: ["batch", "/input", "--ops-json", JSON.stringify(batch), "--output", "-"].map(encode), cwd: "/", signal: textContext.signal,
-          filesystem: streamingFixture({ readStream(path) { return streamVolume(volume, path); }, async readFile() { throw new Error("Unexpected whole-file read"); } }), stdin: { async *[Symbol.asyncIterator]() {} },
+          filesystem: streamingFixture((path) => { return streamVolume(volume, path); }), stdin: { async *[Symbol.asyncIterator]() {} },
           stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } }, stderr: { async write(bytes) { volume.appendFileSync("/err", bytes); } } });
         expect(result.exitCode, String(volume.readFileSync("/err"))).toBe(0);
       } else {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input", input); await fs.writeFile("/ops.json", encode(JSON.stringify(batch)));
-        const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine }));
+        const fs = createMemoryFuseFileSystem();
+        onTestFinished(() => fs.destroy());
+        await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/ops.json", encode(JSON.stringify(batch)));
+        const shell = new Shell({ fs }).use(docxCommands({ engine }));
         const result = await shell.exec("docx batch /input --ops-file /ops.json --output - > /saved");
         expect(result.exitCode, result.stderr).toBe(0); expect(result.stdout).toBe("");
-        volume.writeFileSync("/out", await fs.readFile("/saved"));
-        expect(await fs.readFile("/input")).toEqual(input);
+        volume.writeFileSync("/out", await readFuseFile(fs, "/saved"));
+        expect(await readFuseFile(fs, "/input")).toEqual(input);
       }
     }
   }

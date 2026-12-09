@@ -53,7 +53,7 @@ for (const c of [
     volume.writeFileSync("/out", ""); volume.writeFileSync("/err", "");
     const result = await api.createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
       args: args.map(value => new TextEncoder().encode(value)), cwd: "/", signal: textContext.signal,
-      filesystem: streamingFixture({ async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Buffer); } }),
+      filesystem: streamingFixture(async function* (path) { yield new Uint8Array(volume.readFileSync(path) as Buffer); }),
       stdin: { async *[Symbol.asyncIterator]() {} }, stdout: sink,
       stderr: { async write(bytes) { volume.appendFileSync("/err", bytes); } }
     });

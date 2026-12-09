@@ -1,6 +1,7 @@
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import assert from "node:assert/strict";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, DocumentBudget, extractDocumentText, createDocxInspectionCommandEngine, replaceDocumentText } from "safe-bash-command-docx/sdk";
 import type { ArchiveLimits } from "../../../../safe-bash-docx-engine/src/archive.js";
@@ -24,8 +25,8 @@ if (route === "sdk") {
   if (action === "read") await (await Document(input, context())).save(sink);
   else await replaceDocumentText(input, { scope: "text-boxes", find: "Boxed", with: "Updated", all: true, output: "-", dryRun: action === "dry" }, { ...context(), encoding: { order: "input", compression: "store" }, stdout: sink });
 } else {
-  const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); await fs.writeFile("/destination", new TextEncoder().encode("Retain destination"));
-  const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits }) }));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input", input); await writeFuseFile(fs, "/destination", new TextEncoder().encode("Retain destination"));
+  const shell = new Shell({ fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits, documentLimits }) }));
   try {
     const command = action === "read" ? "docx text /input --scope text-boxes --json" : `docx text replace /input --scope text-boxes --find Boxed --with Updated --all ${action === "dry" ? "--dry-run --json" : "--output -"}`;
     const result = await shell.exec(command);
@@ -36,9 +37,9 @@ if (route === "sdk") {
       assert.ok(envelope.data.segments.some((segment: { text: string; formatting: { rtl: boolean } }) => segment.text === text && segment.formatting.rtl === true));
     } else if (action === "dry") assert.equal(JSON.parse(result.stdout).ok, true);
     else memory.writeFileSync("/output", result.stdoutBytes);
-    assert.deepEqual(await fs.readFile("/input"), input);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/destination")), "Retain destination");
-  } finally { await shell.dispose(); }
+    assert.deepEqual(await readFuseFile(fs, "/input"), input);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/destination")), "Retain destination");
+  } finally { try { await shell.dispose(); } finally { await fs.destroy(); } }
 }
 if (action === "dry" || route === "cli" && action === "read") assert.equal(memory.readFileSync("/output").length, 0);
 else {

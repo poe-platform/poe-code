@@ -100,7 +100,7 @@ it("exposes the same resource inventory through CLI JSON and its closed schema",
   let output = "";
   const result = await docx.createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
     args: ["inspect", "-", "--json"].map(encode), cwd: "/", signal: textContext.signal,
-    filesystem: streamingFixture({ async readFile() { throw new Error("Unexpected file read"); } }), stdin: { async *[Symbol.asyncIterator]() { yield input; } },
+    filesystem: streamingFixture(async function* () { throw new Error("Unexpected file read"); }), stdin: { async *[Symbol.asyncIterator]() { yield input; } },
     stdout: { async write(b) { output += new TextDecoder().decode(b); } }, stderr: { async write() {} }
   });
   expect(result.exitCode).toBe(0);
@@ -116,7 +116,7 @@ it("validates theme tokens before any input read", async () => {
     let reads = 0;
     const result = await docx.createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
       args: ["runs", "set", "input.docx", "--paragraph", "1", "--run", "1", ...flag, "--dry-run"].map(encode), cwd: "/", signal: textContext.signal,
-      filesystem: streamingFixture({ async readFile() { reads++; return new Uint8Array(); } }), stdin: { async *[Symbol.asyncIterator]() {} },
+      filesystem: streamingFixture(async function* () { reads++; yield new Uint8Array(); }), stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write() {} }, stderr: { async write() {} }
     });
     expect(result.exitCode).toBe(2);
@@ -159,7 +159,7 @@ it("reports an unsupported embedding change clearly through the CLI", async () =
   let output = "";
   const result = await docx.createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
     args: ["xml", "set", "-", "--part", "/word/fontTable.xml", "--file", "replacement.xml", "--dry-run", "--json"].map(encode), cwd: "/", signal: textContext.signal,
-    filesystem: streamingFixture({ readStream(path: string) {  return streamVolume(volume, path); }, async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Buffer); } }), stdin: { async *[Symbol.asyncIterator]() { yield input; } },
+    filesystem: streamingFixture((path: string) => {  return streamVolume(volume, path); }), stdin: { async *[Symbol.asyncIterator]() { yield input; } },
     stdout: { async write(b) { output += new TextDecoder().decode(b); } }, stderr: { async write() {} }
   });
   expect(result.exitCode).toBe(1);

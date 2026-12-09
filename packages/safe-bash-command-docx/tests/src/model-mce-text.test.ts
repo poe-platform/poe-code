@@ -18,7 +18,7 @@ async function verifyContainerBatch(input: Uint8Array, operations: readonly unkn
   const cli = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
     args: ["batch", "/input.docx", "--ops-json", JSON.stringify(batch), "--dry-run", "--json"].map(word => new TextEncoder().encode(word)),
     cwd: "/", signal: textContext.signal,
-    filesystem: streamingFixture({ readStream(path: string) {  return streamVolume(volume, path); }, async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Buffer); } }),
+    filesystem: streamingFixture((path: string) => {  return streamVolume(volume, path); }),
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(bytes) { volume.appendFileSync("/stdout", bytes); } },
     stderr: { async write(bytes) { volume.appendFileSync("/stderr", bytes); } }
@@ -177,7 +177,7 @@ for (const strict of [false, true]) it.each(cases)(
     const cli = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
       args: ["batch", "/input.docx", "--ops-json", JSON.stringify(batch), "--json"].map(word => new TextEncoder().encode(word)),
       cwd: "/", signal: textContext.signal,
-      filesystem: streamingFixture({ readStream(path: string) {  return streamVolume(files, path); }, async readFile(path) { return new Uint8Array(files.readFileSync(path) as Buffer); } }),
+      filesystem: streamingFixture((path: string) => {  return streamVolume(files, path); }),
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { files.appendFileSync("/stdout", chunk); } },
       stderr: { async write(chunk) { files.appendFileSync("/stderr", chunk); } }

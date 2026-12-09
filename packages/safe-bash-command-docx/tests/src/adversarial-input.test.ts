@@ -197,7 +197,7 @@ it("keeps external relationships and executable-looking field instructions inert
   const sdk = await validateDocument(bytes, context);
   const result = await createDocxInspectionCommandEngine({ limits: context.limits }).execute({
     args: ["validate", "/input.docx", "--json"].map(encode), cwd: "/", signal: context.signal,
-    filesystem: streamingFixture({ readStream(path: string) { reads.push(path); return streamVolume(volume, path); }, async readFile(path) { reads.push(path); return new Uint8Array(volume.readFileSync(path) as Uint8Array); } }),
+    filesystem: streamingFixture((path: string) => { reads.push(path); return streamVolume(volume, path); }),
     stdin: { [Symbol.asyncIterator]() { return { async next(): Promise<IteratorResult<Uint8Array>> { throw new Error("Implicit stdin"); } }; } },
     stdout: { async write(chunk) { chunks.push(chunk); } }, stderr: { async write() {} }
   });
@@ -215,7 +215,7 @@ it.each([
   const bytes = wire(parts(body)).bytes, chunks: Uint8Array[] = [], diagnostics: Uint8Array[] = [];
   const result = await createDocxInspectionCommandEngine({ limits: context.limits }).execute({
     args: ["validate", "-", "--json", ...flags].map(encode), cwd: "/", signal: context.signal,
-    filesystem: streamingFixture({ async readFile() { throw new Error("Implicit filesystem read"); } }),
+    filesystem: streamingFixture(async function* () { throw new Error("Implicit filesystem read"); }),
     stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
     stdout: { async write(chunk) { chunks.push(chunk); } }, stderr: { async write(chunk) { diagnostics.push(chunk); } }
   });

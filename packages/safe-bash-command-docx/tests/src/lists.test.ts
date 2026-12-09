@@ -154,7 +154,7 @@ it("executes lists through the command engine with SDK parity and explicit schem
   let stderr = "";
   const result = await docx.createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
     args: ["lists", "add", "/input", "--kind", "decimal", "--text", "First", "--output", "-"].map(v => new TextEncoder().encode(v)), cwd: "/", signal: textContext.signal,
-    filesystem: streamingFixture({ readStream(path: string) {  return streamVolume(volume, path); }, async readFile(path) { return new Uint8Array(volume.readFileSync(path) as Buffer); } }),
+    filesystem: streamingFixture((path: string) => {  return streamVolume(volume, path); }),
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes) { volume.appendFileSync("/output", bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   });
   expect({ code: result.exitCode, stderr }).toEqual({ code: 0, stderr: "" });

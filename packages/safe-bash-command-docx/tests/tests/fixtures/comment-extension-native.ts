@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import assert from "node:assert/strict";
 import { createInterface } from "node:readline";
 import * as api from "safe-bash-command-docx/sdk";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 
 const namespace = "http://schemas.microsoft.com/office/word/2018/wordml/cex";
@@ -29,15 +30,15 @@ for await (const raw of createInterface({ input: process.stdin })) {
       assert.ok(budget.usage.retainedBytes >= data.extensions.reduce((sum, extension) =>
         sum + extension.entries.reduce((total, entry) => total + entry.path.length * 8, 0), 0));
     } else {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input", input);
-      const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 67108864 } }).use(docxCommands({
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input", input);
+      const shell = new Shell({ fs, limits: { maxOutputBytes: 67108864 } }).use(docxCommands({
         engine: api.createDocxInspectionCommandEngine({ limits: request.limits, documentLimits: { xmlDepth: 8192 } })
       }));
       try {
         const result = await shell.exec("docx comments list /input --json" + (request.capacity === "insufficient"
           ? " --limit retainedBytes=" + (request.depth === 4096 ? 67108864 : 1) : ""));
-        assert.deepEqual(await fs.readFile("/input"), input);
+        assert.deepEqual(await readFuseFile(fs, "/input"), input);
         if (result.exitCode !== 0) {
           console.log(JSON.stringify({ ok: false, code: JSON.parse(result.stdout).errors[0].code }));
           continue;
@@ -50,7 +51,7 @@ for await (const raw of createInterface({ input: process.stdin })) {
         data = await api.inspectDocumentComments(input, { operation: "comments.list", options: {} }, {
           limits: request.limits, signal, budget: new api.DocumentBudget({ xmlDepth: 8192 }, signal)
         });
-      } finally { await shell.dispose(); }
+      } finally { try { await shell.dispose(); } finally { await fs.destroy(); } }
     }
 
     // Keep the complete inventory in its native process: serializing every

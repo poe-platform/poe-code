@@ -9,7 +9,7 @@ async function execute(args: string[]) {
   const volume = Volume.fromJSON({ "/out": "", "/err": "" });
   const result = await docx.createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
     args: args.map(value => new TextEncoder().encode(value)), cwd: "/", signal: textContext.signal,
-    filesystem: streamingFixture({ async readFile() { return input; } }), stdin: { async *[Symbol.asyncIterator]() {} },
+    filesystem: streamingFixture(async function* () { yield input; }), stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } },
     stderr: { async write(bytes) { volume.appendFileSync("/err", bytes); } }
   });

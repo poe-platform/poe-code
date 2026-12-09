@@ -244,6 +244,10 @@ impl<'fs, 'operation> FuseOutputStream<'fs, 'operation> {
         Ok(Self { file, options, offset: 0, failure: None })
     }
 
+    pub(crate) fn file(&self) -> &OpenedFuseFile<'fs> {
+        &self.file
+    }
+
     pub(crate) fn push(&mut self, bytes: &[u8]) -> Result<(), String> {
         if let Some(error) = &self.failure {
             return Err(error.clone());

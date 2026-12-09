@@ -1,10 +1,11 @@
-import { createFsFromVolume, Volume } from "memfs";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createFs, readText } from "../../testing/filesystem.js";
 import { describe, expect, it, vi } from "vitest";
 import { createRunQueue } from "@poe-code/agent-harness-tools";
 import { runSuperintendentSequence } from "./sequence.js";
-import type { AgentRunInput, SuperintendentFileSystem, SuperintendentRunResult } from "./loop.js";
+import type { AgentRunInput, SuperintendentRunResult } from "./loop.js";
 
-function fixture() {
+async function fixture() {
   const doc = (agent: string) => [
     "---", "kind: superintendent", "version: 1", "builder:", `  agent: ${agent}`,
     "  mode: edit", "  cwd: project", "  prompt: Build the feature", "  mcp:",
@@ -13,9 +14,9 @@ function fixture() {
     "status:", "  state: in_progress", "  round: 0", "  review_turn: 0",
     "---", "## Task Board", "- [ ] Build the feature"
   ].join("\n");
-  const fs = createFsFromVolume(Volume.fromJSON({
+  const fs = await createFs({
     "/repo/first.md": doc("codex:model"), "/repo/second.md": doc("goose")
-  })).promises as unknown as SuperintendentFileSystem;
+  });
   return { cwd: "/repo", homeDir: "/home/test", fs };
 }
 
@@ -32,7 +33,7 @@ describe("Superintendent live sequence", () => {
       return { stdout: "Reviewed", stderr: "", exitCode: 0 };
     });
     const result = await runSuperintendentSequence({
-      ...fixture(), queue, builderAgent: "codex:chosen-model", runAgent,
+      ...await fixture(), queue, builderAgent: "codex:chosen-model", runAgent,
       runPlan: vi.fn(async (options) => {
         calls.push(options.docPath);
         if (calls.length === 1) {
@@ -59,7 +60,7 @@ describe("Superintendent live sequence", () => {
       if (runPlan.mock.calls.length === 1) queue.enqueuePlan("second.md");
       return completed;
     });
-    const result = await runSuperintendentSequence({ ...fixture(), queue, runAgent, runPlan });
+    const result = await runSuperintendentSequence({ ...await fixture(), queue, runAgent, runPlan });
     expect(result.messages.map((message) => message.text)).toEqual(["Review", "Verify", "Review", "Verify"]);
     expect(runAgent.mock.calls.map(([input]) => input.agent)).toEqual(["codex:model", "codex:model", "goose", "goose"]);
   });
@@ -67,7 +68,7 @@ describe("Superintendent live sequence", () => {
   it.each(["paused", "stopped", "max_rounds", "aborted"] as const)("retains queued work after %s", async (stopReason) => {
     const runAgent = vi.fn();
     const result = await runSuperintendentSequence({
-      ...fixture(), docs: ["first.md", "second.md"], afterEachPlan: ["Review"], runAgent,
+      ...await fixture(), docs: ["first.md", "second.md"], afterEachPlan: ["Review"], runAgent,
       runPlan: async () => ({ ...completed, stopReason })
     });
     expect(result.status).toBe(stopReason === "aborted" ? "cancelled" : "paused");
@@ -77,7 +78,7 @@ describe("Superintendent live sequence", () => {
 
   it("stops after a failed follow-up without running later messages or plans", async () => {
     const result = await runSuperintendentSequence({
-      ...fixture(), docs: ["first.md", "second.md"], afterEachPlan: ["Review", "Verify"],
+      ...await fixture(), docs: ["first.md", "second.md"], afterEachPlan: ["Review", "Verify"],
       runPlan: async () => completed,
       runAgent: async () => ({ stdout: "", stderr: "Review failed", exitCode: 2 })
     });
@@ -90,7 +91,7 @@ describe("Superintendent live sequence", () => {
     const controller = new AbortController();
     const runAgent = vi.fn();
     const result = await runSuperintendentSequence({
-      ...fixture(), docs: ["first.md"], afterEachPlan: ["Review"], signal: controller.signal, runAgent,
+      ...await fixture(), docs: ["first.md"], afterEachPlan: ["Review"], signal: controller.signal, runAgent,
       runPlan: async () => { controller.abort(); return completed; }
     });
     expect(result.status).toBe("cancelled");
@@ -98,9 +99,9 @@ describe("Superintendent live sequence", () => {
   });
 
   it("keeps source plan paths inside the sequence worktree", async () => {
-    const source = fixture();
-    await source.fs.mkdir("/repo/worktree", { recursive: true });
-    await source.fs.writeFile("/repo/worktree/first.md", await source.fs.readFile("/repo/first.md", "utf8"));
+    const source = await fixture();
+    await mkdirFusePath(source.fs, "/repo/worktree", { recursive: true });
+    await writeFuseFile(source.fs, "/repo/worktree/first.md", new TextEncoder().encode(await readText(source.fs, "/repo/first.md")));
     const runPlan = vi.fn(async () => completed);
     await runSuperintendentSequence({
       ...source, cwd: "/repo/worktree", sourceCwd: "/repo", docs: ["/repo/first.md"],
@@ -114,7 +115,7 @@ describe("Superintendent live sequence", () => {
     const preparePlan = vi.fn(async () => ({ builderAgent: "codex:configured", logDir: "/logs/run" }));
     const runAgent = vi.fn(async (_input: AgentRunInput) => ({ stdout: "", stderr: "", exitCode: 0 }));
     const result = await runSuperintendentSequence({
-      ...fixture(), docs: ["first.md"], afterEachPlan: ["Review"],
+      ...await fixture(), docs: ["first.md"], afterEachPlan: ["Review"],
       preparePlan, onPlanResolved, runPlan: async () => completed, runAgent
     });
     expect(preparePlan).toHaveBeenCalledTimes(1);

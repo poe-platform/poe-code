@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fs, vol } from "memfs";
+import { createFs, readText } from "../testing/filesystem.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { McpClient, createSdkTestPair } from "tiny-mcp-client";
 import { createMCPServer } from "toolcraft/mcp";
 import { createSuperintendentMcpGroup } from "./commands/index.js";
@@ -7,27 +8,7 @@ import type { runLoop } from "./runtime/loop.js";
 import type { runBuilder } from "./runtime/run-builder.js";
 import type { runAllInspectors, runInspector } from "./runtime/run-inspector.js";
 
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  const rawFs = fs.promises;
-
-  return {
-    access: rawFs.access.bind(rawFs),
-    mkdir: rawFs.mkdir.bind(rawFs),
-    readFile: rawFs.readFile.bind(rawFs),
-    readdir: rawFs.readdir.bind(rawFs),
-    realpath: rawFs.realpath.bind(rawFs),
-    rename: rawFs.rename.bind(rawFs),
-    unlink: rawFs.unlink.bind(rawFs),
-    lstat: async (filePath: string) => {
-      const stat = await rawFs.lstat(filePath);
-      return { isSymbolicLink: () => stat.isSymbolicLink() };
-    },
-    rmdir: rawFs.rmdir.bind(rawFs),
-    stat: rawFs.stat.bind(rawFs),
-    writeFile: rawFs.writeFile.bind(rawFs)
-  };
-});
+let fs: FuseFileSystem;
 
 const runLoopMock = vi.fn<typeof runLoop>();
 const runBuilderMock = vi.fn<typeof runBuilder>();
@@ -82,9 +63,8 @@ function readJsonToolResult(result: Awaited<ReturnType<McpClient["callTool"]>>):
 }
 
 describe("superintendent MCP tool surface", () => {
-  beforeEach(() => {
-    vol.reset();
-    vol.fromJSON({ [documentPath]: document }, "/");
+  beforeEach(async () => {
+    fs = await createFs({ [documentPath]: document });
     runLoopMock.mockReset();
     runLoopMock.mockResolvedValue({
       state: "completed",
@@ -119,7 +99,7 @@ describe("superintendent MCP tool surface", () => {
       runBuilder: runBuilderMock,
       runInspector: runInspectorMock,
       runAllInspectors: runAllInspectorsMock
-    });
+    }, { fs, cwd: "/repo", homeDir: "/home/test", env: {} });
     return createMCPServer([group], {
       name: "superintendent",
       version: "0.0.1"
@@ -235,7 +215,7 @@ describe("superintendent MCP tool surface", () => {
         state: "completed",
         reason: "done"
       });
-      await expect(fs.promises.readFile(documentPath, "utf8")).resolves.toContain("state: completed");
+      await expect(readText(fs, documentPath)).resolves.toContain("state: completed");
 
       expect(
         readJsonToolResult(

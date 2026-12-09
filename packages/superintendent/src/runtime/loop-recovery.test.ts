@@ -1,7 +1,8 @@
+import { readFuseDirectory, writeFuseFile, removeFusePath } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
-import { createFsFromVolume, Volume } from "memfs";
+import { createFs, readText } from "../../testing/filesystem.js";
 import { describe, expect, it, vi } from "vitest";
-import { runLoop, type LoopRunners, type SuperintendentFileSystem } from "./loop.js";
+import { runLoop, type LoopRunners } from "./loop.js";
 
 const docPath = "/repo/docs/plans/feature.md";
 const original = `---
@@ -32,9 +33,8 @@ status:
 - [ ] Task 1
 `;
 
-function createFixture() {
-  const rawFs = createFsFromVolume(Volume.fromJSON({ [docPath]: original })).promises;
-  const fs = rawFs as unknown as SuperintendentFileSystem;
+async function createFixture() {
+  const fs = await createFs({ [docPath]: original });
   const runners: LoopRunners = {
     builder: vi.fn().mockResolvedValue({ summary: "Built", log: "Built" }),
     inspector: vi.fn().mockResolvedValue({ name: "quality", summary: "Inspected" }),
@@ -46,17 +46,17 @@ function createFixture() {
   };
   const run = () => runLoop({ docPath, cwd: "/repo", homeDir: "/home/test", fs, runners });
   const recoveryFiles = async () =>
-    (await rawFs.readdir(path.dirname(docPath)))
+    (await readFuseDirectory(fs, path.dirname(docPath)).then(entries => entries.map(entry => new TextDecoder().decode(entry.name))))
       .map(String)
       .filter((name) => name.startsWith("feature.md.recovery-") && name.endsWith(".bak"));
-  return { rawFs, fs, runners, run, recoveryFiles };
+  return { fs, runners, run, recoveryFiles };
 }
 
 describe("failed-role document recovery", () => {
   it.each(["builder", "inspector", "superintendent", "ownerReview"] as const)(
     "preserves independent edits during a failed %s and saves the pre-role snapshot",
     async (role) => {
-      const { rawFs, runners, run, recoveryFiles } = createFixture();
+      const { fs, runners, run, recoveryFiles } = await createFixture();
       let notifyStarted!: () => void;
       let failRole!: (error: Error) => void;
       const started = new Promise<void>((resolve) => {
@@ -67,24 +67,24 @@ describe("failed-role document recovery", () => {
       });
       let snapshot = original;
       vi.mocked(runners[role]).mockImplementationOnce(async () => {
-        if (role !== "builder") snapshot = String(await rawFs.readFile(docPath, "utf8"));
+        if (role !== "builder") snapshot = String(await readText(fs, docPath));
         notifyStarted();
         return pendingRole;
       });
 
       const result = run().catch((error: unknown) => error);
       await started;
-      const edited = `${await rawFs.readFile(docPath, "utf8")}\nUser requirement: keep offline support.\n`;
-      await rawFs.writeFile(docPath, edited);
+      const edited = `${await readText(fs, docPath)}\nUser requirement: keep offline support.\n`;
+      await writeFuseFile(fs, docPath, new TextEncoder().encode(edited));
       const failure = new Error(`${role} failed`);
       failRole(failure);
 
       const error = await result;
-      expect(String(await rawFs.readFile(docPath, "utf8"))).toBe(edited);
+      expect(String(await readText(fs, docPath))).toBe(edited);
       const backups = await recoveryFiles();
       expect(backups).toHaveLength(1);
       const backupPath = path.join(path.dirname(docPath), backups[0]!);
-      expect(String(await rawFs.readFile(backupPath, "utf8"))).toBe(snapshot);
+      expect(String(await readText(fs, backupPath))).toBe(snapshot);
       expect(error).toBeInstanceOf(Error);
       expect((error as Error).message).toContain(failure.message);
       expect((error as Error).message).toContain(backupPath);
@@ -93,89 +93,89 @@ describe("failed-role document recovery", () => {
   );
 
   it("preserves malformed live edits without parsing or replacing them", async () => {
-    const { rawFs, runners, run, recoveryFiles } = createFixture();
+    const { fs, runners, run, recoveryFiles } = await createFixture();
     const edited = "---\nunfinished: [\nUser's unsaved draft\n";
     vi.mocked(runners.builder).mockImplementationOnce(async () => {
-      await rawFs.writeFile(docPath, edited);
+      await writeFuseFile(fs, docPath, new TextEncoder().encode(edited));
       throw new Error("builder failed");
     });
 
     await expect(run()).rejects.toThrow("builder failed");
-    expect(String(await rawFs.readFile(docPath, "utf8"))).toBe(edited);
+    expect(String(await readText(fs, docPath))).toBe(edited);
     expect(await recoveryFiles()).toHaveLength(1);
   });
 
   it("does not resurrect a document removed while the role runs", async () => {
-    const { rawFs, runners, run, recoveryFiles } = createFixture();
+    const { fs, runners, run, recoveryFiles } = await createFixture();
     vi.mocked(runners.builder).mockImplementationOnce(async () => {
-      await rawFs.unlink(docPath);
+      await removeFusePath(fs, docPath);
       throw new Error("builder failed");
     });
 
     await expect(run()).rejects.toThrow("builder failed");
-    await expect(rawFs.readFile(docPath, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readText(fs, docPath)).rejects.toMatchObject({ code: "ENOENT" });
     expect(await recoveryFiles()).toHaveLength(1);
   });
 
   it("retains live edits and both errors if the snapshot cannot be saved", async () => {
-    const { rawFs, fs, runners, run } = createFixture();
+    const { fs, runners, run } = await createFixture();
     let edited = "";
     const failure = new Error("builder failed");
     vi.mocked(runners.builder).mockImplementationOnce(async () => {
-      edited = `${await rawFs.readFile(docPath, "utf8")}\nUser requirement\n`;
-      await rawFs.writeFile(docPath, edited);
-      fs.writeFile = vi.fn().mockRejectedValue(new Error("disk full"));
+      edited = `${await readText(fs, docPath)}\nUser requirement\n`;
+      await writeFuseFile(fs, docPath, new TextEncoder().encode(edited));
+      fs.create = vi.fn().mockRejectedValue(new Error("disk full"));
       throw failure;
     });
 
     const error = await run().catch((error: unknown) => error);
-    expect(String(await rawFs.readFile(docPath, "utf8"))).toBe(edited);
+    expect(String(await readText(fs, docPath))).toBe(edited);
     expect((error as Error).message).toContain("builder failed");
     expect((error as Error).message).toContain("disk full");
     expect((error as Error).cause).toBe(failure);
   });
 
   it("does not create recovery files for successful roles", async () => {
-    const { run, recoveryFiles } = createFixture();
+    const { run, recoveryFiles } = await createFixture();
     await expect(run()).resolves.toMatchObject({ state: "completed" });
     expect(await recoveryFiles()).toEqual([]);
   });
 
   it("keeps separate snapshots across repeated failures", async () => {
-    const { rawFs, runners, run, recoveryFiles } = createFixture();
+    const { fs, runners, run, recoveryFiles } = await createFixture();
     vi.mocked(runners.builder).mockRejectedValue(new Error("builder failed"));
     await expect(run()).rejects.toThrow("builder failed");
     const firstBackup = (await recoveryFiles())[0]!;
-    const edited = `${await rawFs.readFile(docPath, "utf8")}\nUser requirement\n`;
-    await rawFs.writeFile(docPath, edited);
+    const edited = `${await readText(fs, docPath)}\nUser requirement\n`;
+    await writeFuseFile(fs, docPath, new TextEncoder().encode(edited));
 
     await expect(run()).rejects.toThrow("builder failed");
     const backups = await recoveryFiles();
     expect(backups).toHaveLength(2);
     expect(
-      String(await rawFs.readFile(path.join(path.dirname(docPath), firstBackup), "utf8"))
+      String(await readText(fs, path.join(path.dirname(docPath), firstBackup)))
     ).toBe(original);
     const secondBackup = backups.find((name) => name !== firstBackup)!;
     expect(
-      String(await rawFs.readFile(path.join(path.dirname(docPath), secondBackup), "utf8"))
+      String(await readText(fs, path.join(path.dirname(docPath), secondBackup)))
     ).toBe(edited);
   });
 
   it("does not overwrite edits made while the recovery snapshot is being saved", async () => {
-    const { rawFs, fs, runners, run } = createFixture();
-    const writeFile = fs.writeFile.bind(fs);
+    const { fs, runners, run } = await createFixture();
+    const create = fs.create!.bind(fs);
     let edited = "";
-    fs.writeFile = async (filePath, content, options) => {
-      if (filePath.includes(".recovery-")) {
-        edited = `${await rawFs.readFile(docPath, "utf8")}\nLate user requirement\n`;
-        await writeFile(docPath, edited, { encoding: "utf8" });
+    fs.create = async (parent, name, options) => {
+      if (new TextDecoder().decode(name).includes(".recovery-")) {
+        edited = `${await readText(fs, docPath)}\nLate user requirement\n`;
+        await writeFuseFile(fs, docPath, new TextEncoder().encode(edited));
       }
-      await writeFile(filePath, content, options);
+      return create(parent, name, options);
     };
     vi.mocked(runners.builder).mockRejectedValue(new Error("builder failed"));
 
     await expect(run()).rejects.toThrow("builder failed");
     expect(edited).toContain("Late user requirement");
-    expect(String(await rawFs.readFile(docPath, "utf8"))).toBe(edited);
+    expect(String(await readText(fs, docPath))).toBe(edited);
   });
 });

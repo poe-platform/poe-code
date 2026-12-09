@@ -11352,7 +11352,7 @@ mod tests {
         let vfs = MemoryVfs::with_limits(crate::vfs::MemoryVfsLimits {
             max_file_bytes: 4,
             ..Default::default()
-        });
+        }).unwrap();
         vfs.write_file("/src", b"old\n").unwrap();
         let patch = "*** Begin Patch\n*** Update File: src\n*** Move to: dest\n@@\n-old\n+oversized\n*** End Patch";
         let result = cmd_apply_patch(&[], patch, "/", &vfs);

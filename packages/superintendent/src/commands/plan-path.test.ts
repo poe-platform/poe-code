@@ -1,3 +1,4 @@
+import { createFs } from "../../testing/filesystem.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { readMergedDocumentMock, readMergedDocumentReadonlyMock } = vi.hoisted(() => ({
@@ -31,11 +32,11 @@ afterEach(() => {
 describe("superintendent plan-path command", () => {
   it("reads configuration without triggering repair writes", async () => {
     process.env.HOME = "/home/test";
-    vi.spyOn(process, "cwd").mockReturnValue("/tmp");
-    const { planPathCommand } = await import("./plan-path.js");
+    
+    const { createPlanPathCommand } = await import("./plan-path.js");
 
-    await expect(planPathCommand.handler({} as never)).resolves.toEqual({
-      planDirectory: "/tmp/docs/plans"
+    await expect(createPlanPathCommand({ fs: await createFs(), cwd: "/repo", homeDir: "/home/test" }).handler({} as never)).resolves.toEqual({
+      planDirectory: "/repo/docs/plans"
     });
     expect(readMergedDocumentReadonlyMock).toHaveBeenCalledOnce();
     expect(readMergedDocumentMock).not.toHaveBeenCalled();

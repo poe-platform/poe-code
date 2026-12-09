@@ -1,6 +1,7 @@
 import { posixPath as path } from "@poe-code/safe-fs";
-import { MemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { superintendentFileSystem } from "../filesystem.js";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { resolveWorkflowPath } from "@poe-code/agent-harness-tools";
 import { isMap, parseDocument, type YAMLMap } from "yaml";
 import {
@@ -8,15 +9,10 @@ import {
   superintendentDocumentSchemaId,
   type SuperintendentDoc
 } from "../document/parse.js";
-import {
-  runLoop,
-  type AgentRunInput,
-  type AgentRunResult,
-  type SuperintendentFileSystem
-} from "../runtime/loop.js";
+import { runLoop, type AgentRunInput, type AgentRunResult } from "../runtime/loop.js";
 import type { WorkflowTransition } from "../runtime/workflow-tool.js";
 
-type SimulationFs = SuperintendentFileSystem;
+type SimulationFs = FuseFileSystem;
 type SuperintendentRunResult = Awaited<ReturnType<typeof runLoop>>;
 
 type TurnOutput = {
@@ -73,7 +69,6 @@ async function createSimulationFs(options: SimulationOptions): Promise<{
   absoluteDocPath: string;
   cwd: string;
   homeDir: string;
-  rawFs: SimulationFs;
 }> {
   const cwd = "/repo";
   const homeDir = "/home/test";
@@ -92,50 +87,38 @@ async function createSimulationFs(options: SimulationOptions): Promise<{
       ])
     )
   };
-  const provider = new MemoryFileSystem();
-  const rawFs = superintendentFileSystem(provider);
-  for (const [filePath, content] of Object.entries(files)) {
-    await fsWriteFile(rawFs, filePath, content);
-  }
-  const fs: SimulationFs = {
-    ...rawFs,
-    async writeFile(filePath, content, options) {
-      await rawFs.mkdir(path.dirname(filePath), { recursive: true });
-      await rawFs.writeFile(filePath, content, options);
-    },
-    async rename(oldPath, newPath) {
-      await rawFs.mkdir(path.dirname(newPath), { recursive: true });
-      await rawFs.rename(oldPath, newPath);
+  const fs = createMemoryFuseFileSystem();
+  try {
+    for (const [filePath, content] of Object.entries(files)) {
+      await fsWriteFile(fs, filePath, content);
     }
-  };
+  } catch (error) {
+    await fs.destroy().catch(() => undefined);
+    throw error;
+  }
 
   return {
     fs,
     docPath,
     absoluteDocPath,
     cwd,
-    homeDir,
-    rawFs
+    homeDir
   };
 }
 
 async function applyFileChanges(
-  rawFs: SimulationFs,
+  fs: SimulationFs,
   cwd: string,
   changes: Record<string, string>
 ): Promise<void> {
   for (const [filePath, content] of Object.entries(changes)) {
-    await fsWriteFile(rawFs, path.join(cwd, filePath), content);
+    await fsWriteFile(fs, path.join(cwd, filePath), content);
   }
 }
 
-async function fsWriteFile(
-  rawFs: SimulationFs,
-  absolutePath: string,
-  content: string
-): Promise<void> {
-  await rawFs.mkdir(path.dirname(absolutePath), { recursive: true });
-  await rawFs.writeFile(absolutePath, content, { encoding: "utf8" });
+async function fsWriteFile(fs: SimulationFs, absolutePath: string, content: string): Promise<void> {
+  await mkdirFusePath(fs, path.dirname(absolutePath), { recursive: true });
+  await writeFuseFile(fs, absolutePath, new TextEncoder().encode(content));
 }
 
 function normalizeAgentResult(output: TurnOutput): AgentRunResult {
@@ -234,17 +217,24 @@ export function createSuperintendentSimulation(options: SimulationOptions): {
 } {
   return {
     async run(): Promise<SimulationResult> {
-      const { fs, docPath, absoluteDocPath, cwd, homeDir, rawFs } = await createSimulationFs(options);
+      const { fs, docPath, absoluteDocPath, cwd, homeDir } = await createSimulationFs(options);
       const turns = [...options.turns];
       const prompts: string[] = [];
       const runs: SimulationRun[] = [];
 
       const readFile = async (filePath: string): Promise<string> =>
-        fs.readFile(path.join(cwd, filePath), "utf8");
+        new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+          await readFuseFile(fs, path.join(cwd, filePath))
+        );
       const writeFile = async (filePath: string, content: string): Promise<void> =>
-        fsWriteFile(rawFs, path.join(cwd, filePath), content);
+        fsWriteFile(fs, path.join(cwd, filePath), content);
       const readDoc = async (): Promise<SuperintendentDoc> =>
-        parseSuperintendentDoc(absoluteDocPath, await fs.readFile(absoluteDocPath, "utf8"));
+        parseSuperintendentDoc(
+          absoluteDocPath,
+          new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+            await readFuseFile(fs, absoluteDocPath)
+          )
+        );
       const failureContext: SimulationFailureContext = {
         prompts,
         runs,
@@ -279,7 +269,7 @@ export function createSuperintendentSimulation(options: SimulationOptions): {
             }
 
             if (turn.fileChanges) {
-              await applyFileChanges(rawFs, cwd, turn.fileChanges);
+              await applyFileChanges(fs, cwd, turn.fileChanges);
             }
 
             return normalizeAgentResult(turn.output);

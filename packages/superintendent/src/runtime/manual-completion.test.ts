@@ -1,14 +1,15 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { setImmediate } from "node:timers/promises";
-import { createFsFromVolume, Volume } from "memfs";
+import { createFs, readText } from "../../testing/filesystem.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { describe, expect, it, vi } from "vitest";
-import { completeCommand } from "../commands/complete.js";
+import { createCompleteCommand } from "../commands/complete.js";
 import { transitionState } from "../document/write.js";
 import {
   runLoop,
   type AgentRunInput,
   type AgentRunResult,
-  type LoopCallbacks,
-  type SuperintendentFileSystem
+  type LoopCallbacks
 } from "./loop.js";
 
 const docPath = "/repo/docs/plans/manual-completion.md";
@@ -64,27 +65,18 @@ status:
 `;
 }
 
-function fixture(state = "in_progress", allDone = false) {
-  const rawFs = createFsFromVolume(
-    Volume.fromJSON({ [docPath]: document(state, allDone) }, "/")
-  ).promises;
-  const fs = rawFs as unknown as SuperintendentFileSystem;
+async function fixture(state = "in_progress", allDone = false) {
+  const fs = await createFs({ [docPath]: document(state, allDone) });
   const options = { docPath, cwd: "/repo", homeDir: "/home/fixture", fs };
-  const content = async () => String(await rawFs.readFile(docPath, "utf8"));
+  const content = async () => String(await readText(fs, docPath));
   const complete = async (dryRun = false) => {
-    const result = await completeCommand.handler!({
+    const result = await createCompleteCommand({ fs, cwd: "/repo", homeDir: "/home/fixture" }).handler!({
       params: { path: docPath, reason, dryRun },
-      fs: {
-        lstat: rawFs.lstat.bind(rawFs),
-        readFile: rawFs.readFile.bind(rawFs),
-        writeFile: rawFs.writeFile.bind(rawFs),
-        rename: rawFs.rename.bind(rawFs),
-        unlink: rawFs.unlink.bind(rawFs)
-      }
+
     } as never);
     return { result, content: await content() };
   };
-  return { rawFs, fs, options, content, complete };
+  return { fs, options, content, complete };
 }
 
 function roleFor(input: AgentRunInput): Role {
@@ -120,7 +112,7 @@ describe("manual completion during live roles", () => {
   for (const target of roles) {
     for (const fails of [false, true]) {
       it(`preserves completion while ${target} ${fails ? "fails" : "finishes"}`, async () => {
-        const current = fixture(target === "owner" ? "review" : "in_progress");
+        const current = await fixture(target === "owner" ? "review" : "in_progress");
         const started = deferred();
         const release = deferred();
         const failed = vi.fn();
@@ -163,13 +155,13 @@ describe("manual completion during live roles", () => {
           stateChanges.slice(changesAtCompletion).every((state) => state === "completed")
         ).toBe(true);
         expect(failed).not.toHaveBeenCalled();
-        expect(await current.rawFs.readdir("/repo/docs/plans")).toEqual(["manual-completion.md"]);
+        expect(await readFuseDirectory(current.fs, "/repo/docs/plans").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).toEqual(["manual-completion.md"]);
       });
     }
   }
 
   it("honors completion during a review coordinator exchange", async () => {
-    const current = fixture("review", true);
+    const current = await fixture("review", true);
     const started = deferred();
     const release = deferred();
     const runAgent = vi.fn(async (input: AgentRunInput) => {
@@ -210,7 +202,7 @@ describe("manual completion during live roles", () => {
   });
 
   it("gives persisted completion precedence over abort rollback", async () => {
-    const current = fixture();
+    const current = await fixture();
     const controller = new AbortController();
     const started = deferred();
     const release = deferred();
@@ -230,7 +222,7 @@ describe("manual completion during live roles", () => {
   });
 
   it("honors a completed document edited directly while a builder runs", async () => {
-    const current = fixture();
+    const current = await fixture();
     const started = deferred();
     const release = deferred();
     const runAgent = vi.fn(async () => {
@@ -241,7 +233,7 @@ describe("manual completion during live roles", () => {
     const running = runLoop({ ...current.options, runAgent });
     await started.promise;
     const completed = transitionState(docPath, await current.content(), "completed");
-    await current.rawFs.writeFile(docPath, completed);
+    await writeFuseFile(current.fs, docPath, new TextEncoder().encode(completed));
     release.resolve();
     expect(await running).toMatchObject({ state: "completed", stopReason: "completed" });
     expect(await current.content()).toBe(completed);
@@ -252,7 +244,7 @@ describe("manual completion during live roles", () => {
 describe("completion before deferred role dispatch", () => {
   for (const target of ["builder", "inspector", "superintendent", "owner"] as const) {
     it(`does not dispatch ${target} after its callback wrapper resumes`, async () => {
-      const current = fixture(target === "owner" ? "review" : "in_progress");
+      const current = await fixture(target === "owner" ? "review" : "in_progress");
       const started = deferred();
       const release = deferred();
       const runAgent = vi.fn(async (input: AgentRunInput) => response(roleFor(input)));
@@ -278,20 +270,20 @@ describe("completion before deferred role dispatch", () => {
 });
 
 it("does not let an already prepared loop status write overwrite completion", async () => {
-  const current = fixture();
+  const current = await fixture();
   const prepared = deferred();
   const releaseWrite = deferred();
   const releaseBuilder = deferred();
   let held = false;
-  const fs: SuperintendentFileSystem = {
+  const fs: FuseFileSystem = {
     ...current.fs,
-    rename: async (from, to) => {
-      if (!held && to === docPath) {
+    rename: async (fromParent, from, toParent, to, options) => {
+      if (!held && new TextDecoder().decode(to) === "manual-completion.md") {
         held = true;
         prepared.resolve();
         await releaseWrite.promise;
       }
-      await current.fs.rename(from, to);
+      await current.fs.rename!(fromParent, from, toParent, to, options);
     }
   };
   const runAgent = vi.fn(async () => {
@@ -311,7 +303,7 @@ it("does not let an already prepared loop status write overwrite completion", as
 });
 
 it("does not treat a dry-run completion as a stop request", async () => {
-  const current = fixture();
+  const current = await fixture();
   const started = deferred();
   const release = deferred();
   const runAgent = vi.fn(async (input: AgentRunInput) => {

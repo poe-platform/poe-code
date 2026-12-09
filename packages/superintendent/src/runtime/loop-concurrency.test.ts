@@ -1,8 +1,8 @@
-import { createFsFromVolume, Volume } from "memfs";
+import { createFs, readText } from "../../testing/filesystem.js";
 import { describe, expect, it, vi } from "vitest";
 import { parseSuperintendentDoc } from "../document/parse.js";
 import { withAutonomousAgentRunner } from "./agent-runner.js";
-import { runLoop, type AgentRunInput, type AgentRunResult, type SuperintendentFileSystem } from "./loop.js";
+import { runLoop, type AgentRunInput, type AgentRunResult } from "./loop.js";
 
 const external = vi.hoisted(() => ({ run: vi.fn(async () => { throw new Error("Unexpected external execution"); }) }));
 vi.mock("@poe-code/agent-harness-tools", async (importOriginal) => ({
@@ -23,7 +23,7 @@ function deferred() {
   return { promise, resolve };
 }
 
-function fixture(name: string, blockedRole: Role = "builder", withSignal = true) {
+async function fixture(name: string, blockedRole: Role = "builder", withSignal = true) {
   const docPath = `/repo-${name}/docs/plans/loop.md`;
   const content = `---
 kind: superintendent
@@ -56,7 +56,7 @@ status:
 
 - [ ] Keep the task for ${name} unchanged.
 `;
-  const rawFs = createFsFromVolume(Volume.fromJSON({ [docPath]: content }, "/")).promises;
+  const rawFs = await createFs({ [docPath]: content });
   const controller = new AbortController();
   const entered = deferred();
   const release = deferred();
@@ -87,14 +87,14 @@ status:
       cwd: `/repo-${name}`,
       homeDir: "/home/fixture",
       logDir: `/logs/${name}`,
-      fs: rawFs as unknown as SuperintendentFileSystem,
+      fs: rawFs,
       runAgent,
       ...(withSignal ? { signal: controller.signal } : {})
     }
   };
 }
 
-function assertOwnedCalls(current: ReturnType<typeof fixture>, count: number = roles.length) {
+function assertOwnedCalls(current: Awaited<ReturnType<typeof fixture>>, count: number = roles.length) {
   expect(current.runAgent).toHaveBeenCalledTimes(count);
   for (const [input] of current.runAgent.mock.calls) {
     expect(taskPrompt(input).startsWith(`${current.name}:`)).toBe(true);
@@ -105,8 +105,8 @@ function assertOwnedCalls(current: ReturnType<typeof fixture>, count: number = r
 }
 
 async function withOverlappingLoops(
-  first: ReturnType<typeof fixture>,
-  second: ReturnType<typeof fixture>,
+  first: Awaited<ReturnType<typeof fixture>>,
+  second: Awaited<ReturnType<typeof fixture>>,
   operation: (runs: { first: ReturnType<typeof runLoop>; second: ReturnType<typeof runLoop> }) => Promise<void>
 ) {
   const fallback = vi.fn(async () => { throw new Error("Unexpected outer runner"); });
@@ -136,8 +136,8 @@ async function withOverlappingLoops(
 
 describe("independent Superintendent loop contexts", () => {
   it.each(roles)("keeps every role on its own runner while another loop's %s is pending", async (role) => {
-    const first = fixture("A");
-    const second = fixture("B", role);
+    const first = await fixture("A");
+    const second = await fixture("B", role);
     await withOverlappingLoops(first, second, async (runs) => {
       first.release.resolve();
       await expect(runs.first).resolves.toMatchObject({ state: "completed", stopReason: "completed" });
@@ -147,7 +147,7 @@ describe("independent Superintendent loop contexts", () => {
       await expect(runs.second).resolves.toMatchObject({ state: "completed", stopReason: "completed" });
       assertOwnedCalls(second);
       for (const current of [first, second]) {
-        const text = await current.rawFs.readFile(current.options.docPath, "utf8");
+        const text = await readText(current.rawFs, current.options.docPath);
         expect(parseSuperintendentDoc(current.options.docPath, String(text)).frontmatter.status.state).toBe("completed");
         expect(String(text)).toContain(`- [ ] Keep the task for ${current.name} unchanged.`);
       }
@@ -155,8 +155,8 @@ describe("independent Superintendent loop contexts", () => {
   });
 
   it.each(["first", "second"] as const)("aborting the %s loop does not cancel or replace the other runner", async (abortedName) => {
-    const first = fixture("A");
-    const second = fixture("B");
+    const first = await fixture("A");
+    const second = await fixture("B");
     const fixtures = { first, second };
     const survivorName = abortedName === "first" ? "second" : "first";
     await withOverlappingLoops(first, second, async (runs) => {
@@ -172,8 +172,8 @@ describe("independent Superintendent loop contexts", () => {
   });
 
   it("does not borrow another loop's signal when a caller omitted cancellation", async () => {
-    const first = fixture("A");
-    const second = fixture("B", "builder", false);
+    const first = await fixture("A");
+    const second = await fixture("B", "builder", false);
     await withOverlappingLoops(first, second, async (runs) => {
       first.release.resolve();
       await expect(runs.first).resolves.toMatchObject({ state: "completed" });

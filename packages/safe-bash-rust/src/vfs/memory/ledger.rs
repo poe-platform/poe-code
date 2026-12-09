@@ -5,15 +5,17 @@ use std::sync::{Arc, Mutex};
 /// current namespace and private publication input.
 #[derive(Debug)]
 pub(super) struct MemoryLedger {
-    used: Mutex<usize>,
+    used: Mutex<(usize, usize)>,
     maximum: usize,
+    maximum_units: usize,
 }
 
 impl MemoryLedger {
-    pub(super) fn new(maximum: usize) -> Arc<Self> {
+    pub(super) fn new(maximum: usize, maximum_units: usize) -> Arc<Self> {
         Arc::new(Self {
-            used: Mutex::new(0),
+            used: Mutex::new((0, 0)),
             maximum,
+            maximum_units,
         })
     }
 
@@ -21,20 +23,23 @@ impl MemoryLedger {
         self: &Arc<Self>,
         minimum: usize,
         preferred: usize,
+        units: usize,
     ) -> Result<Reservation, String> {
         let mut used = self
             .used
             .lock()
             .map_err(|_| "EIO: memory ledger poisoned")?;
-        let available = self.maximum - *used;
-        if minimum > available {
-            return Err("ENOSPC: retained memory limit exceeded".into());
+        let available = self.maximum - used.0;
+        if minimum > available || units > self.maximum_units - used.1 {
+            return Err("ENOSPC: retained memory or metadata limit exceeded".into());
         }
         let bytes = preferred.min(available).max(minimum);
-        *used += bytes;
+        used.0 += bytes;
+        used.1 += units;
         Ok(Reservation {
             ledger: self.clone(),
             bytes,
+            units,
         })
     }
 }
@@ -43,6 +48,7 @@ impl MemoryLedger {
 pub(super) struct Reservation {
     ledger: Arc<MemoryLedger>,
     bytes: usize,
+    units: usize,
 }
 
 impl Reservation {
@@ -50,14 +56,14 @@ impl Reservation {
         if bytes > self.bytes {
             let mut extra = self
                 .ledger
-                .reserve(bytes - self.bytes, bytes - self.bytes)?;
+                .reserve(bytes - self.bytes, bytes - self.bytes, 0)?;
             extra.bytes = 0;
         } else {
-            *self
-                .ledger
+            self.ledger
                 .used
                 .lock()
-                .map_err(|_| "EIO: memory ledger poisoned")? -= self.bytes - bytes;
+                .map_err(|_| "EIO: memory ledger poisoned")?
+                .0 -= self.bytes - bytes;
         }
         self.bytes = bytes;
         Ok(())
@@ -66,13 +72,17 @@ impl Reservation {
     pub(super) fn merge(&mut self, mut extra: Self) {
         debug_assert!(Arc::ptr_eq(&self.ledger, &extra.ledger));
         self.bytes += extra.bytes;
+        self.units += extra.units;
+        extra.units = 0;
         extra.bytes = 0;
     }
 }
 
 impl Drop for Reservation {
     fn drop(&mut self) {
-        *self.ledger.used.lock().unwrap() -= self.bytes;
+        let mut used = self.ledger.used.lock().unwrap();
+        used.0 -= self.bytes;
+        used.1 -= self.units;
     }
 }
 
@@ -88,12 +98,16 @@ impl Allocation {
     pub(super) fn empty(ledger: Arc<MemoryLedger>) -> Self {
         Self {
             data: Vec::new(),
-            reservation: Reservation { ledger, bytes: 0 },
+            reservation: Reservation {
+                ledger,
+                bytes: 0,
+                units: 0,
+            },
         }
     }
 
     fn allocate(ledger: &Arc<MemoryLedger>, size: usize, preferred: usize) -> Result<Self, String> {
-        let reservation = ledger.reserve(size, preferred)?;
+        let reservation = ledger.reserve(size, preferred, 0)?;
         let mut data = Vec::new();
         data.try_reserve_exact(reservation.bytes)
             .map_err(|_| "ENOSPC: insufficient memory")?;
@@ -124,12 +138,13 @@ impl Allocation {
     ) -> Result<(), String> {
         if size > self.data.capacity() {
             let available = self.reservation.ledger.maximum
-                - *self
+                - self
                     .reservation
                     .ledger
                     .used
                     .lock()
-                    .map_err(|_| "EIO: memory ledger poisoned")?;
+                    .map_err(|_| "EIO: memory ledger poisoned")?
+                    .0;
             let first_block = self.data.is_empty() && (8192..=65536).contains(&size);
             let unlimited = limits.max_total_bytes == usize::MAX
                 && limits.max_file_bytes == usize::MAX
@@ -184,7 +199,7 @@ mod tests {
 
     #[test]
     fn replacement_peak_and_failure_keep_the_old_allocation_charged() {
-        let ledger = MemoryLedger::new(6);
+        let ledger = MemoryLedger::new(6, usize::MAX);
         let mut data = Allocation::copy(&ledger, b"abc", 3).unwrap();
         assert!(
             data.resize(
@@ -199,7 +214,7 @@ mod tests {
             .starts_with("ENOSPC:")
         );
         assert_eq!(data.as_slice(), b"abc");
-        assert_eq!(*ledger.used.lock().unwrap(), 3);
+        assert_eq!(ledger.used.lock().unwrap().0, 3);
         drop(data);
         let data = Allocation::copy(&ledger, b"abcdef", 6).unwrap();
         assert_eq!(data.len(), 6);
@@ -207,7 +222,7 @@ mod tests {
 
     #[test]
     fn growth_clamps_slack_and_returns_capacity_after_the_last_owner() {
-        let ledger = MemoryLedger::new(100);
+        let ledger = MemoryLedger::new(100, usize::MAX);
         let mut data = Allocation::empty(ledger.clone());
         data.resize(
             1,
@@ -218,7 +233,7 @@ mod tests {
             0,
         )
         .unwrap();
-        assert_eq!(*ledger.used.lock().unwrap(), 64);
+        assert_eq!(ledger.used.lock().unwrap().0, 64);
         data.resize(
             64,
             &MemoryVfsLimits {
@@ -228,7 +243,7 @@ mod tests {
             0,
         )
         .unwrap();
-        assert_eq!(*ledger.used.lock().unwrap(), 64);
+        assert_eq!(ledger.used.lock().unwrap().0, 64);
         assert!(
             data.resize(
                 65,
@@ -243,8 +258,8 @@ mod tests {
         let data = Arc::new(data);
         let held = data.clone();
         drop(data);
-        assert_eq!(*ledger.used.lock().unwrap(), 64);
+        assert_eq!(ledger.used.lock().unwrap().0, 64);
         drop(held);
-        assert_eq!(*ledger.used.lock().unwrap(), 0);
+        assert_eq!(ledger.used.lock().unwrap().0, 0);
     }
 }

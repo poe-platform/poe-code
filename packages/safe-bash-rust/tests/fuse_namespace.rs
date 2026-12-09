@@ -192,7 +192,7 @@ fn namespace_moves_and_links_validate_every_derived_key_before_effects() {
     let storage = MemoryVfs::with_limits(safe_bash_rust::vfs::MemoryVfsLimits {
         max_path_components: 4,
         ..Default::default()
-    });
+    }).unwrap();
     storage.mkdir_all("/source/sub").unwrap();
     storage.write_file("/source/sub/file", b"data").unwrap();
     storage.mkdir_all("/a/b/c/d").unwrap();

@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
 import { parseTaskBoard } from "./document/tasks.js";
 import {
@@ -1536,7 +1537,7 @@ describe("createSuperintendentSimulation", () => {
     const finalDoc = await error!.readDoc!();
     const finalTaskBoard = parseTaskBoard(finalDoc.body);
 
-    const backups = (await error!.fs!.readdir("/repo/.poe-code/superintendent")).filter((name) =>
+    const backups = (await readFuseDirectory(error!.fs!, "/repo/.poe-code/superintendent").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).filter((name) =>
       name.endsWith(".bak")
     );
     expect(backups).toHaveLength(1);

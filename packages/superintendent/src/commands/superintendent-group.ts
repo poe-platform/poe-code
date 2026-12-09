@@ -1,3 +1,7 @@
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { openDefaultFileSystem } from "#superintendent-filesystem";
+import type { SuperintendentCommandRuntime } from "../filesystem.js";
 import { host } from "#superintendent-command-platform";
 import { posixPath as path } from "@poe-code/safe-fs";
 import { S, UserError, defineCommand, defineGroup } from "toolcraft/runtime";
@@ -6,16 +10,11 @@ import { hasOwnErrorCode } from "../error-codes.js";
 import {
   parseSuperintendentDoc,
   resolveSuperintendentDoc,
-  type SuperintendentDoc,
-  type SuperintendentDocumentFileSystem
+  type SuperintendentDoc
 } from "../document/parse.js";
 import { hasTaskBoard, parseTaskBoard } from "../document/tasks.js";
-import {
-  builderGroup,
-  createBuilderGroup,
-  type BuilderGroupRunners
-} from "./builder-group.js";
-import { completeCommand } from "./complete.js";
+import { builderGroup, createBuilderGroup, type BuilderGroupRunners } from "./builder-group.js";
+import { completeCommand, createCompleteCommand } from "./complete.js";
 import { installCommand } from "./install.js";
 import {
   inspectorGroup,
@@ -23,11 +22,7 @@ import {
   type InspectorGroupRunners
 } from "./inspector-group.js";
 import { planPathCommand } from "./plan-path.js";
-import {
-  runCommand,
-  createRunMcpCommand,
-  type RunMcpCommandRunners
-} from "./run.js";
+import { runCommand, createRunMcpCommand, type RunMcpCommandRunners } from "./run.js";
 
 export type ValidationProblem = {
   level: "error" | "warning";
@@ -45,77 +40,107 @@ const validateParams = S.Object({
   path: S.String({ description: "Path to the superintendent markdown document" })
 });
 
-export const validateCommand = defineCommand({
-  name: "validate",
-  description: "Validate a superintendent markdown document.",
-  positional: ["path"],
-  params: validateParams,
-  scope: ["cli", "mcp", "sdk"],
-  handler: async ({ params, fs }) => {
-    const content = await readDocument(params.path, fs);
-    return validateSuperintendentDocumentWithExtends(params.path, content, fs);
-  },
-  render: {
-    rich: (result, { logger }) => {
-      const errors = result.problems.filter((problem) => problem.level === "error");
-      const warnings = result.problems.filter((problem) => problem.level === "warning");
+export function createValidateCommand(runtime?: SuperintendentCommandRuntime) {
+  return defineCommand({
+    name: "validate",
+    description: "Validate a superintendent markdown document.",
+    positional: ["path"],
+    params: validateParams,
+    scope: ["cli", "mcp", "sdk"],
+    handler: async ({ params }) => {
+      const fs = runtime?.fs ?? (await openDefaultFileSystem("/"));
+      let failed = false;
+      try {
+        const docPath = path.resolve(runtime?.cwd ?? host.cwd(), params.path);
 
-      if (result.valid) {
-        logger.success("Superintendent document is valid.");
-      } else {
-        logger.error(
-          `Superintendent document is invalid (${errors.length} error${errors.length === 1 ? "" : "s"}).`
-        );
-      }
-
-      if (warnings.length > 0) {
-        logger.warn(`${warnings.length} warning${warnings.length === 1 ? "" : "s"} found.`);
-      }
-
-      if (result.extends !== undefined) {
-        logger.message(`extends: ${result.extends}`);
-      }
-
-      if (result.merged !== undefined) {
-        logger.message(`merged: ${result.merged.join(", ")}`);
-      }
-
-      if (result.problems.length === 0) {
-        return;
-      }
-
-      logger.message(text.section("Problems:"));
-
-      for (const problem of result.problems) {
-        logger.message(`- ${capitalize(problem.level)}: ${problem.message}`);
+        const content = await readDocument(docPath, fs);
+        return await validateSuperintendentDocumentWithExtends(docPath, content, fs);
+      } catch (error) {
+        failed = true;
+        throw error;
+      } finally {
+        if (!runtime)
+          await fs.destroy().catch((error) => {
+            if (!failed) throw error;
+          });
       }
     },
-    markdown: (result) => renderValidationMarkdown(result),
-    json: (result) => result
-  }
-});
+    render: {
+      rich: (result, { logger }) => {
+        const errors = result.problems.filter((problem) => problem.level === "error");
+        const warnings = result.problems.filter((problem) => problem.level === "warning");
+
+        if (result.valid) {
+          logger.success("Superintendent document is valid.");
+        } else {
+          logger.error(
+            `Superintendent document is invalid (${errors.length} error${errors.length === 1 ? "" : "s"}).`
+          );
+        }
+
+        if (warnings.length > 0) {
+          logger.warn(`${warnings.length} warning${warnings.length === 1 ? "" : "s"} found.`);
+        }
+
+        if (result.extends !== undefined) {
+          logger.message(`extends: ${result.extends}`);
+        }
+
+        if (result.merged !== undefined) {
+          logger.message(`merged: ${result.merged.join(", ")}`);
+        }
+
+        if (result.problems.length === 0) {
+          return;
+        }
+
+        logger.message(text.section("Problems:"));
+
+        for (const problem of result.problems) {
+          logger.message(`- ${capitalize(problem.level)}: ${problem.message}`);
+        }
+      },
+      markdown: (result) => renderValidationMarkdown(result),
+      json: (result) => result
+    }
+  });
+}
+
+export const validateCommand = createValidateCommand();
 
 export const superintendentGroup = defineGroup({
   name: "superintendent",
   description: "Superintendent workflow commands.",
   scope: ["cli", "mcp", "sdk"],
-  children: [runCommand, validateCommand, completeCommand, installCommand, planPathCommand, builderGroup, inspectorGroup]
+  children: [
+    runCommand,
+    validateCommand,
+    completeCommand,
+    installCommand,
+    planPathCommand,
+    builderGroup,
+    inspectorGroup
+  ]
 });
 
-export type SuperintendentMcpGroupRunners =
-  RunMcpCommandRunners & BuilderGroupRunners & InspectorGroupRunners;
+export type SuperintendentMcpGroupRunners = RunMcpCommandRunners &
+  BuilderGroupRunners &
+  InspectorGroupRunners;
 
-export function createSuperintendentMcpGroup(runners?: SuperintendentMcpGroupRunners) {
+export function createSuperintendentMcpGroup(
+  runners?: SuperintendentMcpGroupRunners,
+  runtime?: SuperintendentCommandRuntime
+) {
   return defineGroup({
     name: "superintendent",
     description: "Superintendent workflow commands.",
     scope: ["mcp"],
     children: [
-      createRunMcpCommand(runners),
-      validateCommand,
-      completeCommand,
-      createBuilderGroup(runners),
-      createInspectorGroup(runners)
+      createRunMcpCommand(runners, runtime),
+      createValidateCommand(runtime),
+      createCompleteCommand(runtime),
+      createBuilderGroup(runners, runtime),
+      createInspectorGroup(runners, runtime)
     ]
   });
 }
@@ -141,7 +166,7 @@ export function validateSuperintendentDocument(
 export async function validateSuperintendentDocumentWithExtends(
   filePath: string,
   content: string,
-  fs: SuperintendentDocumentFileSystem
+  fs: FuseFileSystem
 ): Promise<ValidationResult> {
   try {
     const resolved = await resolveSuperintendentDoc(filePath, content, fs);
@@ -206,12 +231,9 @@ function validateResolvedSuperintendentDocument(
   };
 }
 
-async function readDocument(
-  filePath: string,
-  fs: { readFile(path: string, encoding?: BufferEncoding): Promise<string> }
-): Promise<string> {
+async function readDocument(filePath: string, fs: FuseFileSystem): Promise<string> {
   try {
-    return await fs.readFile(filePath, "utf8");
+    return new TextDecoder("utf-8", { ignoreBOM: true }).decode(await readFuseFile(fs, filePath));
   } catch (error) {
     if (hasCode(error, "ENOENT")) {
       throw new UserError(`Superintendent document not found: ${filePath}`);

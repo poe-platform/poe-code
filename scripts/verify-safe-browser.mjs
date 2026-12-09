@@ -9,7 +9,7 @@ const consumer = resolve(process.argv[2] ?? ".");
 await build({
   absWorkingDir: consumer,
   entryPoints: ["safe-packages-htmlq-mixed.mjs"],
-  bundle: true, platform: "browser", conditions: ["workerd", "browser"],
+  bundle: true, platform: "browser", target: "es2022", conditions: ["workerd", "browser"],
   format: "esm", loader: { ".wasm": "binary" }, outfile: "htmlq-mixed.mjs",
 });
 await import(pathToFileURL(resolve(consumer, "htmlq-mixed.mjs")).href);

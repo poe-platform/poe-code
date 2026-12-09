@@ -781,7 +781,7 @@ mod tests {
             let fs = MemoryVfs::with_limits(MemoryVfsLimits {
                 max_file_bytes: limit,
                 ..Default::default()
-            });
+            }).unwrap();
             let output = format!("/output/{name}.xlsx");
             fs.write_file(&input, source.as_bytes()).unwrap();
             fs.mkdir_all("/output").unwrap();
@@ -1379,7 +1379,7 @@ mod tests {
             let fs = MemoryVfs::with_limits(MemoryVfsLimits {
                 max_file_bytes: 8,
                 ..Default::default()
-            });
+            }).unwrap();
             fs.write_file("/input.csv", b"a\"\"\"b\n").unwrap();
             fs.mkdir_all("/out").unwrap();
             let output = format!("/out/input.{target}");
@@ -1622,7 +1622,7 @@ mod tests {
             let fs = MemoryVfs::with_limits(MemoryVfsLimits {
                 max_file_bytes: limit,
                 ..Default::default()
-            });
+            }).unwrap();
             fs.write_file("/source.csv", source.as_bytes()).unwrap();
             fs.mkdir_all("/output").unwrap();
             fs.write_file("/output/source.csv", b"old").unwrap();

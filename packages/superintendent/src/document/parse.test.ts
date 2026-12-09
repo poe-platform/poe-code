@@ -1,3 +1,4 @@
+import { createFs } from "../../testing/filesystem.js";
 import path from "node:path";
 import { UserError } from "toolcraft";
 import { describe, expect, it } from "vitest";
@@ -245,10 +246,7 @@ status:
 
 - [ ] Build it
 `;
-    const fs = {
-      readFile: async (target: string) => {
-        expect(target).toBe(path.resolve("docs/plans/_bases/coding.md"));
-        return `---
+    const fs = await createFs({ [path.resolve("docs/plans/_bases/coding.md")]: `---
 kind: superintendent-base
 version: 1
 builder:
@@ -269,9 +267,7 @@ owner:
   prompt: Approve from base.
 max_rounds: 25
 ---
-`;
-      }
-    };
+` });
 
     const { document: result } = await resolveSuperintendentDoc(
       "docs/plans/feature.md",
@@ -337,11 +333,7 @@ status:
 
 greps the output for \`{{\`
 `;
-    const fs = {
-      readFile: async () => {
-        throw new Error("readFile should not be called");
-      }
-    };
+    const fs = await createFs();
 
     const error = await resolveSuperintendentDoc("docs/plans/feature.md", content, fs).catch(
       (thrown: unknown) => thrown
@@ -390,11 +382,9 @@ status:
 
 - [ ] Build it
 `;
-    const fs = {
-      readFile: async () => `---
+    const fs = await createFs({ [path.resolve("docs/plans/_bases/coding.md")]: `---
 ${baseFrontmatter}---
-`
-    };
+` });
 
     await expect(resolveSuperintendentDoc("docs/plans/feature.md", content, fs)).rejects.toThrow(
       message

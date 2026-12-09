@@ -18,7 +18,7 @@ fn logical_file_byte_limit_excludes_symlink_targets() {
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_total_bytes: 0,
         ..Default::default()
-    });
+    }).unwrap();
     let fs = storage.fuse();
     let created = fs
         .symlink(fs.root(), b"link", b"target", &Default::default())
@@ -46,7 +46,7 @@ fn preserve_identity_publication_at_full_logical_file_byte_capacity() {
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_total_bytes: 3,
         ..Default::default()
-    });
+    }).unwrap();
     let fs = storage.fuse();
     write_fuse_file(&fs, b"/file", b"old", &Default::default()).unwrap();
     let original = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
@@ -88,7 +88,7 @@ fn preserve_identity_at_full_namespace_capacity() {
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_entries: 2, // root plus the named file; private input has no inode
         ..Default::default()
-    });
+    }).unwrap();
     let fs = storage.fuse();
     write_fuse_file(&fs, b"/file", b"old", &Default::default()).unwrap();
     let original = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
@@ -112,7 +112,7 @@ fn retained_replaced_file_stays_charged_until_release() {
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_total_bytes: 3,
         ..Default::default()
-    });
+    }).unwrap();
     let fs = storage.fuse();
     write_fuse_file(&fs, b"/file", b"old", &Default::default()).unwrap();
     let original = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
@@ -153,7 +153,7 @@ fn oversized_preserved_publication_is_atomic_and_releases_private_bytes() {
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_total_bytes: 3,
         ..Default::default()
-    });
+    }).unwrap();
     let fs = storage.fuse();
     write_fuse_file(&fs, b"/file", b"old", &Default::default()).unwrap();
     let original = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
@@ -191,7 +191,7 @@ fn replacement_backup_keeps_retained_versions_charged() {
         let storage = MemoryVfs::with_limits(MemoryVfsLimits {
             max_total_bytes: cap,
             ..Default::default()
-        });
+        }).unwrap();
         let fs = storage.fuse();
         write_fuse_file(&fs, b"/file", b"old", &Default::default()).unwrap();
         write_fuse_file(&fs, b"/backup", b"keep", &Default::default()).unwrap();
@@ -246,7 +246,7 @@ fn logical_capacity_tracks_current_inode_bytes_not_old_stream_versions() {
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_total_bytes: 4,
         ..Default::default()
-    });
+    }).unwrap();
     let fs = storage.fuse();
     write_fuse_file(&fs, b"/file", b"old!", &Default::default()).unwrap();
     let mut stream = storage.open_chunks("/file").unwrap();

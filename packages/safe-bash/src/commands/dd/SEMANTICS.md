@@ -15,7 +15,7 @@ These are source module paths, not claims of published package exports.
 `replace` defaults to false. No other command or device is installed.
 
 For device input, explicitly compose `createMountFuseFileSystem` with native
-routes for a memory root and `createDeviceFileSystem()` mounted at `/dev`, importing the latter from
+routes for a memory root and `createDeviceFuseFileSystem()` mounted at `/dev`, importing the latter from
 `src/fs/devices/index.ts`. Then, for example:
 
 ```sh

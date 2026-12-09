@@ -140,7 +140,7 @@ import {
 - `incrementRound`
 - `parseTaskBoard`
 - `hasTaskBoard`
-- types: `ResolvedSuperintendentDoc`, `SuperintendentDocumentFileSystem`, `SuperintendentDoc`, `SuperintendentFrontmatter`, `StatusBlock`, `TaskBoard`, `TaskItem`
+- types: `ResolvedSuperintendentDoc`, `SuperintendentDoc`, `SuperintendentFrontmatter`, `StatusBlock`, `TaskBoard`, `TaskItem`
 
 ### Runtime
 
@@ -151,9 +151,11 @@ import {
 - `resolveTemplate`
 - types: `LoopCallbacks`, `BuilderResult`, `InspectorResult`, `TemplateContext`
 
-Pass a SafeFS `FileSystem` as `fs`, explicit `cwd` and `homeDir`, and a `runAgent`
+Pass a SafeFS `FuseFileSystem` as `fs`, explicit `cwd` and `homeDir`, and a `runAgent`
 callback to `runLoop` or `runSuperintendentSequence` to run in Cloudflare Workers
 without Node compatibility. Each run keeps its storage and runner isolated.
+Injected filesystems belong to the caller; close them with `await fs.destroy()`
+when finished. Node defaults open and close their own filesystem for each run.
 Individual role functions accept an explicit `runner` option as well.
 
 ### State
@@ -175,14 +177,21 @@ Re-exported from `./testing/index.js`:
 - `ownerApproveTurn`
 - `ownerRejectTurn`
 
+Simulation results and failure contexts expose their native `fs`; call
+`await fs.destroy()` after inspecting the result.
+
 ### Commands
 
 - `superintendentGroup`
 - `createInstallCommand({ fs, cwd, homeDir, env })`
 - `createPlanPathCommand({ fs, cwd, homeDir, env })`
+- `createCompleteCommand(runtime)` and `createValidateCommand(runtime)`
+- `createRunCommand(runtime)` and `createRunMcpCommand(runners, runtime)`
+- `createBuilderGroup(runners, runtime)`, `createInspectorGroup(runners, runtime)`, and `createSuperintendentMcpGroup(runners, runtime)`
 
-The command factories accept SafeFS storage for installation and configuration
-lookup in Workers. Host subprocesses and interactive terminal dashboards require
+The command factories accept native SafeFS storage through
+`runtime: { fs, cwd, homeDir, env }` for installation, configuration and document
+operations in Workers. Host subprocesses and interactive terminal dashboards require
 Node.js; portable loop callers provide their own agent execution callback.
 
 ## Environment Variables

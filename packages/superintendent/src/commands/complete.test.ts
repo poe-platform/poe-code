@@ -1,11 +1,13 @@
-import { Volume, createFsFromVolume } from "memfs";
-import { defineGroup, type HandlerFs } from "toolcraft";
+import { createFs, readText } from "../../testing/filesystem.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { statFusePath, symlinkFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { defineGroup } from "toolcraft";
 import { createCommandTestHarness, fakeService, type RunResult } from "toolcraft/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseSuperintendentDoc } from "../document/parse.js";
-import { completeCommand } from "./complete.js";
+import { completeCommand, createCompleteCommand } from "./complete.js";
 
-const targetPath = "docs/plans/feature.md";
+const targetPath = "/repo/docs/plans/feature.md";
 const root = defineGroup({ name: "test", children: [completeCommand] });
 
 const document = `---
@@ -91,51 +93,20 @@ async function withObjectPrototypeCode<T>(code: string, callback: () => Promise<
   }
 }
 
-function createVolumeFs(volume: Volume, overrides: Partial<HandlerFs> = {}): HandlerFs {
-  const rawFs = createFsFromVolume(volume).promises;
-  const baseFs: HandlerFs = {
-    async readFile(filePath, encoding = "utf8") {
-      return String(await rawFs.readFile(filePath, encoding));
-    },
-    async lstat(filePath) {
-      const stat = await rawFs.lstat(filePath);
-      return { isSymbolicLink: () => stat.isSymbolicLink() };
-    },
-    async writeFile(filePath, content, options) {
-      await rawFs.writeFile(filePath, content, options);
-    },
-    async rename(fromPath, toPath) {
-      await rawFs.rename(fromPath, toPath);
-    },
-    async unlink(filePath) {
-      await rawFs.unlink(filePath);
-    },
-    async exists(filePath) {
-      try {
-        await rawFs.access(filePath);
-        return true;
-      } catch {
-        return false;
-      }
-    }
-  };
-  return { ...baseFs, ...overrides };
-}
-
 async function runComplete(
   options: {
     content?: string;
     params?: Record<string, unknown>;
-    fs?: HandlerFs;
+    fs?: FuseFileSystem;
   } = {}
 ): Promise<{
   harness: ReturnType<typeof createCommandTestHarness>;
   result: RunResult<CompleteResult>;
   updatedContent: string;
 }> {
-  const harness = createCommandTestHarness(root, {
-    fs: options.fs ?? { [targetPath]: options.content ?? document }
-  });
+  const fs = options.fs ?? await createFs({ [targetPath]: options.content ?? document });
+  const command = createCompleteCommand({ fs, cwd: "/repo", homeDir: "/home/test" });
+  const harness = createCommandTestHarness(defineGroup({ name: "test", children: [command] }));
   const result = await harness.run<CompleteResult>(["complete"], {
     path: targetPath,
     ...options.params
@@ -144,7 +115,7 @@ async function runComplete(
   return {
     harness,
     result,
-    updatedContent: harness.fs.snapshot()[targetPath] ?? ""
+    updatedContent: await readText(fs, targetPath).catch(() => "")
   };
 }
 
@@ -154,7 +125,6 @@ describe("superintendent complete command", () => {
     const updated = parseSuperintendentDoc(targetPath, updatedContent);
 
     expect(result.ok).toBe(true);
-    expect(result.fsChanges.filter((change) => change.op === "writeFile")).toHaveLength(2);
     expect(updated.frontmatter.status).toEqual({
       state: "completed",
       round: 2,
@@ -190,9 +160,13 @@ describe("superintendent complete command", () => {
   });
 
   it("previews completion without writing during dry run", async () => {
-    const { result } = await runComplete({
+    const fs = await createFs({ [targetPath]: document });
+    const create = vi.spyOn(fs, "create");
+    const { result } = await runComplete({ fs,
       params: { reason: "operator override", dryRun: true }
     });
+    expect(create).not.toHaveBeenCalled();
+    expect(await readText(fs, targetPath)).toBe(document);
 
     expect(result.fsChanges).toEqual([]);
     expect(result.value).toEqual({
@@ -219,9 +193,8 @@ describe("superintendent complete command", () => {
   });
 
   it("rejects a symlinked document path before writing", async () => {
-    const fs = createVolumeFs(Volume.fromJSON({ [targetPath]: document }, "/"), {
-      lstat: async () => ({ isSymbolicLink: () => true })
-    });
+    const fs = await createFs({ "/outside/plan.md": document, "/repo/docs/plans/.keep": "" });
+    await symlinkFusePath(fs, "/outside/plan.md", targetPath);
     const { result } = await runComplete({ fs });
 
     expect(result.failedAt).toBe("handler");
@@ -230,7 +203,8 @@ describe("superintendent complete command", () => {
   });
 
   it("reports a domain not-found error for missing documents", async () => {
-    const harness = createCommandTestHarness(root);
+    const fs = await createFs();
+    const harness = createCommandTestHarness(defineGroup({ name: "test", children: [createCompleteCommand({ fs, cwd: "/repo", homeDir: "/home/test" })] }));
     const result = await harness.run(["complete"], {
       path: "docs/plans/missing.md",
       dryRun: true
@@ -239,105 +213,55 @@ describe("superintendent complete command", () => {
     expect(result.failedAt).toBe("handler");
     expect(result.error).toHaveProperty(
       "message",
-      "Superintendent document not found: docs/plans/missing.md"
+      "Superintendent document not found: /repo/docs/plans/missing.md"
     );
     expect(result.fsChanges).toEqual([]);
   });
 
   it("does not follow a preexisting legacy temp path symlink", async () => {
-    const absoluteTargetPath = "/repo/docs/plans/feature.md";
     const outsidePath = "/outside/target.md";
-    const volume = Volume.fromJSON(
-      {
-        [absoluteTargetPath]: document,
-        [outsidePath]: "outside stays unchanged\n"
-      },
-      "/"
-    );
-    volume.symlinkSync(outsidePath, `${absoluteTargetPath}.tmp`);
-    const fs = createVolumeFs(volume);
-    const harness = createCommandTestHarness(root, { fs });
-
-    const result = await harness.run(["complete"], { path: absoluteTargetPath });
-
+    const fs = await createFs({ [targetPath]: document, [outsidePath]: "outside stays unchanged\n" });
+    await symlinkFusePath(fs, outsidePath, `${targetPath}.tmp`);
+    const { result } = await runComplete({ fs });
     expect(result.ok).toBe(true);
-    await expect(fs.readFile(outsidePath, "utf8")).resolves.toBe("outside stays unchanged\n");
-    await expect(fs.lstat(absoluteTargetPath)).resolves.toMatchObject({
-      isSymbolicLink: expect.any(Function)
-    });
-    expect((await fs.lstat(absoluteTargetPath)).isSymbolicLink()).toBe(false);
-    await expect(fs.readFile(absoluteTargetPath, "utf8")).resolves.toContain("state: completed");
+    expect(await readText(fs, outsidePath)).toBe("outside stays unchanged\n");
+    expect((await statFusePath(fs, targetPath, { followFinal: false })).type).toBe("file");
+    expect(await readText(fs, targetPath)).toContain("state: completed");
   });
 
   it("does not remove a colliding completion temp symlink it did not create", async () => {
-    const absoluteTargetPath = "/repo/docs/plans/feature.md";
     const outsidePath = "/outside/target.md";
-    const volume = Volume.fromJSON(
-      {
-        [absoluteTargetPath]: document,
-        [outsidePath]: "outside stays unchanged\n"
-      },
-      "/"
-    );
-    const rawFs = createFsFromVolume(volume).promises;
+    const fs = await createFs({ [targetPath]: document, [outsidePath]: "outside stays unchanged\n" });
+    const create = fs.create!.bind(fs);
     let temporaryPath: string | undefined;
-    const fs = createVolumeFs(volume, {
-      async writeFile(filePath, content, options) {
-        if (
-          temporaryPath === undefined &&
-          filePath.startsWith(`${absoluteTargetPath}.`) &&
-          filePath.endsWith(".tmp")
-        ) {
-          temporaryPath = filePath;
-          volume.symlinkSync(outsidePath, filePath);
-        }
-        await rawFs.writeFile(filePath, content, options);
+    vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
+      const filename = new TextDecoder().decode(name);
+      if (!temporaryPath && filename.startsWith("feature.md.") && filename.endsWith(".tmp")) {
+        temporaryPath = `/repo/docs/plans/${filename}`;
+        await symlinkFusePath(fs, outsidePath, temporaryPath);
       }
+      return create(parent, name, options);
     });
-    const harness = createCommandTestHarness(root, { fs });
-
-    const result = await harness.run(["complete"], { path: absoluteTargetPath });
-
+    const { result } = await runComplete({ fs });
     expect(result.failedAt).toBe("handler");
     expect(result.error).toHaveProperty("code", "EEXIST");
     expect(temporaryPath).toBeDefined();
-    await expect(fs.readFile(outsidePath, "utf8")).resolves.toBe("outside stays unchanged\n");
-    if (temporaryPath === undefined) {
-      throw new Error("Expected a completion temporary path.");
-    }
-    expect((await fs.lstat(temporaryPath)).isSymbolicLink()).toBe(true);
-    await expect(fs.readFile(absoluteTargetPath, "utf8")).resolves.toBe(document);
+    expect(await readText(fs, outsidePath)).toBe("outside stays unchanged\n");
+    expect((await statFusePath(fs, temporaryPath!, { followFinal: false })).type).toBe("symlink");
+    expect(await readText(fs, targetPath)).toBe(document);
   });
 
   it("preserves the document when completion persistence fails", async () => {
-    const absoluteTargetPath = "/repo/docs/plans/feature.md";
-    const volume = Volume.fromJSON({ [absoluteTargetPath]: document }, "/");
-    const rawFs = createFsFromVolume(volume).promises;
-    let temporaryPath: string | undefined;
-    const fs = createVolumeFs(volume, {
-      async writeFile(filePath, content, options) {
-        if (!filePath.endsWith(".tmp")) {
-          await rawFs.writeFile(filePath, content, options);
-          return;
-        }
-        temporaryPath = filePath;
-        await rawFs.writeFile(filePath, content.slice(0, 12), options);
-        throw new Error("disk full");
-      }
+    const fs = await createFs({ [targetPath]: document });
+    const write = fs.write!.bind(fs);
+    vi.spyOn(fs, "write").mockImplementation(async (ino, handle, offset, bytes, options) => {
+      await write(ino, handle, offset, bytes.slice(0, 12), options);
+      throw new Error("disk full");
     });
-    const harness = createCommandTestHarness(root, { fs });
-
-    const result = await withObjectPrototypeCode("EEXIST", () =>
-      harness.run(["complete"], { path: absoluteTargetPath })
-    );
-
+    const { result } = await withObjectPrototypeCode("EEXIST", () => runComplete({ fs }));
     expect(result.failedAt).toBe("handler");
     expect(result.error).toHaveProperty("message", "disk full");
-    await expect(fs.readFile(absoluteTargetPath, "utf8")).resolves.toBe(document);
-    expect(temporaryPath?.startsWith(`${absoluteTargetPath}.`)).toBe(true);
-    expect(temporaryPath?.endsWith(".tmp")).toBe(true);
-    await expect(fs.readFile(temporaryPath ?? "", "utf8")).rejects.toMatchObject({
-      code: "ENOENT"
-    });
+    expect(await readText(fs, targetPath)).toBe(document);
+    expect((await readFuseDirectory(fs, "/repo/docs/plans")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["feature.md"]);
   });
 });

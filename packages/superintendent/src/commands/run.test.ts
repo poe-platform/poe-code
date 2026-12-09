@@ -1,8 +1,10 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SpawnResult } from "@poe-code/agent-spawn";
-import { Volume, createFsFromVolume } from "memfs";
-import type { RunLoopOptions, SuperintendentFileSystem } from "../runtime/loop.js";
+import { createFs } from "../../testing/filesystem.js";
+import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { RunLoopOptions } from "../runtime/loop.js";
 import type { Dashboard, DashboardOptions } from "toolcraft-design";
 import { createRunQueue } from "@poe-code/agent-harness-tools";
 
@@ -66,51 +68,9 @@ function createDocWithBuilderSection(builderSection: string[]): string {
   ].join("\n");
 }
 
-type TestFs = SuperintendentFileSystem;
 
-function createFs(files: Record<string, string>): TestFs {
-  const volume = Volume.fromJSON(files, "/");
-  const rawFs = createFsFromVolume(volume).promises;
 
-  return {
-    readFile: (filePath: string, encoding: BufferEncoding) =>
-      rawFs.readFile(filePath, encoding) as Promise<string>,
-    writeFile: async (
-      filePath: string,
-      content: string,
-      options?: { encoding?: BufferEncoding; flag?: string }
-    ) => {
-      await rawFs.mkdir(path.dirname(filePath), { recursive: true });
-      await rawFs.writeFile(filePath, content, { encoding: "utf8", ...options });
-    },
-    readdir: (filePath: string) => rawFs.readdir(filePath) as Promise<string[]>,
-    stat: async (filePath: string) => {
-      const stat = await rawFs.stat(filePath);
-      return {
-        isFile: () => stat.isFile(),
-        isDirectory: () => stat.isDirectory(),
-        mtimeMs: Number(stat.mtimeMs)
-      };
-    },
-    lstat: async (filePath: string) => {
-      const stat = await rawFs.lstat(filePath);
-      return { isSymbolicLink: () => stat.isSymbolicLink() };
-    },
-    mkdir: async (filePath: string, options?: { recursive?: boolean }) => {
-      await rawFs.mkdir(filePath, options);
-    },
-    rmdir: async (filePath: string) => {
-      await rawFs.rmdir(filePath);
-    },
-    rename: async (oldPath: string, newPath: string) => {
-      await rawFs.mkdir(path.dirname(newPath), { recursive: true });
-      await rawFs.rename(oldPath, newPath);
-    },
-    unlink: async (filePath: string) => {
-      await rawFs.unlink(filePath);
-    }
-  } as SuperintendentFileSystem;
-}
+
 
 function createDashboardMock(): {
   dashboard: Dashboard;
@@ -171,7 +131,7 @@ describe("superintendent run command", () => {
   });
 
   it("keeps one dashboard through live follow-ups and appended plans", async () => {
-    const fs = createFs({ "/repo/one.md": createDoc("codex"), "/repo/two.md": createDoc("goose") });
+    const fs = await createFs({ "/repo/one.md": createDoc("codex"), "/repo/two.md": createDoc("goose") });
     const queue = createRunQueue({ plans: ["/repo/one.md"], cwd: "/repo" });
     const ui = createDashboardMock();
     const factory = vi.fn((_options?: DashboardOptions) => ui.dashboard);
@@ -219,9 +179,9 @@ describe("superintendent run command", () => {
   });
 
   it("previews every selected plan and follow-up without starting the queue", async () => {
-    const fs = createFs({ "/repo/one.md": createDoc("codex"), "/repo/two.md": createDoc("goose") });
+    const fs = await createFs({ "/repo/one.md": createDoc("codex"), "/repo/two.md": createDoc("goose") });
     const mkdir = vi.spyOn(fs, "mkdir");
-    const writeFile = vi.spyOn(fs, "writeFile");
+    const writeFile = vi.spyOn(fs, "write");
     const executeAgent = vi.fn();
     const factory = vi.fn();
     const { runSuperintendentCommand } = await import("./run.js");
@@ -246,7 +206,7 @@ describe("superintendent run command", () => {
   });
 
   it("preserves the original role failure when a plan cannot be refreshed", async () => {
-    const fs = createFs({ "/repo/one.md": createDoc("codex") });
+    const fs = await createFs({ "/repo/one.md": createDoc("codex") });
     const ui = createDashboardMock();
     const roleError = new Error("Builder disconnected");
     const { runSuperintendentCommand } = await import("./run.js");
@@ -256,7 +216,7 @@ describe("superintendent run command", () => {
       stderr: { write: vi.fn() } as unknown as NodeJS.WritableStream,
       runLoop: async (options) => {
         await options.callbacks!.runRole!("builder", undefined, async () => {
-          await fs.writeFile("/repo/one.md", "Incomplete document");
+          await writeFuseFile(fs, "/repo/one.md", new TextEncoder().encode("Incomplete document"));
           throw roleError;
         });
         throw new Error("Unreachable");
@@ -266,7 +226,7 @@ describe("superintendent run command", () => {
   });
 
   it("finishes the active follow-up and retains pending work after graceful stop", async () => {
-    const fs = createFs({ "/repo/one.md": createDoc("codex"), "/repo/two.md": createDoc("codex") });
+    const fs = await createFs({ "/repo/one.md": createDoc("codex"), "/repo/two.md": createDoc("codex") });
     const ui = createDashboardMock();
     const runLoop = vi.fn(async () => ({ state: "completed" as const, round: 1, reviewTurn: 0, maxRounds: 2, maxReviewTurns: 5, stopReason: "completed" as const }));
     const executeAgent = vi.fn(async () => {
@@ -286,7 +246,7 @@ describe("superintendent run command", () => {
   });
 
   it("releases a paused dashboard when its external signal is cancelled", async () => {
-    const fs = createFs({ "/repo/one.md": createDoc("codex") });
+    const fs = await createFs({ "/repo/one.md": createDoc("codex") });
     const ui = createDashboardMock();
     const controller = new AbortController();
     const { runSuperintendentCommand } = await import("./run.js");
@@ -305,7 +265,7 @@ describe("superintendent run command", () => {
   });
 
   it("uses discovered defaults with --yes and skips the pre-dashboard prompts", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/docs/plans/b-plan.md": createDoc("codex"),
       "/repo/docs/plans/a-plan.md": createDoc("claude-code")
     });
@@ -352,7 +312,7 @@ describe("superintendent run command", () => {
   }, 15_000);
 
   it("prompts for a builder agent when flag and frontmatter are empty", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/docs/plans/plan.md": createDocWithBuilderSection([
         "  prompt: |",
         "    Build {{plan.path}}"
@@ -397,7 +357,7 @@ describe("superintendent run command", () => {
   });
 
   it("passes runtime overrides from command options into agent runs", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/docs/plans/plan.md": createDoc("codex")
     });
     const executeAgent = vi.fn(async () => ({
@@ -451,7 +411,7 @@ describe("superintendent run command", () => {
   });
 
   it("previews a dry-run loop without invoking runtime agents", async () => {
-    const fs = createFs({ "/repo/docs/plans/plan.md": createDoc("codex") });
+    const fs = await createFs({ "/repo/docs/plans/plan.md": createDoc("codex") });
     const runLoopMock = vi.fn();
     const { runSuperintendentCommand } = await import("./run.js");
 
@@ -473,7 +433,7 @@ describe("superintendent run command", () => {
   });
 
   it("prompts for a builder agent when frontmatter omits builder.agent", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/docs/plans/plan.md": createDocWithBuilderSection([
         "  prompt: |",
         "    Build {{plan.path}}"
@@ -513,7 +473,7 @@ describe("superintendent run command", () => {
   });
 
   it("cancels cleanly when builder agent selection is cancelled", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/docs/plans/plan.md": createDocWithBuilderSection([
         "  prompt: |",
         "    Build {{plan.path}}"
@@ -560,7 +520,7 @@ describe("superintendent run command", () => {
   });
 
   it("uses the configured default builder agent with --yes when flag and frontmatter are empty", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/docs/plans/plan.md": createDocWithBuilderSection([
         "  prompt: |",
         "    Build {{plan.path}}"
@@ -598,7 +558,7 @@ describe("superintendent run command", () => {
   });
 
   it("prompts for the builder agent when core.defaultAgent exists without --yes", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/docs/plans/plan.md": createDocWithBuilderSection([
         "  prompt: |",
         "    Build {{plan.path}}"
@@ -639,7 +599,7 @@ describe("superintendent run command", () => {
   });
 
   it("falls back to claude-code with --yes when no builder agent is configured", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/docs/plans/plan.md": createDocWithBuilderSection([
         "  prompt: |",
         "    Build {{plan.path}}"
@@ -676,7 +636,7 @@ describe("superintendent run command", () => {
   });
 
   it("prefers --agent over frontmatter and configured default", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/docs/plans/plan.md": createDoc("goose")
     });
     const selectPrompt = vi.fn();
@@ -711,7 +671,7 @@ describe("superintendent run command", () => {
   });
 
   it("threads core.defaultAgent through runCommand", async () => {
-    const volume = Volume.fromJSON(
+    const rawFs = await createFs(
       {
         "/repo/docs/plans/plan-a.md": createDocWithBuilderSection([
           "  prompt: |",
@@ -726,10 +686,8 @@ describe("superintendent run command", () => {
           null,
           2
         )
-      },
-      "/"
+      }
     );
-    const rawFs = createFsFromVolume(volume).promises;
     const runLoopMock = vi.fn(async () => ({
       state: "completed" as const,
       round: 0,
@@ -746,7 +704,7 @@ describe("superintendent run command", () => {
     process.env.HOME = "/home/test";
 
     vi.resetModules();
-    vi.doMock("node:fs/promises", () => rawFs);
+    vi.doMock("#superintendent-filesystem", () => ({ openDefaultFileSystem: async () => rawFs, defaultCwd: () => "/repo", defaultHome: () => "/home/test" }));
     vi.doMock("../runtime/loop.js", async () => {
       const actual =
         await vi.importActual<typeof import("../runtime/loop.js")>("../runtime/loop.js");
@@ -772,7 +730,7 @@ describe("superintendent run command", () => {
       expect(result.builderAgent).toBe("codex");
       expect(runLoopMock).toHaveBeenCalledTimes(2);
     } finally {
-      vi.doUnmock("node:fs/promises");
+      vi.doUnmock("#superintendent-filesystem");
       vi.doUnmock("../runtime/loop.js");
       vi.resetModules();
       cwdSpy.mockRestore();
@@ -786,7 +744,7 @@ describe("superintendent run command", () => {
   });
 
   it("threads core.defaultAgent through createRunMcpCommand", async () => {
-    const volume = Volume.fromJSON(
+    const rawFs = await createFs(
       {
         "/repo/docs/plans/plan.md": createDocWithBuilderSection([
           "  prompt: |",
@@ -797,17 +755,15 @@ describe("superintendent run command", () => {
           null,
           2
         )
-      },
-      "/"
+      }
     );
-    const rawFs = createFsFromVolume(volume).promises;
     const cwdSpy = vi.spyOn(process, "cwd").mockReturnValue("/repo");
     const originalHome = process.env.HOME;
 
     process.env.HOME = "/home/test";
 
     vi.resetModules();
-    vi.doMock("node:fs/promises", () => rawFs);
+    vi.doMock("#superintendent-filesystem", () => ({ openDefaultFileSystem: async () => rawFs, defaultCwd: () => "/repo", defaultHome: () => "/home/test" }));
 
     try {
       const { createRunMcpCommand } = await import("./run.js");
@@ -834,7 +790,7 @@ describe("superintendent run command", () => {
       expect(result.builderAgent).toBe("codex");
       expect(runLoopMock).toHaveBeenCalledTimes(1);
     } finally {
-      vi.doUnmock("node:fs/promises");
+      vi.doUnmock("#superintendent-filesystem");
       vi.resetModules();
       cwdSpy.mockRestore();
       if (originalHome === undefined) {
@@ -846,8 +802,7 @@ describe("superintendent run command", () => {
   });
 
   it("threads runnerSync through createRunMcpCommand", async () => {
-    const volume = Volume.fromJSON({ "/repo/docs/plans/plan.md": createDoc("codex") }, "/");
-    const rawFs = createFsFromVolume(volume).promises;
+    const rawFs = await createFs({ "/repo/docs/plans/plan.md": createDoc("codex") });
     const cwdSpy = vi.spyOn(process, "cwd").mockReturnValue("/repo");
     const originalHome = process.env.HOME;
     const spawnMock = vi.fn(async () => ({
@@ -858,7 +813,7 @@ describe("superintendent run command", () => {
 
     process.env.HOME = "/home/test";
     vi.resetModules();
-    vi.doMock("node:fs/promises", () => rawFs);
+    vi.doMock("#superintendent-filesystem", () => ({ openDefaultFileSystem: async () => rawFs, defaultCwd: () => "/repo", defaultHome: () => "/home/test" }));
     vi.doMock("@poe-code/agent-spawn", async () => {
       const actual =
         await vi.importActual<typeof import("@poe-code/agent-spawn")>("@poe-code/agent-spawn");
@@ -899,7 +854,7 @@ describe("superintendent run command", () => {
         })
       );
     } finally {
-      vi.doUnmock("node:fs/promises");
+      vi.doUnmock("#superintendent-filesystem");
       vi.doUnmock("@poe-code/agent-spawn");
       vi.resetModules();
       cwdSpy.mockRestore();
@@ -909,17 +864,15 @@ describe("superintendent run command", () => {
   });
 
   it("rejects invalid config instead of falling back to defaults", async () => {
-    const volume = Volume.fromJSON(
+    const rawFs = await createFs(
       {
         "/repo/docs/plans/plan.md": createDocWithBuilderSection([
           "  prompt: |",
           "    Build {{plan.path}}"
         ]),
         "/repo/.poe-code/config.json": "{"
-      },
-      "/"
+      }
     );
-    const rawFs = createFsFromVolume(volume).promises;
     const cwdSpy = vi.spyOn(process, "cwd").mockReturnValue("/repo");
     const originalArgv = process.argv;
     const originalHome = process.env.HOME;
@@ -927,7 +880,7 @@ describe("superintendent run command", () => {
     process.argv = ["node", "poe-code", "superintendent", "run", "--yes", "--dry-run"];
     process.env.HOME = "/home/test";
     vi.resetModules();
-    vi.doMock("node:fs/promises", () => rawFs);
+    vi.doMock("#superintendent-filesystem", () => ({ openDefaultFileSystem: async () => rawFs, defaultCwd: () => "/repo", defaultHome: () => "/home/test" }));
 
     try {
       const { runCommand } = await import("./run.js");
@@ -942,7 +895,7 @@ describe("superintendent run command", () => {
         })
       ).rejects.toThrow(/config/i);
     } finally {
-      vi.doUnmock("node:fs/promises");
+      vi.doUnmock("#superintendent-filesystem");
       vi.resetModules();
       cwdSpy.mockRestore();
       process.argv = originalArgv;
@@ -1053,7 +1006,7 @@ describe("superintendent run command", () => {
       interactive: false,
       useDashboard,
       createDashboard: () => ui.dashboard,
-      fs: createFs({
+      fs: await createFs({
         "/repo/.poe-code/superintendent/plan.md": createDoc("claude-code")
       }),
       runLoop: runLoopMock,
@@ -1092,7 +1045,7 @@ describe("superintendent run command", () => {
   });
 
   it("wires loop callbacks to the dashboard", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/docs/plans/plan.md": createDoc("claude-code")
     });
     const dashboardMock = createDashboardMock();
@@ -1223,7 +1176,7 @@ describe("superintendent run command", () => {
   });
 
   it("clears the active role when manual completion ends the loop", async () => {
-    const fs = createFs({ "/repo/docs/plans/plan.md": createDoc("claude-code") });
+    const fs = await createFs({ "/repo/docs/plans/plan.md": createDoc("claude-code") });
     const dashboardMock = createDashboardMock();
     const runLoopMock = vi.fn(async (options: RunLoopOptions) => {
       options.callbacks?.onBuilderStart?.();
@@ -1264,7 +1217,7 @@ describe("superintendent run command", () => {
   });
 
   it("streams agent stdout and stderr lines into the dashboard output", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/docs/plans/plan.md": createDoc("codex")
     });
     const dashboardMock = createDashboardMock();
@@ -1350,7 +1303,7 @@ describe("superintendent run command", () => {
   });
 
   it("routes poe-agent through shared ACP middleware and captures logs, usage, and tool calls", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/docs/plans/plan.md": createDoc("poe-agent:openai/gpt-5.4")
     });
     const dashboardMock = createDashboardMock();
@@ -1457,7 +1410,7 @@ describe("superintendent run command", () => {
   });
 
   it("discovers superintendent docs from the shared docs/plans default", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/.poe-code/superintendent/should-be-ignored.md": createDoc("codex"),
       "/repo/docs/plans/expected.md": createDoc("claude-code")
     });
@@ -1501,15 +1454,16 @@ describe("superintendent run command", () => {
   });
 
   it("uses display paths for interactive plan choices and absolute paths for execution", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/home/test/plans/first.md": createDoc("codex"),
       "/home/test/plans/second.md": createDoc("claude-code")
     });
-    const stat = fs.stat.bind(fs);
-    vi.spyOn(fs, "stat").mockImplementation(async (filePath) => ({
-      ...(await stat(filePath)),
-      mtimeMs: filePath.endsWith("first.md") ? 2 : 1
-    }));
+    const first = await resolveFusePath(fs, "/home/test/plans/first.md");
+    const second = await resolveFusePath(fs, "/home/test/plans/second.md");
+    await fs.setattr!(first.ino, { mtimeNs: 2_000_000n });
+    await fs.setattr!(second.ino, { mtimeNs: 1_000_000n });
+    await first.forget();
+    await second.forget();
     const dashboardMock = createDashboardMock();
     const selectPrompt = vi.fn(async () => "/home/test/plans/second.md");
     const runLoopMock = vi.fn(async () => ({
@@ -1559,7 +1513,7 @@ describe("superintendent run command", () => {
   });
 
   it("respects POE_PLAN_DIRECTORY when discovery defaults are resolved", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/docs/plans/should-be-ignored.md": createDoc("codex"),
       "/repo/custom/plans/expected.md": createDoc("claude-code")
     });
@@ -1603,7 +1557,7 @@ describe("superintendent run command", () => {
   });
 
   it("uses plan.plan_directory from shared config during discovery", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/.poe-code/config.json": JSON.stringify(
         {
           plan: {
@@ -1656,7 +1610,7 @@ describe("superintendent run command", () => {
   });
 
   it("does not fall back to .poe-code/superintendent when default discovery finds nothing", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/.poe-code/superintendent/legacy.md": createDoc("codex")
     });
 
@@ -1678,7 +1632,7 @@ describe("superintendent run command", () => {
   });
 
   it("writes the loop error to stderr after the dashboard tears down", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/docs/plans/plan.md": createDoc("claude-code")
     });
     const dashboardMock = createDashboardMock();
@@ -1734,7 +1688,7 @@ describe("superintendent run command", () => {
   });
 
   it("kills the process with exit code 130 on SIGINT after aborting in-flight spawns and restoring the terminal", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/docs/plans/plan.md": createDoc("claude-code")
     });
     const dashboardMock = createDashboardMock();
@@ -1790,7 +1744,7 @@ describe("superintendent run command", () => {
   });
 
   it("immediately terminates on forceQuit dashboard command by aborting the loop signal and exiting 130", async () => {
-    const fs = createFs({
+    const fs = await createFs({
       "/repo/docs/plans/plan.md": createDoc("claude-code")
     });
 
@@ -1864,7 +1818,7 @@ describe("superintendent run command", () => {
       env: Record<string, string | undefined>
     ): Promise<EditHarness> => {
       const docPath = "/repo/docs/plans/plan.md";
-      const fs = createFs({ [docPath]: createDoc("claude-code") });
+      const fs = await createFs({ [docPath]: createDoc("claude-code") });
 
       let capturedHandler: ((command: string) => void) | undefined;
       const dashboardMock = createDashboardMock();

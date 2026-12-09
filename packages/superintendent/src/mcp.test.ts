@@ -1,3 +1,4 @@
+import { createFs } from "../testing/filesystem.js";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { superintendentMcpGroup } from "./commands/index.js";
 import type { SuperintendentDoc } from "./document/parse.js";
@@ -15,8 +16,7 @@ const {
   isDirectExecutionMock,
   mcpListenMock,
   serverListenMock,
-  serverToolMock,
-  readFileMock
+  serverToolMock
 } = vi.hoisted(() => {
   const mcpListenMock = vi.fn<() => Promise<void>>();
   const createMCPServerMock = vi.fn(() => ({
@@ -54,8 +54,7 @@ const {
     isDirectExecutionMock: vi.fn<(moduleUrl: string, argv: string[]) => Promise<boolean>>(),
     mcpListenMock,
     serverListenMock,
-    serverToolMock,
-    readFileMock: vi.fn()
+    serverToolMock
   };
 });
 
@@ -88,9 +87,6 @@ vi.mock("tiny-stdio-mcp-server", () => ({
   createServer: createServerMock
 }));
 
-vi.mock("node:fs/promises", () => ({
-  readFile: readFileMock
-}));
 
 const PAYLOAD: SuperintendentToolsPayload = {
   docPath: "/repo/docs/plans/feature.md",
@@ -108,7 +104,7 @@ describe("superintendent MCP entry point", () => {
     mcpModule = await import("./mcp.js");
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     process.argv = [...originalArgv];
     createMCPServerMock.mockReset();
     createMCPServerMock.mockReturnValue({ listen: mcpListenMock });
@@ -123,7 +119,7 @@ describe("superintendent MCP entry point", () => {
     runBuilderMock.mockReset();
     runInspectorMock.mockReset();
     parseSuperintendentDocMock.mockReset();
-    readFileMock.mockReset();
+    runners.fs = await createFs({ [PAYLOAD.docPath]: "doc-content" });
   });
 
   it("starts toolcraft MCP with the superintendent MCP command group", async () => {
@@ -207,7 +203,6 @@ describe("superintendent MCP entry point", () => {
 
   it("builder_run handler reads the doc fresh and forwards the prompt override", async () => {
     const freshDoc = { filePath: PAYLOAD.docPath } as unknown as SuperintendentDoc;
-    readFileMock.mockResolvedValue("doc-content");
     parseSuperintendentDocMock.mockReturnValue(freshDoc);
     runBuilderMock.mockResolvedValue({
       summary: "Builder summary",
@@ -228,7 +223,6 @@ describe("superintendent MCP entry point", () => {
 
     const result = await builderHandler({ prompt: "Fix the failing test in foo.test.ts" });
 
-    expect(readFileMock).toHaveBeenCalledWith(PAYLOAD.docPath, "utf8");
     expect(parseSuperintendentDocMock).toHaveBeenCalledWith(PAYLOAD.docPath, "doc-content");
     expect(runBuilderMock).toHaveBeenCalledWith(freshDoc, {}, {
       promptOverride: "Fix the failing test in foo.test.ts",
@@ -251,7 +245,6 @@ describe("superintendent MCP entry point", () => {
         }
       }
     } as unknown as SuperintendentDoc;
-    readFileMock.mockResolvedValue("doc-content");
     parseSuperintendentDocMock.mockReturnValue(freshDoc);
     runInspectorMock.mockResolvedValue({
       name: "code-quality",

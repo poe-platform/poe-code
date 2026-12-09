@@ -311,13 +311,13 @@ fn read_sed_edit(
         return Err(format!("EAGAIN: input changed: {path}"));
     }
     let limit = fs.max_input_bytes();
-    if original.size > limit {
+    if original.size > limit as u64 {
         return Err(fs.limit_error("maxInputBytes", limit));
     }
     let mut bytes = Vec::new();
-    while bytes.len() < original.size {
+    while (bytes.len() as u64) < original.size {
         fs.command_descriptor_op()?;
-        let count = (original.size - bytes.len()).min(65536);
+        let count = (original.size - bytes.len() as u64).min(65536) as usize;
         let chunk = reader.read(bytes.len() as u64, count)?;
         if chunk.is_empty() || chunk.len() > count {
             return Err(format!("EAGAIN: input changed: {path}"));

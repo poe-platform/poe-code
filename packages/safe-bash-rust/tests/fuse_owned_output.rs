@@ -39,7 +39,7 @@ fn owned_output_tracks_each_write_append_and_metadata_revision() {
     fs.write(file.entry.ino, file.fh, 0, b"z", &Default::default())
         .unwrap();
     assert_eq!(storage.read_file("/owned").unwrap(), b"zbc");
-    cleanup.remove(&Default::default()).unwrap();
+    fuse_async::block_on(cleanup.remove(&Default::default())).unwrap();
     assert!(storage.lstat("/owned").is_err());
     assert_eq!(
         fs.read(file.entry.ino, file.fh, 0, 10, &Default::default())
@@ -71,48 +71,39 @@ fn owned_output_refuses_external_writes_and_replaced_bindings_without_effects() 
             storage.rename("/owned", "/moved", false).unwrap();
         }
         storage.write_file("/owned", b"foreign").unwrap();
-        assert!(
-            fs.write(file.entry.ino, file.fh, 0, b"bad", &Default::default())
-                .unwrap_err()
-                .starts_with("EAGAIN:")
-        );
-        assert!(
-            fs.append(file.entry.ino, file.fh, b"bad", &Default::default())
-                .unwrap_err()
-                .starts_with("EAGAIN:")
-        );
-        assert!(
-            fs.write(file.entry.ino, file.fh, 0, b"", &Default::default())
-                .unwrap_err()
-                .starts_with("EAGAIN:")
-        );
-        assert!(
-            fuse_async::block_on(fs.setattr(
-                file.entry.ino,
-                &Default::default(),
-                Some(file.fh),
-                &Default::default()
-            ))
+        assert!(fs
+            .write(file.entry.ino, file.fh, 0, b"bad", &Default::default())
             .unwrap_err()
-            .starts_with("EAGAIN:")
-        );
-        assert!(
-            fuse_async::block_on(fs.setattr(
-                file.entry.ino,
-                &FuseAttributes {
-                    size: Some(1),
-                    ..Default::default()
-                },
-                Some(file.fh),
-                &Default::default()
-            ))
+            .starts_with("EAGAIN:"));
+        assert!(fs
+            .append(file.entry.ino, file.fh, b"bad", &Default::default())
             .unwrap_err()
-            .starts_with("EAGAIN:")
-        );
+            .starts_with("EAGAIN:"));
+        assert!(fs
+            .write(file.entry.ino, file.fh, 0, b"", &Default::default())
+            .unwrap_err()
+            .starts_with("EAGAIN:"));
+        assert!(fuse_async::block_on(fs.setattr(
+            file.entry.ino,
+            &Default::default(),
+            Some(file.fh),
+            &Default::default()
+        ))
+        .unwrap_err()
+        .starts_with("EAGAIN:"));
+        assert!(fuse_async::block_on(fs.setattr(
+            file.entry.ino,
+            &FuseAttributes {
+                size: Some(1),
+                ..Default::default()
+            },
+            Some(file.fh),
+            &Default::default()
+        ))
+        .unwrap_err()
+        .starts_with("EAGAIN:"));
         assert!(
-            file.cleanup
-                .unwrap()
-                .remove(&Default::default())
+            fuse_async::block_on(file.cleanup.unwrap().remove(&Default::default()))
                 .unwrap_err()
                 .starts_with("EAGAIN:")
         );
@@ -146,13 +137,11 @@ fn cleanup_pin_keeps_unlinked_output_bytes_charged_until_retirement() {
     fuse_async::block_on(fs.unlink(fs.root(), b"owned", &Default::default())).unwrap();
     fs.release(file.entry.ino, file.fh).unwrap();
     fs.forget(file.entry.ino, 1).unwrap();
-    assert!(
-        storage
-            .write_file("/new", b"abc")
-            .unwrap_err()
-            .starts_with("ENOSPC")
-    );
-    file.cleanup.unwrap().close().unwrap();
+    assert!(storage
+        .write_file("/new", b"abc")
+        .unwrap_err()
+        .starts_with("ENOSPC"));
+    fuse_async::block_on(file.cleanup.unwrap().close()).unwrap();
     storage.write_file("/new", b"abc").unwrap();
 }
 
@@ -176,9 +165,9 @@ fn owned_output_close_keeps_content_and_destroy_removes_active_outputs() {
         &Default::default(),
     )
     .unwrap();
-    keep.cleanup.unwrap().close().unwrap();
+    fuse_async::block_on(keep.cleanup.unwrap().close()).unwrap();
     block_on(fs.destroy()).unwrap();
     assert_eq!(storage.read_file("/keep").unwrap(), b"kept");
     assert!(storage.lstat("/remove").is_err());
-    remove.cleanup.unwrap().remove(&Default::default()).unwrap();
+    fuse_async::block_on(remove.cleanup.unwrap().remove(&Default::default())).unwrap();
 }

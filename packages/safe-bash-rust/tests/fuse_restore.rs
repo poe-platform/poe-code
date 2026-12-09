@@ -186,10 +186,7 @@ fn destruction_restores_outstanding_modes_before_cleanup_and_refuses_invalid_mod
     assert_eq!(storage.stat("/kept").unwrap().mode & 0o7777, 0o500);
     assert_eq!(storage.stat("/owned").unwrap().mode & 0o7777, 0o500);
     assert!(
-        owned
-            .cleanup
-            .unwrap()
-            .remove(&Default::default())
+        fuse_async::block_on(owned.cleanup.unwrap().remove(&Default::default()))
             .unwrap_err()
             .starts_with("EACCES:")
     );
@@ -237,7 +234,7 @@ fn destruction_keeps_restoring_and_cleaning_after_a_foreign_mode_failure() {
             .starts_with("EAGAIN:")
     );
     fuse_async::block_on(kept.mode_restore.unwrap().restore()).unwrap();
-    owned.cleanup.unwrap().remove(&Default::default()).unwrap();
+    fuse_async::block_on(owned.cleanup.unwrap().remove(&Default::default())).unwrap();
     assert_eq!(storage.stat("/changed").unwrap().mode & 0o7777, 0o600);
     assert_eq!(storage.stat("/kept").unwrap().mode & 0o7777, 0o400);
     assert!(storage.lstat("/owned").is_err());

@@ -286,7 +286,7 @@ fn mutation_admission_checks_permissions_cancellation_and_limits_without_effects
         ..Default::default()
     };
     let owned = fuse_async::block_on(fs.create(fs.root(), b"owned", &options)).unwrap();
-    owned.cleanup.unwrap().remove(&Default::default()).unwrap();
+    fuse_async::block_on(owned.cleanup.unwrap().remove(&Default::default())).unwrap();
     let directory = fuse_async::block_on(fs.mkdir(
         fs.root(),
         b"owned-dir",
@@ -297,16 +297,15 @@ fn mutation_admission_checks_permissions_cancellation_and_limits_without_effects
         },
     ))
     .unwrap();
-    directory
-        .cleanup
-        .unwrap()
-        .remove(&Default::default())
-        .unwrap();
-    assert!(
-        fuse_async::block_on(fs.mkdir(fs.root(), b"invalid-mode", 0o10000, &Default::default()))
-            .unwrap_err()
-            .starts_with("EINVAL:")
-    );
+    fuse_async::block_on(directory.cleanup.unwrap().remove(&Default::default())).unwrap();
+    assert!(fuse_async::block_on(fs.mkdir(
+        fs.root(),
+        b"invalid-mode",
+        0o10000,
+        &Default::default()
+    ))
+    .unwrap_err()
+    .starts_with("EINVAL:"));
     for name in ["new", "cancelled", "owned", "owned-dir", "invalid-mode"] {
         assert!(storage.lstat(&format!("/{name}")).is_err());
     }

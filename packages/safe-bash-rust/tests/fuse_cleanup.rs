@@ -32,9 +32,9 @@ fn cleanup_owns_retained_parent_binding_after_lookup_release_and_rename() {
     storage
         .write_file("/parent/tree/file", b"replacement")
         .unwrap();
-    cleanup.remove(&Default::default()).unwrap();
-    cleanup.remove(&Default::default()).unwrap();
-    cleanup.close().unwrap();
+    fuse_async::block_on(cleanup.remove(&Default::default())).unwrap();
+    fuse_async::block_on(cleanup.remove(&Default::default())).unwrap();
+    fuse_async::block_on(cleanup.close()).unwrap();
     assert!(storage.lstat("/moved/tree").is_err());
     assert_eq!(
         storage.read_file("/parent/tree/file").unwrap(),
@@ -57,15 +57,17 @@ fn cleanup_refuses_replaced_entries_and_failed_removal_stays_retired() {
     .unwrap();
     storage.rename("/tree", "/moved", false).unwrap();
     storage.mkdir_all("/tree").unwrap();
-    let error = cleanup.remove(&Default::default()).unwrap_err();
+    let error = fuse_async::block_on(cleanup.remove(&Default::default())).unwrap_err();
     assert!(error.starts_with("EAGAIN:"));
-    assert_eq!(cleanup.remove(&Default::default()).unwrap_err(), error);
-    assert_eq!(cleanup.close().unwrap_err(), error);
-    assert!(
-        fs.check_tree_cleanup(&cleanup, tree.ino, &Default::default())
-            .unwrap_err()
-            .starts_with("EAGAIN:")
+    assert_eq!(
+        fuse_async::block_on(cleanup.remove(&Default::default())).unwrap_err(),
+        error
     );
+    assert_eq!(fuse_async::block_on(cleanup.close()).unwrap_err(), error);
+    assert!(fs
+        .check_tree_cleanup(&cleanup, tree.ino, &Default::default())
+        .unwrap_err()
+        .starts_with("EAGAIN:"));
     block_on(fs.destroy()).unwrap();
     assert!(storage.stat("/tree").is_ok());
     assert!(storage.stat("/moved").is_ok());
@@ -88,20 +90,15 @@ fn cleanup_close_cancellation_and_foreign_leases_preserve_data() {
     let foreign = other
         .lookup(other.root(), b"tree", &Default::default())
         .unwrap();
-    assert!(
-        other
-            .check_tree_cleanup(&cleanup, foreign.ino, &Default::default())
-            .unwrap_err()
-            .starts_with("EAGAIN:")
-    );
-    cleanup.close().unwrap();
-    cleanup.close().unwrap();
-    assert!(
-        cleanup
-            .remove(&Default::default())
-            .unwrap_err()
-            .starts_with("EBADF:")
-    );
+    assert!(other
+        .check_tree_cleanup(&cleanup, foreign.ino, &Default::default())
+        .unwrap_err()
+        .starts_with("EAGAIN:"));
+    fuse_async::block_on(cleanup.close()).unwrap();
+    fuse_async::block_on(cleanup.close()).unwrap();
+    assert!(fuse_async::block_on(cleanup.remove(&Default::default()))
+        .unwrap_err()
+        .starts_with("EBADF:"));
     let cleanup = fuse_async::block_on(fs.prepare_tree_cleanup(
         fs.root(),
         b"tree",
@@ -111,21 +108,15 @@ fn cleanup_close_cancellation_and_foreign_leases_preserve_data() {
     .unwrap();
     let cancel = safe_bash_rust::CancellationToken::new();
     cancel.cancel();
-    assert!(
-        cleanup
-            .remove(&FuseOptions {
-                cancel: Some(&cancel),
-                ..Default::default()
-            })
-            .unwrap_err()
-            .starts_with("ECANCELED:")
-    );
-    assert!(
-        cleanup
-            .remove(&Default::default())
-            .unwrap_err()
-            .starts_with("ECANCELED:")
-    );
+    assert!(fuse_async::block_on(cleanup.remove(&FuseOptions {
+        cancel: Some(&cancel),
+        ..Default::default()
+    }))
+    .unwrap_err()
+    .starts_with("ECANCELED:"));
+    assert!(fuse_async::block_on(cleanup.remove(&Default::default()))
+        .unwrap_err()
+        .starts_with("ECANCELED:"));
     block_on(fs.destroy()).unwrap();
     assert!(storage.stat("/tree").is_ok());
 }
@@ -161,8 +152,11 @@ fn destruction_attempts_all_owned_cleanup_and_repeats_its_first_failure() {
     let error = block_on(fs.destroy()).unwrap_err();
     assert!(error.starts_with("EACCES:"));
     assert_eq!(block_on(fs.destroy()).unwrap_err(), error);
-    assert_eq!(a.remove(&Default::default()).unwrap_err(), error);
-    b.remove(&Default::default()).unwrap();
+    assert_eq!(
+        fuse_async::block_on(a.remove(&Default::default())).unwrap_err(),
+        error
+    );
+    fuse_async::block_on(b.remove(&Default::default())).unwrap();
     assert!(storage.lstat("/removable").is_err());
     assert_eq!(storage.read_file("/locked/file").unwrap(), b"locked");
 }
@@ -187,10 +181,10 @@ fn destruction_drains_caller_cleanup_without_reporting_its_cancellation_again() 
         std::thread::scope(|scope| {
             let removal = scope.spawn(|| {
                 barrier.wait();
-                cleanup.remove(&FuseOptions {
+                fuse_async::block_on(cleanup.remove(&FuseOptions {
                     cancel: Some(&cancel),
                     ..Default::default()
-                })
+                }))
             });
             barrier.wait();
             block_on(fs.destroy()).unwrap();
@@ -256,7 +250,7 @@ fn cleanup_admission_checks_binding_type_guards_and_cancellation() {
         &Default::default(),
     ))
     .unwrap();
-    cleanup.close().unwrap();
+    fuse_async::block_on(cleanup.close()).unwrap();
     block_on(fs.destroy()).unwrap();
     let cancelled = safe_bash_rust::CancellationToken::new();
     cancelled.cancel();
@@ -295,7 +289,7 @@ fn mkdir_atomically_acquires_cleanup_and_destroy_removes_owned_tree() {
     storage.write_file("/owned/file", b"private").unwrap();
     fs.forget(directory.entry.ino, 1).unwrap();
     block_on(fs.destroy()).unwrap();
-    cleanup.remove(&Default::default()).unwrap();
+    fuse_async::block_on(cleanup.remove(&Default::default())).unwrap();
     assert!(storage.lstat("/owned").is_err());
 }
 
@@ -320,7 +314,7 @@ fn mkdir_cleanup_refusals_have_no_effect_and_close_keeps_created_directory() {
     );
     storage.set_max_entries(3);
     let directory = fuse_async::block_on(fs.mkdir(fs.root(), b"kept", 0o700, &options)).unwrap();
-    directory.cleanup.unwrap().close().unwrap();
+    fuse_async::block_on(directory.cleanup.unwrap().close()).unwrap();
     assert!(
         fuse_async::block_on(fs.mkdir(fs.root(), b"kept", 0o700, &options))
             .unwrap_err()
@@ -353,12 +347,9 @@ fn detached_cleanup_parent_cannot_retarget_a_recreated_path() {
     storage
         .write_file("/parent/tree/file", b"replacement")
         .unwrap();
-    assert!(
-        cleanup
-            .remove(&Default::default())
-            .unwrap_err()
-            .starts_with("EAGAIN:")
-    );
+    assert!(fuse_async::block_on(cleanup.remove(&Default::default()))
+        .unwrap_err()
+        .starts_with("EAGAIN:"));
     assert_eq!(
         storage.read_file("/parent/tree/file").unwrap(),
         b"replacement"
@@ -400,18 +391,12 @@ fn destruction_attempts_multiple_failures_and_keeps_acquisition_order() {
     storage.chmod("/locked", 0o700).unwrap();
     storage.remove_path("/replaced").unwrap();
     storage.rename("/moved", "/replaced", false).unwrap();
-    assert!(
-        first
-            .remove(&Default::default())
-            .unwrap_err()
-            .starts_with("EACCES:")
-    );
-    assert!(
-        second
-            .remove(&Default::default())
-            .unwrap_err()
-            .starts_with("EAGAIN:")
-    );
+    assert!(fuse_async::block_on(first.remove(&Default::default()))
+        .unwrap_err()
+        .starts_with("EACCES:"));
+    assert!(fuse_async::block_on(second.remove(&Default::default()))
+        .unwrap_err()
+        .starts_with("EAGAIN:"));
     assert!(block_on(fs.destroy()).unwrap_err().starts_with("EACCES:"));
 }
 

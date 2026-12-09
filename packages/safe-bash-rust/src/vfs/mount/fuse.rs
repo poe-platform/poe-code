@@ -1,5 +1,6 @@
 #[cfg(test)]
 use crate::vfs::fuse_async;
+mod cleanup;
 mod publication;
 mod operation;
 mod restore;
@@ -78,6 +79,7 @@ struct State {
     files: HashMap<u64, File>,
     directories: HashMap<u64, Directory>,
     cleanup_failure: Option<String>,
+    failed_cleanups: Vec<Arc<dyn FuseTreeCleanup>>,
     borrowed_handles: HashMap<(u64, Handle), BorrowedHandle>,
     operations: HashMap<u64, crate::CancellationToken>,
 }
@@ -622,6 +624,10 @@ impl FuseFileSystem for MountFuse {
             for lease in restores {
                 self.record_cleanup(lease.retire().await);
             }
+            let cleanups = self.state.lock().unwrap().failed_cleanups.clone();
+            for lease in cleanups {
+                self.remove_failed_cleanup(lease).await;
+            }
             let work = {
                 let mut state = self
                     .state
@@ -1077,9 +1083,9 @@ impl FuseFileSystem for MountFuse {
                 .await_backing(core.create_anonymous(node.backing.unwrap(), mode, &mapped_options))
                 .await?;
             let backing = created.entry.ino;
-            let mut state = self.state.lock().unwrap();
-            match self.acquired(&mut state, &node, created.entry) {
-                Ok(entry) => {
+            let acquired = {
+                let mut state = self.state.lock().unwrap();
+                self.acquired(&mut state, &node, created.entry).map(|entry| {
                     state.nodes.get_mut(&entry.ino.id).unwrap().opens += 1;
                     state.files.insert(
                         id,
@@ -1088,28 +1094,26 @@ impl FuseFileSystem for MountFuse {
                             backing: created.fh,
                         },
                     );
-                    Ok(FuseCreatedEntry {
-                        entry,
-                        fh: FuseFileHandle {
-                            scope: self.scope,
-                            id,
-                        },
-                        creation: created.creation,
-                        cleanup: created.cleanup,
-                    })
-                }
+                    entry
+                })
+            };
+            match acquired {
+                Ok(entry) => Ok(FuseCreatedEntry {
+                    entry,
+                    fh: FuseFileHandle {
+                        scope: self.scope,
+                        id,
+                    },
+                    creation: created.creation,
+                    cleanup: created.cleanup,
+                }),
                 Err(reason) => {
-                    drop(state);
-                    if let Some(lease) = created.cleanup {
-                        if let Err(cleanup) = lease.remove(&Default::default()) {
-                            self.record_cleanup(Err(cleanup));
-                        }
-                    }
                     if let Err(cleanup) = core.release(backing, created.fh) {
                         self.record_cleanup(Err(cleanup));
                     }
-                    if let Err(cleanup) = core.forget(backing, 1) {
-                        self.record_cleanup(Err(cleanup));
+                    self.record_cleanup(core.forget(backing, 1));
+                    if let Some(lease) = created.cleanup {
+                        self.remove_failed_cleanup(lease).await;
                     }
                     Err(reason)
                 }
@@ -1160,9 +1164,7 @@ impl FuseFileSystem for MountFuse {
                 ))
                 .await?;
             if let Err(reason) = options.operation.check() {
-                if let Err(cleanup) = lease.remove(&Default::default()) {
-                    self.record_cleanup(Err(cleanup));
-                }
+                self.remove_failed_cleanup(lease).await;
                 return Err(reason);
             }
             Ok(lease)
@@ -1417,9 +1419,9 @@ impl FuseFileSystem for MountFuse {
                 .await_backing(core.create(node.backing.unwrap(), name, &mapped))
                 .await?;
             let backing = created.entry.ino;
-            let mut state = self.state.lock().unwrap();
-            match self.acquired(&mut state, &node, created.entry) {
-                Ok(entry) => {
+            let acquired = {
+                let mut state = self.state.lock().unwrap();
+                self.acquired(&mut state, &node, created.entry).map(|entry| {
                     state.nodes.get_mut(&entry.ino.id).unwrap().opens += 1;
                     state.files.insert(
                         id,
@@ -1428,28 +1430,26 @@ impl FuseFileSystem for MountFuse {
                             backing: created.fh,
                         },
                     );
-                    Ok(FuseCreatedEntry {
-                        entry,
-                        fh: FuseFileHandle {
-                            scope: self.scope,
-                            id,
-                        },
-                        creation: created.creation,
-                        cleanup: created.cleanup,
-                    })
-                }
+                    entry
+                })
+            };
+            match acquired {
+                Ok(entry) => Ok(FuseCreatedEntry {
+                    entry,
+                    fh: FuseFileHandle {
+                        scope: self.scope,
+                        id,
+                    },
+                    creation: created.creation,
+                    cleanup: created.cleanup,
+                }),
                 Err(reason) => {
-                    drop(state);
                     if let Err(cleanup) = core.release(backing, created.fh) {
                         self.record_cleanup(Err(cleanup));
                     }
+                    self.record_cleanup(core.forget(backing, 1));
                     if let Some(lease) = created.cleanup {
-                        if let Err(cleanup) = lease.remove(&Default::default()) {
-                            self.record_cleanup(Err(cleanup));
-                        }
-                    }
-                    if let Err(cleanup) = core.forget(backing, 1) {
-                        self.record_cleanup(Err(cleanup));
+                        self.remove_failed_cleanup(lease).await;
                     }
                     Err(reason)
                 }
@@ -1520,13 +1520,9 @@ impl FuseFileSystem for MountFuse {
                         self.record_cleanup(lease.restore().await);
                         return Err(reason);
                     }
+                    self.record_cleanup(core.forget(backing, 1));
                     if let Some(lease) = created.cleanup {
-                        if let Err(cleanup) = lease.remove(&Default::default()) {
-                            self.record_cleanup(Err(cleanup));
-                        }
-                    }
-                    if let Err(cleanup) = core.forget(backing, 1) {
-                        self.record_cleanup(Err(cleanup));
+                        self.remove_failed_cleanup(lease).await;
                     }
                     Err(reason)
                 }

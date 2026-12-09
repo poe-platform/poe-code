@@ -6,6 +6,7 @@ struct CallbackFuse {
     inner: crate::vfs::memory::MemoryFuse,
     callback: Mutex<Option<Callback>>,
     pending: Mutex<Option<(&'static str, crate::CancellationToken)>>,
+    invalid_create: Mutex<Option<crate::CancellationToken>>,
 }
 impl CallbackFuse {
     fn call(&self, operation: &str) -> Result<(), String> {
@@ -80,13 +81,34 @@ impl FuseFileSystem for CallbackFuse {
     fn destroy(&self) -> FuseFuture<'_, ()> {
         self.inner.destroy()
     }
+    fn create<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &'a [u8],
+        options: &'a FuseCreateOptions<'a>,
+    ) -> FuseFuture<'a, FuseCreatedEntry> {
+        Box::pin(async move {
+            self.call("create")?;
+            self.wait_for("create", &options.mutation.operation).await?;
+            let mut created = self.inner.create(parent, name, options).await?;
+            if let Some(gate) = self.invalid_create.lock().unwrap().clone() {
+                created.entry.boundary = Some(FuseInode {
+                    scope: created.entry.ino.scope,
+                    id: u64::MAX,
+                });
+                created.cleanup = created.cleanup.map(|inner| {
+                    Arc::new(DelayedCleanup { gate, inner }) as Arc<dyn FuseTreeCleanup>
+                });
+            }
+            Ok(created)
+        })
+    }
     forward_async! {
         create_anonymous(parent: FuseInode, mode: u32, options: &'a FuseOptions<'a>) -> FuseCreatedEntry, options;
         prepare_tree_cleanup(parent: FuseInode, name: &'a [u8], ino: FuseInode, options: &'a FuseMutationOptions<'a>) -> Arc<dyn FuseTreeCleanup>, &options.operation;
         remove_recursive(parent: FuseInode, name: &'a [u8], options: &'a FuseRemoveOptions<'a>) -> (), &options.mutation.operation;
         remove_tree(parent: FuseInode, name: &'a [u8], options: &'a FuseTreeRemoveOptions<'a>) -> (), &options.mutation.operation;
         publish_symlink(parent: FuseInode, name: &'a [u8], target: &'a [u8], options: &'a FusePublicationOptions<'a>) -> FuseEntry, &options.mutation.operation;
-        create(parent: FuseInode, name: &'a [u8], options: &'a FuseCreateOptions<'a>) -> FuseCreatedEntry, &options.mutation.operation;
         unlink(parent: FuseInode, name: &'a [u8], options: &'a FuseRemoveOptions<'a>) -> Option<FuseRemovalReceipt>, &options.mutation.operation;
         rmdir(parent: FuseInode, name: &'a [u8], options: &'a FuseRemoveOptions<'a>) -> Option<FuseRemovalReceipt>, &options.mutation.operation;
         symlink(parent: FuseInode, name: &'a [u8], target: &'a [u8], options: &'a FuseMutationOptions<'a>) -> FuseEntry, &options.operation;
@@ -128,6 +150,7 @@ fn fixture() -> (Arc<MountFuse>, Arc<CallbackFuse>) {
         inner: storage.fuse(),
         callback: Mutex::new(None),
         pending: Mutex::new(None),
+        invalid_create: Mutex::new(None),
     });
     let fs = Arc::new(
         MountFuse::new(vec![FuseMount {
@@ -796,7 +819,7 @@ fn mutations_retain_inputs_and_guards_across_reentrant_callbacks() {
             "prepare_tree_cleanup" => fuse_async::block_on(
                 fs.prepare_tree_cleanup(parent.ino, b"empty", empty.ino, &mutation),
             )
-            .and_then(|lease| lease.close()),
+            .and_then(|lease| fuse_async::block_on(lease.close())),
             "check_tree_cleanup" => {
                 fs.check_tree_cleanup(cleanup.as_ref().unwrap(), empty.ino, &Default::default())
             }
@@ -909,7 +932,7 @@ fn mutations_retain_inputs_and_guards_across_reentrant_callbacks() {
             assert!(result.unwrap_err().starts_with("EBADF:"), "{operation}");
         }
         if let Some(cleanup) = cleanup {
-            cleanup.close().unwrap();
+            fuse_async::block_on(cleanup.close()).unwrap();
         }
         assert!(core.callback.lock().unwrap().is_none());
         let mut destruction = fs.destroy();
@@ -1283,4 +1306,122 @@ fn caller_cancellation_inside_source_poll_prevents_publication() {
             .starts_with("ENOENT:")
     );
     fuse_async::block_on(fs.destroy()).unwrap();
+}
+
+struct DelayedCleanup {
+    gate: crate::CancellationToken,
+    inner: Arc<dyn FuseTreeCleanup>,
+}
+impl std::fmt::Debug for DelayedCleanup {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("DelayedCleanup")
+    }
+}
+impl FuseTreeCleanup for DelayedCleanup {
+    fn remove<'a>(&'a self, options: &'a FuseOptions<'a>) -> FuseFuture<'a, ()> {
+        Box::pin(async move {
+            let mut ready = Box::pin(self.gate.cancelled());
+            let mut cancel = options.cancel.map(|token| Box::pin(token.cancelled()));
+            std::future::poll_fn(|cx| {
+                if cancel
+                    .as_mut()
+                    .is_some_and(|cancel| cancel.as_mut().poll(cx).is_ready())
+                {
+                    return std::task::Poll::Ready(options.check());
+                }
+                ready.as_mut().poll(cx).map(|_| Ok(()))
+            })
+            .await?;
+            self.inner.remove(options).await
+        })
+    }
+    fn close(&self) -> FuseFuture<'_, ()> {
+        self.inner.close()
+    }
+}
+
+#[test]
+fn failed_creation_keeps_pending_cleanup_when_its_future_is_dropped() {
+    for drop_creation in [false, true] {
+        let (fs, core) = fixture();
+        let gate = crate::CancellationToken::new();
+        *core.invalid_create.lock().unwrap() = Some(gate.clone());
+        let options = FuseCreateOptions {
+            own_cleanup: true,
+            flag: FuseCreateFlag::WriteExclusive,
+            ..Default::default()
+        };
+        let mut creation = fs.create(fs.root(), b"failed", &options);
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        assert!(creation.as_mut().poll(&mut cx).is_pending());
+        let entry = core
+            .inner
+            .lookup(core.inner.root(), b"failed", &Default::default())
+            .unwrap();
+        core.inner.forget(entry.ino, 1).unwrap();
+        if drop_creation {
+            drop(creation);
+            let mut destruction = fs.destroy();
+            assert!(destruction.as_mut().poll(&mut cx).is_pending());
+            drop(destruction);
+            gate.cancel();
+        } else {
+            let mut destruction = fs.destroy();
+            assert!(destruction.as_mut().poll(&mut cx).is_pending());
+            gate.cancel();
+            assert!(
+                matches!(creation.as_mut().poll(&mut cx), std::task::Poll::Ready(Err(reason)) if reason.starts_with("ENOTSUP:"))
+            );
+            assert!(matches!(
+                destruction.as_mut().poll(&mut cx),
+                std::task::Poll::Ready(Ok(()))
+            ));
+        }
+        fuse_async::block_on(fs.destroy()).unwrap();
+        assert!(core
+            .inner
+            .lookup(core.inner.root(), b"failed", &Default::default())
+            .unwrap_err()
+            .starts_with("ENOENT:"));
+        assert!(core
+            .inner
+            .getattr(core.inner.root(), None, &Default::default())
+            .is_ok());
+    }
+}
+
+#[derive(Debug)]
+struct FailingCleanup(bool);
+impl FuseTreeCleanup for FailingCleanup {
+    fn remove<'a>(&'a self, _: &'a FuseOptions<'a>) -> FuseFuture<'a, ()> {
+        Box::pin(async move {
+            assert!(!self.0, "cleanup panicked");
+            Err("EIO: cleanup failed".into())
+        })
+    }
+    fn close(&self) -> FuseFuture<'_, ()> {
+        panic!("failed acquisition must be removed");
+    }
+}
+
+#[test]
+fn failed_cleanup_errors_and_panics_settle_destruction() {
+    for panicking in [false, true] {
+        let (fs, core) = fixture();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            fuse_async::block_on(fs.remove_failed_cleanup(Arc::new(FailingCleanup(panicking))));
+        }));
+        assert_eq!(result.is_err(), panicking);
+        let expected = if panicking {
+            "EIO: mount cleanup interrupted"
+        } else {
+            "EIO: cleanup failed"
+        };
+        assert_eq!(fuse_async::block_on(fs.destroy()), Err(expected.into()));
+        assert_eq!(fuse_async::block_on(fs.destroy()), Err(expected.into()));
+        assert!(core
+            .inner
+            .getattr(core.inner.root(), None, &Default::default())
+            .is_ok());
+    }
 }

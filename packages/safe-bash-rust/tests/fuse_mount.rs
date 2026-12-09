@@ -653,7 +653,7 @@ fn mount_cleanup_lease_retains_backing_ownership_after_view_destruction() {
     let lease = file.cleanup.unwrap();
     fuse_async::block_on(fs.destroy()).unwrap();
     assert!(storage.stat("/owned").is_ok());
-    lease.remove(&Default::default()).unwrap();
+    fuse_async::block_on(lease.remove(&Default::default())).unwrap();
     assert!(storage.stat("/owned").unwrap_err().starts_with("ENOENT:"));
     assert!(core.getattr(core.root(), None, &Default::default()).is_ok());
     fuse_async::block_on(core.destroy()).unwrap();

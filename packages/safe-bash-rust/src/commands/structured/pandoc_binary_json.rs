@@ -199,8 +199,8 @@ pub(super) fn read_resources(
                 .stat(&path)
                 .map_err(|error| format!("Image {source}: {error}"))?
                 .size;
-            if size > limits.max_input_bytes
-                || size > limits.max_memory_bytes.saturating_sub(retained)
+            if size > limits.max_input_bytes as u64
+                || size > limits.max_memory_bytes.saturating_sub(retained) as u64
             {
                 return Err("E_LIMIT: Document resource byte limit exceeded".into());
             }

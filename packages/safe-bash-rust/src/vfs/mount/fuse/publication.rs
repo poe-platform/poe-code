@@ -50,7 +50,7 @@ impl MountFuse {
                     pins.extend([binding.parent, binding.ino]);
                 }
             }
-            let publication = self.operation(&mut state, pins)?;
+            let publication = self.operation(&mut state, pins, None)?;
             (node, entries, ancestors, remove, backup, publication)
         };
         let combined = crate::CancellationToken::new();

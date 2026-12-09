@@ -21,6 +21,15 @@ macro_rules! forward {
     )*};
 }
 impl FuseFileSystem for CallbackFuse {
+    fn publish<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &'a [u8],
+        source: Box<dyn FuseByteSource + 'a>,
+        options: &'a FusePublicationOptions<'a>,
+    ) -> FuseFuture<'a, FusePublishedEntry> {
+        self.inner.publish(parent, name, source, options)
+    }
     fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String> {
         self.call("release")?;
         self.inner.release(ino, fh)?;
@@ -448,7 +457,7 @@ fn acquisition_and_directory_callbacks_retain_their_inputs_until_completion() {
 }
 
 #[test]
-fn failed_deferred_release_still_retires_other_queued_handles() {
+fn failed_deferred_release_preserves_other_handle_cleanup() {
     use std::sync::atomic::AtomicUsize;
     for panic in [false, true] {
         let (fs, core) = fixture();
@@ -473,7 +482,7 @@ fn failed_deferred_release_still_retires_other_queued_handles() {
                     fs.release(entry.ino, second).unwrap();
                     fs.forget(entry.ino, 1).unwrap();
                 }
-                "released" if count.fetch_add(1, Ordering::Relaxed) == 0 => {
+                "released" if count.fetch_add(1, Ordering::Relaxed) == 1 => {
                     if panic {
                         panic!("first backing release panicked");
                     }
@@ -500,7 +509,114 @@ fn failed_deferred_release_still_retires_other_queued_handles() {
         assert_eq!(
             released.load(Ordering::Relaxed),
             2,
-            "unattempted backing handles must survive a cleanup failure"
+            "both borrowed and unborrowed handles must retire"
         );
     }
+}
+
+#[test]
+fn publication_does_not_retain_unrelated_directory_handles() {
+    use std::sync::atomic::AtomicUsize;
+    struct Source {
+        fs: Arc<MountFuse>,
+        ino: FuseInode,
+        released: Arc<AtomicUsize>,
+        done: bool,
+    }
+    impl FuseByteSource for Source {
+        fn poll_next(
+            &mut self,
+            _: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<Option<Result<Vec<u8>, String>>> {
+            if self.done {
+                return std::task::Poll::Ready(None);
+            }
+            self.done = true;
+            std::task::Poll::Ready(Some((|| {
+                for count in 1..=3 {
+                    let dh = self.fs.opendir(self.ino, &Default::default())?;
+                    self.fs.releasedir(self.ino, dh)?;
+                    if self.released.load(Ordering::Relaxed) != count {
+                        return Err(
+                            "EIO: publication retained an unrelated directory handle".into()
+                        );
+                    }
+                }
+                Ok(b"done".to_vec())
+            })()))
+        }
+        fn poll_close(
+            &mut self,
+            _: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<Result<(), String>> {
+            std::task::Poll::Ready(Ok(()))
+        }
+    }
+    let (fs, core) = fixture();
+    let entry = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+    let released = Arc::new(AtomicUsize::new(0));
+    let count = released.clone();
+    *core.callback.lock().unwrap() = Some(Arc::new(move |operation| {
+        if operation == "releasedir" {
+            count.fetch_add(1, Ordering::Relaxed);
+        }
+        Ok(())
+    }));
+    let options = FusePublicationOptions::default();
+    let mut publication = fs.publish(
+        entry.ino,
+        b"output",
+        Box::new(Source {
+            fs: fs.clone(),
+            ino: entry.ino,
+            released,
+            done: false,
+        }),
+        &options,
+    );
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(matches!(
+        publication.as_mut().poll(&mut cx),
+        std::task::Poll::Ready(Ok(_))
+    ));
+}
+
+#[test]
+fn reading_one_handle_does_not_retain_other_handles_on_the_same_inode() {
+    use std::sync::atomic::AtomicUsize;
+    let (fs, core) = fixture();
+    let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+    let entry = fs.lookup(dir.ino, b"file", &Default::default()).unwrap();
+    let open = FuseOpenOptions {
+        access: FuseAccess::Read,
+        synchronization: None,
+        write_operation: None,
+        special: None,
+    };
+    let fh = fs.open(entry.ino, &open, &Default::default()).unwrap();
+    let released = Arc::new(AtomicUsize::new(0));
+    let count = released.clone();
+    let weak = Arc::downgrade(&fs);
+    *core.callback.lock().unwrap() = Some(Arc::new(move |operation| {
+        if operation == "released" {
+            count.fetch_add(1, Ordering::Relaxed);
+        }
+        if operation == "read" {
+            let fs = weak.upgrade().unwrap();
+            for expected in 1..=3 {
+                let other = fs.open(entry.ino, &open, &Default::default())?;
+                fs.release(entry.ino, other)?;
+                if count.load(Ordering::Relaxed) != expected {
+                    return Err("EIO: read retained an unrelated file handle".into());
+                }
+            }
+        }
+        Ok(())
+    }));
+    assert_eq!(
+        fs.read(entry.ino, fh, 0, 4, &Default::default()).unwrap(),
+        b"data"
+    );
+    assert_eq!(released.load(Ordering::Relaxed), 3);
+    fs.release(entry.ino, fh).unwrap();
 }

@@ -57,9 +57,14 @@ struct Directory {
     high_water: u64,
     checkpoints: VecDeque<Position>,
 }
-enum RetiredHandle {
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Handle {
     File(FuseFileHandle),
     Directory(FuseDirectoryHandle),
+}
+struct BorrowedHandle {
+    count: u64,
+    retired: bool,
 }
 #[derive(Default)]
 struct State {
@@ -71,7 +76,7 @@ struct State {
     files: HashMap<u64, File>,
     directories: HashMap<u64, Directory>,
     cleanup_failure: Option<String>,
-    retired_handles: HashMap<u64, VecDeque<RetiredHandle>>,
+    borrowed_handles: HashMap<(u64, Handle), BorrowedHandle>,
     operations: HashMap<u64, crate::CancellationToken>,
 }
 
@@ -620,13 +625,12 @@ impl FuseFileSystem for MountFuse {
                         restores,
                         std::mem::take(&mut state.files),
                         std::mem::take(&mut state.directories),
-                        std::mem::take(&mut state.retired_handles),
                         std::mem::take(&mut state.nodes),
                         state.cleanup_failure.take(),
                     ))
                 }
             };
-            let Some((restores, files, directories, retired_handles, nodes, mut failure)) = work else {
+            let Some((restores, files, directories, nodes, mut failure)) = work else {
                 self.destruction_done.cancelled().await;
                 return self.state.lock()
                     .map_err(|_| error("EIO", "mount state poisoned"))?
@@ -657,17 +661,6 @@ impl FuseFileSystem for MountFuse {
                         .releasedir(node.backing.unwrap(), backing) {
                         failure.get_or_insert(reason);
                     }
-                }
-            }
-            for (id, handles) in retired_handles {
-                let node = &nodes[&id];
-                let core = &self.mounts[node.mount].core;
-                for handle in handles {
-                    let result = match handle {
-                        RetiredHandle::File(fh) => core.release(node.backing.unwrap(), fh),
-                        RetiredHandle::Directory(dh) => core.releasedir(node.backing.unwrap(), dh),
-                    };
-                    if let Err(reason) = result { failure.get_or_insert(reason); }
                 }
             }
             for node in nodes.values() {
@@ -706,7 +699,7 @@ impl FuseFileSystem for MountFuse {
         if node.kind != VfsEntryKind::Directory {
             return Err(error("ENOTDIR", "mount lookup requires directory"));
         }
-        let _operation = self.operation(&mut state, vec![parent])?;
+        let _operation = self.operation(&mut state, vec![parent], None)?;
         drop(state);
         let core = &self.mounts[node.mount].core;
         if let Some(backing) = node.backing {
@@ -773,7 +766,7 @@ impl FuseFileSystem for MountFuse {
         if count > node.references {
             return Err(error("EINVAL", "too many mount references forgotten"));
         }
-        let _operation = self.operation(&mut state, vec![])?;
+        let _operation = self.operation(&mut state, vec![], None)?;
         state.nodes.get_mut(&ino.id).unwrap().references -= count;
         let mut retired = Vec::new();
         self.collect(&mut state, ino.id, &mut retired);
@@ -790,7 +783,7 @@ impl FuseFileSystem for MountFuse {
         if mask & 2 != 0 && (self.mounts[node.mount].read_only || node.backing.is_none()) {
             return Err(error("EROFS", "read-only mount"));
         }
-        let _operation = self.operation(&mut state, vec![ino])?;
+        let _operation = self.operation(&mut state, vec![ino], None)?;
         drop(state);
         if options.synchronization.is_some()
             && (node.backing.is_none() || !self.mounts[node.mount].core.supports_fsync()) {
@@ -815,7 +808,7 @@ impl FuseFileSystem for MountFuse {
         let fh = fh
             .map(|fh| self.file(&state, ino, fh).map(|(_, file)| file.backing))
             .transpose()?;
-        let _operation = self.operation(&mut state, vec![ino])?;
+        let _operation = self.operation(&mut state, vec![ino], fh.map(|fh| (ino.id, Handle::File(fh))))?;
         drop(state);
         let stat = if let Some(backing) = node.backing {
             self.mounts[node.mount].core.getattr(backing, fh, options)?
@@ -841,7 +834,7 @@ impl FuseFileSystem for MountFuse {
             .backing
             .ok_or_else(|| error("EISDIR", "synthetic directory"))?;
         let id = state.allocate()?;
-        let _operation = self.operation(&mut state, vec![ino])?;
+        let _operation = self.operation(&mut state, vec![ino], None)?;
         drop(state);
         let core = &self.mounts[node.mount].core;
         if open.synchronization.is_some() && !core.supports_fsync() {
@@ -877,7 +870,7 @@ impl FuseFileSystem for MountFuse {
         let mut state = self.live()?;
         options.check()?;
         let (node, file) = self.file(&state, ino, fh)?;
-        let _operation = self.operation(&mut state, vec![ino])?;
+        let _operation = self.operation(&mut state, vec![ino], Some((ino.id, Handle::File(file.backing))))?;
         drop(state);
         let result =
             self.mounts[node.mount]
@@ -895,7 +888,7 @@ impl FuseFileSystem for MountFuse {
         let mut state = self.live()?;
         options.check()?;
         let (node, file) = self.file(&state, ino, fh)?;
-        let _operation = self.operation(&mut state, vec![ino])?;
+        let _operation = self.operation(&mut state, vec![ino], Some((ino.id, Handle::File(file.backing))))?;
         drop(state);
         let result =
             self.mounts[node.mount]
@@ -913,7 +906,7 @@ impl FuseFileSystem for MountFuse {
         let mut state = self.live()?;
         options.check()?;
         let (node, file) = self.file(&state, ino, fh)?;
-        let _operation = self.operation(&mut state, vec![ino])?;
+        let _operation = self.operation(&mut state, vec![ino], Some((ino.id, Handle::File(file.backing))))?;
         drop(state);
         let result = self.mounts[node.mount].core.probe_read(
             node.backing.unwrap(),
@@ -934,7 +927,7 @@ impl FuseFileSystem for MountFuse {
         let mut state = self.live()?;
         options.check()?;
         let (node, file) = self.file(&state, ino, fh)?;
-        let _operation = self.operation(&mut state, vec![ino])?;
+        let _operation = self.operation(&mut state, vec![ino], Some((ino.id, Handle::File(file.backing))))?;
         drop(state);
         let result = self.mounts[node.mount].core.read(
             node.backing.unwrap(),
@@ -960,7 +953,7 @@ impl FuseFileSystem for MountFuse {
         if self.mounts[node.mount].read_only {
             return Err(error("EROFS", "read-only mount"));
         }
-        let _operation = self.operation(&mut state, vec![ino])?;
+        let _operation = self.operation(&mut state, vec![ino], Some((ino.id, Handle::File(file.backing))))?;
         drop(state);
         self.mounts[node.mount].core.write(
             node.backing.unwrap(),
@@ -983,7 +976,7 @@ impl FuseFileSystem for MountFuse {
         if self.mounts[node.mount].read_only {
             return Err(error("EROFS", "read-only mount"));
         }
-        let _operation = self.operation(&mut state, vec![ino])?;
+        let _operation = self.operation(&mut state, vec![ino], Some((ino.id, Handle::File(file.backing))))?;
         drop(state);
         self.mounts[node.mount]
             .core
@@ -1539,7 +1532,7 @@ impl FuseFileSystem for MountFuse {
         let mut state = self.live()?;
         options.check()?;
         let (node, file) = self.file(&state, ino, fh)?;
-        let _operation = self.operation(&mut state, vec![ino])?;
+        let _operation = self.operation(&mut state, vec![ino], Some((ino.id, Handle::File(file.backing))))?;
         drop(state);
         self.mounts[node.mount]
             .core
@@ -1558,7 +1551,7 @@ impl FuseFileSystem for MountFuse {
         let mut state = self.live()?;
         options.check()?;
         let (node, file) = self.file(&state, ino, fh)?;
-        let _operation = self.operation(&mut state, vec![ino])?;
+        let _operation = self.operation(&mut state, vec![ino], Some((ino.id, Handle::File(file.backing))))?;
         drop(state);
         self.mounts[node.mount]
             .core
@@ -1567,13 +1560,13 @@ impl FuseFileSystem for MountFuse {
     fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String> {
         let mut state = self.live()?;
         let (node, file) = self.file(&state, ino, fh)?;
-        let _operation = self.operation(&mut state, vec![])?;
+        let _operation = self.operation(&mut state, vec![], None)?;
         state.files.remove(&fh.id);
         let node_state = state.nodes.get_mut(&ino.id).unwrap();
         node_state.opens -= 1;
         node_state.closing += 1;
-        if node_state.pending != 0 {
-            state.retired_handles.entry(ino.id).or_default().push_back(RetiredHandle::File(file.backing));
+        if let Some(borrowed) = state.borrowed_handles.get_mut(&(ino.id, Handle::File(file.backing))) {
+            borrowed.retired = true;
             drop(state);
             return Ok(());
         }
@@ -1600,7 +1593,7 @@ impl FuseFileSystem for MountFuse {
         let backing = node
             .backing
             .ok_or_else(|| error("EINVAL", "synthetic directory is not a symlink"))?;
-        let _operation = self.operation(&mut state, vec![ino])?;
+        let _operation = self.operation(&mut state, vec![ino], None)?;
         drop(state);
         let result = self.mounts[node.mount].core.readlink(backing, options)?;
         options.check()?;
@@ -1618,7 +1611,7 @@ impl FuseFileSystem for MountFuse {
             return Err(error("ENOTDIR", "mount inode is not a directory"));
         }
         let id = state.allocate()?;
-        let _operation = self.operation(&mut state, vec![ino])?;
+        let _operation = self.operation(&mut state, vec![ino], None)?;
         drop(state);
         let backing = node
             .backing
@@ -1675,7 +1668,7 @@ impl FuseFileSystem for MountFuse {
         if offset > directory.high_water {
             return Err(error("EINVAL", "directory cookie was not issued"));
         }
-        let _operation = self.operation(&mut state, vec![ino])?;
+        let _operation = self.operation(&mut state, vec![ino], directory.backing.map(|dh| (ino.id, Handle::Directory(dh))))?;
         drop(state);
         let origin = Position {
             power: 1,
@@ -1763,19 +1756,17 @@ impl FuseFileSystem for MountFuse {
             .filter(|directory| dh.scope == self.scope && directory.node == ino.id)
             .ok_or_else(|| error("EBADF", "foreign mount directory handle"))?;
         let backing = directory.backing;
-        let _operation = self.operation(&mut state, vec![])?;
+        let _operation = self.operation(&mut state, vec![], None)?;
         state.directories.remove(&dh.id);
         let node_state = state.nodes.get_mut(&ino.id).unwrap();
         node_state.opens -= 1;
         node_state.closing += 1;
-        if node_state.pending != 0 {
-            if let Some(backing) = backing {
-                state.retired_handles.entry(ino.id).or_default().push_back(RetiredHandle::Directory(backing));
-            } else {
-                state.nodes.get_mut(&ino.id).unwrap().closing -= 1;
+        if let Some(backing) = backing {
+            if let Some(borrowed) = state.borrowed_handles.get_mut(&(ino.id, Handle::Directory(backing))) {
+                borrowed.retired = true;
+                drop(state);
+                return Ok(());
             }
-            drop(state);
-            return Ok(());
         }
         drop(state);
         let result = backing.map_or(Ok(()), |backing| {
@@ -1818,16 +1809,6 @@ impl Drop for MountFuse {
                 let _ = self.mounts[node.mount]
                     .core
                     .releasedir(node.backing.unwrap(), backing);
-            }
-        }
-        for (id, handles) in &state.retired_handles {
-            let node = &state.nodes[id];
-            let core = &self.mounts[node.mount].core;
-            for handle in handles {
-                let _ = match handle {
-                    RetiredHandle::File(fh) => core.release(node.backing.unwrap(), *fh),
-                    RetiredHandle::Directory(dh) => core.releasedir(node.backing.unwrap(), *dh),
-                };
             }
         }
         for node in state.nodes.values() {

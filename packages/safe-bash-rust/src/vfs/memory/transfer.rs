@@ -334,15 +334,22 @@ impl MemoryVfs {
                             "ENOTSUP: operation not supported, mv '{target_name}'"
                         ));
                     }
-                    if existed { admit(1)?; check_parent("rm")?; }
+                    // Cross-device moves retain each admitted operation's effects.
+                    // A later symlink admission failure must not undo an earlier rm.
+                    let removed_name = if existed {
+                        admit(1)?;
+                        check_parent("rm")?;
+                        let charge = Self::unlink_locked(&mut dst, target);
+                        destination.bump_generation();
+                        charge
+                    } else { None };
                     admit(1)?;
                     check_parent("symlink")?;
                     let status = SymlinkStatus::new(0o120777, super::super::now_ms(), link, &dst.ledger).map_err(|e| storage_error(e, "symlink", &target_name))?;
-                    let mut charge = dst.reserve_name(target).map_err(|e| storage_error(e, "symlink", &target_name))?;
-                    if existed {
-                        charge = charge.or(Self::unlink_locked(&mut dst, target));
-                        destination.bump_generation();
-                    }
+                    let charge = match removed_name {
+                        Some(charge) => charge,
+                        None => dst.reserve_name(target).map_err(|e| storage_error(e, "symlink", &target_name))?.unwrap(),
+                    };
                     dst.admit_new_file(0)
                         .map_err(|e| storage_error(e, "symlink", &target_name))?;
                     let now = super::super::now_ms();
@@ -355,7 +362,7 @@ impl MemoryVfs {
                             status,
                             ino,
                             birthtime_ms: now,
-                        }, charge.unwrap(),
+                        }, charge,
                     );
                     destination.bump_generation();
                 }

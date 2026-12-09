@@ -582,18 +582,6 @@ impl FuseFileSystem for MountFuse {
             for done in pending {
                 done.cancelled().await;
             }
-            let restores = std::mem::take(
-                &mut *self
-                    .restores
-                    .lock()
-                    .map_err(|_| error("EIO", "mount restoration registry poisoned"))?,
-            );
-            let mut restore_failure = None;
-            for lease in restores.values() {
-                if let Err(reason) = lease.retire(true) {
-                    restore_failure.get_or_insert(reason);
-                }
-            }
             (|| {
                 let mut state = self
                     .state
@@ -601,6 +589,18 @@ impl FuseFileSystem for MountFuse {
                     .map_err(|_| error("EIO", "mount state poisoned"))?;
                 if let Some(result) = &state.destroyed {
                     return result.clone();
+                }
+                let restores = std::mem::take(
+                    &mut *self
+                        .restores
+                        .lock()
+                        .map_err(|_| error("EIO", "mount restoration registry poisoned"))?,
+                );
+                let mut restore_failure = None;
+                for lease in restores.values() {
+                    if let Err(reason) = lease.retire(true) {
+                        restore_failure.get_or_insert(reason);
+                    }
                 }
                 let mut failure = state.cleanup_failure.take().or(restore_failure);
                 for (_, file) in state.files.drain().collect::<Vec<_>>() {
@@ -1737,5 +1737,76 @@ impl Drop for MountFuse {
                     .forget(node.backing.unwrap(), node.backing_references);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    #[derive(Debug)]
+    struct BlockingRestore {
+        entered: mpsc::Sender<()>,
+        proceed: Mutex<mpsc::Receiver<()>>,
+    }
+    impl FuseModeRestore for BlockingRestore {
+        fn restore(&self) -> Result<(), String> {
+            self.entered.send(()).unwrap();
+            self.proceed.lock().unwrap().recv().unwrap();
+            Err("EIO: restore failed".into())
+        }
+    }
+
+    fn destroy(fs: &MountFuse) -> Result<(), String> {
+        let mut future = fs.destroy();
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        match future.as_mut().poll(&mut cx) {
+            std::task::Poll::Ready(result) => result,
+            std::task::Poll::Pending => panic!("no pending publications"),
+        }
+    }
+
+    #[test]
+    fn concurrent_destroy_waits_for_restoration_and_shares_failure() {
+        let fs = Arc::new(
+            MountFuse::new(vec![FuseMount {
+                path: "/".into(),
+                core: Arc::new(crate::MemoryVfs::new().fuse()),
+                read_only: false,
+            }])
+            .unwrap(),
+        );
+        let (entered_tx, entered_rx) = mpsc::channel();
+        let (proceed_tx, proceed_rx) = mpsc::channel();
+        let _lease = fs.own_restore(
+            1,
+            Arc::new(BlockingRestore {
+                entered: entered_tx,
+                proceed: Mutex::new(proceed_rx),
+            }),
+        );
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| destroy(&fs));
+            entered_rx.recv().unwrap();
+            let (finished_tx, finished_rx) = mpsc::channel();
+            let fs = &fs;
+            let second = scope.spawn(move || {
+                let result = destroy(&fs);
+                finished_tx.send(result.clone()).unwrap();
+                result
+            });
+            let premature = finished_rx.recv_timeout(Duration::from_millis(50));
+            proceed_tx.send(()).unwrap();
+            let first = first.join().unwrap();
+            let second = second.join().unwrap();
+            assert!(
+                premature.is_err(),
+                "second destroy completed during restoration: {premature:?}"
+            );
+            assert_eq!(first, Err("EIO: restore failed".into()));
+            assert_eq!(second, first);
+        });
     }
 }

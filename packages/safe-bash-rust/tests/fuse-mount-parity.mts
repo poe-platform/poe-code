@@ -107,3 +107,38 @@ test("mount directory cookies replay after checkpoint eviction and check generat
  assert.equal(names.length,162);for(const offset of [1,37,100,0,159])assert.deepEqual((await fs.readdir(fs.root,dh,BigInt(offset),1)).entries[0]!.name,names[offset]);
  await writeFuseFile(core,"/changed",bytes(""));await assert.rejects(fs.readdir(fs.root,dh,0n,0),{code:"EAGAIN"});await fs.releasedir(fs.root,dh);await fs.destroy();await core.destroy();await nested.destroy();
 });
+
+test("mount routes and cross-mount mutations refuse without effects",async()=>{
+ const root=createMemoryFuseFileSystem(),data=createMemoryFuseFileSystem();
+ await writeFuseFile(root,"/file",bytes("root"));await writeFuseFile(data,"/file",bytes("mounted"));
+ const link=await root.symlink!(root.root,bytes("into-mount"),bytes("/mnt/file"));await root.forget(link.ino,1);
+ const fs=createMountFuseFileSystem([mount("/",root),mount("/mnt",data)]);
+ await assert.rejects(readFuseFile(fs,"/into-mount"),{code:"EACCES"});
+ const file=await fs.lookup(fs.root,bytes("file")),mounted=await fs.lookup(fs.root,bytes("mnt"));
+ await assert.rejects(fs.unlink!(fs.root,bytes("mnt")),{code:"EBUSY"});
+ await assert.rejects(fs.rename!(fs.root,bytes("file"),mounted.ino,bytes("renamed")),{code:"EXDEV"});
+ await assert.rejects(fs.link!(file.ino,mounted.ino,bytes("linked")),{code:"EXDEV"});
+ assert.deepEqual(await readFuseFile(root,"/file"),bytes("root"));assert.deepEqual(await readFuseFile(data,"/file"),bytes("mounted"));
+ await assert.rejects(data.lookup(data.root,bytes("renamed")),{code:"ENOENT"});await assert.rejects(data.lookup(data.root,bytes("linked")),{code:"ENOENT"});
+ await fs.forget(file.ino,1);await fs.forget(mounted.ino,1);await fs.destroy();await root.destroy();await data.destroy();
+});
+
+test("mount cleanup lease retains backing ownership after view destruction",async()=>{
+ const core=createMemoryFuseFileSystem(),fs=createMountFuseFileSystem([mount("/",core)]);
+ const file=await fs.create!(fs.root,bytes("owned"),{flag:"wx",ownCleanup:true});
+ await fs.destroy();const retained=await core.lookup(core.root,bytes("owned"));await core.forget(retained.ino,1);
+ await file.cleanup!.remove();await assert.rejects(core.lookup(core.root,bytes("owned")),{code:"ENOENT"});await core.getattr(core.root);await core.destroy();
+});
+
+test("concurrent mount destruction waits for restoration and shares failure",async()=>{
+ const core=createMemoryFuseFileSystem();let entered!:()=>void,proceed!:()=>void;
+ const started=new Promise<void>(r=>{entered=r;}),released=new Promise<void>(r=>{proceed=r;});const failure=new Error("restore failed");
+ const backing={...core,async mkdir(...args:Parameters<NonNullable<typeof core.mkdir>>){
+   const entry=await core.mkdir!(...args),lease=entry.modeRestore!;
+   return {...entry,modeRestore:{async restore(){entered();await released;await lease.restore();throw failure;}}};
+ }};
+ const fs=createMountFuseFileSystem([mount("/",backing)]);const directory=await fs.mkdir!(fs.root,bytes("dir"),0o700,{restoreMode:0o500});await fs.forget(directory.ino,1);
+ const first=fs.destroy();await started;const second=fs.destroy();assert.equal(second,first);
+ let finished=false;void second.catch(()=>{}).finally(()=>{finished=true;});await Promise.resolve();assert.equal(finished,false);
+ proceed();await assert.rejects(first,e=>e===failure);await assert.rejects(second,e=>e===failure);await core.destroy();
+});

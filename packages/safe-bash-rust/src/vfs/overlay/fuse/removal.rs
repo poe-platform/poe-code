@@ -8,7 +8,7 @@ pub(super) struct Removing<'a>(pub(super) &'a OverlayFuse);
 impl Drop for Removing<'_> {
     fn drop(&mut self) {
         let mut state = self.0.state.lock().unwrap();
-        state.removing = None;
+        state.removing.clear();
         state.generation = state.generation.wrapping_add(1);
     }
 }
@@ -30,11 +30,34 @@ impl OverlayFuse {
         let path = Self::child_path(&state, parent, name);
         !(1..=path.len()).any(|length| state.whiteouts.contains_key(&path[..length]))
     }
-    pub(super) fn prepare_whiteout(&self, parent: FuseInode, name: &[u8], directory: bool) -> Result<Option<(Vec<Vec<u8>>, usize)>, String> {
+    pub(super) fn prepare_whiteout(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        directory: bool,
+        observations: &mut Vec<FuseAtomicObservation>,
+        options: &FuseOptions<'_>,
+    ) -> Result<Option<(Vec<Vec<u8>>, usize)>, String> {
+        let (lower, path) = {
+            let state = self.state.lock().unwrap();
+            let Some(lower) = state.nodes[&parent.id].lower else { return Ok(None); };
+            let path = Self::child_path(&state, parent.id, name);
+            if (1..=path.len()).any(|length| state.whiteouts.contains_key(&path[..length])) { return Ok(None); }
+            (lower, path)
+        };
+        let entry = self.maybe(1, Some(lower), name, options)?;
+        let present = entry.is_some();
+        let observed = (|| {
+            let expected = entry.as_ref().map(|entry| entry.stat.revision.clone().ok_or("ENOTSUP: whiteout admission requires lower revisions")).transpose()?;
+            self.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding { parent: lower, name: name.to_vec(), expected }))
+        })();
+        if let Some(entry) = entry { self.record(self.layers[1].forget(entry.ino, 1)); }
+        observations.push(observed?);
+        // No marker is needed for a name the lower still lacks at commit.
+        // Retain absence until the upper mutation commits so a racing lower
+        // insertion cannot be exposed by an unchecked removal.
+        if !present { return Ok(None); }
         let state = self.state.lock().unwrap();
-        if state.nodes[&parent.id].lower.is_none() { return Ok(None); }
-        let path = Self::child_path(&state, parent.id, name);
-        if (1..=path.len()).any(|length| state.whiteouts.contains_key(&path[..length])) { return Ok(None); }
         let bytes = path.iter().try_fold(std::mem::size_of::<Vec<Vec<u8>>>() + std::mem::size_of::<usize>(), |total, component| {
             total.checked_add(std::mem::size_of::<Vec<u8>>())?.checked_add(component.len())
         }).ok_or("ENOSPC: overlay whiteout metadata limit")?;
@@ -112,12 +135,12 @@ impl OverlayFuse {
                 let expected = selected_revision.clone().ok_or("ENOTSUP: lower removal requires revisions")?;
                 observed.push(self.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding { parent: owner.lower.ok_or("ENOENT: overlay lower parent missing")?, name: name.to_vec(), expected: Some(expected) }))?);
             }
+            let whiteout = self.prepare_whiteout(parent, name, directory, &mut observed, &controls)?;
             let guards = FuseMutationOptions { observations: &observed, ..guards };
             self.observations(&guards)?;
-            let whiteout = self.prepare_whiteout(parent, name, directory)?;
             {
                 let mut state = self.state.lock().unwrap();
-                state.removing = Some(Self::child_path(&state, parent.id, name));
+                state.removing = vec![Self::child_path(&state, parent.id, name)];
                 state.generation = state.generation.wrapping_add(1);
             }
             let _removing = Removing(self);

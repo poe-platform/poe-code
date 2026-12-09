@@ -956,3 +956,23 @@ test("overlay materializes implicit directories without changing retained identi
     } finally { implicit.lookup = lookup; implicit.getattr = getattr; implicit.mkdir = mkdir; await fs.destroy(); await lower.destroy(); await upper.destroy(); }
   }
 });
+
+
+test("overlay upper-only removals leave later lower names visible", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem(); await writeFuseFile(upper, "/source", bytes("upper"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    await fs.rename!(fs.root, bytes("source"), fs.root, bytes("target")); await fs.unlink!(fs.root, bytes("target"));
+    for (const path of ["/source", "/target"]) { await writeFuseFile(lower, path, bytes("later")); assert.deepEqual(await readFuseFile(fs, path), bytes("later")); }
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay upper unlink guards lower absence before skipping whiteout", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem(); await writeFuseFile(upper, "/file", bytes("upper"));
+  const fs = createOverlayFuseFileSystem({ lower, upper }), unlink = upper.unlink!;
+  upper.unlink = async (...args) => { await writeFuseFile(lower, "/file", bytes("concurrent")); return unlink(...args); };
+  try {
+    await assert.rejects(fs.unlink!(fs.root, bytes("file")), { code: "EAGAIN" });
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes("upper")); assert.deepEqual(await readFuseFile(lower, "/file"), bytes("concurrent"));
+  } finally { upper.unlink = unlink; await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});

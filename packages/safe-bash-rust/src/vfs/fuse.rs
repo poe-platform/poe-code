@@ -523,6 +523,9 @@ pub trait FuseFileSystem: Send + Sync {
         name: &[u8],
         options: &FuseOptions<'_>,
     ) -> Result<FuseEntry, String>;
+    /// Release lookup references only. Open file and directory handles retain
+    /// their inode independently and remain valid until release/releasedir,
+    /// including after the last lookup is forgotten or its name is removed.
     fn forget(&self, ino: FuseInode, count: u64) -> Result<(), String>;
     fn access(
         &self,

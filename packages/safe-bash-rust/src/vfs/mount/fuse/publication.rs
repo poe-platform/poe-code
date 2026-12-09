@@ -35,20 +35,11 @@ impl MountFuse {
                 None
             };
             let mut pins = vec![parent];
-            for binding in options.mutation.entries.iter().chain(options.remove) {
-                pins.push(binding.parent);
-            }
-            for binding in options.mutation.ancestors {
-                pins.extend([binding.parent, binding.ino]);
-            }
+            Self::mutation_pins(&mut pins, &options.mutation);
+            pins.extend(options.remove.iter().map(|binding| binding.parent));
             if let Some(backup) = &options.backup {
                 pins.push(backup.parent);
-                for binding in backup.mutation.entries {
-                    pins.push(binding.parent);
-                }
-                for binding in backup.mutation.ancestors {
-                    pins.extend([binding.parent, binding.ino]);
-                }
+                Self::mutation_pins(&mut pins, &backup.mutation);
             }
             let publication = self.operation(&mut state, pins, None)?;
             (node, entries, ancestors, remove, backup, publication)

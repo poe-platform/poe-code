@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRustWasmBash } from "@poe-code/safe-bash-rust";
@@ -49,7 +50,7 @@ test("safe-bash-rust Wasm preserves arbitrary 0x00..0xFF binary payloads and com
     const lines = res.stdout.trim().split("\n");
     assert.equal(lines.length, 2);
     assert.equal(lines[0]!.split(/\s+/)[0], lines[1]!.split(/\s+/)[0]);
-    const roundtrip = bash.readFile("/workspace/roundtrip.bin");
+    const roundtrip = await readFuseFile(bash.fs, "/workspace/roundtrip.bin");
     assert.deepEqual(roundtrip, raw);
   } finally {
     bash.dispose();

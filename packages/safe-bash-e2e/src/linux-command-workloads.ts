@@ -4,8 +4,10 @@ import { resolve } from "node:path";
 import { execFileSync, spawn } from "node:child_process";
 import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, readlink, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import type { WasmFileSystem } from "@poe-code/safe-bash-rust";
-import type { FileSystem } from "@poe-code/safe-fs";
+import {
+  mkdirFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, removeFusePath,
+  setattrFusePath, statFusePath, symlinkFusePath, writeFuseFile, type FuseFileSystem,
+} from "@poe-code/safe-fs/runtime-core";
 import { once } from "node:events";
 import { buffer } from "node:stream/consumers";
 
@@ -26,7 +28,7 @@ export async function runLinuxCommand(cmd: string, args: readonly string[], inpu
 }
 
 // Hand the native files and archives to both virtual filesystems before timing commands.
-export async function createLinuxCommandDirectory(...views: Pick<FileSystem, "mkdir" | "writeFile" | "symlink">[]) {
+export async function createLinuxCommandDirectory(...views: FuseFileSystem[]) {
   const out = fileURLToPath(new URL("../../../out/", import.meta.url));
   await mkdir(out, { recursive: true });
   const cwd = await mkdtemp(out + "linux-commands-");
@@ -35,26 +37,26 @@ export async function createLinuxCommandDirectory(...views: Pick<FileSystem, "mk
     const { uid, gid, username } = userInfo();
     const services = await readFile("/etc/services");
     for (const view of views) {
-      await view.mkdir("/workspace/samples", { recursive: true });
-      await view.mkdir("/etc", { recursive: true });
-      await view.mkdir("/proc", { recursive: true });
-      await view.writeFile("/etc/hostname", Buffer.from(hostname() + "\n"));
-      await view.writeFile("/etc/services", services);
-      await view.writeFile("/etc/passwd", Buffer.from(`${username}:x:${uid}:${gid}::/:/bin/sh\n`));
+      await mkdirFusePath(view, "/workspace/samples", { recursive: true });
+      await mkdirFusePath(view, "/etc", { recursive: true });
+      await mkdirFusePath(view, "/proc", { recursive: true });
+      await writeFuseFile(view, "/etc/hostname", Buffer.from(hostname() + "\n"));
+      await writeFuseFile(view, "/etc/services", services);
+      await writeFuseFile(view, "/etc/passwd", Buffer.from(`${username}:x:${uid}:${gid}::/:/bin/sh\n`));
     }
     for (const [name, line] of [["base", "base"], ["ours", "edited here"], ["theirs", "edited there"]]) {
       const path = "/samples/" + name;
       const bytes = Buffer.from("header\n" + line + "\nfooter\n");
       await writeFile(cwd + path, bytes);
-      for (const view of views) await view.writeFile("/workspace" + path, bytes);
+      for (const view of views) await writeFuseFile(view, "/workspace" + path, bytes);
     }
     for (const [name, target] of [["pwd-link", "samples"], ["df-link", "samples/base"], ["df-dangling", "not-there"], ["df-loop", "df-loop"], ["df-proc", "/proc"]]) {
       await symlink(target, cwd + "/" + name);
-      for (const view of views) await view.symlink!(target, "/workspace/" + name);
+      for (const view of views) await symlinkFusePath(view, target, "/workspace/" + name);
     }
     const ghConfig = Buffer.from('version: "1"\neditor: nano\nserial: 001\nbrowser: |-\n  first\n  second\naliases: { co: pr checkout }\n');
     await writeFile(cwd + "/samples/config.yml", ghConfig);
-    for (const view of views) await view.writeFile("/workspace/samples/config.yml", ghConfig);
+    for (const view of views) await writeFuseFile(view, "/workspace/samples/config.yml", ghConfig);
     const wide = Buffer.from("\ufeffeditor: café💡\nother: keep\n", "utf16le");
     for (const [name, bytes] of [
       ["gh-le", wide], ["gh-be", Buffer.from(wide).swap16()],
@@ -64,18 +66,18 @@ export async function createLinuxCommandDirectory(...views: Pick<FileSystem, "mk
       ["gh-bad-utf16", Buffer.from([255,254,0,216])], ["gh-no-bom", wide.subarray(2)],
     ] as const) {
       await writeFile(cwd + "/samples/" + name, bytes);
-      for (const view of views) await view.writeFile("/workspace/samples/" + name, bytes);
+      for (const view of views) await writeFuseFile(view, "/workspace/samples/" + name, bytes);
     }
     const fdIgnore = Buffer.from("theirs\n");
     await writeFile(cwd + "/samples/.fdignore", fdIgnore);
-    for (const view of views) await view.writeFile("/workspace/samples/.fdignore", fdIgnore);
+    for (const view of views) await writeFuseFile(view, "/workspace/samples/.fdignore", fdIgnore);
     for (const dir of ["fd-repo/.git", "fd-repo/nested/.git"]) {
       await mkdir(cwd + "/" + dir, { recursive: true });
-      for (const view of views) await view.mkdir("/workspace/" + dir, { recursive: true });
+      for (const view of views) await mkdirFusePath(view, "/workspace/" + dir, { recursive: true });
     }
     for (const [file, contents] of [["fd-repo/.gitignore", "needle\n"], ["fd-repo/needle", ""], ["fd-repo/nested/needle", ""]] as const) {
       await writeFile(cwd + "/" + file, contents);
-      for (const view of views) await view.writeFile("/workspace/" + file, Buffer.from(contents));
+      for (const view of views) await writeFuseFile(view, "/workspace/" + file, Buffer.from(contents));
     }
     const publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICFS+NGbeR0kRTJC4V8uq2y3z/p7al7TAJeWDgaYgdsS parity\n";
     // OpenSSH |1| hash of "host" with the 20 salt bytes 0..19.
@@ -86,9 +88,9 @@ export async function createLinuxCommandDirectory(...views: Pick<FileSystem, "mk
       Buffer.from("?? " + publicKey.trimEnd() + "  "), Buffer.from([0xff, 9, 13, 0, 120, 10]),
       Buffer.from("É ssh-ed25519 another\n")]);
     await writeFile(cwd + "/known_hosts", knownHosts);
-    for (const view of views) await view.writeFile("/workspace/known_hosts", knownHosts);
+    for (const view of views) await writeFuseFile(view, "/workspace/known_hosts", knownHosts);
     await writeFile(cwd + "/samples/ed25519.pub", publicKey);
-    for (const view of views) await view.writeFile("/workspace/samples/ed25519.pub", Buffer.from(publicKey));
+    for (const view of views) await writeFuseFile(view, "/workspace/samples/ed25519.pub", Buffer.from(publicKey));
     for (const [cmd, args, extension] of [
       ["tar", ["-cf", "-", "samples/base", "samples/ours"], "tar"],
       ["zip", ["-q", "-", "samples/base", "samples/ours"], "zip"],
@@ -97,7 +99,7 @@ export async function createLinuxCommandDirectory(...views: Pick<FileSystem, "mk
       assert.equal(code, 0, stderr.toString());
       const path = "/sample." + extension;
       await writeFile(cwd + path, bytes);
-      for (const view of views) await view.writeFile("/workspace" + path, bytes);
+      for (const view of views) await writeFuseFile(view, "/workspace" + path, bytes);
     }
     return cwd;
   } catch (error) {
@@ -545,15 +547,14 @@ export const linuxMutations = ([
 
 
 
-export async function resetEffects(cwd: string, view?: FileSystem | WasmFileSystem, command?: string) {
+export async function resetEffects(cwd: string, view?: FuseFileSystem, command?: string) {
   const dir = (view ? "/workspace" : cwd) + "/effects";
   const bytes = command === "ssh-keygen" ? Buffer.from("# keep\nHost,alias ssh-ed25519 a\n@revoked host ssh-rsa b\n@cert-authority host ssh-rsa c\n|1|AAECAwQFBgcICQoLDA0ODxAREhM=|6tbkAfZDulNpJ/cQ7aCK0Bbfp+g= ssh-rsa d\nend ssh-rsa e") : Buffer.from("ff00610a6d6964646c650a80", "hex");
   if (view) {
-    await view.rm(dir, { recursive: true, force: true });
-    await view.mkdir(dir + "/empty", { recursive: true });
-    await view.writeFile(dir + "/source", bytes);
-    await view.chmod!(dir + "/source", 0o640);
-    await view.utimes!(dir + "/source", 100000, 200000);
+    await removeFusePath(view, dir, { recursive: true, force: true });
+    await mkdirFusePath(view, dir + "/empty", { recursive: true });
+    await writeFuseFile(view, dir + "/source", bytes);
+    await setattrFusePath(view, dir + "/source", { mode: 0o640, atimeNs: 100_000_000_000n, mtimeNs: 200_000_000_000n });
   } else {
     await rm(dir, { recursive: true, force: true });
     await mkdir(dir + "/empty", { recursive: true });
@@ -563,24 +564,24 @@ export async function resetEffects(cwd: string, view?: FileSystem | WasmFileSyst
   }
 }
 
-export async function readEffects(cwd: string, cmd: string, view?: FileSystem | WasmFileSystem) {
+export async function readEffects(cwd: string, cmd: string, view?: FuseFileSystem) {
   const dir = (view ? "/workspace" : cwd) + "/effects";
-  const names = view ? (await view.readdir(dir)).map(e => e.name) : await readdir(dir);
+  const names = view ? (await readFuseDirectory(view, dir)).map(e => Buffer.from(e.name).toString("utf8")) : await readdir(dir);
   return Promise.all(names.sort().map(async name => {
     const path = dir + "/" + name;
-    const stat = view ? await view.lstat(path) : await lstat(path);
+    const stat = view ? await statFusePath(view, path, { followFinal: false }) : await lstat(path);
     const type = "type" in stat ? stat.type : stat.isFile() ? "file" : stat.isDirectory() ? "directory" : stat.isSymbolicLink() ? "symlink" : "other";
-    const contents = type === "file" ? Buffer.from(view ? await view.readFile(path) : await readFile(path))
-      : type === "symlink" ? (view ? await view.readlink!(path) : await readlink(path))
-      : type === "directory" ? (view ? (await view.readdir(path)).map(e => e.name) : await readdir(path)).sort() : undefined;
+    const contents = type === "file" ? Buffer.from(view ? await readFuseFile(view, path) : await readFile(path))
+      : type === "symlink" ? (view ? await readlinkFusePath(view, path) : await readlink(path))
+      : type === "directory" ? (view ? (await readFuseDirectory(view, path)).map(e => Buffer.from(e.name).toString("utf8")) : await readdir(path)).sort() : undefined;
     // Only compare permissions or times the command explicitly sets or preserves, independent of host umask.
-    const mode = ((cmd === "ssh-keygen" && name.startsWith("source")) || cmd === "cp" || cmd === "mv" || cmd === "chmod" || cmd === "install" || cmd === "mkdir" || cmd === "mktemp") && name !== "empty" ? stat.mode & 0o7777 : undefined;
-    const mtime = ["cp", "mv", "touch"].includes(cmd) && type === "file" ? stat.mtimeMs : undefined;
+    const mode = ((cmd === "ssh-keygen" && name.startsWith("source")) || cmd === "cp" || cmd === "mv" || cmd === "chmod" || cmd === "install" || cmd === "mkdir" || cmd === "mktemp") && name !== "empty" ? stat.mode! & 0o7777 : undefined;
+    const mtime = ["cp", "mv", "touch"].includes(cmd) && type === "file" ? ("type" in stat ? Number(stat.mtimeNs) / 1e6 : stat.mtimeMs) : undefined;
     return { name, type, contents, mode, mtime };
   }));
 }
 
-export async function observeMutation(cwd: string, cmd: string, [code, stdout, stderr]: readonly [number, Buffer, Buffer], view?: FileSystem | WasmFileSystem) {
+export async function observeMutation(cwd: string, cmd: string, [code, stdout, stderr]: readonly [number, Buffer, Buffer], view?: FuseFileSystem) {
   const entries = await readEffects(cwd, cmd, view);
   if (cmd === "mktemp") {
     const output = stdout.toString("latin1");

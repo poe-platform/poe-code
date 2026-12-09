@@ -1,4 +1,8 @@
-import type { FileSystem, FileStat } from "@poe-code/safe-fs";
+import {
+  createMemoryFuseFileSystem, isFsError, mkdirFusePath, readFuseDirectory, readFuseFile,
+  readlinkFusePath, setattrFusePath, statFusePath, symlinkFusePath, writeFuseFile,
+  type FuseFileSystem, type FuseStat, type MemoryFileSystemOptions,
+} from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import * as sb from "@poe-platform/safe-bash";
@@ -29,7 +33,7 @@ import { createXzCommands } from "@poe-platform/safe-bash/commands/xz";
 import { soxCommands } from "@poe-platform/safe-bash/commands/sox";
 import { soxiCommands } from "@poe-platform/safe-bash/commands/soxi";
 import { qrencodeCommands } from "@poe-platform/safe-bash/commands/qrencode";
-import { createDeviceFileSystem } from "@poe-platform/safe-bash/devices";
+import { createDeviceFuseFileSystem } from "@poe-platform/safe-bash/devices";
 import { arraysExtension } from "@poe-platform/safe-bash/arrays";
 import { jobsExtension } from "@poe-platform/safe-bash/jobs";
 import { mapfileExtension } from "@poe-platform/safe-bash/mapfile";
@@ -58,8 +62,8 @@ export interface E2EHarnessOptions {
   readonly cwd?: string;
   readonly env?: Readonly<Record<string, string>>;
   readonly limits?: sb.ShellLimits;
-  readonly fs?: FileSystem;
-  readonly memoryFsOptions?: ConstructorParameters<typeof sb.MemoryFileSystem>[0] & {
+  readonly fs?: FuseFileSystem;
+  readonly memoryFsOptions?: MemoryFileSystemOptions & {
     readonly maxFiles?: number;
   };
   readonly mountDev?: boolean;
@@ -88,13 +92,13 @@ export interface TreeSnapshotEntry {
 const utf8Decoder = new TextDecoder("utf-8", { fatal: false });
 const utf8Encoder = new TextEncoder();
 
-async function pathExists(fs: FileSystem, targetPath: string): Promise<boolean> {
+async function pathExists(fs: FuseFileSystem, targetPath: string): Promise<boolean> {
   try {
-    if (fs.lstat) await fs.lstat(targetPath);
-    else await fs.stat(targetPath);
+    await statFusePath(fs, targetPath, { followFinal: false });
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if (isFsError(error) && (error.code === "ENOENT" || error.code === "ENOTDIR")) return false;
+    throw error;
   }
 }
 
@@ -109,27 +113,27 @@ function parentDirectories(filePath: string): string[] {
 }
 
 export class SafeBashE2EHarness {
-  readonly fs: FileSystem;
-  readonly memoryFs: sb.MemoryFileSystem | undefined;
+  readonly fs: FuseFileSystem;
+  private readonly ownedFilesystems: readonly FuseFileSystem[];
   readonly shell: sb.Shell;
   readonly recorder: BenchmarkRecorder;
   private readonly warmBeforeExec: boolean;
 
   private constructor(
-    fs: FileSystem,
-    memoryFs: sb.MemoryFileSystem | undefined,
+    fs: FuseFileSystem,
+    ownedFilesystems: readonly FuseFileSystem[],
     shell: sb.Shell,
     recorder: BenchmarkRecorder,
     warmBeforeExec = false,
   ) {
     this.fs = fs;
-    this.memoryFs = memoryFs;
+    this.ownedFilesystems = ownedFilesystems;
     this.shell = shell;
     this.recorder = recorder;
     this.warmBeforeExec = warmBeforeExec;
   }
 
-  static async create(options: E2EHarnessOptions = {}): Promise<SafeBashE2EHarness> {
+  static async create(options: E2EHarnessOptions = {}, ownedFilesystems: readonly FuseFileSystem[] = []): Promise<SafeBashE2EHarness> {
     const dirsToCreate = new Set<string>(["/tmp", "/workspace", "/home/user"]);
     if (options.cwd) dirsToCreate.add(sb.normalizePath(options.cwd));
     for (const dir of options.directories ?? []) {
@@ -142,42 +146,27 @@ export class SafeBashE2EHarness {
       for (const dir of parentDirectories(linkPath)) dirsToCreate.add(dir);
     }
     const sortedDirs = [...dirsToCreate].sort((a, b) => a.length - b.length);
-    const seedIntoFs = async (fs: FileSystem): Promise<void> => {
-      if (!fs.capabilities?.readOnly) {
-        for (const dir of sortedDirs) {
-          if (dir === "/") continue;
-          if (!(await pathExists(fs, dir))) {
-            await fs.mkdir(dir, { recursive: true });
-          }
+    const seedIntoFs = async (fs: FuseFileSystem, nativeFileMode?: number): Promise<void> => {
+      for (const dir of sortedDirs) {
+        if (dir === "/") continue;
+        try {
+          await mkdirFusePath(fs, dir, { recursive: true });
+        } catch (error) {
+          if (!isFsError(error) || error.code !== "EROFS") throw error;
         }
       }
-      for (const [rawPath, init] of Object.entries(options.files ?? {})) {
-        const normalizedPath = sb.normalizePath(rawPath);
-        if (typeof init === "string" || init instanceof Uint8Array) {
-          await fs.writeFile(normalizedPath, typeof init === "string" ? utf8Encoder.encode(init) : init);
-        } else {
-          await fs.writeFile(normalizedPath, typeof init.content === "string" ? utf8Encoder.encode(init.content) : init.content);
-          if (init.mode !== undefined && fs.chmod) {
-            await fs.chmod(normalizedPath, init.mode);
-          }
-          if (init.mtime !== undefined && fs.utimes) {
-            const ms = init.mtime.getTime();
-            await fs.utimes(normalizedPath, ms, ms);
-          }
-        }
+      for (const [path, file] of Object.entries(options.files ?? {})) {
+        await writeFixtureFile(fs, sb.normalizePath(path), file, nativeFileMode);
       }
-      for (const [rawLink, target] of Object.entries(options.symlinks ?? {})) {
-        const normalizedLink = sb.normalizePath(rawLink);
-        if (fs.symlink) {
-          await fs.symlink(target, normalizedLink);
-        }
+      for (const [path, target] of Object.entries(options.symlinks ?? {})) {
+        await symlinkFusePath(fs, target, sb.normalizePath(path));
       }
     };
 
-    const buildTsShell = (fs: FileSystem) => {
-      const shellFs = fs;
+    const buildTsShell = (fs: FuseFileSystem) => {
+      const shellFs = options.mountDev ? createDeviceFuseFileSystem(fs) : fs;
       const shell = new sb.Shell({
-        fs: options.mountDev ? createDeviceFileSystem(fs.fuse!) : fs.fuse!,
+        fs: shellFs,
         ...(options.mountDev ? { deviceView: "provided" as const } : {}),
         cwd: options.cwd ?? "/workspace",
         ...(options.bareShell && !options.env
@@ -302,11 +291,10 @@ export class SafeBashE2EHarness {
         ShellLimitError: sb.ShellLimitError,
         ...(!forceNative && {
           companionFactory: () => {
-            const mfs = options.fs ? undefined : new sb.MemoryFileSystem(options.memoryFsOptions);
+            const mfs = options.fs ? undefined : createMemoryFuseFileSystem(options.memoryFsOptions);
             const { shell, shellFs } = buildTsShell(options.fs ?? mfs!);
             return { shell, fs: shellFs };
           },
-          companionSeed: options.fs ? undefined : (fs: unknown) => seedIntoFs(fs as FileSystem),
         }),
         env: options.bareShell && !options.env
           ? {}
@@ -319,49 +307,32 @@ export class SafeBashE2EHarness {
               ...options.env,
             },
       });
-      const fs = rustBash.fs as unknown as FileSystem;
-      if (options.fs) {
-        await seedIntoFs(options.fs);
-      } else {
-        for (const dir of sortedDirs) {
-          if (dir === "/") continue;
-          rustBash.mkdirAll(dir);
-        }
-        for (const [rawPath, init] of Object.entries(options.files ?? {})) {
-          const normalizedPath = sb.normalizePath(rawPath);
-          if (typeof init === "string" || init instanceof Uint8Array) {
-            rustBash.writeFile(normalizedPath, typeof init === "string" ? utf8Encoder.encode(init) : init);
-            rustBash.chmod(normalizedPath, 0o666);
-          } else {
-            rustBash.writeFile(normalizedPath, typeof init.content === "string" ? utf8Encoder.encode(init.content) : init.content);
-            rustBash.chmod(normalizedPath, init.mode ?? 0o666);
-            if (init.mtime !== undefined) {
-              rustBash.setMtime(normalizedPath, init.mtime.getTime());
-            }
-          }
-        }
-        for (const [rawLink, target] of Object.entries(options.symlinks ?? {})) {
-          const normalizedLink = sb.normalizePath(rawLink);
-          rustBash.symlink(target, normalizedLink);
-        }
-        if (options.mountDev) rustBash.mountDevices();
-      }
+      if (options.mountDev && !options.fs) rustBash.mountDevices();
+      const fs = rustBash.fs;
+      await seedIntoFs(fs, options.fs ? undefined : 0o666);
       if (forceNative) {
         for (const plugin of hostPlugins) rustBash.use(plugin);
       } else if (hostPlugins.length) {
         (rustBash as unknown as { _getOrCreateCompanionSync(): void })._getOrCreateCompanionSync();
       }
-      return new SafeBashE2EHarness(fs, undefined, rustBash as unknown as sb.Shell, recorder, false);
+      return new SafeBashE2EHarness(fs, ownedFilesystems, rustBash as unknown as sb.Shell, recorder, false);
     }
     const memoryFs =
       options.fs === undefined
-        ? new sb.MemoryFileSystem(options.memoryFsOptions)
+        ? createMemoryFuseFileSystem(options.memoryFsOptions)
         : undefined;
     const fs = options.fs ?? memoryFs!;
     const recorder = options.benchmarkRecorder ?? new BenchmarkRecorder();
-    await seedIntoFs(fs);
-    const { shell, shellFs } = buildTsShell(fs);
-    return new SafeBashE2EHarness(shellFs, memoryFs, shell, recorder, options.warmBeforeExec ?? Boolean(options.bareShell));
+    const owned = [...(memoryFs ? [memoryFs] : []), ...ownedFilesystems];
+    try {
+      await seedIntoFs(fs);
+      const { shell, shellFs } = buildTsShell(fs);
+      if (shellFs !== fs) owned.unshift(shellFs);
+      return new SafeBashE2EHarness(shellFs, owned, shell, recorder, options.warmBeforeExec ?? Boolean(options.bareShell));
+    } catch (error) {
+      for (const core of owned) { try { await core.destroy(); } catch {} }
+      throw error;
+    }
   }
 
   async exec(
@@ -471,46 +442,44 @@ export class SafeBashE2EHarness {
   }
 
   async readText(filePath: string): Promise<string> {
-    const bytes = await this.fs.readFile(sb.normalizePath(filePath));
+    const bytes = await readFuseFile(this.fs, sb.normalizePath(filePath));
     return utf8Decoder.decode(bytes);
   }
 
   async readBytes(filePath: string): Promise<Uint8Array> {
-    return this.fs.readFile(sb.normalizePath(filePath));
+    return readFuseFile(this.fs, sb.normalizePath(filePath));
   }
 
   async writeText(filePath: string, content: string): Promise<void> {
     const normalized = sb.normalizePath(filePath);
     for (const dir of parentDirectories(normalized)) {
       if (!(await pathExists(this.fs, dir))) {
-        await this.fs.mkdir(dir, { recursive: true });
+        await mkdirFusePath(this.fs, dir, { recursive: true });
       }
     }
-    await this.fs.writeFile(normalized, utf8Encoder.encode(content));
+    await writeFuseFile(this.fs, normalized, utf8Encoder.encode(content));
   }
 
   async writeBytes(filePath: string, content: Uint8Array): Promise<void> {
     const normalized = sb.normalizePath(filePath);
     for (const dir of parentDirectories(normalized)) {
       if (!(await pathExists(this.fs, dir))) {
-        await this.fs.mkdir(dir, { recursive: true });
+        await mkdirFusePath(this.fs, dir, { recursive: true });
       }
     }
-    await this.fs.writeFile(normalized, content);
+    await writeFuseFile(this.fs, normalized, content);
   }
 
   async exists(filePath: string): Promise<boolean> {
     return pathExists(this.fs, sb.normalizePath(filePath));
   }
 
-  async stat(filePath: string): Promise<FileStat> {
-    return this.fs.stat(sb.normalizePath(filePath));
+  async stat(filePath: string): Promise<FuseStat> {
+    return statFusePath(this.fs, sb.normalizePath(filePath));
   }
 
-  async lstat(filePath: string): Promise<FileStat> {
-    return this.fs.lstat
-      ? this.fs.lstat(sb.normalizePath(filePath))
-      : this.fs.stat(sb.normalizePath(filePath));
+  async lstat(filePath: string): Promise<FuseStat> {
+    return statFusePath(this.fs, sb.normalizePath(filePath), { followFinal: false });
   }
 
   async snapshotTree(
@@ -520,9 +489,9 @@ export class SafeBashE2EHarness {
     const out: Record<string, TreeSnapshotEntry> = {};
 
     const walk = async (currentPath: string): Promise<void> => {
-      const rawEntries = await this.fs.readdir(currentPath);
+      const rawEntries = await readFuseDirectory(this.fs, currentPath);
       const entries = rawEntries
-        .map((entry) => (typeof entry === "string" ? entry : entry.name))
+        .map((entry) => Buffer.from(entry.name).toString("utf8"))
         .sort();
       for (const name of entries) {
         const fullPath =
@@ -531,30 +500,23 @@ export class SafeBashE2EHarness {
           ? fullPath.slice(normalizedRoot.length + 1)
           : fullPath;
         const st = await this.lstat(fullPath);
-        const anySt = st as FileStat & {
-          readonly isSymbolicLink?: boolean;
-          readonly isDirectory?: boolean;
-          readonly isFile?: boolean;
-        };
-        if (st.type === "symlink" || anySt.isSymbolicLink) {
-          const target = this.fs.readlink
-            ? await this.fs.readlink(fullPath)
-            : "";
+        if (st.type === "symlink") {
+          const target = await readlinkFusePath(this.fs, fullPath);
           out[relPath] = {
             kind: "symlink",
-            size: st.size,
-            mode: st.mode & 0o777,
+            size: Number(st.size),
+            mode: st.mode! & 0o777,
             target,
           };
-        } else if (st.type === "directory" || anySt.isDirectory) {
+        } else if (st.type === "directory") {
           out[relPath] = {
             kind: "directory",
             size: 0,
-            mode: st.mode & 0o777,
+            mode: st.mode! & 0o777,
           };
           await walk(fullPath);
-        } else if (st.type === "file" || anySt.isFile) {
-          const bytes = await this.fs.readFile(fullPath);
+        } else if (st.type === "file") {
+          const bytes = await readFuseFile(this.fs, fullPath);
           const sha256 = createHash("sha256").update(bytes).digest("hex");
           const text =
             bytes.byteLength <= 4096 && !bytes.includes(0)
@@ -563,7 +525,7 @@ export class SafeBashE2EHarness {
           out[relPath] = {
             kind: "file",
             size: bytes.byteLength,
-            mode: st.mode & 0o777,
+            mode: st.mode! & 0o777,
             sha256,
             ...(text !== undefined ? { text } : {}),
           };
@@ -578,7 +540,12 @@ export class SafeBashE2EHarness {
   }
 
   async dispose(): Promise<void> {
-    await this.shell.dispose();
+    const failures: unknown[] = [];
+    try { await this.shell.dispose(); } catch (error) { failures.push(error); }
+    for (const core of this.ownedFilesystems) {
+      try { await core.destroy(); } catch (error) { failures.push(error); }
+    }
+    if (failures.length) throw failures[0];
   }
 }
 
@@ -596,8 +563,19 @@ export async function withE2EHarness<T>(
   }
 }
 
+async function writeFixtureFile(fs: FuseFileSystem, path: string, file: E2EFileInit, defaultMode?: number): Promise<void> {
+  const entry = typeof file === "string" || file instanceof Uint8Array ? { content: file } : file;
+  await writeFuseFile(fs, path, typeof entry.content === "string" ? utf8Encoder.encode(entry.content) : entry.content);
+  const mode = entry.mode ?? defaultMode;
+  if (mode !== undefined) await setattrFusePath(fs, path, { mode });
+  if (entry.mtime !== undefined) {
+    const time = BigInt(entry.mtime.getTime()) * 1_000_000n;
+    await setattrFusePath(fs, path, { atimeNs: time, mtimeNs: time });
+  }
+}
+
 export async function seedFilesOnFs(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   files: Readonly<Record<string, E2EFileInit>>,
 ): Promise<void> {
   const dirs = new Set<string>();
@@ -607,35 +585,15 @@ export async function seedFilesOnFs(
   const sortedDirs = [...dirs].sort((a, b) => a.length - b.length);
   for (const dir of sortedDirs) {
     if (dir === "/") continue;
-    if (!(await pathExists(fs, dir))) {
-      await fs.mkdir(dir, { recursive: true });
-    }
+    await mkdirFusePath(fs, dir, { recursive: true });
   }
-  for (const [rawPath, init] of Object.entries(files)) {
-    const normalizedPath = sb.normalizePath(rawPath);
-    if (typeof init === "string" || init instanceof Uint8Array) {
-      await fs.writeFile(
-        normalizedPath,
-        typeof init === "string" ? utf8Encoder.encode(init) : init,
-      );
-    } else {
-      await fs.writeFile(
-        normalizedPath,
-        typeof init.content === "string" ? utf8Encoder.encode(init.content) : init.content,
-      );
-      if (init.mode !== undefined && fs.chmod) {
-        await fs.chmod(normalizedPath, init.mode);
-      }
-      if (init.mtime !== undefined && fs.utimes) {
-        const ms = init.mtime.getTime();
-        await fs.utimes(normalizedPath, ms, ms);
-      }
-    }
+  for (const [path, file] of Object.entries(files)) {
+    await writeFixtureFile(fs, sb.normalizePath(path), file);
   }
 }
 
 export async function snapshotFsTree(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   rootDir = "/workspace",
 ): Promise<Record<string, TreeSnapshotEntry>> {
   const h = await SafeBashE2EHarness.create({ fs, cwd: rootDir });

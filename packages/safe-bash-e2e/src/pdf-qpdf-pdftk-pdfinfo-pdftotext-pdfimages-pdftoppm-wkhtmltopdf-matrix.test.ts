@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { withE2EHarness } from "./harness.js";
@@ -396,7 +397,7 @@ PageLabelNumStyle: LowercaseRomanNumerals
   it("19. pdfimages lists (-list) and extracts (-png, -tiff, -p, -print-filenames) embedded PDF images", async () => {
     await withE2EHarness(async (h) => {
       await h.exec("magick -size 24x16 xc:red /workspace/swatch.png");
-      const pngBytes = await h.fs.readFile("/workspace/swatch.png");
+      const pngBytes = await readFuseFile(h.fs, "/workspace/swatch.png");
       const b64 = Buffer.from(pngBytes).toString("base64");
       await h.writeText(
         "/workspace/imgdoc.html",

@@ -1,3 +1,4 @@
+import { mkdirFusePath } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { withE2EHarness, sb } from "./harness.js";
@@ -157,7 +158,7 @@ describe("POSIX sh / Bash compliance, ShellLimits quotas, AbortSignal cancellati
 
   it("11. isolates subshell variable mutations, cwd changes, function definitions, and shell options", async () => {
     await withE2EHarness(async (h) => {
-      await h.fs.mkdir("/workspace/subdir", { recursive: true });
+      await mkdirFusePath(h.fs, "/workspace/subdir", { recursive: true });
       const res = await h.exec(`
         VAR="outer"
         fn() { echo "outer_fn"; }

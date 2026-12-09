@@ -1,3 +1,4 @@
+import { mkdirFusePath } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { withE2EHarness } from "./harness.js";
@@ -228,7 +229,7 @@ describe("obscure getconf, locale, id, uname, nproc, pathchk, mktemp, readlink, 
 
   it("6. id resolves multiple user and numeric UID operands across /etc/passwd, /etc/group, and builtin accounts with -z NUL delimiters", async () => {
     await withE2EHarness(async (h) => {
-      await h.fs.mkdir("/etc", { recursive: true });
+      await mkdirFusePath(h.fs, "/etc", { recursive: true });
       await h.writeText(
         "/etc/passwd",
         "builder:x:2001:2001:Builder:/home/builder:/bin/bash\nops:x:2002:2002:Ops:/home/ops:/bin/sh\n",
@@ -608,7 +609,7 @@ describe("obscure getconf, locale, id, uname, nproc, pathchk, mktemp, readlink, 
 
   it("19. install reports errors on missing sources, omitting source directories, and mutually exclusive -C -p options", async () => {
     await withE2EHarness(async (h) => {
-      await h.fs.mkdir("/workspace/src_dir", { recursive: true });
+      await mkdirFusePath(h.fs, "/workspace/src_dir", { recursive: true });
       await h.writeText("/workspace/valid.txt", "ok\n");
 
       const errMissing = await h.exec("install /workspace/no_such_file.txt /workspace/out.txt");

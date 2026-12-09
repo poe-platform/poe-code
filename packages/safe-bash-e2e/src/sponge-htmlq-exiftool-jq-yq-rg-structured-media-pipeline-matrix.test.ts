@@ -1,3 +1,4 @@
+import { mkdirFusePath } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { withE2EHarness } from "./harness.js";
@@ -235,7 +236,7 @@ describe("sponge, htmlq, exiftool, jq, yq, and rg structured & media pipeline ma
 
   it("13. rg searches with -g globs, -t file types, -C context lines, -o only-matching, and -r replacements", async () => {
     await withE2EHarness(async (h) => {
-      await h.fs.mkdir("/workspace/code/src", { recursive: true });
+      await mkdirFusePath(h.fs, "/workspace/code/src", { recursive: true });
       await h.writeText(
         "/workspace/code/src/api.ts",
         "export function fetchUser(id: string) {\n  return `/v1/users/${id}`;\n}\n",
@@ -255,7 +256,7 @@ describe("sponge, htmlq, exiftool, jq, yq, and rg structured & media pipeline ma
 
   it("14. rg -c (--count), -l (--files-with-matches), --files, and -F (--fixed-strings) inspect source trees", async () => {
     await withE2EHarness(async (h) => {
-      await h.fs.mkdir("/workspace/mod", { recursive: true });
+      await mkdirFusePath(h.fs, "/workspace/mod", { recursive: true });
       await h.writeText("/workspace/mod/a.ts", "TODO(alpha)\nTODO(beta)\n");
       await h.writeText("/workspace/mod/b.ts", "clean file\n");
       await h.writeText("/workspace/mod/c.ts", "TODO(alpha)\n");

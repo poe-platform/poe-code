@@ -1,3 +1,4 @@
+import { mkdirFusePath } from "@poe-code/safe-fs";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { withE2EHarness } from "./harness.js";
@@ -417,9 +418,9 @@ printf 'fact5=%s global_n=%d\\n' "$res_val" "$n"
 
   it("17. pushd, popd, and dirs manipulate the directory stack and synchronize DIRSTACK and PWD", async () => {
     await withE2EHarness(async (h) => {
-      await h.fs.mkdir("/workspace/dir_a", { recursive: true });
-      await h.fs.mkdir("/workspace/dir_b", { recursive: true });
-      await h.fs.mkdir("/workspace/dir_c", { recursive: true });
+      await mkdirFusePath(h.fs, "/workspace/dir_a", { recursive: true });
+      await mkdirFusePath(h.fs, "/workspace/dir_b", { recursive: true });
+      await mkdirFusePath(h.fs, "/workspace/dir_c", { recursive: true });
 
       const res = await h.exec(
         `

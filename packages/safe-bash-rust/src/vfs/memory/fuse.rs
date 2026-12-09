@@ -1,5 +1,7 @@
+mod cleanup;
 use super::*;
 use crate::vfs::fuse::*;
+use cleanup::{CleanupRegistry, MemoryTreeCleanup};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, MutexGuard};
 
@@ -41,6 +43,7 @@ struct DirectoryHandle {
 #[derive(Default)]
 struct Session {
     next: u64,
+    destruction: Option<Result<(), String>>,
     inodes: HashMap<u64, Inode>,
     identities: BTreeMap<EntryIdentity, u64>,
     files: HashMap<u64, FileHandle>,
@@ -54,6 +57,7 @@ pub struct MemoryFuse {
     scope: u64,
     closing: AtomicBool,
     session: Mutex<Session>,
+    cleanups: Arc<CleanupRegistry>,
 }
 
 impl MemoryVfs {
@@ -63,6 +67,7 @@ impl MemoryVfs {
             scope: next_fuse_scope(),
             closing: AtomicBool::new(false),
             session: Mutex::new(Session::default()),
+            cleanups: Arc::default(),
         };
         {
             let mut session = fs.session.lock().unwrap();
@@ -547,11 +552,29 @@ impl FuseFileSystem for MemoryFuse {
             .session
             .lock()
             .map_err(|_| "EIO: FUSE session lock poisoned")?;
+        if let Some(result) = &session.destruction {
+            return result.clone();
+        }
+        let cleanups = std::mem::take(
+            &mut *self
+                .cleanups
+                .lock()
+                .map_err(|_| "EIO: cleanup registry poisoned")?,
+        );
+        let mut result = Ok(());
+        for cleanup in cleanups.values() {
+            if let Err(error) = cleanup.retire(true, &FuseOptions::default(), true) {
+                if result.is_ok() {
+                    result = Err(error);
+                }
+            }
+        }
         session.files.clear();
         session.directories.clear();
         session.inodes.clear();
         session.identities.clear();
-        Ok(())
+        session.destruction = Some(result.clone());
+        result
     }
 
     fn lookup(
@@ -941,6 +964,77 @@ impl FuseFileSystem for MemoryFuse {
         options: &FuseRemoveOptions<'_>,
     ) -> Result<Option<FuseRemovalReceipt>, String> {
         self.remove_entry(parent, name, options, true)
+    }
+
+    fn prepare_tree_cleanup(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        ino: FuseInode,
+        options: &FuseMutationOptions<'_>,
+    ) -> Result<Arc<dyn FuseTreeCleanup>, String> {
+        let mut session = self.admit()?;
+        let storage = self
+            .storage
+            .state
+            .read()
+            .map_err(|_| "EIO: storage lock poisoned")?;
+        let (_, current) =
+            self.mutation_location(&session, &storage, parent, name, options, false)?;
+        let inode = self.inode(&session, ino)?;
+        if current.as_ref().and_then(|stat| stat.identity.as_ref()) != Some(&inode.identity) {
+            return Err("EAGAIN: cleanup entry changed".into());
+        }
+        if !matches!(inode.pin, Pin::Directory(_)) {
+            return Err("ENOTDIR: tree cleanup needs a directory".into());
+        }
+        let identity = inode.identity.clone();
+        let Pin::Directory(parent) = &self.inode(&session, parent)?.pin else {
+            unreachable!()
+        };
+        let parent = parent.location.clone();
+        let id = session.allocate();
+        let cleanup = Arc::new(MemoryTreeCleanup::new(
+            id,
+            self.storage.clone(),
+            Arc::downgrade(&self.cleanups),
+            parent,
+            identity,
+            String::from_utf8(name.to_vec()).map_err(|_| "ENOTSUP: byte names unavailable")?,
+        ));
+        self.cleanups
+            .lock()
+            .map_err(|_| "EIO: cleanup registry poisoned")?
+            .insert(id, cleanup.clone());
+        Ok(cleanup)
+    }
+
+    fn check_tree_cleanup(
+        &self,
+        cleanup: &Arc<dyn FuseTreeCleanup>,
+        ino: FuseInode,
+        options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        options.check()?;
+        let session = self.admit()?;
+        let inode = self.inode(&session, ino)?;
+        let registered = self
+            .cleanups
+            .lock()
+            .map_err(|_| "EIO: cleanup registry poisoned")?
+            .values()
+            .find(|candidate| {
+                Arc::ptr_eq(
+                    &(Arc::clone(candidate) as Arc<dyn FuseTreeCleanup>),
+                    cleanup,
+                )
+            })
+            .cloned();
+        if registered.is_some_and(|entry| entry.identity == inode.identity && entry.active()) {
+            Ok(())
+        } else {
+            Err("EAGAIN: foreign or retired cleanup lease".into())
+        }
     }
 
     fn remove_tree(

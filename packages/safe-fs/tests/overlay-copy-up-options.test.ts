@@ -51,3 +51,18 @@ test("ordinary rm forwards cancellation before publishing a lower whiteout", asy
   assert.deepEqual(await readFuseFile(fs, "/work/file"), Uint8Array.of(1));
   assert.deepEqual(await readFuseDirectory(upper, "/"), []);
 });
+
+test("conditional metadata refuses a replaced retained ancestor before copying up", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  onTestFinished(async () => { await fs.destroy(); await lower.destroy(); await upper.destroy(); });
+  await mkdirFusePath(lower, "/work"); await writeFuseFile(lower, "/work/file", Uint8Array.of(1), { mode: 0o640 });
+  const file = await resolveFusePath(fs, "/work/file");
+  const originalParent = await lower.lookup(lower.root, new TextEncoder().encode("work"));
+  await lower.rename!(lower.root, new TextEncoder().encode("work"), lower.root, new TextEncoder().encode("old"));
+  await mkdirFusePath(lower, "/work");
+  await assert.rejects(fs.setattr!(file.ino, { mode: 0o600 }, undefined, { expected: file.attr.revision!, ancestors: file.ancestors }), { code: "EAGAIN" });
+  assert.equal((await statFusePath(lower, "/old/file")).mode! & 0o777, 0o640);
+  assert.deepEqual(await readFuseDirectory(upper, "/"), []);
+  await lower.forget(originalParent.ino, 1); await file.forget();
+});

@@ -754,3 +754,85 @@ test("overlay refuses invalid requested payload operations before copy-up", asyn
         await fs.destroy();
     }
 });
+
+test("overlay retries a lookup whose upper miss became stale during copy-up", async () => {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    await writeFuseFile(lower, "/file", bytes("before"));
+    const fs = createOverlayFuseFileSystem({ upper, lower });
+    const original = await fs.lookup(fs.root, bytes("file"));
+    let resume!: () => void, missed!: () => void;
+    const paused = new Promise<void>(resolve => { resume = resolve; }), reached = new Promise<void>(resolve => { missed = resolve; });
+    const lookup = upper.lookup.bind(upper); let block = true;
+    upper.lookup = async (...args) => {
+        try { return await lookup(...args); }
+        catch (error) {
+            if (block && text(args[1]) === "file") { block = false; missed(); await paused; }
+            throw error;
+        }
+    };
+    const pending = fs.lookup(fs.root, bytes("file"));
+    const outcome = pending.then(value => value, error => error);
+    await reached;
+    const fh = await fs.open(original.ino, { access: "write" });
+    await fs.write!(original.ino, fh, 0n, bytes("new"));
+    resume();
+    try {
+        assert.equal((await outcome).ino, original.ino);
+        const current = await fs.lookup(fs.root, bytes("file"));
+        assert.equal(current.ino, original.ino);
+        assert.equal(text(await readFuseFile(fs, "/file")), "newore");
+    } finally { await fs.release(original.ino, fh); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay lookup during upper copy-up commit retries without splitting identity", async () => {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    await writeFuseFile(lower, "/file", bytes("before"));
+    const fs = createOverlayFuseFileSystem({ upper, lower });
+    const original = await fs.lookup(fs.root, bytes("file"));
+    const publish = upper.publish!.bind(upper);
+    let during: unknown;
+    upper.publish = async (...args) => {
+        const result = await publish(...args);
+        during = await fs.lookup(fs.root, bytes("file")).then(value => value, error => error);
+        return result;
+    };
+    const fh = await fs.open(original.ino, { access: "write" });
+    try {
+        assert.ok(during instanceof FsError && during.code === "EAGAIN");
+        assert.equal((await fs.lookup(fs.root, bytes("file"))).ino, original.ino);
+    } finally { await fs.release(original.ino, fh); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay rejects writable directory open before materializing upper directories", async () => {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    await mkdirFusePath(lower, "/dir");
+    const fs = createOverlayFuseFileSystem({ upper, lower });
+    const directory = await fs.lookup(fs.root, bytes("dir"));
+    try {
+        await assert.rejects(fs.open(directory.ino, { access: "write" }), { code: "EISDIR" });
+        assert.deepEqual(await readFuseDirectory(upper, "/"), []);
+    } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay lookup retries after a lower lookup callback completes copy-up", async () => {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    await writeFuseFile(lower, "/file", bytes("before"));
+    const fs = createOverlayFuseFileSystem({ upper, lower });
+    const original = await fs.lookup(fs.root, bytes("file"));
+    const lookup = lower.lookup.bind(lower); let copied = false;
+    lower.lookup = async (...args) => {
+        const result = await lookup(...args);
+        if (!copied && text(args[1]) === "file") {
+            copied = true;
+            const fh = await fs.open(original.ino, { access: "write" });
+            try { await fs.write!(original.ino, fh, 0n, bytes("new")); }
+            finally { await fs.release(original.ino, fh); }
+        }
+        return result;
+    };
+    try {
+        assert.equal((await fs.lookup(fs.root, bytes("file"))).ino, original.ino);
+        assert.equal(text(await readFuseFile(fs, "/file")), "newore");
+        assert.equal(copied, true);
+    } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});

@@ -1,9 +1,9 @@
-import { mkdirFusePath, symlinkFusePath, setattrFusePath } from "../src/fs/fuse-path-mutations.js";
-import { writeFuseFile, readFuseFile, statFusePath, readFuseDirectory, readlinkFusePath } from "../src/fs/fuse-runtime.js";
+import { mkdirFusePath, symlinkFusePath, setattrFusePath } from "@poe-code/safe-fs/runtime-core";
+import { writeFuseFile, readFuseFile, statFusePath, readFuseDirectory, readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
-import { createOverlayFuseFileSystem } from "../src/fs/overlay/index.js";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createOverlayFuseFileSystem } from "@poe-code/safe-fs/fs/overlay";
 import { Shell } from "../../safe-bash/src/shell/index.js";
 import { archiveCommands } from "../../safe-bash/src/commands/archive/index.js";
 import { gzipCommands } from "../../safe-bash/src/commands/gzip/index.js";
@@ -20,7 +20,7 @@ for (const directory of ["/", "/nested/work"]) {
     await writeFuseFile(lower, "/file.txt", bytes("hello world\n"));
     const fs = createOverlayFuseFileSystem({ lower, upper });
     const output = `${directory === "/" ? "" : directory}/out.zip`;
-    const shell = new Shell({ fs: fs }).use(archiveCommands());
+    const shell = new Shell({ fs }).use(archiveCommands());
     try {
       const zipped = await shell.exec(`zip ${output} /file.txt`);
       assert.equal(zipped.exitCode, 0, zipped.stderr);
@@ -44,7 +44,7 @@ for (const compression of ["", "z", "j", "J"]) {
     await mkdirFusePath(lower, "/out/tree", { recursive: true });
     await writeFuseFile(lower, "/out/tree/file", bytes("previous\n"));
     const fs = createOverlayFuseFileSystem({ lower, upper });
-    const shell = new Shell({ fs: fs }).use(archiveCommands());
+    const shell = new Shell({ fs }).use(archiveCommands());
     try {
       for (const command of [
         `tar -c${compression}f /archive.tar -C /source tree`,
@@ -74,7 +74,7 @@ for (const [compress, decompress, suffix] of [
       await mkdirFusePath(lower, "/nested/work", { recursive: true });
       await writeFuseFile(lower, "/nested/work/file", bytes("hello world\n"));
       const fs = createOverlayFuseFileSystem({ lower, upper });
-      const shell = new Shell({ fs: fs }).use(gzipCommands()).use(bzip2Commands()).use(xzCommands());
+      const shell = new Shell({ fs }).use(gzipCommands()).use(bzip2Commands()).use(xzCommands());
       try {
         const compressed = await shell.exec(`${compress} ${keep ? "-k " : ""}/nested/work/file`);
         assert.equal(compressed.exitCode, 0, compressed.stderr);
@@ -97,7 +97,7 @@ test("sed -i preserves lower files and replaces nested lower backups", async () 
   await writeFuseFile(lower, "/nested/work/file", bytes("hello world\n"), { mode: 0o640 });
   await writeFuseFile(lower, "/nested/work/file.bak", bytes("old backup\n"));
   const fs = createOverlayFuseFileSystem({ lower, upper });
-  const shell = new Shell({ fs: fs }).use(sedCommands());
+  const shell = new Shell({ fs }).use(sedCommands());
   try {
     const result = await shell.exec("sed -i.bak 's/hello/HI/' /nested/work/file");
     assert.equal(result.exitCode, 0, result.stderr);

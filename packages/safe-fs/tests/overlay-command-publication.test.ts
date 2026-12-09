@@ -1,9 +1,9 @@
-import { mkdirFusePath, symlinkFusePath, setattrFusePath } from "../src/fs/fuse-path-mutations.js";
-import { writeFuseFile, readFuseFile, statFusePath, readFuseDirectory, readlinkFusePath } from "../src/fs/fuse-runtime.js";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import { writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
-import { createOverlayFuseFileSystem } from "../src/fs/overlay/index.js";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createOverlayFuseFileSystem } from "@poe-code/safe-fs/fs/overlay";
 import { Shell } from "../../safe-bash/src/shell/index.js";
 import { diffPatchCommands } from "../../safe-bash/src/commands/diff-patch/index.js";
 import { createDocxCommand, createDocxCommands, docxCommands } from "../../safe-bash/src/commands/docx/index.js";
@@ -15,7 +15,7 @@ for (const overlay of [false, true]) test(`patch publishes root files (overlay=$
   await writeFuseFile(lower, "/change.patch", new TextEncoder().encode("--- /in.md\n+++ /in.md\n@@ -1 +1 @@\n-old\n+new\n"));
   const upper = createMemoryFuseFileSystem();
   const fs = overlay ? createOverlayFuseFileSystem({ lower, upper }) : lower;
-  const shell = new Shell({ fs: fs }).use(diffPatchCommands());
+  const shell = new Shell({ fs }).use(diffPatchCommands());
   try {
     const result = await shell.exec("patch /in.md /change.patch");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -61,7 +61,7 @@ test("overlay supports command output publication and archive extraction", async
   const upper = createMemoryFuseFileSystem();
   const fs = createOverlayFuseFileSystem({ lower, upper });
   await mkdirFusePath(fs, "/out");
-  const shell = new Shell({ fs: fs }).use(archiveCommands()).use(csplitCommands()).use(applyPatchCommands())
+  const shell = new Shell({ fs }).use(archiveCommands()).use(csplitCommands()).use(applyPatchCommands())
     .use(mmdcCommands()).use(wkhtmltopdfCommands()).use(htmlqCommands()).use(pandocCommands())
     .use(docxCommands()).use(pptxCommands());
   try {

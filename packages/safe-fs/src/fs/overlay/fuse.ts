@@ -41,6 +41,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
   if (maxBufferBytes !== Infinity && (!Number.isSafeInteger(maxBufferBytes) || maxBufferBytes < 0)) throw new RangeError("Invalid overlay buffer limit");
   const whiteouts = new Set<string>(), opaque = new Set<string>();
   let queue = Promise.resolve();
+  let mutating = false;
   const mutate = async <T>(controls: FsOptions, operation: () => Promise<T>): Promise<T> => {
     controls.signal?.throwIfAborted();
     const previous = queue;
@@ -55,8 +56,8 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
         void previous.then(() => { signal.removeEventListener("abort", abort); resolve(); });
       });
     } catch (error) { void previous.then(release); throw error; }
-    try { controls.signal?.throwIfAborted(); return await operation(); }
-    finally { release(); }
+    try { controls.signal?.throwIfAborted(); mutating = true; return await operation(); }
+    finally { mutating = false; release(); }
   };
   const nodes = new Map<FuseInode, Node>(), files = new Map<FuseFileHandle, File>(), directories = new Map<FuseDirectoryHandle, Directory>();
   const revisions = new WeakMap<FuseRevision, Revision>();
@@ -178,6 +179,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
   };
   const acquire = async (parent: Node, input: Uint8Array, options: FsOptions = {}): Promise<Node> => {
     const { bytes, name } = component(input), path = childPath(parent, name);
+    const upperParent = parent.upper, priorUpper = parent.children.get(name)?.upper;
     const authority = selected(parent);
     if ((await authority.core.getattr(authority.ino, undefined, options)).type !== "directory") fail("ENOTDIR");
     await access(parent, 1, options);
@@ -187,9 +189,15 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       if (lowerVisible(path) && (!high || high.attr.type === "directory")) low = await maybe(parent.lower, bytes, options);
       if (!high && !low) fail("ENOENT");
       const prior = parent.children.get(name);
+      if (!high && (parent.upper !== upperParent || prior?.upper !== priorUpper)) {
+        if (low) { const owned = low; low = undefined; await lower.forget(owned.ino, 1); }
+        return acquire(parent, bytes, options);
+      }
+      if (high && prior && !prior.upper && mutating) fail("EAGAIN");
       if (prior && (high ? prior.upper?.ino === high.ino : !prior.upper && prior.lower?.ino === low?.ino)) {
         if (high) { const owned = high; high = undefined; await upper.forget(owned.ino, 1); }
         if (low) { const owned = low; low = undefined; await lower.forget(owned.ino, 1); }
+        if (!high && prior.upper !== priorUpper) return acquire(parent, bytes, options);
         prior.references++;
         return prior;
       }
@@ -244,7 +252,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     let copied: FusePublishedEntry;
     if (before.type === "directory") {
       if (!upper.mkdir) return fail("ENOTSUP");
-      copied = await upper.mkdir(parent.ino, entry.name, (before.mode ?? 0o755) & 0o7777, options);
+      copied = await upper.mkdir(parent.ino, entry.name, (before.mode ?? 0o755) & 0o7777, { ...options, ...(ownCleanup ? { ownCleanup: true } : {}) });
     } else if (before.type === "symlink") {
       if (!upper.symlink) return fail("ENOTSUP");
       copied = await upper.symlink(parent.ino, entry.name, await source.core.readlink(source.ino, options), options);
@@ -269,8 +277,9 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     } else return fail("ENOTSUP");
     entry.upper = { core: upper, ino: copied.ino, copy: copied };
     if (before.type !== "file" && upper.setattr) {
-      await upper.setattr(copied.ino, times, undefined, options);
+      entry.upper.copy = { ...copied, attr: await upper.setattr(copied.ino, times, undefined, options) };
     }
+    invalidate();
     return entry.upper;
   };
   const file = (ino: FuseInode, fh: FuseFileHandle): File => {
@@ -343,8 +352,20 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     const cleanup: FuseTreeCleanup = { remove: (options = {}) => finish(true, options), close: () => finish(false, {}) };
     cleanups.set(cleanup, entry); return cleanup;
   };
-  const materialize = async (entry: Node, options: FsOptions): Promise<void> => {
-    await ensureUpper(entry, options);
+  const materialize = async (entry: Node, options: FsOptions, guards: Array<() => void>, retained: Node[], copies: Array<{ entry: Node; side: Side }>): Promise<void> => {
+    entry.references++; retained.push(entry);
+    if (entry.lower) {
+      const side = entry.lower, before = await side.core.getattr(side.ino, undefined, options);
+      if (!entry.upper || before.type === "directory") {
+        const inspection = fuseAtomicInspections.get(side.core), parent = entry.parent?.lower, name = entry.name;
+        if (!inspection || !fuseAtomicInspections.has(upper) || !parent || !before.revision) fail("ENOTSUP");
+        guards.push(() => {
+          if (!inspection!.matches(parent!.ino, name, side.ino) || inspection!.getattr(side.ino).revision !== before.revision) fail("EAGAIN");
+        });
+      }
+    }
+    const original = entry.upper, side = await ensureUpper(entry, options, true);
+    if (!original) copies.push({ entry, side });
     if ((await attr(entry, options)).type !== "directory") return;
     const dh = await core.opendir(entry.ino, options);
     const children: FuseDirectoryEntry[] = [];
@@ -363,7 +384,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     finally { await core.releasedir(entry.ino, dh); }
     for (const item of children) {
       const child = await acquire(entry, item.name, options);
-      try { await materialize(child, options); }
+      try { await materialize(child, options, guards, retained, copies); }
       finally { await forget(child, 1); }
     }
   };
@@ -514,6 +535,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       if (options.synchronization !== undefined && !(requested === "read" ? selected(entry).core : upper).fsync) fail("ENOTSUP");
       if (options.writeOperation !== undefined && !(requested === "read" ? selected(entry).core : upper)[options.writeOperation]) fail("ENOTSUP");
       const operation = async () => {
+        if (requested !== "read" && (await attr(entry, options)).type === "directory") fail("EISDIR");
         const current = selected(entry);
         await admitSynchronization(entry, requested !== "read", options);
         await access(entry, requested === "read" ? 4 : requested === "write" ? 2 : 6, options);
@@ -793,12 +815,20 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       return mutate(options, async () => {
         const entry = await acquire(origin, sourceName, options);
         let replaced: Node | undefined;
+        const guards: Array<() => void> = [], retained: Node[] = [], copies: Array<{ entry: Node; side: Side }> = [];
+        let committed = false;
         try {
           const before = entry.path, after = childPath(target, name);
-          if (before === after) return;
+          if (before === after) { if (options.noReplace) fail("EEXIST"); return; }
           if ((await attr(entry, options)).type === "directory" && isPathWithin(before, after)) fail("EINVAL");
           try { replaced = await acquire(target, bytes, options); } catch (error) { if (!isFsError(error, "ENOENT")) throw error; }
           if (replaced && options.noReplace) fail("EEXIST");
+          if (target.lower && lowerVisible(after) && !replaced?.upper) {
+            const inspection = fuseAtomicInspections.get(lower), parent = target.lower;
+            if (!inspection || !fuseAtomicInspections.has(upper)) fail("ENOTSUP");
+            const expected = replaced?.lower ? (await lower.getattr(replaced.lower.ino, undefined, options)).revision : undefined;
+            guards.push(() => { if (inspection!.lookup(parent.ino, bytes)?.revision !== expected) fail("EAGAIN"); });
+          }
           if (replaced) {
             const sourceType = (await attr(entry, options)).type, targetType = (await attr(replaced, options)).type;
             if (sourceType === "directory" && targetType !== "directory") fail("ENOTDIR");
@@ -809,10 +839,15 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
               finally { await core.releasedir(replaced.ino, dh); }
             }
           }
-          await materialize(entry, options);
+          await materialize(entry, options, guards, retained, copies);
           const sourceParent = await ensureUpper(origin, options), destinationParent = await ensureUpper(target, options);
           if (!upper.rename) return fail("ENOTSUP");
-          await upper.rename(sourceParent.ino, entry.name, destinationParent.ino, bytes, options);
+          const inherited = (options as typeof options & { [fuseCommitGuard]?: () => void })[fuseCommitGuard];
+          const guard = () => { inherited?.(); for (const check of guards) check(); };
+          guard();
+          const controls = { ...options, [fuseCommitGuard]: guard };
+          await upper.rename(sourceParent.ino, entry.name, destinationParent.ino, bytes, controls);
+          committed = true;
           whiteouts.add(before); whiteouts.add(after);
           if ((await attr(entry, options)).type === "directory") opaque.add(after);
           origin.children.delete(decoder.decode(entry.name)); origin.dependents--;
@@ -820,6 +855,22 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           for (const retained of nodes.values()) if (isPathWithin(before, retained.path)) retained.path = after + retained.path.slice(before.length);
           invalidate(); await retire(origin);
         } finally {
+          for (const { entry: copied, side } of copies.reverse()) {
+            await cleanupAfterFailure(async () => {
+              if (committed) await side.copy?.cleanup?.close();
+              else {
+                try {
+                  if (side.copy?.cleanup) await side.copy.cleanup.remove();
+                  else if (side.copy?.attr.type === "symlink" && side.copy.attr.revision && upper.unlink)
+                    await upper.unlink(copied.parent!.upper!.ino, copied.name, { expected: side.copy.attr.revision });
+                  else return fail("ENOTSUP");
+                } catch (error) { if (isFsError(error, "EAGAIN")) return; throw error; }
+                if (copied.upper === side) delete copied.upper;
+                await upper.forget(side.ino, 1);
+              }
+            });
+          }
+          for (const held of retained.reverse()) await cleanupAfterFailure(() => forget(held, 1));
           if (replaced) await forget(replaced, 1);
           await forget(entry, 1);
         }

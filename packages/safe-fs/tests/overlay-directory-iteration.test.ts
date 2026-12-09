@@ -5,7 +5,7 @@ import { mkdirFusePath, removeFusePath, symlinkFusePath } from "../src/fs/fuse-p
 import { iterateFuseDirectory, readFuseDirectory, statFusePath, writeFuseFile } from "../src/fs/fuse-runtime.js";
 
 const bytes = (value: string) => new TextEncoder().encode(value);
-const names = (rows: Awaited<ReturnType<typeof readFuseDirectory>>) => rows.map(({ name, type }) => ({ name: new TextDecoder().decode(name), type }));
+const names = (rows: Readonly<Awaited<ReturnType<typeof readFuseDirectory>>>) => rows.map(({ name, type }) => ({ name: new TextDecoder().decode(name), type }));
 function fixture() {
   const upper = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
   const fs = createOverlayFuseFileSystem({ upper, lower });

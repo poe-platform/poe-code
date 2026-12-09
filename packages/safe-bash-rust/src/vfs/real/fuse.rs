@@ -566,6 +566,40 @@ impl FuseFileSystem for RealFuse {
         state.nodes.get_mut(&ino.id).unwrap().references -= count;
         state.collect(ino.id)
     }
+    fn getpath(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
+        let state = self.admit()?;
+        options.check()?;
+        let node = self.node(&state, ino)?;
+        let observe = |file: &File| -> Result<std::path::PathBuf, String> {
+            let metadata = file.metadata().map_err(error)?;
+            if !metadata.is_dir() {
+                return Err("ENOTDIR: expected a directory".into());
+            }
+            if metadata.nlink() == 0 {
+                return Err("ENOENT: detached directory".into());
+            }
+            let path = std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))
+                .map_err(|e| procfs_failure(error(e)))?;
+            // The kernel appends a marker for unlinked inodes. Check the inode
+            // itself instead: a live directory may have that exact suffix.
+            if file.metadata().map_err(error)?.nlink() == 0 {
+                return Err("ENOENT: detached directory".into());
+            }
+            if !path.is_absolute() {
+                return Err("EIO: directory path is not absolute".into());
+            }
+            Ok(path)
+        };
+        let root = observe(&state.nodes[&1].file)?;
+        let path = observe(&node.file)?;
+        let relative = path
+            .strip_prefix(root)
+            .map_err(|_| "ENOENT: directory is outside the retained root")?;
+        let mut result = vec![b'/'];
+        result.extend_from_slice(relative.as_os_str().as_bytes());
+        options.check()?;
+        Ok(result)
+    }
     fn getattr(
         &self,
         ino: FuseInode,

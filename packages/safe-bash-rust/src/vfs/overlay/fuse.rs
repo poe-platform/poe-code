@@ -1,5 +1,6 @@
 mod copy_up;
 mod create;
+mod link;
 mod metadata;
 mod publication;
 mod namespace;
@@ -1006,6 +1007,15 @@ impl FuseFileSystem for OverlayFuse {
             self.publish_entry(parent, name, publication::Content::Symlink(target), options)
                 .await.map(|published| published.entry)
         })
+    }
+    fn link<'a>(
+        &'a self,
+        ino: FuseInode,
+        parent: FuseInode,
+        name: &'a [u8],
+        options: &'a FuseLinkOptions<'a>,
+    ) -> FuseFuture<'a, FuseEntry> {
+        Box::pin(self.make_link(ino, parent, name, options))
     }
     fn mkdir<'a>(
         &'a self,

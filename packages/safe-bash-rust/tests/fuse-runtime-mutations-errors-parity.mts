@@ -12,11 +12,11 @@ test("recursive mkdir stops at a missing root", async () => {
   assert.equal(attempts, 2);
   await raw.destroy();
 });
-for (const [cleanup, force, path] of [["forget", false, "/tree"], ["releasedir", false, "/tree"], ["forget", true, "/tree/sub"], ["releasedir", true, "/tree/sub"]] as const) test(`vanished target preserves ${cleanup} failure (force=${force})`, async () => {
+for (const [cleanup, code, force, path] of [["forget", "EIO", false, "/tree"], ["releasedir", "EIO", false, "/tree"], ["forget", "EIO", true, "/tree/sub"], ["releasedir", "EIO", true, "/tree/sub"], ["forget", "ENOENT", true, "/tree/sub"], ["releasedir", "ENOENT", true, "/tree/sub"]] as const) test(`vanished target preserves ${cleanup} ${code} failure (force=${force})`, async () => {
   const raw = createMemoryFuseFileSystem();
   await mkdirFusePath(raw, "/tree/sub", { recursive: true });
   let sub: Parameters<typeof raw.opendir>[0] | undefined;
-  const failure = new FsError("EIO", { message: `${cleanup} failed` });
+  const failure = new FsError(code, { message: `${cleanup} failed` });
   const fs = { ...raw,
     async lookup(...args: Parameters<typeof raw.lookup>) { const entry = await raw.lookup(...args); if (new TextDecoder().decode(args[1]) === "sub") sub = entry.ino; return entry; },
     async rmdir(...args: Parameters<NonNullable<typeof raw.rmdir>>) {
@@ -31,5 +31,14 @@ for (const [cleanup, force, path] of [["forget", false, "/tree"], ["releasedir",
     async releasedir(...args: Parameters<typeof raw.releasedir>) { await raw.releasedir(...args); if (cleanup === "releasedir" && args[0] === sub) throw failure; },
   };
   await assert.rejects(removeFusePath(fs, path, { recursive: true, force }), error => error === failure);
+  await raw.destroy();
+});
+
+for (const code of ["EIO", "ENOENT"] as const) test(`forceful removal preserves parent walk cleanup ${code}`, async () => {
+  const raw = createMemoryFuseFileSystem();
+  await mkdirFusePath(raw, "/tree");
+  const failure = new FsError(code, { message: "parent walk cleanup failed" });
+  const fs = { ...raw, async forget(...args: Parameters<typeof raw.forget>) { await raw.forget(...args); throw failure; } };
+  await assert.rejects(removeFusePath(fs, "/tree/missing/target", { force: true }), error => error === failure);
   await raw.destroy();
 });

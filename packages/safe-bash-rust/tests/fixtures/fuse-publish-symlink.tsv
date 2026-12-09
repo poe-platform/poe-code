@@ -1,0 +1,6 @@
+absent	absent	OK
+file	absent	EEXIST
+file	current	OK
+symlink	current	OK
+directory	current	EINVAL
+file	stale	EAGAIN

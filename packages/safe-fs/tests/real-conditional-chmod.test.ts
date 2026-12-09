@@ -74,6 +74,8 @@ it.each(["/", "/mounted"])("restores mode 000 with a revision through mount %s",
       const locked = await fs.getattr(file.ino);
       expect(locked.mode! & 0o777).toBe(0);
       await fs.setattr!(file.ino, { mode: 0o600 }, undefined, { expected: locked.revision!, ancestors: file.ancestors });
+      await expect(fs.setattr!(file.ino, { mode: 0o777 }, undefined, { expected: file.attr.revision!, ancestors: file.ancestors }))
+        .rejects.toMatchObject({ code: "EAGAIN" });
       expect((await statFusePath(backing, "/file")).mode! & 0o777).toBe(0o600);
       expect(await readFuseFile(backing, "/file")).toEqual(bytes("original"));
     } finally { await file.forget(); }

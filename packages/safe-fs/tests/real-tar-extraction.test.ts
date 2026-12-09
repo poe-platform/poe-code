@@ -1,4 +1,6 @@
 import { expect, it, vi } from "vitest";
+import { createTarCommand } from "../../safe-bash-command-tar/src/index.js";
+import { toByteSource } from "../src/contracts/io.js";
 import { runSafeBashCli } from "../../../src/cli/safe-bash-main.js";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { createMountFuseFileSystem } from "../src/fs/mount/fuse.js";
@@ -125,25 +127,28 @@ it("refuses archive extraction on a native workspace before creating a host entr
   } finally { await mount.destroy(); await fs.destroy(); await backing.destroy(); }
 });
 
-it("keeps the admitted extraction root when a directory moves between members", async () => {
+it.each([["/out", ""], ["/out/package", ""], ["/out/top", "--one-top-level=top"]])("retains extraction directory %s between members", async (directory, option) => {
   const { backing, cli } = await archiveFixture();
   try {
     const publish = backing.publish!;
     vi.spyOn(backing, "publish").mockImplementationOnce(async (...args) => {
       const committed = await publish(...args);
-      await renameFusePath(backing, "/out", "/saved");
-      await mkdirFusePath(backing, "/out");
+      await renameFusePath(backing, directory, "/saved");
+      await mkdirFusePath(backing, directory);
       return committed;
     });
-    const result = await cli("tar -xzf archive.tgz -C out");
-    expect(await readFuseDirectory(backing, "/out")).toEqual([]);
+    const result = await cli(`tar -xzf archive.tgz -C out ${option}`);
+    expect(await readFuseDirectory(backing, directory)).toEqual([]);
     expect(result.code, result.stderr).not.toBe(0);
   } finally { await backing.destroy(); }
 });
 
-it("does not restore an archived directory mode onto a replacement directory", async () => {
+it.each(["--delay-directory-restore", "--no-delay-directory-restore"])("preserves a replacement directory mode with %s", async option => {
   const { backing, cli } = await archiveFixture();
   try {
+    await writeFuseFile(backing, "/source/last", bytes("last"));
+    const archive = await cli("tar -czf archive.tgz -C source package last");
+    expect(archive.code, archive.stderr).toBe(0);
     const publish = backing.publish!;
     let count = 0;
     vi.spyOn(backing, "publish").mockImplementation(async (...args) => {
@@ -154,8 +159,38 @@ it("does not restore an archived directory mode onto a replacement directory", a
       }
       return committed;
     });
-    const result = await cli("tar -xzpf archive.tgz -C out");
+    const result = await cli(`tar -xzpf archive.tgz -C out ${option}`);
     expect((await statFusePath(backing, "/out/package")).mode! & 0o777).toBe(0o701);
     expect(result.code, result.stderr).not.toBe(0);
+  } finally { await backing.destroy(); }
+});
+
+it("retires private member bytes on cancellation and keeps the old destination", async () => {
+  const { backing } = await archiveFixture();
+  try {
+    await mkdirFusePath(backing, "/out/package");
+    await writeFuseFile(backing, "/out/package/index.js", bytes("old"));
+    const controller = new AbortController();
+    const publish = backing.publish!;
+    let closed = false;
+    vi.spyOn(backing, "publish").mockImplementationOnce((parent, name, source, options) => {
+      const interrupted = async function* () {
+        try {
+          for await (const chunk of source) {
+            yield chunk;
+            controller.abort(false);
+          }
+        } finally { closed = true; }
+      };
+      return publish(parent, name, interrupted(), options);
+    });
+    await expect(createTarCommand().execute({
+      command: "tar", args: ["-xzf", "/archive.tgz", "-C", "/out", "package/index.js"], cwd: "/",
+      env: {}, fs: backing, signal: controller.signal, stdin: toByteSource(new Uint8Array()),
+      stdout: { async write() {} }, stderr: { async write() {} },
+    })).rejects.toBe(false);
+    expect(closed).toBe(true);
+    expect(await readFuseFile(backing, "/out/package/index.js")).toEqual(bytes("old"));
+    expect((await readFuseDirectory(backing, "/out/package")).map(entry => entry.name)).toEqual([bytes("index.js")]);
   } finally { await backing.destroy(); }
 });

@@ -929,6 +929,31 @@ pub trait FuseFileSystem: Send + Sync {
         Err("ENOTSUP: synchronization unavailable".into())
     }
     fn release(&self, ino: FuseInode, fh: FuseFileHandle, options: &FuseReleaseOptions) -> Result<(), String>;
+    fn getxattr(
+        &self,
+        _ino: FuseInode,
+        _name: &str,
+        options: &FuseOptions<'_>,
+    ) -> Result<Option<Vec<u8>>, String> {
+        options.check()?;
+        Err("ENOTSUP: extended attributes unavailable".into())
+    }
+    fn listxattr(&self, _ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<String>, String> {
+        options.check()?;
+        Err("ENOTSUP: extended attributes unavailable".into())
+    }
+    /// Virtual controls operate on an already-open file, including read-only mounts.
+    fn ioctl(
+        &self,
+        _ino: FuseInode,
+        _fh: FuseFileHandle,
+        _operation: &str,
+        _input: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<Vec<u8>, String> {
+        options.check()?;
+        Err("ENOTSUP: file controls unavailable".into())
+    }
     fn readlink(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
     fn opendir(
         &self,

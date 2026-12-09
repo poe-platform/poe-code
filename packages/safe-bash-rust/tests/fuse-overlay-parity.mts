@@ -567,3 +567,23 @@ test("overlay conditional create preserves a concurrent upper write after copy-u
     assert.deepEqual(await readFuseFile(fs, "/file"), bytes("concurrent")); await fs.forget(file.ino, 1);
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+test("overlay create opens existing upper files in a readonly parent", async () => {
+  for (const flag of ["w", "a"] as const) {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    const parent = await upper.mkdir!(upper.root, bytes("parent"), 0o755);
+    await writeFuseFile(upper, "/parent/file", bytes("original"));
+    const link = await upper.symlink!(parent.ino, bytes("link"), bytes("file")); await upper.forget(link.ino, 1);
+    await upper.setattr!(parent.ino, { mode: 0o555 }); await upper.forget(parent.ino, 1);
+    const fs = createOverlayFuseFileSystem({ lower, upper });
+    try {
+      const dir = await fs.lookup(fs.root, bytes("parent"));
+      const created = await fs.create!(dir.ino, bytes("file"), { flag, access: "write" });
+      assert.equal(created.creation, flag === "w" ? "truncated" : "opened");
+      await fs.release(created.ino, created.fh); await fs.forget(created.ino, 1);
+      await assert.rejects(fs.create!(dir.ino, bytes("link"), { flag: "w", access: "write" }), { code: "ELOOP" });
+      await assert.rejects(fs.create!(dir.ino, bytes("new"), { flag: "w", access: "write" }), { code: "EACCES" });
+      await fs.forget(dir.ino, 1);
+    } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+  }
+});

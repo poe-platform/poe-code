@@ -1630,3 +1630,24 @@ fn overlay_create_cancellation_and_destruction_release_acquired_lookup() {
         block_on(fs.destroy()).unwrap();
     }
 }
+
+#[test]
+fn overlay_create_opens_existing_upper_files_in_a_readonly_parent() {
+    for flag in [FuseCreateFlag::Write, FuseCreateFlag::Append] {
+        let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+        let dir = block_on(upper.mkdir(upper.root(), b"parent", 0o755, &Default::default())).unwrap();
+        seed(upper.as_ref(), b"/parent/file", b"original");
+        let link = block_on(upper.symlink(dir.entry.ino, b"link", b"file", &Default::default())).unwrap();
+        upper.forget(link.ino, 1).unwrap();
+        block_on(upper.setattr(dir.entry.ino, &FuseAttributes { mode: Some(0o555), ..Default::default() }, None, &Default::default())).unwrap();
+        upper.forget(dir.entry.ino, 1).unwrap();
+        let fs = OverlayFuse::new(lower, upper).unwrap();
+        let dir = fs.lookup(fs.root(), b"parent", &Default::default()).unwrap();
+        let created = block_on(fs.create(dir.ino, b"file", &FuseCreateOptions { flag, ..Default::default() })).unwrap();
+        assert_eq!(created.creation, if flag == FuseCreateFlag::Write { FuseCreation::Truncated } else { FuseCreation::Opened });
+        fs.release(created.entry.ino, created.fh).unwrap(); fs.forget(created.entry.ino, 1).unwrap();
+        assert!(block_on(fs.create(dir.ino, b"link", &Default::default())).unwrap_err().starts_with("ELOOP:"));
+        assert!(block_on(fs.create(dir.ino, b"new", &Default::default())).unwrap_err().starts_with("EACCES:"));
+        fs.forget(dir.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+    }
+}

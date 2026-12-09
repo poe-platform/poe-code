@@ -67,10 +67,12 @@ impl OverlayFuse {
                 return Err("EEXIST: overlay entry exists".into());
             }
             let parent_node = self.state.lock().unwrap().nodes[&parent.id].clone();
-            self.check_access(parent.id, &parent_node, 3, &FuseAccessOptions {
-                operation: controls.clone(), synchronization: options.synchronization,
-                write_operation: options.write_operation,
-            })?;
+            if existing.is_none() {
+                self.check_access(parent.id, &parent_node, 3, &FuseAccessOptions {
+                    operation: controls.clone(), synchronization: options.synchronization,
+                    write_operation: options.write_operation,
+                })?;
+            }
             let original_upper = if let Some((_, entry)) = &existing {
                 match entry.stat.metadata.kind {
                     VfsEntryKind::Symlink => return Err("ELOOP: create does not follow symlinks".into()),

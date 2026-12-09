@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { runSipsCli, runSipsCliSync } from "./index.js";
 
 const cases = [
@@ -28,15 +28,15 @@ describe.each(["buffered", "retained", "sync"] as const)("sips %s resize dimensi
     const input = await sharp({ create: { width, height, channels: 4, background: "#336699" } }).png().toBuffer();
     const argv = [...args, "/input.png", "--out", "/output.png"];
     const files = new Map([["/input.png", input]]);
-    const fs = new MemoryFileSystem();
-    if (route === "retained") await fs.writeFile("/input.png", input);
+    const fs = createMemoryFuseFileSystem();
+    if (route === "retained") await writeFuseFile(fs, "/input.png", input);
 
     const result = route === "retained"
-      ? await runSipsCli(argv, { filesystem:fs.fuse!, cwd: "/" })
+      ? await runSipsCli(argv, { filesystem:fs, cwd: "/" })
       : route === "sync" ? runSipsCliSync(argv, files) : await runSipsCli(argv, files);
     expect(result).toEqual({ exitCode: 0, stdout: "/input.png\n  /output.png\n", stderr: "" });
-    const output = route === "retained" ? await fs.readFile("/output.png") : files.get("/output.png")!;
+    const output = route === "retained" ? await readFuseFile(fs, "/output.png") : files.get("/output.png")!;
     expect(await sharp(output).metadata()).toMatchObject({ width: expected[0], height: expected[1] });
-    expect(route === "retained" ? await fs.readFile("/input.png") : files.get("/input.png")).toEqual(input);
+    expect(route === "retained" ? await readFuseFile(fs, "/input.png") : files.get("/input.png")).toEqual(input);
   });
 });

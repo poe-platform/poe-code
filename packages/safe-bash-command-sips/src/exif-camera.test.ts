@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import fixture from "./exif-camera-fixture.json" with { type: "json" };
 import { runSipsCli } from "./index.js";
 import { writeProperties } from "./properties.js";
@@ -32,9 +32,9 @@ for (const little of [true, false]) {
 
 for (const retained of [false, true]) {
   it(`reads EXIF camera properties in individual, all and XML queries (retained=${retained})`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/photo.jpg", photo);
-    const input = retained ? { filesystem:fs.fuse!, cwd: "/" } : new Map([["/photo.jpg", photo]]);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/photo.jpg", photo);
+    const input = retained ? { filesystem:fs, cwd: "/" } : new Map([["/photo.jpg", photo]]);
     const result = await runSipsCli(["-g", "make", "-g", "model", "-g", "artist", "-g", "orientation", "-g", "creation", "/photo.jpg"], input);
     expect(result).toEqual({ exitCode: 0, stderr: "", stdout: "/photo.jpg\n  make: Canon\n  model: EOS 5D\n  artist: Jane\n  orientation: <nil>\n  creation: <nil>\n" });
     const all = await runSipsCli(["-g", "all", "/photo.jpg"], input);

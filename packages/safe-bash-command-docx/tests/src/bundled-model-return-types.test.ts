@@ -3,7 +3,8 @@ import { build } from "esbuild";
 import { runInThisContext } from "node:vm";
 import { wasmVmFixture } from "../../../../scripts/wasm-vm.fixture.js";
 import { Volume } from "memfs";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import type * as api from "../../src/sdk.js";
 import { readPackage } from "../../../safe-bash-docx-engine/tests/assertions.js";
@@ -42,16 +43,16 @@ it(`bundled ${route} model returns use declared types regardless of constructor 
     await result.save({ async write(bytes: Uint8Array) { volume.appendFileSync("/out", bytes); } });
     output = new Uint8Array(volume.readFileSync("/out") as Buffer);
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input", new Uint8Array(volume.readFileSync("/input") as Buffer)); await fs.writeFile("/destination", volume.readFileSync("/destination") as Buffer);
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: runtime.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input", new Uint8Array(volume.readFileSync("/input") as Buffer)); await writeFuseFile(fs, "/destination", volume.readFileSync("/destination") as Buffer);
+    const shell = new Shell({ fs }).use(docxCommands({ engine: runtime.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
     try {
       const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify(batch)}' --output /result --json`);
       expect(result.exitCode, result.stdout + result.stderr).toBe(0);
       const envelope = JSON.parse(result.stdout) as { affected: number; data: { publication: { changed: boolean }; results: { data: unknown }[] } };
       expect(envelope.affected).toBe(1); expect(envelope.data.publication.changed).toBe(true);
-      output = await fs.readFile("/result");
+      output = await readFuseFile(fs, "/result");
       values = envelope.data.results.map(r => r.data);
-      expect(await fs.readFile("/input")).toEqual(input); expect(await fs.readFile("/destination")).toEqual(new Uint8Array(volume.readFileSync("/destination") as Buffer));
+      expect(await readFuseFile(fs, "/input")).toEqual(input); expect(await readFuseFile(fs, "/destination")).toEqual(new Uint8Array(volume.readFileSync("/destination") as Buffer));
     } finally { await shell.dispose(); }
   }
   const kinds = values.map(v => Array.isArray(v) ? v.map((item: { type: string }) => item.type) : (v as { type: string }).type);

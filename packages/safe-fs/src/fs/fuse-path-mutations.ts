@@ -4,7 +4,7 @@ import type { FuseAttributes, FuseDirectoryHandle, FuseFileSystem, FusePath, Fus
 import { BytePath } from "../contracts/object.js";
 import { resolveFusePath, walkFusePath } from "./fuse-runtime.js";
 
-function splitPath(fs: FuseFileSystem, path: FusePath, options: ResolveFusePathOptions, allowSpecial = false): { parent: BytePath; name: Uint8Array; trailingSlash: boolean } {
+function splitPath(fs: FuseFileSystem, path: FusePath, options: ResolveFusePathOptions): { parent: BytePath; name: Uint8Array; trailingSlash: boolean } {
   let bytes: Uint8Array;
   if (typeof path === "string") {
     bytes = new TextEncoder().encode(path);
@@ -28,7 +28,6 @@ function splitPath(fs: FuseFileSystem, path: FusePath, options: ResolveFusePathO
   let start = end;
   while (start && bytes[start - 1] !== 47) start--;
   const name = bytes.slice(start, end);
-  if (!allowSpecial && name[0] === 46 && (name.length === 1 || name.length === 2 && name[1] === 46)) throw new FsError("EINVAL");
   return { parent: new BytePath(start ? bytes.slice(0, start) : new Uint8Array([46])), name, trailingSlash };
 }
 
@@ -41,6 +40,10 @@ export async function resolveFuseParent(fs: FuseFileSystem, path: FusePath, opti
   if (entry.attr.type !== "directory") {
     await finishCleanup(entry.forget, true);
     throw new FsError("ENOTDIR");
+  }
+  if (name[0] === 46 && (name.length === 1 || name.length === 2 && name[1] === 46)) {
+    await finishCleanup(entry.forget, true);
+    throw new FsError("EINVAL");
   }
   return { ...entry, name, trailingSlash };
 }
@@ -69,7 +72,7 @@ export async function mkdirFusePath(fs: FuseFileSystem, path: FusePath, options:
       return;
     }
     let split;
-    try { split = splitPath(fs, path, options, true); }
+    try { split = splitPath(fs, path, options); }
     catch (error) { if (isFsError(error, "EBUSY")) throw existing; throw error; }
     const { parent, name } = split;
     if (name.length === 1 && name[0] === 46 && parent.bytes().length === 1 && parent.bytes()[0] === 46) throw existing;
@@ -139,6 +142,7 @@ export async function removeFusePath(fs: FuseFileSystem, path: FusePath, options
     }
     parent = { ...resolved, name, trailingSlash };
     if (parent.attr.type !== "directory") throw new FsError("ENOTDIR");
+    if (name[0] === 46 && (name.length === 1 || name.length === 2 && name[1] === 46)) throw new FsError("EINVAL");
     if (options.recursive && options.expected !== undefined) {
       if (!fs.removeTree) throw new FsError("ENOTSUP");
       try { await fs.removeTree(parent.ino, parent.name, { ...options, expected: options.expected }); }

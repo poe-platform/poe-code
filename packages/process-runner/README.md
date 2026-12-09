@@ -18,7 +18,7 @@ Low-level process execution abstraction. Single interface for launching processe
 
 - `createDockerRunner(options)` returns a one-shot `Runner` that executes each command in a Docker or Podman container.
 - `dockerExecutionEnvFactory` creates an addressable long-lived container environment for Poe Code runtime jobs.
-- Docker environments support workspace upload/download, command execution, interactive shell, detach, attach, and cleanup.
+- Docker environments support workspace upload/download, command execution, interactive shell, detach, attach, and cleanup. Workspace synchronization stages an upload archive or a local download snapshot, preserving the shared native filesystem conflict and symlink checks.
 
 `DockerRunnerOptions`:
 
@@ -39,6 +39,6 @@ This package exposes no environment variables.
 
 This package currently exposes no package-level configuration options.
 
-Import `uploadWorkspace` and `downloadWorkspace` from `@poe-code/process-runner/workspace-transfer` for portable transfers. Pass SafeFS `FileSystem` instances as `fs` and `remoteFs` in Workers; the host filesystem remains the default in Node.
+Import `uploadWorkspace` and `downloadWorkspace` from `@poe-code/process-runner/workspace-transfer` for portable transfers. Pass shared native `FuseFileSystem` cores as `fs` and `remoteFs` in Workers. Injected cores remain caller-owned; Node opens and closes its default host core for each transfer.
 
 Workspace transfer validates a positive finite upload limit and applies gitignore traversal rules: an ignored parent must be unignored before its children can be included. Docker template hashing honors `.dockerignore`. Docker port mappings, wait output, and detached completion markers are validated before use.

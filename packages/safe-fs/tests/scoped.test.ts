@@ -233,3 +233,27 @@ test("overlapping caller signals cancel their own reads while the scope can canc
     assert.deepEqual(await results, ["first stopped", "scope stopped", "first stopped", "scope stopped"].map(reason => ({ status: "rejected", reason })));
   } finally { await file.release(); }
 });
+
+for (const first of ["caller", "scope"] as const) for (const reason of [false, null, 0, "", NaN]) {
+  test(`an admitted read preserves the first ${first} abort reason ${String(reason)}`, async () => {
+    const { scoped, controller, read } = await streamFixture();
+    const file = await openFuseFile(scoped, "/file", { flag: "r" });
+    const caller = new AbortController();
+    const entered = Promise.withResolvers<AbortSignal>();
+    const payload = Promise.withResolvers<Uint8Array>();
+    read.mockImplementationOnce((_ino, _fh, _offset, _size, options) => {
+      entered.resolve(options!.signal!);
+      return payload.promise;
+    });
+    try {
+      const pending = scoped.read(file.ino, file.fh, 0n, 1, { signal: caller.signal });
+      const effective = await entered.promise;
+      const [earlier, later] = first === "caller" ? [caller, controller] : [controller, caller];
+      earlier.abort(reason);
+      later.abort("later");
+      assert.ok(Object.is(effective.reason, reason));
+      payload.resolve(Uint8Array.of(7));
+      await assert.rejects(pending, error => Object.is(error, reason));
+    } finally { payload.resolve(Uint8Array.of(7)); await file.release(); }
+  });
+}

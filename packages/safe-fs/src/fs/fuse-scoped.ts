@@ -50,8 +50,8 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     return settings.mode === undefined ? { ...settings, mode: mode & ~creationMask } : settings;
   };
   const assertOpen = (settings?: FsOptions): void => {
-    signal.throwIfAborted();
     settings?.signal?.throwIfAborted();
+    signal.throwIfAborted();
   };
   const admit = (settings?: FsOptions): void => { assertOpen(settings); charge(); };
   const lookups = new Map<FuseInode, number>();

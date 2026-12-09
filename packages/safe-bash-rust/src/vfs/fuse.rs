@@ -141,6 +141,7 @@ pub(crate) fn validate_offset(offset: u64) -> Result<(), String> {
 pub struct FusePathLimits {
     pub max_path_bytes: usize,
     pub max_path_components: usize,
+    pub max_symlinks: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

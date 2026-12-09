@@ -7,6 +7,9 @@ pub struct ResolveFusePathOptions<'a> {
     pub operation: FuseOptions<'a>,
     pub follow_final: bool,
     pub max_symlinks: usize,
+    /// Per-execution limits intersect the owning provider's limits. Shell hosts
+    /// pass their pathname component budget here, including expanded links.
+    pub path_limits: Option<FusePathLimits>,
     /// Borrowed directory authority. Attempts to escape it reject EACCES.
     pub root: Option<FuseInode>,
 }
@@ -17,6 +20,7 @@ impl Default for ResolveFusePathOptions<'_> {
             operation: FuseOptions::default(),
             follow_final: true,
             max_symlinks: 40,
+            path_limits: None,
             root: None,
         }
     }
@@ -39,7 +43,9 @@ impl ResolvedFusePath<'_> {
 }
 
 /// A retained destination and its observed bindings, without creating a file.
-/// Absence of entry means only the final component was absent during the walk.
+/// A missing final lookup is only an observation: the retained parent may have
+/// detached concurrently. Publication must validate these ancestor bindings and
+/// the live parent atomically with its entry/revision comparison.
 pub struct FusePublicationTarget<'a> {
     pub parent: FuseInode,
     pub name: Vec<u8>,
@@ -76,7 +82,10 @@ impl LookupReferences<'_> {
                 if result.is_ok() {
                     result = Err(error);
                 } else {
-                    eprintln!("FUSE lookup cleanup: {error}");
+                    if let Err(first) = &mut result {
+                        first.push_str("; additional lookup cleanup failure: ");
+                        first.push_str(&error);
+                    }
                 }
             }
         }
@@ -87,10 +96,10 @@ impl LookupReferences<'_> {
 
 impl Drop for LookupReferences<'_> {
     fn drop(&mut self) {
-        if self.completion.is_none()
-            && let Err(error) = self.forget()
-        {
-            eprintln!("FUSE lookup cleanup: {error}");
+        // A library must not write host stderr. Call forget explicitly to
+        // observe cleanup errors; Drop only guarantees best-effort retirement.
+        if self.completion.is_none() {
+            let _ = self.forget();
         }
     }
 }
@@ -102,10 +111,11 @@ fn components(bytes: &[u8]) -> impl Iterator<Item = Vec<u8>> + '_ {
         .map(<[u8]>::to_vec)
 }
 
-fn admit_path(fs: &dyn FuseFileSystem, bytes: usize, count: usize) -> Result<(), String> {
-    if fs
-        .path_limits()
-        .is_some_and(|limit| bytes > limit.max_path_bytes || count > limit.max_path_components)
+fn admit_path(limits: &[Option<FusePathLimits>], bytes: usize, count: usize) -> Result<(), String> {
+    if limits
+        .iter()
+        .flatten()
+        .any(|limit| bytes > limit.max_path_bytes || count > limit.max_path_components)
     {
         return Err("ENAMETOOLONG: path expansion exceeds filesystem limits".into());
     }
@@ -120,7 +130,16 @@ pub fn resolve_fuse_path<'a>(
     path: &[u8],
     options: &ResolveFusePathOptions<'_>,
 ) -> Result<ResolvedFusePath<'a>, String> {
-    match walk_fuse_path(fs, path, options, false)? {
+    let result = walk_fuse_path(fs, path, options, false).map_err(|error| {
+        // The walk has already preserved cleanup failures for cancellation
+        // observed after lookup. Also cover failures during root admission.
+        if error.starts_with("ECANCELED:") {
+            error
+        } else {
+            options.operation.check().err().unwrap_or(error)
+        }
+    })?;
+    match result {
         Resolution::Path(path) => Ok(path),
         Resolution::Target(_) => unreachable!(),
     }
@@ -154,7 +173,14 @@ fn walk_fuse_path<'a>(
     let mut pending: VecDeque<_> = components(path).collect();
     let mut path_bytes = path.len();
     let mut path_components = pending.len();
-    admit_path(fs, path_bytes, path_components)?;
+    let limits = [fs.path_limits(), options.path_limits];
+    admit_path(&limits, path_bytes, path_components)?;
+    let max_symlinks = limits
+        .iter()
+        .flatten()
+        .fold(options.max_symlinks, |maximum, limit| {
+            maximum.min(limit.max_symlinks)
+        });
     let root = options.root.unwrap_or_else(|| fs.root());
     let root_entry = FuseEntry {
         ino: root,
@@ -233,7 +259,7 @@ fn walk_fuse_path<'a>(
                 && (!pending.is_empty() || require_directory || options.follow_final)
             {
                 followed += 1;
-                if followed > options.max_symlinks
+                if followed > max_symlinks
                     || expansions
                         .iter()
                         .any(|(ino, from, _)| *ino == entry.ino && *from == parent.ino)
@@ -269,7 +295,7 @@ fn walk_fuse_path<'a>(
                 path_components = path_components
                     .checked_add(next.len())
                     .ok_or("ENAMETOOLONG: expanded path overflow")?;
-                admit_path(fs, path_bytes, path_components)?;
+                admit_path(&limits, path_bytes, path_components)?;
                 for name in next.into_iter().rev() {
                     pending.push_front(name);
                 }
@@ -292,7 +318,11 @@ fn walk_fuse_path<'a>(
         Ok(())
     })();
     if let Err(error) = result {
-        let primary = controls.check().err().unwrap_or(error);
+        let primary = if target {
+            error
+        } else {
+            controls.check().err().unwrap_or(error)
+        };
         return match references.forget() {
             Ok(()) => Err(primary),
             Err(cleanup) => Err(format!("{primary}; lookup cleanup also failed: {cleanup}")),

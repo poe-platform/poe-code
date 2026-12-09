@@ -1,6 +1,6 @@
+import { mkdirFusePath, writeFuseFile, readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import { createFs } from "../../packages/pipeline/testing/filesystem.js";
-import { createNodeFsBridge } from "@poe-code/safe-fs/node";
 import { parse, stringify } from "yaml";
 import { describe, expect, it, vi } from "vitest";
 import { runPipeline, type AgentRunInput, type PipelineRunOptions } from "./pipeline.js";
@@ -72,7 +72,6 @@ async function fixture(
     ...(matchingPlan ? { [`${directory}/plan.md`]: document("Unrelated unfinished work") } : {})
   };
   const fs = await createFs({ ...unchanged, [scenario.absolute]: content });
-  const raw = createNodeFsBridge(fs, { cwd: "/", root: "/" });
   const runner = vi.fn(async (input: AgentRunInput) => ({
     stdout: input.prompt,
     stderr: "",
@@ -91,18 +90,18 @@ async function fixture(
   const archivePath = `${selectedDirectory}/archive/plan.md`;
   async function assertUnrelated() {
     for (const [filename, expected] of Object.entries(unchanged)) {
-      expect(await raw.readFile(filename, "utf8")).toBe(expected);
+      expect(await readFuseFile(fs, filename).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe(expected);
     }
-    await expect(raw.stat(`${directory}/archive/plan.md`)).rejects.toMatchObject({
+    await expect(statFusePath(fs, `${directory}/archive/plan.md`)).rejects.toMatchObject({
       code: "ENOENT"
     });
   }
   async function readSelected() {
-    return metadata(String(await raw.readFile(scenario.absolute, "utf8")));
+    return metadata(String(await readFuseFile(fs, scenario.absolute).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))));
   }
   return {
+    fs,
     options,
-    raw,
     runner,
     archivePath,
     selectedPath: scenario.absolute,
@@ -126,8 +125,8 @@ describe("Pipeline SDK archives the selected plan", () => {
         });
         expect(setup.runner).toHaveBeenCalledTimes(1);
         expect(setup.runner.mock.calls[0][0].prompt).toBe("Selected work");
-        await expect(setup.raw.stat(setup.selectedPath)).rejects.toMatchObject({ code: "ENOENT" });
-        const archived = String(await setup.raw.readFile(setup.archivePath, "utf8"));
+        await expect(statFusePath(setup.fs, setup.selectedPath)).rejects.toMatchObject({ code: "ENOENT" });
+        const archived = String(await readFuseFile(setup.fs, setup.archivePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
         expect(metadata(archived)).toMatchObject({
           state: "archived",
           tasks: [{ id: "selected", status: "done" }]
@@ -151,8 +150,8 @@ describe("Pipeline SDK archives the selected plan", () => {
     });
     expect(result.stopReason).toBe("completed");
     expect(selectPlan).toHaveBeenCalledTimes(1);
-    await expect(setup.raw.stat(setup.selectedPath)).rejects.toMatchObject({ code: "ENOENT" });
-    expect(metadata(String(await setup.raw.readFile(setup.archivePath, "utf8"))).state).toBe(
+    await expect(statFusePath(setup.fs, setup.selectedPath)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(metadata(String(await readFuseFile(setup.fs, setup.archivePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)))).state).toBe(
       "archived"
     );
     await setup.assertUnrelated();
@@ -163,7 +162,7 @@ describe("Pipeline SDK archives the selected plan", () => {
     const result = await runPipeline({ ...setup.options, archive: false });
     expect(result.stopReason).toBe("completed");
     expect(await setup.readSelected()).toMatchObject({ tasks: [{ status: "done" }] });
-    await expect(setup.raw.stat(setup.archivePath)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(statFusePath(setup.fs, setup.archivePath)).rejects.toMatchObject({ code: "ENOENT" });
     await setup.assertUnrelated();
   });
 
@@ -173,8 +172,8 @@ describe("Pipeline SDK archives the selected plan", () => {
     const result = await runPipeline(setup.options);
     expect(result.stopReason).toBe("nothing_to_run");
     expect(setup.runner).not.toHaveBeenCalled();
-    expect(await setup.raw.readFile(setup.selectedPath, "utf8")).toBe(content);
-    await expect(setup.raw.stat(setup.archivePath)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readFuseFile(setup.fs, setup.selectedPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe(content);
+    await expect(statFusePath(setup.fs, setup.archivePath)).rejects.toMatchObject({ code: "ENOENT" });
     await setup.assertUnrelated();
   });
 
@@ -196,7 +195,7 @@ describe("Pipeline SDK archives the selected plan", () => {
       expect(await setup.readSelected()).toMatchObject({
         tasks: [{ status: phase === "task" ? "failed" : "done" }]
       });
-      await expect(setup.raw.stat(setup.archivePath)).rejects.toMatchObject({ code: "ENOENT" });
+      await expect(statFusePath(setup.fs, setup.archivePath)).rejects.toMatchObject({ code: "ENOENT" });
       await setup.assertUnrelated();
     }
   );
@@ -209,20 +208,20 @@ describe("Pipeline SDK archives the selected plan", () => {
     expect(await setup.readSelected()).toMatchObject({
       tasks: [{ status: "done" }, { status: "open" }]
     });
-    await expect(setup.raw.stat(setup.archivePath)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(statFusePath(setup.fs, setup.archivePath)).rejects.toMatchObject({ code: "ENOENT" });
     await setup.assertUnrelated();
   });
 
   it("reports a selected-directory archive collision without touching the other plan", async () => {
     const setup = await fixture();
     const existing = document("Previously archived work", { done: true });
-    await setup.raw.mkdir(path.dirname(setup.archivePath), { recursive: true });
-    await setup.raw.writeFile(setup.archivePath, existing);
+    await mkdirFusePath(setup.fs, path.dirname(setup.archivePath), { recursive: true });
+    await writeFuseFile(setup.fs, setup.archivePath, new TextEncoder().encode(existing));
     await expect(runPipeline(setup.options)).rejects.toMatchObject({
       name: "TaskAlreadyExistsError"
     });
     expect(await setup.readSelected()).toMatchObject({ tasks: [{ status: "done" }] });
-    expect(await setup.raw.readFile(setup.archivePath, "utf8")).toBe(existing);
+    expect(await readFuseFile(setup.fs, setup.archivePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe(existing);
     await setup.assertUnrelated();
   });
 });

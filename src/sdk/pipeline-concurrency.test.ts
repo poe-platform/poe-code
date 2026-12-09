@@ -1,5 +1,5 @@
+import { writeFuseFile, readFuseFile, readFuseDirectory, statFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { createFs } from "../../packages/memory/testing/filesystem.js";
-import { createNodeFsBridge } from "@poe-code/safe-fs/node";
 import { snapshot } from "../cli/commands/testing/filesystem.js";
 import { entryPath } from "../../packages/task-list/src/backends/test-helpers.js";
 import { createHash } from "node:crypto";
@@ -52,7 +52,6 @@ async function fixture(phases = false) {
     "/repo/keep.txt": "unchanged",
     [path.dirname(runLock)]: null
   });
-  const raw = createNodeFsBridge(fs, { cwd: "/", root: "/" });
   const options = {
     agent: "fixture-agent",
     cwd: "/repo",
@@ -64,7 +63,7 @@ async function fixture(phases = false) {
     fs
   };
   async function statuses() {
-    const content = (await raw.readFile(planPath, "utf8")) as string;
+    const content = (await readFuseFile(fs, planPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))) as string;
     const plan = parse(content.slice(4, content.indexOf("\n---", 4))) as {
       tasks: Array<{ id: string; status: string }>;
     };
@@ -72,14 +71,14 @@ async function fixture(phases = false) {
   }
   async function assertReleased() {
     expect(
-      (await raw.readdir("/repo/docs/plans")).filter(
+      (await readFuseDirectory(fs, "/repo/docs/plans").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).filter(
         (file) => String(file).endsWith(".lock") || String(file).endsWith(".tmp")
       )
     ).toEqual([]);
-    expect(await raw.readdir(path.dirname(runLock))).toEqual([]);
-    expect(await raw.readFile("/repo/keep.txt", "utf8")).toBe("unchanged");
+    expect(await readFuseDirectory(fs, path.dirname(runLock)).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).toEqual([]);
+    expect(await readFuseFile(fs, "/repo/keep.txt").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe("unchanged");
   }
-  return { raw, fs, options, statuses, assertReleased };
+  return { fs, options, statuses, assertReleased };
 }
 
 function success() {
@@ -141,7 +140,7 @@ describe("SDK pipeline run coordination", () => {
   it.each(runCases)("coordinates $name across filesystem clients", async (scenario) => {
     const setup = await fixture(scenario.phases);
     if (scenario.name === "directory aliases") {
-      await setup.raw.symlink("/repo/docs/plans", "/repo/linked-plans");
+      await symlinkFusePath(setup.fs, "/repo/docs/plans", "/repo/linked-plans");
     }
     const entered = deferred();
     const release = deferred();
@@ -180,7 +179,7 @@ describe("SDK pipeline run coordination", () => {
   it("allows different plans to execute at the same time", async () => {
     const setup = await fixture();
     const otherPlan = "/repo/docs/plans/other.md";
-    await setup.raw.writeFile(otherPlan, document());
+    await writeFuseFile(setup.fs, otherPlan, new TextEncoder().encode(document()));
     const release = deferred();
     const runAgent = vi.fn(async () => {
       await release.promise;
@@ -206,7 +205,7 @@ describe("SDK pipeline run coordination", () => {
       runPipeline({
         ...setup.options,
         runAgent: async () => {
-          expect(await setup.raw.readdir("/repo/docs/plans")).toEqual(["plan.md"]);
+          expect(await readFuseDirectory(setup.fs, "/repo/docs/plans").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).toEqual(["plan.md"]);
           return success();
         }
       })
@@ -240,7 +239,7 @@ describe("SDK pipeline run coordination", () => {
       controller.abort();
       await expect(second).resolves.toMatchObject({ stopReason: "cancelled", runsCompleted: 0 });
       expect(nextAgent).not.toHaveBeenCalled();
-      await expect(setup.raw.stat(runLock)).rejects.toMatchObject({ code: "ENOENT" });
+      await expect(statFusePath(setup.fs, runLock)).rejects.toMatchObject({ code: "ENOENT" });
       expect(await setup.statuses()).toEqual({ first: "open", second: "open" });
       release.resolve();
       await first;
@@ -301,7 +300,7 @@ describe("SDK pipeline run coordination", () => {
       controller.abort();
       await expect(operation).rejects.toMatchObject({ name: "AbortError" });
       expect(await setup.statuses()).toEqual({ first: "open", second: "open" });
-      await expect(setup.raw.stat(runLock)).rejects.toMatchObject({ code: "ENOENT" });
+      await expect(statFusePath(setup.fs, runLock)).rejects.toMatchObject({ code: "ENOENT" });
     } finally {
       controller.abort();
       release.resolve();
@@ -378,9 +377,9 @@ describe("SDK pipeline run coordination", () => {
 
   it("ignores abandoned disk locks and never creates new ones", async () => {
     const setup = await fixture();
-    await setup.raw.writeFile(runLock, "abandoned run");
+    await writeFuseFile(setup.fs, runLock, new TextEncoder().encode("abandoned run"));
     const statusLock = "/repo/docs/plans/.plan.md.pipeline-status.lock";
-    await setup.raw.writeFile(statusLock, "abandoned status");
+    await writeFuseFile(setup.fs, statusLock, new TextEncoder().encode("abandoned status"));
     const create = setup.fs.create!.bind(setup.fs);
     setup.fs.create = async (parent, name, options) => {
       if (new TextDecoder().decode(name).endsWith(".lock"))
@@ -391,8 +390,8 @@ describe("SDK pipeline run coordination", () => {
       runPipeline({ ...setup.options, runAgent: async () => success() })
     ).resolves.toMatchObject({ runsCompleted: 1 });
     expect(await setup.statuses()).toEqual({ first: "done", second: "open" });
-    expect(await setup.raw.readFile(runLock, "utf8")).toBe("abandoned run");
-    expect(await setup.raw.readFile(statusLock, "utf8")).toBe("abandoned status");
+    expect(await readFuseFile(setup.fs, runLock).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe("abandoned run");
+    expect(await readFuseFile(setup.fs, statusLock).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe("abandoned status");
   });
 
   it("does not start an already-cancelled call", async () => {

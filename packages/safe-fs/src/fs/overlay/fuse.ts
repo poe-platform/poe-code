@@ -450,8 +450,8 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
         }
         const guard = () => { for (const check of guards) check(); };
         const controls = { ...options, [fuseCommitGuard]: guard };
-        const destination = await ensureUpper(parentNode, controls);
         if ("target" in content ? !upper.publishSymlink : !upper.publish) return fail("ENOTSUP");
+        const destination = await ensureUpper(parentNode, controls);
         if ((backup || options.preserveIdentity) && !existing!.upper) {
           copied = await ensureUpper(existing!, controls, true);
           if (!copied.copy?.cleanup) return fail("ENOTSUP");

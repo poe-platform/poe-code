@@ -1,8 +1,8 @@
+import { mkdirFusePath, writeFuseFile, readFuseFile, statFusePath, removeFusePath } from "@poe-code/safe-fs/runtime-core";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createFs } from "../../packages/memory/testing/filesystem.js";
-import { createNodeFsBridge } from "@poe-code/safe-fs/node";
 import { snapshot } from "../cli/commands/testing/filesystem.js";
 import { entryPath } from "../../packages/task-list/src/backends/test-helpers.js";
 import { parse, stringify } from "yaml";
@@ -23,7 +23,7 @@ const runLock = path.join(
   "poe-code-pipeline",
   `${createHash("sha256").update(planPath).digest("hex")}.lock`
 );
-type TestFs = ReturnType<typeof createNodeFsBridge>;
+type TestFs = FuseFileSystem;
 type Metadata = {
   finalization?: string;
   state?: string;
@@ -49,7 +49,6 @@ function runner() {
 
 async function fixture(overrides: Record<string, unknown> = {}) {
   const fs = await createFs({ [planPath]: document(overrides), [otherPath]: otherContent });
-  const raw = createNodeFsBridge(fs, { cwd: "/", root: "/" });
   const runAgent = runner();
   const options: PipelineRunOptions = {
     agent: "fixture-agent",
@@ -61,7 +60,7 @@ async function fixture(overrides: Record<string, unknown> = {}) {
     fs,
     runAgent
   };
-  return { fs, raw, runAgent, options };
+  return { fs, runAgent, options };
 }
 
 async function restart(
@@ -69,11 +68,9 @@ async function restart(
   overrides: Partial<PipelineRunOptions> = {}
 ) {
   const fs = await createFs(await snapshot("/", setup.fs));
-  const raw = createNodeFsBridge(fs, { cwd: "/", root: "/" });
   const runAgent = runner();
   return {
     fs,
-    raw,
     runAgent,
     options: {
       ...setup.options,
@@ -86,27 +83,27 @@ async function restart(
 }
 
 async function metadata(fs: TestFs, file = planPath): Promise<Metadata> {
-  const content = String(await fs.readFile(file, "utf8"));
+  const content = String(await readFuseFile(fs, file).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
   return parse(content.slice(4, content.indexOf("\n---", 4))) as Metadata;
 }
 
 async function edit(fs: TestFs, change: (data: Metadata) => void, appended = "") {
-  const content = String(await fs.readFile(planPath, "utf8"));
+  const content = String(await readFuseFile(fs, planPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
   const end = content.indexOf("\n---", 4);
   const data = parse(content.slice(4, end)) as Metadata;
   change(data);
-  await fs.writeFile(planPath, `---\n${stringify(data)}---${content.slice(end + 4)}${appended}`);
+  await writeFuseFile(fs, planPath, new TextEncoder().encode(`---\n${stringify(data)}---${content.slice(end + 4)}${appended}`));
 }
 
 async function assertArchived(fs: TestFs) {
-  await expect(fs.stat(planPath)).rejects.toMatchObject({ code: "ENOENT" });
+  await expect(statFusePath(fs, planPath)).rejects.toMatchObject({ code: "ENOENT" });
   expect(await metadata(fs, archivePath)).toMatchObject({
     state: "archived",
     finalization: "completed"
   });
-  expect(await fs.readFile(archivePath, "utf8")).toContain(body.trim());
-  expect(await fs.readFile(otherPath, "utf8")).toBe(otherContent);
-  await expect(fs.stat(runLock)).rejects.toMatchObject({ code: "ENOENT" });
+  expect(await readFuseFile(fs, archivePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toContain(body.trim());
+  expect(await readFuseFile(fs, otherPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe(otherContent);
+  await expect(statFusePath(fs, runLock)).rejects.toMatchObject({ code: "ENOENT" });
 }
 
 function deferred() {
@@ -143,7 +140,7 @@ describe("Pipeline finalization recovery", () => {
           stopReason: failureKind === "failed" ? "failed" : "cancelled",
           runsCompleted: 1
         });
-      const pending = await metadata(setup.raw);
+      const pending = await metadata(setup.fs);
       expect(pending.tasks[0].status).toBe("done");
       const retry = await restart(setup, { archive: true });
       await expect(runPipeline(retry.options)).resolves.toMatchObject({
@@ -152,7 +149,7 @@ describe("Pipeline finalization recovery", () => {
       });
       expect(pending.finalization).toBe("pending");
       expect(retry.runAgent.mock.calls.map(([input]) => input.prompt)).toEqual(["teardown"]);
-      await assertArchived(retry.raw);
+      await assertArchived(retry.fs);
     }
   );
 
@@ -165,7 +162,7 @@ describe("Pipeline finalization recovery", () => {
       ...tasks.map((current) => current.prompt),
       "teardown"
     ]);
-    await assertArchived(setup.raw);
+    await assertArchived(setup.fs);
   });
 
   it("does not grant another task execution when unfinished work remains at the budget", async () => {
@@ -175,7 +172,7 @@ describe("Pipeline finalization recovery", () => {
       runsCompleted: 1
     });
     expect(setup.runAgent.mock.calls.map(([input]) => input.prompt)).toEqual(["first"]);
-    expect(await metadata(setup.raw)).toMatchObject({
+    expect(await metadata(setup.fs)).toMatchObject({
       finalization: "pending",
       tasks: [{ status: "done" }, { status: "open" }]
     });
@@ -204,11 +201,11 @@ describe("Pipeline finalization recovery", () => {
       "verify",
       "teardown"
     ]);
-    expect((await metadata(setup.raw, archivePath)).tasks[0].status).toEqual({
+    expect((await metadata(setup.fs, archivePath)).tasks[0].status).toEqual({
       implement: "done",
       verify: "done"
     });
-    await assertArchived(setup.raw);
+    await assertArchived(setup.fs);
   });
 
   it.each(["pending", "teardown_completed"])(
@@ -222,33 +219,33 @@ describe("Pipeline finalization recovery", () => {
       expect(setup.runAgent.mock.calls.map(([input]) => input.prompt)).toEqual(
         finalization === "pending" ? ["teardown"] : []
       );
-      expect((await metadata(setup.raw)).finalization).toBe("completed");
+      expect((await metadata(setup.fs)).finalization).toBe("completed");
     }
   );
 
   it("does not rerun acknowledged no-archive completion even if a later caller enables archiving", async () => {
     const setup = await fixture();
     await expect(runPipeline(setup.options)).resolves.toMatchObject({ stopReason: "completed" });
-    const completed = await metadata(setup.raw);
+    const completed = await metadata(setup.fs);
     const retry = await restart(setup, { archive: true });
     await expect(runPipeline(retry.options)).resolves.toMatchObject({
       stopReason: "nothing_to_run"
     });
     expect(retry.runAgent).not.toHaveBeenCalled();
     expect(completed.finalization).toBe("completed");
-    await expect(retry.raw.stat(planPath)).resolves.toBeDefined();
-    await expect(retry.raw.stat(archivePath)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(statFusePath(retry.fs, planPath)).resolves.toBeDefined();
+    await expect(statFusePath(retry.fs, archivePath)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("preserves the no-op contract for untracked already-complete plans", async () => {
     const setup = await fixture({ tasks: [task("work", "done")] });
-    const original = await setup.raw.readFile(planPath, "utf8");
+    const original = await readFuseFile(setup.fs, planPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     await expect(runPipeline({ ...setup.options, archive: true })).resolves.toMatchObject({
       stopReason: "nothing_to_run",
       runsCompleted: 0
     });
     expect(setup.runAgent).not.toHaveBeenCalled();
-    expect(await setup.raw.readFile(planPath, "utf8")).toBe(original);
+    expect(await readFuseFile(setup.fs, planPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe(original);
   });
 
   it.each(["collision", "unlink"] as const)(
@@ -258,8 +255,8 @@ describe("Pipeline finalization recovery", () => {
       const failure = Object.assign(new Error("Archive source unavailable"), { code: "EIO" });
       const prior = document({ tasks: [task("old", "done")] });
       if (failureKind === "collision") {
-        await setup.raw.mkdir(path.dirname(archivePath), { recursive: true });
-        await setup.raw.writeFile(archivePath, prior);
+        await mkdirFusePath(setup.fs, path.dirname(archivePath), { recursive: true });
+        await writeFuseFile(setup.fs, archivePath, new TextEncoder().encode(prior));
       }
       const fs: FuseFileSystem = {
         ...setup.options.fs!,
@@ -273,16 +270,16 @@ describe("Pipeline finalization recovery", () => {
       if (failureKind === "collision")
         await expect(first).rejects.toMatchObject({ name: "TaskAlreadyExistsError" });
       else await expect(first).rejects.toBe(failure);
-      const ready = await metadata(setup.raw);
+      const ready = await metadata(setup.fs);
       expect(setup.runAgent.mock.calls.map(([input]) => input.prompt)).toEqual([
         "setup",
         "work",
         "teardown"
       ]);
       if (failureKind === "collision") {
-        expect(await setup.raw.readFile(archivePath, "utf8")).toBe(prior);
-        await setup.raw.unlink(archivePath);
-      } else await expect(setup.raw.stat(archivePath)).rejects.toMatchObject({ code: "ENOENT" });
+        expect(await readFuseFile(setup.fs, archivePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe(prior);
+        await removeFusePath(setup.fs, archivePath);
+      } else await expect(statFusePath(setup.fs, archivePath)).rejects.toMatchObject({ code: "ENOENT" });
       const retry = await restart(setup, { archive: true });
       await expect(runPipeline(retry.options)).resolves.toMatchObject({
         stopReason: "completed",
@@ -290,7 +287,7 @@ describe("Pipeline finalization recovery", () => {
       });
       expect(ready.finalization).toBe("teardown_completed");
       expect(retry.runAgent).not.toHaveBeenCalled();
-      await assertArchived(retry.raw);
+      await assertArchived(retry.fs);
     }
   );
 
@@ -307,7 +304,7 @@ describe("Pipeline finalization recovery", () => {
         }
       };
       await expect(runPipeline({ ...setup.options, fs })).rejects.toBe(failure);
-      expect((await metadata(setup.raw)).finalization).toBe(
+      expect((await metadata(setup.fs)).finalization).toBe(
         stage === "teardown_completed" ? "pending" : "teardown_completed"
       );
       const retry = await restart(setup);
@@ -318,7 +315,7 @@ describe("Pipeline finalization recovery", () => {
       expect(retry.runAgent.mock.calls.map(([input]) => input.prompt)).toEqual(
         stage === "teardown_completed" ? ["teardown"] : []
       );
-      expect((await metadata(retry.raw)).finalization).toBe("completed");
+      expect((await metadata(retry.fs)).finalization).toBe("completed");
     }
   );
 
@@ -327,7 +324,7 @@ describe("Pipeline finalization recovery", () => {
     setup.runAgent.mockImplementation(async (input) => {
       if (input.prompt === "teardown")
         await edit(
-          setup.raw,
+          setup.fs,
           (data) => {
             data.tasks.push(task("later"));
           },
@@ -339,19 +336,19 @@ describe("Pipeline finalization recovery", () => {
       runPipeline({ ...setup.options, archive: true, maxRuns: 1 })
     ).resolves.toMatchObject({ stopReason: "max_runs", runsCompleted: 1 });
     expect(setup.runAgent.mock.calls.map(([input]) => input.prompt)).toEqual(["work", "teardown"]);
-    expect(await metadata(setup.raw)).toMatchObject({
+    expect(await metadata(setup.fs)).toMatchObject({
       finalization: "pending",
       tasks: [{ status: "done" }, { status: "open" }]
     });
-    await expect(setup.raw.stat(archivePath)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(statFusePath(setup.fs, archivePath)).rejects.toMatchObject({ code: "ENOENT" });
     const retry = await restart(setup, { archive: true });
     await expect(runPipeline(retry.options)).resolves.toMatchObject({
       stopReason: "completed",
       runsCompleted: 1
     });
     expect(retry.runAgent.mock.calls.map(([input]) => input.prompt)).toEqual(["later", "teardown"]);
-    expect(await retry.raw.readFile(archivePath, "utf8")).toContain("A new requirement.");
-    await assertArchived(retry.raw);
+    expect(await readFuseFile(retry.fs, archivePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toContain("A new requirement.");
+    await assertArchived(retry.fs);
   });
 
   it("does not confuse a completed task filter with completion of the whole plan", async () => {
@@ -360,7 +357,7 @@ describe("Pipeline finalization recovery", () => {
       runPipeline({ ...setup.options, task: "first", archive: true })
     ).resolves.toMatchObject({ stopReason: "completed", runsCompleted: 1 });
     expect(setup.runAgent.mock.calls.map(([input]) => input.prompt)).toEqual(["first"]);
-    expect(await metadata(setup.raw)).toMatchObject({
+    expect(await metadata(setup.fs)).toMatchObject({
       finalization: "pending",
       tasks: [{ status: "done" }, { status: "open" }]
     });
@@ -378,14 +375,14 @@ describe("Pipeline finalization recovery", () => {
       "second",
       "teardown"
     ]);
-    await assertArchived(remaining.raw);
+    await assertArchived(remaining.fs);
   });
 
   it("resets finalization acknowledgement when completed work is reopened", async () => {
     const setup = await fixture({ setup: null });
     await runPipeline(setup.options);
-    expect((await metadata(setup.raw)).finalization).toBe("completed");
-    await edit(setup.raw, (data) => {
+    expect((await metadata(setup.fs)).finalization).toBe("completed");
+    await edit(setup.fs, (data) => {
       data.tasks[0].status = "open";
     });
     const retry = await restart(setup);
@@ -394,7 +391,7 @@ describe("Pipeline finalization recovery", () => {
       runsCompleted: 1
     });
     expect(retry.runAgent.mock.calls.map(([input]) => input.prompt)).toEqual(["work", "teardown"]);
-    expect((await metadata(retry.raw)).finalization).toBe("completed");
+    expect((await metadata(retry.fs)).finalization).toBe("completed");
   });
 
   it("serializes concurrent finalization-only retries", async () => {
@@ -427,7 +424,7 @@ describe("Pipeline finalization recovery", () => {
       });
       expect(firstRunner).toHaveBeenCalledTimes(1);
       expect(secondRunner).not.toHaveBeenCalled();
-      expect((await metadata(setup.raw)).finalization).toBe("completed");
+      expect((await metadata(setup.fs)).finalization).toBe("completed");
     } finally {
       release.resolve();
       await Promise.allSettled([first, ...(second ? [second] : [])]);
@@ -440,6 +437,6 @@ describe("Pipeline finalization recovery", () => {
       runPipeline({ ...setup.options, archive: true, maxRuns: 1 })
     ).resolves.toMatchObject({ stopReason: "completed", runsCompleted: 1 });
     expect(setup.runAgent.mock.calls.map(([input]) => input.prompt)).toEqual(["work"]);
-    await assertArchived(setup.raw);
+    await assertArchived(setup.fs);
   });
 });

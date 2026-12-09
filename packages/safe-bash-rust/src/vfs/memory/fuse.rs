@@ -1,6 +1,5 @@
 #[cfg(test)]
-#[path = "../../../tests/support/fuse_async.rs"]
-mod fuse_async;
+use crate::vfs::fuse_async;
 mod publication;
 mod restore;
 use restore::{

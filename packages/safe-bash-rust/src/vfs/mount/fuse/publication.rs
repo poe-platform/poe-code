@@ -42,7 +42,11 @@ impl MountFuse {
             let publication = self.operation(&mut state, pins, None)?;
             (node, entries, ancestors, remove, backup, publication)
         };
-        let combined = crate::CancellationToken::new();
+        let combined = crate::CancellationToken::linked(
+            [Some(&self.abort), options.mutation.operation.cancel]
+                .into_iter()
+                .flatten(),
+        );
         let mapped = FusePublicationOptions {
             mutation: FuseMutationOptions {
                 operation: FuseOptions {
@@ -75,11 +79,7 @@ impl MountFuse {
         };
         let core = &self.mounts[node.mount].core;
         let published = publication
-            .await_backing(
-                core.publish(node.backing.unwrap(), name, source, &mapped),
-                &options.mutation.operation,
-                &combined,
-            )
+            .await_backing(core.publish(node.backing.unwrap(), name, source, &mapped))
             .await?;
         let mut state = self
             .state

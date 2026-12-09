@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createTouchCommand } from "./index.js";
 
@@ -9,7 +10,7 @@ test("touch help works through the standalone portable factory", async () => {
  let output = "";
  const result = await createTouchCommand().execute({
   command: "touch", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
+  fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -20,9 +21,9 @@ test("touch help works through the standalone portable factory", async () => {
 
 
 test("touch preserves exact reference timestamps on an inode-only filesystem", async () => {
- const backing = createMemoryFileSystem();
- await backing.writeFile("/reference", new Uint8Array());
- const fs = backing.fuse!;
+ const backing = createMemoryFuseFileSystem();
+ await writeFuseFile(backing, "/reference", new Uint8Array());
+ const fs = backing;
  const entry = await fs.lookup(fs.root, new TextEncoder().encode("reference"));
  await fs.setattr!(entry.ino, { atimeNs: 123000000n, mtimeNs: 987000000n });
  await fs.forget(entry.ino, 1);
@@ -47,8 +48,8 @@ for (const [date, expected] of [
  ["2021-02-03 04:05:06.25", 1612325106250000000n],
  ["1960-01-02 03:04:05.125", -315521754875000000n],
 ] as const) test(`touch preserves fractional milliseconds for ${date}`, async () => {
- const backing = createMemoryFileSystem();
- const fs = backing.fuse!;
+ const backing = createMemoryFuseFileSystem();
+ const fs = backing;
  const values = createCommandArguments(["-d", date, "/new"]);
  let diagnostic = "";
  const result = await createTouchCommand().execute({

@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { toByteSource } from "safe-bash-contracts";
 import { createCommCommand } from "./index.js";
 
 async function run(left: number[], right: number[], args: string[], locale: string, separator = 10) {
- const fs = createMemoryFileSystem();
- await fs.writeFile("/left", Uint8Array.from([...left, separator]));
- await fs.writeFile("/right", Uint8Array.from([...right, separator]));
+ const fs = createMemoryFuseFileSystem();
+ await writeFuseFile(fs, "/left", Uint8Array.from([...left, separator]));
+ await writeFuseFile(fs, "/right", Uint8Array.from([...right, separator]));
  const stdout: number[] = [], stderr: number[] = [];
  const result = await createCommCommand().execute({
   command: "comm", args: [...(separator === 0 ? ["-z"] : []), ...args, "/left", "/right"],

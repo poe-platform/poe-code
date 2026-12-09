@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createPathchkCommand } from "./index.js";
 
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { type CommandContext, createCommandArguments, shellValueFromBytes } from "safe-bash-contracts";
 
 function fixture(args: string[] = [], input = "abcdef") {
   let diagnostic = "";
   const context: CommandContext = {
-    command: "pathchk", args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+    command: "pathchk", args, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     stdin: { async *[Symbol.asyncIterator]() { yield new TextEncoder().encode(input); } },
     stdout: { async write() {} },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } },

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, statFusePath, type FuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createDateCommand } from "./index.js";
 
@@ -9,7 +9,7 @@ test("date help works through the standalone portable factory", async () => {
  let output = "";
  const result = await createDateCommand().execute({
   command: "date", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
+  fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -18,11 +18,11 @@ test("date help works through the standalone portable factory", async () => {
  assert.ok(output.length > 0);
 });
 
-async function run(args: string[], fs: Pick<ReturnType<typeof createMemoryFileSystem>, "fuse"> = createMemoryFileSystem(), env: Record<string, string> = {}) {
+async function run(args: string[], fs: FuseFileSystem = createMemoryFuseFileSystem(), env: Record<string, string> = {}) {
   const values = createCommandArguments(args);
   let stdout = "", stderr = "";
   const result = await createDateCommand().execute({
-    command: "date", args: values.args, argumentValues: values, cwd: "/", env, fs: fs.fuse!,
+    command: "date", args: values.args, argumentValues: values, cwd: "/", env, fs,
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -85,12 +85,14 @@ for (const [args, expected] of [
 }
 
 test("date reference files take priority and only ENOENT permits epoch fallback", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/1700000000", new Uint8Array());
-  const expected = `${Math.floor((await fs.stat("/1700000000")).mtimeMs / 1000)}\n`;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/1700000000", new Uint8Array());
+  const { mtimeNs } = await statFusePath(fs, "/1700000000");
+  assert.notEqual(mtimeNs, undefined);
+  const expected = `${mtimeNs! / 1_000_000_000n}\n`;
   assert.equal((await run(["-r", "1700000000", "+%s"], fs)).stdout, expected);
   assert.equal((await run(["--reference", "1700000001", "+%s"], fs)).exitCode, 1);
-  const denied = { fuse: { ...fs.fuse!, async getattr() { throw new FsError("EACCES"); } } };
+  const denied = { ...fs, async getattr() { throw new FsError("EACCES"); } };
   assert.equal((await run(["-r", "1700000001"], denied)).exitCode, 1);
   for (const value of ["1e3", "1.", "NaN", " 100", "missing"]) assert.equal((await run(["-r", value])).exitCode, 1);
   for (const value of ["+1q", "1.5d", "32d", "13m", "24H", "60M", "60S", "7w", "99999999999999999y", ""]) {
@@ -108,7 +110,7 @@ for (const [reference, adjustment, expected] of [
   test(`BSD calendar adjustment handles ${reference} ${adjustment}`, async () => {
     const args = ["-r", reference, "-v" + adjustment, "+%F %T %z"];
     const env = { TZ: "America/New_York" };
-    assert.deepEqual(await run(args, createMemoryFileSystem(), env), { exitCode: 0, stdout: expected, stderr: "" });
+    assert.deepEqual(await run(args, createMemoryFuseFileSystem(), env), { exitCode: 0, stdout: expected, stderr: "" });
     assert.equal(evalSyncDate(args, env.TZ, undefined, undefined, () => undefined), args.includes("-r") ? undefined : expected);
   });
 }
@@ -135,10 +137,10 @@ for (const [name, epoch, expected] of [
 ] as const) {
   test(`date uses IANA abbreviations for ${name} in both execution paths`, async () => {
     const args = ["-d", "@" + epoch, "+%Z"];
-    assert.deepEqual(await run(args, createMemoryFileSystem(), { TZ: name }),
+    assert.deepEqual(await run(args, createMemoryFuseFileSystem(), { TZ: name }),
       { exitCode: 0, stdout: expected + "\n", stderr: "" });
     assert.equal(evalSyncDate(args, name), expected + "\n");
-    const result = await run(args.slice(0, 2), createMemoryFileSystem(), { TZ: name });
+    const result = await run(args.slice(0, 2), createMemoryFuseFileSystem(), { TZ: name });
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
     assert.ok(result.stdout.includes(" " + expected + " "), result.stdout);
@@ -161,12 +163,12 @@ for (const [input, format, expected] of [
 
 
 test("reference dates retain exact nanoseconds from native metadata", async () => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/stamp", new Uint8Array());
-  const core = memory.fuse!;
-  const fs = { fuse: { ...core, async lookup(...args: Parameters<typeof core.lookup>) {
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/stamp", new Uint8Array());
+  const core = memory;
+  const fs = { ...core, async lookup(...args: Parameters<typeof core.lookup>) {
     const entry = await core.lookup(...args);
     return { ...entry, attr: { ...entry.attr, mtimeNs: 1700000000123456789n } };
-  } } };
+  } };
   assert.equal((await run(["-u", "-r", "/stamp", "+%s.%N"], fs)).stdout, "1700000000.123456789\n");
 });

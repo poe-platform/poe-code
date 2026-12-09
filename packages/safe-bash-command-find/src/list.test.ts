@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource } from "safe-bash-contracts";
 import { createFindCommand } from "./index.js";
 
@@ -15,11 +16,11 @@ for (const or of ["-o", "-or"]) {
   for (const scenario of cases) {
     test(`find comma precedence with ${or}: ${scenario.name}`, async () => {
       const args = ["/a.a", "/b.b", "/c.c", ...scenario.args];
-      const fs = createMemoryFileSystem();
-      for (const path of args.slice(0, 3)) await fs.writeFile(path, new Uint8Array());
+      const fs = createMemoryFuseFileSystem();
+      for (const path of args.slice(0, 3)) await writeFuseFile(fs, path, new Uint8Array());
       let stdout = "", stderr = "";
       const result = await createFindCommand().execute({
-        command: "find", args, cwd: "/", env: {}, fs: fs.fuse!, stdin: toByteSource(""),
+        command: "find", args, cwd: "/", env: {}, fs: fs, stdin: toByteSource(""),
         signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -36,7 +37,7 @@ test("find comma awaits actions and preserves OR short-circuiting", async () => 
   const result = await createFindCommand().execute({
     command: "find", args: ["/", "-maxdepth", "0", "-exec", "probe", "left", ";", ",",
       "-exec", "probe", "right", ";", "-o", "-exec", "probe", "skipped", ";"],
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
     signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} },
     async invoke(_command, args) {

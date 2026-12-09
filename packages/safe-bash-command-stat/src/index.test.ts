@@ -1,3 +1,4 @@
+import { statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createStatCommand, createStatCommands, statCommands } from "./index.js";
@@ -7,10 +8,10 @@ test("stat exports its command and plugin", () => {
   assert.equal(statCommands().name, "stat-commands");
 });
 
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type FuseFileSystem } from "safe-bash-contracts";
 
-async function run(args: string[], fs: FuseFileSystem = createMemoryFileSystem().fuse!, env: Record<string, string> = {}) {
+async function run(args: string[], fs: FuseFileSystem = createMemoryFuseFileSystem(), env: Record<string, string> = {}) {
   const values = createCommandArguments(args);
   let stdout = "", stderr = "";
   const result = await createStatCommand().execute({
@@ -24,32 +25,32 @@ async function run(args: string[], fs: FuseFileSystem = createMemoryFileSystem()
 
 
 test("BSD stat renders metadata without changing GNU formats", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", new TextEncoder().encode("hello"), { mode: 0o640 });
-  const stat = await fs.lstat("/file");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", new TextEncoder().encode("hello"), { mode: 0o640 });
+  const stat = await statFusePath(fs, "/file", { followFinal: false });
   const format = "%z %N %m %a %c %B %Lp %Sp %u %Su %g %Sg %i %l %HT %%";
-  const expected = `5 /file ${Math.floor(stat.mtimeMs / 1000)} ${Math.floor(stat.atimeMs! / 1000)} ${Math.floor(stat.ctimeMs! / 1000)} ${Math.floor(stat.birthtimeMs! / 1000)} 640 -rw-r----- 0 root 0 root ${stat.ino} ${stat.nlink} Regular File %\n`;
-  assert.deepEqual(await run(["-f", format, "/file"], fs.fuse!), { exitCode: 0, stdout: expected, stderr: "" });
-  assert.equal((await run(["-c", "%s %n", "/file"], fs.fuse!)).stdout, "5 /file\n");
+  const expected = `5 /file ${stat.mtimeNs! / 1_000_000_000n} ${stat.atimeNs! / 1_000_000_000n} ${stat.ctimeNs! / 1_000_000_000n} ${stat.birthtimeNs! / 1_000_000_000n} 640 -rw-r----- 0 root 0 root ${stat.ino} ${stat.nlink} Regular File %\n`;
+  assert.deepEqual(await run(["-f", format, "/file"], fs), { exitCode: 0, stdout: expected, stderr: "" });
+  assert.equal((await run(["-c", "%s %n", "/file"], fs)).stdout, "5 /file\n");
   for (const option of ["--format=%T", "--printf=%T", "-c%T"]) {
-    assert.equal((await run(["-f", option, "/file"], fs.fuse!)).stdout, option.startsWith("--printf") ? "memory" : "memory\n");
+    assert.equal((await run(["-f", option, "/file"], fs)).stdout, option.startsWith("--printf") ? "memory" : "memory\n");
   }
-  assert.equal((await run(["-f", "/file"], fs.fuse!)).stdout, (await run(["--file-system", "/file"], fs.fuse!)).stdout);
+  assert.equal((await run(["-f", "/file"], fs)).stdout, (await run(["--file-system", "/file"], fs)).stdout);
 });
 
 test("BSD stat exposes raw symlink targets and obeys dereference", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", new TextEncoder().encode("hello"));
-  await fs.symlink!("file", "/link");
-  assert.equal((await run(["-f", "%N %Y %HT", "/link"], fs.fuse!)).stdout, "/link file Symbolic Link\n");
-  assert.equal((await run(["-L", "-f", "%z %Y %HT", "/link"], fs.fuse!)).stdout, "5  Regular File\n");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", new TextEncoder().encode("hello"));
+  await symlinkFusePath(fs, "file", "/link");
+  assert.equal((await run(["-f", "%N %Y %HT", "/link"], fs)).stdout, "/link file Symbolic Link\n");
+  assert.equal((await run(["-L", "-f", "%z %Y %HT", "/link"], fs)).stdout, "5  Regular File\n");
 });
 
 
 test("GNU stat supports epoch precision, block units, virtual identities and mount root", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", new TextEncoder().encode("hello"));
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", new TextEncoder().encode("hello"));
+  const core = fs;
   const supplied = { ...core, async lookup(...args: Parameters<typeof core.lookup>) {
     const entry = await core.lookup(...args);
     return { ...entry, attr: { ...entry.attr, atimeNs: -1_000_000n, mtimeNs: 1_700_000_000_123_456_000n, ctimeNs: 1_234_000_000n, birthtimeNs: 0n } };
@@ -68,9 +69,9 @@ test("GNU stat supports epoch precision, block units, virtual identities and mou
 });
 
 for (const sign of [1n, -1n]) for (const offset of [0n, 1n, 1_000_000n]) test(`stat validates the exact human timestamp boundary ${sign}:${offset}`, async () => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/file", new Uint8Array());
-  const core = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/file", new Uint8Array());
+  const core = memory;
   const fs: FuseFileSystem = { ...core, async lookup(...args) {
     const entry = await core.lookup(...args);
     return { ...entry, attr: { ...entry.attr, mtimeNs: sign * (8_640_000_000_000_000_000_000n + offset) } };

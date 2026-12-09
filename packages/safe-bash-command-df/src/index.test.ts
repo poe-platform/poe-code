@@ -1,15 +1,16 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createBytePipe, createCommandArguments } from "safe-bash-contracts";
 import { createDfCommand, evalSyncDf, type DfCommandsOptions } from "./index.js";
 
 async function runDf(args: string[], files: Record<string, string> = {}, options: DfCommandsOptions = {}) {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/tmp", { recursive: true });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/tmp", { recursive: true });
   for (const [p, c] of Object.entries(files)) {
-    await fs.mkdir(p.slice(0, p.lastIndexOf("/")) || "/", { recursive: true });
-    await fs.writeFile(p, new TextEncoder().encode(c));
+    await mkdirFusePath(fs, p.slice(0, p.lastIndexOf("/")) || "/", { recursive: true });
+    await writeFuseFile(fs, p, new TextEncoder().encode(c));
   }
   const stdout = createBytePipe();
   const stderr = createBytePipe();
@@ -19,7 +20,7 @@ async function runDf(args: string[], files: Record<string, string> = {}, options
     args: createCommandArguments(args).args,
     cwd: "/",
     env: {},
-    fs: fs.fuse!,
+    fs: fs,
     stdin: createBytePipe().readable,
     stdout: stdout.writable,
     stderr: stderr.writable,
@@ -55,7 +56,7 @@ test("df reports VFS usage, supports -h, -i, -T, -P, --total, --output, and vali
 });
 
 test("df resolves configured mount points (/tmp, /proc, /dev) on a fresh VFS without prior mkdir", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const stdout = createBytePipe();
   const stderr = createBytePipe();
   const cmd = createDfCommand();
@@ -64,7 +65,7 @@ test("df resolves configured mount points (/tmp, /proc, /dev) on a fresh VFS wit
     args: createCommandArguments(["--output=file,source,target", "/tmp"]).args,
     cwd: "/",
     env: {},
-    fs: fs.fuse!,
+    fs: fs,
     stdin: createBytePipe().readable,
     stdout: stdout.writable,
     stderr: stderr.writable,

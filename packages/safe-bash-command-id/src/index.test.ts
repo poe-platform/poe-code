@@ -1,15 +1,16 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createBytePipe, createCommandArguments } from "safe-bash-contracts";
 import { createIdCommand } from "./index.js";
 
 async function runId(args: string[], env: Record<string, string> = {}, files: Record<string, string> = {}) {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   for (const [p, content] of Object.entries(files)) {
     const dir = p.slice(0, p.lastIndexOf("/")) || "/";
-    if (dir !== "/") await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(p, Buffer.from(content, "utf8"));
+    if (dir !== "/") await mkdirFusePath(fs, dir, { recursive: true });
+    await writeFuseFile(fs, p, Buffer.from(content, "utf8"));
   }
   const stdoutPipe = createBytePipe();
   const stderrPipe = createBytePipe();
@@ -19,7 +20,7 @@ async function runId(args: string[], env: Record<string, string> = {}, files: Re
     args: createCommandArguments(args).args,
     cwd: "/",
     env,
-    fs: fs.fuse!,
+    fs: fs,
     stdin: createBytePipe().readable,
     stdout: stdoutPipe.writable,
     stderr: stderrPipe.writable,

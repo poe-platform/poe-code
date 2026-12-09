@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { createCommandArguments, shellValueFromBytes, toByteSource, type ShellValue } from "safe-bash-contracts";
 import { createCommCommand } from "./index.js";
 
@@ -9,7 +9,7 @@ test("comm help works through the standalone portable factory", async () => {
  let output = "";
  const result = await createCommCommand().execute({
   command: "comm", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(""),
+  fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -19,8 +19,8 @@ test("comm help works through the standalone portable factory", async () => {
 });
 
 async function run(args: ShellValue[], files: Record<string, string>, env: Record<string, string> = {}, stdin = "") {
- const fs = createMemoryFileSystem();
- for (const [path, content] of Object.entries(files)) await fs.writeFile(path, new TextEncoder().encode(content));
+ const fs = createMemoryFuseFileSystem();
+ for (const [path, content] of Object.entries(files)) await writeFuseFile(fs, path, new TextEncoder().encode(content));
  const values = createCommandArguments(args);
  let stdout = "", stderr = "", combined = "";
  const stdoutBytes: number[] = [];

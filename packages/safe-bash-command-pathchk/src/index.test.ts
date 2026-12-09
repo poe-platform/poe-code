@@ -1,13 +1,14 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createBytePipe, createCommandArguments } from "safe-bash-contracts";
 import { createPathchkCommand } from "./index.js";
 
 async function runPathchk(args: string[], files: Record<string, string> = {}) {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   for (const [p, c] of Object.entries(files)) {
-    await fs.writeFile(p, new TextEncoder().encode(c));
+    await writeFuseFile(fs, p, new TextEncoder().encode(c));
   }
   const cmd = createPathchkCommand();
   const stderr = createBytePipe();
@@ -16,7 +17,7 @@ async function runPathchk(args: string[], files: Record<string, string> = {}) {
     args: createCommandArguments(args).args,
     cwd: "/",
     env: {},
-    fs: fs.fuse!,
+    fs: fs,
     stdin: createBytePipe().readable,
     stdout: createBytePipe().writable,
     stderr: stderr.writable,

@@ -207,6 +207,7 @@ export function createMockTaskList(options: CreateMockTaskListOptions = {}): Moc
   });
 
   const taskList: TaskList = {
+    async close() {},
     list(name: string): Tasks {
       return recordSync("list", [name], () => createTasksView(name));
     },

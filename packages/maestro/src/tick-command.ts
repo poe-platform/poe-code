@@ -49,7 +49,17 @@ export async function runMaestroTick(options: RunMaestroTickOptions): Promise<vo
   if (isQueuedTriggerTransition(transition)) {
     const openTaskListFn = options.openTaskList ?? openTaskList;
     const taskList = await openTaskListFn(resolveConfiguredTaskListOptions(cfg));
-    await advanceTaskToRunning(taskList, resolveTickTaskRef(cfg, options.task));
+    let failed = false;
+    try {
+      await advanceTaskToRunning(taskList, resolveTickTaskRef(cfg, options.task));
+    } catch (error) {
+      failed = true;
+      throw error;
+    } finally {
+      await taskList.close().catch((error) => {
+        if (!failed) throw error;
+      });
+    }
   }
 }
 

@@ -2,9 +2,11 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { setImmediate as realSetImmediate, setTimeout as realSetTimeout } from "node:timers";
 import { fs, vol } from "memfs";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type { RalphRunOptions } from "@poe-code/ralph";
-import type { StateMachineDef, Task, TaskList, TaskListFs } from "@poe-code/task-list";
+import type { StateMachineDef, Task, TaskList } from "@poe-code/task-list";
 import { openTaskList } from "@poe-code/task-list";
 import {
   createEventCollector,
@@ -33,6 +35,21 @@ vi.mock("node:fs/promises", async () => {
     default: fs.promises
   };
 });
+
+vi.mock("../../task-list/src/default-host.js", () => ({
+  async openDefaultFileSystem() {
+    const core = createMemoryFuseFileSystem();
+    onTestFinished(() => core.destroy());
+    for (const [name, content] of Object.entries(vol.toJSON())) {
+      if (content === null) await mkdirFusePath(core, name, { recursive: true });
+      else {
+        await mkdirFusePath(core, path.dirname(name), { recursive: true });
+        await writeFuseFile(core, name, new TextEncoder().encode(content));
+      }
+    }
+    return core;
+  }
+}));
 
 describe("runMaestro", () => {
   beforeEach(() => {
@@ -121,10 +138,7 @@ describe("runMaestro", () => {
         polling: ["  interval_ms: 25"]
       })
     });
-    const taskList = await createYamlTaskList(
-      "/repo/tasks.yaml",
-      fs.promises as unknown as TaskListFs
-    );
+    const taskList = await createYamlTaskList("/repo/tasks.yaml");
     const tasks = taskList.list("tasks");
     await tasks.create({ id: "one", name: "One", description: "Do the work" });
     await tasks.fire("one", "plan");
@@ -189,11 +203,7 @@ describe("runMaestro", () => {
         polling: ["  interval_ms: 25"]
       })
     });
-    const taskList = await createYamlTaskList(
-      "/repo/recommended.yaml",
-      fs.promises as unknown as TaskListFs,
-      maestroTaskStateMachine
-    );
+    const taskList = await createYamlTaskList("/repo/recommended.yaml", maestroTaskStateMachine);
     const tasks = taskList.list("maestro");
     await tasks.create({ id: "handoff", name: "Handoff" });
     const events = createEventCollector();
@@ -251,10 +261,7 @@ describe("runMaestro", () => {
         polling: ["  interval_ms: 25"]
       })
     });
-    const taskList = await createYamlTaskList(
-      "/repo/tasks.yaml",
-      fs.promises as unknown as TaskListFs
-    );
+    const taskList = await createYamlTaskList("/repo/tasks.yaml");
     const tasks = taskList.list("tasks");
     await tasks.create({ id: "one", name: "One", description: "Do the work" });
     await tasks.fire("one", "plan");
@@ -905,7 +912,7 @@ describe("integration", () => {
   it("dry-runs a mock task list, reports candidates, and does not dispatch", async () => {
     const { runMaestro } = await importRealMaestro();
     const fixture = createIntegrationFixture("dry-run");
-    const taskList = createIntegrationTaskList(["one", "two"].map(integrationTask));
+    const taskList = createIntegrationTaskList(["one", "two"].map((id) => integrationTask(id)));
     const spawn = createTaskScriptSpawn(taskList, {
       one: [{ kind: "complete" }],
       two: [{ kind: "complete" }]
@@ -963,7 +970,7 @@ describe("integration", () => {
       metadata: { kind: "pipeline", createdAt: "2026-01-01T00:00:00.000Z" }
     });
     const ralphPath = path.join(fixture.root, "ralph.md");
-    fs.writeFileSync(ralphPath, "ralph plan", "utf8");
+    fs.writeFileSync(ralphPath, "ralph plan", { encoding: "utf8" });
     const ralphTask = integrationTask("ralph", {
       sourcePath: ralphPath,
       metadata: { kind: "ralph", createdAt: "2026-01-01T00:00:01.000Z" }
@@ -1020,7 +1027,10 @@ describe("integration", () => {
     ]);
     // Independent workspace preparation can reach either driver first. Keep
     // exact call multiplicity without imposing cross-worker execution order.
-    expect(spawn.calls.map((call) => taskIdFromPrompt(call.prompt)).sort()).toEqual(["pipeline", "ralph"]);
+    expect(spawn.calls.map((call) => taskIdFromPrompt(call.prompt)).sort()).toEqual([
+      "pipeline",
+      "ralph"
+    ]);
 
     await stop();
   });
@@ -1054,13 +1064,13 @@ async function importRealMaestro(): Promise<typeof import("./index.js")> {
         return { stopReason: "cancelled" };
       }
 
-      await options.runAgent({
+      await options.runAgent!({
         agent: "codex",
         cwd: options.cwd,
         prompt: "task:ralph driver:ralph",
         signal: options.signal
       });
-      options.onIterationComplete(1, 0, true);
+      options.onIterationComplete!(1, 0, true);
       return { stopReason: "completed" };
     })
   }));
@@ -1100,7 +1110,7 @@ function createIntegrationFixture(
       workspace: [`  root: ${workspaceRoot}`],
       polling: ["  interval_ms: 25"]
     }),
-    "utf8"
+    { encoding: "utf8" }
   );
 
   return { root, workflowPath, workspaceRoot };
@@ -1180,7 +1190,7 @@ async function promiseSettled(promise: Promise<unknown>): Promise<boolean> {
   return result !== pending;
 }
 
-function tickEvent(ms: number): MaestroEvent {
+function tickEvent(ms: number): Extract<MaestroEvent, { type: "tick_started" }> {
   return { type: "tick_started", at: new Date(Date.UTC(2026, 0, 1, 0, 0, 0, ms)).toISOString() };
 }
 
@@ -1313,9 +1323,10 @@ function eventsForTask(events: readonly MaestroEvent[], id: string): MaestroEven
 
 async function createYamlTaskList(
   filePath: string,
-  fs: TaskListFs,
   stateMachine?: StateMachineDef
 ): Promise<TaskList> {
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
   return openTaskList({
     type: "yaml-file",
     path: filePath,

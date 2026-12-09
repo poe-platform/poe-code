@@ -309,6 +309,7 @@ function createGhIssuesTickTaskList(
   calls: Array<{ method: string; args: unknown[] }>
 ): TaskList {
   return {
+    async close() {},
     list(name) {
       expect(name).toBe(expectedList);
       return {

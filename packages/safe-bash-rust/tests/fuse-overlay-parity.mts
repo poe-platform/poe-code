@@ -930,3 +930,29 @@ test("overlay rename moves symlinks without following and refuses noReplace", as
     await fs.forget(retained.ino, 1); await fs.forget(named.ino, 1); await fs.forget(alias.ino, 1);
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+
+test("overlay materializes implicit directories without changing retained identity", async () => {
+  for (const inUpper of [false, true]) {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem(), implicit = inUpper ? upper : lower;
+    const dir = await implicit.mkdir!(implicit.root, bytes("dir"), 0o750); await implicit.forget(dir.ino, 1); await writeFuseFile(implicit, "/dir/file", bytes("data"));
+    const lookup = implicit.lookup, getattr = implicit.getattr, mkdir = implicit.mkdir!;
+    let isImplicit = true;
+    implicit.lookup = async (...args) => { const entry = await lookup(...args); return { ...entry, attr: { ...entry.attr, implicitDirectory: entry.attr.type === "directory" && isImplicit } }; };
+    implicit.getattr = async (...args) => { const attr = await getattr(...args); return { ...attr, implicitDirectory: attr.type === "directory" && isImplicit }; };
+    implicit.mkdir = async (...args) => {
+      if (args[3]?.materialize && isImplicit) { const entry = await lookup(args[0], args[1]); isImplicit = false; return entry; }
+      return mkdir(...args);
+    };
+    const fs = createOverlayFuseFileSystem({ lower, upper });
+    try {
+      const before = await fs.lookup(fs.root, bytes("dir")); assert.equal(before.attr.implicitDirectory, true);
+      const materialized = await fs.mkdir!(fs.root, bytes("dir"), 0o700, { materialize: true });
+      assert.equal(materialized.ino, before.ino); assert.ok(!materialized.attr.implicitDirectory); assert.equal(materialized.attr.mode! & 0o7777, 0o750);
+      assert.notEqual(materialized.attr.revision, before.attr.revision); assert.deepEqual(await readFuseFile(fs, "/dir/file"), bytes("data"));
+      assert.equal(isImplicit, !inUpper);
+      const again = await fs.mkdir!(fs.root, bytes("dir"), 0o700, { materialize: true }); assert.equal(again.ino, before.ino); assert.equal(again.attr.revision, materialized.attr.revision);
+      await fs.forget(before.ino, 3);
+    } finally { implicit.lookup = lookup; implicit.getattr = getattr; implicit.mkdir = mkdir; await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+  }
+});

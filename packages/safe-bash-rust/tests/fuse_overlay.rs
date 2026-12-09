@@ -2520,3 +2520,86 @@ fn overlay_rename_refuses_directory_and_boundary_crossing_before_effects() {
     for name in [b"dir".as_slice(), b"renamed", b"escaped"] { assert!(upper.lookup(upper.root(), name, &Default::default()).unwrap_err().starts_with("ENOENT:")); }
     fs.forget(parent.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
 }
+
+
+struct ImplicitFs {
+    inner: safe_bash_rust::vfs::memory::MemoryFuse,
+    implicit: std::sync::atomic::AtomicBool,
+}
+impl ImplicitFs {
+    fn describe(&self, mut stat: FuseStat) -> FuseStat {
+        if stat.metadata.kind == safe_bash_rust::vfs::VfsEntryKind::Directory { stat.implicit_directory = self.implicit.load(std::sync::atomic::Ordering::Relaxed); }
+        stat
+    }
+}
+impl FuseFileSystem for ImplicitFs {
+    fn root(&self) -> FuseInode { self.inner.root() }
+    fn destroy(&self) -> FuseFuture<'_, ()> { self.inner.destroy() }
+    fn lookup(&self, parent: FuseInode, name: &[u8], options: &FuseOptions<'_>) -> Result<FuseEntry, String> {
+        let mut entry = self.inner.lookup(parent, name, options)?; entry.stat = self.describe(entry.stat); Ok(entry)
+    }
+    fn getattr(&self, ino: FuseInode, fh: Option<FuseFileHandle>, options: &FuseOptions<'_>) -> Result<FuseStat, String> { self.inner.getattr(ino, fh, options).map(|stat| self.describe(stat)) }
+    fn open<'a>(&'a self, ino: FuseInode, open: &'a FuseOpenOptions, options: &'a FuseOptions<'a>) -> FuseFuture<'a, FuseFileHandle> { self.inner.open(ino, open, options) }
+    fn mkdir<'a>(&'a self, parent: FuseInode, name: &'a [u8], mode: u32, options: &'a FuseMkdirOptions<'a>) -> FuseFuture<'a, FuseDirectoryCreation> {
+        Box::pin(async move {
+            if options.materialize && self.implicit.load(std::sync::atomic::Ordering::Relaxed) {
+                self.inner.check_entries(&options.mutation)?;
+                let entry = self.inner.lookup(parent, name, &options.mutation.operation)?;
+                self.implicit.store(false, std::sync::atomic::Ordering::Relaxed);
+                Ok(FuseDirectoryCreation { entry, cleanup: None, mode_restore: None })
+            } else { self.inner.mkdir(parent, name, mode, options).await }
+        })
+    }
+    delegate! {
+        file_info(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseFileInfo, String>;
+        seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;
+        probe_read(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseReadiness, String>;
+        write(ino: FuseInode, fh: FuseFileHandle, offset: u64, bytes: &[u8], options: &FuseOptions<'_>) -> Result<usize, String>;
+        append(ino: FuseInode, fh: FuseFileHandle, bytes: &[u8], options: &FuseOptions<'_>) -> Result<FuseAppendResult, String>;
+
+        observe(condition: FuseAtomicCondition<'_>) -> Result<FuseAtomicObservation, String>;
+        check_entries(options: &FuseMutationOptions<'_>) -> Result<(), String>;
+        forget(ino: FuseInode, count: u64) -> Result<(), String>;
+        access(ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String>;
+        read(ino: FuseInode, fh: FuseFileHandle, offset: u64, size: usize, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
+        release(ino: FuseInode, fh: FuseFileHandle) -> Result<(), String>;
+        readlink(ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
+        opendir(ino: FuseInode, options: &FuseOptions<'_>) -> Result<FuseDirectoryHandle, String>;
+        readdir(ino: FuseInode, dh: FuseDirectoryHandle, offset: u64, maximum: usize, options: &FuseOptions<'_>) -> Result<FuseDirectoryPage, String>;
+        releasedir(ino: FuseInode, dh: FuseDirectoryHandle) -> Result<(), String>;
+    }
+}
+
+#[test]
+fn overlay_materializes_lower_and_upper_implicit_directories_without_changing_identity() {
+    for in_upper in [false, true] {
+        let implicit = Arc::new(ImplicitFs { inner: MemoryVfs::new().fuse(), implicit: std::sync::atomic::AtomicBool::new(true) });
+        let dir = block_on(implicit.inner.mkdir(implicit.root(), b"dir", 0o750, &Default::default())).unwrap(); implicit.forget(dir.entry.ino, 1).unwrap();
+        seed(&implicit.inner, b"/dir/file", b"data");
+        let other = Arc::new(MemoryVfs::new().fuse());
+        let fs = if in_upper { OverlayFuse::new(other, implicit.clone()) } else { OverlayFuse::new(implicit.clone(), other) }.unwrap();
+        let before = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap(); assert!(before.stat.implicit_directory);
+        let materialized = block_on(fs.mkdir(fs.root(), b"dir", 0o700, &FuseMkdirOptions { materialize: true, ..Default::default() })).unwrap();
+        assert_eq!(materialized.entry.ino, before.ino); assert!(!materialized.entry.stat.implicit_directory); assert_eq!(materialized.entry.stat.metadata.mode & 0o7777, 0o750);
+        assert_ne!(materialized.entry.stat.revision, before.stat.revision);
+        assert_eq!(block_on(read_fuse_file(&fs, b"/dir/file", &Default::default())).unwrap(), b"data");
+        assert_eq!(implicit.implicit.load(std::sync::atomic::Ordering::Relaxed), !in_upper);
+        let again = block_on(fs.mkdir(fs.root(), b"dir", 0o700, &FuseMkdirOptions { materialize: true, ..Default::default() })).unwrap();
+        assert_eq!(again.entry.ino, before.ino); assert_eq!(again.entry.stat.revision, materialized.entry.stat.revision);
+        fs.forget(before.ino, 3).unwrap(); block_on(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn overlay_implicit_materialization_checks_lower_binding_before_upper_effects() {
+    let lower = Arc::new(ImplicitFs { inner: MemoryVfs::new().fuse(), implicit: std::sync::atomic::AtomicBool::new(true) });
+    let dir = block_on(lower.inner.mkdir(lower.root(), b"dir", 0o750, &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap();
+    let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
+    let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+    let options = FuseMkdirOptions { materialize: true, ..Default::default() }; let mut pending = fs.mkdir(fs.root(), b"dir", 0o700, &options);
+    assert!(pending.as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop())).is_pending());
+    seed(&lower.inner, b"/dir/new", b"concurrent"); upper.gate.cancel();
+    assert!(block_on(pending).unwrap_err().starts_with("EAGAIN:"));
+    assert!(upper.lookup(upper.root(), b"dir", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+    assert_eq!(block_on(read_fuse_file(&fs, b"/dir/new", &Default::default())).unwrap(), b"concurrent"); block_on(fs.destroy()).unwrap();
+}

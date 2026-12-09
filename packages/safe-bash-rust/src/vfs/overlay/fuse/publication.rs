@@ -1,0 +1,99 @@
+use super::*;
+
+impl OverlayFuse {
+    pub(super) async fn publish_file<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &'a [u8],
+        source: Box<dyn FuseByteSource + 'a>,
+        options: &'a FusePublicationOptions<'a>,
+    ) -> Result<FusePublishedEntry, String> {
+        let result = async {
+            validate_name(name)?;
+            std::str::from_utf8(name).map_err(|_| "ENOTSUP: overlay names require UTF-8")?;
+            if options.mode.is_some_and(|mode| mode > 0o7777) {
+                return Err("EINVAL: invalid publication mode".into());
+            }
+            if options.backup.is_some() || !options.remove.is_empty() || options.own_cleanup {
+                return Err("ENOTSUP: overlay publication cleanup and companion mutations unavailable".into());
+            }
+            options.mutation.operation.check()?;
+            let _operation = {
+                let mut state = self.live()?;
+                let mut pins = vec![parent];
+                for binding in options.mutation.ancestors {
+                    pins.extend([binding.parent, binding.ino]);
+                }
+                self.operation(&mut state, pins, None)?
+            };
+            let cancel = CancellationToken::linked(
+                [Some(&self.abort), options.mutation.operation.cancel].into_iter().flatten(),
+            );
+            let controls = FuseOptions {
+                cancel: Some(&cancel), removal: options.mutation.operation.removal.clone(),
+            };
+            let mutation = self.mutation(&controls).await?;
+            let guards = FuseMutationOptions { operation: controls.clone(), ..options.mutation };
+            self.observations(&guards)?;
+            let existing = match self.lookup_pinned(parent, name, &controls) {
+                Ok(entry) => Some((Lookup { fs: self, ino: entry.ino }, entry)),
+                Err(reason) if reason.starts_with("ENOENT:") => None,
+                Err(reason) => return Err(reason),
+            };
+            match &options.expected {
+                None if existing.is_some() => return Err("EEXIST: publication requires absence".into()),
+                Some(expected) if existing.as_ref().and_then(|(_, entry)| entry.stat.revision.as_ref()) != Some(expected) => return Err("EAGAIN: overlay publication target changed".into()),
+                _ => (),
+            }
+            if existing.as_ref().is_some_and(|(_, entry)| entry.stat.metadata.kind != VfsEntryKind::File) {
+                return Err("EINVAL: publication target is not a regular file".into());
+            }
+            let parent_node = self.state.lock().unwrap().nodes[&parent.id].clone();
+            let existing_node = existing.as_ref().map(|(_, entry)| self.state.lock().unwrap().nodes[&entry.ino.id].clone());
+            let original_upper = existing_node.as_ref().and_then(|node| node.upper);
+            if options.preserve_identity {
+                let Some((_, entry)) = &existing else { return Err("ENOTSUP: preserve-identity requires an existing file".into()); };
+                if original_upper.is_none() {
+                    return Err("ENOTSUP: lower identity publication requires a cleanup lease".into());
+                }
+                self.check_access(entry.ino.id, existing_node.as_ref().unwrap(), 2, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })?;
+            } else {
+                self.check_access(parent.id, &parent_node, 3, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })?;
+            }
+            let mut observations = guards.observations.to_vec();
+            if original_upper.is_none() {
+                if let Some(lower) = parent_node.lower {
+                    observations.push(self.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding {
+                        parent: lower, name: name.to_vec(), expected: options.expected.clone(),
+                    }))?);
+                }
+            }
+            let guards = FuseMutationOptions { observations: &observations, ..guards };
+            self.observations(&guards)?;
+            let (upper, _) = self.copy_up(parent.id, &controls, &guards).await?;
+            let observations = self.observations(&guards)?;
+            let mapped = FusePublicationOptions {
+                mutation: FuseMutationOptions { operation: controls, observations: &observations, ..Default::default() },
+                expected: original_upper.and(options.expected.clone()),
+                max_bytes: options.max_bytes, mode: options.mode,
+                atime_ns: options.atime_ns, mtime_ns: options.mtime_ns,
+                preserve_identity: options.preserve_identity,
+                ..Default::default()
+            };
+            // Producer callbacks may create scratch entries through this view.
+            // Atomic backing observations still guard the destination at commit.
+            drop(mutation);
+            let published = self.layers[0].publish(upper, name, source, &mapped).await?;
+            let backing = published.entry.ino;
+            match self.adopt_upper(parent, name, published.entry) {
+                Ok(entry) => Ok(FusePublishedEntry { entry, cleanup: None }),
+                Err(reason) => { self.record(self.layers[0].forget(backing, 1)); Err(reason) }
+            }
+        }.await;
+        result.map_err(|reason: String| {
+            if self.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") {
+                "EBADF: overlay destroyed".into()
+            } else { reason }
+        })
+    }
+}

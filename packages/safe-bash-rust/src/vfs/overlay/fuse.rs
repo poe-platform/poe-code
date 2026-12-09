@@ -1,6 +1,7 @@
 mod copy_up;
 mod create;
 mod metadata;
+mod publication;
 mod namespace;
 use crate::CancellationToken;
 use crate::vfs::fuse::*;
@@ -182,6 +183,23 @@ impl Drop for Operation<'_> {
         fs.record(fs.forget_backing(retired));
     }
 }
+// A lookup acquired inside a queued mutation must retire even when its future
+// is dropped or destroy has already stopped public admission.
+struct Lookup<'a> {
+    fs: &'a OverlayFuse,
+    ino: FuseInode,
+}
+impl Drop for Lookup<'_> {
+    fn drop(&mut self) {
+        let mut state = self.fs.state.lock().unwrap();
+        state.nodes.get_mut(&self.ino.id).unwrap().references -= 1;
+        let mut retired = Vec::new();
+        self.fs.collect(&mut state, self.ino.id, &mut retired);
+        drop(state);
+        self.fs.record(self.fs.forget_backing(retired));
+    }
+}
+
 struct Destruction<'a> {
     fs: &'a OverlayFuse,
     result: Result<(), String>,
@@ -959,6 +977,15 @@ impl FuseFileSystem for OverlayFuse {
         options: &'a FuseCreateOptions<'a>,
     ) -> FuseFuture<'a, FuseCreatedEntry> {
         Box::pin(self.create_file(parent, name, options))
+    }
+    fn publish<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &'a [u8],
+        source: Box<dyn FuseByteSource + 'a>,
+        options: &'a FusePublicationOptions<'a>,
+    ) -> FuseFuture<'a, FusePublishedEntry> {
+        Box::pin(self.publish_file(parent, name, source, options))
     }
     fn mkdir<'a>(
         &'a self,

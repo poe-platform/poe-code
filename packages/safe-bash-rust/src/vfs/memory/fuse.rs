@@ -1,3 +1,5 @@
+mod restore;
+use restore::{MemoryModeRestore, RestoreAuthority, RestoreBinding, RestoreRegistry};
 mod cleanup;
 use super::*;
 use crate::vfs::fuse::*;
@@ -60,6 +62,7 @@ pub struct MemoryFuse {
     closing: AtomicBool,
     session: Mutex<Session>,
     cleanups: Arc<CleanupRegistry>,
+    restores: Arc<RestoreRegistry>,
 }
 
 impl MemoryVfs {
@@ -70,6 +73,7 @@ impl MemoryVfs {
             closing: AtomicBool::new(false),
             session: Mutex::new(Session::default()),
             cleanups: Arc::default(),
+            restores: Arc::default(),
         };
         {
             let mut session = fs.session.lock().unwrap();
@@ -563,7 +567,20 @@ impl FuseFileSystem for MemoryFuse {
                 .lock()
                 .map_err(|_| "EIO: cleanup registry poisoned")?,
         );
+        let restores = std::mem::take(
+            &mut *self
+                .restores
+                .lock()
+                .map_err(|_| "EIO: mode restoration registry poisoned")?,
+        );
         let mut result = Ok(());
+        for restore in restores.values() {
+            if let Err(error) = restore.retire(true) {
+                if result.is_ok() {
+                    result = Err(error);
+                }
+            }
+        }
         for cleanup in cleanups.values() {
             if let Err(error) = cleanup.retire(true, &FuseOptions::default(), true) {
                 if result.is_ok() {
@@ -933,10 +950,7 @@ impl FuseFileSystem for MemoryFuse {
         let (path, current) =
             self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
         self.check_expected(current.as_ref(), &options.expected)?;
-        if options.restore_mode.is_some() {
-            return Err("ENOTSUP: directory mode restoration unavailable".into());
-        }
-        if mode > 0o7777 {
+        if mode > 0o7777 || options.restore_mode.is_some_and(|value| value > 0o7777) {
             return Err("EINVAL: invalid directory mode".into());
         }
         if current.is_some() {
@@ -945,6 +959,29 @@ impl FuseFileSystem for MemoryFuse {
         if storage.entry_count() >= storage.limits.max_entries {
             return Err("ENOSPC: inode limit exceeded".into());
         }
+        let mut ancestors = Vec::new();
+        if options.restore_mode.is_some() {
+            for binding in options.mutation.ancestors {
+                let Pin::Directory(parent) = &self.inode(&session, binding.parent)?.pin else {
+                    unreachable!()
+                };
+                ancestors.push(RestoreBinding {
+                    parent: parent.location.clone(),
+                    name: String::from_utf8(binding.name.clone())
+                        .map_err(|_| "ENOTSUP: byte names unavailable")?,
+                    identity: self.inode(&session, binding.ino)?.identity.clone(),
+                });
+            }
+        }
+        let mut restores = if options.restore_mode.is_some() {
+            Some(
+                self.restores
+                    .lock()
+                    .map_err(|_| "EIO: mode restoration registry poisoned")?,
+            )
+        } else {
+            None
+        };
         let mut registry = if options.own_cleanup {
             Some(
                 self.cleanups
@@ -977,7 +1014,33 @@ impl FuseFileSystem for MemoryFuse {
         } else {
             None
         };
-        Ok(FuseDirectoryCreation { entry, cleanup })
+        let mode_restore = if let Some(registry) = &mut restores {
+            let Pin::Directory(directory) = &session.inodes[&entry.ino.id].pin else {
+                unreachable!()
+            };
+            let authority = RestoreAuthority {
+                directory: directory.location.clone(),
+                ancestors,
+            };
+            let id = session.allocate();
+            let restore = Arc::new(MemoryModeRestore::new(
+                id,
+                self.storage.clone(),
+                Arc::downgrade(&self.restores),
+                authority,
+                0o40000 | mode,
+                options.restore_mode.unwrap(),
+            ));
+            registry.insert(id, restore.clone());
+            Some(restore as Arc<dyn FuseModeRestore>)
+        } else {
+            None
+        };
+        Ok(FuseDirectoryCreation {
+            entry,
+            cleanup,
+            mode_restore,
+        })
     }
 
     fn unlink(

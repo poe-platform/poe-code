@@ -187,6 +187,7 @@ pub struct FuseCreatedEntry {
 pub struct FuseDirectoryCreation {
     pub entry: FuseEntry,
     pub cleanup: Option<std::sync::Arc<dyn FuseTreeCleanup>>,
+    pub mode_restore: Option<std::sync::Arc<dyn FuseModeRestore>>,
 }
 
 #[derive(Default)]
@@ -240,6 +241,13 @@ pub struct FuseRemoveOptions<'a> {
 pub trait FuseTreeCleanup: std::fmt::Debug + Send + Sync {
     fn remove(&self, options: &FuseOptions<'_>) -> Result<(), String>;
     fn close(&self) -> Result<(), String>;
+}
+
+/// One-shot restoration of the acquired directory's mode. Restoration ignores
+/// the creation signal, revalidates retained ancestors and refuses foreign mode
+/// changes. Destruction restores outstanding leases before removing owned trees.
+pub trait FuseModeRestore: std::fmt::Debug + Send + Sync {
+    fn restore(&self) -> Result<(), String>;
 }
 
 pub struct FuseTreeRemoveOptions<'a> {

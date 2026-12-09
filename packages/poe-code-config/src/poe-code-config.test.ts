@@ -1,6 +1,14 @@
-import { createMockFs } from "@poe-code/config-mutations/testing";
-import type { FileSystem } from "@poe-code/config-mutations";
-import { Volume, createFsFromVolume } from "memfs";
+import {
+  mkdirFusePath,
+  symlinkFusePath,
+  statFusePath,
+  readFuseDirectory,
+  writeFuseFile
+} from "@poe-code/safe-fs/runtime-core";
+import { createFs as createMockFs, readText } from "../../config-mutations/testing/native.js";
+import { readFileIfExists } from "@poe-code/config-mutations";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createConfigStore } from "./config.js";
@@ -69,7 +77,7 @@ describe("createConfigStore", () => {
   });
 
   it("supports get, set, and getAll for a typed scope", async () => {
-    const fs = createMockFs(undefined, homeDir);
+    const fs = await createMockFs(undefined, homeDir);
     const store = createConfigStore({ fs, filePath: configPath });
     const core = store.scope(coreScope);
 
@@ -83,7 +91,7 @@ describe("createConfigStore", () => {
   });
 
   it("applies env overrides without mutating stored values", async () => {
-    const fs = createMockFs(undefined, homeDir);
+    const fs = await createMockFs(undefined, homeDir);
     const store = createConfigStore({
       fs,
       filePath: configPath,
@@ -101,7 +109,9 @@ describe("createConfigStore", () => {
       apiKey: "env-key",
       poeBaseUrl: "https://env.example.test"
     });
-    expect(JSON.parse(fs.getContent("~/.poe-code/config.json") as string)).toEqual({
+    expect(
+      JSON.parse((await readFileIfExists(fs, "/home/test/.poe-code/config.json")) as string)
+    ).toEqual({
       core: {
         apiKey: "stored-key"
       }
@@ -109,7 +119,7 @@ describe("createConfigStore", () => {
   });
 
   it("keeps scopes isolated from each other", async () => {
-    const fs = createMockFs(undefined, homeDir);
+    const fs = await createMockFs(undefined, homeDir);
     const store = createConfigStore({ fs, filePath: configPath });
     const core = store.scope(coreScope);
     const ui = store.scope(uiScope);
@@ -124,7 +134,9 @@ describe("createConfigStore", () => {
     await expect(ui.getAll()).resolves.toEqual({
       darkMode: true
     });
-    expect(JSON.parse(fs.getContent("~/.poe-code/config.json") as string)).toEqual({
+    expect(
+      JSON.parse((await readFileIfExists(fs, "/home/test/.poe-code/config.json")) as string)
+    ).toEqual({
       core: {
         apiKey: "stored-key"
       },
@@ -135,7 +147,7 @@ describe("createConfigStore", () => {
   });
 
   it("does not resolve an inherited scope through a stored __proto__ key", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": '{"__proto__":{"feature":{"mode":"attacker"}}}\n'
       },
@@ -149,13 +161,15 @@ describe("createConfigStore", () => {
       }
     });
 
-    await expect(createConfigStore({ fs, filePath: configPath }).scope(featureScope).getAll()).resolves.toEqual({
+    await expect(
+      createConfigStore({ fs, filePath: configPath }).scope(featureScope).getAll()
+    ).resolves.toEqual({
       mode: "safe"
     });
   });
 
   it("does not resolve or persist scope values inherited from Object.prototype", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": "{}\n"
       },
@@ -184,7 +198,9 @@ describe("createConfigStore", () => {
       await feature.set("enabled", true);
     });
 
-    expect(JSON.parse(fs.getContent("~/.poe-code/config.json") as string)).toEqual({
+    expect(
+      JSON.parse((await readFileIfExists(fs, "/home/test/.poe-code/config.json")) as string)
+    ).toEqual({
       feature: {
         enabled: true
       }
@@ -192,7 +208,7 @@ describe("createConfigStore", () => {
   });
 
   it("does not resolve inherited field values through a nested __proto__ key", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": '{"feature":{"__proto__":{"mode":"attacker"}}}\n'
       },
@@ -206,13 +222,15 @@ describe("createConfigStore", () => {
       }
     });
 
-    await expect(createConfigStore({ fs, filePath: configPath }).scope(featureScope).getAll()).resolves.toEqual({
+    await expect(
+      createConfigStore({ fs, filePath: configPath }).scope(featureScope).getAll()
+    ).resolves.toEqual({
       mode: "safe"
     });
   });
 
   it("prefers project config values on get", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": `${JSON.stringify(
           {
@@ -246,7 +264,7 @@ describe("createConfigStore", () => {
   });
 
   it("merges project config with global for getAll", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": `${JSON.stringify(
           {
@@ -282,7 +300,7 @@ describe("createConfigStore", () => {
   });
 
   it("writes updates to the global config file only", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/workspace/.poe-code/config.json": `${JSON.stringify(
           {
@@ -304,12 +322,18 @@ describe("createConfigStore", () => {
 
     await store.scope(coreScope).set("apiKey", "global-key");
 
-    expect(JSON.parse(fs.getContent("~/.poe-code/config.json") as string)).toEqual({
+    expect(
+      JSON.parse((await readFileIfExists(fs, "/home/test/.poe-code/config.json")) as string)
+    ).toEqual({
       core: {
         apiKey: "global-key"
       }
     });
-    expect(JSON.parse(fs.getContent("~/workspace/.poe-code/config.json") as string)).toEqual({
+    expect(
+      JSON.parse(
+        (await readFileIfExists(fs, "/home/test/workspace/.poe-code/config.json")) as string
+      )
+    ).toEqual({
       core: {
         apiKey: "project-key"
       }
@@ -317,7 +341,7 @@ describe("createConfigStore", () => {
   });
 
   it("falls back to the global config when the project file is missing", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": `${JSON.stringify(
           {
@@ -344,7 +368,7 @@ describe("createConfigStore", () => {
   });
 
   it("uses the global scope when the project scope is absent", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": `${JSON.stringify(
           {
@@ -380,7 +404,7 @@ describe("createConfigStore", () => {
   });
 
   it("supports json fields with schema validation", async () => {
-    const fs = createMockFs(undefined, homeDir);
+    const fs = await createMockFs(undefined, homeDir);
     const store = createConfigStore({ fs, filePath: configPath });
     const agentScope = defineScope("agent", {
       plugins: {
@@ -504,10 +528,7 @@ describe("collectEnvOverrides", () => {
       core: { apiKey: "sk-env" },
       extra: { timeout: 60 }
     });
-    expect(result.entries).toEqual([
-      "  POE_API_KEY = sk-env",
-      "  POE_TIMEOUT = 60"
-    ]);
+    expect(result.entries).toEqual(["  POE_API_KEY = sk-env", "  POE_TIMEOUT = 60"]);
   });
 
   it("ignores fields without env mapping", () => {
@@ -591,7 +612,7 @@ describe("resolveEditTarget", () => {
   const projectConfigPath = "/repo/.poe-code/config.json";
 
   it("returns global config path when --global is set", async () => {
-    const fs = createMockFs(undefined, homeDir);
+    const fs = await createMockFs(undefined, homeDir);
 
     const result = await resolveEditTarget(fs, configPath, projectConfigPath, {
       global: true
@@ -601,7 +622,7 @@ describe("resolveEditTarget", () => {
   });
 
   it("returns project config path when --project is set", async () => {
-    const fs = createMockFs(undefined, homeDir);
+    const fs = await createMockFs(undefined, homeDir);
 
     const result = await resolveEditTarget(fs, configPath, projectConfigPath, {
       project: true
@@ -611,7 +632,7 @@ describe("resolveEditTarget", () => {
   });
 
   it("returns project config when it exists and no flag is set", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "/repo/.poe-code/config.json": "{}\n"
       },
@@ -624,7 +645,7 @@ describe("resolveEditTarget", () => {
   });
 
   it("returns global config when project config is missing and no flag is set", async () => {
-    const fs = createMockFs(undefined, homeDir);
+    const fs = await createMockFs(undefined, homeDir);
 
     const result = await resolveEditTarget(fs, configPath, projectConfigPath, {});
 
@@ -632,7 +653,7 @@ describe("resolveEditTarget", () => {
   });
 
   it("throws when both --global and --project are set", async () => {
-    const fs = createMockFs(undefined, homeDir);
+    const fs = await createMockFs(undefined, homeDir);
 
     await expect(
       resolveEditTarget(fs, configPath, projectConfigPath, {
@@ -647,17 +668,17 @@ describe("initProjectConfig", () => {
   const projectConfigPath = "/repo/.poe-code/config.json";
 
   it("creates an empty config file at the target path", async () => {
-    const fs = createMockFs(undefined, homeDir);
-    fs.directories.add("/repo");
+    const fs = await createMockFs(undefined, homeDir);
+    await mkdirFusePath(fs, "/repo", { recursive: true });
 
     const result = await initProjectConfig(fs, projectConfigPath);
 
     expect(result).toBe("created");
-    expect(fs.getContent(projectConfigPath)).toBe("{}\n");
+    expect(await readFileIfExists(fs, projectConfigPath)).toBe("{}\n");
   });
 
   it("returns already-exists when the file is already present", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "/repo/.poe-code/config.json": '{ "core": {} }\n'
       },
@@ -667,51 +688,45 @@ describe("initProjectConfig", () => {
     const result = await initProjectConfig(fs, projectConfigPath);
 
     expect(result).toBe("already-exists");
-    expect(fs.getContent(projectConfigPath)).toBe('{ "core": {} }\n');
+    expect(await readFileIfExists(fs, projectConfigPath)).toBe('{ "core": {} }\n');
   });
 
   it("does not write through a symlinked project state directory", async () => {
-    const volume = Volume.fromJSON({ "/outside/.keep": "" });
-    volume.mkdirSync("/repo", { recursive: true });
-    volume.symlinkSync("/outside", "/repo/.poe-code");
-    const fs = createFsFromVolume(volume).promises as unknown as FileSystem;
+    const fs = await createMockFs({ "/outside/.keep": "" });
+    await mkdirFusePath(fs, "/repo", { recursive: true });
+    await symlinkFusePath(fs, "/outside", "/repo/.poe-code");
 
     await expect(initProjectConfig(fs, projectConfigPath)).rejects.toThrow("symbolic link");
-    await expect(fs.stat("/outside/config.json")).rejects.toBeTruthy();
+    await expect(statFusePath(fs, "/outside/config.json")).rejects.toBeTruthy();
   });
 
   it("does not overwrite a config created during initialization", async () => {
-    const fs = createMockFs(undefined, homeDir);
-    fs.directories.add("/repo");
-    const originalStat = fs.stat.bind(fs);
+    const fs = await createMockFs(undefined, homeDir);
+    await mkdirFusePath(fs, "/repo", { recursive: true });
+    const create = fs.create!.bind(fs);
     let created = false;
-
-    fs.stat = async (filePath) => {
-      try {
-        return await originalStat(filePath);
-      } catch (error) {
-        if (!created && filePath === projectConfigPath) {
-          created = true;
-          fs.files[projectConfigPath] = '{"core":{"apiKey":"concurrent-value"}}\n';
-        }
-        throw error;
+    vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
+      if (!created && new TextDecoder().decode(name) === "config.json") {
+        created = true;
+        await writeFuseFile(
+          fs,
+          projectConfigPath,
+          new TextEncoder().encode('{"core":{"apiKey":"concurrent-value"}}\n')
+        );
       }
-    };
+      return create(parent, name, options);
+    });
 
     await expect(initProjectConfig(fs, projectConfigPath)).resolves.toBe("already-exists");
-    expect(fs.getContent(projectConfigPath)).toBe('{"core":{"apiKey":"concurrent-value"}}\n');
+    expect(await readFileIfExists(fs, projectConfigPath)).toBe(
+      '{"core":{"apiKey":"concurrent-value"}}\n'
+    );
   });
 
   it("does not treat inherited write error codes as concurrent project config creation", async () => {
-    const fs = createMockFs(undefined, homeDir);
-    fs.directories.add("/repo");
-    fs.writeFile = async (filePath) => {
-      if (filePath === projectConfigPath) {
-        throw new Error("project config create denied");
-      }
-
-      throw new Error(`Unexpected write: ${filePath}`);
-    };
+    const fs = await createMockFs(undefined, homeDir);
+    await mkdirFusePath(fs, "/repo", { recursive: true });
+    vi.spyOn(fs, "create").mockRejectedValue(new Error("project config create denied"));
 
     await withObjectPrototypeProperties({ code: "EEXIST" }, async () => {
       await expect(initProjectConfig(fs, projectConfigPath)).rejects.toThrow(
@@ -721,22 +736,18 @@ describe("initProjectConfig", () => {
   });
 
   it("removes a partially written config when initialization fails", async () => {
-    const fs = createMockFs(undefined, homeDir);
-    fs.directories.add("/repo");
-    const originalWriteFile = fs.writeFile.bind(fs);
-    fs.writeFile = async (filePath, content, options) => {
-      if (filePath === projectConfigPath) {
-        fs.files[filePath] = "{\n";
-        throw new Error("project config disk full");
-      }
-
-      await originalWriteFile(filePath, content, options);
-    };
+    const fs = await createMockFs(undefined, homeDir);
+    await mkdirFusePath(fs, "/repo", { recursive: true });
+    const write = fs.write!.bind(fs);
+    vi.spyOn(fs, "write").mockImplementation(async (ino, fh, offset, bytes, options) => {
+      await write(ino, fh, offset, bytes.slice(0, 2), options);
+      throw new Error("project config disk full");
+    });
 
     await expect(initProjectConfig(fs, projectConfigPath)).rejects.toThrow(
       "project config disk full"
     );
-    expect(fs.getContent(projectConfigPath)).toBeUndefined();
+    expect(await readFileIfExists(fs, projectConfigPath)).toBeNull();
   });
 });
 
@@ -1064,13 +1075,13 @@ describe("store", () => {
   });
 
   it("returns an empty document when config file is missing", async () => {
-    const fs = createMockFs(undefined, homeDir);
+    const fs = await createMockFs(undefined, homeDir);
 
     await expect(readDocument(fs, configPath)).resolves.toEqual({});
   });
 
   it("reads an existing scoped document", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": `${JSON.stringify(
           {
@@ -1095,12 +1106,15 @@ describe("store", () => {
   });
 
   it("rejects merged reads through a symlinked global config file", async () => {
-    const volume = new Volume();
-    volume.mkdirSync(`${homeDir}/.poe-code`, { recursive: true });
-    volume.mkdirSync("/outside", { recursive: true });
-    volume.writeFileSync("/outside/config.json", '{"core":{"apiKey":"outside-key"}}\n');
-    volume.symlinkSync("/outside/config.json", configPath);
-    const fs = createFsFromVolume(volume).promises as FileSystem;
+    const fs = await createMockFs({});
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await mkdirFusePath(fs, "/outside", { recursive: true });
+    await writeFuseFile(
+      fs,
+      "/outside/config.json",
+      new TextEncoder().encode('{"core":{"apiKey":"outside-key"}}\n')
+    );
+    await symlinkFusePath(fs, "/outside/config.json", configPath);
 
     await expect(readMergedDocument(fs, configPath)).rejects.toThrow(
       `Refusing configuration access through symbolic link: ${configPath}`
@@ -1109,14 +1123,21 @@ describe("store", () => {
 
   it("rejects merged reads through a symlinked project config file", async () => {
     const projectConfigPath = `${homeDir}/workspace/.poe-code/config.json`;
-    const volume = new Volume();
-    volume.mkdirSync(`${homeDir}/.poe-code`, { recursive: true });
-    volume.mkdirSync(`${homeDir}/workspace/.poe-code`, { recursive: true });
-    volume.mkdirSync("/outside", { recursive: true });
-    volume.writeFileSync(configPath, '{"core":{"apiKey":"global-key"}}\n');
-    volume.writeFileSync("/outside/config.json", '{"core":{"apiKey":"outside-key"}}\n');
-    volume.symlinkSync("/outside/config.json", projectConfigPath);
-    const fs = createFsFromVolume(volume).promises as FileSystem;
+    const fs = await createMockFs({});
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await mkdirFusePath(fs, `${homeDir}/workspace/.poe-code`, { recursive: true });
+    await mkdirFusePath(fs, "/outside", { recursive: true });
+    await writeFuseFile(
+      fs,
+      configPath,
+      new TextEncoder().encode('{"core":{"apiKey":"global-key"}}\n')
+    );
+    await writeFuseFile(
+      fs,
+      "/outside/config.json",
+      new TextEncoder().encode('{"core":{"apiKey":"outside-key"}}\n')
+    );
+    await symlinkFusePath(fs, "/outside/config.json", projectConfigPath);
 
     await expect(readMergedDocument(fs, configPath, projectConfigPath)).rejects.toThrow(
       `Refusing configuration access through symbolic link: ${projectConfigPath}`
@@ -1127,7 +1148,7 @@ describe("store", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-03-23T12:34:56.789Z"));
 
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": "not json\n"
       },
@@ -1136,54 +1157,76 @@ describe("store", () => {
 
     await expect(readDocument(fs, configPath)).resolves.toEqual({});
 
-    const directoryEntries = await fs.readdir(path.dirname(configPath));
-    expect(directoryEntries).toContain("config.json.invalid-2026-03-23T12-34-56-789Z.json");
-    expect(fs.getContent("~/.poe-code/config.json.invalid-2026-03-23T12-34-56-789Z.json")).toBe(
-      "not json\n"
+    const directoryEntries = await readFuseDirectory(fs, path.dirname(configPath)).then((entries) =>
+      entries.map((entry) => new TextDecoder().decode(entry.name))
     );
-    expect(fs.getContent("~/.poe-code/config.json")).toBe("{}\n");
+    expect(directoryEntries).toContain("config.json.invalid-2026-03-23T12-34-56-789Z.json");
+    expect(
+      await readFileIfExists(
+        fs,
+        "/home/test/.poe-code/config.json.invalid-2026-03-23T12-34-56-789Z.json"
+      )
+    ).toBe("not json\n");
+    expect(await readFileIfExists(fs, "/home/test/.poe-code/config.json")).toBe("{}\n");
   });
 
   it("keeps separate invalid backups created in the same millisecond", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-03-23T12:34:56.789Z"));
-    const fs = createMockFs({ "~/.poe-code/config.json": "first invalid\n" }, homeDir);
+    const fs = await createMockFs({ "~/.poe-code/config.json": "first invalid\n" }, homeDir);
 
     await readDocument(fs, configPath);
-    await fs.writeFile(configPath, "second invalid\n", { encoding: "utf8" });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode("second invalid\n"));
     await readDocument(fs, configPath);
 
-    const backups = (await fs.readdir(path.dirname(configPath))).filter((entry) => entry.includes(".invalid-")).sort();
+    const backups = (
+      await readFuseDirectory(fs, path.dirname(configPath)).then((entries) =>
+        entries.map((entry) => new TextDecoder().decode(entry.name))
+      )
+    )
+      .filter((entry) => entry.includes(".invalid-"))
+      .sort();
     expect(backups).toHaveLength(2);
-    expect(backups.map((entry) => fs.getContent(`~/.poe-code/${entry}`))).toEqual(
-      expect.arrayContaining(["first invalid\n", "second invalid\n"])
-    );
+    expect(
+      await Promise.all(
+        backups.map(async (entry) => await readFileIfExists(fs, `/home/test/.poe-code/${entry}`))
+      )
+    ).toEqual(expect.arrayContaining(["first invalid\n", "second invalid\n"]));
   });
 
   it("cleans a partial invalid config backup when recovery fails", async () => {
     const original = "not json\n";
-    const base = createMockFs({ "~/.poe-code/config.json": original }, homeDir);
+    const base = await createMockFs({ "~/.poe-code/config.json": original }, homeDir);
     let backupPath: string | undefined;
-    const fs: FileSystem = {
+    let failingHandle: unknown;
+    const fs: FuseFileSystem = {
       ...base,
-      async writeFile(targetPath, content, options) {
+      async create(parent, name, options) {
+        const opened = await base.create!(parent, name, options);
+        const targetPath = "/home/test/.poe-code/" + new TextDecoder().decode(name);
         if (targetPath.includes(".invalid-")) {
+          failingHandle = opened.fh;
           backupPath = targetPath;
-          await base.writeFile(targetPath, "partial backup\n", options);
+        }
+        return opened;
+      },
+      async write(ino, fh, offset, bytes, options) {
+        if (fh === failingHandle) {
+          await base.write!(ino, fh, offset, new TextEncoder().encode("partial backup\n"), options);
           throw new Error("config backup disk full");
         }
-        await base.writeFile(targetPath, content, options);
+        return base.write!(ino, fh, offset, bytes, options);
       }
     };
 
     await expect(readDocument(fs, configPath)).rejects.toThrow("config backup disk full");
     expect(backupPath).toBeDefined();
-    expect(base.getContent(backupPath ?? "")).toBeUndefined();
-    await expect(base.readFile(configPath, "utf8")).resolves.toBe(original);
+    expect(await readFileIfExists(base, backupPath ?? "")).toBeNull();
+    await expect(readText(base, configPath)).resolves.toBe(original);
   });
 
   it("writes a scope while preserving unrelated scopes", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": `${JSON.stringify(
           {
@@ -1204,7 +1247,9 @@ describe("store", () => {
       poeBaseUrl: "https://api.poe.com/v1"
     });
 
-    expect(JSON.parse(fs.getContent("~/.poe-code/config.json") as string)).toEqual({
+    expect(
+      JSON.parse((await readFileIfExists(fs, "/home/test/.poe-code/config.json")) as string)
+    ).toEqual({
       core: {
         apiKey: "updated-key",
         poeBaseUrl: "https://api.poe.com/v1"
@@ -1217,38 +1262,59 @@ describe("store", () => {
 
   it("preserves the existing document when a scope write fails", async () => {
     const original = '{"core":{"apiKey":"old"}}\n';
-    const base = createMockFs({ "~/.poe-code/config.json": original }, homeDir);
-    const fs: FileSystem = {
+    const base = await createMockFs({ "~/.poe-code/config.json": original }, homeDir);
+    let failingHandle: unknown;
+    const fs: FuseFileSystem = {
       ...base,
-      async writeFile(targetPath, content, options) {
+      async create(parent, name, options) {
+        const opened = await base.create!(parent, name, options);
+        const targetPath = "/home/test/.poe-code/" + new TextDecoder().decode(name);
         if (targetPath === configPath || targetPath.includes(".tmp")) {
-          await base.writeFile(targetPath, "{", options);
+          failingHandle = opened.fh;
+        }
+        return opened;
+      },
+      async write(ino, fh, offset, bytes, options) {
+        if (fh === failingHandle) {
+          await base.write!(ino, fh, offset, new TextEncoder().encode("{"), options);
           throw new Error("config scope disk full");
         }
-        await base.writeFile(targetPath, content, options);
+        return base.write!(ino, fh, offset, bytes, options);
       }
     };
 
-    await expect(writeScope(fs, configPath, "ui", { darkMode: true })).rejects.toThrow("config scope disk full");
-    await expect(base.readFile(configPath, "utf8")).resolves.toBe(original);
-    const entries = await base.readdir(path.dirname(configPath));
+    await expect(writeScope(fs, configPath, "ui", { darkMode: true })).rejects.toThrow(
+      "config scope disk full"
+    );
+    await expect(readText(base, configPath)).resolves.toBe(original);
+    const entries = await readFuseDirectory(base, path.dirname(configPath)).then((entries) =>
+      entries.map((entry) => new TextDecoder().decode(entry.name))
+    );
     expect(entries.some((entry) => entry.includes(".tmp"))).toBe(false);
   });
 
   it("removes partial temporary config files after inherited existing-path errors", async () => {
     const original = '{"core":{"apiKey":"old"}}\n';
-    const base = createMockFs({ "~/.poe-code/config.json": original }, homeDir);
+    const base = await createMockFs({ "~/.poe-code/config.json": original }, homeDir);
     let tempPath: string | undefined;
-    const fs: FileSystem = {
+    let failingHandle: unknown;
+    const fs: FuseFileSystem = {
       ...base,
-      async writeFile(targetPath, content, options) {
+      async create(parent, name, options) {
+        const opened = await base.create!(parent, name, options);
+        const targetPath = "/home/test/.poe-code/" + new TextDecoder().decode(name);
         if (targetPath.startsWith(`${configPath}.`) && targetPath.endsWith(".tmp")) {
+          failingHandle = opened.fh;
           tempPath = targetPath;
-          await base.writeFile(targetPath, "partial temp\n", options);
+        }
+        return opened;
+      },
+      async write(ino, fh, offset, bytes, options) {
+        if (fh === failingHandle) {
+          await base.write!(ino, fh, offset, new TextEncoder().encode("partial temp\n"), options);
           throw new Error("config temp exists");
         }
-
-        await base.writeFile(targetPath, content, options);
+        return base.write!(ino, fh, offset, bytes, options);
       }
     };
 
@@ -1259,23 +1325,23 @@ describe("store", () => {
     });
 
     expect(tempPath).toBeDefined();
-    await expect(base.readFile(configPath, "utf8")).resolves.toBe(original);
-    expect(base.getContent(tempPath as string)).toBeUndefined();
+    await expect(readText(base, configPath)).resolves.toBe(original);
+    expect(await readFileIfExists(base, tempPath as string)).toBeNull();
   });
 
   it("does not remove a colliding temporary config file it did not create", async () => {
     const original = '{"core":{"apiKey":"old"}}\n';
-    const base = createMockFs({ "~/.poe-code/config.json": original }, homeDir);
+    const base = await createMockFs({ "~/.poe-code/config.json": original }, homeDir);
     let tempPath: string | undefined;
-    const fs: FileSystem = {
+    const fs: FuseFileSystem = {
       ...base,
-      async writeFile(targetPath, content, options) {
+      async create(parent, name, options) {
+        const targetPath = "/home/test/.poe-code/" + new TextDecoder().decode(name);
         if (targetPath.startsWith(`${configPath}.`) && targetPath.endsWith(".tmp")) {
           tempPath = targetPath;
-          base.files[targetPath] = "preexisting-temp\n";
+          await writeFuseFile(base, targetPath, new TextEncoder().encode("preexisting-temp\n"));
         }
-
-        await base.writeFile(targetPath, content, options);
+        return base.create!(parent, name, options);
       }
     };
 
@@ -1284,12 +1350,12 @@ describe("store", () => {
     });
 
     expect(tempPath).toBeDefined();
-    await expect(base.readFile(configPath, "utf8")).resolves.toBe(original);
-    expect(base.getContent(tempPath as string)).toBe("preexisting-temp\n");
+    await expect(readText(base, configPath)).resolves.toBe(original);
+    expect(await readFileIfExists(base, tempPath as string)).toBe("preexisting-temp\n");
   });
 
   it("preserves a stored __proto__ key inside a normal scope", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": '{"core":{"__proto__":"stored-value"}}\n'
       },
@@ -1303,28 +1369,32 @@ describe("store", () => {
   });
 
   it("writes a __proto__ key inside a normal scope", async () => {
-    const fs = createMockFs(undefined, homeDir);
+    const fs = await createMockFs(undefined, homeDir);
     const values = JSON.parse('{"__proto__":"written-value"}') as Record<string, unknown>;
 
     await writeScope(fs, configPath, "core", values);
 
-    const persisted = JSON.parse(fs.getContent("~/.poe-code/config.json") as string) as Record<string, Record<string, unknown>>;
+    const persisted = JSON.parse(
+      (await readFileIfExists(fs, "/home/test/.poe-code/config.json")) as string
+    ) as Record<string, Record<string, unknown>>;
     expect(Object.hasOwn(persisted.core, "__proto__")).toBe(true);
     expect(persisted.core.__proto__).toBe("written-value");
   });
 
   it("writes a scope named __proto__ as configuration data", async () => {
-    const fs = createMockFs(undefined, homeDir);
+    const fs = await createMockFs(undefined, homeDir);
 
     await writeScope(fs, configPath, "__proto__", { enabled: true });
 
-    const persisted = JSON.parse(fs.getContent("~/.poe-code/config.json") as string) as Record<string, Record<string, unknown>>;
+    const persisted = JSON.parse(
+      (await readFileIfExists(fs, "/home/test/.poe-code/config.json")) as string
+    ) as Record<string, Record<string, unknown>>;
     expect(Object.hasOwn(persisted, "__proto__")).toBe(true);
     expect(persisted.__proto__).toEqual({ enabled: true });
   });
 
   it("removes a scope when writing an empty object", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": `${JSON.stringify(
           {
@@ -1342,13 +1412,15 @@ describe("store", () => {
 
     await writeScope(fs, configPath, "configured_services", {});
 
-    expect(JSON.parse(fs.getContent("~/.poe-code/config.json") as string)).toEqual({
+    expect(
+      JSON.parse((await readFileIfExists(fs, "/home/test/.poe-code/config.json")) as string)
+    ).toEqual({
       core: { apiKey: "stored-key" }
     });
   });
 
   it("merges global and project documents with project overrides", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": `${JSON.stringify(
           {
@@ -1383,7 +1455,7 @@ describe("store", () => {
   });
 
   it("deep merges nested scope objects across global and project documents", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": `${JSON.stringify(
           {
@@ -1432,7 +1504,7 @@ describe("store", () => {
   });
 
   it("does not auto-inherit from global when project config sets extends false", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": `${JSON.stringify(
           {
@@ -1462,7 +1534,7 @@ describe("store", () => {
   });
 
   it("uses only the global document when project config is missing", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": `${JSON.stringify(
           {
@@ -1483,7 +1555,7 @@ describe("store", () => {
   });
 
   it("uses only the global document when project config resolves to the global path", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.poe-code/config.json": `${JSON.stringify(
           {

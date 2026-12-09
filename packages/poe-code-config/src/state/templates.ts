@@ -1,11 +1,14 @@
+import {
+  readFuseFile,
+  writeFuseFile,
+  renameFusePath,
+  removeFusePath,
+  mkdirFusePath
+} from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import {
-  assertPathHasNoSymbolicLinks,
-  defaultStateFs,
-  isNotFoundError,
-  type StateFileSystem
-} from "./fs.js";
+import { assertPathHasNoSymbolicLinks, withStateFileSystem, isNotFoundError } from "./fs.js";
 import { hasOwnErrorCode } from "../errors.js";
 
 export type TemplateBackend = "docker";
@@ -30,15 +33,17 @@ export interface TemplateRegistry {
 
 export function createTemplateRegistry(
   homeDir: string,
-  fs: StateFileSystem = defaultStateFs
+  injectedFs?: FuseFileSystem
 ): TemplateRegistry {
   const filePath = path.join(homeDir, ".poe-code", "state", "templates.json");
   let pendingUpdate: Promise<void> = Promise.resolve();
 
-  async function readState(): Promise<TemplateState> {
-    await assertSafeStateFile();
+  async function readState(fs: FuseFileSystem): Promise<TemplateState> {
+    await assertSafeStateFile(fs);
     try {
-      const raw = await fs.readFile(filePath, "utf8");
+      const raw = await readFuseFile(fs, filePath).then((bytes) =>
+        new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+      );
       return normalizeTemplateState(JSON.parse(raw));
     } catch (error) {
       if (isNotFoundError(error)) {
@@ -49,46 +54,51 @@ export function createTemplateRegistry(
     }
   }
 
-  async function writeState(state: TemplateState): Promise<void> {
-    await assertSafeStateFile();
+  async function writeState(fs: FuseFileSystem, state: TemplateState): Promise<void> {
+    await assertSafeStateFile(fs);
     const tempPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
     let tempCreated = false;
 
     try {
-      await assertSafeStatePath(tempPath);
-      await fs.writeFile(tempPath, `${JSON.stringify(state, null, 2)}\n`, {
-        encoding: "utf8",
-        flag: "wx"
-      });
+      await assertSafeStatePath(fs, tempPath);
+      await writeFuseFile(
+        fs,
+        tempPath,
+        new TextEncoder().encode(`${JSON.stringify(state, null, 2)}\n`),
+        { flag: "wx" }
+      );
       tempCreated = true;
-      await assertSafeStateFile();
-      await fs.rename(tempPath, filePath);
+      await assertSafeStateFile(fs);
+      await renameFusePath(fs, tempPath, filePath);
     } catch (error) {
       if (tempCreated || !isAlreadyExistsError(error)) {
-        await fs.unlink(tempPath).catch(() => undefined);
+        await removeFusePath(fs, tempPath).catch(() => undefined);
       }
       throw error;
     }
   }
 
-  async function updateState(mutator: (state: TemplateState) => void): Promise<void> {
+  async function updateState(
+    fs: FuseFileSystem,
+    mutator: (state: TemplateState) => void
+  ): Promise<void> {
     const update = pendingUpdate.then(async () => {
-      await assertSafeStateFile();
-      await fs.mkdir(path.dirname(filePath), { recursive: true });
-      await assertSafeStateFile();
-      const state = await readState();
+      await assertSafeStateFile(fs);
+      await mkdirFusePath(fs, path.dirname(filePath), { recursive: true });
+      await assertSafeStateFile(fs);
+      const state = await readState(fs);
       mutator(state);
-      await writeState(state);
+      await writeState(fs, state);
     });
     pendingUpdate = update.catch(() => undefined);
     await update;
   }
 
-  async function assertSafeStateFile(): Promise<void> {
-    await assertSafeStatePath(filePath);
+  async function assertSafeStateFile(fs: FuseFileSystem): Promise<void> {
+    await assertSafeStatePath(fs, filePath);
   }
 
-  async function assertSafeStatePath(statePath: string): Promise<void> {
+  async function assertSafeStatePath(fs: FuseFileSystem, statePath: string): Promise<void> {
     await assertPathHasNoSymbolicLinks(
       fs,
       statePath,
@@ -97,27 +107,35 @@ export function createTemplateRegistry(
   }
 
   async function get(backend: TemplateBackend, hash: string): Promise<TemplateEntry | null> {
-    const state = await readState();
-    return state[backend][hash] ?? null;
+    return withStateFileSystem(injectedFs, async (fs) => {
+      const state = await readState(fs);
+      return state[backend][hash] ?? null;
+    });
   }
 
   async function put(backend: TemplateBackend, entry: TemplateEntry): Promise<void> {
-    await updateState((state) => {
-      state[backend][entry.hash] = entry;
+    return withStateFileSystem(injectedFs, async (fs) => {
+      await updateState(fs, (state) => {
+        state[backend][entry.hash] = entry;
+      });
     });
   }
 
   async function remove(backend: TemplateBackend, hash: string): Promise<void> {
-    await updateState((state) => {
-      delete state[backend][hash];
+    return withStateFileSystem(injectedFs, async (fs) => {
+      await updateState(fs, (state) => {
+        delete state[backend][hash];
+      });
     });
   }
 
   async function list(backend?: TemplateBackend): Promise<TemplateEntry[]> {
-    const state = await readState();
-    const entries = Object.values(state[backend ?? "docker"]);
+    return withStateFileSystem(injectedFs, async (fs) => {
+      const state = await readState(fs);
+      const entries = Object.values(state[backend ?? "docker"]);
 
-    return entries.sort((left, right) => left.hash.localeCompare(right.hash));
+      return entries.sort((left, right) => left.hash.localeCompare(right.hash));
+    });
   }
 
   return {
@@ -177,5 +195,3 @@ function isAlreadyExistsError(error: unknown): boolean {
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
-
-export type { StateFileSystem } from "./fs.js";

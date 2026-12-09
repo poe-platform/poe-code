@@ -1,7 +1,7 @@
 import os from "node:os";
 import { createJobRegistry, type JobRegistry } from "./jobs.js";
 import { createTemplateRegistry, type TemplateRegistry } from "./templates.js";
-import type { StateFileSystem } from "./fs.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 
 export interface StateManager {
   templates: TemplateRegistry;
@@ -15,7 +15,7 @@ export async function loadStateManager(homeDir: string = os.homedir()): Promise<
   };
 }
 
-export function createStateManager(homeDir: string, fs?: StateFileSystem): StateManager {
+export function createStateManager(homeDir: string, fs?: FuseFileSystem): StateManager {
   return {
     templates: createTemplateRegistry(homeDir, fs),
     jobs: createJobRegistry(homeDir, fs)
@@ -35,4 +35,3 @@ export {
   type TemplateEntry,
   type TemplateRegistry
 } from "./templates.js";
-export type { StateFileSystem } from "./fs.js";

@@ -2,12 +2,12 @@
 
 Composable file and config mutation engine.
 
-The runtime works without Node built-ins: paths default to portable POSIX semantics, atomic writes use Web Crypto IDs, and filesystem access is injected. The testing filesystem returns `Uint8Array` bytes when no encoding is requested.
+The runtime works without Node built-ins: paths default to portable POSIX semantics, atomic writes use Web Crypto IDs, and filesystem access is injected. Callers supply a native `FuseFileSystem`; reads and writes use bytes.
 
 This package applies ordered filesystem, JSON, TOML, YAML, and template
 mutations with dry-run support and observer hooks. Callers inject the filesystem
-so tests can use in-memory adapters and production flows can use
-`node:fs/promises`.
+so tests can use `createMemoryFuseFileSystem()` and production flows can use
+`await createRealFuseFileSystem("/")`. Injected cores remain caller-owned.
 
 ## Usage
 
@@ -30,11 +30,13 @@ await runMutations(
 ## Public API
 
 - `runMutations(mutations, context)`: applies mutations in order.
+- `createConfigTransaction(fs)`: stages changes in a native overlay. Pass its `fs` to mutations, call `commit()` to apply them, and always call `destroy()` to retire the staging view. Failed commits attempt rollback through retained directory authority; the supplied filesystem stays caller-owned.
 - `configMutation`: builders for config merge, prune, and transform mutations.
 - `fileMutation`: builders for directory, file, backup, restore, and mode mutations.
 - `templateMutation`: builders for template writes and template-backed config merges.
 - `renderTemplate(template, variables)`: renders template variables.
 - Filesystem helpers: `isNotFound`, `readFileIfExists`, `pathExists`, and `createTimestamp`.
+- `await createMockFs(initialFiles?, homeDir?)` from `/testing` seeds native memory storage. Inspect it with native filesystem helpers and call `await fs.destroy()` when finished.
 
 ## Config Options
 
@@ -42,7 +44,7 @@ await runMutations(
 
 | Option       | Type                | Description                                             |
 | ------------ | ------------------- | ------------------------------------------------------- |
-| `fs`         | `FileSystem`        | Required filesystem adapter.                            |
+| `fs`         | `FuseFileSystem`    | Required native filesystem core.                            |
 | `homeDir`    | `string`            | Required home directory for `~` expansion.              |
 | `dryRun`     | `boolean`           | Reports changes without writing them.                   |
 | `observers`  | `MutationObservers` | Receives mutation lifecycle events.                     |

@@ -1,6 +1,17 @@
+import {
+  mkdirFusePath,
+  writeFuseFile,
+  statFusePath,
+  readFuseDirectory,
+  symlinkFusePath,
+  removeFusePath,
+  setattrFusePath
+} from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
-import type { ConfigObject, FileSystem } from "./types.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { readText, readTree, createFs as createMockFs } from "../testing/native.js";
+import { pathExists, readFileIfExists } from "./fs-utils.js";
+import type { ConfigObject } from "./types.js";
 import {
   getConfigFormat,
   detectFormat,
@@ -18,7 +29,6 @@ import { runMutations } from "./execution/run-mutations.js";
 import { configMutation } from "./mutations/config-mutation.js";
 import { fileMutation } from "./mutations/file-mutation.js";
 import { templateMutation } from "./mutations/template-mutation.js";
-import { createMockFs } from "./testing/mock-fs.js";
 import {
   parseToml,
   serializeToml,
@@ -28,13 +38,6 @@ import {
   serializeYaml
 } from "./testing/format-utils.js";
 import { isConfigObject } from "./types.js";
-
-// Helper for removeDirectory tests that need low-level Vol access
-function createVolFs(): { fs: FileSystem; vol: Volume } {
-  const vol = new Volume();
-  const fs = createFsFromVolume(vol).promises as unknown as FileSystem;
-  return { fs, vol };
-}
 
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
@@ -298,10 +301,7 @@ describe("jsonFormat", () => {
     });
 
     it("deep merges nested objects", () => {
-      const result = jsonFormat.merge(
-        { nested: { a: 1, b: 2 } },
-        { nested: { b: 3, c: 4 } }
-      );
+      const result = jsonFormat.merge({ nested: { a: 1, b: 2 } }, { nested: { b: 3, c: 4 } });
       expect(result).toEqual({ nested: { a: 1, b: 3, c: 4 } });
     });
 
@@ -334,10 +334,7 @@ describe("jsonFormat", () => {
 
   describe("prune", () => {
     it("removes keys matching shape", () => {
-      const { changed, result } = jsonFormat.prune(
-        { a: 1, b: 2, c: 3 },
-        { a: {}, c: {} }
-      );
+      const { changed, result } = jsonFormat.prune({ a: 1, b: 2, c: 3 }, { a: {}, c: {} });
       expect(changed).toBe(true);
       expect(result).toEqual({ b: 2 });
     });
@@ -358,10 +355,7 @@ describe("jsonFormat", () => {
     });
 
     it("removes empty parent objects after pruning", () => {
-      const { changed, result } = jsonFormat.prune(
-        { nested: { a: 1 } },
-        { nested: { a: {} } }
-      );
+      const { changed, result } = jsonFormat.prune({ nested: { a: 1 } }, { nested: { a: {} } });
       expect(changed).toBe(true);
       expect(result).toEqual({});
     });
@@ -590,10 +584,7 @@ describe("tomlFormat", () => {
     });
 
     it("deep merges nested tables", () => {
-      const result = tomlFormat.merge(
-        { section: { a: 1, b: 2 } },
-        { section: { b: 3, c: 4 } }
-      );
+      const result = tomlFormat.merge({ section: { a: 1, b: 2 } }, { section: { b: 3, c: 4 } });
       expect(result).toEqual({ section: { a: 1, b: 3, c: 4 } });
     });
 
@@ -605,10 +596,7 @@ describe("tomlFormat", () => {
 
   describe("prune", () => {
     it("removes keys matching shape", () => {
-      const { changed, result } = tomlFormat.prune(
-        { a: 1, b: 2, c: 3 },
-        { a: {}, c: {} }
-      );
+      const { changed, result } = tomlFormat.prune({ a: 1, b: 2, c: 3 }, { a: {}, c: {} });
       expect(changed).toBe(true);
       expect(result).toEqual({ b: 2 });
     });
@@ -629,10 +617,7 @@ describe("tomlFormat", () => {
     });
 
     it("removes empty parent tables after pruning", () => {
-      const { changed, result } = tomlFormat.prune(
-        { section: { a: 1 } },
-        { section: { a: {} } }
-      );
+      const { changed, result } = tomlFormat.prune({ section: { a: 1 } }, { section: { a: {} } });
       expect(changed).toBe(true);
       expect(result).toEqual({});
     });
@@ -662,21 +647,15 @@ describe("yamlFormat", () => {
 
   describe("merge", () => {
     it("deep merges nested objects", () => {
-      expect(
-        yamlFormat.merge(
-          { nested: { a: 1, b: 2 } },
-          { nested: { b: 3, c: 4 } }
-        )
-      ).toEqual({ nested: { a: 1, b: 3, c: 4 } });
+      expect(yamlFormat.merge({ nested: { a: 1, b: 2 } }, { nested: { b: 3, c: 4 } })).toEqual({
+        nested: { a: 1, b: 3, c: 4 }
+      });
     });
   });
 
   describe("prune", () => {
     it("removes keys matching shape", () => {
-      const { changed, result } = yamlFormat.prune(
-        { keep: true, remove: true },
-        { remove: {} }
-      );
+      const { changed, result } = yamlFormat.prune({ keep: true, remove: true }, { remove: {} });
       expect(changed).toBe(true);
       expect(result).toEqual({ keep: true });
     });
@@ -687,19 +666,15 @@ describe("yamlFormat", () => {
 
 describe("fileMutation.removeDirectory", () => {
   const homeDir = "/home/test";
-  let fs: FileSystem;
-  let vol: Volume;
+  let fs: FuseFuseFileSystem;
 
-  beforeEach(() => {
-    ({ fs, vol } = createVolFs());
-    vol.mkdirSync(homeDir, { recursive: true });
+  beforeEach(async () => {
+    fs = await createMockFs({}, homeDir);
   });
 
   it("returns changed false for non-empty dir when force is not set", async () => {
-    vol.mkdirSync(`${homeDir}/.claude/skills`, { recursive: true });
-    await fs.writeFile(`${homeDir}/.claude/skills/a.txt`, "hello", {
-      encoding: "utf8"
-    });
+    await mkdirFusePath(fs, `${homeDir}/.claude/skills`, { recursive: true });
+    await writeFuseFile(fs, `${homeDir}/.claude/skills/a.txt`, new TextEncoder().encode("hello"));
 
     const result = await runMutations(
       [fileMutation.removeDirectory({ path: "~/.claude/skills" })],
@@ -707,15 +682,17 @@ describe("fileMutation.removeDirectory", () => {
     );
 
     expect(result.changed).toBe(false);
-    await expect(fs.stat(`${homeDir}/.claude/skills`)).resolves.toBeDefined();
-    await expect(fs.readdir(`${homeDir}/.claude/skills`)).resolves.toContain("a.txt");
+    await expect(statFusePath(fs, `${homeDir}/.claude/skills`)).resolves.toBeDefined();
+    await expect(
+      readFuseDirectory(fs, `${homeDir}/.claude/skills`).then((entries) =>
+        entries.map((entry) => new TextDecoder().decode(entry.name))
+      )
+    ).resolves.toContain("a.txt");
   });
 
   it("removes directory and contents when force is set", async () => {
-    vol.mkdirSync(`${homeDir}/.claude/skills`, { recursive: true });
-    await fs.writeFile(`${homeDir}/.claude/skills/a.txt`, "hello", {
-      encoding: "utf8"
-    });
+    await mkdirFusePath(fs, `${homeDir}/.claude/skills`, { recursive: true });
+    await writeFuseFile(fs, `${homeDir}/.claude/skills/a.txt`, new TextEncoder().encode("hello"));
 
     const result = await runMutations(
       [fileMutation.removeDirectory({ path: "~/.claude/skills", force: true })],
@@ -723,11 +700,11 @@ describe("fileMutation.removeDirectory", () => {
     );
 
     expect(result.changed).toBe(true);
-    await expect(fs.stat(`${homeDir}/.claude/skills`)).rejects.toThrow("ENOENT");
+    await expect(statFusePath(fs, `${homeDir}/.claude/skills`)).rejects.toThrow("ENOENT");
   });
 
   it("removes empty directory when force is not set", async () => {
-    vol.mkdirSync(`${homeDir}/.claude/skills`, { recursive: true });
+    await mkdirFusePath(fs, `${homeDir}/.claude/skills`, { recursive: true });
 
     const result = await runMutations(
       [fileMutation.removeDirectory({ path: "~/.claude/skills" })],
@@ -735,7 +712,7 @@ describe("fileMutation.removeDirectory", () => {
     );
 
     expect(result.changed).toBe(true);
-    await expect(fs.stat(`${homeDir}/.claude/skills`)).rejects.toThrow("ENOENT");
+    await expect(statFusePath(fs, `${homeDir}/.claude/skills`)).rejects.toThrow("ENOENT");
   });
 });
 
@@ -746,15 +723,15 @@ describe("runMutations", () => {
 
   describe("configMutation.merge", () => {
     it("creates new JSON file", async () => {
-      const fs = createMockFs({}, homeDir);
-      await fs.mkdir(`${homeDir}/.config`, { recursive: true });
+      const fs = await createMockFs({}, homeDir);
+      await mkdirFusePath(fs, `${homeDir}/.config`, { recursive: true });
 
       await runMutations(
         [configMutation.merge({ target: "~/.config/settings.json", value: { key: "value" } })],
         { fs, homeDir }
       );
 
-      expect(fs.files[`${homeDir}/.config/settings.json`]).toMatchInlineSnapshot(`
+      expect((await readTree(fs))[`${homeDir}/.config/settings.json`]).toMatchInlineSnapshot(`
         "{
           "key": "value"
         }
@@ -763,21 +740,24 @@ describe("runMutations", () => {
     });
 
     it("merges into existing JSON file", async () => {
-      const fs = createMockFs({
-        "~/.config.json": '{"existing": true}'
-      }, homeDir);
+      const fs = await createMockFs(
+        {
+          "~/.config.json": '{"existing": true}'
+        },
+        homeDir
+      );
 
       await runMutations(
         [configMutation.merge({ target: "~/.config.json", value: { new: "value" } })],
         { fs, homeDir }
       );
 
-      const content = JSON.parse(fs.files[`${homeDir}/.config.json`]);
+      const content = JSON.parse((await readTree(fs))[`${homeDir}/.config.json`]);
       expect(content).toEqual({ existing: true, new: "value" });
     });
 
     it("rejects primitive merge values", async () => {
-      const fs = createMockFs({}, homeDir);
+      const fs = await createMockFs({}, homeDir);
 
       await expect(
         runMutations(
@@ -791,45 +771,46 @@ describe("runMutations", () => {
           { fs, homeDir }
         )
       ).rejects.toThrow("configMerge value must be an object");
-      expect(fs.getContent("~/.config.json")).toBeUndefined();
+      expect(await readFileIfExists(fs, "/home/test/.config.json")).toBeNull();
     });
 
     it("preserves JSONC comments when merging into an existing JSON file", async () => {
-      const fs = createMockFs({
-        "~/.config.json": [
-          "{",
-          "  // Keep this user note",
-          '  "existing": true',
-          "}"
-        ].join("\n")
-      }, homeDir);
+      const fs = await createMockFs(
+        {
+          "~/.config.json": ["{", "  // Keep this user note", '  "existing": true', "}"].join("\n")
+        },
+        homeDir
+      );
 
       await runMutations(
         [configMutation.merge({ target: "~/.config.json", value: { new: "value" } })],
         { fs, homeDir }
       );
 
-      const content = fs.files[`${homeDir}/.config.json`];
+      const content = (await readTree(fs))[`${homeDir}/.config.json`];
       expect(content).toContain("// Keep this user note");
       expect(jsonFormat.parse(content)).toEqual({ existing: true, new: "value" });
     });
 
     it("deep merges nested objects", async () => {
-      const fs = createMockFs({
-        "~/.config.json": '{"nested": {"a": 1}}'
-      }, homeDir);
+      const fs = await createMockFs(
+        {
+          "~/.config.json": '{"nested": {"a": 1}}'
+        },
+        homeDir
+      );
 
       await runMutations(
         [configMutation.merge({ target: "~/.config.json", value: { nested: { b: 2 } } })],
         { fs, homeDir }
       );
 
-      const content = JSON.parse(fs.files[`${homeDir}/.config.json`]);
+      const content = JSON.parse((await readTree(fs))[`${homeDir}/.config.json`]);
       expect(content).toEqual({ nested: { a: 1, b: 2 } });
     });
 
     it("preserves proto-named merge entries as data when pruning by prefix", async () => {
-      const fs = createMockFs({}, homeDir);
+      const fs = await createMockFs({}, homeDir);
       const patch = JSON.parse('{"__proto__":{"polluted":true}}') as any;
 
       await runMutations(
@@ -843,15 +824,18 @@ describe("runMutations", () => {
         { fs, homeDir }
       );
 
-      const content = JSON.parse(fs.files[`${homeDir}/.config.json`]);
+      const content = JSON.parse((await readTree(fs))[`${homeDir}/.config.json`]);
       expect(Object.prototype.hasOwnProperty.call(content, "__proto__")).toBe(true);
       expect(content.polluted).toBeUndefined();
     });
 
     it("preserves nested proto-named merge entries as data when pruning is enabled", async () => {
-      const fs = createMockFs({
-        "~/.config.json": '{"nested": {"keep": true}}'
-      }, homeDir);
+      const fs = await createMockFs(
+        {
+          "~/.config.json": '{"nested": {"keep": true}}'
+        },
+        homeDir
+      );
       const patch = JSON.parse('{"nested":{"__proto__":{"polluted":true}}}') as any;
 
       await runMutations(
@@ -865,27 +849,27 @@ describe("runMutations", () => {
         { fs, homeDir }
       );
 
-      const content = JSON.parse(fs.files[`${homeDir}/.config.json`]);
+      const content = JSON.parse((await readTree(fs))[`${homeDir}/.config.json`]);
       expect(content.nested.keep).toBe(true);
       expect(Object.prototype.hasOwnProperty.call(content.nested, "__proto__")).toBe(true);
       expect(content.nested.polluted).toBeUndefined();
     });
 
     it("creates new TOML file", async () => {
-      const fs = createMockFs({}, homeDir);
-      await fs.mkdir(`${homeDir}/.config`, { recursive: true });
+      const fs = await createMockFs({}, homeDir);
+      await mkdirFusePath(fs, `${homeDir}/.config`, { recursive: true });
 
       await runMutations(
         [configMutation.merge({ target: "~/.config/settings.toml", value: { key: "value" } })],
         { fs, homeDir }
       );
 
-      expect(fs.files[`${homeDir}/.config/settings.toml`]).toContain('key = "value"');
+      expect((await readTree(fs))[`${homeDir}/.config/settings.toml`]).toContain('key = "value"');
     });
 
     it("creates new YAML file", async () => {
-      const fs = createMockFs({}, homeDir);
-      await fs.mkdir(`${homeDir}/.config`, { recursive: true });
+      const fs = await createMockFs({}, homeDir);
+      await mkdirFusePath(fs, `${homeDir}/.config`, { recursive: true });
 
       await runMutations(
         [
@@ -898,62 +882,72 @@ describe("runMutations", () => {
         { fs, homeDir }
       );
 
-      expect(fs.files[`${homeDir}/.config/settings.yaml`]).toBe("key: value\n");
+      expect((await readTree(fs))[`${homeDir}/.config/settings.yaml`]).toBe("key: value\n");
     });
 
     it("does not corrupt an existing document when replacement write fails", async () => {
       const targetPath = `${homeDir}/.config.json`;
-      const base = createFsFromVolume(Volume.fromJSON({ [targetPath]: '{"existing":true}\n' })).promises as unknown as FileSystem;
+      const base = await createMockFs({ [targetPath]: '{"existing":true}\n' });
       let tempPath: string | undefined;
-      const fs: FileSystem = {
+      const fs: FuseFileSystem = {
         ...base,
-        async writeFile(filePath, data, options) {
-          if (filePath.includes(".mutation-tmp-")) {
-            tempPath = filePath;
-            await base.writeFile(filePath, "{", options);
-            throw new Error("config disk full");
+        async create(parent, name, options) {
+          const opened = await base.create!(parent, name, options);
+          if (new TextDecoder().decode(name).includes(".mutation-tmp-")) {
+            tempPath = `${homeDir}/${new TextDecoder().decode(name)}`;
           }
-          await base.writeFile(filePath, data, options);
+          return opened;
+        },
+        async write(ino, fh, offset, bytes, options) {
+          await base.write!(ino, fh, offset, new TextEncoder().encode("{"), options);
+          throw new Error("config disk full");
         }
       };
 
       await expect(
-        runMutations([configMutation.merge({ target: "~/.config.json", value: { added: true } })], { fs, homeDir })
+        runMutations([configMutation.merge({ target: "~/.config.json", value: { added: true } })], {
+          fs,
+          homeDir
+        })
       ).rejects.toThrow("config disk full");
-      await expect(base.readFile(targetPath, "utf8")).resolves.toBe('{"existing":true}\n');
+      await expect(readText(base, targetPath)).resolves.toBe('{"existing":true}\n');
       expect(tempPath).toBeDefined();
-      await expect(base.readFile(tempPath ?? "", "utf8")).rejects.toMatchObject({
+      await expect(readText(base, tempPath ?? "")).rejects.toMatchObject({
         code: "ENOENT"
       });
     });
 
     it("cleans partial mutation temp files when write errors only inherit existing-path codes", async () => {
       const targetPath = `${homeDir}/.config.json`;
-      const base = createFsFromVolume(Volume.fromJSON({ [targetPath]: '{"existing":true}\n' })).promises as unknown as FileSystem;
+      const base = await createMockFs({ [targetPath]: '{"existing":true}\n' });
       let tempPath: string | undefined;
-      let injected = false;
-      const fs: FileSystem = {
+      const fs: FuseFileSystem = {
         ...base,
-        async writeFile(filePath, data, options) {
-          if (!injected && filePath.includes(".mutation-tmp-")) {
-            injected = true;
-            tempPath = filePath;
-            await base.writeFile(filePath, "{", options);
-            throw new Error("config temp denied");
+        async create(parent, name, options) {
+          const opened = await base.create!(parent, name, options);
+          if (new TextDecoder().decode(name).includes(".mutation-tmp-")) {
+            tempPath = `${homeDir}/${new TextDecoder().decode(name)}`;
           }
-          await base.writeFile(filePath, data, options);
+          return opened;
+        },
+        async write(ino, fh, offset, bytes, options) {
+          await base.write!(ino, fh, offset, new TextEncoder().encode("{"), options);
+          throw new Error("config temp denied");
         }
       };
 
       await withObjectPrototypeProperties({ code: "EEXIST" }, async () => {
         await expect(
-          runMutations([configMutation.merge({ target: "~/.config.json", value: { added: true } })], { fs, homeDir })
+          runMutations(
+            [configMutation.merge({ target: "~/.config.json", value: { added: true } })],
+            { fs, homeDir }
+          )
         ).rejects.toThrow("config temp denied");
       });
 
-      await expect(base.readFile(targetPath, "utf8")).resolves.toBe('{"existing":true}\n');
+      await expect(readText(base, targetPath)).resolves.toBe('{"existing":true}\n');
       expect(tempPath).toBeDefined();
-      await expect(base.readFile(tempPath ?? "", "utf8")).rejects.toMatchObject({
+      await expect(readText(base, tempPath ?? "")).rejects.toMatchObject({
         code: "ENOENT"
       });
     });
@@ -961,20 +955,19 @@ describe("runMutations", () => {
     it("does not remove a colliding mutation temp symlink", async () => {
       const targetPath = `${homeDir}/.config.json`;
       const outsidePath = "/outside.tmp";
-      const volume = Volume.fromJSON({ [outsidePath]: "outside-state\n" });
-      volume.mkdirSync(homeDir, { recursive: true });
-      const base = createFsFromVolume(volume).promises as unknown as FileSystem;
-      let tempPath: string | undefined;
-      const fs: FileSystem = {
-        ...base,
-        async writeFile(filePath, data, options) {
-          if (tempPath === undefined && filePath.includes(".mutation-tmp-")) {
-            tempPath = filePath;
-            volume.symlinkSync(outsidePath, filePath);
-            expect(options).toEqual({ encoding: "utf8", flag: "wx" });
-          }
+      const base = await createMockFs({ [outsidePath]: "outside-state\n" });
+      await mkdirFusePath(base, homeDir, { recursive: true });
 
-          await base.writeFile(filePath, data, options);
+      let tempPath: string | undefined;
+      const fs: FuseFileSystem = {
+        ...base,
+        async create(parent, name, options) {
+          if (tempPath === undefined && new TextDecoder().decode(name).includes(".mutation-tmp-")) {
+            tempPath = `${homeDir}/${new TextDecoder().decode(name)}`;
+            await symlinkFusePath(base, outsidePath, tempPath);
+            expect(options.flag).toBe("wx");
+          }
+          return base.create!(parent, name, options);
         }
       };
 
@@ -984,53 +977,62 @@ describe("runMutations", () => {
       );
 
       expect(tempPath).toBeDefined();
-      expect(volume.readFileSync(outsidePath, "utf8")).toBe("outside-state\n");
-      expect(volume.lstatSync(tempPath as string).isSymbolicLink()).toBe(true);
-      await expect(base.readFile(targetPath, "utf8")).resolves.toBe("{\n  \"added\": true\n}\n");
+      expect(await readText(base, outsidePath)).toBe("outside-state\n");
+      expect(
+        (await statFusePath(base, tempPath as string, { followFinal: false })).type === "symlink"
+      ).toBe(true);
+      await expect(readText(base, targetPath)).resolves.toBe('{\n  "added": true\n}\n');
     });
 
     it("refuses a symlinked config target", async () => {
       const targetPath = `${homeDir}/.config.json`;
       const outsidePath = "/outside/config.json";
-      const volume = Volume.fromJSON({ [outsidePath]: '{"outside":true}\n' });
-      volume.mkdirSync(homeDir, { recursive: true });
-      volume.symlinkSync(outsidePath, targetPath);
-      const fs = createFsFromVolume(volume).promises as unknown as FileSystem;
+      const fs = await createMockFs({ [outsidePath]: '{"outside":true}\n' });
+      await mkdirFusePath(fs, homeDir, { recursive: true });
+      await symlinkFusePath(fs, outsidePath, targetPath);
 
       await expect(
-        runMutations([configMutation.merge({ target: "~/.config.json", value: { added: true } })], { fs, homeDir })
+        runMutations([configMutation.merge({ target: "~/.config.json", value: { added: true } })], {
+          fs,
+          homeDir
+        })
       ).rejects.toThrow("symbolic link");
-      await expect(fs.readFile(outsidePath, "utf8")).resolves.toBe('{"outside":true}\n');
+      await expect(readText(fs, outsidePath)).resolves.toBe('{"outside":true}\n');
     });
 
     it("refuses configuration writes through a symlinked parent directory", async () => {
       const outsidePath = "/outside/config.toml";
-      const volume = Volume.fromJSON({ [outsidePath]: 'user_setting = "keep"\n' });
-      volume.mkdirSync(homeDir, { recursive: true });
-      volume.symlinkSync("/outside", `${homeDir}/.codex`);
-      const fs = createFsFromVolume(volume).promises as unknown as FileSystem;
+      const fs = await createMockFs({ [outsidePath]: 'user_setting = "keep"\n' });
+      await mkdirFusePath(fs, homeDir, { recursive: true });
+      await symlinkFusePath(fs, "/outside", `${homeDir}/.codex`);
 
       await expect(
-        runMutations([configMutation.merge({ target: "~/.codex/config.toml", value: { added: true } })], { fs, homeDir })
+        runMutations(
+          [configMutation.merge({ target: "~/.codex/config.toml", value: { added: true } })],
+          { fs, homeDir }
+        )
       ).rejects.toThrow("symbolic link");
-      await expect(fs.readFile(outsidePath, "utf8")).resolves.toBe('user_setting = "keep"\n');
-      await expect(fs.readdir("/outside")).resolves.toEqual(["config.toml"]);
+      await expect(readText(fs, outsidePath)).resolves.toBe('user_setting = "keep"\n');
+      await expect(
+        readFuseDirectory(fs, "/outside").then((entries) =>
+          entries.map((entry) => new TextDecoder().decode(entry.name))
+        )
+      ).resolves.toEqual(["config.toml"]);
     });
 
     it("allows writes when a system ancestor of the home directory is a symlink", async () => {
       // Mirrors macOS, where /tmp -> /private/tmp: ancestors above the managed
       // home are legitimate system symlinks and must not block config writes.
-      const volume = new Volume();
-      volume.mkdirSync("/private/scratch/home", { recursive: true });
-      volume.symlinkSync("/private/scratch", "/scratch");
-      const fs = createFsFromVolume(volume).promises as unknown as FileSystem;
+      const fs = await createMockFs({});
+      await mkdirFusePath(fs, "/private/scratch/home", { recursive: true });
+      await symlinkFusePath(fs, "/private/scratch", "/scratch");
 
       await runMutations(
         [configMutation.merge({ target: "~/.config.json", value: { added: true } })],
         { fs, homeDir: "/scratch/home" }
       );
 
-      const written = await fs.readFile("/private/scratch/home/.config.json", "utf8");
+      const written = await readText(fs, "/private/scratch/home/.config.json");
       expect(JSON.parse(written)).toEqual({ added: true });
     });
 
@@ -1040,110 +1042,145 @@ describe("runMutations", () => {
       const targetPath = `${homeDir}/.config.json`;
       const backupPath = `${targetPath}.invalid-2026-05-26T12-34-56-789Z.json`;
       const outsidePath = "/outside/config.json";
-      const volume = Volume.fromJSON({ [targetPath]: "{ broken", [outsidePath]: "external" });
-      volume.symlinkSync(outsidePath, backupPath);
-      const fs = createFsFromVolume(volume).promises as unknown as FileSystem;
+      const fs = await createMockFs({ [targetPath]: "{ broken", [outsidePath]: "external" });
+      await symlinkFusePath(fs, outsidePath, backupPath);
 
       await expect(
-        runMutations([configMutation.merge({ target: "~/.config.json", value: { added: true } })], { fs, homeDir })
+        runMutations([configMutation.merge({ target: "~/.config.json", value: { added: true } })], {
+          fs,
+          homeDir
+        })
       ).rejects.toThrow();
       vi.useRealTimers();
-      await expect(fs.readFile(outsidePath, "utf8")).resolves.toBe("external");
+      await expect(readText(fs, outsidePath)).resolves.toBe("external");
     });
 
     it("does not overwrite invalid-document backups created in the same millisecond", async () => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date("2026-05-26T12:34:56.789Z"));
       const targetPath = `${homeDir}/.config.json`;
-      const fs = createMockFs({ "~/.config.json": "{ first" }, homeDir);
+      const fs = await createMockFs({ "~/.config.json": "{ first" }, homeDir);
 
-      await runMutations([configMutation.merge({ target: "~/.config.json", value: { added: true } })], { fs, homeDir });
-      await fs.writeFile(targetPath, "{ second", { encoding: "utf8" });
-      await runMutations([configMutation.merge({ target: "~/.config.json", value: { added: true } })], { fs, homeDir });
+      await runMutations(
+        [configMutation.merge({ target: "~/.config.json", value: { added: true } })],
+        { fs, homeDir }
+      );
+      await writeFuseFile(fs, targetPath, new TextEncoder().encode("{ second"));
+      await runMutations(
+        [configMutation.merge({ target: "~/.config.json", value: { added: true } })],
+        { fs, homeDir }
+      );
       vi.useRealTimers();
 
-      const backups = Object.keys(fs.files).filter((filePath) => filePath.includes(".invalid-"));
+      const backups = Object.keys(await readTree(fs)).filter((filePath) =>
+        filePath.includes(".invalid-")
+      );
       expect(backups).toHaveLength(2);
-      expect(backups.map((filePath) => fs.files[filePath])).toEqual(["{ first", "{ second"]);
+      expect(
+        await Promise.all(backups.map(async (filePath) => (await readTree(fs))[filePath]))
+      ).toEqual(["{ first", "{ second"]);
     });
 
     it("cleans a partial invalid-document backup when backup creation fails", async () => {
-      const fs = createMockFs({ "~/.config.json": "{ broken" }, homeDir);
-      const originalWriteFile = fs.writeFile.bind(fs);
+      const fs = await createMockFs({ "~/.config.json": "{ broken" }, homeDir);
+      const create = fs.create!.bind(fs);
+      const write = fs.write!.bind(fs);
       let backupPath: string | undefined;
-      fs.writeFile = async (filePath, content, options) => {
-        if (filePath.includes(".invalid-")) {
-          backupPath = filePath;
-          await originalWriteFile(filePath, "partial backup", options);
+      let backupHandle: unknown;
+      vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
+        const opened = await create(parent, name, options);
+        if (new TextDecoder().decode(name).includes(".invalid-")) {
+          backupPath = `${homeDir}/${new TextDecoder().decode(name)}`;
+          backupHandle = opened.fh;
+        }
+        return opened;
+      });
+      vi.spyOn(fs, "write").mockImplementation(async (ino, fh, offset, bytes, options) => {
+        if (fh === backupHandle) {
+          await write(ino, fh, offset, new TextEncoder().encode("partial backup"), options);
           throw new Error("invalid backup disk full");
         }
-
-        await originalWriteFile(filePath, content, options);
-      };
+        return write(ino, fh, offset, bytes, options);
+      });
 
       await expect(
-        runMutations([configMutation.merge({ target: "~/.config.json", value: { added: true } })], { fs, homeDir })
+        runMutations([configMutation.merge({ target: "~/.config.json", value: { added: true } })], {
+          fs,
+          homeDir
+        })
       ).rejects.toThrow("invalid backup disk full");
       expect(backupPath).toBeDefined();
-      expect(fs.getContent(backupPath ?? "")).toBeUndefined();
-      expect(fs.getContent("~/.config.json")).toBe("{ broken");
+      expect(await readFileIfExists(fs, backupPath ?? "")).toBeNull();
+      expect(await readFileIfExists(fs, "/home/test/.config.json")).toBe("{ broken");
     });
   });
 
   describe("configMutation.prune", () => {
     it("removes keys matching shape", async () => {
-      const fs = createMockFs({
-        "~/.config.json": '{"keep": true, "remove": true}'
-      }, homeDir);
+      const fs = await createMockFs(
+        {
+          "~/.config.json": '{"keep": true, "remove": true}'
+        },
+        homeDir
+      );
 
       await runMutations(
         [configMutation.prune({ target: "~/.config.json", shape: { remove: {} } })],
         { fs, homeDir }
       );
 
-      const content = JSON.parse(fs.files[`${homeDir}/.config.json`]);
+      const content = JSON.parse((await readTree(fs))[`${homeDir}/.config.json`]);
       expect(content).toEqual({ keep: true });
     });
 
     it("preserves JSONC comments when pruning an existing JSON file", async () => {
-      const fs = createMockFs({
-        "~/.config.json": [
-          "{",
-          "  // Keep this user note",
-          '  "keep": true,',
-          '  "remove": true',
-          "}"
-        ].join("\n")
-      }, homeDir);
+      const fs = await createMockFs(
+        {
+          "~/.config.json": [
+            "{",
+            "  // Keep this user note",
+            '  "keep": true,',
+            '  "remove": true',
+            "}"
+          ].join("\n")
+        },
+        homeDir
+      );
 
       await runMutations(
         [configMutation.prune({ target: "~/.config.json", shape: { remove: {} } })],
         { fs, homeDir }
       );
 
-      const content = fs.files[`${homeDir}/.config.json`];
+      const content = (await readTree(fs))[`${homeDir}/.config.json`];
       expect(content).toContain("// Keep this user note");
       expect(content).not.toContain('"remove"');
       expect(jsonFormat.parse(content)).toEqual({ keep: true });
     });
 
     it("deletes file when result is empty", async () => {
-      const fs = createMockFs({
-        "~/.config.json": '{"remove": true}'
-      }, homeDir);
+      const fs = await createMockFs(
+        {
+          "~/.config.json": '{"remove": true}'
+        },
+        homeDir
+      );
 
       await runMutations(
         [configMutation.prune({ target: "~/.config.json", shape: { remove: {} } })],
         { fs, homeDir }
       );
 
-      expect(fs.exists("~/.config.json")).toBe(false);
+      expect(await pathExists(fs, "/home/test/.config.json")).toBe(false);
     });
 
     it("respects onlyIf guard", async () => {
-      const fs = createMockFs({
-        "~/.config.json": '{"owner": "other", "key": "value"}'
-      }, homeDir);
+      const fs = await createMockFs(
+        {
+          "~/.config.json": '{"owner": "other", "key": "value"}'
+        },
+        homeDir
+      );
 
       await runMutations(
         [
@@ -1157,14 +1194,17 @@ describe("runMutations", () => {
       );
 
       // Should not have changed because owner !== "me"
-      const content = JSON.parse(fs.files[`${homeDir}/.config.json`]);
+      const content = JSON.parse((await readTree(fs))[`${homeDir}/.config.json`]);
       expect(content).toEqual({ owner: "other", key: "value" });
     });
 
     it("prunes when onlyIf returns true", async () => {
-      const fs = createMockFs({
-        "~/.config.json": '{"owner": "me", "key": "value"}'
-      }, homeDir);
+      const fs = await createMockFs(
+        {
+          "~/.config.json": '{"owner": "me", "key": "value"}'
+        },
+        homeDir
+      );
 
       await runMutations(
         [
@@ -1177,48 +1217,61 @@ describe("runMutations", () => {
         { fs, homeDir }
       );
 
-      const content = JSON.parse(fs.files[`${homeDir}/.config.json`]);
+      const content = JSON.parse((await readTree(fs))[`${homeDir}/.config.json`]);
       expect(content).toEqual({ owner: "me" });
     });
 
     it("does not trust inherited proto values in onlyIf", async () => {
-      const fs = createMockFs({
-        "~/.config.json": '{"__proto__":{"owner":"me"},"remove":true}\n'
-      }, homeDir);
+      const fs = await createMockFs(
+        {
+          "~/.config.json": '{"__proto__":{"owner":"me"},"remove":true}\n'
+        },
+        homeDir
+      );
 
       const result = await runMutations(
-        [configMutation.prune({ target: "~/.config.json", shape: { remove: {} }, onlyIf: (doc) => (doc as any).owner === "me" })],
+        [
+          configMutation.prune({
+            target: "~/.config.json",
+            shape: { remove: {} },
+            onlyIf: (doc) => (doc as any).owner === "me"
+          })
+        ],
         { fs, homeDir }
       );
 
       expect(result.changed).toBe(false);
-      expect(fs.exists("~/.config.json")).toBe(true);
+      expect(await pathExists(fs, "/home/test/.config.json")).toBe(true);
     });
 
     it("does not corrupt an existing document when replacement write fails", async () => {
       const targetPath = `${homeDir}/.config.json`;
-      const base = createFsFromVolume(Volume.fromJSON({ [targetPath]: '{"keep":true,"remove":true}\n' })).promises as unknown as FileSystem;
-      const fs: FileSystem = {
+      const base = await createMockFs({ [targetPath]: '{"keep":true,"remove":true}\n' });
+      const fs: FuseFileSystem = {
         ...base,
-        async writeFile(filePath, data, options) {
-          if (filePath.includes(".mutation-tmp-")) {
-            await base.writeFile(filePath, "{", options);
-            throw new Error("prune interrupted");
-          }
-          await base.writeFile(filePath, data, options);
+
+        async write(ino, fh, offset, bytes, options) {
+          await base.write!(ino, fh, offset, new TextEncoder().encode("{"), options);
+          throw new Error("prune interrupted");
         }
       };
 
       await expect(
-        runMutations([configMutation.prune({ target: "~/.config.json", shape: { remove: {} } })], { fs, homeDir })
+        runMutations([configMutation.prune({ target: "~/.config.json", shape: { remove: {} } })], {
+          fs,
+          homeDir
+        })
       ).rejects.toThrow("prune interrupted");
-      await expect(base.readFile(targetPath, "utf8")).resolves.toBe('{"keep":true,"remove":true}\n');
+      await expect(readText(base, targetPath)).resolves.toBe('{"keep":true,"remove":true}\n');
     });
 
     it("prunes YAML files", async () => {
-      const fs = createMockFs({
-        "~/.config.yaml": "owner: me\nkey: value\n"
-      }, homeDir);
+      const fs = await createMockFs(
+        {
+          "~/.config.yaml": "owner: me\nkey: value\n"
+        },
+        homeDir
+      );
 
       await runMutations(
         [
@@ -1232,40 +1285,44 @@ describe("runMutations", () => {
         { fs, homeDir }
       );
 
-      expect(fs.files[`${homeDir}/.config.yaml`]).toBe("owner: me\n");
+      expect((await readTree(fs))[`${homeDir}/.config.yaml`]).toBe("owner: me\n");
     });
   });
 
   describe("fileMutation.ensureDirectory", () => {
     it("does not corrupt transformed config when replacement write fails", async () => {
       const targetPath = `${homeDir}/.config.json`;
-      const base = createFsFromVolume(Volume.fromJSON({ [targetPath]: '{"keep":true}\n' })).promises as unknown as FileSystem;
-      const fs: FileSystem = {
+      const base = await createMockFs({ [targetPath]: '{"keep":true}\n' });
+      const fs: FuseFileSystem = {
         ...base,
-        async writeFile(filePath, data, options) {
-          if (filePath.includes(".mutation-tmp-")) {
-            await base.writeFile(filePath, "{", options);
-            throw new Error("transform interrupted");
-          }
-          await base.writeFile(filePath, data, options);
+
+        async write(ino, fh, offset, bytes, options) {
+          await base.write!(ino, fh, offset, new TextEncoder().encode("{"), options);
+          throw new Error("transform interrupted");
         }
       };
 
       await expect(
-        runMutations([configMutation.transform({ target: "~/.config.json", transform: () => ({ content: { changed: true }, changed: true }) })], { fs, homeDir })
+        runMutations(
+          [
+            configMutation.transform({
+              target: "~/.config.json",
+              transform: () => ({ content: { changed: true }, changed: true })
+            })
+          ],
+          { fs, homeDir }
+        )
       ).rejects.toThrow("transform interrupted");
-      await expect(base.readFile(targetPath, "utf8")).resolves.toBe('{"keep":true}\n');
+      await expect(readText(base, targetPath)).resolves.toBe('{"keep":true}\n');
     });
 
     it("preserves JSONC comments when transforming an existing JSON file", async () => {
-      const fs = createMockFs({
-        "~/.config.json": [
-          "{",
-          "  // Keep this user note",
-          '  "key": "old"',
-          "}"
-        ].join("\n")
-      }, homeDir);
+      const fs = await createMockFs(
+        {
+          "~/.config.json": ["{", "  // Keep this user note", '  "key": "old"', "}"].join("\n")
+        },
+        homeDir
+      );
 
       await runMutations(
         [
@@ -1280,16 +1337,19 @@ describe("runMutations", () => {
         { fs, homeDir }
       );
 
-      const content = fs.files[`${homeDir}/.config.json`];
+      const content = (await readTree(fs))[`${homeDir}/.config.json`];
       expect(content).toContain("// Keep this user note");
       expect(jsonFormat.parse(content)).toEqual({ key: "new" });
     });
 
     it("does not rewrite when transformed content serializes unchanged", async () => {
-      const fs = createMockFs({
-        "~/.config.json": '{\n  "enabled": true\n}\n'
-      }, homeDir);
-      const writeFile = vi.spyOn(fs, "writeFile");
+      const fs = await createMockFs(
+        {
+          "~/.config.json": '{\n  "enabled": true\n}\n'
+        },
+        homeDir
+      );
+      const writeFile = vi.spyOn(fs, "write");
       const rename = vi.spyOn(fs, "rename");
 
       const result = await runMutations(
@@ -1311,34 +1371,33 @@ describe("runMutations", () => {
     });
 
     it("creates directory if not exists", async () => {
-      const fs = createMockFs({}, homeDir);
+      const fs = await createMockFs({}, homeDir);
 
-      const result = await runMutations(
-        [fileMutation.ensureDirectory({ path: "~/.config/app" })],
-        { fs, homeDir }
-      );
+      const result = await runMutations([fileMutation.ensureDirectory({ path: "~/.config/app" })], {
+        fs,
+        homeDir
+      });
 
       expect(result.changed).toBe(true);
-      expect(fs.directories.has(`${homeDir}/.config/app`)).toBe(true);
+      expect((await statFusePath(fs, `${homeDir}/.config/app`)).type === "directory").toBe(true);
     });
 
     it("reports no change if directory exists", async () => {
-      const fs = createMockFs({}, homeDir);
-      await fs.mkdir(`${homeDir}/.config`, { recursive: true });
+      const fs = await createMockFs({}, homeDir);
+      await mkdirFusePath(fs, `${homeDir}/.config`, { recursive: true });
 
-      const result = await runMutations(
-        [fileMutation.ensureDirectory({ path: "~/.config" })],
-        { fs, homeDir }
-      );
+      const result = await runMutations([fileMutation.ensureDirectory({ path: "~/.config" })], {
+        fs,
+        homeDir
+      });
 
       expect(result.changed).toBe(false);
     });
 
     it("refuses to create directories through a symlinked parent", async () => {
-      const volume = Volume.fromJSON({ "/outside/.keep": "" });
-      volume.mkdirSync(homeDir, { recursive: true });
-      volume.symlinkSync("/outside", `${homeDir}/.codex`);
-      const fs = createFsFromVolume(volume).promises as unknown as FileSystem;
+      const fs = await createMockFs({ "/outside/.keep": "" });
+      await mkdirFusePath(fs, homeDir, { recursive: true });
+      await symlinkFusePath(fs, "/outside", `${homeDir}/.codex`);
 
       await expect(
         runMutations([fileMutation.ensureDirectory({ path: "~/.codex/plugins" })], {
@@ -1346,44 +1405,53 @@ describe("runMutations", () => {
           homeDir
         })
       ).rejects.toThrow("symbolic link");
-      await expect(fs.stat("/outside/plugins")).rejects.toThrow("ENOENT");
+      await expect(statFusePath(fs, "/outside/plugins")).rejects.toThrow("ENOENT");
     });
   });
 
   describe("fileMutation.remove", () => {
     it("removes existing file", async () => {
-      const fs = createMockFs({
-        "~/.config.json": "{}"
-      }, homeDir);
-
-      const result = await runMutations(
-        [fileMutation.remove({ target: "~/.config.json" })],
-        { fs, homeDir }
+      const fs = await createMockFs(
+        {
+          "~/.config.json": "{}"
+        },
+        homeDir
       );
 
+      const result = await runMutations([fileMutation.remove({ target: "~/.config.json" })], {
+        fs,
+        homeDir
+      });
+
       expect(result.changed).toBe(true);
-      expect(fs.exists("~/.config.json")).toBe(false);
+      expect(await pathExists(fs, "/home/test/.config.json")).toBe(false);
     });
 
     it("respects whenEmpty option", async () => {
-      const fs = createMockFs({
-        "~/.config.json": '{"content": true}'
-      }, homeDir);
-
-      await runMutations(
-        [fileMutation.remove({ target: "~/.config.json", whenEmpty: true })],
-        { fs, homeDir }
+      const fs = await createMockFs(
+        {
+          "~/.config.json": '{"content": true}'
+        },
+        homeDir
       );
 
+      await runMutations([fileMutation.remove({ target: "~/.config.json", whenEmpty: true })], {
+        fs,
+        homeDir
+      });
+
       // File should still exist because it's not empty
-      expect(fs.exists("~/.config.json")).toBe(true);
+      expect(await pathExists(fs, "/home/test/.config.json")).toBe(true);
     });
 
     it("reuses global match guards without leaking regex state", async () => {
-      const fs = createMockFs({
-        "~/.one": "generated",
-        "~/.two": "generated"
-      }, homeDir);
+      const fs = await createMockFs(
+        {
+          "~/.one": "generated",
+          "~/.two": "generated"
+        },
+        homeDir
+      );
       const generated = /generated/g;
 
       await runMutations(
@@ -1394,8 +1462,8 @@ describe("runMutations", () => {
         { fs, homeDir }
       );
 
-      expect(fs.exists("~/.one")).toBe(false);
-      expect(fs.exists("~/.two")).toBe(false);
+      expect(await pathExists(fs, "/home/test/.one")).toBe(false);
+      expect(await pathExists(fs, "/home/test/.two")).toBe(false);
     });
   });
 
@@ -1403,47 +1471,58 @@ describe("runMutations", () => {
     it("does not overwrite backups created in the same millisecond", async () => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date("2026-05-25T12:34:56.789Z"));
-      const fs = createMockFs({ "~/.settings.json": "first" }, homeDir);
+      const fs = await createMockFs({ "~/.settings.json": "first" }, homeDir);
 
       await runMutations([fileMutation.backup({ target: "~/.settings.json" })], { fs, homeDir });
-      await fs.writeFile(`${homeDir}/.settings.json`, "second", { encoding: "utf8" });
+      await writeFuseFile(fs, `${homeDir}/.settings.json`, new TextEncoder().encode("second"));
       await runMutations([fileMutation.backup({ target: "~/.settings.json" })], { fs, homeDir });
       vi.useRealTimers();
 
-      const backups = Object.keys(fs.files).filter((filePath) => filePath.includes(".backup-"));
+      const backups = Object.keys(await readTree(fs)).filter((filePath) =>
+        filePath.includes(".backup-")
+      );
       expect(backups).toHaveLength(2);
-      expect(backups.map((filePath) => fs.files[filePath])).toEqual(["first", "second"]);
+      expect(
+        await Promise.all(backups.map(async (filePath) => (await readTree(fs))[filePath]))
+      ).toEqual(["first", "second"]);
     });
 
     it("cleans a partial generated backup when backup creation fails", async () => {
-      const fs = createMockFs({ "~/.settings.json": "original" }, homeDir);
-      const originalWriteFile = fs.writeFile.bind(fs);
+      const fs = await createMockFs({ "~/.settings.json": "original" }, homeDir);
+      const create = fs.create!.bind(fs);
+      const write = fs.write!.bind(fs);
       let backupPath: string | undefined;
-      fs.writeFile = async (filePath, content, options) => {
-        if (filePath.includes(".backup-")) {
-          backupPath = filePath;
-          await originalWriteFile(filePath, "partial backup", options);
+      let backupHandle: unknown;
+      vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
+        const opened = await create(parent, name, options);
+        if (new TextDecoder().decode(name).includes(".backup-")) {
+          backupPath = `${homeDir}/${new TextDecoder().decode(name)}`;
+          backupHandle = opened.fh;
+        }
+        return opened;
+      });
+      vi.spyOn(fs, "write").mockImplementation(async (ino, fh, offset, bytes, options) => {
+        if (fh === backupHandle) {
+          await write(ino, fh, offset, new TextEncoder().encode("partial backup"), options);
           throw new Error("generated backup disk full");
         }
-
-        await originalWriteFile(filePath, content, options);
-      };
+        return write(ino, fh, offset, bytes, options);
+      });
 
       await expect(
         runMutations([fileMutation.backup({ target: "~/.settings.json" })], { fs, homeDir })
       ).rejects.toThrow("generated backup disk full");
       expect(backupPath).toBeDefined();
-      expect(fs.getContent(backupPath ?? "")).toBeUndefined();
-      expect(fs.getContent("~/.settings.json")).toBe("original");
+      expect(await readFileIfExists(fs, backupPath ?? "")).toBeNull();
+      expect(await readFileIfExists(fs, "/home/test/.settings.json")).toBe("original");
     });
 
     it("refuses to back up a symlinked target", async () => {
       const outsidePath = "/outside/secret.txt";
       const targetPath = `${homeDir}/.config/secret.txt`;
-      const volume = Volume.fromJSON({ [outsidePath]: "outside secret\n" });
-      volume.mkdirSync(`${homeDir}/.config`, { recursive: true });
-      volume.symlinkSync(outsidePath, targetPath);
-      const fs = createFsFromVolume(volume).promises as unknown as FileSystem;
+      const fs = await createMockFs({ [outsidePath]: "outside secret\n" });
+      await mkdirFusePath(fs, `${homeDir}/.config`, { recursive: true });
+      await symlinkFusePath(fs, outsidePath, targetPath);
 
       await expect(
         runMutations([fileMutation.backup({ target: "~/.config/secret.txt" })], {
@@ -1451,63 +1530,95 @@ describe("runMutations", () => {
           homeDir
         })
       ).rejects.toThrow("symbolic link");
-      expect(await fs.readdir(`${homeDir}/.config`)).toEqual(["secret.txt"]);
+      expect(
+        await readFuseDirectory(fs, `${homeDir}/.config`).then((entries) =>
+          entries.map((entry) => new TextDecoder().decode(entry.name))
+        )
+      ).toEqual(["secret.txt"]);
     });
 
     it("restores and consumes the latest generated backup atomically", async () => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date("2026-05-25T12:34:56.789Z"));
-      const fs = createMockFs({ "~/.settings.json": "original" }, homeDir);
+      const fs = await createMockFs({ "~/.settings.json": "original" }, homeDir);
 
       await runMutations([fileMutation.backup({ target: "~/.settings.json" })], { fs, homeDir });
-      await fs.writeFile(`${homeDir}/.settings.json`, "managed", { encoding: "utf8" });
-      const result = await runMutations([fileMutation.restoreBackup({ target: "~/.settings.json" })], { fs, homeDir });
+      await writeFuseFile(fs, `${homeDir}/.settings.json`, new TextEncoder().encode("managed"));
+      const result = await runMutations(
+        [fileMutation.restoreBackup({ target: "~/.settings.json" })],
+        { fs, homeDir }
+      );
       vi.useRealTimers();
 
       expect(result.changed).toBe(true);
-      expect(fs.files[`${homeDir}/.settings.json`]).toBe("original");
-      expect(Object.keys(fs.files).filter((filePath) => filePath.includes(".backup-"))).toEqual([]);
-      await expect(runMutations([fileMutation.restoreBackup({ target: "~/.settings.json" })], { fs, homeDir })).resolves.toMatchObject({ changed: false });
+      expect((await readTree(fs))[`${homeDir}/.settings.json`]).toBe("original");
+      expect(
+        Object.keys(await readTree(fs)).filter((filePath) => filePath.includes(".backup-"))
+      ).toEqual([]);
+      await expect(
+        runMutations([fileMutation.restoreBackup({ target: "~/.settings.json" })], { fs, homeDir })
+      ).resolves.toMatchObject({ changed: false });
     });
 
     it("ignores unrelated backup-prefix siblings during restoration", async () => {
-      const fs = createMockFs({
-        "~/.settings.json": "managed",
-        "~/.settings.json.backup-not-generated": "poison"
-      }, homeDir);
+      const fs = await createMockFs(
+        {
+          "~/.settings.json": "managed",
+          "~/.settings.json.backup-not-generated": "poison"
+        },
+        homeDir
+      );
 
-      await runMutations([fileMutation.restoreBackup({ target: "~/.settings.json" })], { fs, homeDir });
+      await runMutations([fileMutation.restoreBackup({ target: "~/.settings.json" })], {
+        fs,
+        homeDir
+      });
 
-      expect(fs.files[`${homeDir}/.settings.json`]).toBe("managed");
+      expect((await readTree(fs))[`${homeDir}/.settings.json`]).toBe("managed");
     });
 
     it("keeps the first backup baseline across repeated managed writes", async () => {
-      const fs = createMockFs({ "~/.settings.json": "original" }, homeDir);
+      const fs = await createMockFs({ "~/.settings.json": "original" }, homeDir);
 
-      await runMutations([fileMutation.backup({ target: "~/.settings.json", once: true })], { fs, homeDir });
-      await fs.writeFile(`${homeDir}/.settings.json`, "managed one", { encoding: "utf8" });
-      await runMutations([fileMutation.backup({ target: "~/.settings.json", once: true })], { fs, homeDir });
-      await fs.writeFile(`${homeDir}/.settings.json`, "managed two", { encoding: "utf8" });
-      await runMutations([fileMutation.restoreBackup({ target: "~/.settings.json" })], { fs, homeDir });
+      await runMutations([fileMutation.backup({ target: "~/.settings.json", once: true })], {
+        fs,
+        homeDir
+      });
+      await writeFuseFile(fs, `${homeDir}/.settings.json`, new TextEncoder().encode("managed one"));
+      await runMutations([fileMutation.backup({ target: "~/.settings.json", once: true })], {
+        fs,
+        homeDir
+      });
+      await writeFuseFile(fs, `${homeDir}/.settings.json`, new TextEncoder().encode("managed two"));
+      await runMutations([fileMutation.restoreBackup({ target: "~/.settings.json" })], {
+        fs,
+        homeDir
+      });
 
-      expect(fs.files[`${homeDir}/.settings.json`]).toBe("original");
+      expect((await readTree(fs))[`${homeDir}/.settings.json`]).toBe("original");
     });
 
     it("restores an originally absent target by removing the generated file", async () => {
-      const fs = createMockFs({}, homeDir);
+      const fs = await createMockFs({}, homeDir);
 
-      await runMutations([fileMutation.backup({ target: "~/.settings.json", once: true })], { fs, homeDir });
-      await fs.writeFile(`${homeDir}/.settings.json`, "managed", { encoding: "utf8" });
-      await runMutations([fileMutation.restoreBackup({ target: "~/.settings.json" })], { fs, homeDir });
+      await runMutations([fileMutation.backup({ target: "~/.settings.json", once: true })], {
+        fs,
+        homeDir
+      });
+      await writeFuseFile(fs, `${homeDir}/.settings.json`, new TextEncoder().encode("managed"));
+      await runMutations([fileMutation.restoreBackup({ target: "~/.settings.json" })], {
+        fs,
+        homeDir
+      });
 
-      await expect(fs.readFile(`${homeDir}/.settings.json`, "utf8")).rejects.toThrow();
+      await expect(readText(fs, `${homeDir}/.settings.json`)).rejects.toThrow();
     });
   });
 
   describe("templateMutation.write", () => {
     it("writes rendered template", async () => {
-      const fs = createMockFs({}, homeDir);
-      await fs.mkdir(`${homeDir}/.config`, { recursive: true });
+      const fs = await createMockFs({}, homeDir);
+      await mkdirFusePath(fs, `${homeDir}/.config`, { recursive: true });
 
       await runMutations(
         [
@@ -1520,15 +1631,15 @@ describe("runMutations", () => {
         {
           fs,
           homeDir,
-          templates: async () => "#!/bin/bash\necho {{name}}"
+          templates: () => "#!/bin/bash\necho {{name}}"
         }
       );
 
-      expect(fs.files[`${homeDir}/.config/app.sh`]).toBe("#!/bin/bash\necho myapp");
+      expect((await readTree(fs))[`${homeDir}/.config/app.sh`]).toBe("#!/bin/bash\necho myapp");
     });
 
     it("throws when templates loader not provided", async () => {
-      const fs = createMockFs({}, homeDir);
+      const fs = await createMockFs({}, homeDir);
 
       await expect(
         runMutations(
@@ -1539,12 +1650,12 @@ describe("runMutations", () => {
     });
 
     it("does not rewrite identical rendered output", async () => {
-      const fs = createMockFs({ "~/.config/app.sh": "same" }, homeDir);
-      const writeFile = vi.spyOn(fs, "writeFile");
+      const fs = await createMockFs({ "~/.config/app.sh": "same" }, homeDir);
+      const writeFile = vi.spyOn(fs, "write");
 
       const result = await runMutations(
         [templateMutation.write({ target: "~/.config/app.sh", templateId: "app.sh" })],
-        { fs, homeDir, templates: async () => "same" }
+        { fs, homeDir, templates: () => "same" }
       );
 
       expect(result.changed).toBe(false);
@@ -1553,48 +1664,51 @@ describe("runMutations", () => {
 
     it("does not corrupt existing output when replacement write fails", async () => {
       const targetPath = `${homeDir}/app.sh`;
-      const base = createFsFromVolume(Volume.fromJSON({ [targetPath]: "existing" })).promises as unknown as FileSystem;
-      const fs: FileSystem = {
+      const base = await createMockFs({ [targetPath]: "existing" });
+      const fs: FuseFileSystem = {
         ...base,
-        async writeFile(filePath, data, options) {
-          if (filePath.includes(".mutation-tmp-")) {
-            await base.writeFile(filePath, "partial", options);
-            throw new Error("template write interrupted");
-          }
-          await base.writeFile(filePath, data, options);
+
+        async write(ino, fh, offset, bytes, options) {
+          await base.write!(ino, fh, offset, new TextEncoder().encode("partial"), options);
+          throw new Error("template write interrupted");
         }
       };
 
       await expect(
-        runMutations([templateMutation.write({ target: "~/app.sh", templateId: "app.sh" })], { fs, homeDir, templates: async () => "changed" })
+        runMutations([templateMutation.write({ target: "~/app.sh", templateId: "app.sh" })], {
+          fs,
+          homeDir,
+          templates: () => "changed"
+        })
       ).rejects.toThrow("template write interrupted");
-      await expect(base.readFile(targetPath, "utf8")).resolves.toBe("existing");
+      await expect(readText(base, targetPath)).resolves.toBe("existing");
     });
 
     it("does not corrupt template-merged output when replacement write fails", async () => {
       const targetPath = `${homeDir}/settings.json`;
-      const base = createFsFromVolume(Volume.fromJSON({ [targetPath]: '{"keep":true}\n' })).promises as unknown as FileSystem;
-      const fs: FileSystem = {
+      const base = await createMockFs({ [targetPath]: '{"keep":true}\n' });
+      const fs: FuseFileSystem = {
         ...base,
-        async writeFile(filePath, data, options) {
-          if (filePath.includes(".mutation-tmp-")) {
-            await base.writeFile(filePath, "{", options);
-            throw new Error("template merge interrupted");
-          }
-          await base.writeFile(filePath, data, options);
+
+        async write(ino, fh, offset, bytes, options) {
+          await base.write!(ino, fh, offset, new TextEncoder().encode("{"), options);
+          throw new Error("template merge interrupted");
         }
       };
 
       await expect(
-        runMutations([templateMutation.mergeJson({ target: "~/settings.json", templateId: "patch" })], { fs, homeDir, templates: async () => '{"added":true}\n' })
+        runMutations(
+          [templateMutation.mergeJson({ target: "~/settings.json", templateId: "patch" })],
+          { fs, homeDir, templates: () => '{"added":true}\n' }
+        )
       ).rejects.toThrow("template merge interrupted");
-      await expect(base.readFile(targetPath, "utf8")).resolves.toBe('{"keep":true}\n');
+      await expect(readText(base, targetPath)).resolves.toBe('{"keep":true}\n');
     });
   });
 
   describe("observers", () => {
     it("calls onStart for each mutation", async () => {
-      const fs = createMockFs({}, homeDir);
+      const fs = await createMockFs({}, homeDir);
       const onStart = vi.fn();
 
       await runMutations(
@@ -1609,13 +1723,14 @@ describe("runMutations", () => {
     });
 
     it("includes resolved target details on start", async () => {
-      const fs = createMockFs({}, homeDir);
+      const fs = await createMockFs({}, homeDir);
       const onStart = vi.fn();
 
-      await runMutations(
-        [fileMutation.ensureDirectory({ path: "~/.config" })],
-        { fs, homeDir, observers: { onStart } }
-      );
+      await runMutations([fileMutation.ensureDirectory({ path: "~/.config" })], {
+        fs,
+        homeDir,
+        observers: { onStart }
+      });
 
       expect(onStart).toHaveBeenCalledWith({
         kind: "ensureDirectory",
@@ -1625,13 +1740,14 @@ describe("runMutations", () => {
     });
 
     it("calls onComplete with outcome", async () => {
-      const fs = createMockFs({}, homeDir);
+      const fs = await createMockFs({}, homeDir);
       const onComplete = vi.fn();
 
-      await runMutations(
-        [fileMutation.ensureDirectory({ path: "~/.config" })],
-        { fs, homeDir, observers: { onComplete } }
-      );
+      await runMutations([fileMutation.ensureDirectory({ path: "~/.config" })], {
+        fs,
+        homeDir,
+        observers: { onComplete }
+      });
 
       expect(onComplete).toHaveBeenCalledTimes(1);
       expect(onComplete).toHaveBeenCalledWith(
@@ -1641,14 +1757,15 @@ describe("runMutations", () => {
     });
 
     it("calls onError when mutation fails", async () => {
-      const fs = createMockFs({}, homeDir);
+      const fs = await createMockFs({}, homeDir);
       const onError = vi.fn();
 
       await expect(
-        runMutations(
-          [configMutation.merge({ target: "/absolute/path.json", value: {} })],
-          { fs, homeDir, observers: { onError } }
-        )
+        runMutations([configMutation.merge({ target: "/absolute/path.json", value: {} })], {
+          fs,
+          homeDir,
+          observers: { onError }
+        })
       ).rejects.toThrow("home-relative");
 
       expect(onError).toHaveBeenCalledWith(
@@ -1664,9 +1781,12 @@ describe("runMutations", () => {
 
   describe("dryRun mode", () => {
     it("does not write files in dryRun mode", async () => {
-      const fs = createMockFs({
-        "~/.config.json": '{"old": true}'
-      }, homeDir);
+      const fs = await createMockFs(
+        {
+          "~/.config.json": '{"old": true}'
+        },
+        homeDir
+      );
 
       const result = await runMutations(
         [configMutation.merge({ target: "~/.config.json", value: { new: true } })],
@@ -1675,58 +1795,63 @@ describe("runMutations", () => {
 
       expect(result.changed).toBe(true);
       // But file should not have been modified
-      const content = JSON.parse(fs.files[`${homeDir}/.config.json`]);
+      const content = JSON.parse((await readTree(fs))[`${homeDir}/.config.json`]);
       expect(content).toEqual({ old: true });
     });
 
     it("does not back up invalid documents during merge previews", async () => {
-      const fs = createMockFs({ "~/.config.json": "{ broken" }, homeDir);
+      const fs = await createMockFs({ "~/.config.json": "{ broken" }, homeDir);
 
       await runMutations(
         [configMutation.merge({ target: "~/.config.json", value: { repaired: true } })],
         { fs, homeDir, dryRun: true }
       );
 
-      expect(Object.keys(fs.files)).toEqual([`${homeDir}/.config.json`]);
+      expect(Object.keys(await readTree(fs))).toEqual([`${homeDir}/.config.json`]);
     });
 
     it("does not back up invalid documents during transform previews", async () => {
-      const fs = createMockFs({ "~/.config.json": "{ broken" }, homeDir);
+      const fs = await createMockFs({ "~/.config.json": "{ broken" }, homeDir);
 
       await runMutations(
-        [configMutation.transform({ target: "~/.config.json", transform: () => ({ content: {}, changed: true }) })],
+        [
+          configMutation.transform({
+            target: "~/.config.json",
+            transform: () => ({ content: {}, changed: true })
+          })
+        ],
         { fs, homeDir, dryRun: true }
       );
 
-      expect(Object.keys(fs.files)).toEqual([`${homeDir}/.config.json`]);
+      expect(Object.keys(await readTree(fs))).toEqual([`${homeDir}/.config.json`]);
     });
 
     it("does not back up invalid documents during template merge previews", async () => {
-      const fs = createMockFs({ "~/.config.json": "{ broken" }, homeDir);
+      const fs = await createMockFs({ "~/.config.json": "{ broken" }, homeDir);
 
       await runMutations(
         [templateMutation.mergeJson({ target: "~/.config.json", templateId: "patch" })],
-        { fs, homeDir, dryRun: true, templates: async () => '{"fixed":true}' }
+        { fs, homeDir, dryRun: true, templates: () => '{"fixed":true}' }
       );
 
-      expect(Object.keys(fs.files)).toEqual([`${homeDir}/.config.json`]);
+      expect(Object.keys(await readTree(fs))).toEqual([`${homeDir}/.config.json`]);
     });
   });
 
   describe("path validation", () => {
     it("throws for non-home-relative paths", async () => {
-      const fs = createMockFs({}, homeDir);
+      const fs = await createMockFs({}, homeDir);
 
       await expect(
-        runMutations(
-          [configMutation.merge({ target: "/etc/config.json", value: {} })],
-          { fs, homeDir }
-        )
+        runMutations([configMutation.merge({ target: "/etc/config.json", value: {} })], {
+          fs,
+          homeDir
+        })
       ).rejects.toThrow("home-relative");
     });
 
     it("throws for home-relative traversal outside home", async () => {
-      const fs = createMockFs({}, homeDir);
+      const fs = await createMockFs({}, homeDir);
 
       await expect(
         runMutations([fileMutation.ensureDirectory({ path: "~/../../outside" })], { fs, homeDir })
@@ -1769,179 +1894,187 @@ describe("format utils", () => {
 
 describe("createMockFs", () => {
   describe("initialization", () => {
-    it("creates empty filesystem", () => {
-      const fs = createMockFs();
-      expect(fs.files).toEqual({});
+    it("creates empty filesystem", async () => {
+      const fs = await createMockFs();
+      expect(await readTree(fs)).toEqual({});
     });
 
-    it("initializes with provided files", () => {
-      const fs = createMockFs({
+    it("initializes with provided files", async () => {
+      const fs = await createMockFs({
         "~/.config.json": '{"key": "value"}'
       });
-      expect(fs.files["/home/test/.config.json"]).toBe('{"key": "value"}');
+      expect((await readTree(fs))["/home/test/.config.json"]).toBe('{"key": "value"}');
     });
 
-    it("expands ~ paths in initial files", () => {
-      const fs = createMockFs({
+    it("expands ~ paths in initial files", async () => {
+      const fs = await createMockFs({
         "~/.config/app/settings.json": "{}"
       });
-      expect(fs.exists("~/.config/app/settings.json")).toBe(true);
+      expect(await pathExists(fs, "/home/test/.config/app/settings.json")).toBe(true);
     });
 
-    it("creates parent directories for initial files", () => {
-      const fs = createMockFs({
+    it("creates parent directories for initial files", async () => {
+      const fs = await createMockFs({
         "~/.config/app/deep/settings.json": "{}"
       });
-      expect(fs.directories.has("/home/test/.config")).toBe(true);
-      expect(fs.directories.has("/home/test/.config/app")).toBe(true);
-      expect(fs.directories.has("/home/test/.config/app/deep")).toBe(true);
+      expect((await statFusePath(fs, "/home/test/.config")).type === "directory").toBe(true);
+      expect((await statFusePath(fs, "/home/test/.config/app")).type === "directory").toBe(true);
+      expect((await statFusePath(fs, "/home/test/.config/app/deep")).type === "directory").toBe(
+        true
+      );
     });
 
-    it("uses custom homeDir", () => {
-      const fs = createMockFs({ "~/.config": "{}" }, "/custom/home");
-      expect(fs.files["/custom/home/.config"]).toBe("{}");
+    it("uses custom homeDir", async () => {
+      const fs = await createMockFs({ "~/.config": "{}" }, "/custom/home");
+      expect((await readTree(fs))["/custom/home/.config"]).toBe("{}");
     });
   });
 
   describe("exists", () => {
-    it("returns true for existing file", () => {
-      const fs = createMockFs({ "~/.config": "{}" });
-      expect(fs.exists("~/.config")).toBe(true);
+    it("returns true for existing file", async () => {
+      const fs = await createMockFs({ "~/.config": "{}" });
+      expect(await pathExists(fs, "/home/test/.config")).toBe(true);
     });
 
-    it("returns false for non-existing file", () => {
-      const fs = createMockFs();
-      expect(fs.exists("~/.config")).toBe(false);
+    it("returns false for non-existing file", async () => {
+      const fs = await createMockFs();
+      expect(await pathExists(fs, "/home/test/.config")).toBe(false);
     });
 
-    it("returns true for existing directory", () => {
-      const fs = createMockFs();
-      expect(fs.exists("/home/test")).toBe(true);
+    it("returns true for existing directory", async () => {
+      const fs = await createMockFs();
+      expect(await pathExists(fs, "/home/test")).toBe(true);
     });
   });
 
   describe("getContent", () => {
-    it("returns file content", () => {
-      const fs = createMockFs({ "~/.config": '{"key": "value"}' });
-      expect(fs.getContent("~/.config")).toBe('{"key": "value"}');
+    it("returns file content", async () => {
+      const fs = await createMockFs({ "~/.config": '{"key": "value"}' });
+      expect(await readFileIfExists(fs, "/home/test/.config")).toBe('{"key": "value"}');
     });
 
-    it("returns undefined for non-existing file", () => {
-      const fs = createMockFs();
-      expect(fs.getContent("~/.config")).toBeUndefined();
+    it("returns null for non-existing file", async () => {
+      const fs = await createMockFs();
+      expect(await readFileIfExists(fs, "/home/test/.config")).toBeNull();
     });
   });
 
   describe("readFile", () => {
     it("reads existing file", async () => {
-      const fs = createMockFs({ "~/.config": "content" });
-      const content = await fs.readFile("/home/test/.config", "utf8");
+      const fs = await createMockFs({ "~/.config": "content" });
+      const content = await readText(fs, "/home/test/.config");
       expect(content).toBe("content");
     });
 
     it("throws ENOENT for missing file", async () => {
-      const fs = createMockFs();
-      await expect(fs.readFile("/home/test/.missing", "utf8")).rejects.toThrow("ENOENT");
+      const fs = await createMockFs();
+      await expect(readText(fs, "/home/test/.missing")).rejects.toThrow("ENOENT");
     });
   });
 
   describe("writeFile", () => {
     it("writes to existing directory", async () => {
-      const fs = createMockFs();
-      await fs.mkdir("/home/test/.config", { recursive: true });
-      await fs.writeFile("/home/test/.config/settings.json", "{}");
-      expect(fs.files["/home/test/.config/settings.json"]).toBe("{}");
+      const fs = await createMockFs();
+      await mkdirFusePath(fs, "/home/test/.config", { recursive: true });
+      await writeFuseFile(fs, "/home/test/.config/settings.json", new TextEncoder().encode("{}"));
+      expect((await readTree(fs))["/home/test/.config/settings.json"]).toBe("{}");
     });
 
     it("throws ENOENT when parent directory missing", async () => {
-      const fs = createMockFs();
+      const fs = await createMockFs();
       await expect(
-        fs.writeFile("/home/test/.missing/file", "content")
+        writeFuseFile(fs, "/home/test/.missing/file", new TextEncoder().encode("content"))
       ).rejects.toThrow("ENOENT");
     });
 
     it("overwrites existing file", async () => {
-      const fs = createMockFs({ "~/.config": "old" });
-      await fs.writeFile("/home/test/.config", "new");
-      expect(fs.files["/home/test/.config"]).toBe("new");
+      const fs = await createMockFs({ "~/.config": "old" });
+      await writeFuseFile(fs, "/home/test/.config", new TextEncoder().encode("new"));
+      expect((await readTree(fs))["/home/test/.config"]).toBe("new");
     });
   });
 
   describe("mkdir", () => {
     it("creates directory", async () => {
-      const fs = createMockFs();
-      await fs.mkdir("/home/test/.config", { recursive: true });
-      expect(fs.directories.has("/home/test/.config")).toBe(true);
+      const fs = await createMockFs();
+      await mkdirFusePath(fs, "/home/test/.config", { recursive: true });
+      expect((await statFusePath(fs, "/home/test/.config")).type === "directory").toBe(true);
     });
 
     it("creates nested directories with recursive option", async () => {
-      const fs = createMockFs();
-      await fs.mkdir("/home/test/.config/app/deep", { recursive: true });
-      expect(fs.directories.has("/home/test/.config")).toBe(true);
-      expect(fs.directories.has("/home/test/.config/app")).toBe(true);
-      expect(fs.directories.has("/home/test/.config/app/deep")).toBe(true);
+      const fs = await createMockFs();
+      await mkdirFusePath(fs, "/home/test/.config/app/deep", { recursive: true });
+      expect((await statFusePath(fs, "/home/test/.config")).type === "directory").toBe(true);
+      expect((await statFusePath(fs, "/home/test/.config/app")).type === "directory").toBe(true);
+      expect((await statFusePath(fs, "/home/test/.config/app/deep")).type === "directory").toBe(
+        true
+      );
     });
 
     it("throws ENOENT without recursive when parent missing", async () => {
-      const fs = createMockFs();
-      await expect(
-        fs.mkdir("/home/test/.missing/dir")
-      ).rejects.toThrow("ENOENT");
+      const fs = await createMockFs();
+      await expect(mkdirFusePath(fs, "/home/test/.missing/dir")).rejects.toThrow("ENOENT");
     });
   });
 
   describe("unlink", () => {
     it("deletes existing file", async () => {
-      const fs = createMockFs({ "~/.config": "{}" });
-      await fs.unlink("/home/test/.config");
-      expect(fs.exists("~/.config")).toBe(false);
+      const fs = await createMockFs({ "~/.config": "{}" });
+      await removeFusePath(fs, "/home/test/.config");
+      expect(await pathExists(fs, "/home/test/.config")).toBe(false);
     });
 
     it("throws ENOENT for missing file", async () => {
-      const fs = createMockFs();
-      await expect(fs.unlink("/home/test/.missing")).rejects.toThrow("ENOENT");
+      const fs = await createMockFs();
+      await expect(removeFusePath(fs, "/home/test/.missing")).rejects.toThrow("ENOENT");
     });
   });
 
   describe("stat", () => {
     it("returns mode for existing file", async () => {
-      const fs = createMockFs({ "~/.config": "{}" });
-      const stat = await fs.stat("/home/test/.config");
-      expect(stat.mode).toBe(0o644);
+      const fs = await createMockFs({ "~/.config": "{}" });
+      const stat = await statFusePath(fs, "/home/test/.config");
+      expect(stat.type).toBe("file");
+      expect(stat.mode & 0o777).toBe(0o666);
     });
 
     it("returns mode for existing directory", async () => {
-      const fs = createMockFs();
-      const stat = await fs.stat("/home/test");
-      expect(stat.mode).toBe(0o755);
+      const fs = await createMockFs();
+      const stat = await statFusePath(fs, "/home/test");
+      expect(stat.type).toBe("directory");
+      expect(stat.mode & 0o777).toBe(0o777);
     });
 
     it("throws ENOENT for missing path", async () => {
-      const fs = createMockFs();
-      await expect(fs.stat("/home/test/.missing")).rejects.toThrow("ENOENT");
+      const fs = await createMockFs();
+      await expect(statFusePath(fs, "/home/test/.missing")).rejects.toThrow("ENOENT");
     });
   });
 
   describe("chmod", () => {
     it("does not throw for existing file", async () => {
-      const fs = createMockFs({ "~/.config": "{}" });
-      await expect(fs.chmod("/home/test/.config", 0o755)).resolves.not.toThrow();
+      const fs = await createMockFs({ "~/.config": "{}" });
+      await expect(
+        setattrFusePath(fs, "/home/test/.config", { mode: 0o755 })
+      ).resolves.not.toThrow();
     });
 
     it("throws ENOENT for missing file", async () => {
-      const fs = createMockFs();
-      await expect(fs.chmod("/home/test/.missing", 0o755)).rejects.toThrow("ENOENT");
+      const fs = await createMockFs();
+      await expect(setattrFusePath(fs, "/home/test/.missing", { mode: 0o755 })).rejects.toThrow(
+        "ENOENT"
+      );
     });
 
     it("refuses to chmod through a symlinked target", async () => {
       const homeDir = "/home/test";
       const outsidePath = "/outside/secret.txt";
       const targetPath = `${homeDir}/.config/secret.txt`;
-      const volume = Volume.fromJSON({ [outsidePath]: "secret\n" });
-      volume.mkdirSync(`${homeDir}/.config`, { recursive: true });
-      volume.symlinkSync(outsidePath, targetPath);
-      const fs = createFsFromVolume(volume).promises as unknown as FileSystem;
-      const originalMode = (await fs.stat(outsidePath)).mode;
+      const fs = await createMockFs({ [outsidePath]: "secret\n" });
+      await mkdirFusePath(fs, `${homeDir}/.config`, { recursive: true });
+      await symlinkFusePath(fs, outsidePath, targetPath);
+
+      const originalMode = (await statFusePath(fs, outsidePath)).mode;
 
       await expect(
         runMutations([fileMutation.chmod({ target: "~/.config/secret.txt", mode: 0o600 })], {
@@ -1949,7 +2082,7 @@ describe("createMockFs", () => {
           homeDir
         })
       ).rejects.toThrow("symbolic link");
-      expect((await fs.stat(outsidePath)).mode).toBe(originalMode);
+      expect((await statFusePath(fs, outsidePath)).mode).toBe(originalMode);
     });
   });
 });
@@ -1960,8 +2093,7 @@ describe("temporal config scalars", () => {
   const timestamp = "2026-08-26T12:34:56.789Z";
   const nativeDate = new Date(timestamp);
   const tomlSource = "[nested]\nkeep = true\nupdated = 2000-01-01T00:00:00.000Z\n";
-  const yamlSource =
-    "nested:\n  keep: true\n  updated: !!timestamp 2000-01-01T00:00:00.000Z\n";
+  const yamlSource = "nested:\n  keep: true\n  updated: !!timestamp 2000-01-01T00:00:00.000Z\n";
   const cases = [
     ...[
       ["offset Z", timestamp],
@@ -2026,7 +2158,7 @@ describe("temporal config scalars", () => {
       it.each(["timestamp to timestamp", "table to timestamp", "timestamp to table"])(
         "merges %s through runMutations",
         async (transition) => {
-          const { fs } = createVolFs();
+          const fs = await createMockFs();
           const homeDir = "/home/test";
           const target = `${homeDir}/config.${extension}`;
           const initial =
@@ -2034,8 +2166,8 @@ describe("temporal config scalars", () => {
               ? format.serialize({ nested: { keep: true, updated: { old: true } } })
               : source;
           const replacement = transition === "timestamp to table" ? { fresh: true } : value;
-          await fs.mkdir(homeDir, { recursive: true });
-          await fs.writeFile(target, initial);
+          await mkdirFusePath(fs, homeDir, { recursive: true });
+          await writeFuseFile(fs, target, new TextEncoder().encode(initial));
 
           await runMutations(
             [
@@ -2048,7 +2180,7 @@ describe("temporal config scalars", () => {
             { fs, homeDir }
           );
 
-          const content = await fs.readFile(target, "utf8");
+          const content = await readText(fs, target);
           expect(format.parse(content)).toEqual(
             format.parse(format.serialize({ nested: { keep: true, updated: replacement } }))
           );
@@ -2060,7 +2192,7 @@ describe("temporal config scalars", () => {
     });
 
     it("preserves nested dates under table-shaped pruning while removing siblings", async () => {
-      const { fs } = createVolFs();
+      const fs = await createMockFs();
       const homeDir = "/home/test";
       const target = `${homeDir}/config.${extension}`;
       const current = { nested: { updated: value, remove: true } };
@@ -2068,20 +2200,23 @@ describe("temporal config scalars", () => {
       const pruned = format.prune(current, shape);
       expect(pruned.changed).toBe(true);
       expect((pruned.result.nested as ConfigObject)?.updated).toBe(value);
-      await fs.mkdir(homeDir, { recursive: true });
-      await fs.writeFile(
+      await mkdirFusePath(fs, homeDir, { recursive: true });
+      await writeFuseFile(
+        fs,
         target,
-        extension === "yaml"
-          ? `nested:\n  updated: !!timestamp ${literal}\n  remove: true\n`
-          : format.serialize(current)
+        new TextEncoder().encode(
+          extension === "yaml"
+            ? `nested:\n  updated: !!timestamp ${literal}\n  remove: true\n`
+            : format.serialize(current)
+        )
       );
 
-      await runMutations(
-        [configMutation.prune({ target: `~/config.${extension}`, shape })],
-        { fs, homeDir }
-      );
+      await runMutations([configMutation.prune({ target: `~/config.${extension}`, shape })], {
+        fs,
+        homeDir
+      });
 
-      const content = await fs.readFile(target, "utf8");
+      const content = await readText(fs, target);
       expect(format.parse(content)).toEqual(
         format.parse(format.serialize({ nested: { updated: value } }))
       );

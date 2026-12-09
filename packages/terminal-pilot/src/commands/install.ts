@@ -38,29 +38,35 @@ export const install = defineCommand<
   positional: ["agent"],
   params,
   handler: async ({ params, terminalPilotInstaller }) => {
-    const services = resolveInstallerServices(terminalPilotInstaller);
     const agent = resolveInstallableAgent(params.agent);
     const scope = resolveInstallScope(params);
     const template = await loadTerminalPilotTemplate();
 
-    const skillResult = await installSkill(
-      agent,
-      {
-        name: TERMINAL_PILOT_SKILL_NAME,
-        content: template
-      },
-      {
-        fs: services.fs,
-        cwd: services.cwd,
-        homeDir: services.homeDir,
-        scope
-      }
-    );
+    const services = await resolveInstallerServices(terminalPilotInstaller);
+    let failed = false;
+    try {
+      const skillResult = await installSkill(
+        agent,
+        {
+          name: TERMINAL_PILOT_SKILL_NAME,
+          content: template
+        },
+        {
+          fs: services.fs,
+          cwd: services.cwd,
+          homeDir: services.homeDir,
+          scope
+        }
+      );
 
-    return {
-      agent,
-      scope,
-      skillPath: skillResult.displayPath
-    };
+      return {
+        agent,
+        scope,
+        skillPath: skillResult.displayPath
+      };
+    } catch (error) { failed = true; throw error; }
+    finally {
+      if (!terminalPilotInstaller?.fs) await services.fs.destroy().catch(error => { if (!failed) throw error; });
+    }
   }
 });

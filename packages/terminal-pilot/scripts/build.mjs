@@ -65,7 +65,12 @@ const allExternalDeps = new Set([...ownDeps, ...workspaceNpmDeps]);
 for (const pkg of workspacePackageNames) {
   allExternalDeps.delete(pkg);
 }
-const external = [...allExternalDeps, "node:*"];
+// Keep the shared filesystem package and its native loader together. Bundling
+// the loader relocates import.meta.url away from its manifest and native assets.
+for (const name of Object.keys(workspaceAliases)) {
+  if (name === "@poe-code/safe-fs" || name.startsWith("@poe-code/safe-fs/")) delete workspaceAliases[name];
+}
+const external = [...allExternalDeps, "node:*", "@poe-code/safe-fs", "@poe-code/safe-fs/*"];
 
 async function getEntryPoints(directory, relative = "") {
   const entries = await readdir(directory, { withFileTypes: true });

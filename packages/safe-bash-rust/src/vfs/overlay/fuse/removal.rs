@@ -69,15 +69,17 @@ impl OverlayFuse {
     }
     pub(super) fn hide_entry(&self, parent: FuseInode, name: &[u8], ino: FuseInode, whiteout: Option<(Vec<Vec<u8>>, usize)>, directory: bool) {
         let mut state = self.state.lock().unwrap();
-        if let Some((path, bytes)) = whiteout {
+        if directory {
+            let path = Self::child_path(&state, parent.id, name);
             let mut reclaimed = 0;
-            if directory {
-                state.whiteouts.retain(|hidden, bytes| {
-                    if hidden.starts_with(&path) { reclaimed += *bytes; false } else { true }
-                });
-            }
+            state.whiteouts.retain(|hidden, bytes| {
+                if hidden.len() > path.len() && hidden.starts_with(&path) { reclaimed += *bytes; false } else { true }
+            });
+            state.whiteout_bytes -= reclaimed;
+        }
+        if let Some((path, bytes)) = whiteout {
             state.whiteouts.insert(path, bytes);
-            state.whiteout_bytes = state.whiteout_bytes - reclaimed + bytes;
+            state.whiteout_bytes += bytes;
         }
         let owner = state.nodes.get_mut(&parent.id).unwrap();
         if owner.children.get(name) == Some(&ino.id) { owner.children.remove(name); }
@@ -208,6 +210,26 @@ mod tests {
         assert!(fs.lookup(fs.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
         assert!(matches!(fs.destroy().as_mut().poll(&mut cx), Poll::Ready(Ok(()))));
     }
+    #[test]
+    fn directory_removal_reclaims_child_budget_without_lower_marker() {
+        use std::task::{Context, Poll, Waker};
+        macro_rules! done { ($future:expr) => { match $future.as_mut().poll(&mut Context::from_waker(Waker::noop())) { Poll::Ready(result) => result.unwrap(), Poll::Pending => panic!("memory operation suspended") } }; }
+        let lower = Arc::new(MemoryVfs::new().fuse());
+        let dir = done!(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default()));
+        let file = done!(lower.create(dir.entry.ino, b"child", &Default::default()));
+        lower.release(file.entry.ino, file.fh).unwrap(); lower.forget(file.entry.ino, 1).unwrap();
+        let fs = OverlayFuse::new(lower.clone(), Arc::new(MemoryVfs::new().fuse())).unwrap();
+        let retained = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+        done!(fs.unlink(retained.ino, b"child", &Default::default()));
+        assert!(fs.state.lock().unwrap().whiteout_bytes > 0);
+        done!(lower.unlink(dir.entry.ino, b"child", &Default::default()));
+        done!(lower.rmdir(lower.root(), b"dir", &Default::default()));
+        lower.forget(dir.entry.ino, 1).unwrap();
+        done!(fs.rmdir(fs.root(), b"dir", &Default::default()));
+        { let state = fs.state.lock().unwrap(); assert!(state.whiteouts.is_empty()); assert_eq!(state.whiteout_bytes, 0); }
+        fs.forget(retained.ino, 1).unwrap(); done!(fs.destroy());
+    }
+
     #[test]
     fn directory_whiteout_reclaims_child_budget_at_capacity() {
         use std::task::{Context, Poll, Waker};

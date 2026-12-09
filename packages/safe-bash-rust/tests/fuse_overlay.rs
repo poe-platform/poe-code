@@ -2633,3 +2633,24 @@ fn overlay_upper_only_removal_allows_later_lower_names() {
     }
     block_on(fs.destroy()).unwrap();
 }
+
+#[test]
+fn overlay_rmdir_releases_hidden_children_when_lower_directory_disappears() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let upper = Arc::new(MemoryVfs::new().fuse());
+    let lower_dir = block_on(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default())).unwrap();
+    seed(lower.as_ref(), b"/dir/child", b"old");
+    let fs = OverlayFuse::new(lower.clone(), upper).unwrap();
+    let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+    block_on(fs.unlink(dir.ino, b"child", &Default::default())).unwrap();
+    block_on(lower.unlink(lower_dir.entry.ino, b"child", &Default::default())).unwrap();
+    block_on(lower.rmdir(lower.root(), b"dir", &Default::default())).unwrap();
+    lower.forget(lower_dir.entry.ino, 1).unwrap();
+    block_on(fs.rmdir(fs.root(), b"dir", &Default::default())).unwrap();
+    fs.forget(dir.ino, 1).unwrap();
+    let recreated = block_on(lower.mkdir(lower.root(), b"dir", 0o755, &Default::default())).unwrap();
+    lower.forget(recreated.entry.ino, 1).unwrap();
+    seed(lower.as_ref(), b"/dir/child", b"new");
+    assert_eq!(block_on(read_fuse_file(&fs, b"/dir/child", &Default::default())).unwrap(), b"new");
+    block_on(fs.destroy()).unwrap();
+}

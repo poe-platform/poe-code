@@ -1,4 +1,4 @@
-import type { FileSystem as SafeFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 
 export interface DataLayer {
   source: string;
@@ -19,12 +19,8 @@ export interface BaseLayer {
 
 export type ChainLayer = DataLayer | DocumentLayer | BaseLayer;
 
-export interface FileSystem {
-  readFile(path: string, encoding: "utf8"): Promise<string>;
-}
-
 export interface ResolveOptions {
-  fs: FileSystem | Pick<SafeFileSystem, "capabilities" | "readFile">;
+  fs: FuseFileSystem;
   autoExtend?: boolean;
   validate?: boolean;
   view?: Record<string, unknown>;

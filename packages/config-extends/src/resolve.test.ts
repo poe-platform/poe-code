@@ -1,13 +1,11 @@
+import { createMemFs } from "../testing/filesystem.js";
 import { describe, expect, it } from "vitest";
 import path from "node:path";
-import { Volume, createFsFromVolume } from "memfs";
-import { resolve } from "./resolve.js";
-import type { FileSystem } from "./types.js";
 
-function createMemFs(files: Record<string, string> = {}): FileSystem {
-  const volume = Volume.fromJSON(files);
-  return createFsFromVolume(volume).promises as unknown as FileSystem;
-}
+import { resolve } from "./resolve.js";
+
+
+
 
 async function withObjectPrototypeProperty<T>(
   key: string,
@@ -33,7 +31,7 @@ async function withObjectPrototypeProperty<T>(
 
 describe("resolve", () => {
   it("throws when the chain does not contain a document layer", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
 
     await expect(
       resolve(
@@ -55,7 +53,7 @@ describe("resolve", () => {
   });
 
   it("throws when the chain contains multiple document layers", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
 
     await expect(
       resolve(
@@ -77,7 +75,7 @@ describe("resolve", () => {
   });
 
   it("deep merges document and data layers in chain order without extends", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
 
     await expect(
       resolve(
@@ -143,7 +141,7 @@ describe("resolve", () => {
   });
 
   it("ignores inherited prompt values during composition", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
 
     await withObjectPrototypeProperty("prompt", "Polluted prompt", async () => {
       const result = await resolve(
@@ -163,7 +161,7 @@ describe("resolve", () => {
   });
 
   it("finds and merges a base when the document sets extends true", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/bases/review.yaml": ["prompt: Base prompt", "tone: base"].join("\n")
     });
 
@@ -193,7 +191,7 @@ describe("resolve", () => {
   });
 
   it("merges an explicit path-valued base relative to the document directory", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/workspace/docs/plans/_bases/coding.md": [
         "---",
         "kind: superintendent-base",
@@ -257,7 +255,7 @@ describe("resolve", () => {
   });
 
   it("uses trimmed path-valued extends when reading an explicit base", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/workspace/base.yaml": "prompt: Base prompt"
     });
 
@@ -282,7 +280,7 @@ describe("resolve", () => {
   });
 
   it("throws a targeted error when an explicit path-valued base is missing", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
 
     await expect(
       resolve(
@@ -301,7 +299,7 @@ describe("resolve", () => {
   });
 
   it("treats ENOTDIR as a missing explicit path-valued base", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/workspace/docs/plans/_bases": "not a directory"
     });
 
@@ -322,7 +320,7 @@ describe("resolve", () => {
   });
 
   it("resolves chained explicit path-valued bases relative to each base file", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/workspace/docs/plans/_bases/coding.md": [
         "---",
         "extends: ./shared.md",
@@ -372,7 +370,7 @@ describe("resolve", () => {
   });
 
   it("rejects blank markdown partial names before reading hidden dotfiles", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/workspace/review.md": "{{> }}",
       "/workspace/.md": "EMPTY NAME PARTIAL"
     });
@@ -392,7 +390,7 @@ describe("resolve", () => {
   });
 
   it("resolves prototype-named markdown partials as own entries", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/workspace/review.md": "Before {{> __proto__}} After",
       "/workspace/__proto__.md": "PARTIAL"
     });
@@ -417,7 +415,7 @@ describe("resolve", () => {
   });
 
   it("lets a data layer before the document override document fields", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
 
     const result = await resolve(
       [
@@ -441,7 +439,7 @@ describe("resolve", () => {
   });
 
   it("lets document fields override data layers after the document", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
 
     const result = await resolve(
       [
@@ -465,7 +463,7 @@ describe("resolve", () => {
   });
 
   it("fills document gaps from the resolved base", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/bases/review.yaml": "prompt: Base prompt"
     });
 
@@ -492,7 +490,7 @@ describe("resolve", () => {
   });
 
   it("fills remaining gaps from data layers after the document", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/bases/review.yaml": ["prompt: Base prompt", "tone: base"].join("\n")
     });
 
@@ -528,7 +526,7 @@ describe("resolve", () => {
   });
 
   it("deep merges nested objects across override, document, base, and fallback layers", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/bases/review.yaml": [
         "nested:",
         "  fromBase: true",
@@ -585,7 +583,7 @@ describe("resolve", () => {
   });
 
   it("auto-resolves a base when autoExtend is enabled and extends is missing", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/bases/review.md": "---\nprompt: Base prompt\n---\nBase body"
     });
 
@@ -615,7 +613,7 @@ describe("resolve", () => {
   });
 
   it("returns the document as-is when autoExtend is enabled and no base matches", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
 
     await expect(
       resolve(
@@ -647,7 +645,7 @@ describe("resolve", () => {
   });
 
   it("returns the document as-is when optional autoExtend discovers the document itself", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/workspace/review.yaml": "title: Document"
     });
 
@@ -683,7 +681,7 @@ describe("resolve", () => {
   it("does not merge an absolute on-disk self match for a relative document path", async () => {
     const relativePath = "workspace/review.yaml";
     const absolutePath = path.resolve(relativePath);
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [absolutePath]: "title: Stale\nstale: true"
     });
 
@@ -717,7 +715,7 @@ describe("resolve", () => {
   });
 
   it("does not auto-resolve when the document explicitly disables extends", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/bases/review.yaml": "prompt: Base prompt"
     });
 
@@ -751,7 +749,7 @@ describe("resolve", () => {
   });
 
   it("resolves chained bases in order", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/base-a/review.yaml": ["extends: true", "tone: A"].join("\n"),
       "/base-b/review.yaml": ["extends: true", "audience: B"].join("\n"),
       "/base-c/review.md": "---\nstyle: C\n---\nBase body"
@@ -796,7 +794,7 @@ describe("resolve", () => {
   });
 
   it("throws when the extends depth limit is exceeded", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/base-1/review.yaml": "extends: true\nlevel: 1",
       "/base-2/review.yaml": "extends: true\nlevel: 2",
       "/base-3/review.yaml": "extends: true\nlevel: 3",
@@ -844,7 +842,7 @@ describe("resolve", () => {
   });
 
   it("throws when a circular base reference is detected", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/base-a/review.yaml": "extends: true\nlevel: A",
       "/base-b/review.yaml": "extends: true\nlevel: B"
     });
@@ -876,7 +874,7 @@ describe("resolve", () => {
   });
 
   it("includes checked paths when extends true cannot find a matching base", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
 
     await expect(
       resolve(
@@ -914,7 +912,7 @@ describe("resolve", () => {
   });
 
   it("supports a YAML document extending a markdown base", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/bases/review.md": "---\ndescription: From markdown\n---\nMarkdown prompt"
     });
 
@@ -941,7 +939,7 @@ describe("resolve", () => {
   });
 
   it("resolves a base directory with a trailing separator", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/bases/review.yaml": "tone: base"
     });
 
@@ -964,7 +962,7 @@ describe("resolve", () => {
   });
 
   it("supports a JSON document extending a YAML base", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/bases/review.yaml": ["tone: YAML base", "count: 2"].join("\n")
     });
 
@@ -994,7 +992,7 @@ describe("resolve", () => {
   });
 
   it("lets a base prompt wrap a markdown child body with {{yield}}", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/bases/review.md": [
         "---",
         "agent: codex",
@@ -1041,7 +1039,7 @@ describe("resolve", () => {
   });
 
   it("lets a child prompt wrap an inherited base prompt with {{yield}}", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/bases/review.md": "Fix the issue described in {{url}}."
     });
 
@@ -1082,7 +1080,7 @@ describe("resolve", () => {
   });
 
   it("nests chained layouts while keeping one final template", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/base-a/review.md": ["---", "extends: true", "---", "Base A intro", "", "{{yield}}"].join(
         "\n"
       ),
@@ -1129,7 +1127,7 @@ describe("resolve", () => {
   });
 
   it("replaces {{yield}} with an empty string when the child markdown body is empty", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/bases/review.md": [
         "---",
         "agent: codex",
@@ -1165,7 +1163,7 @@ describe("resolve", () => {
   });
 
   it("lets data layers before the document override the composed prompt", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/bases/review.md": ["Read {{url}}.", "", "{{yield}}"].join("\n")
     });
 
@@ -1195,7 +1193,7 @@ describe("resolve", () => {
   });
 
   it("composes normalized prompt fields from YAML and JSON documents", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/bases/review.json": JSON.stringify({
         prompt: "Read {{url}}."
       })
@@ -1221,7 +1219,7 @@ describe("resolve", () => {
   });
 
   it("throws when a prompt contains more than one {{yield}} token", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/bases/review.md": ["First", "{{yield}}", "Second", "{{yield}}"].join("\n")
     });
 
@@ -1244,7 +1242,7 @@ describe("resolve", () => {
   });
 
   it("throws when the final resolved prompt still contains an unresolved {{yield}}", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
 
     await expect(
       resolve(
@@ -1261,7 +1259,7 @@ describe("resolve", () => {
   });
 
   it("tracks the correct source for each resolved field", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/bases/review.yaml": ["prompt: Base prompt", "tone: Base tone"].join("\n")
     });
 
@@ -1303,7 +1301,7 @@ describe("resolve", () => {
   });
 
   it("lists resolved file paths in the final chain", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/base-a/review.yaml": "extends: true\ntone: A",
       "/base-b/review.md": "---\nstyle: B\n---\nBody"
     });
@@ -1335,7 +1333,7 @@ describe("resolve", () => {
   });
 
   it("returns the resolved document shape expected by resolveDocument-style callers", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/bases/review.yaml": ["prompt: Base prompt", "count: 1"].join("\n")
     });
 
@@ -1384,7 +1382,7 @@ describe("resolve", () => {
   });
 
   it("uses baseName to find the base when the document has a different filename", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/bases/review.yaml": ["prompt: Base prompt", "tone: base"].join("\n")
     });
 
@@ -1415,7 +1413,7 @@ describe("resolve", () => {
   });
 
   it("resolves markdown partials and reports every source file", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/workspace/evidence-rules.md": "Evidence for {{company}}.\n{{> output-contract}}",
       "/workspace/output-contract.md": "Return Markdown.",
       "/bases/review.md": "Base instructions.\n\n{{yield}}\n\n{{> shared-style}}",
@@ -1458,7 +1456,7 @@ describe("resolve", () => {
   });
 
   it("fails when a markdown partial does not exist", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
 
     await expect(
       resolve(
@@ -1469,16 +1467,8 @@ describe("resolve", () => {
   });
 
   it("does not treat inherited partial read error codes as missing partials", async () => {
-    const raw = createMemFs();
-    const fs: FileSystem = {
-      readFile: async (filePath, encoding) => {
-        if (filePath === "/workspace/rules.md") {
-          throw new Error("partial read denied");
-        }
-
-        return raw.readFile(filePath, encoding);
-      }
-    };
+    const fs = await createMemFs({ "/workspace/rules.md": "rules" });
+    fs.read = async () => { throw new Error("partial read denied"); };
 
     await withObjectPrototypeProperty("code", "ENOENT", async () => {
       await expect(
@@ -1491,7 +1481,7 @@ describe("resolve", () => {
   });
 
   it("lets document partials override inherited partials", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/workspace/rules.md": "Project rules.",
       "/bases/review.md": "{{> rules}}\n\n{{yield}}",
       "/bases/rules.md": "Base rules."
@@ -1516,7 +1506,7 @@ describe("resolve", () => {
   });
 
   it("composes inheritance when yield is inside a markdown partial", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/bases/review.md": "{{> layout}}",
       "/bases/layout.md": "Before\n\n{{yield}}\n\nAfter"
     });
@@ -1540,7 +1530,7 @@ describe("resolve", () => {
   });
 
   it("rejects markdown partial names that escape prompt directories", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/secret.md": "secret"
     });
 
@@ -1553,7 +1543,7 @@ describe("resolve", () => {
   });
 
   it("fails on circular markdown partial references", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/workspace/one.md": "{{> two}}",
       "/workspace/two.md": "{{> one}}"
     });
@@ -1566,7 +1556,7 @@ describe("resolve", () => {
   });
 
   it("validates variables across resolved prompts before execution", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/workspace/rules.md": "Rules for {{company}}"
     });
 

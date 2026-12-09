@@ -25,69 +25,45 @@ impl Drop for Completion<'_> {
 pub(super) struct Operation<'a> {
     completion: Completion<'a>,
     pins: Vec<u64>,
+    handle: Option<(u64, Handle)>,
 }
 impl Drop for Operation<'_> {
     fn drop(&mut self) {
         let fs = self.completion.fs;
-        let (releases, mut retired) = {
+        let (release, mut retired) = {
             let mut state = fs.state.lock().unwrap();
             for id in &self.pins {
                 state.nodes.get_mut(id).unwrap().pending -= 1;
             }
-            let mut retired = Vec::new();
-            let mut releases = Vec::new();
-            for id in &self.pins {
-                if state.nodes.get(id).is_some_and(|node| node.pending == 0) {
-                    if state.retired_handles.contains_key(id) {
-                        releases.push(state.nodes[id].clone());
-                    }
+            let release = self.handle.and_then(|key| {
+                let borrowed = state.borrowed_handles.get_mut(&key).unwrap();
+                borrowed.count -= 1;
+                if borrowed.count != 0 {
+                    return None;
                 }
+                let borrowed = state.borrowed_handles.remove(&key).unwrap();
+                borrowed
+                    .retired
+                    .then(|| (state.nodes[&key.0].clone(), key.1))
+            });
+            let mut retired = Vec::new();
+            for id in &self.pins {
                 fs.collect(&mut state, *id, &mut retired);
             }
-            (releases, retired)
+            (release, retired)
         };
-        // Keep the operation admitted until its deferred backing retirement is
-        // complete. A callback may request destruction without locking us out.
-        for node in releases {
-            loop {
-                // Transfer one handle at a time. Unattempted retirements stay
-                // owned by the view if a backing callback unwinds.
-                let handle = {
-                    let mut state = fs.state.lock().unwrap();
-                    if state
-                        .nodes
-                        .get(&node.id)
-                        .is_some_and(|node| node.pending == 0)
-                    {
-                        let handle = state
-                            .retired_handles
-                            .get_mut(&node.id)
-                            .and_then(VecDeque::pop_front);
-                        if state
-                            .retired_handles
-                            .get(&node.id)
-                            .is_some_and(VecDeque::is_empty)
-                        {
-                            state.retired_handles.remove(&node.id);
-                        }
-                        handle
-                    } else {
-                        None
-                    }
-                };
-                let Some(handle) = handle else {
-                    break;
-                };
-                let core = &fs.mounts[node.mount].core;
-                let result = match handle {
-                    RetiredHandle::File(fh) => core.release(node.backing.unwrap(), fh),
-                    RetiredHandle::Directory(dh) => core.releasedir(node.backing.unwrap(), dh),
-                };
-                fs.record_cleanup(result);
-                let mut state = fs.state.lock().unwrap();
-                state.nodes.get_mut(&node.id).unwrap().closing -= 1;
-                fs.collect(&mut state, node.id, &mut retired);
-            }
+        // Retire only the handle this operation borrowed. Inode pins may span
+        // arbitrary source work without retaining unrelated handles on the node.
+        if let Some((node, handle)) = release {
+            let core = &fs.mounts[node.mount].core;
+            let result = match handle {
+                Handle::File(fh) => core.release(node.backing.unwrap(), fh),
+                Handle::Directory(dh) => core.releasedir(node.backing.unwrap(), dh),
+            };
+            fs.record_cleanup(result);
+            let mut state = fs.state.lock().unwrap();
+            state.nodes.get_mut(&node.id).unwrap().closing -= 1;
+            fs.collect(&mut state, node.id, &mut retired);
         }
         fs.record_cleanup(fs.forget_nodes(retired));
     }
@@ -97,6 +73,7 @@ impl MountFuse {
         &'a self,
         state: &mut State,
         mut pins: Vec<FuseInode>,
+        handle: Option<(u64, Handle)>,
     ) -> Result<Operation<'a>, String> {
         pins.sort_unstable_by_key(|ino| ino.id);
         pins.dedup();
@@ -107,9 +84,20 @@ impl MountFuse {
         for ino in &pins {
             state.nodes.get_mut(&ino.id).unwrap().pending += 1;
         }
+        if let Some(key) = handle {
+            state
+                .borrowed_handles
+                .entry(key)
+                .or_insert(BorrowedHandle {
+                    count: 0,
+                    retired: false,
+                })
+                .count += 1;
+        }
         state.operations.insert(id, crate::CancellationToken::new());
         Ok(Operation {
             completion: Completion { fs: self, id },
+            handle,
             pins: pins.into_iter().map(|ino| ino.id).collect(),
         })
     }

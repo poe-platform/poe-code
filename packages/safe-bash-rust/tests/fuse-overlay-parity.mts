@@ -492,3 +492,78 @@ test("overlay mkdir refuses a lower entry created while upper is pending", async
     assert.deepEqual(await readFuseFile(fs, "/directory"), bytes("concurrent"));
   } finally { release(); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+test("overlay create copies lower without changing old readers", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file"));
+    const old = await fs.open(file.ino, { access: "read" });
+    const created = await fs.create!(fs.root, bytes("file"), { flag: "a", access: "readwrite", expected: file.attr.revision! });
+    assert.equal(created.ino, file.ino); assert.equal(created.creation, "opened");
+    await fs.append!(created.ino, created.fh, bytes("+new"));
+    assert.deepEqual(await fs.read(file.ino, old, 0n, 64), bytes("original"));
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes("original+new"));
+    assert.deepEqual(await readFuseFile(lower, "/file"), bytes("original"));
+    await fs.release(file.ino, old); await fs.release(created.ino, created.fh); await fs.forget(file.ino, 2);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay create checks exclusivity and lower revision before effects", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file"));
+    await assert.rejects(fs.create!(fs.root, bytes("file"), { flag: "wx", access: "write" }), { code: "EEXIST" });
+    await writeFuseFile(lower, "/file", bytes("changed"));
+    await assert.rejects(fs.create!(fs.root, bytes("file"), { flag: "w", access: "write", expected: file.attr.revision! }), { code: "EAGAIN" });
+    await assert.rejects(upper.lookup(upper.root, bytes("file")), { code: "ENOENT" });
+    await fs.forget(file.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay create returns a retained writable handle and invalidates directories", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const dh = await fs.opendir(fs.root);
+    const created = await fs.create!(fs.root, bytes("new"), { flag: "wx", access: "readwrite", mode: 0o600 });
+    assert.equal(created.creation, "created"); assert.equal(created.attr.mode! & 0o7777, 0o600);
+    await fs.forget(created.ino, 1); await fs.write!(created.ino, created.fh, 0n, bytes("hello"));
+    assert.deepEqual(await fs.read(created.ino, created.fh, 0n, 64), bytes("hello"));
+    await assert.rejects(fs.readdir(fs.root, dh, 0n, 10), { code: "EAGAIN" });
+    await fs.release(created.ino, created.fh); await fs.releasedir(fs.root, dh);
+    assert.deepEqual(await readFuseFile(upper, "/new"), bytes("hello"));
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay create refuses a lower entry created while upper is pending", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  let enter!: () => void, release!: () => void;
+  const entered = new Promise<void>(resolve => enter = resolve), ready = new Promise<void>(resolve => release = resolve);
+  const create = upper.create!;
+  upper.create = async (...args) => { enter(); await ready; return create(...args); };
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const pending = fs.create!(fs.root, bytes("file"), { flag: "wx", access: "write" });
+    await entered; await writeFuseFile(lower, "/file", bytes("concurrent")); release();
+    await assert.rejects(pending, { code: "EAGAIN" });
+    await assert.rejects(upper.lookup(upper.root, bytes("file")), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes("concurrent"));
+  } finally { release(); await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay conditional create preserves a concurrent upper write after copy-up", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/file", bytes("original"));
+  const publish = upper.publish!;
+  upper.publish = async (...args) => { const result = await publish(...args); await writeFuseFile(upper, "/file", bytes("concurrent")); return result; };
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const file = await fs.lookup(fs.root, bytes("file"));
+    await assert.rejects(fs.create!(fs.root, bytes("file"), { flag: "w", access: "write", expected: file.attr.revision! }), { code: "EAGAIN" });
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes("concurrent")); await fs.forget(file.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});

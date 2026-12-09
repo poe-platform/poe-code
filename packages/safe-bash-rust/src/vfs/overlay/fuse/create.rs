@@ -1,0 +1,153 @@
+use super::*;
+
+// A lookup acquired inside a queued mutation must retire even when its future
+// is dropped or destroy has already stopped public admission.
+struct Lookup<'a> {
+    fs: &'a OverlayFuse,
+    ino: FuseInode,
+}
+impl Drop for Lookup<'_> {
+    fn drop(&mut self) {
+        let mut state = self.fs.state.lock().unwrap();
+        state.nodes.get_mut(&self.ino.id).unwrap().references -= 1;
+        let mut retired = Vec::new();
+        self.fs.collect(&mut state, self.ino.id, &mut retired);
+        drop(state);
+        self.fs.record(self.fs.forget_backing(retired));
+    }
+}
+
+impl OverlayFuse {
+    pub(super) async fn create_file(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseCreateOptions<'_>,
+    ) -> Result<FuseCreatedEntry, String> {
+        let result = async {
+            validate_name(name)?;
+            std::str::from_utf8(name).map_err(|_| "ENOTSUP: overlay names require UTF-8")?;
+            if options.mode > 0o7777 {
+                return Err("EINVAL: invalid creation mode".into());
+            }
+            if options.own_cleanup {
+                return Err("ENOTSUP: overlay file cleanup leases unavailable".into());
+            }
+            options.mutation.operation.check()?;
+            let _operation = {
+                let mut state = self.live()?;
+                let mut pins = vec![parent];
+                for binding in options.mutation.ancestors {
+                    pins.extend([binding.parent, binding.ino]);
+                }
+                self.operation(&mut state, pins, None)?
+            };
+            let cancel = CancellationToken::linked(
+                [Some(&self.abort), options.mutation.operation.cancel].into_iter().flatten(),
+            );
+            let controls = FuseOptions {
+                cancel: Some(&cancel),
+                removal: options.mutation.operation.removal.clone(),
+            };
+            let _mutation = self.mutation(&controls).await?;
+            let guards = FuseMutationOptions { operation: controls.clone(), ..options.mutation };
+            self.observations(&guards)?;
+            let existing = match self.lookup_pinned(parent, name, &controls) {
+                Ok(entry) => Some((Lookup { fs: self, ino: entry.ino }, entry)),
+                Err(reason) if reason.starts_with("ENOENT:") => None,
+                Err(reason) => return Err(reason),
+            };
+            match &options.expected {
+                FuseExpected::Absent if existing.is_some() => return Err("EEXIST: entry must be absent".into()),
+                FuseExpected::Revision(expected) if existing.as_ref().and_then(|(_, entry)| entry.stat.revision.as_ref()) != Some(expected) => return Err("EAGAIN: overlay entry changed".into()),
+                _ => (),
+            }
+            let exclusive = matches!(options.flag, FuseCreateFlag::WriteExclusive | FuseCreateFlag::AppendExclusive);
+            if exclusive && existing.is_some() {
+                return Err("EEXIST: overlay entry exists".into());
+            }
+            let parent_node = self.state.lock().unwrap().nodes[&parent.id].clone();
+            self.check_access(parent.id, &parent_node, 3, &FuseAccessOptions {
+                operation: controls.clone(), synchronization: options.synchronization,
+                write_operation: options.write_operation,
+            })?;
+            let original_upper = if let Some((_, entry)) = &existing {
+                match entry.stat.metadata.kind {
+                    VfsEntryKind::Symlink => return Err("ELOOP: create does not follow symlinks".into()),
+                    VfsEntryKind::File => (),
+                    _ => return Err("EISDIR: expected a regular file".into()),
+                }
+                let node = self.state.lock().unwrap().nodes[&entry.ino.id].clone();
+                let mask = match options.access { FuseAccess::Read => 4, FuseAccess::Write => 2, FuseAccess::ReadWrite => 6 }
+                    | if matches!(options.flag, FuseCreateFlag::Write | FuseCreateFlag::WriteExclusive) { 2 } else { 0 };
+                self.check_access(entry.ino.id, &node, mask, &FuseAccessOptions {
+                    operation: controls.clone(), synchronization: options.synchronization,
+                    write_operation: options.write_operation,
+                })?;
+                node.upper
+            } else { None };
+            let mut observations = guards.observations.to_vec();
+            if original_upper.is_none() {
+                if let Some(lower) = parent_node.lower {
+                    let expected = existing.as_ref().map(|(_, entry)| entry.stat.revision.clone().ok_or("ENOTSUP: overlay source revisions unavailable")).transpose()?;
+                    observations.push(self.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding {
+                        parent: lower, name: name.to_vec(), expected,
+                    }))?);
+                }
+            }
+            let guards = FuseMutationOptions { observations: &observations, ..guards };
+            self.observations(&guards)?;
+            let copied_revision = if let Some((_, entry)) = &existing {
+                self.copy_up(entry.ino.id, &controls, &guards).await?.1
+            } else { None };
+            let (upper, _) = self.copy_up(parent.id, &controls, &guards).await?;
+            let expected = match &options.expected {
+                FuseExpected::Any => FuseExpected::Any,
+                FuseExpected::Absent => FuseExpected::Absent,
+                FuseExpected::Revision(revision) => FuseExpected::Revision(if original_upper.is_some() {
+                    revision.clone()
+                } else { copied_revision.ok_or("ENOTSUP: overlay upper revisions unavailable")? }),
+            };
+            let observations = self.observations(&guards)?;
+            let created = self.layers[0].create(upper, name, &FuseCreateOptions {
+                mutation: FuseMutationOptions { operation: controls, observations: &observations, ..Default::default() },
+                expected, synchronization: options.synchronization, write_operation: options.write_operation,
+                flag: options.flag, access: options.access, mode: options.mode, own_cleanup: false,
+            }).await?;
+            let backing = created.entry.ino;
+            let entry = match self.adopt_upper(parent, name, created.entry) {
+                Ok(entry) => entry,
+                Err(reason) => {
+                    self.record(self.layers[0].release(backing, created.fh));
+                    self.record(self.layers[0].forget(backing, 1));
+                    return Err(reason);
+                }
+            };
+            let retained = Lookup { fs: self, ino: entry.ino };
+            let id = {
+                let mut state = self.state.lock().unwrap();
+                match state.allocate() {
+                    Ok(id) => {
+                        state.nodes.get_mut(&entry.ino.id).unwrap().opens += 1;
+                        state.files.insert(id, File { node: entry.ino.id, layer: 0, ino: backing, fh: created.fh });
+                        id
+                    }
+                    Err(reason) => {
+                        drop(state);
+                        self.record(self.layers[0].release(backing, created.fh));
+                        return Err(reason);
+                    }
+                }
+            };
+            std::mem::forget(retained);
+            Ok(FuseCreatedEntry {
+                entry, fh: FuseFileHandle { scope: self.scope, id }, creation: created.creation, cleanup: None,
+            })
+        }.await;
+        result.map_err(|reason: String| {
+            if self.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") {
+                "EBADF: overlay destroyed".into()
+            } else { reason }
+        })
+    }
+}

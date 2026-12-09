@@ -534,3 +534,202 @@ fn real_revision_receipts_do_not_recur_after_lookup_retirement() {
     assert_ne!(first.stat.revision, second.stat.revision);
     fs.forget(second.ino, 1).unwrap();
 }
+
+#[test]
+fn real_directory_modes_restore_retained_inodes_and_refuse_foreign_changes() {
+    use std::os::unix::fs::PermissionsExt;
+    let tree = Tree::new();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let created = fs
+        .mkdir(
+            fs.root(),
+            b"dir",
+            0o700,
+            &FuseMkdirOptions {
+                restore_mode: Some(0o500),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let restore = created.mode_restore.unwrap();
+    fs.forget(created.entry.ino, 1).unwrap();
+    std::fs::rename(tree.0.join("dir"), tree.0.join("moved")).unwrap();
+    std::fs::create_dir(tree.0.join("dir")).unwrap();
+    assert_eq!(
+        fs.getattr(created.entry.ino, None, &Default::default())
+            .unwrap()
+            .metadata
+            .mode
+            & 0o7777,
+        0o700
+    );
+    restore.restore().unwrap();
+    restore.restore().unwrap();
+    assert_eq!(
+        std::fs::metadata(tree.0.join("moved"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o7777,
+        0o500
+    );
+    assert!(
+        fs.getattr(created.entry.ino, None, &Default::default())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+    let changed = fs
+        .mkdir(
+            fs.root(),
+            b"changed",
+            0o700,
+            &FuseMkdirOptions {
+                restore_mode: Some(0o500),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let rejected = changed.mode_restore.unwrap();
+    std::fs::set_permissions(
+        tree.0.join("changed"),
+        std::fs::Permissions::from_mode(0o750),
+    )
+    .unwrap();
+    let error = rejected.restore().unwrap_err();
+    assert!(error.starts_with("EAGAIN:"));
+    assert_eq!(rejected.restore().unwrap_err(), error);
+    assert_eq!(
+        std::fs::metadata(tree.0.join("changed"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o7777,
+        0o750
+    );
+    fs.forget(changed.entry.ino, 1).unwrap();
+}
+
+#[test]
+fn real_destroy_settles_all_mode_restores_and_caches_failure() {
+    use std::os::unix::fs::PermissionsExt;
+    let tree = Tree::new();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let bad = fs
+        .mkdir(
+            fs.root(),
+            b"bad",
+            0o700,
+            &FuseMkdirOptions {
+                restore_mode: Some(0o500),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let good = fs
+        .mkdir(
+            fs.root(),
+            b"good",
+            0o700,
+            &FuseMkdirOptions {
+                restore_mode: Some(0o500),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    std::fs::set_permissions(tree.0.join("bad"), std::fs::Permissions::from_mode(0o750)).unwrap();
+    let error = fuse_async::block_on(fs.destroy()).unwrap_err();
+    assert!(error.starts_with("EAGAIN:"));
+    assert_eq!(fuse_async::block_on(fs.destroy()).unwrap_err(), error);
+    assert_eq!(
+        std::fs::metadata(tree.0.join("good"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o7777,
+        0o500
+    );
+    good.mode_restore.unwrap().restore().unwrap();
+    assert_eq!(bad.mode_restore.unwrap().restore().unwrap_err(), error);
+}
+
+#[test]
+#[ignore = "requires LD_PRELOAD built from tests/support/fuse_no_proc.c"]
+fn real_missing_procfs_never_reports_existing_entries_as_absent() {
+    assert!(std::env::var_os("LD_PRELOAD").is_some());
+    let tree = Tree::new();
+    std::fs::create_dir(tree.0.join("dir")).unwrap();
+    std::fs::write(tree.0.join("dir/file"), b"old").unwrap();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+    let file = fs.lookup(dir.ino, b"file", &Default::default()).unwrap();
+    assert!(
+        fs.open(
+            file.ino,
+            &FuseOpenOptions {
+                access: FuseAccess::Read,
+                special: None
+            },
+            &Default::default()
+        )
+        .unwrap_err()
+        .starts_with("ENOTSUP:")
+    );
+    assert!(
+        fs.setattr(
+            file.ino,
+            &FuseAttributes {
+                mode: Some(0o600),
+                ..Default::default()
+            },
+            None,
+            &Default::default()
+        )
+        .unwrap_err()
+        .starts_with("ENOTSUP:")
+    );
+    assert!(
+        fs.setattr(
+            file.ino,
+            &FuseAttributes {
+                mtime_ns: Some(0),
+                ..Default::default()
+            },
+            None,
+            &Default::default()
+        )
+        .unwrap_err()
+        .starts_with("ENOTSUP:")
+    );
+    assert!(
+        fs.opendir(dir.ino, &Default::default())
+            .unwrap_err()
+            .starts_with("ENOTSUP:")
+    );
+    fs.forget(file.ino, 1).unwrap();
+    fs.forget(dir.ino, 1).unwrap();
+    assert!(
+        remove_fuse_path(
+            &fs,
+            b"/dir",
+            &FuseRemovePathOptions {
+                recursive: true,
+                force: true,
+                ..Default::default()
+            }
+        )
+        .unwrap_err()
+        .starts_with("ENOTSUP:")
+    );
+    assert!(tree.0.join("dir/file").exists());
+}
+
+#[test]
+fn real_readlink_requires_a_symlink_inode() {
+    let tree = Tree::new();
+    std::fs::write(tree.0.join("file"), b"inside").unwrap();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+    let error = fs.readlink(file.ino, &Default::default()).unwrap_err();
+    assert!(error.starts_with("EINVAL:"), "{error}");
+    fs.forget(file.ino, 1).unwrap();
+}

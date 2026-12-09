@@ -13,7 +13,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 // Linux uses architecture-specific values for these two open flags.
 #[cfg(target_arch = "x86_64")]
@@ -135,10 +135,27 @@ fn component(name: &[u8]) -> Result<CString, String> {
     }
     Ok(CString::new(name).unwrap())
 }
+fn procfs_failure(failure: String) -> String {
+    if failure.starts_with("ENOENT:") || failure.starts_with("ENOTDIR:") {
+        "ENOTSUP: retained inode procfs access unavailable".into()
+    } else {
+        failure
+    }
+}
 fn reopen(file: &File, flags: c_int) -> Result<File, String> {
     let path = CString::new(format!("/proc/self/fd/{}", file.as_raw_fd())).unwrap();
     // SAFETY: path is NUL terminated; the retained descriptor cannot close while borrowed.
-    opened(unsafe { openat(-100, path.as_ptr(), flags | 0o2000000 | 0o4000, 0) })
+    let opened = opened(unsafe { openat(-100, path.as_ptr(), flags | 0o2000000 | 0o4000, 0) })
+        .map_err(procfs_failure)?;
+    let before = file.metadata().map_err(error)?;
+    let after = opened.metadata().map_err(error)?;
+    if before.dev() != after.dev()
+        || before.ino() != after.ino()
+        || before.mode() & 0o170000 != after.mode() & 0o170000
+    {
+        return Err("EIO: reopened inode identity changed".into());
+    }
+    Ok(opened)
 }
 fn same_revision(a: &Metadata, b: &Metadata) -> bool {
     a.dev() == b.dev()
@@ -169,6 +186,37 @@ struct Directory {
     ino: u64,
     file: File,
 }
+struct Restore {
+    ino: u64,
+    original: u32,
+    mode: u32,
+    result: Arc<Mutex<Option<Result<(), String>>>>,
+}
+struct RealModeRestore {
+    session: Arc<Mutex<Session>>,
+    id: u64,
+    result: Arc<Mutex<Option<Result<(), String>>>>,
+}
+impl std::fmt::Debug for RealModeRestore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RealModeRestore").finish_non_exhaustive()
+    }
+}
+impl FuseModeRestore for RealModeRestore {
+    fn restore(&self) -> Result<(), String> {
+        let mut state = self
+            .session
+            .lock()
+            .map_err(|_| "EIO: filesystem lock poisoned")?;
+        state.restore(self.id);
+        self.result
+            .lock()
+            .map_err(|_| "EIO: mode restoration lock poisoned")?
+            .as_ref()
+            .expect("registered restoration settled")
+            .clone()
+    }
+}
 #[derive(Default)]
 struct Session {
     next: u64,
@@ -177,8 +225,36 @@ struct Session {
     handles: HashMap<u64, Handle>,
     directories: HashMap<u64, Directory>,
     destruction: Option<Result<(), String>>,
+    restores: std::collections::BTreeMap<u64, Restore>,
 }
 impl Session {
+    fn restore(&mut self, id: u64) -> Option<Result<(), String>> {
+        let restore = self.restores.remove(&id)?;
+        let result = (|| {
+            let node = self
+                .nodes
+                .get(&restore.ino)
+                .filter(|node| node.references > 0)
+                .ok_or("EBADF: retired restoration inode")?;
+            let file = &node.file;
+            if file.metadata().map_err(error)?.mode() != restore.original {
+                return Err("EAGAIN: directory mode changed before restoration".into());
+            }
+            let path = CString::new(format!("/proc/self/fd/{}", file.as_raw_fd())).unwrap();
+            status(
+                unsafe { chmod(path.as_ptr(), restore.mode) },
+                &Default::default(),
+            )
+            .map_err(procfs_failure)
+        })();
+        if let Some(node) = self.nodes.get_mut(&restore.ino) {
+            node.references = node.references.saturating_sub(1);
+        }
+        let cleanup = self.collect(restore.ino);
+        let result = result.and(cleanup);
+        *restore.result.lock().unwrap() = Some(result.clone());
+        Some(result)
+    }
     fn allocate(&mut self) -> u64 {
         self.next += 1;
         self.next
@@ -204,7 +280,7 @@ impl Session {
 pub struct RealFuse {
     scope: u64,
     closing: AtomicBool,
-    session: Mutex<Session>,
+    session: Arc<Mutex<Session>>,
 }
 impl RealFuse {
     pub fn open(root: impl AsRef<Path>, options: &FuseOptions<'_>) -> Result<Self, String> {
@@ -243,7 +319,7 @@ impl RealFuse {
         Ok(Self {
             scope: next_fuse_scope(),
             closing: AtomicBool::new(false),
-            session: Mutex::new(session),
+            session: Arc::new(Mutex::new(session)),
         })
     }
     fn admit(&self) -> Result<MutexGuard<'_, Session>, String> {
@@ -396,6 +472,13 @@ impl FuseFileSystem for RealFuse {
                 return result.clone();
             }
             let mut result = Ok(());
+            while let Some(id) = state.restores.keys().next().copied() {
+                if let Some(Err(error)) = state.restore(id) {
+                    if result.is_ok() {
+                        result = Err(error);
+                    }
+                }
+            }
             let files = state
                 .handles
                 .drain()
@@ -661,13 +744,10 @@ impl FuseFileSystem for RealFuse {
         let name = component(name)?;
         let directory = self.node(&state, parent)?.file.as_raw_fd();
         mutation(&options.mutation)?;
-        if options.own_cleanup
-            || options.restore_mode.is_some()
-            || matches!(options.expected, FuseExpected::Revision(_))
-        {
+        if options.own_cleanup || matches!(options.expected, FuseExpected::Revision(_)) {
             return Err("ENOTSUP: owned or guarded real mkdir unavailable".into());
         }
-        if mode > 0o7777 {
+        if mode > 0o7777 || options.restore_mode.is_some_and(|mode| mode > 0o7777) {
             return Err("EINVAL: invalid directory mode".into());
         }
         status(
@@ -683,10 +763,29 @@ impl FuseFileSystem for RealFuse {
             )
         })?;
         let entry = self.retain(&mut state, file)?;
+        let mode_restore = options.restore_mode.map(|mode| {
+            let id = state.allocate();
+            let result = Arc::new(Mutex::new(None));
+            state.nodes.get_mut(&entry.ino.id).unwrap().references += 1;
+            state.restores.insert(
+                id,
+                Restore {
+                    ino: entry.ino.id,
+                    original: entry.stat.metadata.mode,
+                    mode,
+                    result: result.clone(),
+                },
+            );
+            Arc::new(RealModeRestore {
+                session: self.session.clone(),
+                id,
+                result,
+            }) as Arc<dyn FuseModeRestore>
+        });
         Ok(FuseDirectoryCreation {
             entry,
             cleanup: None,
-            mode_restore: None,
+            mode_restore,
         })
     }
     fn unlink(
@@ -889,7 +988,8 @@ impl FuseFileSystem for RealFuse {
                 status(
                     unsafe { chmod(path.as_ptr(), mode) },
                     &options.mutation.operation,
-                )?;
+                )
+                .map_err(procfs_failure)?;
             }
             if changes.uid.is_some() || changes.gid.is_some() {
                 status(
@@ -914,13 +1014,15 @@ impl FuseFileSystem for RealFuse {
                         0x1000 | 0x100,
                     )
                 };
-                if result < 0
-                    && std::io::Error::last_os_error().raw_os_error() == Some(22)
-                    && !metadata.is_symlink()
-                {
+                if result < 0 && std::io::Error::last_os_error().raw_os_error() == Some(22) {
+                    if metadata.is_symlink() {
+                        return Err("ENOTSUP: retained symlink timestamps unavailable".into());
+                    }
                     result = unsafe { utimensat(-100, path.as_ptr(), stamps.as_ptr(), 0) };
+                    status(result, &options.mutation.operation).map_err(procfs_failure)?;
+                } else {
+                    status(result, &options.mutation.operation)?;
                 }
-                status(result, &options.mutation.operation)?;
             }
             file.metadata().map_err(error)
         })();
@@ -1081,6 +1183,9 @@ impl FuseFileSystem for RealFuse {
         let state = self.admit()?;
         options.check()?;
         let node = self.node(&state, ino)?;
+        if !node.file.metadata().map_err(error)?.is_symlink() {
+            return Err("EINVAL: inode is not a symlink".into());
+        }
         let mut bytes = vec![0u8; 65536];
         // SAFETY: the fd is pinned and the writable buffer has the declared length.
         let size = unsafe {
@@ -1109,6 +1214,9 @@ impl FuseFileSystem for RealFuse {
         let mut state = self.admit()?;
         options.check()?;
         let node = self.node(&state, ino)?;
+        if !node.file.metadata().map_err(error)?.is_dir() {
+            return Err("ENOTDIR: inode is not a directory".into());
+        }
         let file = reopen(&node.file, O_DIRECTORY)?;
         options.check()?;
         let id = state.allocate();

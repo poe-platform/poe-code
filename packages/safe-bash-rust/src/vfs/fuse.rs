@@ -312,8 +312,9 @@ pub struct FusePublicationOptions<'a> {
     pub preserve_identity: bool,
 }
 
-/// Publication polls one chunk at a time; implementations must never block a
-/// poll. The first poll acquires the producer, after argument validation. Close
+/// Publication polls one chunk at a time. A poll may suspend for host I/O, but
+/// must return Pending with a registered waker to wait on an in-process event.
+/// The first poll acquires the producer, after argument validation. Close
 /// retires it once, including after a read failure or cancellation, and must
 /// tolerate cancellation before the first acquisition. Drop must
 /// release resources synchronously when the owning publication future is dropped

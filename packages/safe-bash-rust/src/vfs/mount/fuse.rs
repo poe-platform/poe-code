@@ -56,6 +56,7 @@ struct Directory {
 struct State {
     next: u64,
     destroyed: Option<Result<(), String>>,
+    destroying: bool,
     nodes: HashMap<u64, Node>,
     identities: HashMap<(usize, Option<FuseInode>, Option<usize>, u64), u64>,
     files: HashMap<u64, File>,
@@ -75,6 +76,7 @@ pub struct MountFuse {
     state: Mutex<State>,
     closing: AtomicBool,
     publication_abort: crate::CancellationToken,
+    destruction_done: crate::CancellationToken,
     restores: Arc<Mutex<HashMap<u64, Arc<restore::MountModeRestore>>>>,
 }
 
@@ -191,6 +193,7 @@ impl MountFuse {
             state: Mutex::new(state),
             closing: AtomicBool::new(false),
             publication_abort: crate::CancellationToken::new(),
+            destruction_done: crate::CancellationToken::new(),
             restores: Arc::default(),
         })
     }
@@ -582,62 +585,70 @@ impl FuseFileSystem for MountFuse {
             for done in pending {
                 done.cancelled().await;
             }
-            (|| {
-                let mut state = self
-                    .state
-                    .lock()
+            let work = {
+                let mut state = self.state.lock()
                     .map_err(|_| error("EIO", "mount state poisoned"))?;
                 if let Some(result) = &state.destroyed {
                     return result.clone();
                 }
-                let restores = std::mem::take(
-                    &mut *self
-                        .restores
-                        .lock()
-                        .map_err(|_| error("EIO", "mount restoration registry poisoned"))?,
-                );
-                let mut restore_failure = None;
-                for lease in restores.values() {
-                    if let Err(reason) = lease.retire(true) {
-                        restore_failure.get_or_insert(reason);
-                    }
+                if state.destroying {
+                    None
+                } else {
+                    let restores = std::mem::take(&mut *self.restores.lock()
+                        .map_err(|_| error("EIO", "mount restoration registry poisoned"))?);
+                    state.destroying = true;
+                    state.identities.clear();
+                    Some((
+                        restores,
+                        std::mem::take(&mut state.files),
+                        std::mem::take(&mut state.directories),
+                        std::mem::take(&mut state.nodes),
+                        state.cleanup_failure.take(),
+                    ))
                 }
-                let mut failure = state.cleanup_failure.take().or(restore_failure);
-                for (_, file) in state.files.drain().collect::<Vec<_>>() {
-                    let node = &state.nodes[&file.node];
-                    if let Err(reason) = self.mounts[node.mount]
-                        .core
-                        .release(node.backing.unwrap(), file.backing)
-                    {
+            };
+            let Some((restores, files, directories, nodes, mut failure)) = work else {
+                self.destruction_done.cancelled().await;
+                return self.state.lock()
+                    .map_err(|_| error("EIO", "mount state poisoned"))?
+                    .destroyed.as_ref().unwrap().clone();
+            };
+            // Backing callbacks can host-suspend or re-enter this view. Keep the
+            // state unlocked; other destroy futures await the shared result.
+            for lease in restores.values() {
+                if let Err(reason) = lease.retire(true) {
+                    failure.get_or_insert(reason);
+                }
+            }
+            for file in files.values() {
+                let node = &nodes[&file.node];
+                if let Err(reason) = self.mounts[node.mount].core
+                    .release(node.backing.unwrap(), file.backing) {
+                    failure.get_or_insert(reason);
+                }
+            }
+            for directory in directories.values() {
+                let node = &nodes[&directory.node];
+                if let Some(backing) = directory.backing {
+                    if let Err(reason) = self.mounts[node.mount].core
+                        .releasedir(node.backing.unwrap(), backing) {
                         failure.get_or_insert(reason);
                     }
                 }
-                for (_, directory) in state.directories.drain().collect::<Vec<_>>() {
-                    let node = &state.nodes[&directory.node];
-                    if let Some(backing) = directory.backing {
-                        if let Err(reason) = self.mounts[node.mount]
-                            .core
-                            .releasedir(node.backing.unwrap(), backing)
-                        {
-                            failure.get_or_insert(reason);
-                        }
+            }
+            for node in nodes.values() {
+                if node.backing_references != 0 {
+                    if let Err(reason) = self.mounts[node.mount].core
+                        .forget(node.backing.unwrap(), node.backing_references) {
+                        failure.get_or_insert(reason);
                     }
                 }
-                for (_, node) in state.nodes.drain() {
-                    if node.backing_references != 0 {
-                        if let Err(reason) = self.mounts[node.mount]
-                            .core
-                            .forget(node.backing.unwrap(), node.backing_references)
-                        {
-                            failure.get_or_insert(reason);
-                        }
-                    }
-                }
-                state.identities.clear();
-                let result = failure.map_or(Ok(()), Err);
-                state.destroyed = Some(result.clone());
-                result
-            })()
+            }
+            let result = failure.map_or(Ok(()), Err);
+            self.state.lock().map_err(|_| error("EIO", "mount state poisoned"))?
+                .destroyed = Some(result.clone());
+            self.destruction_done.cancel();
+            result
         })
     }
     fn publish<'a>(
@@ -1755,7 +1766,6 @@ impl Drop for MountFuse {
 mod tests {
     use super::*;
     use std::sync::mpsc;
-    use std::time::Duration;
 
     #[derive(Debug)]
     struct BlockingRestore {
@@ -1777,6 +1787,40 @@ mod tests {
             std::task::Poll::Ready(result) => result,
             std::task::Poll::Pending => panic!("no pending publications"),
         }
+    }
+
+    struct ReentrantRestore(std::sync::Weak<MountFuse>);
+    impl std::fmt::Debug for ReentrantRestore {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("ReentrantRestore")
+        }
+    }
+    impl FuseModeRestore for ReentrantRestore {
+        fn restore(&self) -> Result<(), String> {
+            let fs = self.0.upgrade().unwrap();
+            // Fail without deadlocking the test on the old locked callback path.
+            if fs.state.try_lock().is_err() {
+                return Err("EIO: backing cleanup ran under the mount lock".into());
+            }
+            assert!(fs.getattr(fs.root(), None, &Default::default())
+                .unwrap_err().starts_with("EBADF:"));
+            let mut nested = fs.destroy();
+            let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+            assert!(nested.as_mut().poll(&mut cx).is_pending());
+            Err("EIO: reentrant restore failed".into())
+        }
+    }
+
+    #[test]
+    fn destruction_callbacks_can_reenter_and_nested_destroy_waits() {
+        let fs = Arc::new(MountFuse::new(vec![FuseMount {
+            path: "/".into(),
+            core: Arc::new(crate::MemoryVfs::new().fuse()),
+            read_only: false,
+        }]).unwrap());
+        let _lease = fs.own_restore(1, Arc::new(ReentrantRestore(Arc::downgrade(&fs))));
+        assert_eq!(destroy(&fs), Err("EIO: reentrant restore failed".into()));
+        assert_eq!(destroy(&fs), Err("EIO: reentrant restore failed".into()));
     }
 
     #[test]
@@ -1801,21 +1845,21 @@ mod tests {
         std::thread::scope(|scope| {
             let first = scope.spawn(|| destroy(&fs));
             entered_rx.recv().unwrap();
-            let (finished_tx, finished_rx) = mpsc::channel();
-            let fs = &fs;
-            let second = scope.spawn(move || {
-                let result = destroy(&fs);
-                finished_tx.send(result.clone()).unwrap();
-                result
-            });
-            let premature = finished_rx.recv_timeout(Duration::from_millis(50));
+            struct WakeCount(std::sync::atomic::AtomicUsize);
+            impl std::task::Wake for WakeCount {
+                fn wake(self: Arc<Self>) { self.0.fetch_add(1, Ordering::Relaxed); }
+            }
+            let wakes = Arc::new(WakeCount(std::sync::atomic::AtomicUsize::new(0)));
+            let waker = std::task::Waker::from(wakes.clone());
+            let mut cx = std::task::Context::from_waker(&waker);
+            let mut second = fs.destroy();
+            assert!(second.as_mut().poll(&mut cx).is_pending());
             proceed_tx.send(()).unwrap();
             let first = first.join().unwrap();
-            let second = second.join().unwrap();
-            assert!(
-                premature.is_err(),
-                "second destroy completed during restoration: {premature:?}"
-            );
+            assert_eq!(wakes.0.load(Ordering::Relaxed), 1);
+            let std::task::Poll::Ready(second) = second.as_mut().poll(&mut cx) else {
+                panic!("destruction did not settle after restoration");
+            };
             assert_eq!(first, Err("EIO: restore failed".into()));
             assert_eq!(second, first);
         });

@@ -7,7 +7,9 @@ pub mod parser;
 
 use crate::backend::{BackendMode, HybridBackend, RustCommand};
 use crate::budget::ShellLimits;
-use crate::fs::{MemoryVfs, SafeBashFs, normalize_posix_path};
+use crate::fs::{MemoryVfs, normalize_posix_path};
+use crate::vfs::fuse::FuseFileSystem;
+use crate::vfs::fuse_runtime::{FuseMkdirPathOptions, mkdir_fuse_path, run_fuse_future};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -42,7 +44,7 @@ pub struct ShellOptions {
 #[derive(Clone, Default)]
 pub struct ExecOptions {
     /// Filesystem for this execution only. Defaults to the shell’s filesystem.
-    pub fs: Option<Arc<dyn SafeBashFs>>,
+    pub fs: Option<Arc<dyn FuseFileSystem>>,
     pub cwd: Option<String>,
     pub stdin: Option<String>,
     pub timeout_ms: Option<u64>,
@@ -60,7 +62,7 @@ pub struct ExecOutput {
 
 #[derive(Clone)]
 pub struct Shell {
-    pub(crate) fs: Arc<dyn SafeBashFs>,
+    pub(crate) fs: Arc<dyn FuseFileSystem>,
     cwd: String,
     env: BTreeMap<String, String>,
     pub(crate) backend: HybridBackend,
@@ -68,13 +70,15 @@ pub struct Shell {
 }
 
 impl Shell {
-    pub fn new(fs: Arc<dyn SafeBashFs>, options: ShellOptions) -> Self {
+    pub fn new(fs: Arc<dyn FuseFileSystem>, options: ShellOptions) -> Self {
         let cwd = options
             .cwd
             .as_deref()
             .map(normalize_posix_path)
             .unwrap_or_else(|| "/".to_string());
-        let _ = fs.mkdir_all(&cwd);
+        let _ = run_fuse_future(mkdir_fuse_path(fs.as_ref(), cwd.as_bytes(), &FuseMkdirPathOptions {
+            recursive: true, ..Default::default()
+        }));
         let mut env = options.env;
         // Internal bindings start with NUL, which cannot occur in an environment name.
         env.retain(|key, _| !key.contains('\0'));
@@ -98,7 +102,7 @@ impl Shell {
 
     pub fn with_memory_fs() -> (Self, MemoryVfs) {
         let vfs = MemoryVfs::new();
-        let shell = Self::new(Arc::new(vfs.clone()), ShellOptions::default());
+        let shell = Self::new(Arc::new(vfs.fuse()), ShellOptions::default());
         (shell, vfs)
     }
 
@@ -165,7 +169,7 @@ impl Shell {
         &self.env
     }
 
-    pub fn fs(&self) -> &Arc<dyn SafeBashFs> {
+    pub fn fs(&self) -> &Arc<dyn FuseFileSystem> {
         &self.fs
     }
 
@@ -210,7 +214,7 @@ impl Shell {
             self.set_env(&k, &v);
         }
         let stdin = options.stdin.as_deref();
-        let fs = options.fs.as_deref().unwrap_or(self.fs.as_ref());
+        let fs = options.fs.as_ref().unwrap_or(&self.fs);
 
         if self.backend.mode != BackendMode::TypeScriptOnly
             && let Some(native_res) = self.backend.execute_native_input(
@@ -221,7 +225,7 @@ impl Shell {
                 stream,
                 options.timeout_ms,
                 &self.limits,
-                fs,
+                fs.clone(),
             )
         {
             let mut res = native_res?;

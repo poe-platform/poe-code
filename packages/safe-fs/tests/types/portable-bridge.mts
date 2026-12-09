@@ -1,7 +1,7 @@
-import { createFsBridge, MemoryFileSystem, type FsBridgeCodec } from "../../src/core.js";
+import { createFsBridge, createMemoryFuseFileSystem, type FsBridgeCodec } from "../../src/core.js";
 
 declare const codec: FsBridgeCodec;
-const bridge = createFsBridge(new MemoryFileSystem(), { codec });
+const bridge = createFsBridge(createMemoryFuseFileSystem(), { codec });
 const bytes: Promise<Uint8Array> = bridge.readFile("/file");
 const text: Promise<string> = bridge.readFile("/file", "utf8");
 const name: Promise<Uint8Array> = bridge.readlink("/link", "buffer");

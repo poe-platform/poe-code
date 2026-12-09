@@ -68,6 +68,7 @@ fn publication_is_private_and_keeps_replaced_handles_alive() {
         .open(
             old.ino,
             &FuseOpenOptions {
+                sync: false,
                 access: FuseAccess::ReadWrite,
                 write_operation: None,
                 special: None,
@@ -324,6 +325,7 @@ fn backup_uses_independent_bytes_and_preserve_identity_updates_aliases() {
             .open(
                 entry.ino,
                 &FuseOpenOptions {
+                    sync: false,
                     access: FuseAccess::ReadWrite,
                     write_operation: None,
                     special: None,

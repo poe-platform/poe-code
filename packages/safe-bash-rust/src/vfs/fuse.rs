@@ -63,6 +63,8 @@ pub enum FuseWriteOperation {
 
 #[derive(Clone, Copy, Debug)]
 pub struct FuseOpenOptions {
+    /// Require synchronization support before acquiring a handle.
+    pub sync: bool,
     /// Require this payload operation before acquiring the handle.
     pub write_operation: Option<FuseWriteOperation>,
     pub access: FuseAccess,
@@ -196,6 +198,8 @@ pub enum FuseCreateFlag {
 }
 
 pub struct FuseCreateOptions<'a> {
+    /// Require synchronization support before creating or truncating.
+    pub sync: bool,
     /// Refuse unsupported payload operations before creating or truncating.
     pub write_operation: Option<FuseWriteOperation>,
     pub mutation: FuseMutationOptions<'a>,
@@ -212,6 +216,7 @@ pub struct FuseCreateOptions<'a> {
 impl Default for FuseCreateOptions<'_> {
     fn default() -> Self {
         Self {
+            sync: false,
             write_operation: None,
             mutation: FuseMutationOptions::default(),
             expected: FuseExpected::Any,
@@ -669,6 +674,8 @@ pub trait FuseFileSystem: Send + Sync {
     }
     /// Declares whether the optional fsync operation is implemented. Runtime
     /// writes check this before creating, truncating or pulling producer data.
+    /// A routing view may return true if any target supports it, but must honor
+    /// the sync request in open/create before any effects on the selected core.
     fn supports_fsync(&self) -> bool {
         false
     }

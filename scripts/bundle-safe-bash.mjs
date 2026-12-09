@@ -241,6 +241,7 @@ export function resolveBrowserShellBuild(rootDir, { alias = {}, external = [], i
       "commands/python/executor.browser": path.join(directory, "src/commands/python/executor.ts"),
       "commands/python/worker.browser": path.join(directory, "src/commands/python/worker.ts"),
       "commands/op/index.browser": path.join(directory, "src/commands/op/index.ts"),
+      "commands/mcpfs/index.browser": path.join(directory, "src/commands/mcpfs/index.ts"),
       "commands/llm/index.browser": path.join(directory, "src/commands/llm/index.ts"),
       "commands/llm/providers/index.browser": path.join(directory, "src/commands/llm/providers/index.ts"),
       "commands/llm/collections.browser": path.join(directory, "src/commands/llm/collections.ts"),

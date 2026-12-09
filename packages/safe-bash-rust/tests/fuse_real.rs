@@ -345,7 +345,7 @@ fn real_namespace_mutations_use_retained_parents_and_preserve_handles() {
     fs.release(created.entry.ino, created.fh, &Default::default()).unwrap();
     fs.forget(created.entry.ino, 2).unwrap();
     let dir =
-        fuse_async::block_on(fs.mkdir(parent.ino, b"empty", 0o700, &Default::default())).unwrap();
+        fuse_async::block_on(fs.mkdir(parent.ino, b"empty", Some(0o700), &Default::default())).unwrap();
     fs.forget(dir.entry.ino, 1).unwrap();
     fuse_async::block_on(fs.rmdir(parent.ino, b"empty", &Default::default())).unwrap();
     let link = fuse_async::block_on(fs.symlink(parent.ino, b"link", b"hard", &Default::default()))
@@ -538,7 +538,7 @@ fn real_directory_modes_restore_retained_inodes_and_refuse_foreign_changes() {
     let created = fuse_async::block_on(fs.mkdir(
         fs.root(),
         b"dir",
-        0o700,
+        Some(0o700),
         &FuseMkdirOptions {
             restore_mode: Some(0o500),
             ..Default::default()
@@ -575,7 +575,7 @@ fn real_directory_modes_restore_retained_inodes_and_refuse_foreign_changes() {
     let changed = fuse_async::block_on(fs.mkdir(
         fs.root(),
         b"changed",
-        0o700,
+        Some(0o700),
         &FuseMkdirOptions {
             restore_mode: Some(0o500),
             ..Default::default()
@@ -610,7 +610,7 @@ fn real_destroy_settles_all_mode_restores_and_caches_failure() {
     let bad = fuse_async::block_on(fs.mkdir(
         fs.root(),
         b"bad",
-        0o700,
+        Some(0o700),
         &FuseMkdirOptions {
             restore_mode: Some(0o500),
             ..Default::default()
@@ -620,7 +620,7 @@ fn real_destroy_settles_all_mode_restores_and_caches_failure() {
     let good = fuse_async::block_on(fs.mkdir(
         fs.root(),
         b"good",
-        0o700,
+        Some(0o700),
         &FuseMkdirOptions {
             restore_mode: Some(0o500),
             ..Default::default()

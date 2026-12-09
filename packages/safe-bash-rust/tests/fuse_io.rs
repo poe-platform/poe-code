@@ -33,6 +33,50 @@ fn stream_reads_retained_inode_incrementally_after_replacement() {
 }
 
 #[test]
+fn bounded_stream_keeps_the_open_size_and_any_shorter_range() {
+    let storage = MemoryVfs::new();
+    let fs = storage.fuse();
+    for (end, expected) in [(None, b"abc".as_slice()), (Some(2), b"ab")] {
+        fuse_async::block_on(write_fuse_file(&fs, b"/input", b"abc", &Default::default())).unwrap();
+        let mut stream = fuse_async::block_on(read_fuse_file_stream(
+            &fs,
+            b"/input",
+            &FuseReadOptions {
+                end_exclusive: end,
+                chunk_size: 1,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        fuse_async::block_on(write_fuse_file(
+            &fs,
+            b"/input",
+            b"new bytes",
+            &OpenFuseOutputOptions {
+                flag: FuseCreateFlag::Append,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        stream.limit_to_open_size();
+        let chunks = stream.collect::<Result<Vec<_>, _>>().unwrap();
+        assert_eq!(chunks.concat(), expected);
+    }
+    let mut stream = fuse_async::block_on(read_fuse_file_stream(
+        &fs,
+        b"/dev/zero",
+        &FuseReadOptions {
+            chunk_size: 2,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    stream.limit_to_open_size();
+    assert_eq!(stream.next().unwrap().unwrap(), vec![0, 0]);
+    stream.close().unwrap();
+}
+
+#[test]
 fn explicit_open_owns_handle_and_lookup_until_released() {
     let storage = MemoryVfs::new();
     storage.write_file("/file", b"old").unwrap();

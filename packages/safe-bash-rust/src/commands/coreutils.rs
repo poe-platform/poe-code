@@ -1,3 +1,4 @@
+pub(crate) mod cat;
 pub(super) mod fmt_quote;
 mod fold_widths;
 mod sort_keys;
@@ -8,6 +9,8 @@ mod tac_regex;
 use super::{CommandFailure, CommandInput};
 use crate::shell::builtins::BuiltinOutcome;
 use crate::vfs::path::absolute_operand;
+use crate::vfs::fuse::FuseFileSystem;
+use crate::ExecutionBudget;
 use crate::vfs::{SafeBashFs, dirname_posix_path, resolve_posix_path, stream_string_to_bytes};
 use sort_record::Record as SortRecord;
 use std::collections::{BTreeMap, BTreeSet};
@@ -18,7 +21,8 @@ pub fn try_run_coreutil(
     stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Option<BuiltinOutcome> {
     try_run_coreutil_with_input(
         cmd,
@@ -30,6 +34,7 @@ pub fn try_run_coreutil(
         cwd,
         env,
         fs,
+        budget,
         &mut super::capture_write,
     )
     .unwrap_or_else(|e| Some(e.diagnose("shell: line 1: ")))
@@ -41,7 +46,8 @@ pub(super) fn try_run_coreutil_with_input(
     input: CommandInput,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     write: &mut super::CommandWriter,
 ) -> Result<Option<BuiltinOutcome>, CommandFailure> {
     if cmd == "envsubst" {
@@ -53,7 +59,7 @@ pub(super) fn try_run_coreutil_with_input(
             });
     }
     if cmd == "date" {
-        return cmd_date(args, input, cwd, env, fs).map(Some);
+        return cmd_date(args, input, cwd, env, fs, budget).map(Some);
     }
     if let Some(info) = gnu_information_sync(cmd, args, env.contains_key("POSIXLY_CORRECT")) {
         return Ok(Some(info));
@@ -64,13 +70,16 @@ pub(super) fn try_run_coreutil_with_input(
             Err(out) => return Ok(Some(out)),
         };
         let mut out = ok_out("");
-        let mut remaining = fs.remaining_output_bytes();
+        let mut remaining = budget.remaining_output_bytes();
         let size = crate::vfs::stream_byte_len(&batch);
         loop {
             if size > remaining {
                 return Err(CommandFailure {
                     output: out,
-                    message: fs.limit_error("maxOutputBytes", fs.shell_limits().max_output_bytes),
+                    message: budget.record_exceeded(crate::ShellLimits::limit_error(
+                        "maxOutputBytes",
+                        budget.limits.max_output_bytes,
+                    )),
                 });
             }
             if !write(1, &batch, &mut out) {
@@ -80,45 +89,49 @@ pub(super) fn try_run_coreutil_with_input(
         }
     }
     if cmd == "tsort" {
-        return Ok(Some(cmd_tsort(args, input, cwd, env, fs, write)));
+        return Ok(Some(cmd_tsort(args, input, cwd, env, fs, budget, write)));
     }
     if cmd == "shuf" {
-        return Ok(Some(cmd_shuf(args, input, cwd, env, fs, write)));
+        return Ok(Some(cmd_shuf(args, input, cwd, env, fs, budget, write)));
     }
     if cmd == "dd" {
-        return Ok(Some(cmd_dd(args, input, cwd, env, fs, write)));
+        return Ok(Some(cmd_dd(args, input, cwd, env, fs, budget, write)));
     }
     if cmd == "cat" {
-        return Ok(Some(cmd_cat(args, input, cwd, fs, write)));
+        return Ok(Some(crate::vfs::fuse_runtime::run_fuse_future(
+            cat::cmd_cat(args, input, cwd, fs, budget, write),
+        )));
     }
     if matches!(cmd, "less" | "more") {
-        return Ok(Some(cmd_less_more(cmd, args, input, cwd, fs, write)));
+        return Ok(Some(cmd_less_more(
+            cmd, args, input, cwd, fs, budget, write,
+        )));
     }
     if cmd == "expand" {
-        return Ok(Some(cmd_expand(args, input, cwd, fs, write)));
+        return Ok(Some(cmd_expand(args, input, cwd, fs, budget, write)));
     }
     if cmd == "unexpand" {
-        return Ok(Some(cmd_unexpand(args, input, cwd, fs, write)));
+        return Ok(Some(cmd_unexpand(args, input, cwd, fs, budget, write)));
     }
     if cmd == "rev" {
-        return Ok(Some(cmd_rev(args, input, cwd, env, fs, write)));
+        return Ok(Some(cmd_rev(args, input, cwd, env, fs, budget, write)));
     }
     if cmd == "fold" {
-        return Ok(Some(cmd_fold(args, input, cwd, env, fs, write)));
+        return Ok(Some(cmd_fold(args, input, cwd, env, fs, budget, write)));
     }
     if cmd == "pr" {
-        return Ok(Some(cmd_pr(args, input, cwd, env, fs, write)));
+        return Ok(Some(cmd_pr(args, input, cwd, env, fs, budget, write)));
     }
     if cmd == "nl" {
-        return Ok(Some(cmd_nl(args, input, cwd, fs, write)));
+        return Ok(Some(cmd_nl(args, input, cwd, fs, budget, write)));
     }
     if cmd == "tee" {
-        return Ok(Some(cmd_tee(args, input, cwd, env, fs, write)));
+        return Ok(Some(cmd_tee(args, input, cwd, env, fs, budget, write)));
     }
     if cmd == "tr" {
         return Ok(Some(cmd_tr(args, input, write)));
     }
-    Ok(match coreutil(cmd, args, input, cwd, env, fs) {
+    Ok(match coreutil(cmd, args, input, cwd, env, fs, budget) {
         Ok(out) => out,
         Err(error) => Some(err_out(&format!("{cmd}: {error}\n"), 1)),
     })
@@ -130,46 +143,47 @@ fn coreutil(
     input: CommandInput,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Result<Option<BuiltinOutcome>, String> {
     Ok(Some(match cmd {
-        "wc" => cmd_wc(args, input, cwd, env, fs),
-        "head" | "tail" => run_head_or_tail(cmd, args, input, cwd, fs),
-        "sort" => cmd_sort(args, input, cwd, env, fs),
-        "uniq" => cmd_uniq(args, input, cwd, env, fs),
-        "cut" => cmd_cut(args, input, cwd, env, fs),
-        "tac" => cmd_tac(args, input, cwd, fs),
-        "paste" => cmd_paste(args, input, cwd, fs),
-        "join" => cmd_join(args, input, cwd, fs),
-        "comm" => cmd_comm(args, input, cwd, fs),
+        "wc" => cmd_wc(args, input, cwd, env, fs, budget),
+        "head" | "tail" => run_head_or_tail(cmd, args, input, cwd, fs, budget),
+        "sort" => cmd_sort(args, input, cwd, env, fs, budget),
+        "uniq" => cmd_uniq(args, input, cwd, env, fs, budget),
+        "cut" => cmd_cut(args, input, cwd, env, fs, budget),
+        "tac" => cmd_tac(args, input, cwd, fs, budget),
+        "paste" => cmd_paste(args, input, cwd, fs, budget),
+        "join" => cmd_join(args, input, cwd, fs, budget),
+        "comm" => cmd_comm(args, input, cwd, fs, budget),
         "getopt" => cmd_getopt(args, env),
-        "dos2unix" => cmd_dos2unix(args, input.buffered()?, cwd, fs, false),
-        "unix2dos" => cmd_dos2unix(args, input.buffered()?, cwd, fs, true),
-        "iconv" => cmd_iconv(args, input.buffered()?, cwd, env, fs),
-        "sponge" => cmd_sponge(args, input.buffered()?, cwd, fs),
+        "dos2unix" => cmd_dos2unix(args, input.buffered()?, cwd, fs, budget, false),
+        "unix2dos" => cmd_dos2unix(args, input.buffered()?, cwd, fs, budget, true),
+        "iconv" => cmd_iconv(args, input.buffered()?, cwd, env, fs, budget),
+        "sponge" => cmd_sponge(args, input.buffered()?, cwd, fs, budget),
         "seq" => cmd_seq(args),
         "basename" | "dirname" => cmd_pathname(cmd, args, env),
         "env" | "printenv" => cmd_printenv(args, env),
         "cal" | "ncal" => cmd_cal(cmd, args, env),
-        "getconf" => cmd_getconf(args, cwd, fs),
+        "getconf" => cmd_getconf(args, cwd, fs, budget),
         "locale" => cmd_locale(args, env),
-        "pathchk" => cmd_pathchk(args, cwd, fs),
+        "pathchk" => cmd_pathchk(args, cwd, fs, budget),
         "expr" => cmd_expr(args, env),
-        "bc" => cmd_bc(args, input.buffered()?, cwd, fs),
-        "numfmt" => cmd_numfmt(args, input, env, fs),
-        "uname" => cmd_uname(args, env, fs),
-        "whoami" => cmd_whoami(args, env, fs),
-        "hostname" => cmd_hostname(args, cwd, env, fs),
+        "bc" => cmd_bc(args, input.buffered()?, cwd, fs, budget),
+        "numfmt" => cmd_numfmt(args, input, env, fs, budget),
+        "uname" => cmd_uname(args, env, fs, budget),
+        "whoami" => cmd_whoami(args, env, fs, budget),
+        "hostname" => cmd_hostname(args, cwd, env, fs, budget),
         "nproc" => cmd_nproc(args, env),
-        "id" => cmd_id(args, env, fs),
+        "id" => cmd_id(args, env, fs, budget),
         "sleep" => cmd_sleep(args, env),
         "factor" => cmd_factor(args, input, env.contains_key("POSIXLY_CORRECT")),
-        "truncate" => cmd_truncate(args, cwd, env, fs),
-        "fmt" => cmd_fmt(args, input, cwd, env, fs),
-        "csplit" => cmd_csplit(args, input.buffered()?, cwd, env, fs),
-        "column" => cmd_column(args, input.buffered()?, cwd, fs),
-        "split" => cmd_split(args, input.buffered()?, cwd, env, fs),
-        "install" => cmd_install(args, cwd, env, fs),
+        "truncate" => cmd_truncate(args, cwd, env, fs, budget),
+        "fmt" => cmd_fmt(args, input, cwd, env, fs, budget),
+        "csplit" => cmd_csplit(args, input.buffered()?, cwd, env, fs, budget),
+        "column" => cmd_column(args, input.buffered()?, cwd, fs, budget),
+        "split" => cmd_split(args, input.buffered()?, cwd, env, fs, budget),
+        "install" => cmd_install(args, cwd, env, fs, budget),
         _ => return Ok(None),
     }))
 }
@@ -1030,95 +1044,6 @@ pub(crate) fn cat_filter(
             true
         },
     ))
-}
-
-fn cmd_cat(
-    args: &[String],
-    mut stdin: CommandInput,
-    cwd: &str,
-    fs: &dyn SafeBashFs,
-    write: &mut super::CommandWriter,
-) -> BuiltinOutcome {
-    let (files, mut filter) = match cat_filter(args) {
-        Ok(parsed) => parsed,
-        Err(out) => return out,
-    };
-    let mut out = ok_out("");
-    let path_caps = |p: &str| fs.has_path_capabilities() || p == "/dev" || p.starts_with("/dev/");
-    // The command checks every named operand before it starts reading stdin or files.
-    let check_all = files
-        .iter()
-        .any(|f| f != "-" && path_caps(&absolute_operand(cwd, f)));
-    if check_all {
-        for f in &files {
-            if f != "-" && !f.is_empty() && fs.command_descriptor_op().is_err() {
-                return out;
-            }
-        }
-    }
-    for f in &files {
-        let mut writable = true;
-        let mut consume = |chunk: &[u8]| {
-            writable = filter(chunk, false, &mut |bytes| {
-                write(1, &crate::vfs::bytes_to_stream_string(bytes), &mut out)
-            });
-            writable
-        };
-        let result = if f == "-" {
-            stdin.read_stdin(consume)
-        } else {
-            let p = absolute_operand(cwd, f);
-            (|| {
-                if p.is_empty() {
-                    return Err("ENOENT: no such file or directory".into());
-                }
-                let mut available = fs.max_input_bytes();
-                let mut read = |bytes: &[u8]| {
-                    available = available
-                        .checked_sub(bytes.len())
-                        .ok_or_else(|| fs.limit_error("maxInputBytes", fs.max_input_bytes()))?;
-                    Ok(consume(bytes))
-                };
-                if !path_caps(&p) && fs.supplies_single_chunk_input() {
-                    return fs.read_chunks(&p, &mut read);
-                }
-                // The input adapter checks requirements and then resolves the read capability.
-                let admitted = path_caps(&p) && fs.access_path(&p, true).is_ok();
-                let (path, st) = fs
-                    .inspect_command_entry(&p, true, "capabilitiesFor")
-                    .inspect_err(|_| {
-                        // An absent final entry still gets as far as opening the read stream.
-                        if admitted {
-                            let _ = fs.command_descriptor_op();
-                        }
-                    })?;
-                if st.mode & 0o170000 != 0o100000 {
-                    return fs.read_chunks(&path, &mut read);
-                }
-                // Named regular files end at the size seen on open, even if stdout appends to them.
-                let mut left = st.size;
-                fs.read_chunks(&path, &mut |chunk| {
-                    let n = left.min(chunk.len() as u64) as usize;
-                    left -= n as u64;
-                    Ok(read(&chunk[..n])? && left != 0)
-                })
-            })()
-            .map_err(|e| stream_file_error(e, "readStream", &p))
-        };
-        if !writable {
-            return out;
-        }
-        if let Err(e) = result {
-            out.exit_code = 1;
-            if !write(2, &format!("cat: {e}\n"), &mut out) {
-                return out;
-            }
-        }
-    }
-    filter(&[], true, &mut |bytes| {
-        write(1, &crate::vfs::bytes_to_stream_string(bytes), &mut out)
-    });
-    out
 }
 
 fn head_tail_normalize_args(name: &str, arguments: &[String]) -> Vec<String> {
@@ -11655,11 +11580,15 @@ fn cmd_pathchk(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
     }
 }
 
-fn resolve_effective_hostname(env: &BTreeMap<String, String>, fs: &dyn SafeBashFs) -> String {
+fn resolve_effective_hostname(
+    env: &BTreeMap<String, String>,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+) -> String {
     if let Some(h) = env.get("HOSTNAME").filter(|s| !s.is_empty()) {
         return h.clone();
     }
-    if let Ok(bytes) = fs.read_file("/etc/hostname") {
+    if let Ok(bytes) = super::collect_operand(fs, budget, "/etc/hostname") {
         let s = String::from_utf8_lossy(&bytes).trim().to_string();
         if !s.is_empty() {
             return s;
@@ -11671,7 +11600,8 @@ fn resolve_effective_hostname(env: &BTreeMap<String, String>, fs: &dyn SafeBashF
 fn cmd_whoami(
     args: &[String],
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut end_of_options = false;
     let mut operand = None;
@@ -11733,7 +11663,7 @@ fn cmd_whoami(
     });
     let mut username: Option<String> = None;
     if let Some(uid_num) = euid {
-        if let Ok(bytes) = fs.read_file("/etc/passwd") {
+        if let Ok(bytes) = super::collect_operand(fs, budget, "/etc/passwd") {
             let text = String::from_utf8_lossy(&bytes);
             for line in text.lines() {
                 let trimmed = line.trim();
@@ -11767,9 +11697,10 @@ fn cmd_whoami(
 fn read_hostname_file_line(
     cwd: &str,
     file_path: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Result<String, String> {
-    let bytes = fs.read_file(&absolute_operand(cwd, file_path))?;
+    let bytes = super::collect_operand(fs, budget, &absolute_operand(cwd, file_path))?;
     let text = String::from_utf8_lossy(&bytes);
     for line in text.lines() {
         let stripped = line.split('#').next().unwrap_or("").trim();
@@ -11784,7 +11715,8 @@ fn cmd_hostname(
     args: &[String],
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut mode = "default";
     let mut file_source: Option<String> = None;
@@ -11884,7 +11816,7 @@ fn cmd_hostname(
     if file_source.is_some() || operands.len() == 1 {
         let mut new_host = operands.first().cloned().unwrap_or_default();
         if let Some(ref src_path) = file_source {
-            new_host = match read_hostname_file_line(cwd, src_path, fs) {
+            new_host = match read_hostname_file_line(cwd, src_path, fs, budget) {
                 Ok(host) => host,
                 Err(error) => {
                     return err_out(&format!("hostname: {}\n", file_error_reason(&error)), 1);
@@ -11897,12 +11829,27 @@ fn cmd_hostname(
         if !is_root {
             return err_out("hostname: you must be root to change the host name\n", 1);
         }
-        let _ = fs.mkdir_all("/etc");
-        let _ = fs.write_file("/etc/hostname", format!("{new_host}\n").as_bytes());
+        if let Ok(resolution) = budget.fuse_path_options("/etc") {
+            let options = crate::vfs::fuse_runtime::FuseMkdirPathOptions {
+                recursive: true,
+                resolution,
+                ..Default::default()
+            };
+            let _ = crate::vfs::fuse_runtime::run_fuse_future(
+                crate::vfs::fuse_runtime::mkdir_fuse_path(fs, b"/etc", &options),
+            );
+        }
+        let _ = super::write_operand(
+            fs,
+            budget,
+            "/etc/hostname",
+            format!("{new_host}\n").as_bytes(),
+            crate::vfs::fuse::FuseCreateFlag::Write,
+        );
         return ok_out("");
     }
 
-    let vfs_host = read_hostname_file_line(cwd, "/etc/hostname", fs).unwrap_or_default();
+    let vfs_host = read_hostname_file_line(cwd, "/etc/hostname", fs, budget).unwrap_or_default();
     let raw_host = if !vfs_host.is_empty() {
         vfs_host
     } else if let Some(h) = env.get("HOSTNAME").filter(|s| !s.is_empty()) {
@@ -12010,7 +11957,8 @@ fn cmd_nproc(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome 
 fn cmd_uname(
     args: &[String],
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut show_s = false;
     let mut show_n = false;
@@ -12076,7 +12024,7 @@ fn cmd_uname(
         .get("UNAME_N")
         .filter(|s| !s.is_empty())
         .cloned()
-        .unwrap_or_else(|| resolve_effective_hostname(env, fs));
+        .unwrap_or_else(|| resolve_effective_hostname(env, fs, budget));
     let release = env
         .get("UNAME_R")
         .map(|s| s.as_str())
@@ -12124,7 +12072,7 @@ fn cmd_uname(
     ok_out(&format!("{}\n", parts.join(" ")))
 }
 
-fn cmd_id(args: &[String], env: &BTreeMap<String, String>, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_id(args: &[String], env: &BTreeMap<String, String>, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     #[derive(Clone)]
     struct IdAccount {
         uid: u32,
@@ -12232,7 +12180,7 @@ fn cmd_id(args: &[String], env: &BTreeMap<String, String>, fs: &dyn SafeBashFs) 
 
     let mut vfs_accounts: Vec<IdAccount> = Vec::new();
     let mut group_by_gid: Vec<(u32, String, Vec<String>)> = Vec::new();
-    if let Ok(gr_bytes) = fs.read_file("/etc/group") {
+    if let Ok(gr_bytes) = super::collect_operand(fs, budget, "/etc/group") {
         for line in String::from_utf8_lossy(&gr_bytes).lines() {
             let trimmed = line.trim();
             if trimmed.is_empty() || trimmed.starts_with('#') {
@@ -12256,7 +12204,7 @@ fn cmd_id(args: &[String], env: &BTreeMap<String, String>, fs: &dyn SafeBashFs) 
             group_by_gid.push((gid, cols[0].to_string(), members));
         }
     }
-    if let Ok(pw_bytes) = fs.read_file("/etc/passwd") {
+    if let Ok(pw_bytes) = super::collect_operand(fs, budget, "/etc/passwd") {
         for line in String::from_utf8_lossy(&pw_bytes).lines() {
             let trimmed = line.trim();
             if trimmed.is_empty() || trimmed.starts_with('#') {

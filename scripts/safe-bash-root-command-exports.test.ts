@@ -92,10 +92,9 @@ it("registers every command and engine with its qualified platform profile", () 
     const profile = metadata.poeCode.integration.privateWorkspaces[name];
     if (name === "safe-bash-command-tesseract" || name === "safe-bash-command-ocrmypdf") {
       expect(profile, name).not.toHaveProperty("portable");
-      expect(profile.peerDependencies).toEqual({ "@poe-platform/tesseract": "^0.1.0" });
-      expect(profile.peerDependenciesMeta).toEqual({ "@poe-platform/tesseract": { optional: true } });
-      expect(manifest.peerDependencies).toEqual(profile.peerDependencies);
-      expect(manifest.peerDependenciesMeta).toEqual(profile.peerDependenciesMeta);
+      expect(profile.devDependencies).toHaveProperty("@poe-platform/tesseract", "^0.1.0");
+      expect(profile).not.toHaveProperty("peerDependencies");
+      expect(manifest).not.toHaveProperty("peerDependencies");
     } else expect(profile, name).toHaveProperty("portable", true);
     expect(profile, name).toMatchObject({
       version: manifest.version,

@@ -227,6 +227,11 @@ pub struct FuseRemoveOptions<'a> {
     pub return_receipt: bool,
 }
 
+pub struct FuseTreeRemoveOptions<'a> {
+    pub mutation: FuseMutationOptions<'a>,
+    pub expected: FuseRevision,
+}
+
 #[derive(Clone, Debug)]
 pub struct FuseRemovalReceipt {
     pub entry: FuseStat,
@@ -413,6 +418,15 @@ pub trait FuseFileSystem: Send + Sync {
         _options: &FuseRemoveOptions<'_>,
     ) -> Result<Option<FuseRemovalReceipt>, String> {
         Err("ENOTSUP: directory removal unavailable".into())
+    }
+    /// Atomically remove the observed directory tree without invoking trash.
+    fn remove_tree(
+        &self,
+        _parent: FuseInode,
+        _name: &[u8],
+        _options: &FuseTreeRemoveOptions<'_>,
+    ) -> Result<(), String> {
+        Err("ENOTSUP: atomic tree removal unavailable".into())
     }
     fn symlink(
         &self,

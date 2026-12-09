@@ -1,0 +1,5 @@
+0	empty	OK
+0	child	EACCES
+320	child	EACCES
+448	child	OK
+448	locked-child	EACCES

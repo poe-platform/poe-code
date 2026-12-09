@@ -2079,28 +2079,37 @@ impl MemoryVfs {
                 return Err("EACCES: permission denied".into());
             }
             if directory {
-                let prefix = format!("{resolved}/");
-                let mut children = Vec::new();
-                for (child, _) in guard
-                    .nodes
-                    .range(prefix.clone()..)
-                    .take_while(|(k, _)| k.starts_with(&prefix))
-                {
-                    let (parent, _) = child.rsplit_once('/').unwrap();
-                    if !matches!(guard.nodes.get(parent), Some(MemoryNode::Directory { mode, .. }) if mode & 0o700 == 0o700)
-                    {
-                        return Err("EACCES: permission denied".into());
-                    }
-                    children.push(child.clone());
-                }
-                for child in children {
-                    Self::unlink_locked(&mut guard, &child);
-                }
+                Self::remove_descendants_locked(&mut guard, &resolved)?;
             }
         }
         Self::unlink_locked(&mut guard, &resolved);
         self.bump_generation();
         Ok(true)
+    }
+
+    // Inspect all descendants before the first unlink. The caller has already
+    // admitted the retained root binding and holds the namespace write lock.
+    fn remove_descendants_locked(state: &mut MemoryState, path: &str) -> Result<(), String> {
+        let prefix = format!("{path}/");
+        let mut children = Vec::new();
+        for (child, _) in state
+            .nodes
+            .range(prefix.clone()..)
+            .take_while(|(key, _)| key.starts_with(&prefix))
+        {
+            let (parent, _) = child.rsplit_once('/').unwrap();
+            if !matches!(state.nodes.get(parent), Some(MemoryNode::Directory { mode, .. }) if mode & 0o700 == 0o700)
+            {
+                return Err("EACCES: permission denied".into());
+            }
+            children.push(child.clone());
+        }
+        // Empty children before detaching their parents so retained directory
+        // generations record the removal and reject older continuation cookies.
+        for child in children.into_iter().rev() {
+            Self::unlink_locked(state, &child);
+        }
+        Ok(())
     }
 
     fn unlink_locked(guard: &mut MemoryState, k: &str) {

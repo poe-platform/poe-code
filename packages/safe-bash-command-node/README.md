@@ -240,7 +240,7 @@ The reference owner closes admission at the actual entry-return marker after req
 
 ## QuickJS profile
 
-Run JavaScript in QuickJS with the same safe-fs filesystem and command registry as your safe-bash shell. Guest code receives virtual Node APIs; it cannot load native Node modules or start host processes.
+Run JavaScript in QuickJS-NG with the same safe-fs filesystem and command registry as your safe-bash shell. Guest code receives virtual Node APIs; it cannot load native Node modules or start host processes. This profile currently requires explicit registration; the default Node command still uses SafeJS.
 
 ```ts
 import { Shell, createMemoryFileSystem, standardCommands } from '@poe-platform/safe-bash';
@@ -255,9 +255,9 @@ console.log(result.stdout); // 42
 
 | Capability | Supported interface |
 | --- | --- |
-| JavaScript | QuickJS ECMAScript, `node -e`, `node -p`, virtual script files, stdin scripts, `--` |
+| JavaScript | QuickJS-NG ECMAScript, `node -e`, `node -p`, virtual script files, stdin scripts, `--` |
 | Modules | CommonJS `require`, ES modules in `.mjs` files or `--input-type=module`, dynamic imports and top-level `await`; explicit virtual filenames and bundled package names |
-| Libraries | Bundled `pdf-lib` 1.17.1, `docx` 9.16.2, `jszip` 3.10.2, `pptxgenjs` 4.0.1, React/ReactDOM 19.3.1, and `react-icons` 5.7.0 catalogs; ordinary `require(...)`, no installation |
+| Libraries | Bundled `pdf-lib` 1.17.1, `pdfjs-dist` 6.5.438, `docx` 9.16.2, `jszip` 3.10.2, `pptxgenjs` 4.0.1, React/ReactDOM 19.3.1, and `react-icons` 5.7.0 catalogs; ordinary `require(...)`, no installation |
 | Files | `fs.readFileSync`, `writeFileSync`, `existsSync`, `statSync`, `mkdirSync`; promise-based `readFile`/`writeFile` via `fs.promises` or `fs/promises`; `node:` aliases |
 | Processes | `child_process.execSync` through safe-bash `sh -c`; `execFileSync` through literal safe-bash dispatch; `encoding` option |
 | Data | `Buffer.from`, `alloc`, `concat`, byte length/encoding checks, shared slices; `TextEncoder`, streaming `TextDecoder` |
@@ -266,6 +266,8 @@ console.log(result.stdout); // 42
 | Context | Virtual `process.argv`, `process.env`, `process.cwd()`, `process.exitCode` |
 
 PptxGenJS can write decks and read local image paths directly from the virtual filesystem. Render React icons using `require("react-dom/server").renderToStaticMarkup(...)`; icon catalogs use their usual subpaths such as `react-icons/fa`. With the shell’s `rsvg-convert` command registered, convert SVG icons to PNG through `child_process.execFileSync` and add those PNG paths to slides. ReactDOM streaming APIs and DOM rendering are not currently supported.
+
+PDF.js supports byte-backed parsing, page information, metadata and text extraction through `getDocument({ data: bytes })`. Its bundled worker runs in-process. Canvas rendering, URL fetching, and external font/WASM assets are not currently supported. Guest web primitives include Blob, structured cloning with ArrayBuffer transfer, URL, DOMException, AbortController and Web Streams; they do not grant network access.
 
 CommonJS and ES module package imports share an invocation-local cache. Bundled libraries and builtins support named/default imports; local `.cjs` and `.json` files support default imports. Unsettled top-level `await` fails the command. General package-directory resolution is unavailable.
 

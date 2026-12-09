@@ -1,4 +1,5 @@
 import { bufferSource } from './commands/node/buffer.js';
+import { webPlatformSource } from './web-platform.js';
 
 /** Executed only inside QuickJS. Host capabilities are serialized, never exposed as host objects. */
 export const bootstrap = String.raw`
@@ -76,6 +77,7 @@ globalThis.TextDecoder = class TextDecoder {
     return call('decodeText', this.#id, Array.from(input), !!options.stream);
   }
 };
+${webPlatformSource}
 const fileEncoding = options => {
   if (options !== null && typeof options === 'object') {
     for (const key of Object.keys(options)) if (key !== 'encoding') throw new Error('Unsupported fs option: ' + key);
@@ -120,6 +122,8 @@ function __setup(config) {
     log: (...values) => call('output', values.map(String).join(' ') + '\n', false),
     error: (...values) => call('output', values.map(String).join(' ') + '\n', true),
   };
+  console.warn = console.error;
+  console.info = console.log;
   const path = {sep:'/', delimiter:':',
     resolve: (...parts) => parts.reduce((base, part) => call('resolve', base, part), config.cwd),
     dirname: value => call('dirname', value),

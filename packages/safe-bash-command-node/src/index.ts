@@ -1,5 +1,5 @@
 import { readFuseFile, writeFuseFile, statFusePath, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
-import { newQuickJSAsyncWASMModule, type QuickJSAsyncContext, type QuickJSHandle } from 'quickjs-emscripten';
+import { newQuickJSAsyncWASMModuleFromVariant, type QuickJSAsyncContext, type QuickJSHandle } from 'quickjs-emscripten-core';
 import { collectBytes, resolvePath, dirname, posixPath, isFsError } from '@poe-code/safe-fs/core';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
@@ -100,7 +100,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       bound(sourceBytes, limits.sourceBytes, 'source');
       if (source.startsWith('#!')) { const end = source.indexOf('\n'); source = end < 0 ? '' : source.slice(end); }
       check();
-      const engine = await newQuickJSAsyncWASMModule();
+      const engine = await newQuickJSAsyncWASMModuleFromVariant(import('@jitl/quickjs-ng-wasmfile-release-asyncify'));
       const contextVm = engine.newContext();
       vm = contextVm;
       vm.runtime.setMemoryLimit(limits.memoryBytes);
@@ -222,6 +222,10 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       const setupValue = vm.unwrapResult(setup);
       const builtinExports = vm.dump(setupValue) as Record<string, string[]>;
       setupValue.dispose();
+      const { loadBundledLibrary } = await import('#node-bundled-libraries');
+      const platformSource = await loadBundledLibrary('#platform');
+      if (!platformSource) throw new Error('Bundled Node platform is missing');
+      vm.unwrapResult(await vm.evalCodeAsync(`(() => { ${platformSource}\n })()`, 'node-platform')).dispose();
       vm.runtime.setModuleLoader(async name => {
         check(); bound(++operations, limits.operations, 'operations');
         if (name.startsWith('builtin:')) {
@@ -278,6 +282,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
           if (callbackError) throw vm.dump(callbackError);
         }
         check();
+        if (callbackError) throw vm.dump(callbackError);
         const state = vm.getPromiseState(entry);
         if (moduleMode && state.type === 'pending') throw new Error('Unsettled top-level await');
         if (state.type === 'rejected') {

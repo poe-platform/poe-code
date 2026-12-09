@@ -68,3 +68,13 @@ test('filesystem string encodings preserve binary payloads and Buffer module ide
     console.log(require('buffer') === require('node:buffer'));
   `), '00ff41\n0,255,65\ntrue\n');
 });
+
+test('ArrayBuffer transfer detaches all source views and preserves the transferred bytes', async () => {
+  assert.equal(await evaluate(`
+    const original = new Uint8Array([1, 128, 255]);
+    const view = new DataView(original.buffer);
+    const transferred = original.buffer.transfer();
+    console.log(original.byteLength, original.buffer.byteLength, new Uint8Array(transferred).join(','));
+    try { view.getUint8(0); } catch (error) { console.log(error.name); }
+  `), '0 0 1,128,255\nTypeError\n');
+});

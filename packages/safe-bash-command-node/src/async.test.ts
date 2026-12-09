@@ -134,6 +134,7 @@ test('fs promises share bytes and identity with the synchronous filesystem', asy
 for (const source of [
   `queueMicrotask(() => { throw new Error('callback failed'); });`,
   `setTimeout(async () => { await Promise.resolve(); throw new Error('callback failed'); }, 0);`,
+  `const controller = new AbortController(); controller.signal.addEventListener('abort', () => { throw new Error('callback failed'); }); controller.abort();`,
 ]) {
   test(`asynchronous callback failures fail the command: ${source}`, async () => {
     let stderr = '';

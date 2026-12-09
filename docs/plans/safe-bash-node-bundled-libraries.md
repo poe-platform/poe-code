@@ -10,7 +10,11 @@ Extend our own embedded Node implementation. No Edge.js dependency, Linux
 runtime, kernel FUSE mount, or user package-installation step. Bundle the fixed
 library baseline and expose ordinary require/import interfaces immediately.
 User clarified bundling after the initial npm investigation; a general npm
-installer is explicitly out of scope.
+installer is explicitly out of scope. Subsequent clarification: QuickJS-NG should
+replace the default Node runtime, while application consumers choose the libraries.
+Move the curated guest bundles into a separate companion package with selective
+exports; core Node should not automatically include the baseline. Register selected
+bundles at application setup, preserving require/import inside guest scripts.
 
 Baseline: pdf-lib, PDF.js (pdfjs-dist), docx, pptxgenjs, react-icons, React,
 react-dom server rendering, JSZip. Investigate Sharp's WASM distribution and
@@ -125,6 +129,20 @@ to a script labeled QA.
   package lint/typecheck and build-script lint pass.
 
 ## Delivery
+
+- 23:33 UTC: switched to QuickJS-NG v0.12.1 via the pinned 0.32.0 asyncify
+  package. Actual ArrayBuffer transfer/structured cloning and byte-backed PDF.js
+  parsing/text extraction work. Added Blob, AbortController and Web Streams.
+  Node unit suite: 42 passing and 21 integrations; lint/typecheck and scoped build
+  passed. Package inventory regression fixed. Full packaging validation remains
+  incomplete: after building missing FFmpeg artifacts, its broad consumer setup
+  selects stale generated source JS and fails browser networking/compression and
+  spreadsheet imports. Existing generated files belong to other work and remain
+  untouched; a fresh assembled-consumer check is still required.
+  Canvas rendering and external PDF.js assets remain unavailable.
+- Filesystem/shell audit confirmed shared virtual files and command dispatch;
+  priority gaps include binary stdio, child input/options, cwd/env propagation,
+  broader fs operations, and default command replacement. No host shell fallback.
 
 Use failing behavior tests first. Commit each verified atomic improvement,
 push to main, and monitor CI. Record local commits, remote verification, and

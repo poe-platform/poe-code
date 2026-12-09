@@ -231,3 +231,46 @@ test('ES module imports generate PDFs and share package identity with require', 
   assert.equal((await PDFDocument.load(await fs.readFile('/module.pdf'))).getPageCount(), 1);
   assert.match(new TextDecoder().decode(await fs.readFile('/module.svg')), /^<svg /);
 });
+
+test('PDF.js reads the actual PDF bytes generated in the guest and extracts text', async () => {
+  const { stdout } = await runLibraryScript(`
+    const { PDFDocument } = require('pdf-lib');
+    const pdfjs = require('pdfjs-dist');
+    (async () => {
+      const source = await PDFDocument.create();
+      source.addPage([300, 200]).drawText('Embedded PDF.js verification', { x: 20, y: 100, size: 14 });
+      const bytes = await source.save();
+      const task = pdfjs.getDocument({ data: bytes });
+      const document = await task.promise;
+      const page = await document.getPage(1);
+      console.log(document.numPages, page.getViewport({ scale: 1 }).width);
+      console.log((await page.getTextContent()).items.map(item => item.str).join(' '));
+      await task.destroy();
+    })()
+  `);
+  assert.match(stdout, /1 300\n/);
+  assert.match(stdout, /Embedded PDF.js verification\n/);
+});
+
+test('PDF.js rejects malformed bytes, cleans up, and reads a later multipage document', async () => {
+  const { stdout } = await runLibraryScript(`
+    const { PDFDocument } = require('pdf-lib');
+    const pdfjs = require('pdfjs-dist');
+    (async () => {
+      const malformed = pdfjs.getDocument({ data: new Uint8Array([0, 255, 42]), verbosity: 0 });
+      try { await malformed.promise; throw new Error('Invalid bytes were accepted'); }
+      catch (error) { console.log(error.name); }
+      finally { await malformed.destroy(); }
+      const source = await PDFDocument.create();
+      source.setTitle('Multipage document');
+      for (let i = 1; i <= 10; i++) source.addPage([300, 200]).drawText('Page ' + i, { x: 20, y: 100 });
+      const task = pdfjs.getDocument({ data: await source.save(), verbosity: 0 });
+      const document = await task.promise;
+      const page = await document.getPage(7);
+      console.log(document.numPages, (await document.getMetadata()).info.Title);
+      console.log((await page.getTextContent()).items.map(item => item.str).join(' '));
+      await task.destroy();
+    })()
+  `);
+  assert.equal(stdout, 'InvalidPDFException\n10 Multipage document\nPage 7\n');
+});

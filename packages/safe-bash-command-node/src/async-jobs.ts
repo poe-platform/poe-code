@@ -1,6 +1,6 @@
-import type { QuickJSAsyncContext, QuickJSHandle } from 'quickjs-emscripten';
+import type { QuickJSAsyncContext, QuickJSHandle } from 'quickjs-emscripten-core';
 
-/** quickjs-emscripten 0.31 exposes only a synchronous job runner, and its
+/** quickjs-emscripten-core 0.32 exposes only a synchronous job runner, and its
  * release FFI omits cwrap's async option even for the MaybeAsync entrypoint.
  * Use the pinned ABI when a Promise continuation calls our asyncified fs.
  * Each command owns one context; never enter it concurrently while suspended.

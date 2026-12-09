@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createMemoryFileSystem, toByteSource } from '@poe-code/safe-fs/core';
+import { createNodeCommand } from './index.js';
+
+async function evaluate(source: string) {
+  let stdout = '', stderr = '';
+  const result = await createNodeCommand().execute({
+    command: 'node', args: ['-e', source], fs: createMemoryFileSystem().fuse!, cwd: '/', env: {},
+    signal: new AbortController().signal, stdin: toByteSource(''),
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  assert.equal(result.exitCode, 0, stderr);
+  return stdout;
+}
+
+test('Blob snapshots byte views and supports slicing, text, and streams', async () => {
+  assert.equal(await evaluate(`
+    (async () => {
+      const bytes = new Uint8Array([99, 65, 66, 99]);
+      const blob = new Blob([bytes.subarray(1, 3), '日'], { type: 'TEXT/PLAIN' });
+      bytes.fill(0);
+      console.log(blob.size, blob.type, await blob.text());
+      console.log(await blob.slice(0, 2).text());
+      const reader = blob.stream().getReader();
+      const chunks = [];
+      while (true) { const { value, done } = await reader.read(); if (done) break; chunks.push(value); }
+      console.log(Buffer.concat(chunks).toString());
+    })()
+  `), '5 text/plain AB日\nAB\nAB日\n');
+});
+
+test('structuredClone preserves graph identity and transfers byte buffers atomically', async () => {
+  assert.equal(await evaluate(`
+    const bytes = new Uint8Array([1, 128, 255]);
+    const original = { bytes, view: new DataView(bytes.buffer), map: new Map([['key', bytes]]) };
+    original.self = original;
+    const copy = structuredClone(original, { transfer: [bytes.buffer] });
+    console.log(bytes.byteLength, copy.bytes.join(','), copy.bytes.buffer === copy.view.buffer, copy.map.get('key') === copy.bytes, copy.self === copy);
+    const retained = new ArrayBuffer(4);
+    try { structuredClone({ buffer: retained, bad: () => {} }, { transfer: [retained] }); }
+    catch (error) { console.log(error.name, retained.byteLength); }
+  `), '0 1,128,255 true true true\nDataCloneError 4\n');
+});
+
+test('AbortController dispatches once, retains its reason, and rejects aborted work', async () => {
+  assert.equal(await evaluate(`
+    const controller = new AbortController();
+    const reason = new Error('cancel document');
+    controller.signal.addEventListener('abort', event => console.log(event.type, controller.signal.aborted), { once: true });
+    controller.abort(reason);
+    controller.abort(new Error('later'));
+    console.log(controller.signal.reason === reason);
+    try { controller.signal.throwIfAborted(); } catch (error) { console.log(error === reason); }
+  `), 'abort true\ntrue\ntrue\n');
+});
+
+test('Blob byte streams finish BYOB reads, including an empty body', async () => {
+  assert.equal(await evaluate(`
+    (async () => {
+      for (const blob of [new Blob(), new Blob(['abc'])]) {
+        const reader = blob.stream().getReader({ mode: 'byob' });
+        const parts = [];
+        while (true) {
+          const { value, done } = await reader.read(new Uint8Array(2));
+          if (value) parts.push(value);
+          if (done) break;
+        }
+        console.log('body:' + Buffer.concat(parts).toString());
+      }
+    })()
+  `), 'body:\nbody:abc\n');
+});
+
+test('abort dispatch follows Node listener mutation order and skips removed listeners', async () => {
+  assert.equal(await evaluate(`
+    const controller = new AbortController();
+    const removed = () => console.log('removed');
+    controller.signal.addEventListener('abort', () => {
+      console.log('first');
+      controller.signal.addEventListener('abort', () => console.log('late'));
+      controller.signal.removeEventListener('abort', removed);
+    });
+    controller.signal.addEventListener('abort', removed);
+    controller.abort();
+    console.log(controller.signal.reason.name);
+  `), 'first\nlate\nAbortError\n');
+});

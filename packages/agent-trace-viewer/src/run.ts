@@ -1,3 +1,4 @@
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -11,12 +12,14 @@ import {
   type ExplorerConfig,
   type Row
 } from "toolcraft-design";
-import type {
-  AgentTraceFileSystem,
-  AgentTraceSource,
-  TraceReference
-} from "@poe-code/agent-traces";
-import { listTraces, loadSubagentSummaries, loadTrace, loadTraceFromFile, loadTraceTree } from "./loader.js";
+import type { AgentTraceSource, TraceReference } from "@poe-code/agent-traces";
+import {
+  listTraces,
+  loadSubagentSummaries,
+  loadTrace,
+  loadTraceFromFile,
+  loadTraceTree
+} from "./loader.js";
 import { openTraceHtml } from "./open-html.js";
 import { renderTraceDetail, renderTraceLine, truncateTraceTitle } from "./render.js";
 import type { SubagentSummary, TraceTreeNode, TraceView } from "./types.js";
@@ -25,7 +28,7 @@ import { writeTraceHtml } from "./write-html.js";
 export interface RunTraceViewerOptions {
   cwd: string;
   homeDir: string;
-  fs: AgentTraceFileSystem;
+  fs: FuseFileSystem;
   assumeYes?: boolean;
   sources?: AgentTraceSource[];
   allWorkspaces?: boolean;
@@ -209,7 +212,7 @@ function buildTraceExplorerConfig(options: {
   title: string;
   references: TraceReference[];
   revalidated?: Promise<TraceReference[]>;
-  fs: AgentTraceFileSystem;
+  fs: FuseFileSystem;
   output: WritableOutput;
   openExternal?: (target: string) => Promise<void>;
   tmpDir?: string;
@@ -350,7 +353,14 @@ function buildTraceExplorerConfig(options: {
     title: options.title,
     initialRows: state.rows,
     panes: [
-      { id: "traces", kind: "list", title: options.title, rows, emptyHint: "No traces found", multiSelect: false },
+      {
+        id: "traces",
+        kind: "list",
+        title: options.title,
+        rows,
+        emptyHint: "No traces found",
+        multiSelect: false
+      },
       {
         id: "preview",
         kind: "detail",
@@ -361,12 +371,19 @@ function buildTraceExplorerConfig(options: {
           const cached = state.detailByRowId.get(row.id);
           if (cached !== undefined) return cached;
           const loaded = await loadUnlessAborted(ctx.signal, async () => {
-            const view = await loadTrace(reference, { fs: options.fs, signal: ctx.signal, deferExactTokens: true, onExactBreakdown: () => state.detailByRowId.delete(row.id) });
+            const view = await loadTrace(reference, {
+              fs: options.fs,
+              signal: ctx.signal,
+              deferExactTokens: true,
+              onExactBreakdown: () => state.detailByRowId.delete(row.id)
+            });
             return { view, subagents: await loadSubagentSummariesIfPresent(view, options.fs) };
           });
           if (loaded === undefined || ctx.signal.aborted) return "";
           state.childrenByRowId.set(row.id, loaded.view.children ?? []);
-          const content = await renderTraceDetail(loaded.view, loaded.subagents, { signal: ctx.signal });
+          const content = await renderTraceDetail(loaded.view, loaded.subagents, {
+            signal: ctx.signal
+          });
           if (!ctx.signal.aborted) state.detailByRowId.set(row.id, content);
           return ctx.signal.aborted ? "" : content;
         }
@@ -483,7 +500,7 @@ function getReference(
 
 async function loadSubagentSummariesIfPresent(
   view: TraceView,
-  fs: AgentTraceFileSystem
+  fs: FuseFileSystem
 ): Promise<SubagentSummary[]> {
   return view.children === undefined || view.children.length === 0
     ? []

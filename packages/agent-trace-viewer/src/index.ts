@@ -38,7 +38,6 @@ export type {
   TraceView
 } from "./types.js";
 export type {
-  AgentTraceFileSystem,
   AgentTraceSource,
   NormalizedTrace,
   NormalizedTraceTurn,

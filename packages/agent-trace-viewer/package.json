@@ -24,6 +24,7 @@
     "@poe-code/cached-resource": "*",
     "@poe-code/user-error": "*",
     "tokenfill": "*",
-    "toolcraft-design": "*"
+    "toolcraft-design": "*",
+    "@poe-code/safe-fs": "*"
   }
 }

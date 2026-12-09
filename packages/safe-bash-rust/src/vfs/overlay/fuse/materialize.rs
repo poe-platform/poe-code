@@ -45,6 +45,19 @@ impl OverlayFuse {
             let Some(copied) = self.shared.state.lock().unwrap().copies.last().cloned() else {
                 break;
             };
+            // A producer window may let another caller open this upper copy.
+            // Keep its namespace binding even if that caller has not written yet.
+            let open_copy = if copied.directory { false } else {
+                let state = self.shared.state.lock().unwrap();
+                let matches = |file: &File| file.layer == 0 && file.ino == copied.ino;
+                state.files.values().any(matches) || state.borrowed.values().any(|borrowed| {
+                    matches!(&borrowed.retired, Some(Held::File(file, _)) if matches(file))
+                })
+            };
+            if open_copy {
+                self.settle_copy(&copied, false);
+                continue;
+            }
             let result = async {
                 let expected = if copied.directory {
                     // Only an empty directory may be rolled back. The inode

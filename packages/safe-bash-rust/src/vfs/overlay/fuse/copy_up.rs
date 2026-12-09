@@ -89,6 +89,11 @@ impl OverlayFuse {
             };
             let Some(previous) = previous else {
                 let mutation = Mutation(self);
+                {
+                    let mut state = self.shared.state.lock().unwrap();
+                    let mut abandoned = std::mem::take(&mut state.abandoned_copies);
+                    state.copies.append(&mut abandoned);
+                }
                 self.record(self.rollback_copies().await);
                 return Ok(mutation);
             };

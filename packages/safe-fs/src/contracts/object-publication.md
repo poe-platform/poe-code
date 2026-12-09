@@ -1,66 +1,59 @@
-# Immutable object descriptors
+# Immutable object publication
 
-`withObjectFileDescriptors` is exported by `@poe-platform/safe-fs` and its
-portable `/core` entry. It wraps an existing canonical filesystem and an
-explicit `ObjectFilePublicationStore`. It does not discover credentials,
-download the workspace, create staging directories, or infer atomicity from flags.
+`createObjectPublicationFuseFileSystem(store, options)` is exported by
+`@poe-platform/safe-fs` and its portable `/core` entry. The store is one native
+`ObjectPublicationStore`: it owns the FUSE namespace, retained inode lifetime and
+immutable object generations. Construction transfers ownership of that backend;
+callers must use the completed provider and must not expose the backing store.
 
 ## Host primitives
 
-- `acquire(path, { access, signal })` authorizes access and returns an immutable
-  version, or `undefined` for a missing final entry. Other errors propagate.
-  Its `stat` and opaque `revision` describe the same namespace binding as its
-  bytes. An optional `publicationToken` (a nonempty string up to 4096 characters)
-  identifies the individual retained lease or reservation, independently of revision.
-  `read(position, maxBytes, options)` returns exactly the requested
-  in-range bytes; the adapter bounds every request. `close()` releases its lease.
-- Optional `publish(path, expectedRevision, source, { size, mode, signal })`
-  consumes the complete byte source with backpressure, then atomically creates
-  an absent entry (`expectedRevision === null`) or replaces precisely the
-  expected binding. It enforces authorization and backend quotas, rejects
-  conflicts with `EAGAIN`/`EEXIST`, and returns a pinned acknowledged version.
-  The descriptor forwards its current version's optional token as `previousToken`
-  and adopts the returned token for subsequent publications. The host validates
-  this token within its own authority; it is not namespace identity or permission.
-  Stores that omit tokens retain the same behavior.
-  Every publication changes the revision. A content hash without an ABA-safe
-  namespace generation is insufficient.
-- Optional `createStaging(path, { chunkBytes, maxFileBytes, signal })` allocates a
-  private, empty page store for one descriptor. Supplying it enables bounded
-  spill-backed writes; it does not replace `publish` or authorize namespace work.
+- `acquireVersion(ino, fh, { signal })` atomically pins an immutable generation
+  using the store's own acquired inode and file handle. Its `stat` and required
+  `stat.revision` describe those bytes. `read(offset, count, { signal })` uses a
+  bigint offset and returns an owned byte range; `close()` retires the lease.
+- `publishVersion(ino, fh, expected, source, { previousToken, size, mode, signal })`
+  consumes the complete source and atomically compares and replaces that inode's
+  generation. A stale revision rejects with `EAGAIN`. Acknowledgement returns a
+  new immutable lease with a new revision and the same inode identity. A failed
+  publication leaves the prior generation unchanged. An admitted commit must be
+  acknowledged even if cancellation arrives afterward.
+- Optional `createStaging(ino, fh, { chunkBytes, maxFileBytes, signal })` allocates
+  a fresh private page store for one handle. It enables bounded spill writes
+  without granting separate namespace authority.
 
-These are authoritative operations, not a GET/check/PUT composition. Acquisition
-pins coherent bytes during replacement. Publication cannot acknowledge before
-consuming its complete source. It honors cancellation before mutation admission
-and settles admitted asynchronous work. The adapter drains its owned source and
-retires late receipts. Cancellation cannot roll back a committed remote operation.
-The store is borrowed; the adapter owns individual acquired version leases.
+Namespace lookup, getattr and version leases expose the same revision receipt
+for a retained generation. Content mutations advance that receipt; rename, link
+and unlink preserve it. Leases and handles retain the inode after unlink,
+replacement and final forget. Former pathnames never select a different object.
+A content hash without an ABA-safe generation is insufficient for comparison.
+These operations require atomic backend support; GET/check/PUT is insufficient.
 
-The namespace and store must enforce the same path, symlink, tenant and permission
-policy. A restricted namespace around an unrestricted store does not restrict that
-store. Apply mount/scoped/readonly/quota wrappers to the completed adapter and
-retain backend authorization for publication.
+An optional `publicationToken` is a nonempty string of at most 4096 characters.
+Publication forwards the prior lease's token as `previousToken`. The backend
+validates it within its own authority; it is neither an inode nor permission.
 
-The quota wrapper reserves private conditional growth across writers and normal
-namespace mutations until publication/retirement. Its existing complete-stat-
-identity requirement still applies to writers; identityless stores must enforce
-their own authoritative publication quotas rather than inventing inode metadata.
+Apply mount, scoped, readonly and quota policies outside the completed provider.
+The provider accepts only its own handles, and regular-file private writes do not
+require in-place backend write or append methods. The quota view reserves private
+growth and retained generations across writers and namespace mutations until
+publication or retirement, including unlinked files and pinned old readers.
 
 ## Private spill storage
 
-`ObjectFileStaging` exposes these asynchronous backend operations:
+`ObjectPublicationStaging` exposes these asynchronous backend operations:
 
 | Method | Required semantics |
 | --- | --- |
 | `readPage(index, { signal })` | Return `undefined` for an absent page, otherwise an exclusively owned `Uint8Array` of exactly `chunkBytes`. Caller mutation must not alter stored pages or another read result. |
-| `writePage(index, bytes, { signal })` | Replace one complete page. Consume/copy the borrowed bytes before resolving; do not mutate them or retain a mutable alias. |
-| `truncate(size, { signal })` | Delete pages whose start is at or beyond `size` and zero the removed tail of a retained partial page. Growth must not restore removed bytes. |
+| `writePage(index, bytes, { signal })` | Atomically replace one complete page; rejection leaves it unchanged. Consume/copy the borrowed bytes before resolving; do not mutate them or retain a mutable alias. |
+| `truncate(size, { signal })` | Atomically delete pages whose start is at or beyond `size` and zero the removed tail of a retained partial page. Rejection leaves staging unchanged; committed work must be acknowledged after cancellation. Growth must not restore removed bytes. |
 | `close()` | Idempotently discard all private pages and release resources, awaiting admitted work and cleanup even after cancellation. |
 
-Page indexes are zero-based, not byte offsets. The final page may be padded past
+Page indexes and logical sizes are bigint. Indexes are zero-based, not byte offsets. The final page may be padded past
 `maxFileBytes`; only the descriptor's logical size is published. All operations
 must enforce the same tenant/authorization scope as acquisition. Separate calls
-to `createStaging`, even for the same path, must never share mutable pages. Its
+to `createStaging`, even for the same inode, must never share mutable pages. Its
 creation signal applies to acquisition only; successful handles use each later
 operation's signal. Pre-aborted operations must reject before mutation. Backend
 errors and cancellation identities propagate unchanged.
@@ -85,53 +78,49 @@ Sequential page-aligned output spills each page once and reads it once for one
 streaming publication at close; it never repeatedly uploads the growing file.
 Partial-page writes use bounded read/modify/write of that page, so small writes
 can amplify I/O by the fixed page size, not by the growing file size. Explicit
-`sync` or synchronized-open modes still publish complete generations and can be
+`flush`, `fsync` or synchronized-open modes still publish complete generations and can be
 expensive when requested after every small write. There is no automatic sync to
 evade the staging limit.
 
 ## Observable semantics
 
-`capabilities.versionedDescriptors` and each handle's
-`capabilities.publication === "conditional"` identify this non-POSIX profile.
-Descriptor access masking, serialization and per-operation cancellation apply.
-The acquisition signal stops governing the handle after open succeeds.
+`fileInfo(ino, fh).publication === "conditional"` identifies this immutable
+publication profile. The acquired handle also reports seekability, whole-file
+collection and private append-position support. Access checks, serialization and
+per-operation cancellation apply. An acquisition signal stops governing the
+handle after open succeeds.
 
-Readers pin immutable versions. Writer updates are private until `sync` or `close`;
-existing readers do not observe them, including after publication. Open-creation
-and open-truncation publish an empty generation before returning. Append targets
-the descriptor's private end, not a globally serialized shared append position.
-Truncation followed by growth zero-fills the removed tail. Positioned writes do
-not advance the cursor. Flush acquires the new version and releases dirty pages
-and any private staging handle; a later write acquires fresh empty staging.
-Rename/unlink/replacement cannot redirect a reader, but a writer's later flush can
-conflict with its original pathname's changed binding.
+Readers pin immutable bytes. Writes remain private until `flush` or normal
+`release`; existing readers retain their versions after publication. Creation
+acquires an empty canonical inode; truncating opens publish an empty generation
+before returning. Append uses the handle's private end. Truncation followed by
+growth zero-fills removed data. The FUSE API uses explicit offsets; callers own
+cursor state. Flush adopts the new lease and retires dirty pages and staging.
+Later writes allocate fresh staging. Rename, unlink and replacement preserve
+both retained readers and writers; publication targets their retained inode.
 
-Publication failure poisons the writer: subsequent operations/close preserve its
-reason and never retry a possibly committed update. Close releases leases and
-budgets even when flush or retirement fails. A storage sync is an acknowledged
-conditional publication, not a provider-independent physical durability guarantee.
-Host close operations must eventually settle cooperatively.
+Publication errors poison the writer and are preserved by later operations and
+normal release without retry. A postcommit lease-retirement error cannot undo the
+publication: the new lease is retained and the cleanup error remains primary.
+Release drains leases and budgets even on failure. `fsync` additionally requires
+and invokes backend durability support; it rejects `ENOTSUP` when unavailable.
 
-An admitted spill write or spill truncation failure also poisons the writer:
-close discards its unpublished staged bytes instead of committing an unknown
-partial mutation. The last published generation survives, including the empty
-generation from an earlier creating/truncating open. A failed/cancelled
-publication may already have committed remotely; it is never retried. Failure to
-retire staging after successful publication reports failure but cannot undo that
-publication. Cleanup still attempts both old and current version retirement.
-Nonmutating admission failures (for example a pre-aborted write or `EFBIG`) do
-not revoke earlier accepted writes; ordinary close may still publish those bytes.
+`release(ino, fh, { discard: true })` discards only unpublished changes. Provider
+destruction discards outstanding private writes and retires the owned backend.
+A failed whole-file write or cancelled output uses discarded release. Normal
+explicit release publishes accepted writes. Spill operations acknowledge any
+completed prefix before cancellation; unsuccessful page mutations leave their
+prior pages unchanged. Nonmutating admission failures preserve earlier writes.
 
-Python `file.flush()` drains Python's userspace buffer into the descriptor; it
-does not issue a filesystem sync. With `createStaging`, ordinary binary writes
-larger than the memory budget need no manual flush/sync to free pages. Without
-staging, `os.fsync(file.fileno())` after flushing publishes incrementally and
-releases dirty pages, but frequent whole-object publication is not a scalable
-substitute for spill storage.
+Python `file.flush()` drains its userspace buffer into the native handle.
+`os.fsync()` publishes and requests backend synchronization. With `createStaging`,
+large binary writes need no manual flush to free working pages. Repeated complete
+object publication is not a substitute for a spill backend.
 
-Descriptor stat reports private logical size/mtime but does not invent allocation
-metadata. Namespace stats describe the published generation. No mutable inode or
-POSIX unlink visibility guarantees are added.
+Handle metadata reports private logical size and mtime while preserving current
+namespace permissions and link count. It does not invent allocation metadata or
+a published revision for dirty private content. Namespace stats describe the
+published generation.
 
 ## Configuration
 
@@ -158,23 +147,24 @@ transports need their own bounds.
 Supply the resulting filesystem to `PythonFileSystem` or a Shell using the Python
 command plugin. Native descriptor I/O, pathlib, local scripts and imports work
 without replacing Python builtins or creating a workspace mirror.
-Without `publish`, only noncreating read opens work; mutation rejects `ENOTSUP`
-with an authoritative-publication diagnostic. Readonly policy rejects `EROFS`
+Without `publishVersion`, creation and writable opens reject `ENOTSUP`; existing
+read opens still work. Readonly policy rejects `EROFS`
 before acquisition. Invalid receipts/short immutable reads reject `EIO`.
 
 Directory operations remain those of the canonical namespace. Python unlink
 requires a final-entry removal primitive that atomically refuses directories;
 generic `rm` is not presumed to have that guarantee. Supply `unlink` when the
 backend can enforce it, rather than using a race-prone stat/remove approximation.
-Temporary-directory cleanup additionally requires descriptor-safe directory APIs
-or authoritative `removeTreeConditional`. Neither this adapter nor capability
-booleans create those backend guarantees.
+Atomic temporary-directory cleanup additionally requires native `removeTree`
+and truthful `treeRemoval` metadata. Method presence alone does not grant that
+authority.
 
 ## Shared qualification
 
 Import `createObjectFilePublicationConformanceCases` from
 `@poe-platform/safe-fs/testing/object-publication`. Supply `createFixture()` returning
-`{ fs, store, root, dispose }` with an isolated namespace and authoritative store.
+`{ store, options?, dispose }` with an isolated native namespace and authoritative
+store. The optional options configure the native provider used by each case.
 Run every returned `{ name, run }`. Cases cover pinned bytes, conditional updates,
 exclusive-create races, pre-cancelled publication and descriptor flush. Missing
 publication fails qualification rather than counting as a skipped success.

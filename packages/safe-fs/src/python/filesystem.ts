@@ -10,7 +10,7 @@ import { openFuseFile, resolveFusePath, realpathFusePath, readlinkFusePath, read
 import { resolveFuseParent, mkdirFusePath, rmdirFusePath, renameFusePath, linkFusePath, symlinkFusePath, setattrFusePath } from "../fs/fuse-path-mutations.js";
 import { translatePythonOpenFlags } from "./flags.js";
 
-type PythonOpenFile = Awaited<ReturnType<typeof openFuseFile>> & { position: bigint | undefined; append: boolean; tail: Promise<unknown> };
+type PythonOpenFile = Pick<Awaited<ReturnType<typeof openFuseFile>>, "ino" | "fh" | "release"> & { access: "read" | "write" | "readwrite"; position: bigint | undefined; append: boolean; tail: Promise<unknown> };
 
 import { validatePath } from "../contracts/virtual-path.js";
 
@@ -142,13 +142,29 @@ export class PythonFileSystem {
         const [path, flags, mode] = request.args;
         const supplied = translatePythonOpenFlags(flags, mode);
         return this.#acquire(async () => {
+          if (supplied.anonymous) {
+            if (!fs.createAnonymous) throw new FsError("ENOTSUP", { syscall: "open", path });
+            const directory = await resolveFusePath(fs, this.#path(path), { signal, followFinal: !supplied.noFollow });
+            try {
+              if (directory.attr.type !== "directory") throw new FsError("ENOTDIR", { syscall: "open", path });
+              const entry = await fs.createAnonymous(directory.ino, supplied.mode!, options);
+              return { ino: entry.ino, fh: entry.fh, access: supplied.access!, position: 0n, append: Boolean(flags & 1024), tail: Promise.resolve(),
+                async release(settings) {
+                  const results = await Promise.allSettled([
+                    () => fs.release(entry.ino, entry.fh, settings), () => fs.forget(entry.ino, 1), directory.forget,
+                  ].map(cleanup => Promise.resolve().then(cleanup)));
+                  for (const result of results) if (result.status === 'rejected') throw result.reason;
+                },
+              };
+            } catch (error) { await directory.forget().catch(() => {}); throw error; }
+          }
           const handle = await openFuseFile(fs, this.#path(path), { ...supplied, signal });
           try {
             if ((flags & 512) && supplied.flag === "r") {
               if (!fs.setattr) throw new FsError("ENOTSUP", { syscall: "open", path });
               await fs.setattr(handle.ino, { size: 0n }, handle.fh, options);
             }
-            return { ...handle, position: 0n, append: Boolean(flags & 1024), tail: Promise.resolve() };
+            return { ...handle, access: supplied.access!, position: 0n, append: Boolean(flags & 1024), tail: Promise.resolve() };
           } catch (error) { await handle.release({ discard: true }).catch(() => {}); throw error; }
         });
       }
@@ -179,6 +195,7 @@ export class PythonFileSystem {
         const [id, length, position] = request.args;
         this.#size(length);
         const handle = this.#handle(id);
+        if (handle.access === "write") throw new FsError("EBADF");
         const operation = handle.tail.then(async () => {
           const offset = position === null ? handle.position : fileOffset(position);
           if (offset === undefined) throw new FsError("ENOTSUP");
@@ -196,6 +213,7 @@ export class PythonFileSystem {
         this.#size(data.byteLength);
         const owned = data.slice();
         const handle = this.#handle(id);
+        if (handle.access === "read") throw new FsError("EBADF");
         const operation = handle.tail.then(async () => {
           const perform = async () => {
             let count: number;
@@ -222,6 +240,7 @@ export class PythonFileSystem {
       }
       case "ftruncate": {
         const handle = this.#handle(request.args[0]);
+        if (handle.access === "read") throw new FsError("EBADF");
         await handle.tail;
         if (!fs.setattr) throw new FsError("ENOTSUP");
         await fs.setattr(handle.ino, { size: fileOffset(request.args[1]) }, handle.fh, options);

@@ -15,6 +15,7 @@ export function createStagingStore({ events, upload, openPayload, chunkBytes }) 
     return result;
   };
   function describe(ino, attr) {
+    attr = { ...attr, atomicPublication: false, preserveIdentityPublication: false };
     if (attr.type !== 'file') return attr;
     const file = files.get(ino);
     if (!revisions.has(ino)) revisions.set(ino, attr.revision);
@@ -101,7 +102,7 @@ export function createStagingStore({ events, upload, openPayload, chunkBytes }) 
         const updated = await memory.setattr(ino, { mode: options.mode }, fh, options);
         const revision = {};
         files.set(ino, file); revisions.set(ino, revision);
-        const stat = { ...updated, size: file.size, revision };
+        const stat = describe(ino, updated);
         events.publications++; events.publishedBytes += Number(file.size); events.acquired++;
         committed = true;
         let closed = false;

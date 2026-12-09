@@ -69,9 +69,10 @@ interface DirectoryHandle {
 function named(bytes: Uint8Array, name: string): boolean {
   return bytes.length === name.length && bytes.every((byte, index) => byte === name.charCodeAt(index));
 }
-function virtualStat(node: Node): FuseStat {
+function virtualStat(node: Node, identityDomain: object): FuseStat {
   const directory = node.kind === "directory" || node.kind === "descriptors";
   return { type: directory ? "directory" : "character", size: 0n, allocatedBytes: 0n,
+    identityDomain, dev: 0n, ino: node.kind === "directory" ? 1n : node.kind === "descriptors" ? 2n : BigInt(deviceNames.indexOf(node.kind as DeviceName) + 3),
     mode: directory ? 0o040755 : 0o020666, uid: 0, gid: 0, nlink: directory ? 2n : 1n,
     atimeNs: 0n, mtimeNs: 0n, ctimeNs: 0n, ...(directory ? {} : { preferredIoBlockSize: 4096n }) };
 }
@@ -167,7 +168,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
   };
   const virtualEntry = async (node: Node, options: FsOptions): Promise<FuseEntry> => {
     const acquiring = (async () => node === root ? await dispatch(backing!.getattr!, options, backing!.root, undefined, options)
-      : node.source ? await node.source.getattr(options) : virtualStat(node))();
+      : node.source ? await node.source.getattr(options) : virtualStat(node, core))();
     node.pending.add(acquiring);
     try {
       const attr = await acquiring;
@@ -646,7 +647,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       const held = fh === undefined ? undefined : handle(ino, fh);
       const node = held?.node ?? inode(ino);
       const attr = node.backing !== undefined ? await dispatch(backing!.getattr!, options, node.backing, held?.backing, options)
-        : node.source ? await node.source.getattr(options) : virtualStat(node);
+        : node.source ? await node.source.getattr(options) : virtualStat(node, core);
       return node.kind === "backing" ? attr : {...attr,treeRemoval:false,recursiveRemoval:false,...node===root?{}:{conditionalRemoval:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}};
     },
     async access(ino, mask, options = {}) {

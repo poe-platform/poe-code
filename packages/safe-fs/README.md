@@ -127,26 +127,23 @@ All required methods must exist, but a backend may reject an operation with `FsE
 operations; if frozen host bookkeeping prevents registration, callers must
 check cancellation at operation boundaries, as `readBytes` does.
 
-`createDeviceFileSystem(fs)` adds portable `/dev/null`, `/dev/zero`, `/dev/random`, and `/dev/urandom`. Null reads return EOF, zero reads produce zero bytes, and both random devices use the platform’s cryptographic random generator without waiting for an entropy pool. Use streams, retained reads, or descriptors for generated input; whole-file reads reject with `EFBIG` because these inputs have no end. Reads produce at most 64 KiB per chunk and yield cooperatively for cancellation. All device writes discard bytes; stat remains a zero-size character device and descriptor position remains zero. Truncating opens are accepted, exclusive creation fails with `EEXIST`, and descriptor resizing and synchronization are unsupported. Access modes, cancellation, and closed handles use the normal descriptor checks. With an authoritative object store, use `createDeviceFileSystem(withObjectFileDescriptors(fs, store))` so null-device I/O never acquires or publishes an object version; ordinary files retain conditional publication. The device wrapper must be outermost for this composition.
+`createDeviceFuseFileSystem(fs)` adds portable `/dev/null`, `/dev/zero`, `/dev/random`, and `/dev/urandom`. Null reads return EOF, zero reads produce zero bytes, and both random devices use the platform’s cryptographic random generator without waiting for an entropy pool. Use streams, retained reads, or descriptors for generated input; whole-file reads reject with `EFBIG` because these inputs have no end. Reads produce at most 64 KiB per chunk and yield cooperatively for cancellation. All device writes discard bytes; stat remains a zero-size character device and descriptor position remains zero. Truncating opens are accepted, exclusive creation fails with `EEXIST`, and descriptor resizing and synchronization are unsupported. Access modes, cancellation, and closed handles use the normal descriptor checks. With an authoritative object store, use `createDeviceFuseFileSystem(createObjectPublicationFuseFileSystem(store))` so null-device I/O never acquires or publishes an object version; ordinary files retain conditional publication. The device wrapper must be outermost for this composition.
 
-`PythonStatTranslator` and `createPythonRuntimeStatMapper` allocate stable guest device
-identities without a default device-count budget. Their optional `maxDevices` accepts
-`Infinity` or a positive safe integer. Explicit budgets remain enforced; device numbers
-must still fit the disjoint application/runtime ranges of the uint32 Python stat ABI.
+`PythonStatTranslator` maps retained FUSE metadata to stable guest inode and
+device numbers. Its optional inode limit bounds identity bookkeeping.
+`createPythonRuntimeStatMapper` keeps runtime devices in a separate uint32 range.
 
-Python filesystem directory cursors use `iterateDirectory` when available, share open-handle admission with files, and drain pending reads before cleanup. Backends without lazy enumeration retain the buffered `readdir` fallback.
+Python directory cursors use bounded native `opendir`/`readdir` pages, share
+open-handle admission with files, and drain pending reads before cleanup.
 
-`withObjectFileDescriptors(fs, store)` supports large legacy facade descriptor
-writes when the host supplies `store.createStaging`: private externally backed
-pages keep working memory bounded without publishing the growing file after
-every write. Conditional publication still occurs at sync/close, and retained
-readers keep their old versions. Without that optional backend primitive, the
-optional dirty-page budget limits unflushed output only when configured. Descriptor
-resource limits accept `Infinity` and are unlimited when omitted; `chunkBytes`
-remains a positive finite integer. See the
-[object descriptor and spill contract](src/contracts/object-publication.md) for
-backend methods, failure semantics and qualification; no provider storage is
-configured automatically.
+`createObjectPublicationFuseFileSystem(store)` supports private writes over one
+native namespace and immutable backend generations. Optional `store.createStaging`
+keeps working pages bounded while large output spills to backend storage.
+`flush` and normal `release` publish conditionally; retained readers keep their
+old versions. Discarded release and provider destruction retire unpublished
+changes. Omitted resource quotas are unlimited; `chunkBytes` is a positive finite
+integer. See the [object publication and spill contract](src/contracts/object-publication.md)
+for backend methods, error ownership and qualification.
 
 Immutable flat stores can supply `identityScope`, `opaqueIdentity` and an ABA-safe
 `opaqueVersion` on file stats, then expose `atomicFilePublication: true` with

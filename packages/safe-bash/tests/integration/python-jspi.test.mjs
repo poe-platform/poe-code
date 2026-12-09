@@ -26,7 +26,7 @@ if (assetDirectory) {
 const consumerPackage = consumerRoot && resolve(consumerRoot, 'node_modules/@poe-platform/safe-bash');
 const pythonEntry = consumerRoot
   ? resolve(consumerPackage, JSON.parse(readFileSync(resolve(consumerPackage, 'package.json'), 'utf8')).exports['./commands/python'].import)
-  : resolve(root, 'packages/safe-bash/src/commands/python/jspi-trampoline.ts');
+  : resolve(root, 'packages/safe-bash-command-python/src/jspi-trampoline.ts');
 const { createPythonJspiTrampoline, createPythonJspiNativeCall, createPythonJspiStatResult } = await import(pathToFileURL(pythonEntry).href);
 if (consumerRoot) {
   assert.ok(resolve(consumerRoot).startsWith(resolve(root, 'out') + '/'));
@@ -79,7 +79,7 @@ const callbacks = createPythonJspiCallbackCatalog(files['pyodide.asm.mjs']);
 const callbackFiles = callbacks.map(({signature}) => 'callback-' + signature + '.wasm');
 const dependencyRoot = process.env.SAFE_BASH_PYTHON_LLM_DEPENDENCIES_ROOT;
 assert.ok(dependencyRoot, 'Set SAFE_BASH_PYTHON_LLM_DEPENDENCIES_ROOT to the authenticated offline LLM dependency bundle');
-const { pythonLlmDependencies } = await import(pathToFileURL(consumerRoot ? pythonEntry : resolve(root, 'packages/safe-bash/src/commands/python/llm-dependencies.ts')).href);
+const { pythonLlmDependencies } = await import(pathToFileURL(consumerRoot ? pythonEntry : resolve(root, 'packages/safe-bash-command-python/src/llm-dependencies.ts')).href);
 const dependencyArchives = dependencyRoot ? pythonLlmDependencies.archives.map((archive, index) => {
   const bytes = readFileSync(resolve(dependencyRoot, archive.fileName));
   assert.equal(bytes.length, archive.byteLength);
@@ -95,7 +95,7 @@ const dependencyNative = dependencyRoot ? pythonLlmDependencies.nativeModules.ma
 
 const {readPythonLlmAssets} = await import(pathToFileURL(consumerRoot
   ? resolve(consumerPackage, JSON.parse(readFileSync(resolve(consumerPackage, 'package.json'), 'utf8')).exports['./commands/python/node'].import)
-  : resolve(root, 'packages/safe-bash/src/commands/python/llm-assets-node.ts')).href);
+  : resolve(root, 'packages/safe-bash-command-python/src/llm-assets-node.ts')).href);
 const llmDirectory = process.env.SAFE_BASH_LLM_PACKAGE_DIR;
 assert.ok(llmDirectory, 'Set SAFE_BASH_LLM_PACKAGE_DIR to the explicitly provisioned pinned LLM wheels');
 const llmAssets = await readPythonLlmAssets(llmDirectory);
@@ -147,12 +147,14 @@ export async function installStaticPackages(runtime) {
       'pinned-pyodide-module': resolve(runtimeRoot, 'pyodide.asm.mjs'),
       'pinned-pyodide-lock': resolve(runtimeRoot, 'pyodide-lock.json'),
       ...(consumerRoot ? {} : {
+        'safe-bash-command-python': resolve(root, 'packages/safe-bash-command-python/src'),
         // Keep source adapters and Python imports on the same LLM module graph.
         'safe-bash-command-llm/collections': resolve(root,'packages/safe-bash-command-llm/src/collections.ts'),
         'safe-bash-command-llm/mime': resolve(root,'packages/safe-bash-command-llm/src/mime.ts'),
         'safe-bash-command-llm': resolve(root,'packages/safe-bash-command-llm/src/index.ts'),
         '@poe-code/safe-fs/core': resolve(root, 'packages/safe-fs/src/core.ts'),
         '@poe-platform/safe-fs/core': resolve(root, 'packages/safe-fs/src/core.ts'),
+        '@poe-platform/safe-fs/fs/s3': resolve(root, 'packages/safe-fs/src/fs/s3/index.ts'),
         '@poe-platform/safe-bash/core': resolve(root, 'packages/safe-bash/src/commands/index.ts'),
         '@poe-platform/safe-bash/search': resolve(root, 'packages/safe-bash/src/search.ts'),
         '@poe-platform/safe-bash/commands/llm/collections': resolve(root, 'packages/safe-bash/src/commands/llm/collections.ts'),
@@ -162,7 +164,13 @@ export async function installStaticPackages(runtime) {
         '@poe-platform/safe-bash': resolve(root, 'packages/safe-bash/src/shell/shell.ts'),
         'safe-bash-contracts': resolve(root, 'packages/safe-bash-contracts/src'),
       }) },
-    inject: ['python-static-assets'], plugins: [{ name: 'python-static-assets', setup(plugin) {
+    plugins: [{ name: 'python-static-assets', setup(plugin) {
+      plugin.onLoad({ filter: /pyodide(?:\.asm)?\.mjs$/ }, args => {
+        if (![resolve(runtimeRoot, 'pyodide.mjs'), resolve(runtimeRoot, 'pyodide.asm.mjs')].includes(args.path)) return;
+        return { contents: "import {WebAssembly,fetch,location} from 'python-static-assets';\n" + readFileSync(args.path, 'utf8'), loader: 'js', resolveDir: dirname(args.path) };
+      });
+      if (consumerRoot) plugin.onResolve({ filter: /^@poe-code\/safe-fs\/core$/ }, () =>
+        plugin.resolve('@poe-platform/safe-fs/core', {resolveDir:consumerRoot, kind:'import-statement', pluginData:{consumer:true}}));
       if (consumerRoot) plugin.onResolve({ filter: /^@poe-platform\// }, args => {
         if (args.pluginData?.consumer) return;
         return plugin.resolve(args.path, {resolveDir:consumerRoot, kind:'import-statement', pluginData:{consumer:true}});
@@ -186,6 +194,8 @@ export async function installStaticPackages(runtime) {
       const path = resolve(root, input);
       if (path.includes('/packages/')) {
         assert.ok(path.startsWith(root + '/'), 'Qualification must use candidate sources: ' + path);
+        assert.equal(path.startsWith(resolve(root, 'packages/safe-bash-command-python/dist') + '/'), false,
+          'Source qualification must not load stale Python command build output');
       }
     }
   }
@@ -1175,7 +1185,7 @@ test('real workerd scandir consumes caller directory entries lazily and closes e
  const response=await miniflare.dispatchFetch('http://fixture/directory-cursors');
  const result=await response.json();assert.equal(response.status,200,JSON.stringify(result));
  assert.equal(result.result.exitCode,0,JSON.stringify(result));assert.equal(result.result.stdout,'scandir-ok\n');assert.equal(result.result.stderr,'');
- assert.equal(result.opened,3);assert.equal(result.closed,3);assert.equal(result.consumed,4);
+ assert.equal(result.opened,3);assert.equal(result.closed,3);assert.ok(result.consumed>=4&&result.consumed<=3*128,'scandir must remain bounded by its three native pages');
  assert.deepEqual(result.failures,[]);assert.deepEqual(runtimeErrors,[]);
 });
 

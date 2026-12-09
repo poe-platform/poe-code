@@ -62,6 +62,15 @@ it("provides canonical metadata for the retained published object", async () => 
   } finally { await version.close(); await backend.store.release(file.ino, file.fh); await backend.store.forget(file.ino, 1); await backend.dispose(); }
 });
 
+it("physical fixture metadata does not advertise removed namespace publication methods", async () => {
+  const backend = fixture();
+  try {
+    expect(backend.store.publish).toBeUndefined();
+    expect((await backend.store.getattr(backend.store.root)).atomicPublication).toBe(false);
+    expect((await backend.store.getattr(backend.store.root)).preserveIdentityPublication).toBe(false);
+  } finally { await backend.dispose(); }
+});
+
 it("a rejected backend upload cannot strand a backpressured publication pump", { timeout: 250 }, async () => {
   const backend = fixture();
   const reason = new Error("backend upload failed");

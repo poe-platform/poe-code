@@ -8,6 +8,52 @@ import type { FuseEntry } from "../src/contracts/fuse.js";
 import { PythonFileSystem, PythonStatTranslator, translatePythonOpenFlags } from "../src/python/index.js";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
+it("opens Python temporary files anonymously and retires their native storage", async () => {
+  const fs = createMemoryFuseFileSystem({ maxRetainedBytes: 64 });
+  await mkdirFusePath(fs, '/work');
+  const release = vi.spyOn(fs, 'release');
+  const service = new PythonFileSystem(fs, { cwd: '/work' });
+  try {
+    // tempfile.TemporaryFile: O_TMPFILE | O_DIRECTORY | O_NOFOLLOW | O_EXCL | O_RDWR | O_CLOEXEC | O_LARGEFILE.
+    const fd = await service.dispatch({ op: 'open', args: ['/work', 4948098, 0o600] }) as number;
+    expect(await service.dispatch({ op: 'write', args: [fd, bytes('private'), null] })).toBe(7);
+    expect(await service.dispatch({ op: 'read', args: [fd, 7, 0] })).toEqual(bytes('private'));
+    expect(await service.dispatch({ op: 'fstat', args: [fd] })).toMatchObject({ attr: { nlink: 0n, size: 7n, mode: 0o100600 } });
+    expect(await readFuseDirectory(fs, '/work')).toEqual([]);
+    await service.dispatch({ op: 'close', args: [fd] });
+    expect(release).toHaveBeenCalledOnce();
+    const [ino, fh] = release.mock.calls[0]!;
+    await expect(fs.getattr(ino, fh)).rejects.toMatchObject({ code: 'EBADF' });
+    await expect(service.dispatch({ op: 'open', args: ['/work', 0x410000] })).rejects.toMatchObject({ code: 'EINVAL' });
+    await symlinkFusePath(fs, '/work', '/alias');
+    await expect(service.dispatch({ op: 'open', args: ['/alias', 4948098] })).rejects.toMatchObject({ code: 'ENOTDIR' });
+  } finally { await service.close(); await fs.destroy(); }
+});
+it("preserves write-only access for anonymous Python files", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const service = new PythonFileSystem(fs, { cwd: '/' });
+  try {
+    const fd = await service.dispatch({ op: 'open', args: ['/', 0x410001] }) as number;
+    await service.dispatch({ op: 'write', args: [fd, bytes('private'), null] });
+    await expect(service.dispatch({ op: 'read', args: [fd, 1, 0] })).rejects.toMatchObject({ code: 'EBADF' });
+  } finally { await service.close(); await fs.destroy(); }
+});
+it("retires anonymous files acquired after Python cancellation", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const controller = new AbortController();
+  const create = fs.createAnonymous!.bind(fs);
+  let retained!: Awaited<ReturnType<typeof create>>;
+  vi.spyOn(fs, 'createAnonymous').mockImplementation(async (...args) => {
+    retained = await create(...args);
+    controller.abort(false);
+    return retained;
+  });
+  const service = new PythonFileSystem(fs, { cwd: '/', signal: controller.signal });
+  try {
+    await expect(service.dispatch({ op: 'open', args: ['/', 0x410002] })).rejects.toBe(false);
+    await expect(fs.getattr(retained.ino, retained.fh)).rejects.toMatchObject({ code: 'EBADF' });
+  } finally { await service.close(); await fs.destroy(); }
+});
 it("keeps Python metadata identity stable across repeated stat and hardlinks", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/file", bytes("data"));

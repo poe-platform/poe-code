@@ -19,8 +19,9 @@ export interface PythonWireStat {
 /** Guest ABI numbers are invocation-local; retained FUSE tokens never cross RPC. */
 export class PythonStatTranslator {
   readonly #inodes = new Map<FuseInode, number>();
-  readonly #domains = new Map<object, Map<bigint, Map<bigint, number>>>();
+  readonly #domains = new Map<object, Map<bigint, { dev: number; inodes: Map<bigint, number> }>>();
   #next = 0;
+  #nextDevice = 1;
   readonly #limit: number;
   constructor(maxInodes = Infinity) {
     if (maxInodes !== Infinity && (!Number.isSafeInteger(maxInodes) || maxInodes < 1)) throw new FsError("EINVAL");
@@ -29,13 +30,17 @@ export class PythonStatTranslator {
   translate({ ino: inode, attr }: Pick<FuseEntry, "ino" | "attr">): PythonWireStat {
     let identities: Map<FuseInode,number> | Map<bigint,number> = this.#inodes;
     let key: FuseInode | bigint = inode;
+    let device = 1;
     if(attr.identityDomain && attr.ino !== undefined){
       let devices=this.#domains.get(attr.identityDomain);
       if(!devices){devices=new Map();this.#domains.set(attr.identityDomain,devices);}
       const dev=attr.dev??0n;
       let numbers=devices.get(dev);
-      if(!numbers){numbers=new Map();devices.set(dev,numbers);}
-      identities=numbers;key=attr.ino;
+      if(!numbers){
+        if(this.#nextDevice>=0x7fffffff)throw new FsError("EFBIG",{syscall:"stat"});
+        numbers={dev:++this.#nextDevice,inodes:new Map()};devices.set(dev,numbers);
+      }
+      device=numbers.dev;identities=numbers.inodes;key=attr.ino;
     }
     const map=identities as Map<FuseInode|bigint,number>;
     let ino=map.get(key);
@@ -49,7 +54,7 @@ export class PythonStatTranslator {
       return Number(value);
     };
     return {
-      type: attr.type, size: exact(attr.size), dev: 1, ino,
+      type: attr.type, size: exact(attr.size), dev: device, ino,
       ...(attr.mode === undefined ? {} : { mode: attr.mode }),
       ...(attr.uid === undefined ? {} : { uid: attr.uid }),
       ...(attr.gid === undefined ? {} : { gid: attr.gid }),

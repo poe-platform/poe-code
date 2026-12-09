@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { MemoryFileSystem } from "../../safe-fs/src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../safe-fs/src/fs/memory/index.js";
 import { createDeviceFuseFileSystem } from "../../safe-fs/src/fs/devices/fuse.js";
-import { readFuseFile, readFuseFileStream, openFuseFile } from "../../safe-fs/src/fs/fuse-runtime.js";
+import { readFuseFile, readFuseFileStream, openFuseFile, writeFuseFile } from "../../safe-fs/src/fs/fuse-runtime.js";
 const bytes = (value: string) => new TextEncoder().encode(value);
 for (const row of readFileSync(new URL("./fixtures/fuse-io.tsv", import.meta.url), "utf8").trim().split("\n")) test(`shared runtime IO: ${row}`, async () => {
   const [kind, operation, start, end, cap, outcome, hex] = row.split("\t");
-  const memory = new MemoryFileSystem(), fs = createDeviceFuseFileSystem(memory.fuse!);
-  await memory.writeFile("/file", bytes("abcdef")); await memory.mkdir("/directory");
+  const raw = createMemoryFuseFileSystem(), fs = createDeviceFuseFileSystem(raw);
+  await writeFuseFile(fs, "/file", bytes("abcdef")); await fs.mkdir!(fs.root, bytes("directory"), 0o755);
   try {
     const path = kind === "null" || kind === "zero" ? `/dev/${kind}` : `/${kind}`;
     const options = { start: Number(start), ...(end === "-" ? {} : { endExclusive: Number(end) }), ...(cap === "-" ? {} : { maxBytes: Number(cap) }), chunkSize: 2 };
@@ -17,39 +17,39 @@ for (const row of readFileSync(new URL("./fixtures/fuse-io.tsv", import.meta.url
     })();
     if (outcome === "OK") assert.equal(Buffer.from(await reading).toString("hex"), hex === "-" ? "" : hex);
     else await assert.rejects(reading, { code: outcome });
-  } finally { await fs.destroy(); await memory.fuse!.destroy(); }
+  } finally { await fs.destroy(); await raw.destroy(); }
 });
 
 test("runtime streaming preserves the opened inode after replacement", async () => {
-  const memory = new MemoryFileSystem(), fs = memory.fuse!;
-  await memory.writeFile("/file", bytes("original"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", bytes("original"));
   try {
     const stream = readFuseFileStream(fs, "/file", { chunkSize: 3 });
     assert.deepEqual((await stream.next()).value, bytes("ori"));
-    await memory.rm("/file"); await memory.writeFile("/file", bytes("replacement"));
+    await fs.unlink!(fs.root, bytes("file")); await writeFuseFile(fs, "/file", bytes("replacement"));
     assert.deepEqual((await stream.next()).value, bytes("gin"));
     assert.deepEqual((await stream.next()).value, bytes("al"));
     assert.equal((await stream.next()).done, true);
     assert.deepEqual(await readFuseFile(fs, "/file"), bytes("replacement"));
-  } finally { await fs.destroy(); await memory.fuse!.destroy(); }
+  } finally { await fs.destroy(); }
 });
 
 test("explicit retained open keeps authority through a rename", async () => {
-  const memory = new MemoryFileSystem(), fs = memory.fuse!;
-  await memory.writeFile("/file", bytes("old"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", bytes("old"));
   try {
     const opened = await openFuseFile(fs, "/file", { flag: "r", access: "readwrite" });
-    await memory.rename("/file", "/moved"); await memory.writeFile("/file", bytes("replacement"));
+    await fs.rename!(fs.root, bytes("file"), fs.root, bytes("moved")); await writeFuseFile(fs, "/file", bytes("replacement"));
     await fs.write(opened.ino, opened.fh, 0n, bytes("new"));
-    assert.deepEqual(await memory.readFile("/moved"), bytes("new"));
+    assert.deepEqual(await readFuseFile(fs, "/moved"), bytes("new"));
     await opened.release(); await opened.release();
     await assert.rejects(fs.getattr(opened.ino), { code: "EBADF" });
-  } finally { await fs.destroy(); await memory.fuse!.destroy(); }
+  } finally { await fs.destroy(); }
 });
 
 test("sequential handles retain finite bound and non-seeking rules", async () => {
-  const memory = new MemoryFileSystem(), raw = memory.fuse!;
-  await memory.writeFile("/file", bytes("abcdef"));
+  const raw = createMemoryFuseFileSystem();
+  await writeFuseFile(raw, "/file", bytes("abcdef"));
   const fs = { ...raw, async fileInfo() { return { seekable: false, appendPosition: false }; } };
   try {
     await assert.rejects(readFuseFile(fs, "/file"), { code: "EFBIG" });
@@ -60,10 +60,10 @@ test("sequential handles retain finite bound and non-seeking rules", async () =>
 });
 
 test("runtime open admits retained character metadata", async () => {
-  const memory = new MemoryFileSystem(), fs = createDeviceFuseFileSystem(memory.fuse!);
+  const raw = createMemoryFuseFileSystem(), fs = createDeviceFuseFileSystem(raw);
   try {
     const opened = await openFuseFile(fs, "/dev/zero", { flag: "r" });
     assert.deepEqual(await fs.read(opened.ino, opened.fh, 0n, 3), Uint8Array.of(0, 0, 0));
     await opened.release();
-  } finally { await fs.destroy(); await memory.fuse!.destroy(); }
+  } finally { await fs.destroy(); await raw.destroy(); }
 });

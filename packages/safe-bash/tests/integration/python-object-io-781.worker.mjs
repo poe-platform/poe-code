@@ -4,7 +4,7 @@ import lockFileContents from 'pinned-pyodide-lock';
 import trampoline from 'trampoline.wasm';
 import nativeCall from 'native-call.wasm';
 import statResult from 'stat-result.wasm';
-import { createDeviceFileSystem, PythonFileSystem, PythonStatTranslator, withObjectFileDescriptors } from '@poe-platform/safe-fs/core';
+import { createDeviceFuseFileSystem, createObjectPublicationFuseFileSystem, writeFuseFile, resolveFusePath, PythonFileSystem, PythonStatTranslator } from '@poe-platform/safe-fs/core';
 import { createPythonJspiExecutor } from '@poe-platform/safe-bash/commands/python';
 import { ObjectIoMetrics, delayObjectIoBackend, createObjectIoReadbackStream, measureObjectIoStore } from '../../../safe-fs/src/testing/object-io-metrics.ts';
 import { authorizeObjectIoRequest, cleanupObjectIoBucket } from '../../../safe-fs/src/testing/object-io-control.ts';
@@ -16,7 +16,7 @@ const unhandledErrors = observePythonJspiUnhandledErrors(globalThis);
 
 async function conformance(bucket) {
   const cases = createObjectFilePublicationConformanceCases({ requireStaging: true, createFixture() {
-    return { ...createR2StagingFixture(bucket, { chunkBytes: 4, delayed: false, spill: true }), root: '/' };
+    return createR2StagingFixture(bucket, { chunkBytes: 4, delayed: false, spill: true });
   } });
   for (const entry of cases) await entry.run();
   return cases.map(entry => entry.name);
@@ -64,10 +64,12 @@ _object_io_phase('positionedReadback')
 print(digest_file())
 _object_io_phase('pythonFinalization')
 `;
-  await backend.fs.writeFile('/main.py', new TextEncoder().encode(program));
-  const filesystem = new PythonFileSystem(createDeviceFileSystem(withObjectFileDescriptors(backend.fs, measureObjectIoStore(backend.store, metrics), {
+  const objects = createObjectPublicationFuseFileSystem(measureObjectIoStore(backend.store, metrics), {
     chunkBytes, maxStagedBytes: chunkBytes * workingPages, maxStagedPages: workingPages, maxFileBytes: size,
-  })), { cwd: '/', maxTransferBytes });
+  });
+  await writeFuseFile(objects, '/main.py', new TextEncoder().encode(program));
+  const devices = createDeviceFuseFileSystem(objects);
+  const filesystem = new PythonFileSystem(devices, { cwd: '/', maxTransferBytes });
   const metadata = new PythonStatTranslator();
   let stdout = '';
   let stderr = '';
@@ -120,6 +122,8 @@ _object_io_phase('pythonFinalization')
     metrics.phase('independentReadback');
     const object = await backend.readCanonical('/output');
     if (!object) throw new Error('Canonical object missing');
+    await devices.destroy();
+    await objects.destroy();
     const result = { exitCode, stdout, stderr, failures, size, chunkBytes, workingPages, delayMs, callerBytes, maxTransferBytes,
       denominator: { sequentialBytes: size, positionedWrites: 12, positionedWriteBytes: 12, positionedReadBytes: 17 },
       maxResidentPageBytes: chunkBytes * workingPages, initialWasmMemoryBytes, finalWasmMemoryBytes,
@@ -133,6 +137,8 @@ _object_io_phase('pythonFinalization')
   } finally {
     await executor.terminate();
     await filesystem.close();
+    await devices.destroy();
+    await objects.destroy();
     if (!handedOff) {
       metrics.phase('fixtureCleanup');
       await backend.dispose();
@@ -174,9 +180,12 @@ export default { async fetch(request, env) {
         try { await fixture.dispose(); await new Promise(resolve => setTimeout(resolve, 0)); }
         finally { active = false; }
       }, async readCanonical(path) {
-        const file = fixture.files.get(path);
-        if (!file || file.stat.size !== configuration.size) throw new Error('Canonical size mismatch');
-        return bucket.get(file.key);
+        const entry = await resolveFusePath(fixture.store, path);
+        try {
+          const file = fixture.files.get(entry.ino);
+          if (!file || file.size !== BigInt(configuration.size)) throw new Error('Canonical size mismatch');
+          return bucket.get(file.key);
+        } finally { await entry.forget(); }
       } };
     }, configuration);
     streamHandedOff = true;

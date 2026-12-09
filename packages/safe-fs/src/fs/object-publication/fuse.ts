@@ -127,6 +127,7 @@ export function createObjectPublicationFuseFileSystem(store: ObjectPublicationSt
   const version = (value: ObjectPublicationVersion, expected: FuseStat): ObjectPublicationVersion => {
     if (!value || value.publicationToken !== undefined && (typeof value.publicationToken !== "string" || !value.publicationToken.length || value.publicationToken.length > 4096)
       || !value.stat || value.stat.type !== "file" || typeof value.stat.size !== "bigint" || value.stat.size < 0n
+      || value.stat.mode !== undefined && (!Number.isInteger(value.stat.mode) || value.stat.mode < 0 || value.stat.mode > 0xffff)
       || !value.stat.revision || typeof value.stat.revision !== "object"
       || typeof value.read !== "function" || typeof value.close !== "function") return fail("EIO");
     for (const key of ["ino", "dev", "identityDomain"] as const) {
@@ -188,7 +189,7 @@ export function createObjectPublicationFuseFileSystem(store: ObjectPublicationSt
     const previous = held.head!, stopping = new AbortController();
     const scope = composeAbortSignals([stopping.signal, ...controls.signal ? [controls.signal] : []]);
     const forwarded = { signal: scope.signal };
-    let emitted = 0n, received: ObjectPublicationVersion | undefined, failed = false, adopted = false;
+    let emitted = 0n, received: ObjectPublicationVersion | undefined, failed = false;
     const source = (async function* () {
       for (let offset = 0n; offset < held.size; offset += pageBytes) {
         const data = await read(held, offset, chunkBytes, forwarded); emitted += BigInt(data.length); yield data;
@@ -199,7 +200,7 @@ export function createObjectPublicationFuseFileSystem(store: ObjectPublicationSt
         mode: (previous.stat.mode ?? 0o666) & 0o7777, ...(previous.publicationToken === undefined ? {} : { previousToken: previous.publicationToken }) });
       const published = version(received, previous.stat);
       if (emitted !== held.size || published.stat.size !== held.size || published.stat.revision === previous.stat.revision) fail("EIO");
-      held.head = published; received = undefined; held.inheritedSize = held.size; adopted = true;
+      held.head = published; received = undefined; held.inheritedSize = held.size;
       held.modifiedAt = published.stat.mtimeNs ?? held.modifiedAt; held.dirty = false; clearPages(held);
       let retired = false;
       try { await retireStaging(held); retired = true; }
@@ -207,7 +208,7 @@ export function createObjectPublicationFuseFileSystem(store: ObjectPublicationSt
     } catch (error) {
       const reason = scope.signal.aborted ? scope.signal.reason : error;
       failed = true;
-      if (!adopted && (received || !scope.signal.aborted)) held.failure = { reason: received ? error : reason };
+      if (received || !scope.signal.aborted) held.failure = { reason: received ? error : reason };
       if (received) await finishCleanup(() => received!.close(), true);
       throw reason;
     } finally {

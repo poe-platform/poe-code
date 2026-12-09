@@ -1,0 +1,272 @@
+use safe_bash_rust::CancellationToken;
+use safe_bash_rust::vfs::fuse::*;
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::vfs::{MemoryVfs, SafeBashFs, VfsEntryKind};
+use std::sync::{
+    Mutex,
+    atomic::{AtomicUsize, Ordering},
+};
+
+struct DirectoryFs {
+    inner: safe_bash_rust::vfs::memory::MemoryFuse,
+    pages: Mutex<Vec<FuseDirectoryPage>>,
+    requests: Mutex<Vec<(u64, usize)>>,
+    releases: AtomicUsize,
+    forgets: AtomicUsize,
+    fail_release: bool,
+    fail_read: bool,
+    cancel_read: Option<CancellationToken>,
+}
+impl DirectoryFs {
+    fn new(storage: &MemoryVfs, pages: Vec<FuseDirectoryPage>) -> Self {
+        Self {
+            inner: storage.fuse(),
+            pages: Mutex::new(pages),
+            requests: Mutex::new(Vec::new()),
+            releases: 0.into(),
+            forgets: 0.into(),
+            fail_release: false,
+            fail_read: false,
+            cancel_read: None,
+        }
+    }
+}
+macro_rules! unexpected {
+    ($($name:ident($($arg:ident: $ty:ty),*) -> $ret:ty;)*) => {$(
+        fn $name(&self, $($arg: $ty),*) -> $ret { let _ = ($($arg,)*); panic!("unexpected {}", stringify!($name)); }
+    )*};
+}
+impl FuseFileSystem for DirectoryFs {
+    fn root(&self) -> FuseInode {
+        self.inner.root()
+    }
+    fn destroy(&self) -> FuseFuture<'_, ()> {
+        self.inner.destroy()
+    }
+    fn lookup(
+        &self,
+        ino: FuseInode,
+        name: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseEntry, String> {
+        self.inner.lookup(ino, name, options)
+    }
+    fn access(&self, ino: FuseInode, mask: u32, options: &FuseOptions<'_>) -> Result<(), String> {
+        self.inner.access(ino, mask, options)
+    }
+    fn getattr(
+        &self,
+        ino: FuseInode,
+        fh: Option<FuseFileHandle>,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseStat, String> {
+        self.inner.getattr(ino, fh, options)
+    }
+    fn readlink(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
+        self.inner.readlink(ino, options)
+    }
+    fn forget(&self, ino: FuseInode, count: u64) -> Result<(), String> {
+        self.forgets.fetch_add(1, Ordering::Relaxed);
+        self.inner.forget(ino, count)
+    }
+    fn opendir(
+        &self,
+        ino: FuseInode,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseDirectoryHandle, String> {
+        self.inner.opendir(ino, options)
+    }
+    fn readdir(
+        &self,
+        _: FuseInode,
+        _: FuseDirectoryHandle,
+        offset: u64,
+        maximum: usize,
+        _: &FuseOptions<'_>,
+    ) -> Result<FuseDirectoryPage, String> {
+        self.requests.lock().unwrap().push((offset, maximum));
+        if let Some(token) = &self.cancel_read {
+            token.cancel();
+        }
+        if self.fail_read {
+            return Err("EIO: read failed".into());
+        }
+        Ok(self.pages.lock().unwrap().remove(0))
+    }
+    fn releasedir(&self, ino: FuseInode, dh: FuseDirectoryHandle) -> Result<(), String> {
+        self.releases.fetch_add(1, Ordering::Relaxed);
+        self.inner.releasedir(ino, dh)?;
+        if self.fail_release {
+            return Err("EIO: release failed".into());
+        }
+        Ok(())
+    }
+    unexpected! {
+        open(ino: FuseInode, open: &FuseOpenOptions, options: &FuseOptions<'_>) -> Result<FuseFileHandle, String>;
+        file_info(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseFileInfo, String>;
+        seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;
+        probe_read(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseReadiness, String>;
+        read(ino: FuseInode, fh: FuseFileHandle, offset: u64, size: usize, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
+        write(ino: FuseInode, fh: FuseFileHandle, offset: u64, bytes: &[u8], options: &FuseOptions<'_>) -> Result<usize, String>;
+        append(ino: FuseInode, fh: FuseFileHandle, bytes: &[u8], options: &FuseOptions<'_>) -> Result<FuseAppendResult, String>;
+        release(ino: FuseInode, fh: FuseFileHandle) -> Result<(), String>;
+    }
+}
+fn page(names: &[(&[u8], u64)], eof: bool) -> FuseDirectoryPage {
+    FuseDirectoryPage {
+        entries: names
+            .iter()
+            .map(|(name, cookie)| FuseDirectoryEntry {
+                name: name.to_vec(),
+                kind: VfsEntryKind::File,
+                cookie: *cookie,
+            })
+            .collect(),
+        eof,
+    }
+}
+fn storage() -> MemoryVfs {
+    let storage = MemoryVfs::new();
+    storage.mkdir_all("/dir").unwrap();
+    storage
+}
+#[test]
+fn directory_reads_are_incremental_and_retain_opened_authority() {
+    let storage = storage();
+    for i in 0..140 {
+        storage.write_file(&format!("/dir/{i:03}"), b"").unwrap();
+    }
+    let fs = storage.fuse();
+    let mut entries = iterate_fuse_directory(&fs, b"/dir", &Default::default()).unwrap();
+    assert_eq!(entries.next().unwrap().unwrap().name, b"000");
+    storage.rename("/dir", "/moved", false).unwrap();
+    storage.mkdir_all("/dir").unwrap();
+    storage.write_file("/dir/foreign", b"").unwrap();
+    let rest = entries.collect::<Result<Vec<_>, _>>().unwrap();
+    assert_eq!(rest.len(), 139);
+    assert_eq!(rest.last().unwrap().name, b"139");
+}
+#[test]
+fn pages_use_opaque_cookies_and_do_not_prefetch() {
+    let storage = storage();
+    let fs = DirectoryFs::new(
+        &storage,
+        vec![
+            page(&[(b"a", u64::MAX), (b"b", 2)], false),
+            page(&[(b"c", 1)], true),
+        ],
+    );
+    let mut entries = iterate_fuse_directory(&fs, b"/dir", &Default::default()).unwrap();
+    assert!(fs.requests.lock().unwrap().is_empty());
+    assert_eq!(entries.next().unwrap().unwrap().name, b"a");
+    assert_eq!(entries.next().unwrap().unwrap().name, b"b");
+    assert_eq!(fs.requests.lock().unwrap().len(), 1);
+    assert_eq!(entries.next().unwrap().unwrap().name, b"c");
+    assert!(entries.next().is_none());
+    assert_eq!(*fs.requests.lock().unwrap(), [(0, 128), (2, 128)]);
+    assert_eq!(fs.releases.load(Ordering::Relaxed), 1);
+    assert_eq!(fs.forgets.load(Ordering::Relaxed), 1);
+}
+#[test]
+fn directory_caps_probe_one_extra_entry_and_count_raw_name_bytes() {
+    let storage = storage();
+    for (max_entries, max_bytes, expected) in [
+        (Some(1), None, "EFBIG:"),
+        (None, Some(1), "EFBIG:"),
+        (Some(2), Some(2), "ok"),
+    ] {
+        let fs = DirectoryFs::new(&storage, vec![page(&[(b"a", 1), (&[0xff], 2)], true)]);
+        let result = read_fuse_directory(
+            &fs,
+            b"/dir",
+            &FuseReadDirectoryOptions {
+                max_entries,
+                max_bytes,
+                ..Default::default()
+            },
+        );
+        if expected == "ok" {
+            assert_eq!(result.unwrap().len(), 2);
+        } else {
+            assert!(result.unwrap_err().starts_with(expected));
+        }
+        assert_eq!(fs.releases.load(Ordering::Relaxed), 1);
+    }
+    let fs = DirectoryFs::new(&storage, vec![page(&[], true)]);
+    assert!(
+        read_fuse_directory(
+            &fs,
+            b"/dir",
+            &FuseReadDirectoryOptions {
+                max_entries: Some(0),
+                ..Default::default()
+            }
+        )
+        .unwrap()
+        .is_empty()
+    );
+    assert_eq!(*fs.requests.lock().unwrap(), [(0, 1)]);
+}
+#[test]
+fn malformed_pages_and_cookie_cycles_fail_without_leaking() {
+    let storage = storage();
+    let invalid = [b"".as_slice(), b".", b"..", b"a/b", b"a\0"];
+    let mut cases: Vec<Vec<FuseDirectoryPage>> = invalid
+        .iter()
+        .map(|name| vec![page(&[(name, 1)], true)])
+        .collect();
+    cases.push(vec![page(&[(b"a", 0)], true)]);
+    cases.push(vec![page(&[], false)]);
+    cases.push(vec![page(&[(b"a", 1), (b"b", 1)], true)]);
+    cases.push(vec![page(
+        &[(b"a", 1), (b"b", 2), (b"c", 1), (b"d", 2)],
+        true,
+    )]);
+    cases.push(vec![page(&vec![(b"a".as_slice(), 1); 129], true)]);
+    for pages in cases {
+        let fs = DirectoryFs::new(&storage, pages);
+        assert!(
+            read_fuse_directory(&fs, b"/dir", &Default::default())
+                .unwrap_err()
+                .starts_with("EIO:")
+        );
+        assert_eq!(fs.releases.load(Ordering::Relaxed), 1);
+        assert_eq!(fs.forgets.load(Ordering::Relaxed), 1);
+    }
+}
+#[test]
+fn cancellation_close_drop_and_errors_retire_both_acquisitions() {
+    let storage = storage();
+    let fs = DirectoryFs::new(&storage, vec![page(&[(b"a", 1)], false)]);
+    let mut entries = iterate_fuse_directory(&fs, b"/dir", &Default::default()).unwrap();
+    entries.next().unwrap().unwrap();
+    drop(entries);
+    assert_eq!(fs.releases.load(Ordering::Relaxed), 1);
+    assert_eq!(fs.forgets.load(Ordering::Relaxed), 1);
+    let cancel = CancellationToken::new();
+    let mut fs = DirectoryFs::new(&storage, vec![page(&[(b"a", 1)], true)]);
+    fs.cancel_read = Some(cancel.clone());
+    let options = FuseReadDirectoryOptions {
+        resolution: ResolveFusePathOptions {
+            operation: FuseOptions {
+                cancel: Some(&cancel),
+            },
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    assert!(
+        read_fuse_directory(&fs, b"/dir", &options)
+            .unwrap_err()
+            .starts_with("ECANCELED:")
+    );
+    assert_eq!(fs.releases.load(Ordering::Relaxed), 1);
+    assert_eq!(fs.forgets.load(Ordering::Relaxed), 1);
+    let mut fs = DirectoryFs::new(&storage, Vec::new());
+    fs.fail_release = true;
+    fs.fail_read = true;
+    let error = read_fuse_directory(&fs, b"/dir", &Default::default()).unwrap_err();
+    assert!(error.starts_with("EIO: read failed"));
+    assert!(error.contains("release failed"));
+    assert_eq!(fs.forgets.load(Ordering::Relaxed), 1);
+}

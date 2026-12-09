@@ -202,16 +202,13 @@ pub fn format_number(
     };
     let mut zeroes = 0;
     if integer && !fallback && n.is_finite() {
-        if precision == Some(0) && n == 0.0 { digits = ""; }
+        if precision == Some(0) && n == 0.0 && !alternate { digits = ""; }
         zeroes = precision.unwrap_or(0).saturating_sub(digits.len());
-        if alternate && conversion == 'o' && zeroes == 0 && !digits.starts_with('0') {
-            zeroes = 1;
-        }
         if alternate && n != 0.0 {
-            prefix = match conversion { 'x' => "0x", 'X' => "0X", _ => prefix };
+            prefix = match conversion { 'o' => "0", 'x' => "0x", 'X' => "0X", _ => prefix };
         }
     }
-    if prefix.is_empty() && (!unsigned || fallback) && n.is_finite() {
+    if prefix.is_empty() && !digits.is_empty() && (!unsigned || fallback) && n.is_finite() {
         prefix = if flags.contains('+') { "+" } else if flags.contains(' ') { " " } else { "" };
     }
     let length = prefix.len().checked_add(zeroes).and_then(|n| n.checked_add(digits.len())).ok_or(denied)?;

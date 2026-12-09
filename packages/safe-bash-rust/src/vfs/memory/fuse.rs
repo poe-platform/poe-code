@@ -570,6 +570,13 @@ impl MemoryFuse {
 }
 
 impl FuseFileSystem for MemoryFuse {
+    fn storage_identity(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Option<FuseStorageIdentity>, String> {
+        let session = self.admit()?;
+        options.check()?;
+        let inode = self.inode(&session, ino)?;
+        Ok(Some(FuseStorageIdentity(StorageIdentity::Memory(inode.identity.clone()))))
+    }
+
     fn supports_atomic_observations(&self) -> bool {
         self.storage.state.read().is_ok_and(|state| state.devices != Devices::Mounted)
     }

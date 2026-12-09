@@ -537,6 +537,43 @@ pub struct FuseAncestorBinding {
     pub ino: FuseInode,
 }
 
+/// Private storage identity returned by trusted built-in providers. Metadata is
+/// not a proof: external providers can implement same_inode without producing
+/// this token, and comparisons across unknown storage domains stay unknown.
+#[doc(hidden)]
+#[derive(Clone, PartialEq, Eq)]
+pub struct FuseStorageIdentity(pub(super) StorageIdentity);
+
+#[derive(Clone, PartialEq, Eq)]
+pub(super) enum StorageIdentity {
+    Memory(EntryIdentity),
+    Native(u64, u64),
+    Synthetic(FuseInode),
+}
+
+/// Compare retained authority across views. A custom provider's same_inode is
+/// honored when both operands belong to that provider; otherwise only private
+/// storage proofs establish identity or distinctness.
+pub fn compare_fuse_inodes(
+    left: &dyn FuseFileSystem,
+    ino: FuseInode,
+    right: &dyn FuseFileSystem,
+    other: FuseInode,
+    options: &FuseOptions<'_>,
+) -> Result<Option<bool>, String> {
+    options.check()?;
+    if std::ptr::eq(left, right) {
+        let result = left.same_inode(ino, other, options)?;
+        options.check()?;
+        return Ok(result);
+    }
+    let first = left.storage_identity(ino, options)?;
+    options.check()?;
+    let second = right.storage_identity(other, options)?;
+    options.check()?;
+    Ok(first.zip(second).map(|(a, b)| a == b))
+}
+
 /// Provider operations. Future-returning operations may wait for in-process
 /// readiness. When given a cancellation token, a pending provider must subscribe
 /// through `cancelled()` as well as its readiness source, then drain on cancel.
@@ -545,6 +582,21 @@ pub struct FuseAncestorBinding {
 /// Cleanup transfers ownership once, including on failure.
 /// Unsupported operations return ENOTSUP; consumers must not retry by pathname.
 pub trait FuseFileSystem: Send + Sync {
+    /// Compare live retained inodes, including aliases through different routes.
+    /// None means the owning backend cannot prove identity or distinctness.
+    fn same_inode(&self, ino: FuseInode, other: FuseInode, options: &FuseOptions<'_>) -> Result<Option<bool>, String> {
+        options.check()?;
+        let first = self.storage_identity(ino, options)?;
+        options.check()?;
+        let second = self.storage_identity(other, options)?;
+        options.check()?;
+        Ok(if ino == other { Some(true) } else { first.zip(second).map(|(a, b)| a == b) })
+    }
+    #[doc(hidden)]
+    fn storage_identity(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Option<FuseStorageIdentity>, String> {
+        self.getattr(ino, None, options)?;
+        Ok(None)
+    }
     fn root(&self) -> FuseInode;
     /// Whether observe can retain cross-storage atomic guards. Routing views
     /// must not infer this from their backing metadata or method defaults.

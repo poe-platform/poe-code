@@ -484,6 +484,13 @@ impl RealFuse {
     }
 }
 impl FuseFileSystem for RealFuse {
+    fn storage_identity(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Option<FuseStorageIdentity>, String> {
+        let state = self.admit()?;
+        options.check()?;
+        let node = self.node(&state, ino)?;
+        Ok(Some(FuseStorageIdentity(StorageIdentity::Native(node.metadata.dev(), node.metadata.ino()))))
+    }
+
     fn root(&self) -> FuseInode {
         FuseInode {
             scope: self.scope,

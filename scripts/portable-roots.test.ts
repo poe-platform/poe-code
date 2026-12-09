@@ -91,6 +91,7 @@ it.each(["workerd", "browser"])("exposes portable root APIs under %s without Nod
       "#safe-js-atomic-wait": resolve(root, "packages/safe-js/src/platform/atomic-wait-workerd.ts"),
       "#safe-fs-platform-path": resolve(root, "packages/safe-fs/src/platform/browser-path.ts"),
       "@poe-code/xml-ast": resolve(root, "packages/xml-ast/src/index.ts"),
+      "@poe-code/safe-fs/runtime-core": resolve(root, "packages/safe-fs/src/runtime-core.ts"),
       "@poe-code/safe-fs/core": resolve(root, "packages/safe-fs/src/core.ts"),
       "@poe-code/safe-fs": resolve(root, "packages/safe-fs/src/core.ts"),
     },

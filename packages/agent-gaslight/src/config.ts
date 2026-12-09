@@ -1,10 +1,10 @@
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
-import { gaslightFileSystem } from "./filesystem.js";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { openDefaultFileSystem } from "#gaslight-platform";
 import { posixPath as path } from "@poe-code/safe-fs/runtime-core";
 import { parse } from "yaml";
 import { UserError } from "@poe-code/user-error";
-import type { GaslightConfig, GaslightFileSystem } from "./types.js";
-
+import type { GaslightConfig } from "./types.js";
 export const GASLIGHT_CONFIG_EXAMPLE = [
   "setup: Prepare the workspace",
   "agent: claude-code",
@@ -16,24 +16,24 @@ export const GASLIGHT_CONFIG_EXAMPLE = [
   "  - Did you forget something?",
   "teardown: Clean up the workspace"
 ].join("\n");
-
 function isMissingFile(error: unknown): boolean {
   return (
     typeof error === "object" &&
     error !== null &&
     "code" in error &&
-    (error as { code?: unknown }).code === "ENOENT"
+    (
+      error as {
+        code?: unknown;
+      }
+    ).code === "ENOENT"
   );
 }
-
 function objectKeys(value: Record<string, unknown>): string[] {
   return Object.keys(value).sort();
 }
-
 export interface ParseGaslightConfigOptions {
   rejectExtraKeys?: boolean;
 }
-
 export function parseGaslightConfig(
   content: string,
   configPath: string,
@@ -46,10 +46,8 @@ export function parseGaslightConfig(
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(`Invalid gaslight config at ${configPath}: ${message}`, { cause: error });
   }
-
   return validateConfig(parsed, configPath, options);
 }
-
 function validateConfig(
   value: unknown,
   configPath: string,
@@ -58,7 +56,6 @@ function validateConfig(
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new Error(`Invalid gaslight config at ${configPath}: expected a YAML object.`);
   }
-
   const config = value as Record<string, unknown>;
   if (options.rejectExtraKeys) {
     const extraKey = objectKeys(config).find(
@@ -113,7 +110,6 @@ function validateConfig(
       );
     }
   }
-
   return {
     ...(typeof config.agent === "string" ? { agent: config.agent.trim() } : {}),
     ...(typeof config.setup === "string" ? { setup: config.setup.trim() } : {}),
@@ -126,57 +122,66 @@ function validateConfig(
     ...(config["auto-archive"] !== undefined ? { archive: config["auto-archive"] } : {})
   };
 }
-
 export async function loadGaslightConfig(
   cwd: string,
   homeDir: string,
-  inputFs?: GaslightFileSystem | FileSystem,
+  inputFs?: FuseFileSystem,
   configPath?: string
 ): Promise<GaslightConfig> {
-  const fs = gaslightFileSystem(inputFs);
-  if (configPath) {
-    const absoluteConfigPath = path.isAbsolute(configPath)
-      ? configPath
-      : path.join(cwd, configPath);
-    let content: string;
-    try {
-      content = await fs.readFile(absoluteConfigPath, "utf8");
-    } catch (error) {
-      if (isMissingFile(error)) {
-        throw new UserError(
-          `Gaslight config not found: ${absoluteConfigPath}\n\nCreate one with "poe-code gaslight install", or point --config at an existing file.`,
-          { cause: error }
+  const fs = inputFs ?? (await openDefaultFileSystem("/"));
+  let failed = false;
+  try {
+    if (configPath) {
+      const absoluteConfigPath = path.isAbsolute(configPath)
+        ? configPath
+        : path.join(cwd, configPath);
+      let content: string;
+      try {
+        content = await readFuseFile(fs, absoluteConfigPath).then((bytes) =>
+          new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
         );
+      } catch (error) {
+        if (isMissingFile(error)) {
+          throw new UserError(
+            `Gaslight config not found: ${absoluteConfigPath}\n\nCreate one with "poe-code gaslight install", or point --config at an existing file.`,
+            { cause: error }
+          );
+        }
+        throw error;
       }
-      throw error;
+      return {
+        ...parseGaslightConfig(content, absoluteConfigPath),
+        path: absoluteConfigPath
+      };
     }
-
-    return {
-      ...parseGaslightConfig(content, absoluteConfigPath),
-      path: absoluteConfigPath
-    };
-  }
-
-  const paths = [
-    path.join(cwd, ".poe-code", "gaslight.yaml"),
-    path.join(homeDir, ".poe-code", "gaslight.yaml")
-  ];
-
-  for (const configPath of paths) {
-    let content: string;
-    try {
-      content = await fs.readFile(configPath, "utf8");
-    } catch (error) {
-      if (isMissingFile(error)) {
-        continue;
+    const paths = [
+      path.join(cwd, ".poe-code", "gaslight.yaml"),
+      path.join(homeDir, ".poe-code", "gaslight.yaml")
+    ];
+    for (const configPath of paths) {
+      let content: string;
+      try {
+        content = await readFuseFile(fs, configPath).then((bytes) =>
+          new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+        );
+      } catch (error) {
+        if (isMissingFile(error)) {
+          continue;
+        }
+        throw error;
       }
-      throw error;
+      return { ...parseGaslightConfig(content, configPath), path: configPath };
     }
-
-    return { ...parseGaslightConfig(content, configPath), path: configPath };
+    throw new Error(
+      `No gaslight config found. Searched:\n- ${paths[0]}\n- ${paths[1]}\n\nCreate one with:\n${GASLIGHT_CONFIG_EXAMPLE}`
+    );
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    if (!inputFs)
+      await fs.destroy().catch((error) => {
+        if (!failed) throw error;
+      });
   }
-
-  throw new Error(
-    `No gaslight config found. Searched:\n- ${paths[0]}\n- ${paths[1]}\n\nCreate one with:\n${GASLIGHT_CONFIG_EXAMPLE}`
-  );
 }

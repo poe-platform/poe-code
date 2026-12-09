@@ -9,11 +9,9 @@ export type {
   GaslightDaemonResult
 } from "./daemon.js";
 export type {
-  GaslightArchiveFileSystem,
   GaslightConfig,
   GaslightCollectHumanPrompts,
   GaslightEvent,
-  GaslightFileSystem,
   GaslightIngestEvent,
   GaslightIngestOptions,
   GaslightIngestResult,

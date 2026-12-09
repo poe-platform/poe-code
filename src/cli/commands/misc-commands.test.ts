@@ -1,5 +1,6 @@
+import { createFs, readText } from "../../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath, writeFuseFile, readFuseDirectory, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { beforeEach, describe, it, expect, vi, afterEach } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
 import { Command, CommanderError } from "commander";
 import { stripVTControlCharacters } from "node:util";
 import { createProgram } from "../program.js";
@@ -7,7 +8,7 @@ import { resolveConfigPath, resolveProjectConfigPath } from "@poe-code/poe-code-
 import { createCliContainer } from "../container.js";
 import { registerUtilsCommand } from "./utils.js";
 import { SilentError, ValidationError } from "../errors.js";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 
 // ---------------------------------------------------------------------------
 // agent-command hoisted mocks
@@ -75,11 +76,11 @@ const projectConfigPath = resolveProjectConfigPath(cwd);
 // ---------------------------------------------------------------------------
 
 describe("agent command", () => {
-  function createMemFs(): FileSystem {
-    const volume = new Volume();
-    volume.mkdirSync(homeDir, { recursive: true });
-    return createFsFromVolume(volume).promises as unknown as FileSystem;
-  }
+  async function createMemFs(): Promise<FuseFileSystem> {
+  const fs = await createFs({}, homeDir);
+  await mkdirFusePath(fs, homeDir, { recursive: true });
+  return fs;
+}
 
   beforeEach(() => {
     createAgentSessionMock.mockReset();
@@ -100,7 +101,7 @@ describe("agent command", () => {
   it("creates a session, sends prompt, prints response, and disposes", async () => {
     const logs: string[] = [];
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: (message) => {
@@ -135,7 +136,7 @@ describe("agent command", () => {
     const logs: string[] = [];
     sendMessageMock.mockRejectedValue(new Error("Prompt must not be empty."));
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: (message) => {
@@ -156,7 +157,7 @@ describe("agent command", () => {
 
   it("requires and advertises an explicit model", async () => {
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -178,7 +179,7 @@ describe("agent command", () => {
     ["whitespace-only --api-key value", ["--model", "test-model", "--api-key", " "], "--api-key cannot be empty."]
   ])("rejects %s instead of falling back", async (_name, flagArgs, message) => {
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -204,7 +205,7 @@ describe("agent command", () => {
       text: async () => ""
     });
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: (message) => {
@@ -240,7 +241,7 @@ describe("agent command", () => {
       text: async () => ""
     });
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {},
@@ -273,7 +274,7 @@ describe("agent command", () => {
       text: async () => ""
     });
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {},
@@ -301,7 +302,7 @@ describe("agent command", () => {
   it("warns and documents POE_API_KEY when --api-key is passed on the command line", async () => {
     const logs: string[] = [];
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: (message) => {
@@ -324,7 +325,7 @@ describe("agent command", () => {
   it("does not warn about --api-key when the flag is omitted", async () => {
     const logs: string[] = [];
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: (message) => {
@@ -340,7 +341,7 @@ describe("agent command", () => {
   it("supports global dry-run mode", async () => {
     const logs: string[] = [];
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: (message) => {
@@ -400,7 +401,7 @@ describe("agent command", () => {
     );
 
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -438,7 +439,7 @@ describe("agent command", () => {
     sendMessageMock.mockRejectedValue(new Error("message failed"));
 
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -464,12 +465,12 @@ describe("agent command", () => {
 // ---------------------------------------------------------------------------
 
 describe("config command", () => {
-  function createMemFs(): FileSystem {
-    const volume = new Volume();
-    volume.mkdirSync(homeDir, { recursive: true });
-    volume.mkdirSync(cwd, { recursive: true });
-    return createFsFromVolume(volume).promises as unknown as FileSystem;
-  }
+  async function createMemFs(): Promise<FuseFileSystem> {
+  const fs = await createFs({}, homeDir);
+  await mkdirFusePath(fs, homeDir, { recursive: true });
+  await mkdirFusePath(fs, cwd, { recursive: true });
+  return fs;
+}
 
   function createBaseProgram(): Command {
     const program = new Command();
@@ -482,18 +483,18 @@ describe("config command", () => {
     return program;
   }
 
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
   let logs: string[];
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
-    fs = createMemFs();
+    fs = await createMemFs();
     logs = [];
   });
 
   it("shows global and project config paths with status", async () => {
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(globalConfigPath, "{}\n", { encoding: "utf8" });
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, globalConfigPath, new TextEncoder().encode("{}\n"));
 
     const container = createCliContainer({
       fs,
@@ -515,11 +516,9 @@ describe("config command", () => {
   });
 
   it("shows global, project, env, and resolved config", async () => {
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.mkdir(`${cwd}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      globalConfigPath,
-      `${JSON.stringify(
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await mkdirFusePath(fs, `${cwd}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, globalConfigPath, new TextEncoder().encode(`${JSON.stringify(
         {
           core: {
             apiKey: "sk-global",
@@ -529,12 +528,8 @@ describe("config command", () => {
         },
         null,
         2
-      )}\n`,
-      { encoding: "utf8" }
-    );
-    await fs.writeFile(
-      projectConfigPath,
-      `${JSON.stringify(
+      )}\n`));
+    await writeFuseFile(fs, projectConfigPath, new TextEncoder().encode(`${JSON.stringify(
         {
           core: {
             apiKey: "sk-project",
@@ -544,9 +539,7 @@ describe("config command", () => {
         },
         null,
         2
-      )}\n`,
-      { encoding: "utf8" }
-    );
+      )}\n`));
 
     const container = createCliContainer({
       fs,
@@ -589,17 +582,13 @@ describe("config command", () => {
   });
 
   it("summarizes resolved config as scannable rows instead of a nested JSON dump", async () => {
-    await fs.mkdir(`${cwd}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      projectConfigPath,
-      `${JSON.stringify({
+    await mkdirFusePath(fs, `${cwd}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, projectConfigPath, new TextEncoder().encode(`${JSON.stringify({
         core: { apiKey: "sk-project", defaultAgent: "codex" },
         configured_services: {
           claude: { model: "Claude-Sonnet-4.5", baseUrl: "https://example.test" }
         }
-      })}\n`,
-      { encoding: "utf8" }
-    );
+      })}\n`));
 
     const container = createCliContainer({
       fs,
@@ -625,12 +614,8 @@ describe("config command", () => {
   });
 
   it("prints the full redacted config document with --json", async () => {
-    await fs.mkdir(`${cwd}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      projectConfigPath,
-      `${JSON.stringify({ core: { apiKey: "sk-project", defaultAgent: "codex" } })}\n`,
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(fs, `${cwd}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, projectConfigPath, new TextEncoder().encode(`${JSON.stringify({ core: { apiKey: "sk-project", defaultAgent: "codex" } })}\n`));
 
     const container = createCliContainer({
       fs,
@@ -659,10 +644,8 @@ describe("config command", () => {
   });
 
   it("redacts secret-bearing plugin headers when showing config", async () => {
-    await fs.mkdir(`${cwd}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      projectConfigPath,
-      `${JSON.stringify(
+    await mkdirFusePath(fs, `${cwd}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, projectConfigPath, new TextEncoder().encode(`${JSON.stringify(
         {
           agent: {
             plugins: [
@@ -683,9 +666,7 @@ describe("config command", () => {
         },
         null,
         2
-      )}\n`,
-      { encoding: "utf8" }
-    );
+      )}\n`));
 
     const container = createCliContainer({
       fs,
@@ -741,8 +722,8 @@ describe("config command", () => {
 
   it("does not recover malformed config files while previewing config show", async () => {
     const malformedConfig = "not json\n";
-    await fs.mkdir(`${cwd}/.poe-code`, { recursive: true });
-    await fs.writeFile(projectConfigPath, malformedConfig, { encoding: "utf8" });
+    await mkdirFusePath(fs, `${cwd}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, projectConfigPath, new TextEncoder().encode(malformedConfig));
 
     const container = createCliContainer({
       fs,
@@ -757,8 +738,8 @@ describe("config command", () => {
       program.parseAsync(["node", "cli", "--dry-run", "utils", "config", "show"])
     ).rejects.toThrow();
 
-    await expect(fs.readFile(projectConfigPath, "utf8")).resolves.toBe(malformedConfig);
-    await expect(fs.readdir(`${cwd}/.poe-code`)).resolves.toEqual(["config.json"]);
+    await expect(readText(fs, projectConfigPath)).resolves.toBe(malformedConfig);
+    await expect(readFuseDirectory(fs, `${cwd}/.poe-code`).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
   });
 
   it("creates an empty project config file", async () => {
@@ -773,16 +754,14 @@ describe("config command", () => {
 
     await program.parseAsync(["node", "cli", "utils", "config", "init"]);
 
-    await expect(fs.readFile(projectConfigPath, "utf8")).resolves.toBe("{}\n");
+    await expect(readText(fs, projectConfigPath)).resolves.toBe("{}\n");
     expect(logs.some((message) => message.includes(`Created project config at ${projectConfigPath}`)))
       .toBe(true);
   });
 
   it("does nothing when project config already exists", async () => {
-    await fs.mkdir(`${cwd}/.poe-code`, { recursive: true });
-    await fs.writeFile(projectConfigPath, '{\n  "core": {\n    "apiKey": "sk-project"\n  }\n}\n', {
-      encoding: "utf8"
-    });
+    await mkdirFusePath(fs, `${cwd}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, projectConfigPath, new TextEncoder().encode('{\n  "core": {\n    "apiKey": "sk-project"\n  }\n}\n'));
 
     const container = createCliContainer({
       fs,
@@ -795,7 +774,7 @@ describe("config command", () => {
 
     await program.parseAsync(["node", "cli", "utils", "config", "init"]);
 
-    await expect(fs.readFile(projectConfigPath, "utf8")).resolves.toContain("sk-project");
+    await expect(readText(fs, projectConfigPath)).resolves.toContain("sk-project");
     expect(logs.some((message) => message.includes(`Project config already exists at ${projectConfigPath}`)))
       .toBe(true);
   });
@@ -812,15 +791,15 @@ describe("config command", () => {
 
     await program.parseAsync(["node", "cli", "--dry-run", "utils", "config", "init"]);
 
-    await expect(fs.stat(projectConfigPath)).rejects.toBeTruthy();
+    await expect(statFusePath(fs, projectConfigPath)).rejects.toBeTruthy();
     expect(logs.some((message) => message.includes(`Dry run: would create project config at ${projectConfigPath}`)))
       .toBe(true);
   });
 
   it("opens the project config in the configured editor", async () => {
     const { execSync } = await import("node:child_process");
-    await fs.mkdir(`${cwd}/.poe-code`, { recursive: true });
-    await fs.writeFile(projectConfigPath, "{}\n", { encoding: "utf8" });
+    await mkdirFusePath(fs, `${cwd}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, projectConfigPath, new TextEncoder().encode("{}\n"));
 
     const container = createCliContainer({
       fs,
@@ -842,7 +821,7 @@ describe("config command", () => {
     expect(execSync).toHaveBeenCalledWith(`vim ${projectConfigPath}`, {
       stdio: "inherit"
     });
-    await expect(fs.readFile(projectConfigPath, "utf8")).resolves.toBe("{}\n");
+    await expect(readText(fs, projectConfigPath)).resolves.toBe("{}\n");
   });
 
   it("opens the global config when --global is passed", async () => {
@@ -867,7 +846,7 @@ describe("config command", () => {
     expect(execSync).toHaveBeenCalledWith(`code -w ${globalConfigPath}`, {
       stdio: "inherit"
     });
-    await expect(fs.readFile(globalConfigPath, "utf8")).resolves.toBe("{}\n");
+    await expect(readText(fs, globalConfigPath)).resolves.toBe("{}\n");
   });
 
   it("fails when no editor is configured", async () => {
@@ -905,8 +884,8 @@ describe("config command", () => {
   });
 
   it("prints the project config path when a project config exists", async () => {
-    await fs.mkdir(`${cwd}/.poe-code`, { recursive: true });
-    await fs.writeFile(projectConfigPath, "{}\n", { encoding: "utf8" });
+    await mkdirFusePath(fs, `${cwd}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, projectConfigPath, new TextEncoder().encode("{}\n"));
 
     const container = createCliContainer({
       fs,
@@ -942,8 +921,8 @@ describe("config command", () => {
   });
 
   it("prints the global config path when --global is passed", async () => {
-    await fs.mkdir(`${cwd}/.poe-code`, { recursive: true });
-    await fs.writeFile(projectConfigPath, "{}\n", { encoding: "utf8" });
+    await mkdirFusePath(fs, `${cwd}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, projectConfigPath, new TextEncoder().encode("{}\n"));
 
     const container = createCliContainer({
       fs,
@@ -991,7 +970,7 @@ describe("config command", () => {
 
     await program.parseAsync(["node", "cli", "utils", "config", "path", "--project"]);
 
-    await expect(fs.readdir(cwd)).resolves.toEqual([]);
+    await expect(readFuseDirectory(fs, cwd).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual([]);
     writeSpy.mockRestore();
   });
 
@@ -1017,11 +996,11 @@ describe("config command", () => {
 // ---------------------------------------------------------------------------
 
 describe("root command", () => {
-  function createMemFs(): FileSystem {
-    const vol = new Volume();
-    vol.mkdirSync("/home/test", { recursive: true });
-    return createFsFromVolume(vol).promises as unknown as FileSystem;
-  }
+  async function createMemFs(): Promise<FuseFileSystem> {
+  const fs = await createFs({}, "/home/test");
+  await mkdirFusePath(fs, "/home/test", { recursive: true });
+  return fs;
+}
 
   function stripAnsi(str: string): string {
     let result = "";
@@ -1047,7 +1026,7 @@ describe("root command", () => {
   async function renderHelp(argv: string[], binPath = "/usr/local/bin/poe-code"): Promise<string> {
     process.argv = ["node", binPath, ...argv];
 
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const prompts = vi.fn().mockResolvedValue({});
 
     const program = createProgram({
@@ -1151,7 +1130,7 @@ describe("root command", () => {
   it("describes the root program with the same tagline the help body renders", async () => {
     const plainOutput = await renderHelp([]);
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: {
         cwd: "/repo",
@@ -1237,8 +1216,8 @@ describe("root command", () => {
     }
   });
 
-  it("registers a --verbose flag", () => {
-    const fs = createMemFs();
+  it("registers a --verbose flag", async () => {
+    const fs = await createMemFs();
     const prompts = vi.fn().mockResolvedValue({});
     const program = createProgram({
       fs,
@@ -1254,8 +1233,8 @@ describe("root command", () => {
     expect(hasVerbose).toBe(true);
   });
 
-  it("does not register the legacy research command", () => {
-    const fs = createMemFs();
+  it("does not register the legacy research command", async () => {
+    const fs = await createMemFs();
     const prompts = vi.fn().mockResolvedValue({});
     const program = createProgram({
       fs,
@@ -1271,8 +1250,8 @@ describe("root command", () => {
     expect(command).toBeUndefined();
   });
 
-  it("registers the github-workflows command with the gh alias", () => {
-    const fs = createMemFs();
+  it("registers the github-workflows command with the gh alias", async () => {
+    const fs = await createMemFs();
     const prompts = vi.fn().mockResolvedValue({});
     const program = createProgram({
       fs,
@@ -1289,8 +1268,8 @@ describe("root command", () => {
     expect(command?.aliases()).toContain("gh");
   });
 
-  it("registers the approvals command", () => {
-    const fs = createMemFs();
+  it("registers the approvals command", async () => {
+    const fs = await createMemFs();
     const prompts = vi.fn().mockResolvedValue({});
     const program = createProgram({
       fs,
@@ -1306,8 +1285,8 @@ describe("root command", () => {
     expect(command).toBeDefined();
   });
 
-  it("registers eval authoring subcommands", () => {
-    const fs = createMemFs();
+  it("registers eval authoring subcommands", async () => {
+    const fs = await createMemFs();
     const prompts = vi.fn().mockResolvedValue({});
     const program = createProgram({
       fs,
@@ -1332,7 +1311,7 @@ describe("root command", () => {
   it("shows github-workflows help when invoked without an automation name", async () => {
     process.argv = ["node", "/usr/local/bin/poe-code", "github-workflows"];
 
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const prompts = vi.fn().mockResolvedValue({});
     const program = createProgram({
       fs,
@@ -1353,7 +1332,7 @@ describe("root command", () => {
   it("preserves forwarded root flags when showing github-workflows help", async () => {
     process.argv = ["node", "/usr/local/bin/poe-code", "--yes", "github-workflows"];
 
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const prompts = vi.fn().mockResolvedValue({});
     const program = createProgram({
       fs,
@@ -1374,7 +1353,7 @@ describe("root command", () => {
   it("forwards dry-run into superintendent toolcraft commands", async () => {
     process.argv = ["node", "/usr/local/bin/poe-code", "--dry-run", "superintendent", "run", "plan.md"];
 
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const program = createProgram({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -1405,7 +1384,7 @@ describe("root command", () => {
     ];
 
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd: "/repo", homeDir: "/home/test" },
       logger: () => {}
@@ -1433,7 +1412,7 @@ describe("root command", () => {
   it("shows approvals help when invoked without a subcommand", async () => {
     process.argv = ["node", "/usr/local/bin/poe-code", "approvals"];
 
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const prompts = vi.fn().mockResolvedValue({});
     const program = createProgram({
       fs,
@@ -1454,7 +1433,7 @@ describe("root command", () => {
   it("forwards approvals commands through toolcraft with the shared human-in-loop task list", async () => {
     process.argv = ["node", "/usr/local/bin/poe-code", "approvals", "list"];
 
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const prompts = vi.fn().mockResolvedValue({});
     const program = createProgram({
       fs,
@@ -1496,7 +1475,7 @@ describe("root command", () => {
   it("errors for unknown commands without printing help", async () => {
     process.argv = ["node", "/usr/local/bin/poe"];
 
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const prompts = vi.fn().mockResolvedValue({});
 
     let loggerOutput = "";
@@ -1544,7 +1523,7 @@ describe("root command", () => {
     process.argv = ["node", "/usr/local/bin/poe"];
     let loggerOutput = "";
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd: "/repo", homeDir: "/home/test", variables: {} },
       logger: (message) => {
@@ -1569,7 +1548,7 @@ describe("root command", () => {
     process.argv = ["node", "/usr/local/bin/poe"];
     let loggerOutput = "";
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd: "/repo", homeDir: "/home/test", variables: {} },
       logger: (message) => {
@@ -1586,7 +1565,7 @@ describe("root command", () => {
     process.argv = ["node", "/usr/local/bin/poe"];
     let loggerOutput = "";
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd: "/repo", homeDir: "/home/test", variables: {} },
       logger: (message) => {
@@ -1605,7 +1584,7 @@ describe("root command", () => {
     process.argv = ["node", "/usr/local/bin/poe"];
     let loggerOutput = "";
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd: "/repo", homeDir: "/home/test", variables: {} },
       logger: (message) => {
@@ -1624,7 +1603,7 @@ describe("root command", () => {
     const previousLifecycleEvent = process.env.npm_lifecycle_event;
     process.env.npm_lifecycle_event = "dev";
     try {
-      const fs = createMemFs();
+      const fs = await createMemFs();
       const prompts = vi.fn().mockResolvedValue({});
 
       let loggerOutput = "";

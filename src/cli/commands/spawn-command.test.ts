@@ -1,5 +1,6 @@
+import { createFs, readText, readTree } from "../../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
 import { isUserError } from "@poe-code/user-error";
 import path from "node:path";
 import { resolveConfigPath } from "@poe-code/poe-code-config/core";
@@ -9,7 +10,7 @@ import { resetOutputFormatCache } from "toolcraft-design";
 import { createProgram } from "../program.js";
 import { registerSpawnCommand } from "./spawn.js";
 import { createCliContainer, type CliDependencies } from "../container.js";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type {
   CommandRunner,
   CommandRunnerOptions,
@@ -84,10 +85,10 @@ import { resolveWorkspace } from "@poe-code/workspace-resolver";
 const cwd = "/repo";
 const homeDir = "/home/test";
 
-function createMemFs(): FileSystem {
-  const vol = new Volume();
-  vol.mkdirSync(`${homeDir}/.poe-code`, { recursive: true });
-  return createFsFromVolume(vol).promises as unknown as FileSystem;
+async function createMemFs(): Promise<FuseFileSystem> {
+  const fs = await createFs({}, "/home/test");
+  await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+  return fs;
 }
 
 interface CommandCall {
@@ -111,15 +112,15 @@ function createCommandRunnerStub(
   return { runner, calls };
 }
 
-function createContainerWithDependencies(overrides: Partial<CliDependencies> = {}): {
+async function createContainerWithDependencies(overrides: Partial<CliDependencies> = {}): Promise<{
   container: ReturnType<typeof createCliContainer>;
   logs: string[];
   commandCalls: CommandCall[];
-} {
+}> {
   const logs: string[] = [];
   const { runner, calls } = createCommandRunnerStub();
   const container = createCliContainer({
-    fs: overrides.fs ?? createMemFs(),
+    fs: overrides.fs ?? await createMemFs(),
     prompts: overrides.prompts ?? vi.fn().mockResolvedValue({}),
     env: overrides.env ?? { cwd, homeDir },
     commandRunner: overrides.commandRunner ?? runner,
@@ -208,11 +209,11 @@ function restoreProcessStdinIsTTY(): void {
 }
 
 describe("spawn command", () => {
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
   const originalEnv = { ...process.env };
 
-  beforeEach(() => {
-    fs = createMemFs();
+  beforeEach(async () => {
+    fs = await createMemFs();
     vi.clearAllMocks();
     process.env = { ...originalEnv, FORCE_COLOR: "1" };
     setProcessStdinIsTTY(true);
@@ -765,7 +766,7 @@ describe("spawn command", () => {
   it("does not recover malformed config during dry run spawn", async () => {
     const malformedConfig = "{ invalid json\n";
     const configPath = resolveConfigPath(homeDir);
-    await fs.writeFile(configPath, malformedConfig, { encoding: "utf8" });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(malformedConfig));
     const { runner } = createCommandRunnerStub();
     const program = createProgram({
       fs,
@@ -779,8 +780,8 @@ describe("spawn command", () => {
       program.parseAsync(["node", "cli", "--dry-run", "spawn", "codex", "hello"])
     ).rejects.toThrow();
 
-    await expect(fs.readFile(configPath, "utf8")).resolves.toBe(malformedConfig);
-    await expect(fs.readdir(`${homeDir}/.poe-code`)).resolves.toEqual(["config.json"]);
+    await expect(readText(fs, configPath)).resolves.toBe(malformedConfig);
+    await expect(readFuseDirectory(fs, `${homeDir}/.poe-code`).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
   });
 
   it("does not resolve workspace locators during dry run spawn", async () => {
@@ -812,7 +813,7 @@ describe("spawn command", () => {
   });
 
   it("invokes custom spawn handlers when provided", async () => {
-    const { container, logs, commandCalls } = createContainerWithDependencies();
+    const { container, logs, commandCalls } = await createContainerWithDependencies();
     const program = new Command();
     program.exitOverride();
     registerSpawnCommand(program, container, {
@@ -952,8 +953,8 @@ describe("spawn command", () => {
     expect(spawnCommand?.helpInformation()).toContain("poe-agent");
   });
 
-  it("includes extra services in spawn help output", () => {
-    const { container } = createContainerWithDependencies();
+  it("includes extra services in spawn help output", async () => {
+    const { container } = await createContainerWithDependencies();
     const program = new Command();
     registerSpawnCommand(program, container, {
       extraServices: ["poe-code", "beta-agent"]
@@ -1776,11 +1777,7 @@ describe("spawn command", () => {
   });
 
   it("ignores the configured model for SDK spawn when --model is omitted", async () => {
-    await fs.writeFile(
-      resolveConfigPath(homeDir),
-      `${JSON.stringify({ models: { codex: "openai/gpt-5.4" } }, null, 2)}\n`,
-      { encoding: "utf8" }
-    );
+    await writeFuseFile(fs, resolveConfigPath(homeDir), new TextEncoder().encode(`${JSON.stringify({ models: { codex: "openai/gpt-5.4" } }, null, 2)}\n`));
 
     const { runner } = createCommandRunnerStub();
     const program = createProgram({
@@ -2007,8 +2004,8 @@ describe("spawn command", () => {
       logger: () => {}
     });
     const filePath = path.join(cwd, "mcp.json");
-    await fs.mkdir(cwd, { recursive: true });
-    await fs.writeFile(filePath, JSON.stringify({ mcpServers: {} }), { encoding: "utf8" });
+    await mkdirFusePath(fs, cwd, { recursive: true });
+    await writeFuseFile(fs, filePath, new TextEncoder().encode(JSON.stringify({ mcpServers: {} })));
 
     await expect(
       program.parseAsync(["node", "cli", "spawn", "--mcp-servers", "@mcp.json", "codex", "hello"])
@@ -2058,18 +2055,14 @@ describe("spawn command", () => {
       logger: () => {}
     });
     const filePath = "/tmp/mcp.json";
-    await fs.mkdir(path.dirname(filePath), { recursive: true });
-    await fs.writeFile(
-      filePath,
-      JSON.stringify({
+    await mkdirFusePath(fs, path.dirname(filePath), { recursive: true });
+    await writeFuseFile(fs, filePath, new TextEncoder().encode(JSON.stringify({
         test: {
           command: "tiny-stdio-mcp-test-server",
           args: ["serve", "word-of-the-day"],
           env: { MCP_LOG_LEVEL: "debug" }
         }
-      }),
-      { encoding: "utf8" }
-    );
+      })));
 
     await program.parseAsync([
       "node",
@@ -2108,18 +2101,14 @@ describe("spawn command", () => {
       logger: () => {}
     });
     const filePath = path.join(cwd, "mcp.json");
-    await fs.mkdir(cwd, { recursive: true });
-    await fs.writeFile(
-      filePath,
-      JSON.stringify({
+    await mkdirFusePath(fs, cwd, { recursive: true });
+    await writeFuseFile(fs, filePath, new TextEncoder().encode(JSON.stringify({
         test: {
           command: "tiny-stdio-mcp-test-server",
           args: ["serve", "word-of-the-day"],
           env: { MCP_LOG_LEVEL: "debug" }
         }
-      }),
-      { encoding: "utf8" }
-    );
+      })));
 
     await program.parseAsync([
       "node",
@@ -2158,10 +2147,8 @@ describe("spawn command", () => {
       logger: () => {}
     });
     const filePath = path.join(cwd, ".mcp.json");
-    await fs.mkdir(cwd, { recursive: true });
-    await fs.writeFile(
-      filePath,
-      JSON.stringify({
+    await mkdirFusePath(fs, cwd, { recursive: true });
+    await writeFuseFile(fs, filePath, new TextEncoder().encode(JSON.stringify({
         mcpServers: {
           test: {
             command: "tiny-stdio-mcp-test-server",
@@ -2169,9 +2156,7 @@ describe("spawn command", () => {
             env: { MCP_LOG_LEVEL: "debug" }
           }
         }
-      }),
-      { encoding: "utf8" }
-    );
+      })));
 
     await program.parseAsync([
       "node",
@@ -2210,18 +2195,14 @@ describe("spawn command", () => {
       logger: () => {}
     });
     const filePath = path.join(cwd, "mcp.json");
-    await fs.mkdir(cwd, { recursive: true });
-    await fs.writeFile(
-      filePath,
-      JSON.stringify({
+    await mkdirFusePath(fs, cwd, { recursive: true });
+    await writeFuseFile(fs, filePath, new TextEncoder().encode(JSON.stringify({
         test: {
           command: "tiny-stdio-mcp-test-server",
           args: ["serve", "word-of-the-day"],
           env: { MCP_LOG_LEVEL: "debug" }
         }
-      }),
-      { encoding: "utf8" }
-    );
+      })));
 
     await program.parseAsync([
       "node",
@@ -2456,8 +2437,8 @@ describe("spawn command", () => {
       logger: () => {}
     });
     const filePath = path.join(cwd, "mcp.json");
-    await fs.mkdir(cwd, { recursive: true });
-    await fs.writeFile(filePath, "{nope", { encoding: "utf8" });
+    await mkdirFusePath(fs, cwd, { recursive: true });
+    await writeFuseFile(fs, filePath, new TextEncoder().encode("{nope"));
 
     await expect(
       program.parseAsync(["node", "cli", "spawn", "--mcp-servers", "@mcp.json", "codex", "hello"])
@@ -2493,8 +2474,8 @@ describe("spawn command", () => {
       logger: () => {}
     });
     const filePath = "/tmp/prompt.md";
-    await fs.mkdir(path.dirname(filePath), { recursive: true });
-    await fs.writeFile(filePath, "Review the diff carefully.\n", { encoding: "utf8" });
+    await mkdirFusePath(fs, path.dirname(filePath), { recursive: true });
+    await writeFuseFile(fs, filePath, new TextEncoder().encode("Review the diff carefully.\n"));
 
     await program.parseAsync(["node", "cli", "spawn", "codex", `@${filePath}`]);
 
@@ -2518,8 +2499,8 @@ describe("spawn command", () => {
       logger: () => {}
     });
     const filePath = path.join(cwd, "prompt.md");
-    await fs.mkdir(cwd, { recursive: true });
-    await fs.writeFile(filePath, "Summarize the file.\n", { encoding: "utf8" });
+    await mkdirFusePath(fs, cwd, { recursive: true });
+    await writeFuseFile(fs, filePath, new TextEncoder().encode("Summarize the file.\n"));
 
     await program.parseAsync(["node", "cli", "spawn", "codex", "@prompt.md"]);
 
@@ -2578,8 +2559,8 @@ describe("spawn command", () => {
       logger: () => {}
     });
     const filePath = path.join(cwd, "empty.md");
-    await fs.mkdir(cwd, { recursive: true });
-    await fs.writeFile(filePath, "   \n", { encoding: "utf8" });
+    await mkdirFusePath(fs, cwd, { recursive: true });
+    await writeFuseFile(fs, filePath, new TextEncoder().encode("   \n"));
 
     const error = await program
       .parseAsync(["node", "cli", "spawn", "codex", "@empty.md"])
@@ -3092,10 +3073,9 @@ describe("spawn command", () => {
         { before: false, agent: "claude-code", prompt: "" },
         { before: true, agent: "claude", prompt: "" }
       ])("previews without execution (before: $before, agent: $agent, prompt: $prompt)", async ({ before, agent, prompt }) => {
-        const volume = Volume.fromJSON({ "/repo/keep.txt": "unchanged" });
-        const memoryFs = createFsFromVolume(volume).promises as unknown as FileSystem;
-        const initialFiles = volume.toJSON();
-        const { container, logs, commandCalls } = createContainerWithDependencies({ fs: memoryFs });
+        const memoryFs = await createFs({ "/repo/keep.txt": "unchanged" });
+        const initialFiles = await readTree(memoryFs);
+        const { container, logs, commandCalls } = await createContainerWithDependencies({ fs: memoryFs });
         const program = new Command().option("--yes").option("--dry-run");
         registerSpawnCommand(program, container);
         vi.mocked(spawnInteractive).mockResolvedValue({ stdout: "", stderr: "", exitCode: 7 });
@@ -3112,7 +3092,7 @@ describe("spawn command", () => {
           expect(spawnInteractive).not.toHaveBeenCalled();
           expect(sdkSpawn).not.toHaveBeenCalled();
           expect(commandCalls).toEqual([]);
-          expect(volume.toJSON()).toEqual(initialFiles);
+          expect(await readTree(memoryFs)).toEqual(initialFiles);
           expect(process.exitCode).toBe(130);
           const preview = stripAnsi(logs.join("\n"));
           expect(preview).toContain("Dry run: would spawn Claude Code.");
@@ -3132,7 +3112,7 @@ describe("spawn command", () => {
         });
         vi.mocked(spawnInteractive).mockResolvedValue({ stdout: "", stderr: "", exitCode: 7 });
         const previewSpy = vi.spyOn(spawnCore, "formatSpawnDryRunMessage");
-        const { container, logs, commandCalls } = createContainerWithDependencies({ fs });
+        const { container, logs, commandCalls } = await createContainerWithDependencies({ fs });
         const program = new Command().option("--yes").option("--dry-run");
         registerSpawnCommand(program, container);
         const expectedOptions = {
@@ -3183,7 +3163,7 @@ describe("spawn command", () => {
         { agent: "claude-code", args: [], message: "spawn --interactive requires an interactive TTY." }
       ])("preserves validation before preview: $message", async ({ agent, args, message }) => {
         setProcessStdinIsTTY(false);
-        const { container, logs, commandCalls } = createContainerWithDependencies({ fs });
+        const { container, logs, commandCalls } = await createContainerWithDependencies({ fs });
         const program = new Command().option("--yes").option("--dry-run");
         registerSpawnCommand(program, container);
 
@@ -3517,11 +3497,7 @@ describe("spawn command", () => {
         exitCode: 0
       });
 
-      await fs.writeFile(
-        resolveConfigPath(homeDir),
-        `${JSON.stringify({ models: { "claude-code": "anthropic/claude-opus-4.7" } }, null, 2)}\n`,
-        { encoding: "utf8" }
-      );
+      await writeFuseFile(fs, resolveConfigPath(homeDir), new TextEncoder().encode(`${JSON.stringify({ models: { "claude-code": "anthropic/claude-opus-4.7" } }, null, 2)}\n`));
 
       const { runner } = createCommandRunnerStub();
       const program = createProgram({

@@ -10,9 +10,9 @@ import { executeTest } from "./test.js";
 const cwd = "/repo";
 const homeDir = "/home/test";
 
-function createContainer() {
+async function createContainer() {
   return createCliContainer({
-    fs: createHomeFs(homeDir),
+    fs: await createHomeFs(homeDir),
     prompts: vi.fn().mockResolvedValue({}),
     env: { cwd, homeDir, variables: {} },
     logger: () => {}
@@ -37,10 +37,10 @@ describe("unknown agent messaging is shared across agent commands", () => {
   // unconfigure reports the "configure" capability: it is the same provider set,
   // so the matrix does not carry a separate flag for it.
   const cases = [
-    { command: "configure", capability: "configure", run: (agent: string) => executeConfigure(createTestProgram(), createContainer(), agent, {}) },
-    { command: "unconfigure", capability: "configure", run: (agent: string) => executeUnconfigure(createTestProgram(), createContainer(), agent, {}) },
-    { command: "install", capability: "install", run: (agent: string) => executeInstall(createTestProgram(), createContainer(), agent) },
-    { command: "test", capability: "test", run: (agent: string) => executeTest(createTestProgram(), createContainer(), agent) }
+    { command: "configure", capability: "configure", run: async (agent: string) => executeConfigure(createTestProgram(), await createContainer(), agent, {}) },
+    { command: "unconfigure", capability: "configure", run: async (agent: string) => executeUnconfigure(createTestProgram(), await createContainer(), agent, {}) },
+    { command: "install", capability: "install", run: async (agent: string) => executeInstall(createTestProgram(), await createContainer(), agent) },
+    { command: "test", capability: "test", run: async (agent: string) => executeTest(createTestProgram(), await createContainer(), agent) }
   ] as const;
 
   for (const { command, capability, run } of cases) {

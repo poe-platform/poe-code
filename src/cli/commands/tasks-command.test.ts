@@ -1,11 +1,11 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { vol, fs as memfs } from "memfs";
+import { core, resetFs, seedFs, snapshot } from "./testing/filesystem.js";
 import { Command } from "commander";
 import { log } from "toolcraft-design";
 import { createCliContainer } from "../container.js";
 import { ErrorLogger } from "../error-logger.js";
 import { OperationCancelledError } from "../errors.js";
-import type { FileSystem } from "../../utils/file-system.js";
 import type {
   MoveTasksOptions,
   SyncGhProjectReport,
@@ -66,11 +66,17 @@ vi.mock("../../providers/index.js", () => ({
   getDefaultProviders: () => []
 }));
 
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
+vi.mock("@poe-code/safe-fs/fs/real", () => ({
+  openRealFuseFileSystem: async () => (await import("./testing/filesystem.js")).core
+}));
+vi.mock("@poe-code/safe-fs/node", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@poe-code/safe-fs/node")>()),
+  openRealFuseFileSystem: async () => (await import("./testing/filesystem.js")).core
+}));
 
+vi.mock("../../../packages/task-list/src/default-host.ts", () => ({
+  openDefaultFileSystem: async () => (await import("./testing/filesystem.js")).core
+}));
 const { registerTasksCommand } = await import("./tasks.js");
 const { createCliMain } = await import("../bootstrap.js");
 
@@ -86,32 +92,31 @@ function createBaseProgram(): Command {
 
 function createContainer(logs: string[] = []): ReturnType<typeof createCliContainer> {
   return createCliContainer({
-    fs: memfs.promises as unknown as FileSystem,
+    fs: core,
     prompts: vi.fn().mockResolvedValue({}),
     env: { cwd, homeDir },
     logger: (message) => logs.push(message)
   });
 }
 
-function seedWorkflow(frontmatter: string, path = `${cwd}/WORKFLOW.md`): void {
-  vol.fromJSON(
+async function seedWorkflow(frontmatter: string, path = `${cwd}/WORKFLOW.md`): Promise<void> {
+  await seedFs(
     {
       [path]: ["---", frontmatter.trim(), "---", "# Workflow", ""].join("\n")
-    },
-    "/"
+    }
   );
 }
 
-function seedTaskWorkspace(
+async function seedTaskWorkspace(
   options: {
     state?: string;
     description?: string;
     workflowFrontmatter?: string;
   } = {}
-): void {
+): Promise<void> {
   const state = options.state ?? "queued";
   const description = options.description ?? "Initial description";
-  vol.fromJSON(
+  await seedFs(
     {
       [`${cwd}/WORKFLOW.md`]: [
         "---",
@@ -145,8 +150,7 @@ states:
         "",
         description
       ].join("\n")
-    },
-    "/"
+    }
   );
 }
 
@@ -195,10 +199,8 @@ function setStdinTTY(value: boolean): () => void {
 }
 
 describe("tasks command", () => {
-  beforeEach(() => {
-    vol.reset();
-    vol.mkdirSync(cwd, { recursive: true });
-    vol.mkdirSync(homeDir, { recursive: true });
+  beforeEach(async () => {
+    await resetFs(cwd, homeDir);
     taskListMocks.verifyGhProject.mockReset();
     taskListMocks.syncGhProject.mockReset();
     taskListMocks.moveTasks.mockReset().mockResolvedValue({ created: 0, skipped: 0, errors: [] });
@@ -207,8 +209,42 @@ describe("tasks command", () => {
     process.exitCode = undefined;
   });
 
+  it.each([
+    ["get", "plans/foo"],
+    ["set", "plans/foo", "--name", "Updated"],
+    ["set-state", "plans/foo", "queued"],
+    ["next", "plans/foo"],
+    ["comment", "plans/foo", "--message", "Unsupported"],
+    ["get", "plans/missing"],
+    ["get", "plans/foo", "--field", "missing"]
+  ])("closes native task storage for %j", async (...args) => {
+    await seedTaskWorkspace();
+    await runTasks(args);
+    expect(core.destroy).toHaveBeenCalledOnce();
+  });
+
+  it("preserves task failure over host close failure", async () => {
+    await seedTaskWorkspace();
+    vi.mocked(core.destroy).mockRejectedValue(new Error("host close failed"));
+    const logs: string[] = [];
+    await runTasks(["get", "plans/foo", "--field", "missing"], logs);
+    expect(logs).toEqual(['[error] Task field "missing" does not exist.']);
+    expect(core.destroy).toHaveBeenCalledOnce();
+    expect(process.exitCode).toBe(2);
+  });
+
+  it("reports host close failure after otherwise successful task work", async () => {
+    await seedTaskWorkspace();
+    vi.mocked(core.destroy).mockRejectedValue(new Error("host close failed"));
+    const logs: string[] = [];
+    await runTasks(["get", "plans/foo"], logs);
+    expect(logs.at(-1)).toBe("[error] host close failed");
+    expect(core.destroy).toHaveBeenCalledOnce();
+    expect(process.exitCode).toBe(1);
+  });
+
   it("verify exits 0 when the report is ok", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -223,7 +259,7 @@ maestro:
   });
 
   it("verify exits non-zero when the report is not ok", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -242,7 +278,7 @@ maestro:
   it("verify forwards the workflow's tasks.auth.token after env expansion", async () => {
     const restoreEnv = process.env.VERIFY_TOKEN_TEST;
     process.env.VERIFY_TOKEN_TEST = "ghp_verify_token";
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -270,7 +306,7 @@ tasks:
   });
 
   it("verify falls back to gh auth token when none is configured", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -287,7 +323,7 @@ maestro:
   });
 
   it("sync passes merged frontmatter and flags to the SDK call", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -312,7 +348,7 @@ tasks:
   });
 
   it("sync forwards --title to the SDK call for new projects", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -331,7 +367,7 @@ maestro:
   it("sync forwards the workflow's tasks.auth.token after env expansion", async () => {
     const restoreEnv = process.env.SYNC_TOKEN_TEST;
     process.env.SYNC_TOKEN_TEST = "ghp_envtoken";
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -359,7 +395,7 @@ tasks:
   });
 
   it("prints verify --json as exactly the report JSON", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -379,7 +415,7 @@ maestro:
   });
 
   it("prints sync --json as exactly the report JSON", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -399,7 +435,7 @@ maestro:
   });
 
   it("prints sync --json missing-resource reports without prompting in non-interactive mode", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -432,7 +468,7 @@ maestro:
   });
 
   it("sync refuses non-interactive runs without --yes", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -456,7 +492,7 @@ maestro:
   });
 
   it("sync permits interactive runs without --yes when the project is already synced", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -480,7 +516,7 @@ maestro:
   });
 
   it("sync prompts before provisioning missing resources without --yes", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -521,7 +557,7 @@ maestro:
   });
 
   it("sync leaves missing resources untouched when interactive confirmation is declined", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -555,8 +591,8 @@ maestro:
   });
 
   describe("sync confirmation cancellation", () => {
-    beforeEach(() => {
-      seedWorkflow(`
+    beforeEach(async () => {
+      await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -577,7 +613,7 @@ maestro:
       "throws a silent cancellation without provisioning or reporting (exitCode: %s)",
       async (exitCode) => {
         const logs: string[] = [];
-        const before = vol.toJSON();
+        const before = await snapshot();
         const restoreTTY = setStdinTTY(true);
         process.exitCode = exitCode;
 
@@ -592,7 +628,7 @@ maestro:
             expect.objectContaining({ yes: false })
           );
           expect(logs).toEqual([]);
-          expect(vol.toJSON()).toEqual(before);
+          expect(await snapshot()).toEqual(before);
           expect(process.exitCode).toBe(exitCode);
         } finally {
           restoreTTY();
@@ -605,7 +641,7 @@ maestro:
       "bootstrap handles cancellation without exits or error logs (exitCode: %s)",
       async (exitCode) => {
         const logs: string[] = [];
-        const before = vol.toJSON();
+        const before = await snapshot();
         const restoreTTY = setStdinTTY(true);
         const originalArgv = process.argv;
         const exitSpy = vi.spyOn(process, "exit").mockImplementation(() => {
@@ -638,7 +674,7 @@ maestro:
           expect(errorSpy).not.toHaveBeenCalled();
           expect(messageSpy).not.toHaveBeenCalled();
           expect(logs).toEqual([]);
-          expect(vol.toJSON()).toEqual(before);
+          expect(await snapshot()).toEqual(before);
         } finally {
           restoreTTY();
           process.argv = originalArgv;
@@ -653,7 +689,7 @@ maestro:
   });
 
   it("sync prints GhProjectSyncError op and target on failure", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -676,7 +712,7 @@ maestro:
   });
 
   it("sync prints the new project number and manual WORKFLOW.md instruction", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -698,7 +734,7 @@ maestro:
   });
 
   it("--json skips human log lines", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -720,7 +756,7 @@ maestro:
   });
 
   it("--workflow falls back to ./WORKFLOW.md", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -737,7 +773,7 @@ maestro:
   });
 
   it("--states overrides frontmatter", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -754,7 +790,7 @@ maestro:
   });
 
   it("move parses SDK flags from task-only workflow files", async () => {
-    seedWorkflow(
+    await seedWorkflow(
       `
 tasks:
   type: markdown-dir
@@ -762,7 +798,7 @@ tasks:
 `,
       `${cwd}/source.md`
     );
-    seedWorkflow(
+    await seedWorkflow(
       `
 tasks:
   type: yaml-file
@@ -816,7 +852,7 @@ states:
   });
 
   it("move accepts prototype-named source states in --state-map", async () => {
-    seedWorkflow(
+    await seedWorkflow(
       `
 tasks:
   type: markdown-dir
@@ -824,7 +860,7 @@ tasks:
 `,
       `${cwd}/source.md`
     );
-    seedWorkflow(
+    await seedWorkflow(
       `
 tasks:
   type: yaml-file
@@ -857,7 +893,7 @@ states:
 
   it("move reports planned dry-run creations with task titles", async () => {
     const logs: string[] = [];
-    seedWorkflow(
+    await seedWorkflow(
       `
 tasks:
   type: markdown-dir
@@ -865,7 +901,7 @@ tasks:
 `,
       `${cwd}/source.md`
     );
-    seedWorkflow(
+    await seedWorkflow(
       `
 tasks:
   type: gh-issues
@@ -972,7 +1008,7 @@ states:
   });
 
   it("import builds a markdown-dir source from --from and keeps source files by default", async () => {
-    seedWorkflow(
+    await seedWorkflow(
       `
 tasks:
   type: gh-issues
@@ -1031,7 +1067,7 @@ states:
   });
 
   it("import deletes source files when --delete-source is passed", async () => {
-    seedWorkflow(
+    await seedWorkflow(
       `
 tasks:
   type: gh-issues
@@ -1059,7 +1095,7 @@ states:
   });
 
   it("import refuses --delete-source without --yes in non-interactive mode", async () => {
-    seedWorkflow(
+    await seedWorkflow(
       `
 tasks:
   type: gh-issues
@@ -1089,7 +1125,7 @@ states:
   });
 
   it("move refuses --delete-source without --yes in non-interactive mode", async () => {
-    seedWorkflow(
+    await seedWorkflow(
       `
 tasks:
   type: markdown-dir
@@ -1097,7 +1133,7 @@ tasks:
 `,
       `${cwd}/source.md`
     );
-    seedWorkflow(
+    await seedWorkflow(
       `
 tasks:
   type: yaml-file
@@ -1127,7 +1163,7 @@ states:
   });
 
   it("import keeps source files when --keep is passed", async () => {
-    seedWorkflow(
+    await seedWorkflow(
       `
 tasks:
   type: gh-issues
@@ -1154,7 +1190,7 @@ states:
   });
 
   it("import resolves --from relative to the current working directory", async () => {
-    seedWorkflow(
+    await seedWorkflow(
       `
 tasks:
   type: gh-issues
@@ -1182,7 +1218,7 @@ states:
   });
 
   it("import previews source tasks in a dry run without requiring --to", async () => {
-    vol.fromJSON(
+    await seedFs(
       {
         [`${cwd}/source-dir/foo.md`]: [
           "---",
@@ -1204,8 +1240,7 @@ states:
           "",
           "Bar body"
         ].join("\n")
-      },
-      "/"
+      }
     );
     const logs: string[] = [];
 
@@ -1224,7 +1259,7 @@ states:
   });
 
   it("import honours --limit when previewing source tasks without --to", async () => {
-    vol.fromJSON(
+    await seedFs(
       {
         [`${cwd}/source-dir/foo.md`]: [
           "---",
@@ -1246,8 +1281,7 @@ states:
           "",
           "Bar body"
         ].join("\n")
-      },
-      "/"
+      }
     );
     const logs: string[] = [];
 
@@ -1274,7 +1308,7 @@ states:
   });
 
   it("import rejects conflicting source deletion flags", async () => {
-    seedWorkflow(
+    await seedWorkflow(
       `
 tasks:
   type: gh-issues
@@ -1340,7 +1374,7 @@ states:
   });
 
   it("get prints a task field with a trailing newline", async () => {
-    seedTaskWorkspace({ description: "Field body" });
+    await seedTaskWorkspace({ description: "Field body" });
     const stdout = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
 
     try {
@@ -1353,7 +1387,7 @@ states:
   });
 
   it("get exits non-zero when the task is missing", async () => {
-    seedTaskWorkspace();
+    await seedTaskWorkspace();
     const logs: string[] = [];
 
     await runTasks(["get", "plans/missing"], logs);
@@ -1363,7 +1397,7 @@ states:
   });
 
   it("set updates name, description, and metadata", async () => {
-    seedTaskWorkspace();
+    await seedTaskWorkspace();
 
     await runTasks([
       "set",
@@ -1376,15 +1410,24 @@ states:
       '{"owner":"agent"}'
     ]);
 
-    const content = vol.readFileSync(`${cwd}/tasks/plans/foo.md`, "utf8");
+    const content = await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     expect(content).toContain("name: Renamed");
     expect(content).toContain("owner: agent");
     expect(content).toContain("Updated description");
   });
 
+  it.each([`${cwd}/body.md`, "body.md"])("set reads native description file %s relative to cwd", async (file) => {
+    await seedTaskWorkspace();
+    await seedFs({ [`${cwd}/body.md`]: "Description from native storage", "/body.md": "Wrong root description" });
+    const logs: string[] = [];
+    await runTasks(["set", "plans/foo", "--description-file", file], logs);
+    expect(process.exitCode).not.toBe(1);
+    expect(await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toContain("Description from native storage");
+  });
+
   it("set rejects empty updates without rewriting markdown tasks", async () => {
-    seedTaskWorkspace();
-    const before = vol.readFileSync(`${cwd}/tasks/plans/foo.md`, "utf8");
+    await seedTaskWorkspace();
+    const before = await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const logs: string[] = [];
 
     await runTasks(["set", "plans/foo"], logs);
@@ -1393,12 +1436,12 @@ states:
     expect(logs).toEqual([
       "[error] Provide at least one of --name, --description, --description-file, or --metadata-json."
     ]);
-    expect(vol.readFileSync(`${cwd}/tasks/plans/foo.md`, "utf8")).toBe(before);
+    expect(await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe(before);
   });
 
   it("set rejects both --description-file and --description together", async () => {
-    seedTaskWorkspace();
-    vol.writeFileSync(`${cwd}/body.md`, "from file");
+    await seedTaskWorkspace();
+    await writeFuseFile(core, `${cwd}/body.md`, new TextEncoder().encode("from file"));
     const logs: string[] = [];
 
     await runTasks(
@@ -1413,7 +1456,7 @@ states:
   });
 
   it("set rejects malformed metadata JSON as a usage error", async () => {
-    seedTaskWorkspace();
+    await seedTaskWorkspace();
     const logs: string[] = [];
 
     await runTasks(["set", "plans/foo", "--metadata-json", "{"], logs);
@@ -1423,39 +1466,39 @@ states:
   });
 
   it("set previews updates without mutating markdown tasks", async () => {
-    seedTaskWorkspace();
-    const before = vol.readFileSync(`${cwd}/tasks/plans/foo.md`, "utf8");
+    await seedTaskWorkspace();
+    const before = await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const logs: string[] = [];
 
     await runTasks(["--dry-run", "set", "plans/foo", "--name", "Renamed"], logs);
 
-    expect(vol.readFileSync(`${cwd}/tasks/plans/foo.md`, "utf8")).toBe(before);
+    expect(await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe(before);
     expect(logs).toEqual(["[dry-run] Would update task plans/foo."]);
   });
 
   it("set-state moves directly to a declared state", async () => {
-    seedTaskWorkspace({ state: "queued" });
+    await seedTaskWorkspace({ state: "queued" });
 
     await runTasks(["set-state", "plans/foo", "done"]);
 
-    const content = vol.readFileSync(`${cwd}/tasks/plans/foo.md`, "utf8");
+    const content = await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     expect(content).toContain("state: done");
     expect(process.exitCode).toBeUndefined();
   });
 
   it("set-state previews transitions without mutating markdown tasks", async () => {
-    seedTaskWorkspace({ state: "queued" });
-    const before = vol.readFileSync(`${cwd}/tasks/plans/foo.md`, "utf8");
+    await seedTaskWorkspace({ state: "queued" });
+    const before = await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const logs: string[] = [];
 
     await runTasks(["--dry-run", "set-state", "plans/foo", "done"], logs);
 
-    expect(vol.readFileSync(`${cwd}/tasks/plans/foo.md`, "utf8")).toBe(before);
+    expect(await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe(before);
     expect(logs).toEqual(["[dry-run] Would set task plans/foo state to done."]);
   });
 
   it("set-state to an undeclared state exits 2 with declared states", async () => {
-    seedTaskWorkspace();
+    await seedTaskWorkspace();
     const logs: string[] = [];
 
     await runTasks(["set-state", "plans/foo", "blocked"], logs);
@@ -1467,27 +1510,27 @@ states:
   });
 
   it("next advances from the current state to the next declared state", async () => {
-    seedTaskWorkspace({ state: "queued" });
+    await seedTaskWorkspace({ state: "queued" });
 
     await runTasks(["next", "plans/foo"]);
 
-    const content = vol.readFileSync(`${cwd}/tasks/plans/foo.md`, "utf8");
+    const content = await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     expect(content).toContain("state: agent-running");
   });
 
   it("next previews transitions without mutating markdown tasks", async () => {
-    seedTaskWorkspace({ state: "queued" });
-    const before = vol.readFileSync(`${cwd}/tasks/plans/foo.md`, "utf8");
+    await seedTaskWorkspace({ state: "queued" });
+    const before = await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const logs: string[] = [];
 
     await runTasks(["--dry-run", "next", "plans/foo"], logs);
 
-    expect(vol.readFileSync(`${cwd}/tasks/plans/foo.md`, "utf8")).toBe(before);
+    expect(await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe(before);
     expect(logs).toEqual(["[dry-run] Would set task plans/foo state to agent-running."]);
   });
 
   it("next at the last state exits 2 with the documented message", async () => {
-    seedTaskWorkspace({ state: "done" });
+    await seedTaskWorkspace({ state: "done" });
     const logs: string[] = [];
 
     await runTasks(["next", "plans/foo"], logs);
@@ -1497,7 +1540,7 @@ states:
   });
 
   it("next exits 2 when the current state is no longer declared", async () => {
-    seedTaskWorkspace({
+    await seedTaskWorkspace({
       state: "removed",
       workflowFrontmatter: `
 tasks:
@@ -1536,40 +1579,40 @@ states:
 `;
 
   it("next refuses to advance out of a gate state", async () => {
-    seedTaskWorkspace({ state: "awaiting-build", workflowFrontmatter: gateWorkflow });
-    const before = vol.readFileSync(`${cwd}/tasks/plans/foo.md`, "utf8");
+    await seedTaskWorkspace({ state: "awaiting-build", workflowFrontmatter: gateWorkflow });
+    const before = await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const logs: string[] = [];
 
     await runTasks(["next", "plans/foo"], logs);
 
     expect(process.exitCode).toBe(2);
-    expect(vol.readFileSync(`${cwd}/tasks/plans/foo.md`, "utf8")).toBe(before);
+    expect(await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe(before);
     expect(logs.some((line) => line.includes("awaiting-build") && line.includes("gate"))).toBe(true);
   });
 
   it("next --force advances out of a gate state", async () => {
-    seedTaskWorkspace({ state: "awaiting-build", workflowFrontmatter: gateWorkflow });
+    await seedTaskWorkspace({ state: "awaiting-build", workflowFrontmatter: gateWorkflow });
 
     await runTasks(["next", "plans/foo", "--force"]);
 
-    expect(vol.readFileSync(`${cwd}/tasks/plans/foo.md`, "utf8")).toContain("state: build");
+    expect(await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toContain("state: build");
     expect(process.exitCode).toBeUndefined();
   });
 
   it("set-state refuses to skip over a gate state", async () => {
-    seedTaskWorkspace({ state: "idea", workflowFrontmatter: gateWorkflow });
-    const before = vol.readFileSync(`${cwd}/tasks/plans/foo.md`, "utf8");
+    await seedTaskWorkspace({ state: "idea", workflowFrontmatter: gateWorkflow });
+    const before = await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const logs: string[] = [];
 
     await runTasks(["set-state", "plans/foo", "build"], logs);
 
     expect(process.exitCode).toBe(2);
-    expect(vol.readFileSync(`${cwd}/tasks/plans/foo.md`, "utf8")).toBe(before);
+    expect(await readFuseFile(core, `${cwd}/tasks/plans/foo.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe(before);
     expect(logs.some((line) => line.includes("awaiting-build") && line.includes("gate"))).toBe(true);
   });
 
   it("comment against markdown-dir exits 2 with the documented message", async () => {
-    seedTaskWorkspace();
+    await seedTaskWorkspace();
     const logs: string[] = [];
 
     await runTasks(["comment", "plans/foo", "--message", "Looks good"], logs);
@@ -1579,7 +1622,7 @@ states:
   });
 
   it("comment against markdown-dir reports unsupported before reading a file", async () => {
-    seedTaskWorkspace();
+    await seedTaskWorkspace();
     const logs: string[] = [];
 
     await runTasks(["comment", "plans/foo", "--file", `${cwd}/missing.md`], logs);
@@ -1589,7 +1632,7 @@ states:
   });
 
   it("comment rejects missing message sources", async () => {
-    seedTaskWorkspace();
+    await seedTaskWorkspace();
     const logs: string[] = [];
 
     await runTasks(["comment", "plans/foo"], logs);
@@ -1598,8 +1641,9 @@ states:
     expect(logs).toEqual(["[error] Provide exactly one of --file or --message."]);
   });
 
-  it("comment against gh-issues posts through the backend comment method", async () => {
-    seedWorkflow(`
+  it.each([["--message", "Ship it"], ["--file", "body.md"], ["--file", `${cwd}/body.md`]])("comment against gh-issues posts using %s %s", async (option, value) => {
+    await seedFs({ [`${cwd}/body.md`]: "Ship it", "/body.md": "Wrong root comment" });
+    await seedWorkflow(`
 tasks:
   type: gh-issues
   repo: octo/repo
@@ -1682,7 +1726,7 @@ states:
       );
 
     try {
-      await runTasks(["comment", "octo-org/7#42", "--message", "Ship it"]);
+      await runTasks(["comment", "octo-org/7#42", option, value]);
 
       expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).query)).toEqual([
         expect.stringContaining("query Project"),
@@ -1705,7 +1749,7 @@ states:
   });
 
   it("comment previews GitHub issue comments without posting mutations", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 tasks:
   type: gh-issues
   repo: octo/repo

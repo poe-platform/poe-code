@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { createFs } from "../../../packages/config-mutations/testing/native.js";
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { createProgram } from "../program.js";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { HttpClient } from "../http.js";
 import { ApiError } from "../errors.js";
 import { createCliContainer } from "../container.js";
@@ -21,13 +22,9 @@ vi.mock("toolcraft-design", async (importOriginal) => {
 const cwd = "/repo";
 const homeDir = "/home/test";
 
-function createMemfs(): FileSystem {
-  const volume = new Volume();
-  volume.mkdirSync(homeDir, { recursive: true });
-  return createFsFromVolume(volume).promises as unknown as FileSystem;
-}
 
-async function storeApiKey(fs: FileSystem, apiKey: string): Promise<void> {
+
+async function storeApiKey(fs: FuseFileSystem, apiKey: string): Promise<void> {
   const container = createCliContainer({
     fs,
     prompts: vi.fn(),
@@ -41,15 +38,15 @@ function createBalanceResponse(balance = 8_432) {
 }
 
 describe("auth command", () => {
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
   let logs: string[];
   let httpClient: HttpClient;
   let originalPoeApiKey: string | undefined;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     originalPoeApiKey = process.env.POE_API_KEY;
     delete process.env.POE_API_KEY;
-    fs = createMemfs();
+    fs = await createFs({}, homeDir);
     logs = [];
     httpClient = vi.fn();
     spinnerStopMessages.length = 0;
@@ -177,7 +174,7 @@ describe("auth command", () => {
 
     await program.parseAsync(["node", "cli", "--dry-run", "auth", "status"]);
 
-    await expect(fs.readdir(`${homeDir}/.poe-code`)).resolves.toEqual(["credentials.enc"]);
+    await expect(readFuseDirectory(fs, `${homeDir}/.poe-code`).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["credentials.enc"]);
   });
 
   it("throws ApiError when the credential check fails", async () => {
@@ -481,7 +478,7 @@ describe("auth command", () => {
 
     const written = stdoutSpy.mock.calls.map((call) => call[0]).join("");
     expect(written).not.toContain("legacy-key");
-    await expect(fs.readdir(`${homeDir}/.poe-code`)).resolves.toEqual(["credentials.enc"]);
+    await expect(readFuseDirectory(fs, `${homeDir}/.poe-code`).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["credentials.enc"]);
     stdoutSpy.mockRestore();
   });
 

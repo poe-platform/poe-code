@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 import { getPoeApiKey, ensurePoeApiKeyEnv, getPoeAuthIdentity, fetchPoeAuthIdentity } from "./credentials.js";
-import { ApiError, AuthenticationError } from "../cli/errors.js";
+import { AuthenticationError } from "../cli/errors.js";
 
 const { createSecretStoreMock, store } = vi.hoisted(() => ({
   createSecretStoreMock: vi.fn(),

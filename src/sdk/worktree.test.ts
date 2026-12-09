@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { describe, it, expect, vi, beforeEach, onTestFinished } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { mkdirFusePath, rmdirFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import type { CreateWorktreeOptions } from "@poe-code/worktree";
 import type { SpawnResult } from "./types.js";
 
@@ -10,13 +11,11 @@ const worktreeMocks = vi.hoisted(() => ({
   removeWorktree: vi.fn(),
   updateWorktreeEntry: vi.fn()
 }));
-const rmdirMock = vi.hoisted(() => vi.fn());
+const openRealFuseFileSystem = vi.hoisted(() => vi.fn());
 
 vi.mock("@poe-code/worktree", () => worktreeMocks);
-vi.mock("node:fs/promises", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:fs/promises")>();
-  return { ...actual, rmdir: rmdirMock };
-});
+vi.mock("@poe-code/safe-fs/node", () => ({ openRealFuseFileSystem }));
+
 
 const { reconcileManagedWorktree, runInWorktree, runWithOptionalWorktree } = await import(
   "./worktree.js"
@@ -25,7 +24,8 @@ const { reconcileManagedWorktree, runInWorktree, runWithOptionalWorktree } = awa
 describe("runInWorktree", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    rmdirMock.mockReset();
+    openRealFuseFileSystem.mockReset();
+    openRealFuseFileSystem.mockImplementation(async () => createMemoryFuseFileSystem());
     worktreeMocks.createWorktree.mockResolvedValue({
       name: "wt",
       path: "/repo/.poe-code/worktrees/wt",
@@ -81,29 +81,37 @@ describe("runInWorktree", () => {
     expect(result.value).toEqual({ ok: true });
   });
 
-  it("supports registry lock cleanup through the default Node worktree adapter", async () => {
-    const lockFs = createFsFromVolume(new Volume()).promises;
-    const lockPath = "/registry.yaml.lock";
-    const ownerPath = `${lockPath}/owner`;
-    await lockFs.mkdir(ownerPath, { recursive: true });
-    rmdirMock.mockImplementation(async (targetPath: string) => {
-      await lockFs.rmdir(targetPath);
-    });
-
+  it("owns the default native filesystem through lock cleanup and disposes it after settlement", async () => {
+    const fs = createMemoryFuseFileSystem();
+    const destroy = vi.spyOn(fs, "destroy");
+    openRealFuseFileSystem.mockResolvedValueOnce(fs);
+    const lockPath = "/registry.yaml.lock", ownerPath = `${lockPath}/owner`;
+    await mkdirFusePath(fs, ownerPath, { recursive: true });
     await runInWorktree({
-      cwd: "/repo",
-      selectedAgent: "codex",
-      worktree: true,
+      cwd: "/repo", selectedAgent: "codex", worktree: true,
       spawnAgent: async () => spawnResult(),
-      run: async () => "done"
+      run: async () => {
+        const { deps } = worktreeMocks.createWorktree.mock.calls[0]![0] as CreateWorktreeOptions;
+        expect(deps.fs).toBe(fs);
+        expect(destroy).not.toHaveBeenCalled();
+        await expect(rmdirFusePath(deps.fs, lockPath)).rejects.toMatchObject({ code: "ENOTEMPTY" });
+        await rmdirFusePath(deps.fs, ownerPath);
+        await rmdirFusePath(deps.fs, lockPath);
+        await expect(statFusePath(deps.fs, lockPath)).rejects.toMatchObject({ code: "ENOENT" });
+        return "done";
+      }
     });
+    expect(openRealFuseFileSystem).toHaveBeenCalledWith("/");
+    expect(destroy).toHaveBeenCalledOnce();
+  });
 
-    const { deps } = worktreeMocks.createWorktree.mock.calls[0]![0] as CreateWorktreeOptions;
-    await expect(deps.fs.rmdir(lockPath)).rejects.toMatchObject({ code: "ENOTEMPTY" });
-    await deps.fs.rmdir(ownerPath);
-    await deps.fs.rmdir(lockPath);
-    expect(rmdirMock.mock.calls).toEqual([[lockPath], [ownerPath], [lockPath]]);
-    await expect(lockFs.lstat(lockPath)).rejects.toMatchObject({ code: "ENOENT" });
+  it("disposes the default native core when checkout creation fails", async () => {
+    const fs = createMemoryFuseFileSystem(), error = new Error("create failed");
+    const destroy = vi.spyOn(fs, "destroy");
+    openRealFuseFileSystem.mockResolvedValueOnce(fs);
+    worktreeMocks.createWorktree.mockRejectedValueOnce(error);
+    await expect(runInWorktree({ cwd: "/repo", selectedAgent: "codex", worktree: true, run: vi.fn() })).rejects.toBe(error);
+    expect(destroy).toHaveBeenCalledOnce();
   });
 
   it("reconciles successful callback output through the selected SDK spawn agent", async () => {
@@ -452,16 +460,10 @@ function createFailureDeps(options: {
   worktreeStatus: string;
   worktreeList: string;
 }) {
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
   return {
-    fs: {
-      readFile: vi.fn(),
-      writeFile: vi.fn(),
-      mkdir: vi.fn(),
-      rmdir: vi.fn(),
-      rename: vi.fn(),
-      unlink: vi.fn(),
-      lstat: vi.fn().mockRejectedValue(new Error("missing"))
-    },
+    fs,
     exec: vi.fn(async (command: string) => {
       if (command === "git rev-parse HEAD") {
         return { stdout: `${options.worktreeHead}\n`, stderr: "" };

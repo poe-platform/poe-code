@@ -1,17 +1,15 @@
 import { describe, it, expect, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
-import type { FileSystem } from "../utils/file-system.js";
+import { createFs } from "../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { createCliContainer } from "../cli/container.js";
 import { spawnCore } from "./spawn-core.js";
 
 const cwd = "/repo";
 const homeDir = "/home/test";
 
-function createContainer() {
-  const vol = new Volume();
-  vol.mkdirSync(homeDir, { recursive: true });
-  vol.mkdirSync(cwd, { recursive: true });
-  const fs = createFsFromVolume(vol).promises as unknown as FileSystem;
+async function createContainer() {
+  const fs = await createFs({}, homeDir);
+  await mkdirFusePath(fs, cwd, { recursive: true });
   return createCliContainer({
     fs,
     prompts: vi.fn().mockResolvedValue({}),
@@ -26,7 +24,7 @@ function createContainer() {
  */
 describe("spawnCore unknown agent vocabulary", () => {
   it("says agent, not service, and lists the spawnable agents", async () => {
-    const error = await spawnCore(createContainer(), "notreal", { mode: "read" }).catch(
+    const error = await spawnCore(await createContainer(), "notreal", { mode: "read" }).catch(
       (caught: Error) => caught
     );
 
@@ -36,7 +34,7 @@ describe("spawnCore unknown agent vocabulary", () => {
   });
 
   it("reports a non-spawnable agent as lacking spawn rather than unknown", async () => {
-    const error = await spawnCore(createContainer(), "poe-agent", { mode: "read" }).catch(
+    const error = await spawnCore(await createContainer(), "poe-agent", { mode: "read" }).catch(
       (caught: Error) => caught
     );
 

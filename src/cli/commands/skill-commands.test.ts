@@ -1,6 +1,7 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
-import type { FileSystem } from "../utils/file-system.js";
+import { mkdirFusePath, writeFuseFile, statFusePath, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { ValidationError } from "../errors.js";
 
 const { selectMock, cancelMock } = vi.hoisted(() => {
@@ -25,12 +26,12 @@ import { createProgram } from "../program.js";
 const cwd = "/repo";
 const homeDir = "/home/test";
 
-function createMemFs(): { fs: FileSystem; vol: Volume } {
-  const vol = new Volume();
-  vol.mkdirSync(homeDir, { recursive: true });
-  vol.mkdirSync(cwd, { recursive: true });
-  const fs = createFsFromVolume(vol).promises as unknown as FileSystem;
-  return { fs, vol };
+async function createMemFs(): Promise<FuseFileSystem> {
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await mkdirFusePath(fs, cwd, { recursive: true });
+  await mkdirFusePath(fs, homeDir, { recursive: true });
+  return fs;
 }
 
 const stdinIsTTYDescriptor = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
@@ -69,7 +70,7 @@ describe("skill unconfigure command", () => {
   });
 
   it("rejects an unknown agent", async () => {
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
     const program = createProgram({
@@ -89,7 +90,7 @@ describe("skill unconfigure command", () => {
   });
 
   it("rejects conflicting unconfigure scopes", async () => {
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
     const program = createProgram({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -104,11 +105,11 @@ describe("skill unconfigure command", () => {
   });
 
   it("prompts for unconfigure agent despite core.defaultAgent when --yes is absent", async () => {
-    const { fs, vol } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
-    vol.mkdirSync(`${homeDir}/.codex/skills`, { recursive: true });
-    vol.mkdirSync(`${homeDir}/.claude/skills`, { recursive: true });
+    await mkdirFusePath(fs, `${homeDir}/.codex/skills`, { recursive: true });
+    await mkdirFusePath(fs, `${homeDir}/.claude/skills`, { recursive: true });
     selectMock.mockResolvedValueOnce("claude-code");
 
     const program = createProgram({
@@ -120,13 +121,9 @@ describe("skill unconfigure command", () => {
       },
       suppressCommanderOutput: true
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      `${homeDir}/.poe-code/config.json`,
-      `${JSON.stringify({ core: { defaultAgent: "codex:openai/gpt-5.4" } }, null, 2)}
-`,
-      "utf8"
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, `${homeDir}/.poe-code/config.json`, new TextEncoder().encode(`${JSON.stringify({ core: { defaultAgent: "codex:openai/gpt-5.4" } }, null, 2)}
+`));
 
     await program.parseAsync(["node", "cli", "skill", "unconfigure", "--global", "--force"]);
 
@@ -135,15 +132,15 @@ describe("skill unconfigure command", () => {
       expect.objectContaining({ message: "Select agent to unconfigure:" })
     );
     expect(logs).toContain("Removed poe-code skills for claude-code at ~/.claude/skills");
-    await expect(fs.stat(`${homeDir}/.claude/skills`)).rejects.toThrow("ENOENT");
-    await expect(fs.stat(`${homeDir}/.codex/skills`)).resolves.toBeDefined();
+    await expect(statFusePath(fs, `${homeDir}/.claude/skills`)).rejects.toThrow("ENOENT");
+    await expect(statFusePath(fs, `${homeDir}/.codex/skills`)).resolves.toBeDefined();
   });
 
   it("uses core.defaultAgent for --yes unconfigure and drops the model portion", async () => {
-    const { fs, vol } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
-    vol.mkdirSync(`${homeDir}/.codex/skills`, { recursive: true });
+    await mkdirFusePath(fs, `${homeDir}/.codex/skills`, { recursive: true });
 
     const program = createProgram({
       fs,
@@ -154,26 +151,22 @@ describe("skill unconfigure command", () => {
       },
       suppressCommanderOutput: true
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      `${homeDir}/.poe-code/config.json`,
-      `${JSON.stringify({ core: { defaultAgent: "codex:openai/gpt-5.4" } }, null, 2)}
-`,
-      "utf8"
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, `${homeDir}/.poe-code/config.json`, new TextEncoder().encode(`${JSON.stringify({ core: { defaultAgent: "codex:openai/gpt-5.4" } }, null, 2)}
+`));
 
     await program.parseAsync(["node", "cli", "--yes", "skill", "unconfigure", "--global", "--force"]);
 
     expect(selectMock).not.toHaveBeenCalled();
     expect(logs).toContain("Removed poe-code skills for codex at ~/.codex/skills");
-    await expect(fs.stat(`${homeDir}/.codex/skills`)).rejects.toThrow("ENOENT");
+    await expect(statFusePath(fs, `${homeDir}/.codex/skills`)).rejects.toThrow("ENOENT");
   });
 
   it("does not recover malformed config while previewing skill unconfigure", async () => {
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
     const malformedConfig = "{ invalid json\n";
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(`${homeDir}/.poe-code/config.json`, malformedConfig, "utf8");
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, `${homeDir}/.poe-code/config.json`, new TextEncoder().encode(malformedConfig));
     const program = createProgram({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -186,12 +179,12 @@ describe("skill unconfigure command", () => {
       program.parseAsync(["node", "cli", "--dry-run", "--yes", "skill", "unconfigure", "--local"])
     ).rejects.toThrow();
 
-    await expect(fs.readFile(`${homeDir}/.poe-code/config.json`, "utf8")).resolves.toBe(malformedConfig);
-    await expect(fs.readdir(`${homeDir}/.poe-code`)).resolves.toEqual(["config.json"]);
+    await expect(readFuseFile(fs, `${homeDir}/.poe-code/config.json`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(malformedConfig);
+    await expect(readFuseDirectory(fs, `${homeDir}/.poe-code`).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
   });
 
   it("uses default agent and scope for root --yes unconfigure", async () => {
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
     const program = createProgram({
@@ -209,11 +202,11 @@ describe("skill unconfigure command", () => {
   });
 
   it("warns when directory has files and --force is not set", async () => {
-    const { fs, vol } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
-    vol.mkdirSync(`${homeDir}/.claude/skills`, { recursive: true });
-    await fs.writeFile(`${homeDir}/.claude/skills/a.txt`, "hello", "utf8");
+    await mkdirFusePath(fs, `${homeDir}/.claude/skills`, { recursive: true });
+    await writeFuseFile(fs, `${homeDir}/.claude/skills/a.txt`, new TextEncoder().encode("hello"));
 
     const program = createProgram({
       fs,
@@ -228,16 +221,16 @@ describe("skill unconfigure command", () => {
     await program.parseAsync(["node", "cli", "skill", "unconfigure", "claude-code", "--global"]);
 
     expect(logs.some((line) => line.includes("skills poe-code does not manage"))).toBe(true);
-    await expect(fs.stat(`${homeDir}/.claude/skills`)).resolves.toBeDefined();
-    await expect(fs.readdir(`${homeDir}/.claude/skills`)).resolves.toContain("a.txt");
+    await expect(statFusePath(fs, `${homeDir}/.claude/skills`)).resolves.toBeDefined();
+    await expect(readFuseDirectory(fs, `${homeDir}/.claude/skills`).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toContain("a.txt");
   });
 
   it("removes poe-code managed skills when --force is set", async () => {
-    const { fs, vol } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
-    vol.mkdirSync(`${homeDir}/.claude/skills`, { recursive: true });
-    await fs.writeFile(`${homeDir}/.claude/skills/poe-generate.md`, "locally edited", "utf8");
+    await mkdirFusePath(fs, `${homeDir}/.claude/skills`, { recursive: true });
+    await writeFuseFile(fs, `${homeDir}/.claude/skills/poe-generate.md`, new TextEncoder().encode("locally edited"));
 
     const program = createProgram({
       fs,
@@ -260,20 +253,16 @@ describe("skill unconfigure command", () => {
     ]);
 
     expect(logs).toContain("Removed poe-code skills for claude-code at ~/.claude/skills");
-    await expect(fs.stat(`${homeDir}/.claude/skills`)).rejects.toThrow("ENOENT");
+    await expect(statFusePath(fs, `${homeDir}/.claude/skills`)).rejects.toThrow("ENOENT");
   });
 
   it("keeps unmanaged skills and the skills root when --force is set", async () => {
-    const { fs, vol } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
-    vol.mkdirSync(`${homeDir}/.claude/skills/poe-code-pipeline-plan`, { recursive: true });
-    await fs.writeFile(`${homeDir}/.claude/skills/poe-generate.md`, "locally edited", "utf8");
-    await fs.writeFile(
-      `${homeDir}/.claude/skills/poe-code-pipeline-plan/SKILL.md`,
-      "user authored",
-      "utf8"
-    );
+    await mkdirFusePath(fs, `${homeDir}/.claude/skills/poe-code-pipeline-plan`, { recursive: true });
+    await writeFuseFile(fs, `${homeDir}/.claude/skills/poe-generate.md`, new TextEncoder().encode("locally edited"));
+    await writeFuseFile(fs, `${homeDir}/.claude/skills/poe-code-pipeline-plan/SKILL.md`, new TextEncoder().encode("user authored"));
 
     const program = createProgram({
       fs,
@@ -296,20 +285,20 @@ describe("skill unconfigure command", () => {
     ]);
 
     await expect(
-      fs.readFile(`${homeDir}/.claude/skills/poe-code-pipeline-plan/SKILL.md`, "utf8")
+      readFuseFile(fs, `${homeDir}/.claude/skills/poe-code-pipeline-plan/SKILL.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
     ).resolves.toBe("user authored");
-    await expect(fs.stat(`${homeDir}/.claude/skills/poe-generate.md`)).rejects.toThrow("ENOENT");
-    await expect(fs.stat(`${homeDir}/.claude/skills`)).resolves.toBeDefined();
+    await expect(statFusePath(fs, `${homeDir}/.claude/skills/poe-generate.md`)).rejects.toThrow("ENOENT");
+    await expect(statFusePath(fs, `${homeDir}/.claude/skills`)).resolves.toBeDefined();
     expect(logs).toContain("Removed poe-code skills for claude-code at ~/.claude/skills");
     expect(logs.some((line) => line.includes("No skill directory found"))).toBe(false);
   });
 
   it("prints the blast radius before removing skills", async () => {
-    const { fs, vol } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
-    vol.mkdirSync(`${homeDir}/.claude/skills`, { recursive: true });
-    await fs.writeFile(`${homeDir}/.claude/skills/poe-generate.md`, "locally edited", "utf8");
+    await mkdirFusePath(fs, `${homeDir}/.claude/skills`, { recursive: true });
+    await writeFuseFile(fs, `${homeDir}/.claude/skills/poe-generate.md`, new TextEncoder().encode("locally edited"));
 
     const program = createProgram({
       fs,
@@ -338,11 +327,11 @@ describe("skill unconfigure command", () => {
   });
 
   it("never reports a home directory path for --local dry-run", async () => {
-    const { fs, vol } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
-    vol.mkdirSync(`${cwd}/.claude/skills`, { recursive: true });
-    await fs.writeFile(`${cwd}/.claude/skills/poe-generate.md`, "locally edited", "utf8");
+    await mkdirFusePath(fs, `${cwd}/.claude/skills`, { recursive: true });
+    await writeFuseFile(fs, `${cwd}/.claude/skills/poe-generate.md`, new TextEncoder().encode("locally edited"));
 
     const program = createProgram({
       fs,
@@ -370,10 +359,10 @@ describe("skill unconfigure command", () => {
   });
 
   it("prompts for agent and scope when not provided", async () => {
-    const { fs, vol } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
-    vol.mkdirSync(`${homeDir}/.claude/skills`, { recursive: true });
+    await mkdirFusePath(fs, `${homeDir}/.claude/skills`, { recursive: true });
 
     selectMock.mockResolvedValueOnce("claude-code").mockResolvedValueOnce("global");
 
@@ -391,12 +380,12 @@ describe("skill unconfigure command", () => {
 
     expect(selectMock).toHaveBeenCalledTimes(2);
     expect(logs).toContain("Removed poe-code skills for claude-code at ~/.claude/skills");
-    await expect(fs.stat(`${homeDir}/.claude/skills`)).rejects.toThrow("ENOENT");
+    await expect(statFusePath(fs, `${homeDir}/.claude/skills`)).rejects.toThrow("ENOENT");
   });
 
   it("rejects non-interactive unconfigure when scope must be selected", async () => {
     const restoreStdin = setProcessStdinIsTTY(false);
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
 
     const program = createProgram({
       fs,
@@ -439,7 +428,7 @@ describe("skill configure command", () => {
   });
 
   it("rejects an unknown agent", async () => {
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
     const program = createProgram({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -454,7 +443,7 @@ describe("skill configure command", () => {
   });
 
   it("rejects conflicting configure scopes", async () => {
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
     const program = createProgram({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -469,7 +458,7 @@ describe("skill configure command", () => {
   });
 
   it("rejects another unknown configured agent value", async () => {
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
     const program = createProgram({
@@ -489,7 +478,7 @@ describe("skill configure command", () => {
   });
 
   it("configures skills for an agent and reports the target path", async () => {
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
     const program = createProgram({
@@ -505,12 +494,12 @@ describe("skill configure command", () => {
     await program.parseAsync(["node", "cli", "skill", "configure", "claude-code", "--global"]);
 
     expect(logs).toContain("Configured skills for claude-code at ~/.claude/skills");
-    await expect(fs.stat(`${homeDir}/.claude/skills`)).resolves.toBeDefined();
-    await expect(fs.stat(`${homeDir}/.claude/skills/poe-generate.md`)).resolves.toBeDefined();
+    await expect(statFusePath(fs, `${homeDir}/.claude/skills`)).resolves.toBeDefined();
+    await expect(statFusePath(fs, `${homeDir}/.claude/skills/poe-generate.md`)).resolves.toBeDefined();
   });
 
   it("prompts for agent and scope when not provided", async () => {
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
     selectMock.mockResolvedValueOnce("claude-code").mockResolvedValueOnce("global");
@@ -529,12 +518,12 @@ describe("skill configure command", () => {
 
     expect(selectMock).toHaveBeenCalledTimes(2);
     expect(logs).toContain("Configured skills for claude-code at ~/.claude/skills");
-    await expect(fs.stat(`${homeDir}/.claude/skills/poe-generate.md`)).resolves.toBeDefined();
+    await expect(statFusePath(fs, `${homeDir}/.claude/skills/poe-generate.md`)).resolves.toBeDefined();
   });
 
   it("rejects non-interactive configure when agent must be selected", async () => {
     const restoreStdin = setProcessStdinIsTTY(false);
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
 
     const program = createProgram({
       fs,
@@ -560,7 +549,7 @@ describe("skill configure command", () => {
 
   it("rejects non-interactive configure when scope must be selected", async () => {
     const restoreStdin = setProcessStdinIsTTY(false);
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
 
     const program = createProgram({
       fs,
@@ -585,7 +574,7 @@ describe("skill configure command", () => {
   });
 
   it("prompts for configure agent despite core.defaultAgent when --yes is absent", async () => {
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
     selectMock.mockResolvedValueOnce("claude-code");
 
@@ -598,13 +587,9 @@ describe("skill configure command", () => {
       },
       suppressCommanderOutput: true
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      `${homeDir}/.poe-code/config.json`,
-      `${JSON.stringify({ core: { defaultAgent: "codex:openai/gpt-5.4" } }, null, 2)}
-`,
-      "utf8"
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, `${homeDir}/.poe-code/config.json`, new TextEncoder().encode(`${JSON.stringify({ core: { defaultAgent: "codex:openai/gpt-5.4" } }, null, 2)}
+`));
 
     await program.parseAsync(["node", "cli", "skill", "configure", "--local"]);
 
@@ -613,12 +598,12 @@ describe("skill configure command", () => {
       expect.objectContaining({ message: "Select agent to configure:" })
     );
     expect(logs).toContain("Configured skills for claude-code at ./.claude/skills");
-    await expect(fs.stat(`${cwd}/.claude/skills/poe-generate.md`)).resolves.toBeDefined();
-    await expect(fs.stat(`${cwd}/.codex/skills/poe-generate.md`)).rejects.toThrow("ENOENT");
+    await expect(statFusePath(fs, `${cwd}/.claude/skills/poe-generate.md`)).resolves.toBeDefined();
+    await expect(statFusePath(fs, `${cwd}/.codex/skills/poe-generate.md`)).rejects.toThrow("ENOENT");
   });
 
   it("uses core.defaultAgent for --yes configure and drops the model portion", async () => {
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
     const program = createProgram({
@@ -630,23 +615,19 @@ describe("skill configure command", () => {
       },
       suppressCommanderOutput: true
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      `${homeDir}/.poe-code/config.json`,
-      `${JSON.stringify({ core: { defaultAgent: "codex:openai/gpt-5.4" } }, null, 2)}
-`,
-      "utf8"
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, `${homeDir}/.poe-code/config.json`, new TextEncoder().encode(`${JSON.stringify({ core: { defaultAgent: "codex:openai/gpt-5.4" } }, null, 2)}
+`));
 
     await program.parseAsync(["node", "cli", "--yes", "skill", "configure", "--local"]);
 
     expect(selectMock).not.toHaveBeenCalled();
     expect(logs).toContain("Configured skills for codex at ./.codex/skills");
-    await expect(fs.stat(`${cwd}/.codex/skills/poe-generate.md`)).resolves.toBeDefined();
+    await expect(statFusePath(fs, `${cwd}/.codex/skills/poe-generate.md`)).resolves.toBeDefined();
   });
 
   it("explains the goose skill directory so the shared .agents path is not a surprise", async () => {
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
     const program = createProgram({
@@ -668,7 +649,7 @@ describe("skill configure command", () => {
   });
 
   it("omits the directory note for agents that use their own agent directory", async () => {
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
     const program = createProgram({
@@ -688,10 +669,10 @@ describe("skill configure command", () => {
   });
 
   it("does not recover malformed config while previewing skill configure", async () => {
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
     const malformedConfig = "{ invalid json\n";
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(`${homeDir}/.poe-code/config.json`, malformedConfig, "utf8");
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, `${homeDir}/.poe-code/config.json`, new TextEncoder().encode(malformedConfig));
     const program = createProgram({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -704,12 +685,12 @@ describe("skill configure command", () => {
       program.parseAsync(["node", "cli", "--dry-run", "--yes", "skill", "configure", "--local"])
     ).rejects.toThrow();
 
-    await expect(fs.readFile(`${homeDir}/.poe-code/config.json`, "utf8")).resolves.toBe(malformedConfig);
-    await expect(fs.readdir(`${homeDir}/.poe-code`)).resolves.toEqual(["config.json"]);
+    await expect(readFuseFile(fs, `${homeDir}/.poe-code/config.json`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(malformedConfig);
+    await expect(readFuseDirectory(fs, `${homeDir}/.poe-code`).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
   });
 
   it("uses defaults with --yes and does not prompt", async () => {
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
     const program = createProgram({
@@ -726,11 +707,11 @@ describe("skill configure command", () => {
 
     expect(selectMock).not.toHaveBeenCalled();
     expect(logs).toContain("Configured skills for claude-code at ~/.claude/skills");
-    await expect(fs.stat(`${homeDir}/.claude/skills/poe-generate.md`)).resolves.toBeDefined();
+    await expect(statFusePath(fs, `${homeDir}/.claude/skills/poe-generate.md`)).resolves.toBeDefined();
   });
 
   it("announces the default agent and scope that --yes selected", async () => {
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
     const program = createProgram({
@@ -751,7 +732,7 @@ describe("skill configure command", () => {
   });
 
   it("does not announce a default scope when --local is explicit", async () => {
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
     const program = createProgram({
@@ -772,7 +753,7 @@ describe("skill configure command", () => {
   });
 
   it("does not announce a default agent when the agent is explicit", async () => {
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
     const program = createProgram({
@@ -791,7 +772,7 @@ describe("skill configure command", () => {
   });
 
   it("prompts for agent when --local is provided and reports local path", async () => {
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
     selectMock.mockResolvedValueOnce("claude-code");
@@ -810,7 +791,7 @@ describe("skill configure command", () => {
 
     expect(selectMock).toHaveBeenCalledTimes(1);
     expect(logs).toContain("Configured skills for claude-code at ./.claude/skills");
-    await expect(fs.stat(`${cwd}/.claude/skills/poe-generate.md`)).resolves.toBeDefined();
+    await expect(statFusePath(fs, `${cwd}/.claude/skills/poe-generate.md`)).resolves.toBeDefined();
   });
 });
 
@@ -831,11 +812,11 @@ describe("skill list command", () => {
   });
 
   it("lists installed skills when invoked bare, without printing help", async () => {
-    const { fs, vol } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
-    vol.mkdirSync(`${cwd}/.claude/skills/project-skill`, { recursive: true });
-    vol.writeFileSync(`${cwd}/.claude/skills/project-skill/SKILL.md`, "# project\n");
+    await mkdirFusePath(fs, `${cwd}/.claude/skills/project-skill`, { recursive: true });
+    await writeFuseFile(fs, `${cwd}/.claude/skills/project-skill/SKILL.md`, new TextEncoder().encode("# project\n"));
 
     const program = createProgram({
       fs,
@@ -856,14 +837,14 @@ describe("skill list command", () => {
   });
 
   it("lists installed skills for an agent in both scopes", async () => {
-    const { fs, vol } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
-    vol.mkdirSync(`${cwd}/.claude/skills/project-skill`, { recursive: true });
-    vol.writeFileSync(`${cwd}/.claude/skills/project-skill/SKILL.md`, "# project\n");
-    vol.writeFileSync(`${cwd}/.claude/skills/README.md`, "not a skill\n");
-    vol.mkdirSync(`${homeDir}/.claude/skills/user-skill`, { recursive: true });
-    vol.writeFileSync(`${homeDir}/.claude/skills/user-skill/SKILL.md`, "# user\n");
+    await mkdirFusePath(fs, `${cwd}/.claude/skills/project-skill`, { recursive: true });
+    await writeFuseFile(fs, `${cwd}/.claude/skills/project-skill/SKILL.md`, new TextEncoder().encode("# project\n"));
+    await writeFuseFile(fs, `${cwd}/.claude/skills/README.md`, new TextEncoder().encode("not a skill\n"));
+    await mkdirFusePath(fs, `${homeDir}/.claude/skills/user-skill`, { recursive: true });
+    await writeFuseFile(fs, `${homeDir}/.claude/skills/user-skill/SKILL.md`, new TextEncoder().encode("# user\n"));
 
     const program = createProgram({
       fs,
@@ -885,11 +866,11 @@ describe("skill list command", () => {
   });
 
   it("filters by scope when --global is passed", async () => {
-    const { fs, vol } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
-    vol.mkdirSync(`${cwd}/.claude/skills/project-skill`, { recursive: true });
-    vol.mkdirSync(`${homeDir}/.claude/skills/user-skill`, { recursive: true });
+    await mkdirFusePath(fs, `${cwd}/.claude/skills/project-skill`, { recursive: true });
+    await mkdirFusePath(fs, `${homeDir}/.claude/skills/user-skill`, { recursive: true });
 
     const program = createProgram({
       fs,
@@ -909,11 +890,11 @@ describe("skill list command", () => {
   });
 
   it("lists every skill-capable agent when no agent is given", async () => {
-    const { fs, vol } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
-    vol.mkdirSync(`${cwd}/.claude/skills/claude-skill`, { recursive: true });
-    vol.mkdirSync(`${homeDir}/.codex/skills/codex-skill`, { recursive: true });
+    await mkdirFusePath(fs, `${cwd}/.claude/skills/claude-skill`, { recursive: true });
+    await mkdirFusePath(fs, `${homeDir}/.codex/skills/codex-skill`, { recursive: true });
 
     const program = createProgram({
       fs,
@@ -934,7 +915,7 @@ describe("skill list command", () => {
   });
 
   it("reports where it looked when nothing is installed", async () => {
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
     const program = createProgram({
@@ -956,7 +937,7 @@ describe("skill list command", () => {
   });
 
   it("rejects an unknown agent", async () => {
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
 
     const program = createProgram({
       fs,
@@ -989,15 +970,11 @@ describe("skill install command", () => {
   });
 
   it("installs arbitrary skill content from a source file", async () => {
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
-    await fs.mkdir(`${cwd}/.agents/skills/poe-agent-tools`, { recursive: true });
-    await fs.writeFile(
-      `${cwd}/.agents/skills/poe-agent-tools/SKILL.md`,
-      "# Poe Agent Tools\n",
-      "utf8"
-    );
+    await mkdirFusePath(fs, `${cwd}/.agents/skills/poe-agent-tools`, { recursive: true });
+    await writeFuseFile(fs, `${cwd}/.agents/skills/poe-agent-tools/SKILL.md`, new TextEncoder().encode("# Poe Agent Tools\n"));
 
     const program = createProgram({
       fs,
@@ -1027,12 +1004,12 @@ describe("skill install command", () => {
       "Installed skill poe-agent-tools for codex at .codex/skills/poe-agent-tools/SKILL.md"
     );
     await expect(
-      fs.readFile(`${cwd}/.codex/skills/poe-agent-tools/SKILL.md`, "utf8")
+      readFuseFile(fs, `${cwd}/.codex/skills/poe-agent-tools/SKILL.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
     ).resolves.toBe("# Poe Agent Tools\n");
   });
 
   it("names a missing --file as a user error instead of leaking ENOENT", async () => {
-    const { fs } = createMemFs();
+    const fs = await createMemFs();
 
     const program = createProgram({
       fs,
@@ -1063,4 +1040,14 @@ describe("skill install command", () => {
     expect(error?.message).toContain(`${cwd}/missing/skill.md`);
     expect(error?.message).not.toContain("ENOENT");
   });
+});
+
+it("skill bridge resolves references from the supplied native filesystem", async () => {
+  const fs = await createMemFs();
+  await mkdirFusePath(fs, `${cwd}/.claude/skills/native-reviewer`, { recursive: true });
+  const logs: string[] = [];
+  const program = createProgram({ fs, prompts: vi.fn(), env: { cwd, homeDir }, logger: message => logs.push(message), suppressCommanderOutput: true });
+  await program.parseAsync(["node", "cli", "skill", "bridge", "claude-code/native-reviewer", "--agent", "codex"]);
+  expect(logs.join("\n")).toContain(".claude/skills/native-reviewer");
+  expect(logs.join("\n")).toContain(".codex/skills/native-reviewer");
 });

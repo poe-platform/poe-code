@@ -1,8 +1,8 @@
-import { describe, it, expect } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { describe, it, expect, vi, onTestFinished } from "vitest";
+import { createFs } from "../../packages/config-mutations/testing/native.js";
 import { createCommandContextFactory } from "./context.js";
 import { createLoggerFactory } from "./logger.js";
-import type { FileSystem } from "../utils/file-system.js";
 import type { CommandRunner } from "../utils/command-checks.js";
 
 const runner: CommandRunner = async () => ({
@@ -11,13 +11,14 @@ const runner: CommandRunner = async () => ({
   exitCode: 0
 });
 
-function createHarness() {
+async function createHarness() {
   const logs: string[] = [];
   const loggerFactory = createLoggerFactory((message) => {
     logs.push(message);
   });
-  const fs = createFsFromVolume(new Volume()).promises as unknown as FileSystem;
+  const fs = await createFs();
   const factory = createCommandContextFactory({ fs });
+  onTestFinished(() => factory.dispose());
   return {
     logs,
     factory,
@@ -27,30 +28,30 @@ function createHarness() {
 }
 
 describe("dry run change reporting", () => {
-  function createDryHarness() {
+  async function createDryHarness() {
     const logs: string[] = [];
     const loggerFactory = createLoggerFactory((message) => {
       logs.push(message);
     });
-    const volume = new Volume();
-    const fs = createFsFromVolume(volume).promises as unknown as FileSystem;
+    const fs = await createFs();
     const factory = createCommandContextFactory({ fs });
+    onTestFinished(() => factory.dispose());
     return {
       logs,
-      volume,
+      fs,
       context: factory.create({ dryRun: true, logger: loggerFactory.create(), runner })
     };
   }
 
   it("reports no filesystem changes when every previewed operation is a no-op", async () => {
-    const { logs, volume, context } = createDryHarness();
-    volume.mkdirSync("/home/test/.gemini", { recursive: true });
-    volume.writeFileSync("/home/test/.gemini/settings.json", "{}\n");
+    const { logs, fs, context } = await createDryHarness();
+    await mkdirFusePath(fs, "/home/test/.gemini", { recursive: true });
+    await writeFuseFile(fs, "/home/test/.gemini/settings.json", new TextEncoder().encode("{}\n"));
 
     // Mirrors an agent whose config is already up to date: the manifest still
     // ensures the directory and rewrites identical content.
-    await context.fs.mkdir("/home/test/.gemini", { recursive: true });
-    await context.fs.writeFile("/home/test/.gemini/settings.json", "{}\n", { encoding: "utf8" });
+    await mkdirFusePath(context.fs, "/home/test/.gemini", { recursive: true });
+    await writeFuseFile(context.fs, "/home/test/.gemini/settings.json", new TextEncoder().encode("{}\n"));
     context.flushDryRun({ emitIfEmpty: false });
     context.complete({ success: "Configured Gemini CLI.", dry: "Dry run: would configure Gemini CLI." });
 
@@ -60,14 +61,12 @@ describe("dry run change reporting", () => {
   });
 
   it("does not claim no filesystem changes when a real change was previewed", async () => {
-    const { logs, volume, context } = createDryHarness();
-    volume.mkdirSync("/home/test/.gemini", { recursive: true });
-    volume.writeFileSync("/home/test/.gemini/settings.json", "{}\n");
+    const { logs, fs, context } = await createDryHarness();
+    await mkdirFusePath(fs, "/home/test/.gemini", { recursive: true });
+    await writeFuseFile(fs, "/home/test/.gemini/settings.json", new TextEncoder().encode("{}\n"));
 
-    await context.fs.mkdir("/home/test/.gemini", { recursive: true });
-    await context.fs.writeFile("/home/test/.gemini/settings.json", '{"model":"new"}\n', {
-      encoding: "utf8"
-    });
+    await mkdirFusePath(context.fs, "/home/test/.gemini", { recursive: true });
+    await writeFuseFile(context.fs, "/home/test/.gemini/settings.json", new TextEncoder().encode('{"model":"new"}\n'));
     context.flushDryRun({ emitIfEmpty: false });
     context.complete({ success: "Configured Gemini CLI.", dry: "Dry run: would configure Gemini CLI." });
 
@@ -78,8 +77,8 @@ describe("dry run change reporting", () => {
 });
 
 describe("command context finalize", () => {
-  it("emits the feedback footer once even when finalize is called repeatedly", () => {
-    const { factory, logger, feedbackLines } = createHarness();
+  it("emits the feedback footer once even when finalize is called repeatedly", async () => {
+    const { factory, logger, feedbackLines } = await createHarness();
     const context = factory.create({ dryRun: false, logger, runner });
 
     context.finalize();
@@ -89,8 +88,8 @@ describe("command context finalize", () => {
     expect(feedbackLines()).toHaveLength(1);
   });
 
-  it("emits the feedback footer once across sub-operation contexts", () => {
-    const { factory, logger, feedbackLines } = createHarness();
+  it("emits the feedback footer once across sub-operation contexts", async () => {
+    const { factory, logger, feedbackLines } = await createHarness();
 
     factory.create({ dryRun: false, logger, runner }).finalize();
     factory.create({ dryRun: true, logger, runner }).finalize();
@@ -98,4 +97,19 @@ describe("command context finalize", () => {
 
     expect(feedbackLines()).toHaveLength(1);
   });
+});
+
+it("disposes all preview cores while preserving the borrowed base", async () => {
+  const fs = await createFs(), destroy = vi.spyOn(fs, "destroy");
+  const factory = createCommandContextFactory({ fs });
+  const logger = createLoggerFactory(() => {}).create();
+  const first = factory.create({ dryRun: true, logger, runner });
+  const second = factory.create({ dryRun: true, logger, runner });
+  const real = factory.create({ dryRun: false, logger, runner });
+  await factory.dispose();
+  await expect(first.fs.getattr(first.fs.root)).rejects.toThrow();
+  await expect(second.fs.getattr(second.fs.root)).rejects.toThrow();
+  expect(real.fs).toBe(fs);
+  expect(destroy).not.toHaveBeenCalled();
+  await factory.dispose();
 });

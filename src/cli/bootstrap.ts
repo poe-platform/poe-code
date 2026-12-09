@@ -1,4 +1,4 @@
-import * as nodeFs from "node:fs/promises";
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
 import * as nodeFsSync from "node:fs";
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
@@ -8,13 +8,11 @@ import { log } from "toolcraft-design";
 import { isUserError } from "@poe-code/user-error";
 import chalk from "chalk";
 import type { Command } from "commander";
-import type { FileSystem } from "../utils/file-system.js";
 import { ErrorLogger } from "./error-logger.js";
 import { isReportedError, isSilentError, isUserFacingError } from "./errors.js";
 import type { CliDependencies } from "./program.js";
 import { createPromptRunner } from "./prompt-runner.js";
 
-const fsAdapter = nodeFs as unknown as FileSystem;
 const REDACTED_ARG_VALUE = "[redacted]";
 
 export function createCliMain(
@@ -36,8 +34,11 @@ export function createCliMain(
       logToStderr: shouldLogToStderr
     });
 
+    const fs = await openRealFuseFileSystem("/");
+    let failed = false;
+    try {
     const program = programFactory({
-      fs: fsAdapter,
+      fs,
       prompts: promptRunner,
       env: {
         cwd: process.cwd(),
@@ -51,11 +52,13 @@ export function createCliMain(
     try {
       await program.parseAsync(process.argv);
     } catch (error) {
+      failed = true;
       if (isSilentError(error)) {
         return;
       }
       if (isReportedError(error)) {
-        process.exit(1);
+        process.exitCode = 1;
+        return;
       }
       const normalizedError = normalizeThrownError(error);
       if (normalizedError !== undefined) {
@@ -85,9 +88,16 @@ export function createCliMain(
           }
         }
 
-        process.exit(1);
+        process.exitCode = 1;
+        return;
       }
       throw error;
+    }
+    } catch (error) {
+      failed = true;
+      throw error;
+    } finally {
+      await fs.destroy().catch(error => { if (!failed) throw error; });
     }
   };
 }

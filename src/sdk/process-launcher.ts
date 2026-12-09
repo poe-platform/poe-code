@@ -6,7 +6,6 @@ export {
 } from "@poe-code/process-launcher";
 
 export type {
-  LauncherFileSystem,
   LogWriter,
   ManagedProcessRecord,
   ProcessSpec,

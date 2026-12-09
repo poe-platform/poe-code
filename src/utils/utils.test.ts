@@ -1,9 +1,9 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { statFusePath, readFuseFile, removeFusePath, writeFuseFile, mkdirFusePath, renameFusePath, symlinkFusePath, readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { describe, it, expect, beforeEach, vi, onTestFinished } from "vitest";
 import path from "node:path";
-import { Volume, createFsFromVolume } from "memfs";
-import type { FileSystem } from "./file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { createBackup, restoreLatestBackup } from "./backup.js";
-import { createMockFs } from "@poe-code/config-mutations/testing";
+import { createFs } from "../../packages/config-mutations/testing/native.js";
 import {
   extractSettingsFromArgs,
   mergeCliSettings,
@@ -52,38 +52,31 @@ async function withObjectPrototypeCode<T>(code: string, callback: () => Promise<
 // ── backup ────────────────────────────────────────────────────────────────────
 
 describe("backup utilities", () => {
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
   const root = "/home/user";
   const filePath = path.join(root, ".bashrc");
 
   beforeEach(async () => {
-    fs = createMockFs({ [filePath]: "export FOO=bar" }, root);
+    fs = await createFs({ [filePath]: "export FOO=bar" }, root);
   });
 
   it("creates timestamped backup when file exists", async () => {
     const backupPath = await createBackup(fs, filePath, () => "20240101T010101");
 
     expect(backupPath).toBe(`${filePath}.backup.20240101T010101`);
-    const backupContent = await fs.readFile(backupPath!, "utf8");
+    const backupContent = await readFuseFile(fs, backupPath!).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     expect(backupContent).toBe("export FOO=bar");
   });
 
   it("does not write a backup through a preexisting symlink", async () => {
     const backupPath = `${filePath}.backup.20240101T010101`;
-    const volume = Volume.fromJSON({
-      [filePath]: "export FOO=bar",
-      "/outside.backup": "outside-state\n"
-    });
-    volume.symlinkSync("/outside.backup", backupPath);
-    fs = {
-      ...(createFsFromVolume(volume).promises as unknown as FileSystem),
-      copyFile: undefined
-    };
+    await writeFuseFile(fs, "/outside.backup", new TextEncoder().encode("outside-state\n"));
+    await symlinkFusePath(fs, "/outside.backup", backupPath);
 
     await expect(createBackup(fs, filePath, () => "20240101T010101")).rejects.toMatchObject({
       code: "EEXIST"
     });
-    await expect(fs.readFile("/outside.backup", "utf8")).resolves.toBe("outside-state\n");
+    await expect(readFuseFile(fs, "/outside.backup").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe("outside-state\n");
   });
 
   it("cleans a partial backup when backup creation fails", async () => {
@@ -91,15 +84,13 @@ describe("backup utilities", () => {
     let backupPath: string | undefined;
     fs = {
       ...baseFs,
-      copyFile: undefined,
-      writeFile: async (target, data, options) => {
-        if (target.includes(".backup.")) {
-          backupPath = target;
-          await baseFs.writeFile(target, "partial backup", options);
-          throw new Error("backup write failed");
-        }
-
-        await baseFs.writeFile(target, data, options);
+      async create(parent, name, options) {
+        backupPath = `${root}/${new TextDecoder().decode(name)}`;
+        return baseFs.create!(parent, name, options);
+      },
+      async write(ino, fh, offset, bytes, options) {
+        await baseFs.write!(ino, fh, offset, bytes.subarray(0, 3), options);
+        throw new Error("backup write failed");
       }
     };
 
@@ -109,13 +100,13 @@ describe("backup utilities", () => {
       );
     });
     expect(backupPath).toBeDefined();
-    await expect(baseFs.readFile(backupPath as string, "utf8")).rejects.toMatchObject({
+    await expect(readFuseFile(baseFs, backupPath as string).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).rejects.toMatchObject({
       code: "ENOENT"
     });
   });
 
   it("skips backup when file is missing", async () => {
-    await fs.unlink(filePath);
+    await removeFusePath(fs, filePath);
 
     const backupPath = await createBackup(fs, filePath, () => "20240101T010101");
     expect(backupPath).toBeNull();
@@ -123,85 +114,81 @@ describe("backup utilities", () => {
 
   it("restores most recent backup", async () => {
     await createBackup(fs, filePath, () => "20240101T010101");
-    await fs.writeFile(filePath, "changed", { encoding: "utf8" });
+    await writeFuseFile(fs, filePath, new TextEncoder().encode("changed"));
     await createBackup(fs, filePath, () => "20240201T020202");
-    await fs.writeFile(filePath, "changed again", { encoding: "utf8" });
+    await writeFuseFile(fs, filePath, new TextEncoder().encode("changed again"));
 
     const restored = await restoreLatestBackup(fs, filePath);
     expect(restored).toBe(true);
-    const content = await fs.readFile(filePath, "utf8");
+    const content = await readFuseFile(fs, filePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     expect(content).toBe("changed");
   });
 
   it("returns false when no backups exist", async () => {
-    await fs.unlink(filePath);
+    await removeFusePath(fs, filePath);
     const restored = await restoreLatestBackup(fs, filePath);
     expect(restored).toBe(false);
   });
 
   it("ignores prefixed sibling files that are not timestamped backups", async () => {
     await createBackup(fs, filePath, () => "20240101T010101");
-    await fs.writeFile(`${filePath}.backup.zzz-not-a-backup`, "unrelated", { encoding: "utf8" });
-    await fs.writeFile(filePath, "changed", { encoding: "utf8" });
+    await writeFuseFile(fs, `${filePath}.backup.zzz-not-a-backup`, new TextEncoder().encode("unrelated"));
+    await writeFuseFile(fs, filePath, new TextEncoder().encode("changed"));
 
     await expect(restoreLatestBackup(fs, filePath)).resolves.toBe(true);
-    await expect(fs.readFile(filePath, "utf8")).resolves.toBe("export FOO=bar");
+    await expect(readFuseFile(fs, filePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe("export FOO=bar");
   });
 
   it("preserves live content when restoring backup bytes fails", async () => {
     await createBackup(fs, filePath, () => "20240101T010101");
-    await fs.writeFile(filePath, "current valid content", { encoding: "utf8" });
+    await writeFuseFile(fs, filePath, new TextEncoder().encode("current valid content"));
     const baseFs = fs;
     let temporaryPath: string | undefined;
     fs = {
       ...baseFs,
-      copyFile: undefined,
-      writeFile: async (target, data, options) => {
-        if (target.includes(".restore-")) {
-          temporaryPath = target;
-          await baseFs.writeFile(target, "partial restored bytes", options);
-          throw new Error("replacement write failed");
-        }
-        await baseFs.writeFile(target, data, options);
+      async create(parent, name, options) {
+        temporaryPath = `${root}/${new TextDecoder().decode(name)}`;
+        return baseFs.create!(parent, name, options);
+      },
+      async write(ino, fh, offset, bytes, options) {
+        await baseFs.write!(ino, fh, offset, bytes.subarray(0, 3), options);
+        throw new Error("replacement write failed");
       }
     };
 
     await expect(restoreLatestBackup(fs, filePath)).rejects.toThrow("replacement write failed");
-    await expect(baseFs.readFile(filePath, "utf8")).resolves.toBe("current valid content");
+    await expect(readFuseFile(baseFs, filePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe("current valid content");
     expect(temporaryPath).toBeDefined();
-    await expect(baseFs.readFile(temporaryPath as string, "utf8")).rejects.toMatchObject({
+    await expect(readFuseFile(baseFs, temporaryPath as string).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).rejects.toMatchObject({
       code: "ENOENT"
     });
   });
 
   it("does not remove a colliding restore temp symlink", async () => {
-    const volume = Volume.fromJSON({
-      [filePath]: "current valid content",
-      [`${filePath}.backup.20240101T010101`]: "restored content",
-      "/outside.tmp": "outside-state\n"
-    });
-    const baseFs = createFsFromVolume(volume).promises as unknown as FileSystem;
+    await writeFuseFile(fs, filePath, new TextEncoder().encode("current valid content"));
+    await writeFuseFile(fs, `${filePath}.backup.20240101T010101`, new TextEncoder().encode("restored content"));
+    await writeFuseFile(fs, "/outside.tmp", new TextEncoder().encode("outside-state\n"));
+    const baseFs = fs;
     let temporaryPath: string | undefined;
     fs = {
       ...baseFs,
-      copyFile: undefined,
-      async writeFile(target, data, options) {
-        if (temporaryPath === undefined && target.includes(".restore-")) {
-          temporaryPath = target;
-          volume.symlinkSync("/outside.tmp", target);
-          expect(options).toEqual({ flag: "wx" });
+      async create(parent, name, options) {
+        if (temporaryPath === undefined) {
+          temporaryPath = `${root}/${new TextDecoder().decode(name)}`;
+          const link = await baseFs.symlink!(parent, name, new TextEncoder().encode("/outside.tmp"));
+          await baseFs.forget(link.ino, 1);
+          expect(options.flag).toBe("wx");
         }
-
-        await baseFs.writeFile(target, data, options);
+        return baseFs.create!(parent, name, options);
       }
     };
 
     await expect(restoreLatestBackup(fs, filePath)).rejects.toThrow();
 
     expect(temporaryPath).toBeDefined();
-    expect(volume.readFileSync("/outside.tmp", "utf8")).toBe("outside-state\n");
-    expect(volume.lstatSync(temporaryPath as string).isSymbolicLink()).toBe(true);
-    await expect(baseFs.readFile(filePath, "utf8")).resolves.toBe("current valid content");
+    expect(new TextDecoder().decode(await readFuseFile(baseFs, "/outside.tmp"))).toBe("outside-state\n");
+    expect((await statFusePath(baseFs, temporaryPath!, { followFinal: false })).type).toBe("symlink");
+    await expect(readFuseFile(baseFs, filePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe("current valid content");
   });
 });
 
@@ -965,26 +952,28 @@ describe("dry run diff redaction", () => {
 
 describe("formatDryRunOperations directory previews", () => {
   it("marks a directory that already exists as no change", async () => {
-    const base = createMockFs({ "/home/test/.gemini/settings.json": "{}\n" }) as unknown as FileSystem;
+    const base = await createFs({ "/home/test/.gemini/settings.json": "{}\n" });
     const recorder = new DryRunRecorder();
     const dryFs = createDryRunFileSystem(base, recorder);
+    onTestFinished(() => dryFs.destroy());
 
-    await dryFs.mkdir("/home/test/.gemini", { recursive: true });
+    await mkdirFusePath(dryFs, "/home/test/.gemini", { recursive: true });
 
     const output = formatDryRunOperations(recorder.drain()).join("\n");
-    expect(output).toContain("# exists");
+    expect(output).toContain("# no filesystem changes");
     expect(output).not.toContain("# ensure");
   });
 
   it("marks a missing directory as a pending create", async () => {
-    const base = createMockFs({}) as unknown as FileSystem;
+    const base = await createFs({});
     const recorder = new DryRunRecorder();
     const dryFs = createDryRunFileSystem(base, recorder);
+    onTestFinished(() => dryFs.destroy());
 
-    await dryFs.mkdir("/home/test/.gemini", { recursive: true });
+    await mkdirFusePath(dryFs, "/home/test/.gemini", { recursive: true });
 
     const output = formatDryRunOperations(recorder.drain()).join("\n");
-    expect(output).toContain("mkdir -p /home/test/.gemini");
+    expect(output).toContain("mkdir /home/test/.gemini");
     expect(output).toContain("# ensure");
     expect(output).not.toContain("# exists");
   });
@@ -1058,12 +1047,14 @@ describe("createDryRunFileSystem atomic writes", () => {
   const next = '{\n  "effortLevel": "high",\n  "model": "new"\n}\n';
 
   it("folds a temp write plus rename into an update of the real target", async () => {
-    const base = createMockFs({ [targetPath]: existing }) as unknown as FileSystem;
+    const base = await createFs({ [targetPath]: existing });
     const recorder = new DryRunRecorder();
+    await mkdirFusePath(base, path.dirname(tempPath), { recursive: true });
     const dryFs = createDryRunFileSystem(base, recorder);
+    onTestFinished(() => dryFs.destroy());
 
-    await dryFs.writeFile(tempPath, next, { encoding: "utf8" });
-    await dryFs.rename(tempPath, targetPath);
+    await writeFuseFile(dryFs, tempPath, new TextEncoder().encode(next));
+    await renameFusePath(dryFs, tempPath, targetPath);
 
     expect(recorder.drain()).toEqual([
       {
@@ -1076,12 +1067,14 @@ describe("createDryRunFileSystem atomic writes", () => {
   });
 
   it("previews only the delta against the existing file, not a create from /dev/null", async () => {
-    const base = createMockFs({ [targetPath]: existing }) as unknown as FileSystem;
+    const base = await createFs({ [targetPath]: existing });
     const recorder = new DryRunRecorder();
+    await mkdirFusePath(base, path.dirname(tempPath), { recursive: true });
     const dryFs = createDryRunFileSystem(base, recorder);
+    onTestFinished(() => dryFs.destroy());
 
-    await dryFs.writeFile(tempPath, next, { encoding: "utf8" });
-    await dryFs.rename(tempPath, targetPath);
+    await writeFuseFile(dryFs, tempPath, new TextEncoder().encode(next));
+    await renameFusePath(dryFs, tempPath, targetPath);
 
     const output = stripAnsi(formatDryRunOperations(recorder.drain()).join("\n"));
 
@@ -1097,12 +1090,14 @@ describe("createDryRunFileSystem atomic writes", () => {
   });
 
   it("reports a create when the atomic write targets a new file", async () => {
-    const base = createMockFs({}) as unknown as FileSystem;
+    const base = await createFs({});
     const recorder = new DryRunRecorder();
+    await mkdirFusePath(base, path.dirname(tempPath), { recursive: true });
     const dryFs = createDryRunFileSystem(base, recorder);
+    onTestFinished(() => dryFs.destroy());
 
-    await dryFs.writeFile(tempPath, next, { encoding: "utf8" });
-    await dryFs.rename(tempPath, targetPath);
+    await writeFuseFile(dryFs, tempPath, new TextEncoder().encode(next));
+    await renameFusePath(dryFs, tempPath, targetPath);
 
     const output = stripAnsi(formatDryRunOperations(recorder.drain()).join("\n"));
 
@@ -1113,12 +1108,14 @@ describe("createDryRunFileSystem atomic writes", () => {
   });
 
   it("reports no change when the atomic write rewrites identical content", async () => {
-    const base = createMockFs({ [targetPath]: existing }) as unknown as FileSystem;
+    const base = await createFs({ [targetPath]: existing });
     const recorder = new DryRunRecorder();
+    await mkdirFusePath(base, path.dirname(tempPath), { recursive: true });
     const dryFs = createDryRunFileSystem(base, recorder);
+    onTestFinished(() => dryFs.destroy());
 
-    await dryFs.writeFile(tempPath, existing, { encoding: "utf8" });
-    await dryFs.rename(tempPath, targetPath);
+    await writeFuseFile(dryFs, tempPath, new TextEncoder().encode(existing));
+    await renameFusePath(dryFs, tempPath, targetPath);
 
     const output = stripAnsi(formatDryRunOperations(recorder.drain()).join("\n"));
 
@@ -1130,16 +1127,17 @@ describe("createDryRunFileSystem atomic writes", () => {
     // Manifests commonly transform a file and then merge into it, so the same
     // target is written twice against the same on-disk baseline. The preview
     // must show the end state, not the intermediate one.
-    const base = createMockFs({ [targetPath]: existing }) as unknown as FileSystem;
+    const base = await createFs({ [targetPath]: existing });
     const recorder = new DryRunRecorder();
     const dryFs = createDryRunFileSystem(base, recorder);
+    onTestFinished(() => dryFs.destroy());
     const intermediate = '{\n  "effortLevel": "high"\n}\n';
     const final = '{\n  "effortLevel": "high",\n  "model": "final"\n}\n';
 
-    await dryFs.writeFile(`${tempPath}-1`, intermediate, { encoding: "utf8" });
-    await dryFs.rename(`${tempPath}-1`, targetPath);
-    await dryFs.writeFile(`${tempPath}-2`, final, { encoding: "utf8" });
-    await dryFs.rename(`${tempPath}-2`, targetPath);
+    await writeFuseFile(dryFs, `${tempPath}-1`, new TextEncoder().encode(intermediate));
+    await renameFusePath(dryFs, `${tempPath}-1`, targetPath);
+    await writeFuseFile(dryFs, `${tempPath}-2`, new TextEncoder().encode(final));
+    await renameFusePath(dryFs, `${tempPath}-2`, targetPath);
 
     const lines = formatDryRunOperations(recorder.drain());
     const output = stripAnsi(lines.join("\n"));
@@ -1155,14 +1153,15 @@ describe("createDryRunFileSystem atomic writes", () => {
   });
 
   it("drops a write pair that ends at the original content", async () => {
-    const base = createMockFs({ [targetPath]: existing }) as unknown as FileSystem;
+    const base = await createFs({ [targetPath]: existing });
     const recorder = new DryRunRecorder();
     const dryFs = createDryRunFileSystem(base, recorder);
+    onTestFinished(() => dryFs.destroy());
 
-    await dryFs.writeFile(`${tempPath}-1`, next, { encoding: "utf8" });
-    await dryFs.rename(`${tempPath}-1`, targetPath);
-    await dryFs.writeFile(`${tempPath}-2`, existing, { encoding: "utf8" });
-    await dryFs.rename(`${tempPath}-2`, targetPath);
+    await writeFuseFile(dryFs, `${tempPath}-1`, new TextEncoder().encode(next));
+    await renameFusePath(dryFs, `${tempPath}-1`, targetPath);
+    await writeFuseFile(dryFs, `${tempPath}-2`, new TextEncoder().encode(existing));
+    await renameFusePath(dryFs, `${tempPath}-2`, targetPath);
 
     const output = stripAnsi(formatDryRunOperations(recorder.drain()).join("\n"));
 
@@ -1171,12 +1170,14 @@ describe("createDryRunFileSystem atomic writes", () => {
   });
 
   it("keeps an unrelated rename as a move", async () => {
-    const base = createMockFs({ "/home/test/CLAUDE.md": "hi\n" }) as unknown as FileSystem;
+    const base = await createFs({ "/home/test/CLAUDE.md": "hi\n" });
     const recorder = new DryRunRecorder();
+    await mkdirFusePath(base, path.dirname(tempPath), { recursive: true });
     const dryFs = createDryRunFileSystem(base, recorder);
+    onTestFinished(() => dryFs.destroy());
 
-    await dryFs.writeFile(tempPath, next, { encoding: "utf8" });
-    await dryFs.rename("/home/test/CLAUDE.md", "/home/test/AGENTS.md");
+    await writeFuseFile(dryFs, tempPath, new TextEncoder().encode(next));
+    await renameFusePath(dryFs, "/home/test/CLAUDE.md", "/home/test/AGENTS.md");
 
     expect(recorder.drain()).toEqual([
       { type: "writeFile", path: tempPath, nextContent: next, previousContent: null },
@@ -1186,65 +1187,62 @@ describe("createDryRunFileSystem atomic writes", () => {
 });
 
 describe("createDryRunFileSystem symlink and rename", () => {
-  function makeBase(): FileSystem {
-    return {
-      readFile: vi.fn().mockResolvedValue(Buffer.alloc(0)),
-      writeFile: vi.fn().mockResolvedValue(undefined),
-      symlink: vi.fn().mockResolvedValue(undefined),
-      readlink: vi.fn().mockResolvedValue("/target"),
-      mkdir: vi.fn().mockResolvedValue(undefined),
-      stat: vi.fn().mockResolvedValue({} as any),
-      lstat: vi.fn().mockResolvedValue({} as any),
-      rename: vi.fn().mockResolvedValue(undefined),
-      unlink: vi.fn().mockResolvedValue(undefined),
-      readdir: vi.fn().mockResolvedValue([])
-    } as unknown as FileSystem;
+  async function makeBase(): Promise<FuseFileSystem> {
+    const fs = await createFs({ "/CLAUDE.md": "content" });
+    vi.spyOn(fs, "symlink");
+    vi.spyOn(fs, "rename");
+    return fs;
   }
 
   it("records symlink without calling base.symlink", async () => {
-    const base = makeBase();
+    const base = await createFs();
+    vi.spyOn(base, "symlink");
     const recorder = new DryRunRecorder();
     const dryFs = createDryRunFileSystem(base, recorder);
+    onTestFinished(() => dryFs.destroy());
 
-    await dryFs.symlink("AGENTS.md", "CLAUDE.md");
+    await symlinkFusePath(dryFs, "AGENTS.md", "CLAUDE.md");
 
     const ops = recorder.drain();
-    expect(ops).toEqual([{ type: "symlink", target: "AGENTS.md", path: "CLAUDE.md" }]);
+    expect(ops).toEqual([{ type: "symlink", target: "AGENTS.md", path: "/CLAUDE.md" }]);
     expect(base.symlink).not.toHaveBeenCalled();
   });
 
   it("records rename without calling base.rename", async () => {
-    const base = makeBase();
+    const base = await makeBase();
     const recorder = new DryRunRecorder();
     const dryFs = createDryRunFileSystem(base, recorder);
+    onTestFinished(() => dryFs.destroy());
 
-    await dryFs.rename("CLAUDE.md", "AGENTS.md");
+    await renameFusePath(dryFs, "CLAUDE.md", "AGENTS.md");
 
     const ops = recorder.drain();
-    expect(ops).toEqual([{ type: "rename", from: "CLAUDE.md", to: "AGENTS.md" }]);
+    expect(ops).toEqual([{ type: "rename", from: "/CLAUDE.md", to: "/AGENTS.md" }]);
     expect(base.rename).not.toHaveBeenCalled();
   });
 
   it("delegates readlink to base", async () => {
-    const base = makeBase();
+    const base = await makeBase();
     const recorder = new DryRunRecorder();
     const dryFs = createDryRunFileSystem(base, recorder);
+    onTestFinished(() => dryFs.destroy());
 
-    const result = await dryFs.readlink("CLAUDE.md");
+    await removeFusePath(base, "/CLAUDE.md");
+    await symlinkFusePath(base, "/target", "/CLAUDE.md");
+    const result = await readlinkFusePath(dryFs, "CLAUDE.md");
 
     expect(result).toBe("/target");
-    expect(base.readlink).toHaveBeenCalledWith("CLAUDE.md");
+    expect(await readlinkFusePath(base, "/CLAUDE.md")).toBe("/target");
     expect(recorder.drain()).toEqual([]);
   });
 
   it("delegates lstat to base", async () => {
-    const base = makeBase();
+    const base = await makeBase();
     const recorder = new DryRunRecorder();
     const dryFs = createDryRunFileSystem(base, recorder);
+    onTestFinished(() => dryFs.destroy());
 
-    await dryFs.lstat("CLAUDE.md");
-
-    expect(base.lstat).toHaveBeenCalledWith("CLAUDE.md");
+    expect((await statFusePath(dryFs, "/CLAUDE.md", { followFinal: false })).type).toBe("file");
     expect(recorder.drain()).toEqual([]);
   });
 });

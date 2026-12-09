@@ -1,5 +1,6 @@
 import type { Command } from "commander";
 import { isNotFound } from "@poe-code/config-mutations";
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import type { CliContainer } from "../container.js";
 import { deleteConfig, loadConfiguredServices } from "../../services/config.js";
 import { createExecutionResources, resolveCommandFlags } from "./shared.js";
@@ -129,7 +130,7 @@ export async function executeLogout(program: Command, container: CliContainer): 
 
 async function fileExists(container: CliContainer, filePath: string): Promise<boolean> {
   try {
-    await container.fs.lstat(filePath);
+    await statFusePath(container.fs, filePath, { followFinal: false });
     return true;
   } catch (error) {
     if (isNotFound(error)) {

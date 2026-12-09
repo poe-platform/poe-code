@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile, readFuseDirectory, statFusePath, resolveFusePath, rootFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import { Option, type Command } from "commander";
 import { parseAgentSpecifier } from "@poe-code/agent-defs";
@@ -72,7 +73,7 @@ async function runGaslightWithDashboard(
       const plan = mapSourcePathIntoWorktree(container.env.cwd, input, activeCwd);
       const absolute = plan.startsWith("~/") ? path.join(container.env.homeDir, plan.slice(2)) : path.resolve(activeCwd, plan);
       try {
-        if (!(await container.fs.stat(absolute)).isFile()) throw new ValidationError(`Not a plan file: ${input}`);
+        if ((await statFusePath(container.fs, absolute)).type !== "file") throw new ValidationError(`Not a plan file: ${input}`);
       } catch (error) {
         if (hasOwnErrorCode(error, "ENOENT")) throw new ValidationError(`Plan file not found: ${input}`);
         throw error;
@@ -197,7 +198,7 @@ async function selectPlans(container: CliContainer, assumeYes: boolean): Promise
   );
   let names: string[];
   try {
-    names = await container.fs.readdir(absoluteDirectory);
+    names = await readFuseDirectory(container.fs, absoluteDirectory).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)));
   } catch {
     throw new ValidationError(
       `Gaslight couldn't find the plan directory.\n\n${formatPlanDirectoryDetails(
@@ -221,7 +222,7 @@ async function selectPlans(container: CliContainer, assumeYes: boolean): Promise
     homeDir: container.env.homeDir,
     configPath: container.env.configPath,
     projectConfigPath: container.env.projectConfigPath,
-    fs: container.fs as Parameters<typeof discoverAllPlans>[0]["fs"],
+    fs: container.fs,
     variables: container.env.variables
   });
   if (assumeYes || process.stdin.isTTY !== true) {
@@ -400,34 +401,27 @@ async function scaffoldConfig(
   const root = scope === "global" ? container.env.homeDir : container.env.cwd;
   const configPath = path.join(root, ".poe-code", "gaslight.yaml");
   const configDirectory = path.dirname(configPath);
+  let directory;
+  try { directory = await resolveFusePath(container.fs, configDirectory, { followFinal: false }); }
+  catch (error) {
+    if (!hasOwnErrorCode(error, "ENOENT")) throw error;
+    if (dryRun) return { path: configPath, changed: true, previousContent: null };
+    await mkdirFusePath(container.fs, configDirectory, { recursive: true });
+    directory = await resolveFusePath(container.fs, configDirectory, { followFinal: false });
+  }
+  let failed = false;
   try {
-    const stats = await container.fs.lstat(configDirectory);
-    if (stats.isSymbolicLink()) {
-      throw new Error(`Gaslight config directory cannot be a symbolic link: ${configDirectory}`);
-    }
-  } catch (error) {
-    if (!hasOwnErrorCode(error, "ENOENT")) {
-      throw error;
-    }
-  }
-  let previousContent: string | null = null;
-  try {
-    previousContent = await container.fs.readFile(configPath, "utf8");
-    if (!force) {
-      return { path: configPath, changed: false, previousContent };
-    }
-  } catch (error) {
-    if (!hasOwnErrorCode(error, "ENOENT")) {
-      throw error;
-    }
-  }
-  if (!dryRun) {
-    await container.fs.mkdir(configDirectory, { recursive: true });
-    await container.fs.writeFile(configPath, gaslightConfigFileContent, {
-      encoding: "utf8"
-    });
-  }
-  return { path: configPath, changed: true, previousContent };
+    if (directory.attr.type === "symlink") throw new Error(`Gaslight config directory cannot be a symbolic link: ${configDirectory}`);
+    const fs = rootFuseFileSystem(container.fs, directory);
+    let previousContent: string | null = null;
+    try {
+      previousContent = new TextDecoder().decode(await readFuseFile(fs, "gaslight.yaml", { noFollow: true }));
+      if (!force) return { path: configPath, changed: false, previousContent };
+    } catch (error) { if (!hasOwnErrorCode(error, "ENOENT")) throw error; }
+    if (!dryRun) await writeFuseFile(fs, "gaslight.yaml", new TextEncoder().encode(gaslightConfigFileContent), { noFollow: true, flag: force ? "w" : "wx" });
+    return { path: configPath, changed: true, previousContent };
+  } catch (error) { failed = true; throw error; }
+  finally { await directory.forget().catch((error: unknown) => { if (!failed) throw error; }); }
 }
 
 export function registerGaslightCommand(program: Command, container: CliContainer): void {
@@ -465,7 +459,7 @@ export function registerGaslightCommand(program: Command, container: CliContaine
     const gaslightConfig = await loadGaslightConfig(
       container.env.cwd,
       container.env.homeDir,
-      container.fs,
+      undefined,
       options.config
     );
     const { agent, model } = await resolveAgentAndModel(
@@ -510,7 +504,6 @@ export function registerGaslightCommand(program: Command, container: CliContaine
       cwd: container.env.cwd,
       homeDir: container.env.homeDir,
       worktree: pickWorktreeOptions(options as Record<string, unknown>),
-      fs: container.fs,
       onEvent(event: GaslightEvent) {
         if (event.type === "round.started") {
           logger.resolved("Prompt", event.prompt);
@@ -580,7 +573,7 @@ export function registerGaslightCommand(program: Command, container: CliContaine
     const gaslightConfig = await loadGaslightConfig(
       container.env.cwd,
       container.env.homeDir,
-      container.fs,
+      undefined,
       options.config
     );
     const { agent, model } = await resolveAgentAndModel(
@@ -627,8 +620,7 @@ export function registerGaslightCommand(program: Command, container: CliContaine
         cwd: container.env.cwd,
         homeDir: container.env.homeDir,
         worktree: pickWorktreeOptions(options as Record<string, unknown>),
-        fs: container.fs,
-        signal: controller.signal,
+          signal: controller.signal,
         onEvent(event: GaslightDaemonEvent) {
           if (event.type === "plan.started") logger.resolved("Plan", event.planPath);
           if (event.type === "plan.failed") logger.error(`${event.planPath}: ${event.error}`);
@@ -687,8 +679,7 @@ export function registerGaslightCommand(program: Command, container: CliContaine
         ...(options.keepData ? { keepDataPath: options.keepData } : {}),
         cwd: container.env.cwd,
         homeDir: container.env.homeDir,
-        fs: container.fs,
-        onEvent(event: GaslightIngestEvent) {
+          onEvent(event: GaslightIngestEvent) {
           if (event.type === "prompts.extracted") {
             extractedPrompts = event.prompts;
             extractedTraces = event.traces;

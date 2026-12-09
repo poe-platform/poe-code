@@ -1,20 +1,21 @@
+import { createFs } from "../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { createProgram } from "./program.js";
 import { ValidationError } from "./errors.js";
 
 const homeDir = "/home/test";
 
-function createMemFs(): FileSystem {
-  const vol = new Volume();
-  vol.mkdirSync(homeDir, { recursive: true });
-  return createFsFromVolume(vol).promises as unknown as FileSystem;
+async function createMemFs(): Promise<FuseFileSystem> {
+  const fs = await createFs({}, homeDir);
+  await mkdirFusePath(fs, homeDir, { recursive: true });
+  return fs;
 }
 
-function createTestProgram() {
+async function createTestProgram() {
   return createProgram({
-    fs: createMemFs(),
+    fs: await createMemFs(),
     prompts: async () => ({}),
     env: { cwd: "/repo", homeDir },
     logger: () => {},
@@ -23,7 +24,7 @@ function createTestProgram() {
 }
 
 async function captureParseError(args: string[]): Promise<Error> {
-  const program = createTestProgram();
+  const program = await createTestProgram();
   try {
     await program.parseAsync(["node", "cli", ...args]);
   } catch (error) {

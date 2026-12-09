@@ -1,4 +1,5 @@
-import * as nodeFs from "node:fs/promises";
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/node";
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { exec as nodeExec } from "node:child_process";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -97,7 +98,9 @@ export async function runInWorktree<T>(
   if (!options.enabled) {
     throw new Error("runInWorktree requires enabled worktree options.");
   }
-  const deps = input.deps ?? createNodeWorktreeDeps();
+  const deps = input.deps ?? await createNodeWorktreeDeps();
+  let failed = false;
+  try {
   const worktree = await createWorktree({
     cwd: input.cwd,
     name: `worktree-${randomUUID().slice(0, 8)}`,
@@ -174,6 +177,8 @@ export async function runInWorktree<T>(
       ...(reconciliation ? { reconciliation } : {})
     }
   };
+  } catch (error) { failed = true; throw error; }
+  finally { if (!input.deps) await deps.fs.destroy().catch(error => { if (!failed) throw error; }); }
 }
 
 async function handleFailedWorktreeRun(input: {
@@ -272,7 +277,7 @@ async function managedWorktreeExists(
     }
   }
   try {
-    await deps.fs.lstat(worktree.path);
+    await statFusePath(deps.fs, worktree.path, { followFinal: false });
     return true;
   } catch {
     return false;
@@ -309,7 +314,9 @@ export async function createManagedWorktree(
 export async function reconcileManagedWorktree(
   options: ManagedWorktreeReconcileOptions
 ): Promise<WorktreeReconciliationSummary> {
-  const deps = options.deps ?? createNodeWorktreeDeps();
+  const deps = options.deps ?? await createNodeWorktreeDeps();
+  let failed = false;
+  try {
   return await reconcileWorktree({
       cwd: options.cwd,
       name: options.name,
@@ -327,19 +334,27 @@ export async function reconcileManagedWorktree(
       });
     }
   });
+  } catch (error) { failed = true; throw error; }
+  finally { if (!options.deps) await deps.fs.destroy().catch(error => { if (!failed) throw error; }); }
 }
 
 export async function listManagedWorktrees(
   options: ManagedWorktreeListOptions
 ): Promise<ListWorktreeEntry[]> {
-  const deps = options.deps ?? createNodeWorktreeDeps();
+  const deps = options.deps ?? await createNodeWorktreeDeps();
+  let failed = false;
+  try {
   return await listWorktrees(options.cwd, options.registryFile ?? defaultRegistryFile(options.cwd), deps);
+  } catch (error) { failed = true; throw error; }
+  finally { if (!options.deps) await deps.fs.destroy().catch(error => { if (!failed) throw error; }); }
 }
 
 export async function removeManagedWorktree(
   options: ManagedWorktreeRemoveOptions
 ): Promise<void> {
-  const deps = options.deps ?? createNodeWorktreeDeps();
+  const deps = options.deps ?? await createNodeWorktreeDeps();
+  let failed = false;
+  try {
   await removeWorktree({
     cwd: options.cwd,
     name: options.name,
@@ -347,6 +362,8 @@ export async function removeManagedWorktree(
     deleteBranch: options.deleteBranch,
     deps
   });
+  } catch (error) { failed = true; throw error; }
+  finally { if (!options.deps) await deps.fs.destroy().catch(error => { if (!failed) throw error; }); }
 }
 
 function normalizeWorktreeOptions(
@@ -389,25 +406,9 @@ function createDirectWorktree(cwd: string, selectedAgent: string): Worktree {
   };
 }
 
-function createNodeWorktreeDeps(): WorktreeDeps {
+async function createNodeWorktreeDeps(): Promise<WorktreeDeps> {
   return {
-    fs: {
-      readFile: async (targetPath, encoding) => await nodeFs.readFile(targetPath, encoding),
-      writeFile: async (targetPath, data, options) => {
-        await nodeFs.writeFile(targetPath, data, options);
-      },
-      mkdir: async (targetPath, options) => {
-        await nodeFs.mkdir(targetPath, options);
-      },
-      rmdir: nodeFs.rmdir,
-      rename: async (oldPath, newPath) => {
-        await nodeFs.rename(oldPath, newPath);
-      },
-      unlink: async (targetPath) => {
-        await nodeFs.unlink(targetPath);
-      },
-      lstat: async (targetPath) => await nodeFs.lstat(targetPath)
-    },
+    fs: await openRealFuseFileSystem("/"),
     exec: async (command, options) => {
       const result = await execShell(command, {
         cwd: options?.cwd,

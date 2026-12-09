@@ -22,7 +22,6 @@ export {
   type GaslightDaemonResult,
   type GaslightCollectHumanPrompts,
   type GaslightEvent,
-  type GaslightFileSystem,
   type GaslightIngestEvent,
   type GaslightIngestOptions,
   type GaslightIngestResult,

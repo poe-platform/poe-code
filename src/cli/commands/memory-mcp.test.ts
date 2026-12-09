@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 
+const nativeHost = vi.hoisted(() => ({ open: vi.fn(), destroy: vi.fn() }));
+vi.mock("@poe-code/safe-fs/node", () => ({ openRealFuseFileSystem: nativeHost.open }));
 const memoryMocks = vi.hoisted(() => ({
   openMemory: vi.fn(),
   printMcpConfig: vi.fn(),
@@ -21,6 +23,8 @@ const { registerMemoryMcpCommand } = await import("./memory-mcp.js");
 describe("memory-mcp command", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    nativeHost.destroy.mockResolvedValue(undefined);
+    nativeHost.open.mockResolvedValue({ destroy: nativeHost.destroy });
     memoryMocks.resolveConfiguredMemoryRoot.mockResolvedValue("/repo/.poe-code/memory");
     memoryMocks.printMcpConfig.mockReturnValue('{"mcpServers":{}}');
     memoryMocks.openMemory.mockReturnValue({ root: "/repo/.poe-code/memory" });
@@ -82,6 +86,20 @@ describe("memory-mcp command", () => {
       { allowWrites: true }
     );
     expect(listen).toHaveBeenCalledOnce();
+    expect(nativeHost.destroy).toHaveBeenCalledOnce();
+    expect(nativeHost.destroy.mock.invocationCallOrder[0]).toBeLessThan(listen.mock.invocationCallOrder[0]);
+  });
+
+  it("retires a failed root resolver and keeps its primary error", async () => {
+    const failure = new Error("root denied");
+    memoryMocks.resolveConfiguredMemoryRoot.mockRejectedValue(failure);
+    nativeHost.destroy.mockRejectedValue(new Error("close failed"));
+    const program = new Command().exitOverride();
+    const container = { env: { cwd: "/repo", variables: {}, configPath: "/home/config" }, fs: {} } as never;
+    registerMemoryMcpCommand(program, container);
+    await expect(program.parseAsync(["node", "cli", "memory-mcp"])).rejects.toBe(failure);
+    expect(nativeHost.destroy).toHaveBeenCalledOnce();
+    expect(memoryMocks.startMemoryMcpServer).not.toHaveBeenCalled();
   });
 
   it("uses memory.mcp.allowWrites config when the CLI flag is absent", async () => {

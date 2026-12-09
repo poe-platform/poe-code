@@ -1,8 +1,9 @@
+import { readFuseDirectory, renameFusePath, removeFusePath, statFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { isNotFound } from "@poe-code/config-mutations";
 import { hasOwnErrorCode } from "./error-codes.js";
-import type { FileSystem } from "./file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 
 type TimestampProvider = () => string;
 
@@ -10,7 +11,7 @@ const DEFAULT_TIMESTAMP: TimestampProvider = () =>
   new Date().toISOString().replace(/[:.]/g, "-");
 
 export async function createBackup(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   targetPath: string,
   timestamp: TimestampProvider = DEFAULT_TIMESTAMP
 ): Promise<string | null> {
@@ -24,7 +25,7 @@ export async function createBackup(
 }
 
 export async function restoreLatestBackup(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   targetPath: string
 ): Promise<boolean> {
   const dir = path.dirname(targetPath);
@@ -32,7 +33,7 @@ export async function restoreLatestBackup(
 
   let entries: string[];
   try {
-    entries = await fs.readdir(dir);
+    entries = await readFuseDirectory(fs, dir).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)));
   } catch (error) {
     if (isNotFound(error)) {
       return false;
@@ -55,11 +56,11 @@ export async function restoreLatestBackup(
   try {
     await copyExclusive(fs, latest, temporaryPath);
     temporaryCreated = true;
-    await fs.rename(temporaryPath, targetPath);
+    await renameFusePath(fs, temporaryPath, targetPath);
     temporaryCreated = false;
   } catch (error) {
     if (temporaryCreated) {
-      await fs.unlink(temporaryPath).catch(() => undefined);
+      await removeFusePath(fs, temporaryPath).catch(() => undefined);
     }
     throw error;
   }
@@ -76,9 +77,9 @@ function isGeneratedBackupName(name: string, base: string): boolean {
   return timestamp.length > 0 && timestamp[0] >= "0" && timestamp[0] <= "9";
 }
 
-async function exists(fs: FileSystem, targetPath: string): Promise<boolean> {
+async function exists(fs: FuseFileSystem, targetPath: string): Promise<boolean> {
   try {
-    await fs.stat(targetPath);
+    await statFusePath(fs, targetPath);
     return true;
   } catch (error) {
     if (isNotFound(error)) {
@@ -89,16 +90,16 @@ async function exists(fs: FileSystem, targetPath: string): Promise<boolean> {
 }
 
 async function copyExclusive(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   from: string,
   to: string
 ): Promise<void> {
-  const content = await fs.readFile(from);
+  const content = await readFuseFile(fs, from);
   try {
-    await fs.writeFile(to, content, { flag: "wx" });
+    await writeFuseFile(fs, to, content, { flag: "wx" });
   } catch (error) {
     if (!isAlreadyExists(error)) {
-      await fs.unlink(to).catch(() => undefined);
+      await removeFusePath(fs, to).catch(() => undefined);
     }
     throw error;
   }

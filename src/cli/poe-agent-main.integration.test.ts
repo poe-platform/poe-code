@@ -1,6 +1,7 @@
 import path from "node:path";
 import "../providers/poe-agent.js";
-import { createFsFromVolume, Volume } from "memfs";
+import { createFs } from "../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 import { ProviderResolutionError } from "@poe-code/poe-agent";
 import { resolveConfigPath, resolveProjectConfigPath } from "@poe-code/poe-code-config/core";
@@ -33,32 +34,20 @@ vi.mock("toolcraft-design", async (importOriginal) => {
 
 const cwd = "/repo";
 const homeDir = "/home/test";
-type PoeAgentProgramOptions = NonNullable<Parameters<typeof createPoeAgentProgram>[0]>;
 
 async function runProgram(
   args: string[],
   config?: Record<string, unknown>
 ): Promise<void> {
-  const volume = new Volume();
-  volume.mkdirSync(cwd, { recursive: true });
-  volume.mkdirSync(homeDir, { recursive: true });
-
   const configPath = resolveConfigPath(homeDir);
   const projectConfigPath = resolveProjectConfigPath(cwd);
-  volume.mkdirSync(path.dirname(configPath), { recursive: true });
-  volume.mkdirSync(path.dirname(projectConfigPath), { recursive: true });
-
-  if (config) {
-    volume.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`, {
-      encoding: "utf8"
-    });
-  }
-
-  const fs = createFsFromVolume(volume).promises;
+  const fs = await createFs(config ? { [configPath]: `${JSON.stringify(config, null, 2)}\n` } : {}, homeDir);
+  await mkdirFusePath(fs, path.dirname(configPath), { recursive: true });
+  await mkdirFusePath(fs, path.dirname(projectConfigPath), { recursive: true });
   const program = createPoeAgentProgram({
     cwd,
     homeDir,
-    fs: fs as PoeAgentProgramOptions["fs"]
+    fs
   });
 
   program.exitOverride();

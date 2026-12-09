@@ -1,12 +1,11 @@
-import type { FileSystem } from "@poe-code/safe-fs/contracts";
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/node";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import path from "node:path";
 import { mapSourcePathIntoWorktree, resolveWorkflowPath } from "@poe-code/agent-harness-tools";
 import {
   ExperimentJournal,
-  experimentFileSystem,
   runExperimentLoop as runWorkspaceExperimentLoop,
   runExperimentSequence as runWorkspaceSequence,
-  type ExperimentFileSystem,
   type ExperimentRunOptions as WorkspaceExperimentRunOptions,
   type ExperimentRunResult,
   type ExperimentSequenceOptions as WorkspaceExperimentSequenceOptions,
@@ -21,7 +20,6 @@ export type {
   AgentRunInput,
   AgentRunResult,
   EvalResult,
-  ExperimentFileSystem,
   ExperimentFrontmatter,
   ExperimentRunResult,
   ExperimentSequenceResult,
@@ -40,23 +38,31 @@ export type ExperimentSequenceOptions = WorkspaceExperimentSequenceOptions & {
   worktree?: WorktreeExecutionOptions;
 };
 
-export async function runExperimentSequence(options: ExperimentSequenceOptions): Promise<ExperimentSequenceResult> {
+export async function runExperimentSequence(
+  options: ExperimentSequenceOptions
+): Promise<ExperimentSequenceResult> {
   const { worktree, ...sequenceOptions } = options;
   const execute = async (cwd: string): Promise<ExperimentSequenceResult> => {
     const runPlan = options.runPlan ?? runExperimentDirect;
     return runWorkspaceSequence({
-      ...sequenceOptions, cwd,
+      ...sequenceOptions,
+      cwd,
       runAgent: options.runAgent ?? createDefaultExperimentRunAgent(options),
-      runPlan: (planOptions) => runPlan({
-        ...planOptions,
-        docPath: mapSourcePathIntoWorktree(options.cwd, planOptions.docPath, cwd),
-        additionalManagedPaths: planOptions.additionalManagedPaths?.map((filePath) => mapSourcePathIntoWorktree(options.cwd, filePath, cwd))
-      })
+      runPlan: (planOptions) =>
+        runPlan({
+          ...planOptions,
+          docPath: mapSourcePathIntoWorktree(options.cwd, planOptions.docPath, cwd),
+          additionalManagedPaths: planOptions.additionalManagedPaths?.map((filePath) =>
+            mapSourcePathIntoWorktree(options.cwd, filePath, cwd)
+          )
+        })
     });
   };
   if (!isWorktreeEnabled(worktree)) return execute(options.cwd);
   const wrapped = await runWithOptionalWorktree({
-    cwd: options.cwd, selectedAgent: resolveWorktreeAgent(options.agent), worktree,
+    cwd: options.cwd,
+    selectedAgent: resolveWorktreeAgent(options.agent),
+    worktree,
     signal: options.signal,
     isSuccessful: (result: ExperimentSequenceResult) => result.status === "completed",
     run: ({ worktreeCwd }) => execute(worktreeCwd)
@@ -68,7 +74,7 @@ export interface ExperimentJournalOptions {
   cwd: string;
   homeDir: string;
   docPath: string;
-  fs?: ExperimentFileSystem | FileSystem;
+  fs?: FuseFileSystem;
 }
 
 function resolveJournalPath(docPath: string): string {
@@ -107,23 +113,26 @@ async function runExperimentDirect(options: ExperimentRunOptions): Promise<Exper
 }
 
 function createDefaultExperimentRunAgent(
-  options: Pick<ExperimentRunOptions, "runtime" | "runtimeImage" | "detach" | "mountPoeCode" | "runnerSync">
+  options: Pick<
+    ExperimentRunOptions,
+    "runtime" | "runtimeImage" | "detach" | "mountPoeCode" | "runnerSync"
+  >
 ): NonNullable<ExperimentRunOptions["runAgent"]> {
   return async (input) => {
-      return await sdkSpawn.autonomous(input.agent, {
-        prompt: input.prompt,
-        cwd: input.cwd,
-        model: input.model,
-        ...(input.logDir ? { logDir: input.logDir } : {}),
-        ...(input.logFileName ? { logFileName: input.logFileName } : {}),
-        ...(options.runtime ? { runtime: options.runtime } : {}),
-        ...(options.runtimeImage ? { runtimeImage: options.runtimeImage } : {}),
-        ...(options.detach ? { detach: options.detach } : {}),
-        ...(options.mountPoeCode ? { mountPoeCode: options.mountPoeCode } : {}),
-        ...(options.runnerSync ? { runnerSync: options.runnerSync } : {}),
-        ...(input.signal ? { signal: input.signal } : {}),
-        worktree: false
-      });
+    return await sdkSpawn.autonomous(input.agent, {
+      prompt: input.prompt,
+      cwd: input.cwd,
+      model: input.model,
+      ...(input.logDir ? { logDir: input.logDir } : {}),
+      ...(input.logFileName ? { logFileName: input.logFileName } : {}),
+      ...(options.runtime ? { runtime: options.runtime } : {}),
+      ...(options.runtimeImage ? { runtimeImage: options.runtimeImage } : {}),
+      ...(options.detach ? { detach: options.detach } : {}),
+      ...(options.mountPoeCode ? { mountPoeCode: options.mountPoeCode } : {}),
+      ...(options.runnerSync ? { runnerSync: options.runnerSync } : {}),
+      ...(input.signal ? { signal: input.signal } : {}),
+      worktree: false
+    });
   };
 }
 
@@ -144,10 +153,21 @@ function resolveWorktreeAgent(agent: WorkspaceExperimentRunOptions["agent"]): st
 export async function readExperimentJournal(
   options: ExperimentJournalOptions
 ): Promise<JournalEntry[]> {
-  const fs = experimentFileSystem(options.fs);
-  const absoluteDocPath = resolveWorkflowPath(options.docPath, options.cwd, options.homeDir);
-  const journal = new ExperimentJournal(resolveJournalPath(absoluteDocPath), fs);
-  return await journal.readAll();
+  const fs = options.fs ?? (await openRealFuseFileSystem("/"));
+  let failed = false;
+  try {
+    const absoluteDocPath = resolveWorkflowPath(options.docPath, options.cwd, options.homeDir);
+    const journal = new ExperimentJournal(resolveJournalPath(absoluteDocPath), fs);
+    return await journal.readAll();
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    if (!options.fs)
+      await fs.destroy().catch((error) => {
+        if (!failed) throw error;
+      });
+  }
 }
 
 export interface AppendJournalEntryOptions extends ExperimentJournalOptions {
@@ -157,9 +177,20 @@ export interface AppendJournalEntryOptions extends ExperimentJournalOptions {
 export async function appendExperimentJournalEntry(
   options: AppendJournalEntryOptions
 ): Promise<void> {
-  const fs = experimentFileSystem(options.fs);
-  const absoluteDocPath = resolveWorkflowPath(options.docPath, options.cwd, options.homeDir);
-  const journal = new ExperimentJournal(resolveJournalPath(absoluteDocPath), fs);
-  await journal.init();
-  await journal.log(options.entry);
+  const fs = options.fs ?? (await openRealFuseFileSystem("/"));
+  let failed = false;
+  try {
+    const absoluteDocPath = resolveWorkflowPath(options.docPath, options.cwd, options.homeDir);
+    const journal = new ExperimentJournal(resolveJournalPath(absoluteDocPath), fs);
+    await journal.init();
+    await journal.log(options.entry);
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    if (!options.fs)
+      await fs.destroy().catch((error) => {
+        if (!failed) throw error;
+      });
+  }
 }

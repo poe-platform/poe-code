@@ -19,7 +19,7 @@ export type JobIntent = "running" | "pullable";
 export function createRuntimeState(container: CliContainer): StateManager {
   return createStateManager(
     container.env.homeDir,
-    container.fs as unknown as Parameters<typeof createStateManager>[1]
+    container.fs
   );
 }
 

@@ -1,7 +1,8 @@
+import { readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { join } from "node:path";
 import type { Command } from "commander";
 import type { CliContainer } from "../container.js";
-import type { FileSystem } from "../../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { resolveCommandFlags } from "./shared.js";
 import {
   applySymlinkOps,
@@ -70,7 +71,7 @@ export function registerUtilsSymlinkAgentsCommand(
 }
 
 export async function planAgentsSymlink(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   cwd: string
 ): Promise<SymlinkOp[]> {
   const agentsPath = join(cwd, CANONICAL_FILE);
@@ -82,8 +83,8 @@ export async function planAgentsSymlink(
     return [{ kind: "noop", reason: "already linked" }];
   }
 
-  if (claudeStats?.isSymbolicLink()) {
-    const target = await fs.readlink(claudePath);
+  if ((claudeStats?.type === "symlink")) {
+    const target = await readlinkFusePath(fs, claudePath);
     return [
       {
         kind: "conflict",
@@ -92,7 +93,7 @@ export async function planAgentsSymlink(
     ];
   }
 
-  if (claudeStats && !claudeStats.isFile()) {
+  if (claudeStats && !(claudeStats.type === "file")) {
     return [
       {
         kind: "conflict",
@@ -102,7 +103,7 @@ export async function planAgentsSymlink(
     ];
   }
 
-  if (agentsStats && !agentsStats.isFile() && !agentsStats.isSymbolicLink()) {
+  if (agentsStats && !(agentsStats.type === "file") && !(agentsStats.type === "symlink")) {
     return [
       {
         kind: "conflict",

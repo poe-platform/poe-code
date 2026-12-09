@@ -1,3 +1,4 @@
+import { readFuseFile, readFuseDirectory, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
 import type { CliContainer } from "../container.js";
@@ -17,8 +18,6 @@ export interface PipelineInitSource {
   relativePath: string;
   title: string;
 }
-
-type DiscoveryFs = Pick<CliContainer["fs"], "readFile" | "readdir" | "stat">;
 
 export function buildPipelineInitPrompt(options: BuildPipelineInitPromptOptions): string {
   const trimmedQuestion = options.question?.trim() ?? "";
@@ -60,7 +59,7 @@ export async function discoverPipelineInitSources(options: {
   const sources: PipelineInitSource[] = [];
 
   for (const file of sourceFiles) {
-    const content = await options.container.fs.readFile(file.absolutePath, "utf8");
+    const content = await readFuseFile(options.container.fs, file.absolutePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     if (hasPipelineFrontmatter(content)) {
       continue;
     }
@@ -113,13 +112,13 @@ function hasPipelineFrontmatter(content: string): boolean {
 }
 
 async function discoverMarkdownFiles(
-  fs: DiscoveryFs,
+  fs: CliContainer["fs"],
   absoluteDirectory: string,
   parentRelativePath = ""
 ): Promise<Array<{ absolutePath: string; relativePath: string }>> {
   let entries: string[];
   try {
-    entries = await fs.readdir(absoluteDirectory);
+    entries = await readFuseDirectory(fs, absoluteDirectory).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)));
   } catch (error) {
     if (isMissingDirectory(error)) {
       return [];
@@ -134,9 +133,9 @@ async function discoverMarkdownFiles(
     const relativePath = parentRelativePath.length > 0
       ? path.join(parentRelativePath, entry)
       : entry;
-    const stat = await fs.stat(absolutePath);
+    const stat = await statFusePath(fs, absolutePath);
 
-    if (stat.isDirectory()) {
+    if ((stat.type === "directory")) {
       if (entry === "archive") {
         continue;
       }
@@ -145,7 +144,7 @@ async function discoverMarkdownFiles(
       continue;
     }
 
-    if (!stat.isFile() || !entry.toLowerCase().endsWith(".md")) {
+    if (!(stat.type === "file") || !entry.toLowerCase().endsWith(".md")) {
       continue;
     }
 

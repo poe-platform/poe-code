@@ -1,13 +1,14 @@
+import { createFs } from "../../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CommanderError, type Command } from "commander";
-import { Volume, createFsFromVolume } from "memfs";
 import { createProgram } from "../program.js";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 
-function createMemFs(): FileSystem {
-  const volume = new Volume();
-  volume.mkdirSync("/home/test", { recursive: true });
-  return createFsFromVolume(volume).promises as unknown as FileSystem;
+async function createMemFs(): Promise<FuseFileSystem> {
+  const fs = await createFs({}, "/home/test");
+  await mkdirFusePath(fs, "/home/test", { recursive: true });
+  return fs;
 }
 
 function stripAnsi(input: string): string {
@@ -42,7 +43,7 @@ function setHelpWidth(command: Command, width: number): void {
 async function renderHelp(argv: string[]): Promise<string> {
   process.argv = ["node", "/usr/local/bin/poe-code", ...argv];
   const program = createProgram({
-    fs: createMemFs(),
+    fs: await createMemFs(),
     prompts: vi.fn().mockResolvedValue({}),
     env: {
       cwd: "/repo",

@@ -1,3 +1,4 @@
+import { createConfigTransaction } from "@poe-code/config-mutations";
 import type { Command } from "commander";
 import type { CliContainer } from "../container.js";
 import type { ProviderContext, ProviderService } from "../service-registry.js";
@@ -16,7 +17,6 @@ import {
   type ExecutionResources
 } from "./shared.js";
 import { confirmDestructive } from "./confirm-destructive.js";
-import { createOverlayFileSystem } from "./configure.js";
 
 export interface UnconfigureCommandOptions {
   configName?: string;
@@ -116,77 +116,88 @@ export async function unconfigureAgent(input: UnconfigureAgentInput): Promise<bo
   const canonicalService = adapter.name;
   const providerContext = buildProviderContext(container, adapter, resources);
   const mutationLogger = createMutationReporter(resources.logger);
-  const transaction = flags.dryRun ? undefined : createOverlayFileSystem(providerContext.command.fs);
-  const executionProviderContext = transaction
-    ? {
-        ...providerContext,
-        command: {
-          ...providerContext.command,
-          fs: transaction.fs
+  const transaction = flags.dryRun
+    ? undefined
+    : createConfigTransaction(providerContext.command.fs);
+  let transactionFailed = false;
+  try {
+    const executionProviderContext = transaction
+      ? {
+          ...providerContext,
+          command: {
+            ...providerContext.command,
+            fs: transaction.fs
+          }
         }
-      }
-    : providerContext;
+      : providerContext;
 
-  const payload = await createUnconfigurePayload({
-    context: providerContext,
-    metadata
-  });
+    const payload = await createUnconfigurePayload({
+      context: providerContext,
+      metadata
+    });
 
-  const result = await container.registry.invoke(
-    canonicalService,
-    "unconfigure",
-    async (entry) => {
-      if (!entry.unconfigure) {
-        throw new Error(`Agent "${canonicalService}" does not support unconfigure.`);
-      }
-      const result = await entry.unconfigure(
-        {
-          fs: executionProviderContext.command.fs,
-          env: executionProviderContext.env,
-          command: executionProviderContext.command,
-          options: payload
-        },
-        { observers: mutationLogger }
-      );
-
-      const isolated = adapter.isolatedEnv;
-      if (isolated && isolated.requiresConfig !== false) {
-        await entry.unconfigure(
+    const result = await container.registry.invoke(
+      canonicalService,
+      "unconfigure",
+      async (entry) => {
+        if (!entry.unconfigure) {
+          throw new Error(`Agent "${canonicalService}" does not support unconfigure.`);
+        }
+        const result = await entry.unconfigure(
           {
             fs: executionProviderContext.command.fs,
             env: executionProviderContext.env,
             command: executionProviderContext.command,
-            options: payload,
-            pathMapper: {
-              mapTargetDirectory: ({ targetDirectory }: { targetDirectory: string }) =>
-                resolveIsolatedTargetDirectory({
-                  targetDirectory,
-                  isolated,
-                  env: executionProviderContext.env,
-                  providerName: adapter.name
-                })
-            }
+            options: payload
           },
           { observers: mutationLogger }
         );
+
+        const isolated = adapter.isolatedEnv;
+        if (isolated && isolated.requiresConfig !== false) {
+          await entry.unconfigure(
+            {
+              fs: executionProviderContext.command.fs,
+              env: executionProviderContext.env,
+              command: executionProviderContext.command,
+              options: payload,
+              pathMapper: {
+                mapTargetDirectory: ({ targetDirectory }: { targetDirectory: string }) =>
+                  resolveIsolatedTargetDirectory({
+                    targetDirectory,
+                    isolated,
+                    env: executionProviderContext.env,
+                    providerName: adapter.name
+                  })
+              }
+            },
+            { observers: mutationLogger }
+          );
+        }
+
+        if (!flags.dryRun) {
+          await unconfigureService({
+            fs: executionProviderContext.command.fs,
+            filePath: providerContext.env.configPath,
+            projectFilePath: providerContext.env.projectConfigPath,
+            service: canonicalService
+          });
+        }
+
+        await transaction?.commit();
+
+        return result;
       }
+    );
 
-      if (!flags.dryRun) {
-        await unconfigureService({
-          fs: executionProviderContext.command.fs,
-          filePath: providerContext.env.configPath,
-          projectFilePath: providerContext.env.projectConfigPath,
-          service: canonicalService
-        });
-      }
-
-      await transaction?.commit();
-
-      return result;
-    }
-  );
-
-  return typeof result === "boolean" ? result : Boolean(result);
+    return typeof result === "boolean" ? result : Boolean(result);
+  } catch (error) {
+    transactionFailed = true;
+    throw error;
+  } finally {
+    if (transactionFailed) await transaction?.destroy().catch(() => undefined);
+    else await transaction?.destroy();
+  }
 }
 
 interface UnconfigurePayloadInit {

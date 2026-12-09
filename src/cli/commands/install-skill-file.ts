@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import {
   installSkill,
@@ -29,7 +30,7 @@ async function readFileIfExists(
   filePath: string
 ): Promise<string | null> {
   try {
-    return await fs.readFile(filePath, "utf8");
+    return await readFuseFile(fs, filePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
   } catch (error) {
     if (hasOwnErrorCode(error, "ENOENT")) {
       return null;

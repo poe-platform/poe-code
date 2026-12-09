@@ -1,5 +1,7 @@
+import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+import { createFs, readText } from "../../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
 import { parse as parseYaml } from "yaml";
 import { Command } from "commander";
 import { resolveConfigPath } from "@poe-code/poe-code-config/core";
@@ -16,7 +18,7 @@ import { createCommandExpectationCheck } from "../../utils/command-checks.js";
 import { createHomeFs, createTestProgram, storeTestApiKey } from "../../../tests/test-helpers.js";
 import { createProviderStub } from "../../../tests/provider-stub.js";
 import { SilentError, ValidationError } from "../errors.js";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { ProviderService } from "../service-registry.js";
 import type { CommandRunner } from "../../utils/command-checks.js";
 import type { LoggerFn } from "../types.js";
@@ -28,11 +30,11 @@ const cwd = "/repo";
 const homeDir = "/home/test";
 const configPath = resolveConfigPath(homeDir);
 
-function createMemFs(): FileSystem {
-  const vol = new Volume();
-  vol.mkdirSync(homeDir, { recursive: true });
-  vol.mkdirSync(cwd, { recursive: true });
-  return createFsFromVolume(vol).promises as unknown as FileSystem;
+async function createMemFs(): Promise<FuseFileSystem> {
+  const fs = await createFs({}, homeDir);
+  await mkdirFusePath(fs, homeDir, { recursive: true });
+  await mkdirFusePath(fs, cwd, { recursive: true });
+  return fs;
 }
 
 function setStdinTTY(value: boolean): () => void {
@@ -50,10 +52,10 @@ function setStdinTTY(value: boolean): () => void {
 // ─── configure command ──────────────────────────────────────────────────────
 
 describe("configure command", () => {
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
 
-  beforeEach(() => {
-    fs = createHomeFs(homeDir);
+  beforeEach(async () => {
+    fs = await createHomeFs(homeDir);
   });
 
   function createContainer(
@@ -112,7 +114,7 @@ describe("configure command", () => {
 
   it("stores configured service metadata", async () => {
     const { container } = createContainer();
-    await fs.mkdir(`${homeDir}/.poe-code/opencode/.config/opencode`, {
+    await mkdirFusePath(fs, `${homeDir}/.poe-code/opencode/.config/opencode`, {
       recursive: true
     });
     vi.spyOn(container.options, "resolveApiKey").mockResolvedValue("sk-opencode");
@@ -123,7 +125,7 @@ describe("configure command", () => {
     const program = createTestProgram();
     await executeConfigure(program, container, "opencode", {});
 
-    const content = JSON.parse(await fs.readFile(configPath, "utf8"));
+    const content = JSON.parse(await readText(fs, configPath));
     expect(content.configured_services.opencode).toEqual({
       files: [
         homeDir + "/.config/opencode/config.json",
@@ -136,7 +138,7 @@ describe("configure command", () => {
 
   it("skips metadata persistence during dry run", async () => {
     const { container } = createContainer();
-    await fs.mkdir(`${homeDir}/.poe-code/opencode/.config/opencode`, {
+    await mkdirFusePath(fs, `${homeDir}/.poe-code/opencode/.config/opencode`, {
       recursive: true
     });
     vi.spyOn(container.options, "resolveApiKey").mockResolvedValue("sk-opencode");
@@ -147,7 +149,7 @@ describe("configure command", () => {
     const program = createTestProgram(["node", "cli", "--dry-run"]);
     await executeConfigure(program, container, "opencode", {});
 
-    await expect(fs.readFile(configPath, "utf8")).rejects.toThrow();
+    await expect(readText(fs, configPath)).rejects.toThrow();
   });
 
   it.each(["goose"])("does not expose supplied credentials while previewing %s configuration", async (service) => {
@@ -253,13 +255,13 @@ describe("configure command", () => {
     await executeConfigure(program, container, "goose", {});
 
     const config = parseYaml(
-      await fs.readFile(`${homeDir}/.config/goose/config.yaml`, "utf8")
+      await readText(fs, `${homeDir}/.config/goose/config.yaml`)
     ) as Record<string, unknown>;
     expect(config.GOOSE_PROVIDER).toBe("custom_poe");
     expect(config.GOOSE_MODEL).toBeUndefined();
 
     const provider = JSON.parse(
-      await fs.readFile(`${homeDir}/.config/goose/custom_providers/custom_poe.json`, "utf8")
+      await readText(fs, `${homeDir}/.config/goose/custom_providers/custom_poe.json`)
     ) as Record<string, unknown>;
     expect(provider.name).toBe("custom_poe");
     expect(provider.api_key_env).toBe("CUSTOM_POE_API_KEY");
@@ -268,12 +270,8 @@ describe("configure command", () => {
 
   it("prompts for an agent when core.defaultAgent is configured without --yes", async () => {
     const { container, prompts } = createContainer();
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      configPath,
-      `${JSON.stringify({ core: { defaultAgent: "claude-code" } }, null, 2)}\n`,
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(`${JSON.stringify({ core: { defaultAgent: "claude-code" } }, null, 2)}\n`));
     prompts.mockImplementation(async (descriptor) => ({ [descriptor.name]: "codex" }));
 
     const program = createTestProgram();
@@ -291,12 +289,8 @@ describe("configure command", () => {
 
   it("prefers an explicit agent over core.defaultAgent", async () => {
     const { container, prompts } = createContainer();
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      configPath,
-      `${JSON.stringify({ core: { defaultAgent: "claude-code" } }, null, 2)}\n`,
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(`${JSON.stringify({ core: { defaultAgent: "claude-code" } }, null, 2)}\n`));
 
     const program = createTestProgram();
 
@@ -308,12 +302,8 @@ describe("configure command", () => {
 
   it("uses core.defaultAgent with --yes", async () => {
     const { container, prompts } = createContainer();
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      configPath,
-      `${JSON.stringify({ core: { defaultAgent: "claude-code" } }, null, 2)}\n`,
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(`${JSON.stringify({ core: { defaultAgent: "claude-code" } }, null, 2)}\n`));
 
     const program = createTestProgram(["node", "cli", "--yes"]);
 
@@ -335,12 +325,8 @@ describe("configure command", () => {
 
   it("throws a ValidationError for an invalid core.defaultAgent with --yes", async () => {
     const { container, prompts } = createContainer();
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      configPath,
-      `${JSON.stringify({ core: { defaultAgent: "foo" } }, null, 2)}\n`,
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(`${JSON.stringify({ core: { defaultAgent: "foo" } }, null, 2)}\n`));
 
     const invokeSpy = vi.spyOn(container.registry, "invoke");
     const program = createTestProgram(["node", "cli", "--yes"]);
@@ -354,16 +340,12 @@ describe("configure command", () => {
 
   it("drops the model portion of core.defaultAgent for configure with --yes", async () => {
     const { container, prompts } = createContainer();
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      configPath,
-      `${JSON.stringify(
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(`${JSON.stringify(
         { core: { defaultAgent: "claude-code:anthropic/claude-sonnet-4.6" } },
         null,
         2
-      )}\n`,
-      { encoding: "utf8" }
-    );
+      )}\n`));
 
     const program = createTestProgram(["node", "cli", "--yes"]);
 
@@ -383,9 +365,9 @@ describe("install command", () => {
     return program;
   }
 
-  it("does not list spawn-only Pi in install help", () => {
+  it("does not list spawn-only Pi in install help", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -399,7 +381,7 @@ describe("install command", () => {
   });
 
   it("installs a registered provider", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
     const container = createCliContainer({
       fs,
@@ -430,7 +412,7 @@ describe("install command", () => {
   });
 
   it("resolves the install alias", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -455,13 +437,9 @@ describe("install command", () => {
   });
 
   it("uses core.defaultAgent for install with --yes and drops the model portion", async () => {
-    const fs = createMemFs();
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      configPath,
-      `${JSON.stringify({ core: { defaultAgent: "codex:openai/gpt-5.4" } }, null, 2)}\n`,
-      { encoding: "utf8" }
-    );
+    const fs = await createMemFs();
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(`${JSON.stringify({ core: { defaultAgent: "codex:openai/gpt-5.4" } }, null, 2)}\n`));
     const prompts = vi.fn().mockResolvedValue({});
     const container = createCliContainer({
       fs,
@@ -483,10 +461,10 @@ describe("install command", () => {
   });
 
   it("does not recover malformed config while previewing install without an agent", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const malformedConfig = "{ invalid json\n";
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(configPath, malformedConfig, { encoding: "utf8" });
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(malformedConfig));
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -501,32 +479,18 @@ describe("install command", () => {
       program.parseAsync(["node", "cli", "--dry-run", "--yes", "install"])
     ).rejects.toThrow();
 
-    await expect(fs.readFile(configPath, "utf8")).resolves.toBe(malformedConfig);
-    await expect(fs.readdir(`${homeDir}/.poe-code`)).resolves.toEqual(["config.json"]);
+    await expect(readText(fs, configPath)).resolves.toBe(malformedConfig);
+    await expect(readFuseDirectory(fs, `${homeDir}/.poe-code`).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
   });
 });
 
 // ─── logout command ──────────────────────────────────────────────────────────
 
-function readStoredApiKey(fs: FileSystem): Promise<string | null> {
-  const authFs = {
-    readFile: (filePath: string, encoding: BufferEncoding) => fs.readFile(filePath, encoding),
-    writeFile: (
-      filePath: string,
-      data: string | NodeJS.ArrayBufferView,
-      opts?: { encoding?: BufferEncoding }
-    ) => fs.writeFile(filePath, data, opts),
-    mkdir: (directoryPath: string, opts?: { recursive?: boolean }) =>
-      fs.mkdir(directoryPath, opts).then(() => undefined),
-    lstat: (filePath: string) => fs.lstat(filePath),
-    unlink: (filePath: string) => fs.unlink(filePath),
-    chmod: (filePath: string, mode: number) =>
-      fs.chmod ? fs.chmod(filePath, mode) : Promise.resolve()
-  };
+function readStoredApiKey(fs: FuseFileSystem): Promise<string | null> {
   const { store } = createSecretStore({
     backendEnvVar: "POE_AUTH_BACKEND",
     fileStore: {
-      fs: authFs,
+      fs,
       salt: "poe-code:encrypted-file-auth-store:v1",
       defaultDirectory: ".poe-code",
       defaultFileName: "credentials.enc",
@@ -558,11 +522,11 @@ describe("logout command", () => {
   });
 
   it("deletes config file when no services are configured", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(configPath, JSON.stringify({ apiKey: "test-key" }), { encoding: "utf8" });
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(JSON.stringify({ apiKey: "test-key" })));
 
     const container = createCliContainer({
       fs,
@@ -579,12 +543,12 @@ describe("logout command", () => {
 
     await program.parseAsync(["node", "cli", "--yes", "logout"]);
 
-    await expect(fs.readFile(configPath, "utf8")).rejects.toThrow();
+    await expect(readText(fs, configPath)).rejects.toThrow();
     expect(logs.some((line) => line.includes("Logged out."))).toBe(true);
   });
 
   it("refuses to log out without --yes in non-interactive mode and keeps every config", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
     const container = createCliContainer({
@@ -606,15 +570,11 @@ describe("logout command", () => {
       })
     );
 
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      configPath,
-      JSON.stringify({
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(JSON.stringify({
         apiKey: "test-key",
         configured_services: { "test-service": { files: ["/some/file.json"] } }
-      }),
-      { encoding: "utf8" }
-    );
+      })));
 
     const program = createBaseProgram();
     registerUnconfigureCommand(program, container);
@@ -629,13 +589,13 @@ describe("logout command", () => {
       restore();
     }
 
-    await expect(fs.readFile(configPath, "utf8")).resolves.toContain("test-service");
+    await expect(readText(fs, configPath)).resolves.toContain("test-service");
     expect(logs.join("\n")).toContain("Removes configuration for ALL configured agents");
     expect(logs.join("\n")).toContain("test-service");
   });
 
   it("unconfigures all configured services then deletes config", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
     const unconfigureSpy = vi.fn();
 
@@ -659,17 +619,13 @@ describe("logout command", () => {
 
     container.registry.register(adapter);
 
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      configPath,
-      JSON.stringify({
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(JSON.stringify({
         apiKey: "test-key",
         configured_services: {
           "test-service": { files: ["/some/file.json"] }
         }
-      }),
-      { encoding: "utf8" }
-    );
+      })));
 
     const program = createBaseProgram();
     registerUnconfigureCommand(program, container);
@@ -678,12 +634,12 @@ describe("logout command", () => {
     await program.parseAsync(["node", "cli", "--yes", "logout"]);
 
     expect(unconfigureSpy).toHaveBeenCalledTimes(1);
-    await expect(fs.readFile(configPath, "utf8")).rejects.toThrow();
+    await expect(readText(fs, configPath)).rejects.toThrow();
     expect(logs.some((line) => line.includes("Logged out."))).toBe(true);
   });
 
   it("deletes stored provider credentials before an unconfigure failure", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -700,12 +656,8 @@ describe("logout command", () => {
 
     container.registry.register(adapter);
     await container.writeApiKey("sk-poe-LogoutFailureSecret1234567890abcdef");
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      configPath,
-      JSON.stringify({ configured_services: { "failing-service": { files: [] } } }),
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(JSON.stringify({ configured_services: { "failing-service": { files: [] } } })));
 
     const program = createBaseProgram();
     registerUnconfigureCommand(program, container);
@@ -716,11 +668,11 @@ describe("logout command", () => {
   });
 
   it("skips deletion during dry run", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(configPath, JSON.stringify({ apiKey: "test-key" }), { encoding: "utf8" });
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(JSON.stringify({ apiKey: "test-key" })));
 
     const container = createCliContainer({
       fs,
@@ -740,13 +692,13 @@ describe("logout command", () => {
 
     await program.parseAsync(["node", "cli", "--dry-run", "logout"]);
 
-    const raw = await fs.readFile(configPath, "utf8");
+    const raw = await readText(fs, configPath);
     expect(JSON.parse(raw)).toEqual(expect.objectContaining({ apiKey: "test-key" }));
     expect(logs.some((line) => line.includes("Dry run:"))).toBe(true);
   });
 
   it("reports already logged out during dry run when no stored state exists", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
     const container = createCliContainer({
       fs,
@@ -767,10 +719,10 @@ describe("logout command", () => {
   });
 
   it("does not recover malformed config while previewing logout", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const malformedConfig = "{ invalid json\n";
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(configPath, malformedConfig, { encoding: "utf8" });
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(malformedConfig));
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -783,12 +735,12 @@ describe("logout command", () => {
 
     await expect(program.parseAsync(["node", "cli", "--dry-run", "logout"])).rejects.toThrow();
 
-    await expect(fs.readFile(configPath, "utf8")).resolves.toBe(malformedConfig);
-    await expect(fs.readdir(`${homeDir}/.poe-code`)).resolves.toEqual(["config.json"]);
+    await expect(readText(fs, configPath)).resolves.toBe(malformedConfig);
+    await expect(readFuseDirectory(fs, `${homeDir}/.poe-code`).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
   });
 
   it("deletes stored API key during logout", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
     const container = createCliContainer({
@@ -815,7 +767,7 @@ describe("logout command", () => {
   });
 
   it("deletes non-Poe provider credentials and provider configuration during logout", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
     const container = createCliContainer({
@@ -829,18 +781,14 @@ describe("logout command", () => {
 
     await container.providerRegistry.login("anthropic", { apiKey: "anthropic-secret" });
     await container.providerRegistry.login("cloudflare", { apiKey: "cloudflare-secret" });
-    await fs.mkdir(`${homeDir}/.config/poe-code`, { recursive: true });
-    await fs.writeFile(
-      container.env.servicesConfigPath,
-      JSON.stringify({
+    await mkdirFusePath(fs, `${homeDir}/.config/poe-code`, { recursive: true });
+    await writeFuseFile(fs, container.env.servicesConfigPath, new TextEncoder().encode(JSON.stringify({
         providers: {
           cloudflare: {
             shapeBaseUrls: { "anthropic-messages": "https://gateway.example.test/anthropic" }
           }
         }
-      }),
-      { encoding: "utf8" }
-    );
+      })));
 
     const program = createBaseProgram();
     registerUnconfigureCommand(program, container);
@@ -850,12 +798,12 @@ describe("logout command", () => {
 
     await expect(container.providerRegistry.isLoggedIn("anthropic")).resolves.toBe(false);
     await expect(container.providerRegistry.isLoggedIn("cloudflare")).resolves.toBe(false);
-    await expect(fs.readFile(container.env.servicesConfigPath, "utf8")).rejects.toThrow();
+    await expect(readText(fs, container.env.servicesConfigPath)).rejects.toThrow();
     expect(logs.some((line) => line.includes("Logged out."))).toBe(true);
   });
 
   it("handles missing config file gracefully", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
 
     const container = createCliContainer({
@@ -877,7 +825,7 @@ describe("logout command", () => {
   });
 
   it("warns when POE_API_KEY keeps the session authenticated after logout", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
     const container = createCliContainer({
       fs,
@@ -917,23 +865,19 @@ describe("logout command", () => {
     );
   }
 
-  async function writeTwoConfiguredAgents(fs: FileSystem): Promise<void> {
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      configPath,
-      JSON.stringify({
+  async function writeTwoConfiguredAgents(fs: FuseFileSystem): Promise<void> {
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(JSON.stringify({
         apiKey: "test-key",
         configured_services: {
           "test-a": { files: ["/a/config.json"] },
           "test-b": { files: ["/b/config.json"] }
         }
-      }),
-      { encoding: "utf8" }
-    );
+      })));
   }
 
   it("previews every agent as a row in one logout panel", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
     const container = createCliContainer({
       fs,
@@ -958,7 +902,7 @@ describe("logout command", () => {
   });
 
   it("reports every unconfigured agent as a row in one logout panel", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
     const container = createCliContainer({
       fs,
@@ -995,7 +939,7 @@ describe("skill command", () => {
   });
 
   it("shows help text and lists subcommands", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const prompts = vi.fn().mockResolvedValue({});
     let helpOutput = "";
 
@@ -1036,7 +980,7 @@ describe("skill command", () => {
   });
 
   it("accepts the plural 'skills' alias that --skill/--skills teach", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const program = createProgram({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -1067,7 +1011,7 @@ describe("test command (isolated)", () => {
   }
 
   it("runs checks with isolated env variables", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await storeTestApiKey(fs, homeDir, "sk-test");
 
     const commandRunner = vi.fn(async (_command, _args, options) => {
@@ -1121,13 +1065,9 @@ describe("test command (isolated)", () => {
   });
 
   it("does not start OAuth while previewing Poe-backed isolated tests", async () => {
-    const fs = createMemFs();
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      configPath,
-      JSON.stringify({ configured_services: { opencode: { provider: "poe", files: [] } } }),
-      "utf8"
-    );
+    const fs = await createMemFs();
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(JSON.stringify({ configured_services: { opencode: { provider: "poe", files: [] } } })));
     const logs: string[] = [];
     const container = createCliContainer({
       fs,
@@ -1146,13 +1086,9 @@ describe("test command (isolated)", () => {
   });
 
   it.each(["goose"])("does not expose credentials while previewing isolated %s tests", async (service) => {
-    const fs = createMemFs();
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      configPath,
-      JSON.stringify({ configured_services: { [service]: { provider: "poe", files: [] } } }),
-      "utf8"
-    );
+    const fs = await createMemFs();
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(JSON.stringify({ configured_services: { [service]: { provider: "poe", files: [] } } })));
     const logs: string[] = [];
     const container = createCliContainer({
       fs,
@@ -1171,8 +1107,8 @@ describe("test command (isolated)", () => {
 
 // ─── test command ─────────────────────────────────────────────────────────────
 
-function createTestContainer(logs: string[] = []) {
-  const fs = createMemFs();
+async function createTestContainer(logs: string[] = []) {
+  const fs = await createMemFs();
   return createCliContainer({
     fs,
     prompts: vi.fn().mockResolvedValue({}),
@@ -1203,7 +1139,7 @@ describe("test command", () => {
 
   it("runs the provider test routine and logs success", async () => {
     const logs: string[] = [];
-    const container = createTestContainer(logs);
+    const container = await createTestContainer(logs);
     const testFn = vi.fn();
     const adapter = createProviderStub({
       name: "demo-service",
@@ -1226,9 +1162,9 @@ describe("test command", () => {
 
   it("does not recover malformed config while previewing a default test", async () => {
     const malformedConfig = "{ invalid json\n";
-    const container = createTestContainer();
-    await container.fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await container.fs.writeFile(configPath, malformedConfig, { encoding: "utf8" });
+    const container = await createTestContainer();
+    await mkdirFusePath(container.fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(container.fs, configPath, new TextEncoder().encode(malformedConfig));
     const program = createBaseProgram();
     registerTestCommand(program, container);
 
@@ -1236,12 +1172,12 @@ describe("test command", () => {
       program.parseAsync(["node", "cli", "--dry-run", "--yes", "test"])
     ).rejects.toThrow();
 
-    await expect(container.fs.readFile(configPath, "utf8")).resolves.toBe(malformedConfig);
-    await expect(container.fs.readdir(`${homeDir}/.poe-code`)).resolves.toEqual(["config.json"]);
+    await expect(readText(container.fs, configPath)).resolves.toBe(malformedConfig);
+    await expect(readFuseDirectory(container.fs, `${homeDir}/.poe-code`).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
   });
 
-  it("does not list spawn-only Pi in test help", () => {
-    const container = createTestContainer();
+  it("does not list spawn-only Pi in test help", async () => {
+    const container = await createTestContainer();
     const program = createBaseProgram();
     registerTestCommand(program, container);
 
@@ -1251,7 +1187,7 @@ describe("test command", () => {
   });
 
   it("fails when the provider does not support the test command", async () => {
-    const container = createTestContainer();
+    const container = await createTestContainer();
     container.registry.register(
       createProviderStub({
         name: "demo-service",
@@ -1268,7 +1204,7 @@ describe("test command", () => {
   });
 
   it("propagates provider test failures", async () => {
-    const container = createTestContainer();
+    const container = await createTestContainer();
     container.registry.register(
       createProviderStub({
         name: "demo-service",
@@ -1288,7 +1224,7 @@ describe("test command", () => {
   });
 
   it("passes --model to provider context", async () => {
-    const container = createTestContainer();
+    const container = await createTestContainer();
     let receivedModel: string | undefined;
     container.registry.register(
       createProviderStub({
@@ -1309,7 +1245,7 @@ describe("test command", () => {
   });
 
   it("passes hook bridge options to provider tests", async () => {
-    const container = createTestContainer();
+    const container = await createTestContainer();
     let receivedHooks: unknown;
     container.registry.register(
       createProviderStub({
@@ -1341,7 +1277,7 @@ describe("test command", () => {
   });
 
   it("requires --hooks-from when --hooks-scope is provided to tests", async () => {
-    const container = createTestContainer();
+    const container = await createTestContainer();
     container.registry.register(
       createProviderStub({
         name: "demo-service",
@@ -1361,7 +1297,7 @@ describe("test command", () => {
   });
 
   it("model is undefined when --model is not provided", async () => {
-    const container = createTestContainer();
+    const container = await createTestContainer();
     let receivedModel: string | undefined = "sentinel";
     container.registry.register(
       createProviderStub({
@@ -1388,7 +1324,7 @@ describe("test command", () => {
       exitCode: 0
     });
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir, variables: { POE_API_KEY: "sk-env" } },
       commandRunner,
@@ -1419,7 +1355,7 @@ describe("test command", () => {
       exitCode: 0
     });
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir, variables: { POE_API_KEY: "sk-env" } },
       commandRunner,
@@ -1444,17 +1380,13 @@ describe("test command", () => {
   });
 
   it("uses core.defaultAgent for test with --yes and drops the model portion", async () => {
-    const fs = createMemFs();
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      configPath,
-      `${JSON.stringify(
+    const fs = await createMemFs();
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(`${JSON.stringify(
         { core: { defaultAgent: "claude-code:anthropic/claude-sonnet-4.6" } },
         null,
         2
-      )}\n`,
-      { encoding: "utf8" }
-    );
+      )}\n`));
     const prompts = vi.fn().mockResolvedValue({});
     const container = createCliContainer({
       fs,
@@ -1500,7 +1432,7 @@ describe("unconfigure command", () => {
   });
 
   it("invokes provider unconfigure and reports the result", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
     const container = createCliContainer({
       fs,
@@ -1540,7 +1472,7 @@ describe("unconfigure command", () => {
   });
 
   it("refuses to unconfigure without --yes in non-interactive mode", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
     const container = createCliContainer({
       fs,
@@ -1586,7 +1518,7 @@ describe("unconfigure command", () => {
   });
 
   it("uses provider metadata for unconfigure messages", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
     const container = createCliContainer({
       fs,
@@ -1626,7 +1558,7 @@ describe("unconfigure command", () => {
   });
 
   it("does not remove untracked Claude Code user settings", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const settingsPath = `${homeDir}/.claude/settings.json`;
     const original = JSON.stringify({
       env: {
@@ -1636,8 +1568,8 @@ describe("unconfigure command", () => {
       },
       theme: "keep"
     });
-    await fs.mkdir(`${homeDir}/.claude`, { recursive: true });
-    await fs.writeFile(settingsPath, original, { encoding: "utf8" });
+    await mkdirFusePath(fs, `${homeDir}/.claude`, { recursive: true });
+    await writeFuseFile(fs, settingsPath, new TextEncoder().encode(original));
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -1649,11 +1581,11 @@ describe("unconfigure command", () => {
 
     await program.parseAsync(["node", "cli", "--yes", "unconfigure", "claude-code"]);
 
-    await expect(fs.readFile(settingsPath, "utf8")).resolves.toBe(original);
+    await expect(readText(fs, settingsPath)).resolves.toBe(original);
   });
 
   it("reports no configuration during dry run when service metadata is absent", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
     const container = createCliContainer({
       fs,
@@ -1673,10 +1605,10 @@ describe("unconfigure command", () => {
   });
 
   it("does not recover malformed config while previewing unconfigure", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const malformedConfig = "{ invalid json\n";
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(configPath, malformedConfig, { encoding: "utf8" });
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(malformedConfig));
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -1690,12 +1622,12 @@ describe("unconfigure command", () => {
       program.parseAsync(["node", "cli", "--dry-run", "unconfigure", "codex"])
     ).rejects.toThrow();
 
-    await expect(fs.readFile(configPath, "utf8")).resolves.toBe(malformedConfig);
-    await expect(fs.readdir(`${homeDir}/.poe-code`)).resolves.toEqual(["config.json"]);
+    await expect(readText(fs, configPath)).resolves.toBe(malformedConfig);
+    await expect(readFuseDirectory(fs, `${homeDir}/.poe-code`).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
   });
 
   it("preserves global and metadata state when isolated unconfigure commit fails", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -1708,14 +1640,16 @@ describe("unconfigure command", () => {
       baseUrl: "https://gateway.example.test",
       reasoningEffort: "high"
     });
-    const originalGlobal = await fs.readFile(`${homeDir}/.codex/config.toml`, "utf8");
-    const originalMetadata = await fs.readFile(configPath, "utf8");
+    const originalGlobal = await readText(fs, `${homeDir}/.codex/config.toml`);
+    const originalMetadata = await readText(fs, configPath);
+    const isolatedDirectory = await resolveFusePath(fs, `${homeDir}/.poe-code/codex`);
+    onTestFinished(() => fs.forget(isolatedDirectory.ino, 1));
     const unlink = fs.unlink.bind(fs);
-    vi.spyOn(fs, "unlink").mockImplementation(async (filePath) => {
-      if (filePath === `${homeDir}/.poe-code/codex/config.toml`) {
+    vi.spyOn(fs, "unlink").mockImplementation(async (parent, name, options) => {
+      if (parent === isolatedDirectory.ino && new TextDecoder().decode(name) === "config.toml") {
         throw new Error("isolated deletion failed");
       }
-      return unlink(filePath);
+      return unlink(parent, name, options);
     });
     const program = createBaseProgram();
     registerUnconfigureCommand(program, container);
@@ -1724,15 +1658,15 @@ describe("unconfigure command", () => {
       "isolated deletion failed"
     );
 
-    await expect(fs.readFile(`${homeDir}/.codex/config.toml`, "utf8")).resolves.toBe(originalGlobal);
-    await expect(fs.readFile(`${homeDir}/.poe-code/codex/config.toml`, "utf8")).resolves.toContain(
+    await expect(readText(fs, `${homeDir}/.codex/config.toml`)).resolves.toBe(originalGlobal);
+    await expect(readText(fs, `${homeDir}/.poe-code/codex/config.toml`)).resolves.toContain(
       "retained-isolated-secret"
     );
-    await expect(fs.readFile(configPath, "utf8")).resolves.toBe(originalMetadata);
+    await expect(readText(fs, configPath)).resolves.toBe(originalMetadata);
   });
 
   it("logs mutation outcomes when provider reports them", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
     const container = createCliContainer({
       fs,
@@ -1802,12 +1736,12 @@ async function parseWithVersionExit(
 }
 
 describe("version command", () => {
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
   let logs: string[];
   let prompts: ReturnType<typeof vi.fn>;
 
-  beforeEach(() => {
-    fs = createMemFs();
+  beforeEach(async () => {
+    fs = await createMemFs();
     logs = [];
     prompts = vi.fn();
   });

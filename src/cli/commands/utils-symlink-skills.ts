@@ -1,8 +1,9 @@
+import { readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { join } from "node:path";
 import type { Command } from "commander";
 import { cancel, isCancel, select } from "toolcraft-design";
 import type { CliContainer } from "../container.js";
-import type { FileSystem } from "../../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { resolveCommandFlags } from "./shared.js";
 import {
   applySymlinkOps,
@@ -135,7 +136,7 @@ export function resolveSkillsTargets(
 }
 
 export async function planSkillsSymlink(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   targets: SkillsTargets
 ): Promise<SymlinkOp[]> {
   const claudeStats = await tryLstat(fs, targets.claudeDir);
@@ -151,8 +152,8 @@ export async function planSkillsSymlink(
     return [{ kind: "noop", reason: "already linked" }];
   }
 
-  if (claudeStats?.isSymbolicLink()) {
-    const target = await fs.readlink(targets.claudeDir);
+  if ((claudeStats?.type === "symlink")) {
+    const target = await readlinkFusePath(fs, targets.claudeDir);
     return [
       {
         kind: "conflict",
@@ -161,7 +162,7 @@ export async function planSkillsSymlink(
     ];
   }
 
-  if (claudeStats && !claudeStats.isDirectory()) {
+  if (claudeStats && !(claudeStats.type === "directory")) {
     return [
       {
         kind: "conflict",
@@ -171,7 +172,7 @@ export async function planSkillsSymlink(
     ];
   }
 
-  if (agentsStats && !agentsStats.isDirectory() && !agentsStats.isSymbolicLink()) {
+  if (agentsStats && !(agentsStats.type === "directory") && !(agentsStats.type === "symlink")) {
     return [
       {
         kind: "conflict",

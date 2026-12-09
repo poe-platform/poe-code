@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { createFs, readText } from "../../packages/config-mutations/testing/native.js";
+import { readFuseDirectory, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { downloadToFile, MediaDownloadError } from "./media-download.js";
-import type { FileSystem } from "../utils/file-system.js";
 
 async function withObjectPrototypeCode<T>(code: string, callback: () => Promise<T>): Promise<T> {
   const descriptor = Object.getOwnPropertyDescriptor(Object.prototype, "code");
@@ -10,121 +11,84 @@ async function withObjectPrototypeCode<T>(code: string, callback: () => Promise<
     value: code,
     writable: true
   });
-
   try {
     return await callback();
   } finally {
-    if (descriptor) {
-      Object.defineProperty(Object.prototype, "code", descriptor);
-    } else {
-      delete (Object.prototype as { code?: unknown }).code;
-    }
+    if (descriptor) Object.defineProperty(Object.prototype, "code", descriptor);
+    else delete (Object.prototype as { code?: unknown }).code;
   }
 }
+
+const outputPath = "/repo/generated/image.png";
+const url = "https://cdn.example.test/generated.png";
+const fetcher: typeof fetch = async () => new Response(new TextEncoder().encode("new-image"));
 
 describe("downloadToFile", () => {
   it("classifies transport failures as media fetch errors", async () => {
     const error = await downloadToFile({
-      url: "https://cdn.example.test/generated.png",
-      outputPath: "/output/image.png",
-      fs: {} as FileSystem,
+      url,
+      outputPath,
+      fs: await createFs(),
       fetcher: async () => {
         throw new TypeError("network unreachable");
       }
     }).catch((reason: unknown) => reason);
-
     expect(error).toBeInstanceOf(MediaDownloadError);
     expect(error).toMatchObject({ kind: "fetch" });
   });
 
-  it("preserves an existing asset when replacement persistence fails", async () => {
-    const outputPath = "/repo/generated/image.png";
-    const volume = Volume.fromJSON({ [outputPath]: Buffer.from("old-image") });
-    const base = createFsFromVolume(volume).promises;
-    let temporaryPath: string | undefined;
-    const fs = {
-      async writeFile(
-        filePath: string,
-        data: string | NodeJS.ArrayBufferView,
-        options?: { flag?: string }
-      ): Promise<void> {
-        if (filePath.startsWith(`${outputPath}.`) && filePath.endsWith(".tmp")) {
-          temporaryPath = filePath;
-        }
-
-        await base.writeFile(
-          filePath,
-          filePath === outputPath ? Buffer.from("new") : data,
-          options
-        );
+  it("preserves an existing asset and removes partial staging after a write fails", async () => {
+    const base = await createFs({ [outputPath]: "old-image" });
+    const fs: FuseFileSystem = {
+      ...base,
+      write: async (...args) => {
+        await base.write!(...args);
         throw new Error("media disk full");
-      },
-      rename: (oldPath: string, newPath: string) => base.rename(oldPath, newPath),
-      unlink: (filePath: string) => base.unlink(filePath)
-    } as unknown as FileSystem;
-
+      }
+    };
     await withObjectPrototypeCode("EEXIST", async () => {
-      await expect(downloadToFile({
-        url: "https://cdn.example.test/generated.png",
-        outputPath,
-        fs,
-        fetcher: async () => ({
-          ok: true,
-          arrayBuffer: async () => Buffer.from("new-image").buffer
-        } as Response)
-      })).rejects.toBeInstanceOf(MediaDownloadError);
+      await expect(downloadToFile({ url, outputPath, fs, fetcher })).rejects.toBeInstanceOf(
+        MediaDownloadError
+      );
     });
-
-    expect(await base.readFile(outputPath, "utf8")).toBe("old-image");
-    expect(temporaryPath).toBeDefined();
-    await expect(base.readFile(temporaryPath as string, "utf8")).rejects.toMatchObject({
-      code: "ENOENT"
-    });
+    expect(await readText(base, outputPath)).toBe("old-image");
+    expect(
+      (await readFuseDirectory(base, "/repo/generated")).map((entry) =>
+        new TextDecoder().decode(entry.name)
+      )
+    ).toEqual(["image.png"]);
   });
 
   it("does not remove a colliding media temp symlink", async () => {
-    const outputPath = "/repo/generated/image.png";
     const outsidePath = "/outside.tmp";
-    const volume = Volume.fromJSON({
-      [outputPath]: Buffer.from("old-image"),
-      [outsidePath]: "outside-state\n"
-    });
-    const base = createFsFromVolume(volume).promises;
+    const base = await createFs({ [outputPath]: "old-image", [outsidePath]: "outside-state\n" });
     let temporaryPath: string | undefined;
-    const fs = {
+    const fs: FuseFileSystem = {
       ...base,
-      async writeFile(
-        filePath: string,
-        data: string | NodeJS.ArrayBufferView,
-        options?: { flag?: string }
-      ): Promise<void> {
-        if (
-          temporaryPath === undefined &&
-          filePath.startsWith(`${outputPath}.`) &&
-          filePath.endsWith(".tmp")
-        ) {
-          temporaryPath = filePath;
-          volume.symlinkSync(outsidePath, filePath);
-          expect(options).toEqual({ flag: "wx" });
-        }
-
-        await base.writeFile(filePath, data, options);
+      create: async (parent, name, options) => {
+        temporaryPath = `/repo/generated/${new TextDecoder().decode(name)}`;
+        const link = await base.symlink!(parent, name, new TextEncoder().encode(outsidePath));
+        await base.forget(link.ino, 1);
+        return base.create!(parent, name, options);
       }
-    } as unknown as FileSystem;
-
-    await expect(downloadToFile({
-      url: "https://cdn.example.test/generated.png",
-      outputPath,
-      fs,
-      fetcher: async () => ({
-        ok: true,
-        arrayBuffer: async () => Buffer.from("new-image").buffer
-      } as Response)
-    })).rejects.toBeInstanceOf(MediaDownloadError);
-
+    };
+    await expect(downloadToFile({ url, outputPath, fs, fetcher })).rejects.toBeInstanceOf(
+      MediaDownloadError
+    );
     expect(temporaryPath).toBeDefined();
-    expect(volume.readFileSync(outsidePath, "utf8")).toBe("outside-state\n");
-    expect(volume.lstatSync(temporaryPath as string).isSymbolicLink()).toBe(true);
-    expect(await base.readFile(outputPath, "utf8")).toBe("old-image");
+    expect(await readText(base, outsidePath)).toBe("outside-state\n");
+    expect((await statFusePath(base, temporaryPath!, { followFinal: false })).type).toBe("symlink");
+    expect(await readText(base, outputPath)).toBe("old-image");
+  });
+
+  it("publishes the downloaded bytes and removes staging on success", async () => {
+    const fs = await createFs({ [outputPath]: "old-image" });
+    await downloadToFile({ url, outputPath, fs, fetcher });
+    expect(await readText(fs, outputPath)).toBe("new-image");
+    expect(
+      (await readFuseDirectory(fs, "/repo/generated")).map((entry) =>
+        new TextDecoder().decode(entry.name)
+      )
+    ).toEqual(["image.png"]);
   });
 });

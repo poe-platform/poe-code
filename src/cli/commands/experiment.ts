@@ -1,3 +1,6 @@
+import { BytePath } from "@poe-code/safe-fs/contracts";
+import type { FuseTreeCleanup, FuseEntry } from "@poe-code/safe-fs/contracts";
+import { mkdirFusePath, openFuseFile, resolveFuseParent, readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import { readFile, stat } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -173,7 +176,7 @@ async function loadExperimentTemplates(): Promise<{ skillPlan: string; runYaml: 
 
 async function pathExists(fs: CliContainer["fs"], targetPath: string): Promise<boolean> {
   try {
-    await fs.stat(targetPath);
+    await statFusePath(fs, targetPath);
     return true;
   } catch (error) {
     if (hasOwnErrorCode(error, "ENOENT")) {
@@ -233,7 +236,7 @@ async function runExperimentWithDashboard(options: ExperimentDashboardRunOptions
     async validatePlan(input) {
       const plan = mapSourcePathIntoWorktree(options.runOptions.cwd, input, activeCwd);
       const absolute = resolveWorkflowPath(plan, activeCwd, options.container.env.homeDir);
-      parseExperimentFrontmatter(await options.container.fs.readFile(absolute, "utf8"));
+      parseExperimentFrontmatter(await readFuseFile(options.container.fs, absolute).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
       return plan;
     }
   });
@@ -386,8 +389,7 @@ async function resolveDocPath(options: {
   const docs = await discoverExperimentDocs({
     cwd: options.container.env.cwd,
     homeDir: options.container.env.homeDir,
-    planDirectory: options.planDirectory,
-    fs: options.container.fs
+    planDirectory: options.planDirectory
   });
   if (docs.length === 0) {
     throw new ValidationError(
@@ -430,7 +432,7 @@ async function readExperimentDoc(
 
   let content: string;
   try {
-    content = await container.fs.readFile(absolutePath, "utf8");
+    content = await readFuseFile(container.fs, absolutePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
   } catch {
     throw new ValidationError(`Experiment doc not found: ${docPath}`);
   }
@@ -993,18 +995,19 @@ export function registerExperimentCommand(program: Command, container: CliContai
           experimentPaths.experimentsPath
         );
         const runYamlExisted = await pathExists(container.fs, runYamlPath);
-        let createdExperimentsPath = false;
-        let createdRunYaml = false;
+        let experimentsParent: Awaited<ReturnType<typeof resolveFuseParent>> | undefined;
+        let experimentsEntry: FuseEntry | undefined;
+        let runCleanup: FuseTreeCleanup | undefined;
+        let scaffoldFailed = false;
 
         try {
           if (!experimentsPathExisted) {
             if (flags.dryRun) {
               resources.logger.dryRun(`Would create: ${experimentPaths.displayExperimentsPath}`);
             } else {
-              await container.fs.mkdir(experimentPaths.experimentsPath, {
-                recursive: true
-              });
-              createdExperimentsPath = true;
+              await mkdirFusePath(container.fs, path.dirname(experimentPaths.experimentsPath), { recursive: true });
+              experimentsParent = await resolveFuseParent(container.fs, experimentPaths.experimentsPath);
+              experimentsEntry = await container.fs.mkdir!(experimentsParent.ino, experimentsParent.name, 0o777);
               resources.logger.info(`Create: ${experimentPaths.displayExperimentsPath}`);
             }
           }
@@ -1013,18 +1016,27 @@ export function registerExperimentCommand(program: Command, container: CliContai
             if (flags.dryRun) {
               resources.logger.dryRun(`Would create: ${runYamlDisplayPath}`);
             } else {
+              const parent = await resolveFuseParent(container.fs, runYamlPath);
+              let failed = false;
               try {
-                await container.fs.writeFile(runYamlPath, templates.runYaml, {
-                  encoding: "utf8",
-                  flag: "wx"
+                const file = await openFuseFile(container.fs, new BytePath(parent.name), {
+                  flag: "wx", root: parent.ino, writeOperation: "write",
+                  ownCleanup: (await container.fs.getattr(parent.ino)).treeCleanup === true
                 });
-              } catch (error) {
-                if (!isAlreadyExists(error)) {
-                  await container.fs.unlink(runYamlPath).catch(() => undefined);
-                }
-                throw error;
-              }
-              createdRunYaml = true;
+                runCleanup = file.cleanup;
+                try {
+                  const bytes = new TextEncoder().encode(templates.runYaml);
+                  for (let offset = 0; offset < bytes.length;) {
+                    const chunk = bytes.subarray(offset, offset + 65536);
+                    const count = await container.fs.write!(file.ino, file.fh, BigInt(offset), chunk);
+                    if (!Number.isSafeInteger(count) || count <= 0 || count > chunk.length) throw new Error("Invalid scaffold write count.");
+                    offset += count;
+                  }
+                  await container.fs.flush?.(file.ino, file.fh);
+                } catch (error) { failed = true; throw error; }
+                finally { await file.release().catch(error => { if (!failed) throw error; }); }
+              } catch (error) { failed = true; throw error; }
+              finally { await parent.forget().catch(error => { if (!failed) throw error; }); }
               resources.logger.info(`Create: ${runYamlDisplayPath}`);
             }
           }
@@ -1042,17 +1054,27 @@ export function registerExperimentCommand(program: Command, container: CliContai
             dryRun: flags.dryRun
           });
         } catch (error) {
-          if (!flags.dryRun) {
-            if (createdRunYaml) {
-              await container.fs.unlink(runYamlPath).catch(() => undefined);
-            }
-            if (createdExperimentsPath) {
-              await container.fs
-                .rm?.(experimentPaths.experimentsPath, { recursive: true, force: true })
-                .catch(() => undefined);
-            }
+          scaffoldFailed = true;
+          await runCleanup?.remove().catch(() => undefined);
+          if (experimentsEntry && experimentsParent) {
+            const parent = experimentsParent, entry = experimentsEntry;
+            await (async () => {
+              if (!(await container.fs.getattr(parent.ino)).conditionalRemoval) return;
+              const current = await container.fs.getattr(entry.ino);
+              if (current.revision !== undefined) await container.fs.rmdir!(parent.ino, parent.name, { expected: current.revision });
+            })().catch(() => undefined);
           }
           throw error;
+        } finally {
+          await Promise.allSettled([
+            runCleanup?.close(), experimentsParent?.forget(),
+            experimentsEntry ? container.fs.forget(experimentsEntry.ino, 1) : undefined
+          ]).then(results => {
+            if (!scaffoldFailed) {
+              const failure = results.find(result => result.status === "rejected");
+              if (failure?.status === "rejected") throw failure.reason;
+            }
+          });
         }
 
         resources.context.complete({
@@ -1063,8 +1085,4 @@ export function registerExperimentCommand(program: Command, container: CliContai
         resources.context.finalize();
       }
     });
-}
-
-function isAlreadyExists(error: unknown): error is NodeJS.ErrnoException {
-  return hasOwnErrorCode(error, "EEXIST");
 }

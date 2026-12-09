@@ -14,16 +14,16 @@ import {
   findStaleSnapshots,
   pruneSnapshots
 } from "./snapshot-store.js";
-import type { FileSystem } from "../../src/utils/file-system.js";
+import type * as nodeFs from "node:fs/promises";
 import type { LlmClient } from "../../src/services/llm-client.js";
 
-function createMemfs(): FileSystem {
+function createMemfs(): typeof nodeFs {
   const volume = new Volume();
-  return createFsFromVolume(volume).promises as unknown as FileSystem;
+  return createFsFromVolume(volume).promises as unknown as typeof nodeFs;
 }
 
 async function writeSnapshot(
-  fs: FileSystem,
+  fs: typeof nodeFs,
   dir: string,
   modelName: string,
   prompt: string,
@@ -46,7 +46,7 @@ async function writeSnapshot(
   return key;
 }
 
-async function fileExists(fs: FileSystem, filePath: string): Promise<boolean> {
+async function fileExists(fs: typeof nodeFs, filePath: string): Promise<boolean> {
   try {
     await fs.stat(filePath);
     return true;

@@ -1,9 +1,15 @@
+import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+import { entryPath } from "../../../packages/task-list/src/backends/test-helpers.js";
+import { mkdirFusePath, writeFuseFile, readFuseFile, readFuseDirectory, statFusePath, symlinkFusePath, removeFusePath, renameFusePath } from "@poe-code/safe-fs/runtime-core";
+import { createNativeFs } from "../../../packages/plan-browser/testing/filesystem.js";
+import { readTree } from "../../../packages/config-mutations/testing/native.js";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { core, resetFs, seedFs } from "./testing/filesystem.js";
 import { Command, Help } from "commander";
 import { createCliContainer, type CliContainer } from "../container.js";
 import { hasOwnErrorCode } from "../../utils/error-codes.js";
-import type { FileSystem } from "../../utils/file-system.js";
+import type { FuseFileSystem, FuseInode } from "@poe-code/safe-fs/contracts";
 import { registerExperimentCommand } from "./experiment.js";
 import { registerRalphCommand } from "./ralph.js";
 import { allAgents } from "@poe-code/agent-defs";
@@ -79,7 +85,7 @@ import { createDashboard, withOutputFormat } from "toolcraft-design";
 const cwd = "/repo";
 const homeDir = "/home/test";
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.mocked(sdkRunExperiment).mockResolvedValue({
     stopReason: "max_experiments",
     docPath: ".poe-code/experiments/plan-a.md",
@@ -97,11 +103,10 @@ beforeEach(() => {
   });
 });
 
-function createMemFs(files: Record<string, string> = {}): FileSystem {
-  const volume = Volume.fromJSON(files, "/");
-  volume.mkdirSync(cwd, { recursive: true });
-  volume.mkdirSync(homeDir, { recursive: true });
-  return createFsFromVolume(volume).promises as unknown as FileSystem;
+async function createMemFs(files: Record<string, string> = {}): Promise<FuseFileSystem> {
+  await resetFs(cwd, homeDir);
+  await seedFs(files);
+  return core;
 }
 
 async function withObjectPrototypeCode<T>(code: string, callback: () => Promise<T>): Promise<T> {
@@ -124,18 +129,18 @@ async function withObjectPrototypeCode<T>(code: string, callback: () => Promise<
 }
 
 async function replaceWithSymlink(
-  fs: Pick<FileSystem, "symlink" | "unlink">,
+  fs: FuseFileSystem,
   path: string,
   target: string
 ): Promise<void> {
   try {
-    await fs.unlink(path);
+    await removeFusePath(fs, path);
   } catch (error) {
     if (!hasOwnErrorCode(error, "ENOENT")) {
       throw error;
     }
   }
-  await fs.symlink(target, path);
+  await symlinkFusePath(fs, target, path);
 }
 
 function createBaseProgram(): Command {
@@ -175,13 +180,13 @@ function withMockedTerminal<T>(
     if (stdinDescriptor) {
       Object.defineProperty(process.stdin, "isTTY", stdinDescriptor);
     } else {
-      delete (process.stdin as NodeJS.ReadStream & { isTTY?: boolean }).isTTY;
+      Reflect.deleteProperty(process.stdin, "isTTY");
     }
 
     if (stdoutDescriptor) {
       Object.defineProperty(process.stdout, "isTTY", stdoutDescriptor);
     } else {
-      delete (process.stdout as NodeJS.WriteStream & { isTTY?: boolean }).isTTY;
+      Reflect.deleteProperty(process.stdout, "isTTY");
     }
   });
 }
@@ -213,7 +218,8 @@ function createDashboardMock(): {
       start,
       stop,
       destroy,
-      onCommand
+      onCommand,
+      getPerformance: vi.fn<Dashboard["getPerformance"]>()
     },
     appendOutput,
     updateStats,
@@ -246,12 +252,11 @@ describe.each([
   { command: "ralph", register: registerRalphCommand, planDoc: ralphPlanDoc },
   { command: "experiment", register: registerExperimentCommand, planDoc: experimentPlanDoc }
 ])("$command batch dry-run previews", ({ command, register, planDoc }) => {
-  let volume: Volume;
-  let fs: FileSystem;
-  let initialFiles: ReturnType<Volume["toJSON"]>;
+  let fs: FuseFileSystem;
+  let initialFiles: Record<string, string>;
   let program: Command;
   let logs: string[];
-  let prompts: ReturnType<typeof vi.fn>;
+  let prompts: ReturnType<typeof vi.fn<() => Promise<Record<string, unknown>> >>;
   const forbiddenCalls = [
     sdkRunRalph,
     sdkRunExperiment,
@@ -264,13 +269,13 @@ describe.each([
     createDashboard
   ];
 
-  beforeEach(() => {
+  beforeEach(async () => {
     for (const callback of forbiddenCalls) {
       vi.mocked(callback).mockImplementation(() => {
         throw new Error("Unexpected dry-run side effect");
       });
     }
-    volume = Volume.fromJSON({
+    fs = await createNativeFs({
       "/repo/docs/a.md": planDoc("A").replace(
         "---",
         `---\nagent: claude${command === "ralph" ? "\niterations: 2" : ""}`
@@ -280,9 +285,8 @@ describe.each([
         `---\nagent: codex${command === "ralph" ? "\niterations: 5" : ""}`
       )
     });
-    volume.mkdirSync(homeDir, { recursive: true });
-    initialFiles = volume.toJSON();
-    fs = createFsFromVolume(volume).promises as unknown as FileSystem;
+    await mkdirFusePath(fs, homeDir, { recursive: true });
+    initialFiles = await readTree(fs);
     logs = [];
     prompts = vi.fn(() => {
       throw new Error("Unexpected dry-run prompt");
@@ -297,9 +301,9 @@ describe.each([
     register(program, container);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     try {
-      expect(volume.toJSON()).toEqual(initialFiles);
+      expect(await readTree(fs)).toEqual(initialFiles);
       expect(prompts).not.toHaveBeenCalled();
       for (const callback of forbiddenCalls) {
         expect(callback).not.toHaveBeenCalled();
@@ -317,7 +321,8 @@ describe.each([
     { label: "per-document configuration", override: false },
     { label: "CLI overrides", override: true }
   ])("previews both docs in order with $label", async ({ override }) => {
-    const readFile = vi.spyOn(fs, "readFile");
+    const docs = await Promise.all(["/repo/docs/a.md", "/repo/docs/b.md"].map(file => resolveFusePath(fs, file)));
+    const open = vi.spyOn(fs, "open");
     const cliOptions = override
       ? ["--agent", "codex", command === "ralph" ? "--iterations" : "--max-experiments", "7"]
       : [];
@@ -356,21 +361,20 @@ describe.each([
           ]
     );
     expect(
-      readFile.mock.calls
-        .map(([filePath]) => filePath)
-        .filter((filePath) => filePath === "/repo/docs/a.md" || filePath === "/repo/docs/b.md")
-    ).toEqual(["/repo/docs/a.md", "/repo/docs/b.md"]);
+      open.mock.calls.map(([ino]) => ino).filter(ino => docs.some(doc => doc.ino === ino))
+    ).toEqual(docs.map(doc => doc.ino));
+    await Promise.all(docs.map(doc => doc.forget()));
   });
 
   it.each(["missing", "malformed"])(
     "rejects a %s second doc after previewing the first",
     async (failure) => {
       if (failure === "missing") {
-        volume.unlinkSync("/repo/docs/b.md");
+        await removeFusePath(fs, "/repo/docs/b.md");
       } else {
-        volume.writeFileSync("/repo/docs/b.md", "---\nagent: [\n---\n# B");
+        await writeFuseFile(fs, "/repo/docs/b.md", new TextEncoder().encode("---\nagent: [\n---\n# B"));
       }
-      initialFiles = volume.toJSON();
+      initialFiles = await readTree(fs);
 
       await expect(
         program.parseAsync([
@@ -408,15 +412,15 @@ describe.each([
   }
 ])("$command CLI array override", ({ command, register, run, planDoc }) => {
   describe.each([false, true])("dryRun: %s", (dryRun) => {
-    let volume: Volume;
-    let initialFiles: ReturnType<Volume["toJSON"]>;
+    let fs: FuseFileSystem;
+    let initialFiles: Record<string, string>;
     let program: Command;
     let logs: string[];
-    let prompts: ReturnType<typeof vi.fn>;
+    let prompts: ReturnType<typeof vi.fn<() => Promise<Record<string, unknown>> >>;
     const configuredAgents = ["claude-code:front-claude", "codex:front-codex"];
 
-    beforeEach(() => {
-      volume = Volume.fromJSON({
+    beforeEach(async () => {
+      fs = await createNativeFs({
         "/repo/docs/loop.md": planDoc("Loop").replace(
           "---",
           `---\nagent: [claude:front-claude, codex:front-codex]${command === "ralph" ? "\niterations: 4" : ""}`
@@ -425,14 +429,14 @@ describe.each([
           core: { defaultAgent: "goose:core-model" }
         })
       });
-      volume.mkdirSync(homeDir, { recursive: true });
-      initialFiles = volume.toJSON();
+      await mkdirFusePath(fs, homeDir, { recursive: true });
+      initialFiles = await readTree(fs);
       logs = [];
       prompts = vi.fn(() => {
         throw new Error("Unexpected agent prompt");
       });
       const container = createCliContainer({
-        fs: createFsFromVolume(volume).promises as unknown as FileSystem,
+        fs,
         prompts,
         env: { cwd, homeDir },
         logger: (message) => logs.push(message)
@@ -448,9 +452,9 @@ describe.each([
       }
     });
 
-    afterEach(() => {
+    afterEach(async () => {
       try {
-        expect(volume.toJSON()).toEqual(initialFiles);
+        expect(await readTree(fs)).toEqual(initialFiles);
         expect(prompts).not.toHaveBeenCalled();
         expect(selectMock).not.toHaveBeenCalled();
         expect(promptTextMock).not.toHaveBeenCalled();
@@ -537,7 +541,7 @@ describe.each([
 });
 
 describe.each(["ralph", "experiment"] as const)("%s queued-work summary", (command) => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.clearAllMocks();
     vi.mocked(sdkSpawn.autonomous).mockReset();
     process.exitCode = undefined;
@@ -557,7 +561,7 @@ describe.each(["ralph", "experiment"] as const)("%s queued-work summary", (comma
       .mockResolvedValueOnce({ stdout: "", stderr: "Review failed", exitCode: 1 });
     const logs: string[] = [];
     const container = createCliContainer({
-      fs: createMemFs({ "/repo/one.md": "# First", "/repo/two.md": "# Second" }),
+      fs: await createMemFs({ "/repo/one.md": "# First", "/repo/two.md": "# Second" }),
       prompts: vi.fn(), env: { cwd, homeDir }, logger: (message) => { logs.push(message); }
     });
     const program = createBaseProgram();
@@ -579,7 +583,7 @@ describe("experiment run command", () => {
     const ui = createDashboardMock();
     vi.mocked(createDashboard).mockReturnValueOnce(ui.dashboard);
     const container = createCliContainer({
-      fs: createMemFs({ "/repo/one.md": "# First", "/repo/two.md": "# Second", "/repo/three.md": "# Third" }),
+      fs: await createMemFs({ "/repo/one.md": "# First", "/repo/two.md": "# Second", "/repo/three.md": "# Third" }),
       prompts: vi.fn(), env: { cwd, homeDir }, logger: () => {}
     });
     vi.mocked(sdkSpawn).mockImplementation(() => ({ events: (async function* () {})(), result: Promise.resolve({ stdout: "Done", stderr: "", exitCode: 0 }) }) as ReturnType<typeof sdkSpawn>);
@@ -607,14 +611,14 @@ describe("experiment run command", () => {
       return { docPath: input.docPath, stopReason: "max_experiments", experimentsCompleted: 1, experimentsKept: 1, totalDurationMs: 0 };
     });
     vi.mocked(sdkSpawn.autonomous).mockResolvedValue({ stdout: "", stderr: "", exitCode: 0 });
-    const container = createCliContainer({ fs: createMemFs({ "/repo/one.md": "# First" }), prompts: vi.fn(), env: { cwd, homeDir }, logger: () => {} });
+    const container = createCliContainer({ fs: await createMemFs({ "/repo/one.md": "# First" }), prompts: vi.fn(), env: { cwd, homeDir }, logger: () => {} });
     const program = createBaseProgram();
     registerExperimentCommand(program, container);
     await program.parseAsync(["node", "cli", "--yes", "experiment", "run", "one.md", "--after-plan", "Review", "--after-plan", "Verify"]);
     expect(sdkSpawn.autonomous).toHaveBeenCalledTimes(3);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.clearAllMocks();
     isCancelMock.mockReturnValue(false);
   });
@@ -625,7 +629,8 @@ describe("experiment run command", () => {
       options.onExperimentComplete?.(1, {
         commit: "abc123",
         status: "keep",
-        score: 2,
+        scores: { score: 2 },
+        agentOutput: "",
         output: "tests: score=2, passed=true",
         durationMs: 1500,
         timestamp: "2026-04-01T00:00:00.000Z"
@@ -642,7 +647,7 @@ describe("experiment run command", () => {
 
     let loggerOutput = "";
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -685,7 +690,7 @@ describe("experiment run command", () => {
 
   it("passes runtime flags to the experiment SDK", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -721,7 +726,7 @@ describe("experiment run command", () => {
 
   it("passes worktree flags to the experiment SDK", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -752,7 +757,7 @@ describe("experiment run command", () => {
 
   it("rejects malformed max-experiments values before starting the loop", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -782,7 +787,7 @@ describe("experiment run command", () => {
   it("previews experiment runs without executing the loop", async () => {
     const logs: string[] = [];
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -813,7 +818,7 @@ describe("experiment run command", () => {
 
   it("runs multiple positional experiment docs sequentially", async () => {
     const container = createCliContainer({
-      fs: createMemFs({ "/repo/docs/a.md": "# A", "/repo/docs/b.md": "# B" }),
+      fs: await createMemFs({ "/repo/docs/a.md": "# A", "/repo/docs/b.md": "# B" }),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -845,7 +850,7 @@ describe("experiment run command", () => {
 
   it("discovers the first doc and default agent with --yes", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/plan-b.md": experimentPlanDoc("B"),
         "/repo/docs/plans/plan-a.md": experimentPlanDoc("A")
       }),
@@ -868,7 +873,7 @@ describe("experiment run command", () => {
   });
 
   it("uses core.defaultAgent for experiment run with --yes and preserves the model", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": "# Loop"
     });
     const container = createCliContainer({
@@ -877,17 +882,13 @@ describe("experiment run command", () => {
       env: { cwd, homeDir },
       logger: () => {}
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      container.env.configPath,
-      `${JSON.stringify(
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, container.env.configPath, new TextEncoder().encode(`${JSON.stringify(
         { core: { defaultAgent: "claude-code:anthropic/claude-sonnet-4.6" } },
         null,
         2
       )}
-`,
-      { encoding: "utf8" }
-    );
+`), {  });
     const program = createBaseProgram();
     registerExperimentCommand(program, container);
 
@@ -904,7 +905,7 @@ describe("experiment run command", () => {
 
   it("prompts for the experiment agent when core.defaultAgent exists without --yes", async () => {
     selectMock.mockResolvedValueOnce("codex");
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": "# Loop"
     });
     const container = createCliContainer({
@@ -913,17 +914,13 @@ describe("experiment run command", () => {
       env: { cwd, homeDir },
       logger: () => {}
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      container.env.configPath,
-      `${JSON.stringify(
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, container.env.configPath, new TextEncoder().encode(`${JSON.stringify(
         { core: { defaultAgent: "claude-code:anthropic/claude-sonnet-4.6" } },
         null,
         2
       )}
-`,
-      { encoding: "utf8" }
-    );
+`), {  });
     const program = createBaseProgram();
     registerExperimentCommand(program, container);
 
@@ -945,7 +942,7 @@ describe("experiment run command", () => {
   });
 
   it("prefers the single frontmatter agent over core.defaultAgent and --yes for experiment run", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": [
         "---",
         "agent: claude:anthropic/claude-sonnet-4.6",
@@ -959,12 +956,8 @@ describe("experiment run command", () => {
       env: { cwd, homeDir },
       logger: () => {}
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      container.env.configPath,
-      `${JSON.stringify({ core: { defaultAgent: "codex" } }, null, 2)}\n`,
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, container.env.configPath, new TextEncoder().encode(`${JSON.stringify({ core: { defaultAgent: "codex" } }, null, 2)}\n`), {  });
     const program = createBaseProgram();
     registerExperimentCommand(program, container);
 
@@ -981,7 +974,7 @@ describe("experiment run command", () => {
 
   it("discovers docs from the shared plan directory config when it points home", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/.poe-code/config.json": JSON.stringify({
           plan: { plan_directory: "~/docs/plans" }
         }),
@@ -1009,7 +1002,7 @@ describe("experiment run command", () => {
     selectMock.mockResolvedValueOnce("docs/plans/plan-a.md").mockResolvedValueOnce("codex");
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/plan-b.md": experimentPlanDoc("B"),
         "/repo/docs/plans/plan-a.md": experimentPlanDoc("A")
       }),
@@ -1052,7 +1045,7 @@ describe("experiment run command", () => {
 
   it("rejects missing doc selection in non-interactive mode", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/plan-a.md": experimentPlanDoc("A")
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1076,7 +1069,7 @@ describe("experiment run command", () => {
 
   it("rejects missing run agent selection in non-interactive mode", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1101,7 +1094,7 @@ describe("experiment run command", () => {
 
   it("preserves multi-agent frontmatter arrays for experiment run", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": ["---", "agent:", "  - claude", "  - codex", "---", "# Loop"].join(
           "\n"
         )
@@ -1126,7 +1119,7 @@ describe("experiment run command", () => {
 
   it("preserves comma-separated CLI agents for experiment run", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "---\nagent: [goose, codex]\n---\n# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1157,7 +1150,7 @@ describe("experiment run command", () => {
 
   it("rejects unsupported single CLI agents with a validation error", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1185,7 +1178,7 @@ describe("experiment run command", () => {
 
   it("fails fast on unknown single frontmatter agents", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": ["---", "agent: mystery-agent", "---", "# Loop"].join("\n")
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1205,7 +1198,7 @@ describe("experiment run command", () => {
 
   it("fails before prompting when no experiment docs exist", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -1257,7 +1250,7 @@ describe("experiment run command", () => {
     });
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1322,7 +1315,7 @@ describe("experiment run command", () => {
     vi.mocked(createDashboard).mockReturnValueOnce(dashboardMock.dashboard);
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/.poe-code/config.json": JSON.stringify({
           experiment: { tui: true }
         }),
@@ -1362,7 +1355,7 @@ describe("experiment run command", () => {
     vi.setSystemTime(new Date(0));
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/.poe-code/config.json": JSON.stringify({
           experiment: { tui: true }
         }),
@@ -1406,7 +1399,7 @@ describe("experiment run command", () => {
     vi.mocked(createDashboard).mockReturnValueOnce(dashboardMock.dashboard);
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1449,7 +1442,7 @@ describe("experiment run command", () => {
     vi.setSystemTime(new Date(0));
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1490,7 +1483,7 @@ describe("experiment run command", () => {
 
   it("falls back to the logger path when --tui is used without a TTY stdout", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1571,7 +1564,7 @@ describe("experiment run command", () => {
     });
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1662,7 +1655,7 @@ describe("experiment run command", () => {
 
     const logs: string[] = [];
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1717,7 +1710,7 @@ describe("experiment run command", () => {
 
       const logs: string[] = [];
       const container = createCliContainer({
-        fs: createMemFs({
+        fs: await createMemFs({
           "/repo/docs/loop.md": "# Loop"
         }),
         prompts: vi.fn().mockResolvedValue({}),
@@ -1753,7 +1746,7 @@ describe("experiment run command", () => {
 });
 
 describe("experiment journal command", () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.clearAllMocks();
     isCancelMock.mockReturnValue(false);
   });
@@ -1763,7 +1756,8 @@ describe("experiment journal command", () => {
       {
         commit: "abc1234",
         status: "keep",
-        score: 2,
+        scores: { score: 2 },
+        agentOutput: "",
         output: "tests: score=2, passed=true",
         durationMs: 1500,
         timestamp: "2026-04-01T00:00:00.000Z"
@@ -1771,7 +1765,8 @@ describe("experiment journal command", () => {
       {
         commit: "def5678",
         status: "discard",
-        score: 1,
+        scores: { score: 1 },
+        agentOutput: "",
         output: "tests: score=1, passed=true",
         durationMs: 900,
         timestamp: "2026-04-01T00:10:00.000Z"
@@ -1780,7 +1775,7 @@ describe("experiment journal command", () => {
 
     let loggerOutput = "";
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1806,7 +1801,7 @@ describe("experiment journal command", () => {
   });
 
   it("does not repair invalid project config while displaying a journal", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": "# Loop",
       "/repo/.poe-code/config.json": "{ invalid json\n"
     });
@@ -1823,14 +1818,14 @@ describe("experiment journal command", () => {
       program.parseAsync(["node", "cli", "experiment", "journal", "docs/loop.md"])
     ).rejects.toThrow();
 
-    await expect(fs.readFile(container.env.projectConfigPath, "utf8")).resolves.toBe(
+    await expect(readFuseFile(fs, container.env.projectConfigPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       "{ invalid json\n"
     );
-    await expect(fs.readdir("/repo/.poe-code")).resolves.toEqual(["config.json"]);
+    await expect(readFuseDirectory(fs, "/repo/.poe-code").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
   });
 
   it("does not repair invalid project config while previewing a journal entry", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": "# Loop",
       "/repo/.poe-code/config.json": "{ invalid json\n"
     });
@@ -1859,15 +1854,15 @@ describe("experiment journal command", () => {
       ])
     ).rejects.toThrow();
 
-    await expect(fs.readFile(container.env.projectConfigPath, "utf8")).resolves.toBe(
+    await expect(readFuseFile(fs, container.env.projectConfigPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       "{ invalid json\n"
     );
-    await expect(fs.readdir("/repo/.poe-code")).resolves.toEqual(["config.json"]);
+    await expect(readFuseDirectory(fs, "/repo/.poe-code").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
   });
 
   it("rejects journal scores with non-numeric metric values", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1899,7 +1894,7 @@ describe("experiment journal command", () => {
 
   it("rejects journal duration values with trailing text", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -1931,7 +1926,7 @@ describe("experiment journal command", () => {
 
   it("discovers the first doc with --yes", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/plan-b.md": experimentPlanDoc("B"),
         "/repo/docs/plans/plan-a.md": experimentPlanDoc("A")
       }),
@@ -1954,7 +1949,7 @@ describe("experiment journal command", () => {
 });
 
 describe("experiment validate command", () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.clearAllMocks();
     isCancelMock.mockReturnValue(false);
   });
@@ -1962,7 +1957,7 @@ describe("experiment validate command", () => {
   it("validates a valid experiment doc and reports success", async () => {
     let loggerOutput = "";
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": [
           "---",
           "agent: claude-code",
@@ -1996,7 +1991,7 @@ describe("experiment validate command", () => {
   });
 
   it("does not repair invalid project config while previewing validation", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": [
         "---",
         "agent: claude-code",
@@ -2022,15 +2017,15 @@ describe("experiment validate command", () => {
       program.parseAsync(["node", "cli", "--dry-run", "experiment", "validate", "docs/loop.md"])
     ).rejects.toThrow();
 
-    await expect(fs.readFile(container.env.projectConfigPath, "utf8")).resolves.toBe(
+    await expect(readFuseFile(fs, container.env.projectConfigPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       "{ invalid json\n"
     );
-    await expect(fs.readdir("/repo/.poe-code")).resolves.toEqual(["config.json"]);
+    await expect(readFuseDirectory(fs, "/repo/.poe-code").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
   });
 
   it("reports errors for missing required fields", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/bad.md": [
           "---",
           "baseline: null",
@@ -2056,7 +2051,7 @@ describe("experiment validate command", () => {
 
   it("reports status inconsistency when kept exceeds experiment count", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/inconsistent.md": [
           "---",
           "agent: claude-code",
@@ -2087,7 +2082,7 @@ describe("experiment validate command", () => {
   it("validates a chain of metrics", async () => {
     let loggerOutput = "";
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/chain.md": [
           "---",
           "agent: claude-code",
@@ -2126,7 +2121,7 @@ describe("experiment validate command", () => {
   it("discovers doc with --yes", async () => {
     let loggerOutput = "";
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/plan-a.md": [
           "---",
           "kind: experiment",
@@ -2161,9 +2156,9 @@ describe("experiment validate command", () => {
 });
 
 describe("experiment plan directory help surface", () => {
-  it("lists the plan directory query as a verb command keeping plan-path as an alias", () => {
+  it("lists the plan directory query as a verb command keeping plan-path as an alias", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd: "/repo", homeDir: "/home/test" },
       logger: () => {}
@@ -2181,9 +2176,9 @@ describe("experiment plan directory help surface", () => {
     ]);
   });
 
-  it("does not add plan-path to the options of experiment subcommands", () => {
+  it("does not add plan-path to the options of experiment subcommands", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd: "/repo", homeDir: "/home/test" },
       logger: () => {}
@@ -2196,9 +2191,9 @@ describe("experiment plan directory help surface", () => {
     expect(experiment.options.map((option) => option.long)).not.toContain("--plan-path");
   });
 
-  it("describes install without leaking the internal skill path", () => {
+  it("describes install without leaking the internal skill path", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd: "/repo", homeDir: "/home/test" },
       logger: () => {}
@@ -2218,12 +2213,12 @@ describe("experiment plan directory help surface", () => {
 });
 
 describe("experiment plan-path command", () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.restoreAllMocks();
   });
 
   it("prints the resolved plans path for the verb-form command", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const container = createCliContainer({
       fs,
@@ -2240,7 +2235,7 @@ describe("experiment plan-path command", () => {
   });
 
   it("prints the resolved plans path", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const container = createCliContainer({
       fs,
@@ -2257,7 +2252,7 @@ describe("experiment plan-path command", () => {
   });
 
   it("does not repair invalid project config while printing the plan path", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/.poe-code/config.json": "{ invalid json\n"
     });
     const writeSpy = vi.spyOn(process.stdout, "write").mockReturnValue(true);
@@ -2273,15 +2268,15 @@ describe("experiment plan-path command", () => {
     await expect(program.parseAsync(["node", "cli", "experiment", "plan-path"])).rejects.toThrow();
 
     expect(writeSpy).not.toHaveBeenCalled();
-    await expect(fs.readFile(container.env.projectConfigPath, "utf8")).resolves.toBe(
+    await expect(readFuseFile(fs, container.env.projectConfigPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       "{ invalid json\n"
     );
-    await expect(fs.readdir("/repo/.poe-code")).resolves.toEqual(["config.json"]);
+    await expect(readFuseDirectory(fs, "/repo/.poe-code").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
   });
 });
 
 describe("experiment install command", () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.clearAllMocks();
     isCancelMock.mockReturnValue(false);
   });
@@ -2295,7 +2290,7 @@ describe("experiment install command", () => {
   });
 
   it("installs the experiment skill and scaffolds local experiments directory", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -2316,16 +2311,16 @@ describe("experiment install command", () => {
     ]);
 
     await expect(
-      fs.readFile("/repo/.claude/skills/poe-code-experiment-plan/SKILL.md", "utf8")
+      readFuseFile(fs, "/repo/.claude/skills/poe-code-experiment-plan/SKILL.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
     ).resolves.toBe(experimentSkillPlan + "\n\n" + skillPlanConfigSection("experiment"));
-    await expect(fs.stat("/repo/.poe-code/experiments")).resolves.toBeDefined();
-    await expect(fs.readFile("/repo/.poe-code/experiments/run.yaml", "utf8")).resolves.toBe(
+    await expect(statFusePath(fs, "/repo/.poe-code/experiments")).resolves.toBeDefined();
+    await expect(readFuseFile(fs, "/repo/.poe-code/experiments/run.yaml").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       experimentRunYaml
     );
   });
 
   it("skips an existing experiment skill instead of failing without --force", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/.claude/skills/poe-code-experiment-plan/SKILL.md": "# Customized\n"
     });
     const logs: string[] = [];
@@ -2349,7 +2344,7 @@ describe("experiment install command", () => {
     ]);
 
     await expect(
-      fs.readFile("/repo/.claude/skills/poe-code-experiment-plan/SKILL.md", "utf8")
+      readFuseFile(fs, "/repo/.claude/skills/poe-code-experiment-plan/SKILL.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
     ).resolves.toBe("# Customized\n");
     expect(
       logs.some((message) =>
@@ -2359,7 +2354,7 @@ describe("experiment install command", () => {
   });
 
   it("overwrites an existing experiment skill with --force and shows the diff", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/.claude/skills/poe-code-experiment-plan/SKILL.md": "# Customized\n"
     });
     const logs: string[] = [];
@@ -2384,7 +2379,7 @@ describe("experiment install command", () => {
     ]);
 
     await expect(
-      fs.readFile("/repo/.claude/skills/poe-code-experiment-plan/SKILL.md", "utf8")
+      readFuseFile(fs, "/repo/.claude/skills/poe-code-experiment-plan/SKILL.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
     ).resolves.toBe(experimentSkillPlan + "\n\n" + skillPlanConfigSection("experiment"));
     expect(
       logs.some((message) =>
@@ -2395,7 +2390,7 @@ describe("experiment install command", () => {
   });
 
   it("reports a forced experiment skill overwrite as a dry-run overwrite", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/.claude/skills/poe-code-experiment-plan/SKILL.md": "# Customized\n"
     });
     const logs: string[] = [];
@@ -2421,7 +2416,7 @@ describe("experiment install command", () => {
     ]);
 
     await expect(
-      fs.readFile("/repo/.claude/skills/poe-code-experiment-plan/SKILL.md", "utf8")
+      readFuseFile(fs, "/repo/.claude/skills/poe-code-experiment-plan/SKILL.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
     ).resolves.toBe("# Customized\n");
     expect(
       logs.some((message) =>
@@ -2431,14 +2426,16 @@ describe("experiment install command", () => {
   });
 
   it("does not treat inherited stat codes as missing experiment install paths", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const statError = new Error("experiment stat denied");
-    const originalStat = fs.stat.bind(fs);
-    vi.spyOn(fs, "stat").mockImplementation(async (filePath) => {
+    await mkdirFusePath(fs, "/repo/.poe-code", { recursive: true });
+    const lookup = fs.lookup.bind(fs);
+    vi.spyOn(fs, "lookup").mockImplementation(async (parent, name, options) => {
+      const filePath = await entryPath(fs, parent, name);
       if (String(filePath) === "/repo/.poe-code/experiments") {
         throw statError;
       }
-      return originalStat(filePath);
+      return lookup(parent, name, options);
     });
     const container = createCliContainer({
       fs,
@@ -2465,13 +2462,22 @@ describe("experiment install command", () => {
   });
 
   it("does not install the skill when run.yaml scaffolding fails", async () => {
-    const fs = createMemFs();
-    const writeFile = fs.writeFile.bind(fs);
-    vi.spyOn(fs, "writeFile").mockImplementation(async (filePath, data, options) => {
+    const fs = await createMemFs();
+    const paths = new Map<FuseInode, string>();
+    const create = fs.create!.bind(fs);
+    vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
+      const path = await entryPath(fs, parent, name);
+      const entry = await create(parent, name, options);
+      paths.set(entry.ino, path);
+      return entry;
+    });
+    const write = fs.write!.bind(fs);
+    vi.spyOn(fs, "write").mockImplementation(async (ino, handle, offset, data, options) => {
+      const filePath = paths.get(ino) ?? "";
       if (filePath === "/repo/.poe-code/experiments/run.yaml") {
         throw new Error("run.yaml write failed");
       }
-      await writeFile(filePath, data, options);
+      return write(ino, handle, offset, data, options);
     });
     const container = createCliContainer({
       fs,
@@ -2497,22 +2503,65 @@ describe("experiment install command", () => {
     });
 
     await expect(
-      fs.readFile("/repo/.claude/skills/poe-code-experiment-plan/SKILL.md", "utf8")
+      readFuseFile(fs, "/repo/.claude/skills/poe-code-experiment-plan/SKILL.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
     ).rejects.toThrow();
-    await expect(fs.stat("/repo/.poe-code/experiments")).rejects.toThrow();
+    await expect(statFusePath(fs, "/repo/.poe-code/experiments")).rejects.toThrow();
+  });
+
+  it.each(["file", "directory", "child"])("preserves foreign scaffold data during experiment rollback (%s)", async (kind) => {
+    const directory = "/repo/.poe-code/experiments";
+    const target = `${directory}/run.yaml`;
+    const fs = await createMemFs();
+    const create = fs.create!.bind(fs);
+    let failed = false;
+    vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
+      const entry = await entryPath(fs, parent, name);
+      if (!failed && entry.includes("poe-code-experiment-plan")) {
+        failed = true;
+        const folder = directory;
+        if (kind === "file") {
+          await renameFusePath(fs, target, `${target}.moved`);
+          await writeFuseFile(fs, target, new TextEncoder().encode("foreign"));
+        } else if (kind === "directory") {
+          await renameFusePath(fs, folder, `${folder}.moved`);
+          await mkdirFusePath(fs, folder);
+          await writeFuseFile(fs, `${folder}/foreign`, new TextEncoder().encode("foreign"));
+        } else {
+          await writeFuseFile(fs, `${folder}/foreign`, new TextEncoder().encode("foreign"));
+        }
+        throw new Error("injected skill failure");
+      }
+      return create(parent, name, options);
+    });
+    const container = createCliContainer({ fs, prompts: vi.fn(), env: { cwd, homeDir }, logger: () => {} });
+    const program = createBaseProgram();
+    registerExperimentCommand(program, container);
+    await expect(program.parseAsync(["node", "cli", "experiment", "install", "--agent", "claude-code", "--local"])).rejects.toThrow("injected skill failure");
+    expect(failed).toBe(true);
+    const foreign = kind === "file" ? target : `${directory}/foreign`;
+    expect(new TextDecoder().decode(await readFuseFile(fs, foreign))).toBe("foreign");
   });
 
   it("cleans a partial run.yaml when scaffolding fails in an existing experiments directory", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/.poe-code/experiments/existing.md": "# Existing\n"
     });
-    const writeFile = fs.writeFile.bind(fs);
-    vi.spyOn(fs, "writeFile").mockImplementation(async (filePath, data, options) => {
+    const paths = new Map<FuseInode, string>();
+    const create = fs.create!.bind(fs);
+    vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
+      const path = await entryPath(fs, parent, name);
+      const entry = await create(parent, name, options);
+      paths.set(entry.ino, path);
+      return entry;
+    });
+    const write = fs.write!.bind(fs);
+    vi.spyOn(fs, "write").mockImplementation(async (ino, handle, offset, data, options) => {
+      const filePath = paths.get(ino) ?? "";
       if (filePath === "/repo/.poe-code/experiments/run.yaml") {
-        await writeFile(filePath, "partial run yaml\n", options);
+        await write(ino, handle, offset, new TextEncoder().encode("partial run yaml\n"), options);
         throw new Error("run.yaml write failed");
       }
-      await writeFile(filePath, data, options);
+      return write(ino, handle, offset, data, options);
     });
     const container = createCliContainer({
       fs,
@@ -2537,10 +2586,10 @@ describe("experiment install command", () => {
       ).rejects.toThrow("run.yaml write failed");
     });
 
-    await expect(fs.readFile("/repo/.poe-code/experiments/existing.md", "utf8")).resolves.toBe(
+    await expect(readFuseFile(fs, "/repo/.poe-code/experiments/existing.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       "# Existing\n"
     );
-    await expect(fs.readFile("/repo/.poe-code/experiments/run.yaml", "utf8")).rejects.toMatchObject(
+    await expect(readFuseFile(fs, "/repo/.poe-code/experiments/run.yaml").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).rejects.toMatchObject(
       { code: "ENOENT" }
     );
   });
@@ -2548,15 +2597,13 @@ describe("experiment install command", () => {
   it("does not follow a run.yaml symlink inserted before experiment scaffolding", async () => {
     const runYamlPath = "/repo/.poe-code/experiments/run.yaml";
     const outsidePath = "/outside/run.yaml";
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [outsidePath]: "outside-state\n"
     });
-    const writeFile = fs.writeFile.bind(fs);
-    vi.spyOn(fs, "writeFile").mockImplementation(async (filePath, data, options) => {
-      if (filePath === runYamlPath) {
-        await replaceWithSymlink(fs, runYamlPath, outsidePath);
-      }
-      await writeFile(filePath, data, options);
+    const create = fs.create!.bind(fs);
+    vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
+      if (await entryPath(fs, parent, name) === runYamlPath) await replaceWithSymlink(fs, runYamlPath, outsidePath);
+      return create(parent, name, options);
     });
     const container = createCliContainer({
       fs,
@@ -2579,15 +2626,15 @@ describe("experiment install command", () => {
       ])
     ).rejects.toMatchObject({ code: "EEXIST" });
 
-    await expect(fs.readFile(outsidePath, "utf8")).resolves.toBe("outside-state\n");
+    await expect(readFuseFile(fs, outsidePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe("outside-state\n");
     await expect(
-      fs.readFile("/repo/.claude/skills/poe-code-experiment-plan/SKILL.md", "utf8")
+      readFuseFile(fs, "/repo/.claude/skills/poe-code-experiment-plan/SKILL.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
     ).rejects.toThrow();
-    await expect(fs.stat("/repo/.poe-code/experiments")).rejects.toThrow();
+    expect((await statFusePath(fs, runYamlPath, { followFinal: false })).type).toBe("symlink");
   });
 
   it("defaults to claude-code and local scope with --yes", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -2600,16 +2647,16 @@ describe("experiment install command", () => {
     await program.parseAsync(["node", "cli", "--yes", "experiment", "install"]);
 
     await expect(
-      fs.readFile("/repo/.claude/skills/poe-code-experiment-plan/SKILL.md", "utf8")
+      readFuseFile(fs, "/repo/.claude/skills/poe-code-experiment-plan/SKILL.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
     ).resolves.toBe(experimentSkillPlan + "\n\n" + skillPlanConfigSection("experiment"));
-    await expect(fs.stat("/repo/.poe-code/experiments")).resolves.toBeDefined();
-    await expect(fs.readFile("/repo/.poe-code/experiments/run.yaml", "utf8")).resolves.toBe(
+    await expect(statFusePath(fs, "/repo/.poe-code/experiments")).resolves.toBeDefined();
+    await expect(readFuseFile(fs, "/repo/.poe-code/experiments/run.yaml").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       experimentRunYaml
     );
   });
 
   it("does not repair invalid global config while previewing experiment installation", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/home/test/.poe-code/config.json": "{ invalid json\n"
     });
     const container = createCliContainer({
@@ -2625,25 +2672,21 @@ describe("experiment install command", () => {
       program.parseAsync(["node", "cli", "--dry-run", "--yes", "experiment", "install", "--local"])
     ).rejects.toThrow();
 
-    await expect(fs.readFile(container.env.configPath, "utf8")).resolves.toBe("{ invalid json\n");
-    await expect(fs.readdir("/home/test/.poe-code")).resolves.toEqual(["config.json"]);
+    await expect(readFuseFile(fs, container.env.configPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe("{ invalid json\n");
+    await expect(readFuseDirectory(fs, "/home/test/.poe-code").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
   });
 
   it("uses core.defaultAgent for install with --yes and drops the model portion", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      container.env.configPath,
-      `${JSON.stringify({ core: { defaultAgent: "codex:openai/gpt-5.4" } }, null, 2)}
-`,
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, container.env.configPath, new TextEncoder().encode(`${JSON.stringify({ core: { defaultAgent: "codex:openai/gpt-5.4" } }, null, 2)}
+`), {  });
     const program = createBaseProgram();
     registerExperimentCommand(program, container);
 
@@ -2651,12 +2694,12 @@ describe("experiment install command", () => {
 
     expect(selectMock).not.toHaveBeenCalled();
     await expect(
-      fs.readFile("/repo/.codex/skills/poe-code-experiment-plan/SKILL.md", "utf8")
+      readFuseFile(fs, "/repo/.codex/skills/poe-code-experiment-plan/SKILL.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
     ).resolves.toBe(experimentSkillPlan + "\n\n" + skillPlanConfigSection("experiment"));
   });
 
   it("rejects --local and --global together", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -2673,7 +2716,7 @@ describe("experiment install command", () => {
 
   it("rejects missing install agent selection in non-interactive mode", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -2694,7 +2737,7 @@ describe("experiment install command", () => {
 
   it("rejects missing install scope selection in non-interactive mode", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -2716,7 +2759,7 @@ describe("experiment install command", () => {
   });
 
   it("installs to global scope when --global is specified", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -2737,19 +2780,19 @@ describe("experiment install command", () => {
     ]);
 
     await expect(
-      fs.readFile("/home/test/.claude/skills/poe-code-experiment-plan/SKILL.md", "utf8")
+      readFuseFile(fs, "/home/test/.claude/skills/poe-code-experiment-plan/SKILL.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
     ).resolves.toBe(experimentSkillPlan + "\n\n" + skillPlanConfigSection("experiment"));
-    await expect(fs.stat("/home/test/.poe-code/experiments")).resolves.toBeDefined();
-    await expect(fs.readFile("/home/test/.poe-code/experiments/run.yaml", "utf8")).resolves.toBe(
+    await expect(statFusePath(fs, "/home/test/.poe-code/experiments")).resolves.toBeDefined();
+    await expect(readFuseFile(fs, "/home/test/.poe-code/experiments/run.yaml").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       experimentRunYaml
     );
   });
 
   it("does not recreate experiments directory if it already exists", async () => {
-    const fs = createMemFs();
-    await fs.mkdir("/repo/.poe-code/experiments", { recursive: true });
-    await fs.writeFile("/repo/.poe-code/experiments/existing.md", "# Existing", {
-      encoding: "utf8"
+    const fs = await createMemFs();
+    await mkdirFusePath(fs, "/repo/.poe-code/experiments", { recursive: true });
+    await writeFuseFile(fs, "/repo/.poe-code/experiments/existing.md", new TextEncoder().encode("# Existing"), {
+
     });
 
     let loggerOutput = "";
@@ -2774,17 +2817,17 @@ describe("experiment install command", () => {
       "--local"
     ]);
 
-    await expect(fs.readFile("/repo/.poe-code/experiments/existing.md", "utf8")).resolves.toBe(
+    await expect(readFuseFile(fs, "/repo/.poe-code/experiments/existing.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       "# Existing"
     );
     await expect(
-      fs.readFile("/repo/.claude/skills/poe-code-experiment-plan/SKILL.md", "utf8")
+      readFuseFile(fs, "/repo/.claude/skills/poe-code-experiment-plan/SKILL.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
     ).resolves.toBe(experimentSkillPlan + "\n\n" + skillPlanConfigSection("experiment"));
     const lines = loggerOutput.split("\n");
     expect(
       lines.some((l) => l.includes("Create: .poe-code/experiments") && !l.includes("run.yaml"))
     ).toBe(false);
-    await expect(fs.readFile("/repo/.poe-code/experiments/run.yaml", "utf8")).resolves.toBe(
+    await expect(readFuseFile(fs, "/repo/.poe-code/experiments/run.yaml").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       experimentRunYaml
     );
   });
@@ -2795,7 +2838,7 @@ describe("ralph run command", () => {
     const ui = createDashboardMock();
     vi.mocked(createDashboard).mockReturnValueOnce(ui.dashboard);
     const container = createCliContainer({
-      fs: createMemFs({ "/repo/one.md": "# First", "/repo/two.md": "# Second", "/repo/three.md": "# Third" }),
+      fs: await createMemFs({ "/repo/one.md": "# First", "/repo/two.md": "# Second", "/repo/three.md": "# Third" }),
       prompts: vi.fn(), env: { cwd, homeDir }, logger: () => {}
     });
     vi.mocked(sdkSpawn).mockImplementation(() => ({
@@ -2826,16 +2869,16 @@ describe("ralph run command", () => {
       return { docPath: input.docPath, stopReason: "max_iterations", iterationsCompleted: 1, totalDurationMs: 0 };
     });
     vi.mocked(sdkSpawn.autonomous).mockResolvedValue({ stdout: "", stderr: "", exitCode: 0 });
-    const container = createCliContainer({ fs: createMemFs({ "/repo/one.md": "# First" }), prompts: vi.fn(), env: { cwd, homeDir }, logger: () => {} });
+    const container = createCliContainer({ fs: await createMemFs({ "/repo/one.md": "# First" }), prompts: vi.fn(), env: { cwd, homeDir }, logger: () => {} });
     const program = createBaseProgram();
     registerRalphCommand(program, container);
     await program.parseAsync(["node", "cli", "--yes", "ralph", "run", "one.md", "--after-plan", "Review", "--after-plan", "Verify"]);
     expect(sdkSpawn.autonomous).toHaveBeenCalledTimes(3);
-    expect(vi.mocked(sdkSpawn.autonomous).mock.calls[1]?.[1].prompt).toContain("Review");
-    expect(vi.mocked(sdkSpawn.autonomous).mock.calls[2]?.[1].prompt).toContain("Verify");
+    expect(vi.mocked(sdkSpawn.autonomous).mock.calls[1]?.[1]).toMatchObject({ prompt: expect.stringContaining("Review") });
+    expect(vi.mocked(sdkSpawn.autonomous).mock.calls[2]?.[1]).toMatchObject({ prompt: expect.stringContaining("Verify") });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.clearAllMocks();
     isCancelMock.mockReturnValue(false);
     process.exitCode = undefined;
@@ -2844,7 +2887,7 @@ describe("ralph run command", () => {
 
   it("calls the Ralph SDK with explicit CLI options", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -2882,7 +2925,7 @@ describe("ralph run command", () => {
 
   it("passes ralph archive config to the SDK", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/.poe-code/config.json": JSON.stringify({
           ralph: { "auto-archive": false }
         }),
@@ -2916,7 +2959,7 @@ describe("ralph run command", () => {
 
   it("lets --archive override disabled ralph archive config", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/.poe-code/config.json": JSON.stringify({
           ralph: { "auto-archive": false }
         }),
@@ -2951,7 +2994,7 @@ describe("ralph run command", () => {
 
   it("passes worktree flags to the Ralph SDK run", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -2985,7 +3028,7 @@ describe("ralph run command", () => {
   it("does not execute Ralph loops during dry-run previews", async () => {
     const logs: string[] = [];
     const container = createCliContainer({
-      fs: createMemFs({ "/repo/docs/loop.md": "# Loop" }),
+      fs: await createMemFs({ "/repo/docs/loop.md": "# Loop" }),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: (message) => logs.push(message)
@@ -3001,7 +3044,7 @@ describe("ralph run command", () => {
 
   it("runs multiple positional Ralph docs sequentially", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/a.md": "# A",
         "/repo/docs/b.md": "# B"
       }),
@@ -3038,7 +3081,7 @@ describe("ralph run command", () => {
   });
 
   it("does not recover invalid global config during dry-run previews", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/home/test/.poe-code/config.json": "{invalid json",
       "/repo/docs/loop.md": "---\nagent: claude-code\niterations: 1\n---\n# Loop"
     });
@@ -3054,16 +3097,16 @@ describe("ralph run command", () => {
     await expect(
       program.parseAsync(["node", "cli", "--dry-run", "--yes", "ralph", "run", "docs/loop.md"])
     ).rejects.toThrow(SyntaxError);
-    await expect(fs.readFile("/home/test/.poe-code/config.json", "utf8")).resolves.toBe(
+    await expect(readFuseFile(fs, "/home/test/.poe-code/config.json").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       "{invalid json"
     );
-    await expect(fs.readdir("/home/test/.poe-code")).resolves.toEqual(["config.json"]);
+    await expect(readFuseDirectory(fs, "/home/test/.poe-code").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
     expect(vi.mocked(sdkRunRalph)).not.toHaveBeenCalled();
   });
 
   it("passes runtime flags to the Ralph SDK", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -3104,7 +3147,7 @@ describe("ralph run command", () => {
 
   it("reads agent and iterations from frontmatter and skips prompts", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": [
           "---",
           "agent:",
@@ -3139,7 +3182,7 @@ describe("ralph run command", () => {
   });
 
   it("uses core.defaultAgent for ralph run with --yes when frontmatter omits agent", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": [
         "---",
         "iterations: 4",
@@ -3156,12 +3199,8 @@ describe("ralph run command", () => {
       env: { cwd, homeDir },
       logger: () => {}
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      container.env.configPath,
-      `${JSON.stringify({ core: { defaultAgent: "claude-code" } }, null, 2)}\n`,
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, container.env.configPath, new TextEncoder().encode(`${JSON.stringify({ core: { defaultAgent: "claude-code" } }, null, 2)}\n`), {  });
     const program = createBaseProgram();
     registerRalphCommand(program, container);
 
@@ -3180,7 +3219,7 @@ describe("ralph run command", () => {
 
   it("prompts for the Ralph agent when core.defaultAgent exists without --yes", async () => {
     selectMock.mockResolvedValueOnce("codex");
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": [
         "---",
         "iterations: 4",
@@ -3197,12 +3236,8 @@ describe("ralph run command", () => {
       env: { cwd, homeDir },
       logger: () => {}
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      container.env.configPath,
-      `${JSON.stringify({ core: { defaultAgent: "claude-code" } }, null, 2)}\n`,
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, container.env.configPath, new TextEncoder().encode(`${JSON.stringify({ core: { defaultAgent: "claude-code" } }, null, 2)}\n`), {  });
     const program = createBaseProgram();
     registerRalphCommand(program, container);
 
@@ -3226,7 +3261,7 @@ describe("ralph run command", () => {
   });
 
   it("prefers frontmatter agent over core.defaultAgent for ralph run", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": [
         "---",
         "agent: codex",
@@ -3244,12 +3279,8 @@ describe("ralph run command", () => {
       env: { cwd, homeDir },
       logger: () => {}
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      container.env.configPath,
-      `${JSON.stringify({ core: { defaultAgent: "claude-code" } }, null, 2)}\n`,
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, container.env.configPath, new TextEncoder().encode(`${JSON.stringify({ core: { defaultAgent: "claude-code" } }, null, 2)}\n`), {  });
     const program = createBaseProgram();
     registerRalphCommand(program, container);
 
@@ -3267,7 +3298,7 @@ describe("ralph run command", () => {
   });
 
   it("preserves the model from core.defaultAgent for ralph run with --yes", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": [
         "---",
         "iterations: 4",
@@ -3284,16 +3315,12 @@ describe("ralph run command", () => {
       env: { cwd, homeDir },
       logger: () => {}
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      container.env.configPath,
-      `${JSON.stringify(
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, container.env.configPath, new TextEncoder().encode(`${JSON.stringify(
         { core: { defaultAgent: "claude-code:anthropic/claude-sonnet-4.6" } },
         null,
         2
-      )}\n`,
-      { encoding: "utf8" }
-    );
+      )}\n`), {  });
     const program = createBaseProgram();
     registerRalphCommand(program, container);
 
@@ -3311,7 +3338,7 @@ describe("ralph run command", () => {
   });
 
   it("prefers core.defaultAgent over --yes for ralph run", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": [
         "---",
         "iterations: 4",
@@ -3328,12 +3355,8 @@ describe("ralph run command", () => {
       env: { cwd, homeDir },
       logger: () => {}
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      container.env.configPath,
-      `${JSON.stringify({ core: { defaultAgent: "codex" } }, null, 2)}\n`,
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, container.env.configPath, new TextEncoder().encode(`${JSON.stringify({ core: { defaultAgent: "codex" } }, null, 2)}\n`), {  });
     const program = createBaseProgram();
     registerRalphCommand(program, container);
 
@@ -3355,7 +3378,7 @@ describe("ralph run command", () => {
     promptTextMock.mockResolvedValue("4");
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/plan-b.md": ralphPlanDoc("B"),
         "/repo/docs/plans/plan-a.md": ralphPlanDoc("A")
       }),
@@ -3402,7 +3425,7 @@ describe("ralph run command", () => {
 
   it("rejects missing doc selection in non-interactive mode", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/plan-a.md": ralphPlanDoc("A")
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -3427,7 +3450,7 @@ describe("ralph run command", () => {
 
   it("rejects missing run agent selection in non-interactive mode", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": ["---", "iterations: 4", "---", "# Loop"].join("\n")
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -3453,7 +3476,7 @@ describe("ralph run command", () => {
 
   it("rejects missing run iterations in non-interactive mode", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": ["---", "agent: codex", "---", "# Loop"].join("\n")
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -3479,7 +3502,7 @@ describe("ralph run command", () => {
 
   it("rejects run iterations with trailing suffixes", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": ["---", "agent: codex", "iterations: 4", "---", "# Loop"].join("\n")
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -3501,7 +3524,7 @@ describe("ralph run command", () => {
     selectMock.mockResolvedValueOnce("docs/plans/plan-a.md");
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/plan-a.md": [
           "---",
           "kind: ralph",
@@ -3537,7 +3560,7 @@ describe("ralph run command", () => {
 
   it("lets CLI flags override frontmatter values", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": [
           "---",
           "agent: codex",
@@ -3578,7 +3601,7 @@ describe("ralph run command", () => {
 
   it("lets an explicit CLI agent override frontmatter array fan-out", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": [
           "---",
           "agent:",
@@ -3614,7 +3637,7 @@ describe("ralph run command", () => {
 
   it("fails before prompting for agent when no Ralph docs exist", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -3633,7 +3656,7 @@ describe("ralph run command", () => {
 
   it("uses defaults with --yes when frontmatter does not provide values", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/plan-b.md": ralphPlanDoc("B"),
         "/repo/docs/plans/plan-a.md": ralphPlanDoc("A")
       }),
@@ -3659,7 +3682,7 @@ describe("ralph run command", () => {
 
   it("fails fast on unknown agent names in frontmatter", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": [
           "---",
           "agent: mystery-agent",
@@ -3687,7 +3710,7 @@ describe("ralph run command", () => {
 
   it("rejects unknown CLI agent names with a validation error", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": [
           "---",
           "iterations: 4",
@@ -3732,7 +3755,7 @@ describe("ralph run command", () => {
     });
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -3792,7 +3815,7 @@ describe("ralph run command", () => {
     vi.mocked(createDashboard).mockReturnValueOnce(dashboardMock.dashboard);
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/.poe-code/config.json": JSON.stringify({
           ralph: { tui: true }
         }),
@@ -3832,7 +3855,7 @@ describe("ralph run command", () => {
     vi.setSystemTime(new Date(0));
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/.poe-code/config.json": JSON.stringify({
           ralph: { tui: true }
         }),
@@ -3876,7 +3899,7 @@ describe("ralph run command", () => {
     vi.mocked(createDashboard).mockReturnValueOnce(dashboardMock.dashboard);
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -3919,7 +3942,7 @@ describe("ralph run command", () => {
     vi.setSystemTime(new Date(0));
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -3960,7 +3983,7 @@ describe("ralph run command", () => {
 
   it("falls back to the logger path when --tui is used with non-terminal output", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -4017,7 +4040,7 @@ describe("ralph run command", () => {
 
     const logs: string[] = [];
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -4071,7 +4094,7 @@ describe("ralph run command", () => {
 
       const logs: string[] = [];
       const container = createCliContainer({
-        fs: createMemFs({
+        fs: await createMemFs({
           "/repo/docs/loop.md": "# Loop"
         }),
         prompts: vi.fn().mockResolvedValue({}),
@@ -4143,7 +4166,7 @@ describe("ralph run command", () => {
     });
 
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -4213,13 +4236,13 @@ describe("ralph run command", () => {
 });
 
 describe("ralph init command", () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.clearAllMocks();
     isCancelMock.mockReturnValue(false);
   });
 
   it("updates an existing doc preserving body and runtime status", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": [
         "---",
         "status:",
@@ -4252,7 +4275,7 @@ describe("ralph init command", () => {
       "5"
     ]);
 
-    const updated = await fs.readFile("/repo/docs/loop.md", "utf8");
+    const updated = await readFuseFile(fs, "/repo/docs/loop.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const parsed = parseFrontmatter(updated);
     expect(parsed.data).toEqual({
       agent: "codex",
@@ -4268,27 +4291,17 @@ describe("ralph init command", () => {
   it("does not follow a doc symlink inserted before config publish", async () => {
     const docPath = "/repo/docs/loop.md";
     const outsidePath = "/outside/loop.md";
-    const baseFs = createMemFs({
+    const baseFs = await createMemFs({
       [docPath]: "# My Plan\n\nBody",
       [outsidePath]: "outside-state\n"
     });
-    const fs: FileSystem = {
+    const fs: FuseFileSystem = {
       ...baseFs,
-      async writeFile(
-        filePath: string,
-        data: string | NodeJS.ArrayBufferView,
-        options?: { encoding?: BufferEncoding; flag?: string }
-      ): Promise<void> {
-        if (filePath === docPath) {
+      async rename(parent, name, destination, target, options) {
+        if (await entryPath(baseFs, destination, target) === docPath) {
           await replaceWithSymlink(baseFs, docPath, outsidePath);
         }
-        await baseFs.writeFile(filePath, data, options);
-      },
-      async rename(oldPath: string, newPath: string): Promise<void> {
-        if (newPath === docPath) {
-          await replaceWithSymlink(baseFs, docPath, outsidePath);
-        }
-        await baseFs.rename(oldPath, newPath);
+        return baseFs.rename!(parent, name, destination, target, options);
       }
     };
     const container = createCliContainer({
@@ -4312,9 +4325,9 @@ describe("ralph init command", () => {
       "5"
     ]);
 
-    expect(await fs.readFile(outsidePath, "utf8")).toBe("outside-state\n");
-    expect((await fs.lstat(docPath)).isSymbolicLink()).toBe(false);
-    const parsed = parseFrontmatter(await fs.readFile(docPath, "utf8"));
+    expect(await readFuseFile(fs, outsidePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe("outside-state\n");
+    expect((await statFusePath(fs, docPath, { followFinal: false })).type === "symlink").toBe(false);
+    const parsed = parseFrontmatter(await readFuseFile(fs, docPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(parsed.data).toMatchObject({
       agent: "codex",
       iterations: 5
@@ -4322,30 +4335,59 @@ describe("ralph init command", () => {
     expect(parsed.body).toBe("# My Plan\n\nBody");
   });
 
-  it("cleans a partial doc temp file when config publish fails", async () => {
+  it("publishes Ralph config into its retained parent when the directory moves", async () => {
+    const fs = await createMemFs({ "/repo/docs/loop.md": "# My Plan\n\nBody" });
+    const create = fs.create!.bind(fs);
+    let moved = false;
+    vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
+      const target = await entryPath(fs, parent, name);
+      const entry = await create(parent, name, options);
+      if (!moved && target.startsWith("/repo/docs/loop.md.")) {
+        moved = true;
+        await renameFusePath(fs, "/repo/docs", "/repo/old-docs");
+        await mkdirFusePath(fs, "/repo/docs");
+        await writeFuseFile(fs, "/repo/docs/loop.md", new TextEncoder().encode("foreign"));
+      }
+      return entry;
+    });
+    const container = createCliContainer({ fs, prompts: vi.fn(), env: { cwd, homeDir }, logger: () => {} });
+    const program = createBaseProgram();
+    registerRalphCommand(program, container);
+    await program.parseAsync(["node", "cli", "ralph", "init", "docs/loop.md", "--agent", "codex", "--iterations", "5"]);
+    expect(moved).toBe(true);
+    expect(new TextDecoder().decode(await readFuseFile(fs, "/repo/docs/loop.md"))).toBe("foreign");
+    expect(parseFrontmatter(new TextDecoder().decode(await readFuseFile(fs, "/repo/old-docs/loop.md"))).data).toMatchObject({ agent: "codex", iterations: 5 });
+  });
+
+  it.each([false, true])("cleans only its partial doc temp file when config publish fails (replacement=%s)", async (replace) => {
     const docPath = "/repo/docs/loop.md";
     const initial = "# My Plan\n\nBody";
-    const baseFs = createMemFs({
+    const baseFs = await createMemFs({
       [docPath]: initial
     });
     let temporaryPath: string | undefined;
-    const fs: FileSystem = {
+    let temporary: FuseInode | undefined;
+    const fs: FuseFileSystem = {
       ...baseFs,
-      async writeFile(
-        filePath: string,
-        data: string | NodeJS.ArrayBufferView,
-        options?: { encoding?: BufferEncoding; flag?: string }
-      ): Promise<void> {
-        if (
-          temporaryPath === undefined &&
-          filePath.startsWith(`${docPath}.${process.pid}.`) &&
-          filePath.endsWith(".tmp")
-        ) {
-          temporaryPath = filePath;
-          await baseFs.writeFile(filePath, "partial doc config\n", options);
+      async create(parent, name, options) {
+        const target = await entryPath(baseFs, parent, name);
+        const entry = await baseFs.create!(parent, name, options);
+        if (temporaryPath === undefined && target.startsWith(`${docPath}.${process.pid}.`) && target.endsWith(".tmp")) {
+          temporaryPath = target;
+          temporary = entry.ino;
+        }
+        return entry;
+      },
+      async write(ino, handle, offset, bytes, options) {
+        if (ino === temporary) {
+          await baseFs.write!(ino, handle, offset, new TextEncoder().encode("partial doc config\n"), options);
+          if (replace) {
+            await renameFusePath(baseFs, temporaryPath!, `${temporaryPath}.moved`);
+            await writeFuseFile(baseFs, temporaryPath!, new TextEncoder().encode("foreign"));
+          }
           throw new Error("doc config write failed");
         }
-        await baseFs.writeFile(filePath, data, options);
+        return baseFs.write!(ino, handle, offset, bytes, options);
       }
     };
     const container = createCliContainer({
@@ -4374,15 +4416,18 @@ describe("ralph init command", () => {
     });
 
     expect(temporaryPath).toBeDefined();
-    await expect(fs.readFile(docPath, "utf8")).resolves.toBe(initial);
-    await expect(fs.readFile(temporaryPath as string, "utf8")).rejects.toMatchObject({
-      code: "ENOENT"
-    });
+    await expect(readFuseFile(fs, docPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(initial);
+    if (replace) {
+      expect(new TextDecoder().decode(await readFuseFile(fs, temporaryPath!))).toBe("foreign");
+      expect(new TextDecoder().decode(await readFuseFile(fs, `${temporaryPath}.moved`))).toBe("partial doc config\n");
+    } else {
+      await expect(readFuseFile(fs, temporaryPath!)).rejects.toMatchObject({ code: "ENOENT" });
+    }
   });
 
   it("errors when the doc does not exist", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -4396,7 +4441,7 @@ describe("ralph init command", () => {
   });
 
   it("uses CLI prompts when agent and iterations are omitted", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/plans/plan-a.md": ralphPlanDoc("A")
     });
     selectMock.mockResolvedValueOnce("docs/plans/plan-a.md").mockResolvedValueOnce("codex");
@@ -4415,7 +4460,7 @@ describe("ralph init command", () => {
       stdin: true
     });
 
-    const updated = await fs.readFile("/repo/docs/plans/plan-a.md", "utf8");
+    const updated = await readFuseFile(fs, "/repo/docs/plans/plan-a.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const parsed = parseFrontmatter(updated);
     expect(parsed.data).toEqual({
       agent: "codex",
@@ -4428,7 +4473,7 @@ describe("ralph init command", () => {
   });
 
   it("uses defaults with --yes", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": "# A"
     });
     const container = createCliContainer({
@@ -4442,7 +4487,7 @@ describe("ralph init command", () => {
 
     await program.parseAsync(["node", "cli", "--yes", "ralph", "init", "docs/loop.md"]);
 
-    const updated = await fs.readFile("/repo/docs/loop.md", "utf8");
+    const updated = await readFuseFile(fs, "/repo/docs/loop.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const parsed = parseFrontmatter(updated);
     expect(parsed.data).toEqual({
       agent: "claude-code",
@@ -4458,7 +4503,7 @@ describe("ralph init command", () => {
 
   it("rejects missing init agent selection in non-interactive mode", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -4483,7 +4528,7 @@ describe("ralph init command", () => {
 
   it("rejects missing init iterations in non-interactive mode", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -4507,10 +4552,15 @@ describe("ralph init command", () => {
     expect(promptTextMock).not.toHaveBeenCalled();
   });
 
-  it("previews initialization without rewriting the document", async () => {
+  it.each(["file", "relative", "absolute"])("previews initialization without rewriting the document (%s)", async kind => {
+    const symlink = kind !== "file";
     const original = "# A\n";
     const logs: string[] = [];
-    const fs = createMemFs({ "/repo/docs/loop.md": original });
+    const fs = await createMemFs({ "/repo/docs/loop.md": original });
+    if (symlink) {
+      await renameFusePath(fs, "/repo/docs/loop.md", "/repo/docs/target.md");
+      await symlinkFusePath(fs, kind === "absolute" ? "/repo/docs/target.md" : "target.md", "/repo/docs/loop.md");
+    }
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -4530,22 +4580,25 @@ describe("ralph init command", () => {
       "docs/loop.md"
     ]);
 
-    await expect(fs.readFile("/repo/docs/loop.md", "utf8")).resolves.toBe(original);
+    await expect(readFuseFile(fs, "/repo/docs/loop.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(original);
+    expect((await statFusePath(fs, "/repo/docs/loop.md", { followFinal: false })).type).toBe(symlink ? "symlink" : "file");
     expect(logs.join("\n")).toContain("Dry run: would save Ralph config.");
+    expect(logs.join("\n")).not.toContain(".tmp");
+    if (!symlink) expect(logs.join("\n")).not.toContain("--- /dev/null");
   });
 });
 
 describe("wrong frontmatter kind reporting", () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.clearAllMocks();
     isCancelMock.mockReturnValue(false);
   });
 
   const planDoc = ["---", "kind: plan", "version: 1", "---", "# Plan", "", "Body"].join("\n");
 
-  function createPlanContainer(): CliContainer {
+  async function createPlanContainer(): Promise<CliContainer> {
     return createCliContainer({
-      fs: createMemFs({ "/repo/docs/plans/32-agent-goal.md": planDoc }),
+      fs: await createMemFs({ "/repo/docs/plans/32-agent-goal.md": planDoc }),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -4563,7 +4616,7 @@ describe("wrong frontmatter kind reporting", () => {
 
   it("reports a kind mismatch instead of not found for experiment validate", async () => {
     const program = createBaseProgram();
-    registerExperimentCommand(program, createPlanContainer());
+    registerExperimentCommand(program, await createPlanContainer());
 
     const error = await captureError(() =>
       program.parseAsync(["node", "cli", "experiment", "validate", "docs/plans/32-agent-goal.md"])
@@ -4578,7 +4631,7 @@ describe("wrong frontmatter kind reporting", () => {
 
   it("reports a kind mismatch instead of not found for experiment journal", async () => {
     const program = createBaseProgram();
-    registerExperimentCommand(program, createPlanContainer());
+    registerExperimentCommand(program, await createPlanContainer());
 
     const error = await captureError(() =>
       program.parseAsync(["node", "cli", "experiment", "journal", "docs/plans/32-agent-goal.md"])
@@ -4592,7 +4645,7 @@ describe("wrong frontmatter kind reporting", () => {
 
   it("reports a kind mismatch instead of not found for ralph run", async () => {
     const program = createBaseProgram();
-    registerRalphCommand(program, createPlanContainer());
+    registerRalphCommand(program, await createPlanContainer());
 
     const error = await captureError(() =>
       program.parseAsync([
@@ -4616,7 +4669,7 @@ describe("wrong frontmatter kind reporting", () => {
 
   it("still reports missing docs as not found", async () => {
     const program = createBaseProgram();
-    registerExperimentCommand(program, createPlanContainer());
+    registerExperimentCommand(program, await createPlanContainer());
 
     const error = await captureError(() =>
       program.parseAsync(["node", "cli", "experiment", "validate", "docs/plans/absent.md"])
@@ -4628,7 +4681,7 @@ describe("wrong frontmatter kind reporting", () => {
 
   it("names the required kind when no experiment doc is discovered", async () => {
     const program = createBaseProgram();
-    registerExperimentCommand(program, createPlanContainer());
+    registerExperimentCommand(program, await createPlanContainer());
 
     const error = await captureError(() =>
       program.parseAsync(["node", "cli", "experiment", "validate"])
@@ -4641,7 +4694,7 @@ describe("wrong frontmatter kind reporting", () => {
 
   it("names the required kind when no ralph doc is discovered", async () => {
     const program = createBaseProgram();
-    registerRalphCommand(program, createPlanContainer());
+    registerRalphCommand(program, await createPlanContainer());
 
     const error = await captureError(() =>
       program.parseAsync(["node", "cli", "--yes", "ralph", "run", "--agent", "codex"])
@@ -4653,7 +4706,7 @@ describe("wrong frontmatter kind reporting", () => {
   });
 
   it("scaffolds ralph frontmatter onto a plan-kind doc via ralph init", async () => {
-    const fs = createMemFs({ "/repo/docs/plans/32-agent-goal.md": planDoc });
+    const fs = await createMemFs({ "/repo/docs/plans/32-agent-goal.md": planDoc });
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -4675,7 +4728,7 @@ describe("wrong frontmatter kind reporting", () => {
       "3"
     ]);
 
-    const updated = await fs.readFile("/repo/docs/plans/32-agent-goal.md", "utf8");
+    const updated = await readFuseFile(fs, "/repo/docs/plans/32-agent-goal.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const parsed = parseFrontmatter(updated);
     expect(parsed.data).toEqual({
       agent: "codex",
@@ -4687,7 +4740,7 @@ describe("wrong frontmatter kind reporting", () => {
 });
 
 describe("ralph validate command", () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.clearAllMocks();
     isCancelMock.mockReturnValue(false);
   });
@@ -4695,7 +4748,7 @@ describe("ralph validate command", () => {
   it("validates a valid Ralph doc and reports success", async () => {
     let loggerOutput = "";
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": [
           "---",
           "kind: ralph",
@@ -4729,7 +4782,7 @@ describe("ralph validate command", () => {
   it("reports multi-agent frontmatter and status progress", async () => {
     let loggerOutput = "";
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": [
           "---",
           "kind: ralph",
@@ -4764,7 +4817,7 @@ describe("ralph validate command", () => {
   it("reports errors for missing required fields", async () => {
     let loggerOutput = "";
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/bad.md": ralphPlanDoc("Bad")
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -4785,7 +4838,7 @@ describe("ralph validate command", () => {
 
   it("rejects unsupported frontmatter agents", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": [
           "---",
           "kind: ralph",
@@ -4813,7 +4866,7 @@ describe("ralph validate command", () => {
 
   it("rejects a doc whose kind is not ralph", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/loop.md": experimentPlanDoc("Loop")
       }),
       prompts: vi.fn().mockResolvedValue({}),
@@ -4831,7 +4884,7 @@ describe("ralph validate command", () => {
   it("discovers the first doc with --yes", async () => {
     let loggerOutput = "";
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/plan-b.md": [
           "---",
           "kind: ralph",
@@ -4862,7 +4915,7 @@ describe("ralph validate command", () => {
   });
 
   it("does not repair invalid project config while previewing validation", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       "/repo/docs/loop.md": [
         "---",
         "kind: ralph",
@@ -4890,9 +4943,22 @@ describe("ralph validate command", () => {
       program.parseAsync(["node", "cli", "--dry-run", "ralph", "validate", "docs/loop.md"])
     ).rejects.toThrow(SyntaxError);
 
-    await expect(fs.readFile(container.env.projectConfigPath, "utf8")).resolves.toBe(
+    await expect(readFuseFile(fs, container.env.projectConfigPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(
       "{ invalid json\n"
     );
-    await expect(fs.readdir("/repo/.poe-code")).resolves.toEqual(["config.json"]);
+    await expect(readFuseDirectory(fs, "/repo/.poe-code").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
   });
 });
+
+vi.mock("@poe-code/safe-fs/node", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@poe-code/safe-fs/node")>()),
+  openRealFuseFileSystem: async () => (await import("./testing/filesystem.js")).core
+}));
+
+
+
+
+vi.mock("../../../packages/agent-harness-tools/src/default-filesystem.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../packages/agent-harness-tools/src/default-filesystem.ts")>()),
+  openDefaultFileSystem: async () => (await import("./testing/filesystem.js")).core
+}));

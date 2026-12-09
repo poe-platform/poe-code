@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { createFs } from "../../../packages/config-mutations/testing/native.js";
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { parse as yamlParse } from "yaml";
 import { withOutputFormat } from "toolcraft-design";
 import { createProgram } from "../program.js";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { HttpClient } from "../http.js";
 import { ValidationError } from "../errors.js";
 import { storeTestApiKey } from "../../../tests/test-helpers.js";
@@ -39,16 +40,10 @@ vi.mock("toolcraft-design", async (importOriginal) => {
 const cwd = "/repo";
 const homeDir = "/home/test";
 
-function createMemfs(dir: string): FileSystem {
-  const volume = new Volume();
-  volume.mkdirSync(dir, { recursive: true });
-  return createFsFromVolume(volume).promises as unknown as FileSystem;
-}
 
-async function createConfigVolume(apiKey: string): Promise<FileSystem> {
-  const volume = new Volume();
-  volume.mkdirSync(`${homeDir}/.poe-code`, { recursive: true });
-  const fs = createFsFromVolume(volume).promises as unknown as FileSystem;
+
+async function createConfigVolume(apiKey: string): Promise<FuseFileSystem> {
+  const fs = await createFs({}, homeDir);
   await storeTestApiKey(fs, homeDir, apiKey);
   return fs;
 }
@@ -101,7 +96,7 @@ function createModelEntry(overrides: Partial<{
 }
 
 async function runModels(options: {
-  fs: FileSystem;
+  fs: FuseFileSystem;
   httpClient: HttpClient;
   logs: string[];
   args?: string[];
@@ -125,7 +120,7 @@ async function runModels(options: {
 }
 
 async function runModelsWithStdout(options: {
-  fs: FileSystem;
+  fs: FuseFileSystem;
   httpClient: HttpClient;
   args?: string[];
   variables?: Record<string, string | undefined>;
@@ -153,12 +148,12 @@ async function runModelsWithStdout(options: {
 }
 
 describe("models command", () => {
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
   let logs: string[];
   let httpClient: HttpClient;
 
-  beforeEach(() => {
-    fs = createMemfs(homeDir);
+  beforeEach(async () => {
+    fs = await createFs({}, homeDir);
     logs = [];
     httpClient = vi.fn();
     getThemeMock.mockReset().mockReturnValue(createIdentityTheme());
@@ -1222,7 +1217,7 @@ describe("models command", () => {
   });
 
   it("does not migrate legacy credentials while previewing models", async () => {
-    fs = createMemfs(homeDir);
+    fs = await createFs({}, homeDir);
     await storeTestApiKey(fs, homeDir, "legacy-key");
     const program = createProgram({
       fs,
@@ -1235,7 +1230,7 @@ describe("models command", () => {
 
     await program.parseAsync(["node", "cli", "--dry-run", "models"]);
 
-    await expect(fs.readdir(`${homeDir}/.poe-code`)).resolves.toEqual(["credentials.enc"]);
+    await expect(readFuseDirectory(fs, `${homeDir}/.poe-code`).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["credentials.enc"]);
   });
 
   it("throws ApiError on non-ok response", async () => {

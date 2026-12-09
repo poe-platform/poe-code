@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { isNotFound } from "@poe-code/config-mutations";
-import type { FileSystem } from "../../src/utils/file-system.js";
+import type * as nodeFs from "node:fs/promises";
 import type { LlmClient } from "../../src/services/llm-client.js";
 import type { SnapshotEntry, SnapshotRequest } from "./snapshot-client.js";
 
@@ -13,7 +13,7 @@ export interface SnapshotSummary {
 }
 
 export async function listSnapshots(
-  fs: FileSystem,
+  fs: typeof nodeFs,
   snapshotDir: string,
   options?: { model?: string }
 ): Promise<SnapshotSummary[]> {
@@ -29,7 +29,7 @@ export async function listSnapshots(
 }
 
 export async function deleteSnapshots(
-  fs: FileSystem,
+  fs: typeof nodeFs,
   snapshotDir: string,
   options?: { key?: string; model?: string }
 ): Promise<number> {
@@ -57,7 +57,7 @@ export async function deleteSnapshots(
 }
 
 export async function refreshSnapshots(
-  fs: FileSystem,
+  fs: typeof nodeFs,
   snapshotDir: string,
   options: { client: LlmClient; key?: string; model?: string; now?: () => Date }
 ): Promise<number> {
@@ -107,7 +107,7 @@ export async function refreshSnapshots(
 }
 
 async function readSnapshotEntries(
-  fs: FileSystem,
+  fs: typeof nodeFs,
   snapshotDir: string
 ): Promise<SnapshotEntry[]> {
   await assertSnapshotDirectorySafe(fs, snapshotDir);
@@ -135,7 +135,7 @@ async function readSnapshotEntries(
 }
 
 async function readSnapshotFiles(
-  fs: FileSystem,
+  fs: typeof nodeFs,
   snapshotDir: string
 ): Promise<string[]> {
   try {
@@ -169,7 +169,7 @@ function filterByModel(
 }
 
 async function deleteSnapshotByKey(
-  fs: FileSystem,
+  fs: typeof nodeFs,
   snapshotDir: string,
   key: string
 ): Promise<boolean> {
@@ -188,7 +188,7 @@ async function deleteSnapshotByKey(
 }
 
 export async function findStaleSnapshots(
-  fs: FileSystem,
+  fs: typeof nodeFs,
   snapshotDir: string,
   accessedKeys: Set<string>
 ): Promise<string[]> {
@@ -203,7 +203,7 @@ export async function findStaleSnapshots(
 }
 
 export async function pruneSnapshots(
-  fs: FileSystem,
+  fs: typeof nodeFs,
   snapshotDir: string,
   accessedKeys: Set<string>
 ): Promise<string[]> {
@@ -233,7 +233,7 @@ function snapshotFileName(key: string): string {
   return `${key}.json`;
 }
 
-async function assertSnapshotDirectorySafe(fs: FileSystem, snapshotDir: string): Promise<void> {
+async function assertSnapshotDirectorySafe(fs: typeof nodeFs, snapshotDir: string): Promise<void> {
   try {
     const stats = await fs.lstat(snapshotDir);
     if (stats.isSymbolicLink()) {
@@ -246,7 +246,7 @@ async function assertSnapshotDirectorySafe(fs: FileSystem, snapshotDir: string):
   }
 }
 
-async function assertRegularSnapshotFile(fs: FileSystem, path: string): Promise<void> {
+async function assertRegularSnapshotFile(fs: typeof nodeFs, path: string): Promise<void> {
   try {
     const stats = await fs.lstat(path);
     if (stats.isSymbolicLink()) {

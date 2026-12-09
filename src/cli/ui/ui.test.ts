@@ -36,8 +36,8 @@ function stripAnsi(value: string): string {
   return result;
 }
 
-function createHelpProgram() {
-  const fs = createHomeFs(homeDir);
+async function createHelpProgram() {
+  const fs = await createHomeFs(homeDir);
   return createProgram({
     fs,
     prompts: async () => ({}),
@@ -95,8 +95,8 @@ function walkVisibleCommands(program: ReturnType<typeof createProgram>) {
 }
 
 describe("command help formatting", () => {
-  it("shows root command aliases inline in the command list", () => {
-    const program = createHelpProgram();
+  it("shows root command aliases inline in the command list", async () => {
+    const program = await createHelpProgram();
 
     const help = stripAnsi(program.helpInformation());
     expect(help).toContain("install, i");
@@ -112,8 +112,8 @@ describe("command help formatting", () => {
     expect(help).not.toContain("generate, g");
   });
 
-  it("adds a design header to subcommand help output", () => {
-    const program = createHelpProgram();
+  it("adds a design header to subcommand help output", async () => {
+    const program = await createHelpProgram();
     const configureCommand = program.commands.find(
       (command) => command.name() === "configure"
     );
@@ -123,8 +123,8 @@ describe("command help formatting", () => {
     expect(stripAnsi(help)).toContain("Poe - configure");
   });
 
-  it("includes parent command names in nested help output", () => {
-    const program = createHelpProgram();
+  it("includes parent command names in nested help output", async () => {
+    const program = await createHelpProgram();
     const planCommand = program.commands.find((command) => command.name() === "plan");
     expect(planCommand).toBeDefined();
 
@@ -137,16 +137,16 @@ describe("command help formatting", () => {
     expect(stripAnsi(help)).toContain("Poe - plan browse");
   });
 
-  it("does not register a wrap command", () => {
-    const program = createHelpProgram();
+  it("does not register a wrap command", async () => {
+    const program = await createHelpProgram();
     const wrapCommand = program.commands.find(
       (command) => command.name() === "wrap" || command.aliases().includes("w")
     );
     expect(wrapCommand).toBeUndefined();
   });
 
-  it("uses live command descriptions in root help output", () => {
-    const program = createHelpProgram();
+  it("uses live command descriptions in root help output", async () => {
+    const program = await createHelpProgram();
     const configureCommand = program.commands.find(
       (command) => command.name() === "configure"
     );
@@ -159,8 +159,8 @@ describe("command help formatting", () => {
     expect(help).toContain(loginCommand?.description() ?? "");
   });
 
-  it("lists supported global options in root help output", () => {
-    const help = stripAnsi(createHelpProgram().helpInformation());
+  it("lists supported global options in root help output", async () => {
+    const help = stripAnsi((await createHelpProgram()).helpInformation());
 
     expect(help).toContain("Options:");
     expect(help).toContain("-y, --yes");
@@ -170,15 +170,15 @@ describe("command help formatting", () => {
     expect(help).toContain("-h, --help");
   });
 
-  it("wraps root help rows to the configured terminal width", () => {
-    const program = createHelpProgram();
+  it("wraps root help rows to the configured terminal width", async () => {
+    const program = await createHelpProgram();
     setHelpWidth(program, 80);
 
     expect(maxLineLength(program.helpInformation())).toBeLessThanOrEqual(80);
   });
 
-  it("uses canonical command names in subcommand usage output", () => {
-    const program = createHelpProgram();
+  it("uses canonical command names in subcommand usage output", async () => {
+    const program = await createHelpProgram();
     const spawnCommand = program.commands.find(
       (command) => command.name() === "spawn"
     );
@@ -191,8 +191,8 @@ describe("command help formatting", () => {
     expect(help).not.toContain("spawn|s");
   });
 
-  it("lists accepted agent aliases in spawn help output", () => {
-    const program = createHelpProgram();
+  it("lists accepted agent aliases in spawn help output", async () => {
+    const program = await createHelpProgram();
     const spawnCommand = program.commands.find(
       (command) => command.name() === "spawn"
     );
@@ -202,8 +202,8 @@ describe("command help formatting", () => {
     expect(help).toContain("claude-code | claude");
   });
 
-  it("wraps spawn help rows to the configured terminal width", () => {
-    const program = createHelpProgram();
+  it("wraps spawn help rows to the configured terminal width", async () => {
+    const program = await createHelpProgram();
     setHelpWidth(program, 80);
     const spawnCommand = program.commands.find((command) => command.name() === "spawn");
     expect(spawnCommand).toBeDefined();
@@ -211,8 +211,8 @@ describe("command help formatting", () => {
     expect(maxLineLength(spawnCommand?.helpInformation() ?? "")).toBeLessThanOrEqual(80);
   });
 
-  it("uses sentence-style descriptions for every visible command", () => {
-    const program = createHelpProgram();
+  it("uses sentence-style descriptions for every visible command", async () => {
+    const program = await createHelpProgram();
 
     const descriptions = walkVisibleCommands(program).map((command) => ({
       name: command.name(),
@@ -226,16 +226,16 @@ describe("command help formatting", () => {
     ).toEqual([]);
   });
 
-  it("uses kebab-case command names for every visible command", () => {
-    const program = createHelpProgram();
+  it("uses kebab-case command names for every visible command", async () => {
+    const program = await createHelpProgram();
 
     const commandNames = walkVisibleCommands(program).map((command) => command.name());
 
     expect(commandNames.filter((name) => name.includes("_"))).toEqual([]);
   });
 
-  it("hides legacy snake_case compatibility commands from help output", () => {
-    const program = createHelpProgram();
+  it("hides legacy snake_case compatibility commands from help output", async () => {
+    const program = await createHelpProgram();
     const authCommand = program.commands.find((command) => command.name() === "auth");
     expect(authCommand).toBeDefined();
 

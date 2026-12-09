@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { createFs } from "../../../packages/config-mutations/testing/native.js";
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { createProgram } from "../program.js";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { HttpClient } from "../http.js";
 import { OperationCancelledError } from "../errors.js";
 import { storeTestApiKey } from "../../../tests/test-helpers.js";
@@ -90,21 +91,10 @@ function formatLocalDate(microseconds: number): string {
   return `${year}-${month}-${day} ${hours}:${minutes}`;
 }
 
-function createMemfs(homeDir: string): FileSystem {
-  const volume = new Volume();
-  volume.mkdirSync(homeDir, { recursive: true });
-  const fs = createFsFromVolume(volume).promises;
-  return {
-    ...(fs as unknown as FileSystem),
-    rename: async (oldPath, newPath) => {
-      await fs.rename(oldPath, newPath);
-    }
-  };
-}
 
-async function createConfigVolume(apiKey: string): Promise<FileSystem> {
-  const fs = createMemfs(homeDir);
-  await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
+
+async function createConfigVolume(apiKey: string): Promise<FuseFileSystem> {
+  const fs = await createFs({}, homeDir);
   await storeTestApiKey(fs, homeDir, apiKey);
   return fs;
 }
@@ -147,12 +137,12 @@ function createBalanceResponse(overrides: Partial<{
 }
 
 describe("usage balance command", () => {
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
   let logs: string[];
   let httpClient: HttpClient;
 
-  beforeEach(() => {
-    fs = createMemfs(homeDir);
+  beforeEach(async () => {
+    fs = await createFs({}, homeDir);
     logs = [];
     httpClient = vi.fn();
     getThemeMock.mockReset().mockReturnValue(createIdentityTheme());
@@ -365,17 +355,17 @@ describe("usage balance command", () => {
 
     await program.parseAsync(["node", "cli", "--dry-run", "usage"]);
 
-    await expect(fs.readdir(`${homeDir}/.poe-code`)).resolves.toEqual(["credentials.enc"]);
+    await expect(readFuseDirectory(fs, `${homeDir}/.poe-code`).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["credentials.enc"]);
   });
 });
 
 describe("usage balance styling", () => {
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
   let logs: string[];
   let httpClient: HttpClient;
 
-  beforeEach(() => {
-    fs = createMemfs(homeDir);
+  beforeEach(async () => {
+    fs = await createFs({}, homeDir);
     logs = [];
     httpClient = vi.fn();
     getThemeMock.mockReset().mockReturnValue(createIdentityTheme());
@@ -554,13 +544,13 @@ describe("usage balance styling", () => {
 });
 
 describe("usage list command", () => {
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
   let logs: string[];
   let httpClient: HttpClient;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     setProcessStdinIsTTY(true);
-    fs = createMemfs(homeDir);
+    fs = await createFs({}, homeDir);
     logs = [];
     httpClient = vi.fn();
     confirmMock.mockReset();
@@ -687,7 +677,7 @@ describe("usage list command", () => {
 
     await program.parseAsync(["node", "cli", "--dry-run", "usage", "list", "--limit", "1"]);
 
-    await expect(fs.readdir(`${homeDir}/.poe-code`)).resolves.toEqual(["credentials.enc"]);
+    await expect(readFuseDirectory(fs, `${homeDir}/.poe-code`).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["credentials.enc"]);
   });
 
   it("rejects dry-run usage history when no API key is available", async () => {
@@ -1356,9 +1346,9 @@ describe("usage list command", () => {
 });
 
 describe("usage command help", () => {
-  function findUsageCommand() {
+  async function findUsageCommand() {
     const program = createProgram({
-      fs: createMemfs(homeDir),
+      fs: await createFs({}, homeDir),
       prompts: vi.fn(),
       env: { cwd, homeDir, variables: {} },
       httpClient: vi.fn(),
@@ -1371,15 +1361,15 @@ describe("usage command help", () => {
     return usage;
   }
 
-  it("lists balance and documents it as the default action", () => {
-    const help = findUsageCommand().helpInformation();
+  it("lists balance and documents it as the default action", async () => {
+    const help = (await findUsageCommand()).helpInformation();
 
     expect(help).toContain("balance");
     expect(help).toContain("default");
   });
 
-  it("describes --limit in entries instead of exposing pagination", () => {
-    const list = findUsageCommand().commands.find((command) => command.name() === "list");
+  it("describes --limit in entries instead of exposing pagination", async () => {
+    const list = (await findUsageCommand()).commands.find((command) => command.name() === "list");
     if (!list) throw new Error("usage list command is not registered");
     const help = list.helpInformation();
 
@@ -1391,13 +1381,13 @@ describe("usage command help", () => {
 });
 
 describe("usage list table styling", () => {
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
   let logs: string[];
   let httpClient: HttpClient;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     setProcessStdinIsTTY(true);
-    fs = createMemfs(homeDir);
+    fs = await createFs({}, homeDir);
     logs = [];
     httpClient = vi.fn();
     confirmMock.mockReset();

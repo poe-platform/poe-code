@@ -1,3 +1,4 @@
+import { createConfigTransaction } from "@poe-code/config-mutations";
 import type { Command } from "commander";
 import type { CliContainer } from "../container.js";
 import {
@@ -14,8 +15,7 @@ import {
 import { POE_PROVIDER_ID } from "@poe-code/providers";
 import { AuthenticationError } from "../errors.js";
 import { loadConfiguredServices, type ConfiguredServiceMetadata } from "../../services/config.js";
-import { createOverlayFileSystem } from "./configure.js";
-import type { FileSystem } from "../../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import {
   combineMutationObservers,
   createMutationReporter
@@ -69,38 +69,47 @@ export async function executeLogin(
     if (flags.dryRun) {
       await reconfigureServices({ program, container, apiKey, configuredServices });
     } else {
-      const transaction = createOverlayFileSystem(container.fs);
-      const stagedStore = container.createPreviewProviderStore(POE_PROVIDER_ID, transaction.fs);
-      if (stagedStore) {
-        await stagedStore.set(apiKey);
-        await reconfigureServices({
-          program,
-          container,
-          apiKey,
-          configuredServices,
-          fs: transaction.fs
-        });
-        await transaction.commit();
-      } else {
-        const previousApiKey = await container.readApiKey({ readOnly: true });
-        await reconfigureServices({
-          program,
-          container,
-          apiKey,
-          configuredServices,
-          fs: transaction.fs
-        });
-        await container.providerRegistry.login(POE_PROVIDER_ID, { apiKey });
-        try {
+      const transaction = createConfigTransaction(container.fs);
+      let transactionFailed = false;
+      try {
+        const stagedStore = container.createPreviewProviderStore(POE_PROVIDER_ID, transaction.fs);
+        if (stagedStore) {
+          await stagedStore.set(apiKey);
+          await reconfigureServices({
+            program,
+            container,
+            apiKey,
+            configuredServices,
+            fs: transaction.fs
+          });
           await transaction.commit();
-        } catch (error) {
-          if (previousApiKey === null) {
-            await container.deleteApiKey();
-          } else {
-            await container.writeApiKey(previousApiKey);
+        } else {
+          const previousApiKey = await container.readApiKey({ readOnly: true });
+          await reconfigureServices({
+            program,
+            container,
+            apiKey,
+            configuredServices,
+            fs: transaction.fs
+          });
+          await container.providerRegistry.login(POE_PROVIDER_ID, { apiKey });
+          try {
+            await transaction.commit();
+          } catch (error) {
+            if (previousApiKey === null) {
+              await container.deleteApiKey();
+            } else {
+              await container.writeApiKey(previousApiKey);
+            }
+            throw error;
           }
-          throw error;
         }
+      } catch (error) {
+        transactionFailed = true;
+        throw error;
+      } finally {
+        if (transactionFailed) await transaction?.destroy().catch(() => undefined);
+        else await transaction?.destroy();
       }
     }
 
@@ -123,7 +132,7 @@ interface ReconfigureServicesInput {
   container: CliContainer;
   apiKey: string;
   configuredServices: Record<string, ConfiguredServiceMetadata>;
-  fs?: FileSystem;
+  fs?: FuseFileSystem;
 }
 
 async function reconfigureServices(input: ReconfigureServicesInput): Promise<void> {

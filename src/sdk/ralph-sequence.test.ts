@@ -1,7 +1,6 @@
-import { createFsFromVolume, Volume } from "memfs";
+import { createFs } from "../../packages/config-mutations/testing/native.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createRunQueue } from "@poe-code/agent-harness-tools";
-import type { RalphFileSystem } from "@poe-code/ralph";
 
 const { autonomous, worktree } = vi.hoisted(() => ({ autonomous: vi.fn(), worktree: vi.fn() }));
 vi.mock("./spawn.js", () => ({ spawn: { autonomous } }));
@@ -17,7 +16,7 @@ beforeEach(() => {
 
 describe("SDK Ralph sequences", () => {
   it("uses the SDK spawn for plans and repeated follow-ups", async () => {
-    const fs = createFsFromVolume(Volume.fromJSON({ "/repo/one.md": plan, "/repo/two.md": plan })).promises as unknown as RalphFileSystem;
+    const fs = await createFs({ "/repo/one.md": plan, "/repo/two.md": plan });
     const result = await runRalphSequence({ fs, cwd: "/repo", homeDir: "/home/test", archive: false, docs: ["one.md", "two.md"], afterEachPlan: ["Review", "Verify"] });
     expect(result.status).toBe("completed");
     expect(result.messages).toHaveLength(4);
@@ -29,7 +28,7 @@ describe("SDK Ralph sequences", () => {
   });
 
   it("keeps dynamically added absolute plan paths and messages in one worktree", async () => {
-    const fs = createFsFromVolume(Volume.fromJSON({ "/worktree/one.md": plan, "/worktree/two.md": plan })).promises as unknown as RalphFileSystem;
+    const fs = await createFs({ "/worktree/one.md": plan, "/worktree/two.md": plan });
     const queue = createRunQueue({ plans: ["/repo/one.md"], afterEachPlan: ["Review"], cwd: "/repo" });
     autonomous.mockImplementation(async () => {
       if (autonomous.mock.calls.length === 1) queue.enqueuePlan("/repo/two.md");

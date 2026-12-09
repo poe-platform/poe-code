@@ -1,3 +1,4 @@
+import { openFuseFile, readFuseFile, renameFusePath, resolveFuseParent } from "@poe-code/safe-fs/runtime-core";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import type { Command } from "commander";
@@ -40,7 +41,6 @@ import {
 } from "./shared.js";
 import { dashboardTuiDescription } from "./help-guidance.js";
 import { isDecimalIntegerLiteral } from "./decimal-integer.js";
-import { hasOwnErrorCode } from "../../utils/error-codes.js";
 import {
   runRalph as sdkRunRalph,
   runRalphSequence as sdkRunRalphSequence,
@@ -59,7 +59,7 @@ import {
   pickRuntimeOptions,
   type RuntimeCliOptions
 } from "./runtime-options.js";
-import type { FileSystem } from "../../utils/file-system.js";
+import { BytePath, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { addWorktreeOptions, pickWorktreeOptions } from "./worktree-options.js";
 
 const DEFAULT_RALPH_AGENT = "claude-code";
@@ -99,7 +99,7 @@ async function runRalphWithDashboard(options: RalphDashboardRunOptions): Promise
     async validatePlan(input) {
       const plan = mapSourcePathIntoWorktree(options.cwd, input, activeCwd);
       const absolute = resolveWorkflowPath(plan, activeCwd, options.container.env.homeDir);
-      const content = await options.container.fs.readFile(absolute, "utf8");
+      const content = await readFuseFile(options.container.fs, absolute).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
       parseFrontmatter(content);
       return plan;
     }
@@ -237,7 +237,7 @@ function formatDocHint(frontmatter: RalphFrontmatter): string | undefined {
 async function readDocHint(container: CliContainer, docPath: string): Promise<string | undefined> {
   const absolutePath = resolveAbsoluteDocPath(container, docPath);
   try {
-    const content = await container.fs.readFile(absolutePath, "utf8");
+    const content = await readFuseFile(container.fs, absolutePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const { data } = parseFrontmatter(content);
     return formatDocHint(data);
   } catch {
@@ -246,32 +246,43 @@ async function readDocHint(container: CliContainer, docPath: string): Promise<st
 }
 
 async function writeTextFileAtomically(
-  fs: Pick<FileSystem, "writeFile" | "rename" | "unlink">,
+  fs: FuseFileSystem,
   filePath: string,
-  content: string,
-  options: { atomic: boolean }
+  content: string
 ): Promise<void> {
-  if (!options.atomic) {
-    await fs.writeFile(filePath, content, { encoding: "utf8" });
-    return;
-  }
-
-  const temporaryPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
-  let temporaryCreated = false;
+  const parent = await resolveFuseParent(fs, filePath);
+  const target = new BytePath(parent.name);
+  const staged = new BytePath(new TextEncoder().encode(`${path.basename(filePath)}.${process.pid}.${randomUUID()}.tmp`));
+  let failed = false;
   try {
-    await fs.writeFile(temporaryPath, content, { encoding: "utf8", flag: "wx" });
-    temporaryCreated = true;
-    await fs.rename(temporaryPath, filePath);
-  } catch (error) {
-    if (temporaryCreated || !isAlreadyExists(error)) {
-      await fs.unlink(temporaryPath).catch(() => undefined);
+    const file = await openFuseFile(fs, staged, {
+      flag: "wx", root: parent.ino, writeOperation: "write", ownCleanup: (await fs.getattr(parent.ino)).treeCleanup === true
+    });
+    try {
+      const bytes = new TextEncoder().encode(content);
+      for (let offset = 0; offset < bytes.length;) {
+        const chunk = bytes.subarray(offset, offset + 65536);
+        const count = await fs.write!(file.ino, file.fh, BigInt(offset), chunk);
+        if (!Number.isSafeInteger(count) || count <= 0 || count > chunk.length) throw new Error("Invalid scaffold write count.");
+        offset += count;
+      }
+      await fs.flush?.(file.ino, file.fh);
+      await file.release();
+      await renameFusePath(fs, staged, target, { root: parent.ino });
+    } catch (error) {
+      failed = true;
+      await file.cleanup?.remove().catch(() => undefined);
+      throw error;
+    } finally {
+      await Promise.allSettled([file.cleanup?.close(), file.release()]).then(results => {
+        if (!failed) {
+          const failure = results.find(result => result.status === "rejected");
+          if (failure?.status === "rejected") throw failure.reason;
+        }
+      });
     }
-    throw error;
-  }
-}
-
-function isAlreadyExists(error: unknown): boolean {
-  return hasOwnErrorCode(error, "EEXIST");
+  } catch (error) { failed = true; throw error; }
+  finally { await parent.forget().catch(error => { if (!failed) throw error; }); }
 }
 
 async function resolveDocPath(options: {
@@ -287,8 +298,7 @@ async function resolveDocPath(options: {
   const docs = await discoverDocs({
     cwd: options.container.env.cwd,
     homeDir: options.container.env.homeDir,
-    planDirectory: options.planDirectory,
-    fs: options.container.fs
+    planDirectory: options.planDirectory
   });
   if (docs.length === 0) {
     throw new ValidationError(
@@ -335,7 +345,7 @@ async function readRalphDoc(
 
   let content: string;
   try {
-    content = await container.fs.readFile(absolutePath, "utf8");
+    content = await readFuseFile(container.fs, absolutePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
   } catch {
     throw new ValidationError(`Ralph doc not found: ${docPath}`);
   }
@@ -656,9 +666,7 @@ export function registerRalphCommand(program: Command, container: CliContainer):
           },
           doc.body
         );
-        await writeTextFileAtomically(resources.context.fs, doc.absolutePath, updated, {
-          atomic: !flags.dryRun
-        });
+        await writeTextFileAtomically(resources.context.fs, doc.absolutePath, updated);
 
         resources.logger.resolved(
           "Initialized Ralph config",

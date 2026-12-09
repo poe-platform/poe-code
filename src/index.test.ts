@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createFsFromVolume, Volume } from "memfs";
+import { createFs } from "../packages/config-mutations/testing/native.js";
 import {
   agent,
   AuthenticationError,
@@ -151,10 +151,10 @@ describe("entrypoint module", () => {
     const options: SuperintendentSequenceOptions = {
       cwd: "/repo",
       homeDir: "/home/test",
-      fs: createFsFromVolume(Volume.fromJSON({
+      fs: await createFs({
         "/repo/first.md": doc,
         "/repo/second.md": doc
-      })).promises as unknown as SuperintendentSequenceOptions["fs"],
+      }),
       queue,
       runPlan: async ({ docPath }) => {
         calls.push(docPath);

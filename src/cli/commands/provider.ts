@@ -1,3 +1,4 @@
+import { createConfigTransaction } from "@poe-code/config-mutations";
 import type { Command } from "commander";
 import type { CliContainer } from "../container.js";
 import { ValidationError } from "../errors.js";
@@ -21,7 +22,7 @@ import type { AuthProvider } from "@poe-code/providers";
 import { confirmDestructive } from "./confirm-destructive.js";
 import { providerCredentialFileName } from "../provider-auth-storage.js";
 import { createConfigurePayload } from "./configure-payload.js";
-import { createOverlayFileSystem, type ConfigureCommandOptions } from "./configure.js";
+import { type ConfigureCommandOptions } from "./configure.js";
 import { loadConfiguredServices, unconfigureService } from "../../services/config.js";
 import { createMutationReporter } from "../../services/mutation-events.js";
 import { resolveIsolatedTargetDirectory } from "../isolated-env.js";
@@ -180,59 +181,70 @@ async function executeProviderLogin(
   });
 
   let rollbackCredential: (() => Promise<void>) | undefined;
-  const transaction = flags.dryRun ? undefined : createOverlayFileSystem(resources.context.fs);
-  const executionFs = transaction?.fs ?? resources.context.fs;
-  let credential: string | undefined;
+  const transaction = flags.dryRun ? undefined : createConfigTransaction(resources.context.fs);
+  let transactionFailed = false;
   try {
-    if (flags.dryRun) {
-      validateDryRunCredentialAvailability({ provider, options, container, flags });
-    } else {
-      const staged = await stageProviderLogin({
-        id,
-        options,
+    const executionFs = transaction?.fs ?? resources.context.fs;
+    let credential: string | undefined;
+    try {
+      if (flags.dryRun) {
+        validateDryRunCredentialAvailability({ provider, options, container, flags });
+      } else {
+        const staged = await stageProviderLogin({
+          id,
+          options,
+          container,
+          flags,
+          fs: executionFs
+        });
+        credential = staged.credential;
+        rollbackCredential = staged.rollback;
+      }
+
+      await saveProviderShapeBaseUrls({
+        fs: executionFs,
+        filePath: container.env.servicesConfigPath,
+        providerId: id,
+        shapeBaseUrls
+      });
+
+      await refreshConfiguredServicesForProvider({
         container,
+        providerId: id,
+        credential,
         flags,
+        resources,
         fs: executionFs
       });
-      credential = staged.credential;
-      rollbackCredential = staged.rollback;
+
+      await transaction?.commit();
+    } catch (error) {
+      await rollbackCredential?.().catch(() => undefined);
+      throw error;
     }
 
-    await saveProviderShapeBaseUrls({
-      fs: executionFs,
-      filePath: container.env.servicesConfigPath,
-      providerId: id,
-      shapeBaseUrls
+    const dryMessage =
+      flags.dryRun &&
+      provider.auth.kind === "api-key" &&
+      provider.auth.preferredLogin === "oauth" &&
+      resolveNonEmpty(options.apiKey) === undefined &&
+      resolveNonEmpty(container.env.getVariable(provider.auth.envVar)) === undefined
+        ? `Dry run: would authenticate with ${provider.label}.`
+        : `Dry run: would save credential for ${id}.`;
+
+    resources.context.complete({
+      success: `Saved credential for ${id}.`,
+      dry: dryMessage
     });
 
-    await refreshConfiguredServicesForProvider({
-      container,
-      providerId: id,
-      credential,
-      flags,
-      resources,
-      fs: executionFs
-    });
-
-    await transaction?.commit();
+    resources.context.finalize();
   } catch (error) {
-    await rollbackCredential?.().catch(() => undefined);
+    transactionFailed = true;
     throw error;
+  } finally {
+    if (transactionFailed) await transaction?.destroy().catch(() => undefined);
+    else await transaction?.destroy();
   }
-
-  const dryMessage =
-    flags.dryRun && provider.auth.kind === "api-key" && provider.auth.preferredLogin === "oauth" &&
-    resolveNonEmpty(options.apiKey) === undefined &&
-    resolveNonEmpty(container.env.getVariable(provider.auth.envVar)) === undefined
-      ? `Dry run: would authenticate with ${provider.label}.`
-      : `Dry run: would save credential for ${id}.`;
-
-  resources.context.complete({
-    success: `Saved credential for ${id}.`,
-    dry: dryMessage
-  });
-
-  resources.context.finalize();
 }
 
 function validateDryRunCredentialAvailability(input: {
@@ -418,46 +430,55 @@ async function executeProviderLogout(
   });
 
   let rollbackCredential: (() => Promise<void>) | undefined;
-  const transaction = flags.dryRun ? undefined : createOverlayFileSystem(resources.context.fs);
-  const executionFs = transaction?.fs ?? resources.context.fs;
+  const transaction = flags.dryRun ? undefined : createConfigTransaction(resources.context.fs);
+  let transactionFailed = false;
   try {
-    if (flags.dryRun) {
-      const previewStore = container.createPreviewProviderStore(id, executionFs);
-      if (previewStore) {
-        await container.providerRegistry.logout(id, { store: previewStore });
+    const executionFs = transaction?.fs ?? resources.context.fs;
+    try {
+      if (flags.dryRun) {
+        const previewStore = container.createPreviewProviderStore(id, executionFs);
+        if (previewStore) {
+          await container.providerRegistry.logout(id, { store: previewStore });
+        }
+      } else {
+        rollbackCredential = await stageProviderLogout({ id, container, fs: executionFs });
       }
-    } else {
-      rollbackCredential = await stageProviderLogout({ id, container, fs: executionFs });
+
+      await unconfigureServicesForProvider({
+        container,
+        providerId: id,
+        flags,
+        resources,
+        fs: executionFs
+      });
+      await transaction?.commit();
+    } catch (error) {
+      await rollbackCredential?.().catch(() => undefined);
+      throw error;
     }
 
-    await unconfigureServicesForProvider({
-      container,
-      providerId: id,
-      flags,
-      resources,
-      fs: executionFs
+    const credentialEnvVar = provider.auth.kind === "api-key" ? provider.auth.envVar : undefined;
+    const environmentCredential = credentialEnvVar
+      ? container.env.getVariable(credentialEnvVar)
+      : undefined;
+    const hasEnvironmentCredential =
+      typeof environmentCredential === "string" && environmentCredential.trim().length > 0;
+
+    resources.context.complete({
+      success: hasEnvironmentCredential
+        ? `Stored credential removed, but ${credentialEnvVar} remains set; unset it to log out from ${id}.`
+        : `Logged out from ${id}.`,
+      dry: `Dry run: would log out from ${id}.`
     });
-    await transaction?.commit();
+
+    resources.context.finalize();
   } catch (error) {
-    await rollbackCredential?.().catch(() => undefined);
+    transactionFailed = true;
     throw error;
+  } finally {
+    if (transactionFailed) await transaction?.destroy().catch(() => undefined);
+    else await transaction?.destroy();
   }
-
-  const credentialEnvVar = provider.auth.kind === "api-key" ? provider.auth.envVar : undefined;
-  const environmentCredential = credentialEnvVar
-    ? container.env.getVariable(credentialEnvVar)
-    : undefined;
-  const hasEnvironmentCredential = typeof environmentCredential === "string"
-    && environmentCredential.trim().length > 0;
-
-  resources.context.complete({
-    success: hasEnvironmentCredential
-      ? `Stored credential removed, but ${credentialEnvVar} remains set; unset it to log out from ${id}.`
-      : `Logged out from ${id}.`,
-    dry: `Dry run: would log out from ${id}.`
-  });
-
-  resources.context.finalize();
 }
 
 async function stageProviderLogin(input: {
@@ -487,11 +508,15 @@ async function stageProviderLogin(input: {
   };
   const previewStore = input.container.createPreviewProviderStore(input.id, input.fs);
   if (previewStore) {
-    await input.container.providerRegistry.login(input.id, { apiKey: input.options.apiKey }, {
-      ...loginContext,
-      store: previewStore
-    });
-    const credential = await previewStore.get() ?? resolveNonEmpty(input.options.apiKey);
+    await input.container.providerRegistry.login(
+      input.id,
+      { apiKey: input.options.apiKey },
+      {
+        ...loginContext,
+        store: previewStore
+      }
+    );
+    const credential = (await previewStore.get()) ?? resolveNonEmpty(input.options.apiKey);
     if (typeof credential !== "string" || credential.trim().length === 0) {
       throw new Error(`No API key available for provider "${input.id}".`);
     }
@@ -501,8 +526,16 @@ async function stageProviderLogin(input: {
   const previousCredential = await input.container.providerRegistry
     .resolveCredential(input.id, {}, { envVars: {} })
     .catch(() => undefined);
-  await input.container.providerRegistry.login(input.id, { apiKey: input.options.apiKey }, loginContext);
-  const credential = await input.container.providerRegistry.resolveCredential(input.id, {}, { envVars: {} });
+  await input.container.providerRegistry.login(
+    input.id,
+    { apiKey: input.options.apiKey },
+    loginContext
+  );
+  const credential = await input.container.providerRegistry.resolveCredential(
+    input.id,
+    {},
+    { envVars: {} }
+  );
   return {
     credential,
     rollback: () => restoreProviderCredential(input.container, input.id, previousCredential)
@@ -585,7 +618,12 @@ async function refreshConfiguredServicesForProvider(input: {
       continue;
     }
     const adapter = resolveServiceAdapter(input.container, service);
-    const providerContext = createProviderContextWithFileSystem(input.container, adapter, input.resources, input.fs);
+    const providerContext = createProviderContextWithFileSystem(
+      input.container,
+      adapter,
+      input.resources,
+      input.fs
+    );
     const options: ConfigureCommandOptions = {
       reasoningEffort: metadata.reasoningEffort,
       baseUrl: metadata.baseUrl,
@@ -603,7 +641,12 @@ async function refreshConfiguredServicesForProvider(input: {
     });
     await input.container.registry.invoke(service, "configure", async (entry) => {
       await entry.configure(
-        { fs: input.fs, env: providerContext.env, command: providerContext.command, options: payload },
+        {
+          fs: input.fs,
+          env: providerContext.env,
+          command: providerContext.command,
+          options: payload
+        },
         { observers: createMutationReporter(input.resources.logger) }
       );
       if (adapter.isolatedEnv && adapter.isolatedEnv.requiresConfig !== false) {
@@ -638,12 +681,22 @@ async function unconfigureServicesForProvider(input: {
       continue;
     }
     const adapter = resolveServiceAdapter(input.container, service);
-    const providerContext = createProviderContextWithFileSystem(input.container, adapter, input.resources, input.fs);
+    const providerContext = createProviderContextWithFileSystem(
+      input.container,
+      adapter,
+      input.resources,
+      input.fs
+    );
     const payload = { env: providerContext.env, provider: { id: input.providerId } };
     await input.container.registry.invoke(service, "unconfigure", async (entry) => {
       const observers = createMutationReporter(input.resources.logger);
       await entry.unconfigure(
-        { fs: input.fs, env: providerContext.env, command: providerContext.command, options: payload },
+        {
+          fs: input.fs,
+          env: providerContext.env,
+          command: providerContext.command,
+          options: payload
+        },
         { observers }
       );
       if (adapter.isolatedEnv && adapter.isolatedEnv.requiresConfig !== false) {
@@ -654,12 +707,13 @@ async function unconfigureServicesForProvider(input: {
             command: providerContext.command,
             options: payload,
             pathMapper: {
-              mapTargetDirectory: ({ targetDirectory }) => resolveIsolatedTargetDirectory({
-                targetDirectory,
-                isolated: adapter.isolatedEnv!,
-                env: providerContext.env,
-                providerName: adapter.name
-              })
+              mapTargetDirectory: ({ targetDirectory }) =>
+                resolveIsolatedTargetDirectory({
+                  targetDirectory,
+                  isolated: adapter.isolatedEnv!,
+                  env: providerContext.env,
+                  providerName: adapter.name
+                })
             }
           },
           { observers }

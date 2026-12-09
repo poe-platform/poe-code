@@ -902,7 +902,15 @@ function interceptUnknownHelpPaths(program: Command, container: CliContainer): v
     if (commandArgs.includes("--help") || commandArgs.includes("-h")) {
       assertKnownHelpPath(program, container, commandArgs);
     }
-    return parseAsync(argv, options);
+    let failed = false;
+    try {
+      return await parseAsync(argv, options);
+    } catch (error) {
+      failed = true;
+      throw error;
+    } finally {
+      await container.contextFactory.dispose().catch(error => { if (!failed) throw error; });
+    }
   };
 }
 

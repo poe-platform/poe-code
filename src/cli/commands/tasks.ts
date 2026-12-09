@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import type { Command } from "commander";
 import { confirm, isCancel } from "toolcraft-design";
@@ -14,7 +15,6 @@ import {
   type MoveProgressEvent,
   type Task,
   type TaskList,
-  type TaskListFs,
   type Tasks,
   type SyncGhProjectReport,
   type VerifyGhProjectReport
@@ -202,7 +202,7 @@ async function runVerify(
   const logger = container.loggerFactory.create({ scope: "tasks:verify" });
 
   try {
-    const resolved = await resolveTasksOptions(list, options);
+    const resolved = await resolveTasksOptions(list, options, container.fs);
     const auth = resolved.auth ?? { token: await resolveAuth({}) };
     const report = await verifyGhProject({ ...resolved, auth });
 
@@ -235,7 +235,7 @@ async function runSync(
   }
 
   try {
-    const resolved = await resolveTasksOptions(list, options);
+    const resolved = await resolveTasksOptions(list, options, container.fs);
     const auth = resolved.auth ?? { token: await resolveAuth({}) };
     const syncOptions = {
       ...resolved,
@@ -301,8 +301,8 @@ async function runMove(options: TasksCommandOptions, container: CliContainer): P
     await confirmDeleteSource(options, logger, "tasks move", `source tasks from ${options.from}`);
 
     await moveTasks({
-      source: await resolveWorkflowTaskListOptions(options.from),
-      target: await resolveWorkflowMoveTargetOptions(options.to),
+      source: await resolveWorkflowTaskListOptions(options.from, container.fs),
+      target: await resolveWorkflowMoveTargetOptions(options.to, container.fs),
       ...(options.deleteSource === true ? { deleteSource: true } : {}),
       ...(rate !== undefined ? { rate } : {}),
       ...(limit !== undefined ? { limit } : {}),
@@ -339,7 +339,7 @@ async function runImport(options: TasksCommandOptions, container: CliContainer):
     };
 
     if (options.dryRun === true && (options.to === undefined || options.to.trim() === "")) {
-      await previewImportSource(source, limit, logger, container);
+      await previewImportSource(source, limit, logger);
       return;
     }
     if (options.to === undefined || options.to.trim() === "") {
@@ -350,7 +350,7 @@ async function runImport(options: TasksCommandOptions, container: CliContainer):
 
     await moveTasks({
       source,
-      target: await resolveWorkflowMoveTargetOptions(options.to),
+      target: await resolveWorkflowMoveTargetOptions(options.to, container.fs),
       ...(options.deleteSource === true ? { deleteSource: true } : {}),
       ...(rate !== undefined ? { rate } : {}),
       ...(limit !== undefined ? { limit } : {}),
@@ -365,17 +365,26 @@ async function runImport(options: TasksCommandOptions, container: CliContainer):
 async function previewImportSource(
   source: OpenMarkdownDirOptions,
   limit: number | undefined,
-  logger: ScopedLogger,
-  container: CliContainer
+  logger: ScopedLogger
 ): Promise<void> {
-  const taskList = await openTaskList({ ...source, fs: container.fs as unknown as TaskListFs });
-  const tasks = (await taskList.allTasks({ includeArchived: true })).slice(0, limit);
-  for (const task of tasks) {
-    logger.dryRun(`[dry-run] Would import "${task.name}".`);
+  const taskList = await openTaskList(source);
+  let failed = false;
+  try {
+    const tasks = (await taskList.allTasks({ includeArchived: true })).slice(0, limit);
+    for (const task of tasks) {
+      logger.dryRun(`[dry-run] Would import "${task.name}".`);
+    }
+    logger.dryRun(
+      `[dry-run] Would import ${tasks.length} task${tasks.length === 1 ? "" : "s"} from ${source.path}; pass --to <workflow.md> to choose the import target.`
+    );
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    await taskList.close().catch((error) => {
+      if (!failed) throw error;
+    });
   }
-  logger.dryRun(
-    `[dry-run] Would import ${tasks.length} task${tasks.length === 1 ? "" : "s"} from ${source.path}; pass --to <workflow.md> to choose the import target.`
-  );
 }
 
 function logMoveProgress(event: MoveProgressEvent, logger: ScopedLogger): void {
@@ -399,8 +408,10 @@ async function runGet(
 ): Promise<void> {
   const logger = container.loggerFactory.create({ scope: "tasks:get" });
 
+  let taskList: TaskList | undefined;
+  let failed = false;
   try {
-    const { taskList } = await openConfiguredTaskList(options, container);
+    ({ taskList } = await openConfiguredTaskList(options, container.fs));
     const task = await taskList.get(id);
 
     if (options.field !== undefined) {
@@ -411,7 +422,12 @@ async function runGet(
       logTask(logger, task);
     }
   } catch (error) {
+    failed = true;
     handleCommandError(error, logger, options.json);
+  } finally {
+    await taskList?.close().catch((error) => {
+      if (!failed) handleCommandError(error, logger, options.json);
+    });
   }
 }
 
@@ -422,6 +438,8 @@ async function runSet(
 ): Promise<void> {
   const logger = container.loggerFactory.create({ scope: "tasks:set" });
 
+  let taskList: TaskList | undefined;
+  let failed = false;
   try {
     assertExclusive(
       options.descriptionFile,
@@ -439,11 +457,11 @@ async function runSet(
       );
     }
 
-    const { taskList } = await openConfiguredTaskList(options, container);
+    ({ taskList } = await openConfiguredTaskList(options, container.fs));
     const { task, tasks } = await resolveTaskView(taskList, id);
     const description =
       options.descriptionFile !== undefined
-        ? await container.fs.readFile(options.descriptionFile, "utf8")
+        ? await readFuseFile(container.fs, path.resolve(options.descriptionFile)).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
         : options.description;
     const metadata =
       options.metadataJson === undefined ? undefined : parseMetadataJson(options.metadataJson);
@@ -461,7 +479,12 @@ async function runSet(
 
     logger.info(`[info] Updated task ${updated.qualifiedId}.`);
   } catch (error) {
+    failed = true;
     handleCommandError(error, logger, options.json);
+  } finally {
+    await taskList?.close().catch((error) => {
+      if (!failed) handleCommandError(error, logger, options.json);
+    });
   }
 }
 
@@ -473,8 +496,11 @@ async function runSetState(
 ): Promise<void> {
   const logger = container.loggerFactory.create({ scope: "tasks:set-state" });
 
+  let taskList: TaskList | undefined;
+  let failed = false;
   try {
-    const opened = await openConfiguredTaskList(options, container);
+    const opened = await openConfiguredTaskList(options, container.fs);
+    taskList = opened.taskList;
     const { task } = await resolveTaskView(opened.taskList, id);
     if (!opened.resolved.stateOrder.includes(state)) {
       throw new TasksCommandUsageError(
@@ -488,7 +514,12 @@ async function runSetState(
     }
     await setTaskState(id, state, opened.taskList, opened.resolved.stateOrder);
   } catch (error) {
+    failed = true;
     handleCommandError(error, logger, options.json);
+  } finally {
+    await taskList?.close().catch((error) => {
+      if (!failed) handleCommandError(error, logger, options.json);
+    });
   }
 }
 
@@ -547,8 +578,11 @@ async function runNext(
 ): Promise<void> {
   const logger = container.loggerFactory.create({ scope: "tasks:next" });
 
+  let taskList: TaskList | undefined;
+  let failed = false;
   try {
-    const opened = await openConfiguredTaskList(options, container);
+    const opened = await openConfiguredTaskList(options, container.fs);
+    taskList = opened.taskList;
     let task: Task;
     try {
       task = (await resolveTaskView(opened.taskList, id)).task;
@@ -585,7 +619,12 @@ async function runNext(
 
     await setTaskState(id, nextState, opened.taskList, opened.resolved.stateOrder);
   } catch (error) {
+    failed = true;
     handleCommandError(error, logger, options.json);
+  } finally {
+    await taskList?.close().catch((error) => {
+      if (!failed) handleCommandError(error, logger, options.json);
+    });
   }
 }
 
@@ -596,9 +635,12 @@ async function runComment(
 ): Promise<void> {
   const logger = container.loggerFactory.create({ scope: "tasks:comment" });
 
+  let taskList: TaskList | undefined;
+  let failed = false;
   try {
     assertExactlyOne(options.file, options.message, "Provide exactly one of --file or --message.");
-    const opened = await openConfiguredTaskList(options, container);
+    const opened = await openConfiguredTaskList(options, container.fs);
+    taskList = opened.taskList;
 
     if (opened.resolved.taskListOptions.type !== "gh-issues") {
       throw new TasksCommandUsageError(
@@ -608,7 +650,7 @@ async function runComment(
 
     const body =
       options.file !== undefined
-        ? await container.fs.readFile(options.file, "utf8")
+        ? await readFuseFile(container.fs, path.resolve(options.file)).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))
         : options.message;
     const { task, tasks } = await resolveTaskView(opened.taskList, id);
     const comment = readCommentMethod(tasks);
@@ -626,35 +668,27 @@ async function runComment(
     await comment(task.id, body ?? "");
     logger.info(`[info] Commented on task ${task.qualifiedId}.`);
   } catch (error) {
+    failed = true;
     handleCommandError(error, logger, options.json);
+  } finally {
+    await taskList?.close().catch((error) => {
+      if (!failed) handleCommandError(error, logger, options.json);
+    });
   }
 }
 
 async function openConfiguredTaskList(
   options: TasksCommandOptions,
-  container: CliContainer
+  fs: CliContainer["fs"]
 ): Promise<{ resolved: ResolvedWorkflowTasksOptions; taskList: TaskList }> {
-  const resolved = await resolveWorkflowTasksOptions(options);
+  const resolved = await resolveWorkflowTasksOptions(options, fs);
   return {
     resolved,
-    taskList: await openTaskList(addRuntimeTaskOptions(resolved, container))
+    taskList: await openTaskList({
+      ...resolved.taskListOptions,
+      stateMachine: resolved.stateMachine
+    })
   };
-}
-
-function addRuntimeTaskOptions(
-  resolved: ResolvedWorkflowTasksOptions,
-  container: CliContainer
-): OpenTaskListOptions {
-  const options = resolved.taskListOptions;
-  if (!hasOwnProperty(options, "path")) {
-    return options;
-  }
-
-  return {
-    ...options,
-    fs: container.fs as unknown as TaskListFs,
-    stateMachine: resolved.stateMachine
-  } as unknown as OpenTaskListOptions;
 }
 
 async function resolveTaskView(

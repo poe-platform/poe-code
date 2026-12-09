@@ -1,17 +1,15 @@
 import { expect, it } from "vitest";
-import { createMemoryFileSystem, createNodeFsBridge } from "@poe-code/safe-fs";
-import { installSkill, type InstallSkillFileSystem } from "./skills.js";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs";
+import { installSkill } from "./skills.js";
 
-it("installs skill content with a canonical safe-fs provider or its supported Node bridge", async () => {
-  const fs = createMemoryFileSystem();
-  const bridge: InstallSkillFileSystem = createNodeFsBridge(fs, { cwd: "/" });
-  expect(typeof bridge.unlink).toBe("function");
+it("installs skill content through a borrowed native FUSE provider", async () => {
+  const fs = createMemoryFuseFileSystem();
   await installSkill(
     "claude",
     { name: "demo", content: "---\nname: demo\ndescription: Virtual skill\n---\n# Demo" },
     { fs, cwd: "/workspace", homeDir: "/home" }
   );
   expect(
-    new TextDecoder().decode(await fs.readFile("/workspace/.claude/skills/demo/SKILL.md"))
+    new TextDecoder().decode(await readFuseFile(fs, "/workspace/.claude/skills/demo/SKILL.md"))
   ).toContain("# Demo");
 });

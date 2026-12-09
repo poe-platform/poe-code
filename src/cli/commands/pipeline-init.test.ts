@@ -1,17 +1,20 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { createFs } from "../../../packages/config-mutations/testing/native.js";
 import { createCliContainer } from "../container.js";
-import type { FileSystem } from "../../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { buildPipelineInitPrompt, discoverPipelineInitSources } from "./pipeline-init.js";
 
 const cwd = "/repo";
 const homeDir = "/home/test";
 
-function createMemFs(files: Record<string, string> = {}): FileSystem {
-  const volume = Volume.fromJSON(files, "/");
-  volume.mkdirSync(cwd, { recursive: true });
-  volume.mkdirSync(homeDir, { recursive: true });
-  return createFsFromVolume(volume).promises as unknown as FileSystem;
+async function createMemFs(files: Record<string, string> = {}): Promise<FuseFileSystem> {
+  const fs = await createFs(files, homeDir);
+  for (const root of [cwd, homeDir]) {
+    await mkdirFusePath(fs, `${root}/.claude`, { recursive: true });
+    await mkdirFusePath(fs, `${root}/.agents`, { recursive: true });
+  }
+  return fs;
 }
 
 describe("buildPipelineInitPrompt", () => {
@@ -72,7 +75,7 @@ describe("buildPipelineInitPrompt", () => {
 describe("discoverPipelineInitSources", () => {
   it("excludes files under archive", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/feature.md": "# Feature\n",
         "/repo/docs/plans/archive/archived.md": "# Archived\n"
       }),
@@ -94,7 +97,7 @@ describe("discoverPipelineInitSources", () => {
 
   it("excludes files that already carry kind: pipeline frontmatter", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/feature.md": [
           "---",
           "kind: pipeline",
@@ -125,7 +128,7 @@ describe("discoverPipelineInitSources", () => {
 
   it("keeps files whose frontmatter is not a pipeline plan", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/feature.md": [
           "---",
           "title: Feature",
@@ -153,7 +156,7 @@ describe("discoverPipelineInitSources", () => {
 
   it("uses the configured source plan directory", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/.poe-code/config.json": JSON.stringify({
           plan: { plan_directory: "design-docs" }
         }),
@@ -177,7 +180,7 @@ describe("discoverPipelineInitSources", () => {
 
   it("falls back to the basename when a file has no top-level heading", async () => {
     const container = createCliContainer({
-      fs: createMemFs({
+      fs: await createMemFs({
         "/repo/docs/plans/no-heading.md": "No heading here.\n"
       }),
       prompts: async () => ({}),

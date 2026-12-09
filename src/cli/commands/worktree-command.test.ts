@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Command } from "commander";
-import { fs as memfs, vol } from "memfs";
+import { createFs, readTree } from "../../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCliContainer } from "../container.js";
-import type { FileSystem } from "../../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 
 const worktreeMocks = vi.hoisted(() => ({
   listManagedWorktrees: vi.fn(),
@@ -16,6 +17,7 @@ const { registerWorktreeCommand } = await import("./worktree.js");
 
 const cwd = "/repo";
 const homeDir = "/home/test";
+let fs: FuseFileSystem;
 
 function createProgram(): Command {
   const program = new Command();
@@ -38,7 +40,7 @@ function setStdinTTY(value: boolean): () => void {
 
 function createContainer(logs: string[] = []): ReturnType<typeof createCliContainer> {
   return createCliContainer({
-    fs: memfs.promises as unknown as FileSystem,
+    fs,
     prompts: vi.fn().mockResolvedValue({}),
     env: { cwd, homeDir },
     logger: (message) => logs.push(message),
@@ -53,10 +55,9 @@ async function runWorktreeCommand(args: string[], logs: string[] = []): Promise<
 }
 
 describe("worktree command", () => {
-  beforeEach(() => {
-    vol.reset();
-    vol.mkdirSync(cwd, { recursive: true });
-    vol.mkdirSync(homeDir, { recursive: true });
+  beforeEach(async () => {
+    fs = await createFs({}, homeDir);
+    await mkdirFusePath(fs, cwd, { recursive: true });
     vi.clearAllMocks();
     worktreeMocks.listManagedWorktrees.mockResolvedValue([]);
     worktreeMocks.reconcileManagedWorktree.mockResolvedValue({
@@ -123,8 +124,8 @@ describe("worktree command", () => {
   });
 
   it.each([true, false])("previews reconciliation without --yes or a TTY (leading dry-run: %s)", async (leading) => {
-    vol.fromJSON({ "/repo/keep.txt": "unchanged" });
-    const initialFiles = vol.toJSON();
+    await writeFuseFile(fs, "/repo/keep.txt", new TextEncoder().encode("unchanged"));
+    const initialFiles = await readTree(fs);
     const logs: string[] = [];
     const container = createContainer(logs);
     vi.mocked(container.commandRunner).mockRejectedValue(new Error("Unexpected command execution"));
@@ -148,7 +149,7 @@ describe("worktree command", () => {
     expect(worktreeMocks.removeManagedWorktree).not.toHaveBeenCalled();
     expect(container.commandRunner).not.toHaveBeenCalled();
     expect(container.prompts).not.toHaveBeenCalled();
-    expect(vol.toJSON()).toEqual(initialFiles);
+    expect(await readTree(fs)).toEqual(initialFiles);
     expect(logs).toEqual([
       "worktree reconcile",
       "Dry run: would reconcile worktree example with agent codex."

@@ -1,8 +1,9 @@
+import { mkdirFusePath, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { createFs } from "../../packages/config-mutations/testing/native.js";
 import { resolveConfigPath } from "@poe-code/poe-code-config/core";
 import { cloudflareProvider } from "@poe-code/providers";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { sessionCapture as captureSession } from "../../packages/agent-spawn/src/acp/middlewares/session-capture.js";
 import { usageCapture as captureUsage } from "../../packages/agent-spawn/src/acp/middlewares/usage-capture.js";
 
@@ -82,15 +83,20 @@ function createActivityTimeoutError(timeoutMs = 1_500): Error {
   return error;
 }
 
-function createMemFs(): FileSystem {
-  const vol = new Volume();
-  vol.mkdirSync(homeDir, { recursive: true });
-  vol.mkdirSync(`${homeDir}/.poe-code`, { recursive: true });
-  return createFsFromVolume(vol).promises as unknown as FileSystem;
+async function createMemFs(): Promise<FuseFileSystem> {
+  const fs = await createFs({}, homeDir);
+  await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+  return fs;
 }
+
+vi.mock("@poe-code/safe-fs/fs/real", () => ({
+  openRealFuseFileSystem: vi.fn()
+}));
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
 
 beforeEach(() => {
   process.env = { ...originalEnv, POE_API_KEY: "test-key" };
+  vi.mocked(openRealFuseFileSystem).mockImplementation(createMemFs);
   vi.mocked(spawnStreaming).mockReset();
   vi.mocked(spawnInteractive).mockReset();
   vi.mocked(agentSpawn).mockReset();
@@ -109,15 +115,16 @@ beforeEach(() => {
     locator: { scheme: "local", path: input }
   }));
   vi.mocked(createSdkContainer).mockImplementation(
-    () =>
+    ({ fs }) =>
       ({
-        fs: createMemFs(),
+        fs,
         env: {
           configPath: resolveConfigPath(homeDir),
           projectConfigPath: resolveConfigPath(homeDir),
           variables: {}
         },
-        registry: {
+        contextFactory: { dispose: vi.fn().mockResolvedValue(undefined) },
+      registry: {
           get: vi.fn(() => undefined)
         }
       }) as any
@@ -171,10 +178,52 @@ async function collectEvents(events: AsyncIterable<unknown>): Promise<unknown[]>
 }
 
 describe("SDK spawn()", () => {
+  it("keeps owned storage alive until the fallback agent finishes", async () => {
+    const fs = await createMemFs();
+    const destroy = vi.spyOn(fs, "destroy");
+    vi.mocked(openRealFuseFileSystem).mockResolvedValueOnce(fs);
+    vi.mocked(createSdkContainer).mockReturnValue({
+      fs,
+      env: { configPath: resolveConfigPath(homeDir), projectConfigPath: resolveConfigPath(homeDir), variables: {} },
+      registry: { get: () => ({ name: "codex" }) },
+      contextFactory: { dispose: vi.fn().mockResolvedValue(undefined) }
+    } as any);
+    let entered!: () => void, finish!: () => void;
+    const started = new Promise<void>(resolve => { entered = resolve; });
+    const completed = new Promise<void>(resolve => { finish = resolve; });
+    vi.mocked(spawnCore).mockImplementationOnce(async () => {
+      entered();
+      await completed;
+      await writeFuseFile(fs, `${homeDir}/.poe-code/result`, new TextEncoder().encode("done"));
+      return { stdout: "done", stderr: "", exitCode: 0 };
+    });
+    const { result } = spawn("codex", "hello", { model: "explicit-model" });
+    await started;
+    try { expect(destroy).not.toHaveBeenCalled(); }
+    finally { finish(); }
+    await expect(result).resolves.toMatchObject({ stdout: "done" });
+    expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves fallback failure when storage cleanup also fails", async () => {
+    const fs = await createMemFs();
+    vi.spyOn(fs, "destroy").mockRejectedValueOnce(new Error("storage cleanup failed"));
+    vi.mocked(openRealFuseFileSystem).mockResolvedValueOnce(fs);
+    vi.mocked(createSdkContainer).mockReturnValue({
+      fs,
+      env: { configPath: resolveConfigPath(homeDir), projectConfigPath: resolveConfigPath(homeDir), variables: {} },
+      registry: { get: () => ({ name: "codex" }) },
+      contextFactory: { dispose: vi.fn().mockResolvedValue(undefined) }
+    } as any);
+    const failure = new Error("agent failed");
+    vi.mocked(spawnCore).mockRejectedValueOnce(failure);
+    await expect(spawn("codex", "hello", { model: "explicit-model" }).result).rejects.toBe(failure);
+  });
+
   it("recovers malformed configuration before streaming with an explicit model", async () => {
     configureStreamingAttempts([{ result: { exitCode: 0 } }]);
-    const fs = createMemFs();
-    await fs.writeFile(resolveConfigPath(homeDir), "{ invalid json\n", { encoding: "utf8" });
+    const fs = await createMemFs();
+    await writeFuseFile(fs, resolveConfigPath(homeDir), new TextEncoder().encode("{ invalid json\n"));
     vi.mocked(createSdkContainer).mockReturnValue({
       fs,
       env: {
@@ -182,14 +231,15 @@ describe("SDK spawn()", () => {
         projectConfigPath: resolveConfigPath(homeDir),
         variables: {}
       },
+      contextFactory: { dispose: vi.fn().mockResolvedValue(undefined) },
       registry: { get: vi.fn(() => undefined) }
     } as any);
 
     await expect(spawn("codex", "hello", { model: "explicit-model" }).result).resolves.toMatchObject({ exitCode: 0 });
-    await expect(fs.readFile(resolveConfigPath(homeDir), "utf8")).resolves.toBe("{}\n");
-    const backups = (await fs.readdir(`${homeDir}/.poe-code`)).filter(name => name.includes(".invalid-"));
+    await expect(readFuseFile(fs, resolveConfigPath(homeDir)).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe("{}\n");
+    const backups = (await readFuseDirectory(fs, `${homeDir}/.poe-code`).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).filter(name => name.includes(".invalid-"));
     expect(backups).toHaveLength(1);
-    await expect(fs.readFile(`${homeDir}/.poe-code/${backups[0]}`, "utf8")).resolves.toBe("{ invalid json\n");
+    await expect(readFuseFile(fs, `${homeDir}/.poe-code/${backups[0]}`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe("{ invalid json\n");
   });
 
   it.each([
@@ -1012,12 +1062,13 @@ describe("SDK spawn()", () => {
 
   it("falls back to non-streaming and returns empty events when unsupported", async () => {
     vi.mocked(createSdkContainer).mockReturnValue({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       env: {
         configPath: resolveConfigPath(homeDir),
         projectConfigPath: resolveConfigPath(homeDir),
         variables: {}
       },
+      contextFactory: { dispose: vi.fn().mockResolvedValue(undefined) },
       registry: {
         get: vi.fn(() => ({ name: "codex" }))
       }
@@ -1066,12 +1117,8 @@ describe("SDK spawn()", () => {
   });
 
   it("ignores the stored configured model for streaming agents", async () => {
-    const fs = createMemFs();
-    await fs.writeFile(
-      resolveConfigPath(homeDir),
-      `${JSON.stringify({ models: { codex: "openai/gpt-5.4" } }, null, 2)}\n`,
-      { encoding: "utf8" }
-    );
+    const fs = await createMemFs();
+    await writeFuseFile(fs, resolveConfigPath(homeDir), new TextEncoder().encode(`${JSON.stringify({ models: { codex: "openai/gpt-5.4" } }, null, 2)}\n`));
 
     vi.mocked(createSdkContainer).mockReturnValue({
       fs,
@@ -1080,6 +1127,7 @@ describe("SDK spawn()", () => {
         projectConfigPath: resolveConfigPath(homeDir),
         variables: {}
       },
+      contextFactory: { dispose: vi.fn().mockResolvedValue(undefined) },
       registry: {
         get: vi.fn(() => ({
           name: "codex"
@@ -1108,12 +1156,13 @@ describe("SDK spawn()", () => {
 
   it("propagates usage from spawnCore non-streaming result when unsupported", async () => {
     vi.mocked(createSdkContainer).mockReturnValue({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       env: {
         configPath: resolveConfigPath(homeDir),
         projectConfigPath: resolveConfigPath(homeDir),
         variables: {}
       },
+      contextFactory: { dispose: vi.fn().mockResolvedValue(undefined) },
       registry: {
         get: vi.fn(() => ({ name: "codex" }))
       }
@@ -1300,7 +1349,7 @@ describe("SDK spawn()", () => {
         mode: "read"
       })
     );
-    expect(createSdkContainer).toHaveBeenCalledWith({ cwd: "/tmp/workspaces/poe-code" });
+    expect(createSdkContainer).toHaveBeenCalledWith({ cwd: "/tmp/workspaces/poe-code", fs: expect.any(Object) });
     expect(spawnStreaming).toHaveBeenCalledWith(
       expect.objectContaining({
         cwd: "/tmp/workspaces/poe-code"
@@ -1499,7 +1548,8 @@ describe("SDK spawn()", () => {
       })
     );
     expect(createSdkContainer).toHaveBeenCalledWith({
-      cwd: "/tmp/workspaces/poe-code/packages/auth"
+      cwd: "/tmp/workspaces/poe-code/packages/auth",
+      fs: expect.any(Object)
     });
     expect(spawnAcp).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1522,7 +1572,7 @@ describe("SDK spawn()", () => {
 
   it("merges caller environment over isolated ACP environment", async () => {
     vi.mocked(createSdkContainer).mockReturnValue({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       env: {
         cwd: "/repo",
         homeDir,
@@ -1532,6 +1582,7 @@ describe("SDK spawn()", () => {
         getVariable: () => undefined,
         resolveHomePath: (...segments: string[]) => [homeDir, ...segments].join("/")
       },
+      contextFactory: { dispose: vi.fn().mockResolvedValue(undefined) },
       registry: {
         get: vi.fn(() => ({
           name: "gemini-cli",
@@ -1600,7 +1651,7 @@ describe("SDK spawn()", () => {
       )
     };
     vi.mocked(createSdkContainer).mockReturnValue({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       env: {
         cwd: "/repo",
         homeDir,
@@ -1611,6 +1662,7 @@ describe("SDK spawn()", () => {
         resolveHomePath: (...segments: string[]) => [homeDir, ...segments].join("/")
       },
       registry,
+      contextFactory: { dispose: vi.fn().mockResolvedValue(undefined) },
       providerRegistry
     } as any);
     vi.mocked(getAcpSpawnConfig).mockReturnValue({
@@ -2322,12 +2374,13 @@ describe("spawn.autonomous()", () => {
   it("spawns provider-capable agents without consulting Poe credentials", async () => {
     delete process.env.POE_API_KEY;
     vi.mocked(createSdkContainer).mockReturnValue({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       env: {
         configPath: resolveConfigPath(homeDir),
         projectConfigPath: resolveConfigPath(homeDir),
         variables: {}
       },
+      contextFactory: { dispose: vi.fn().mockResolvedValue(undefined) },
       registry: {
         get: vi.fn((name: string) =>
           name === "codex"

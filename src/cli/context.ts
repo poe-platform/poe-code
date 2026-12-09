@@ -4,7 +4,7 @@ import {
   describesChange,
   formatDryRunOperations
 } from "../utils/dry-run.js";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type {
   CommandRunner,
   CommandRunnerResult
@@ -25,7 +25,7 @@ export interface CommandContextComplete {
 
 export interface CommandContext {
   dryRun?: boolean;
-  fs: FileSystem;
+  fs: FuseFileSystem;
   runCommand: CommandRunner;
   runCommandWithEnv(
     command: string,
@@ -38,17 +38,19 @@ export interface CommandContext {
 }
 
 export interface CommandContextFactoryInit {
-  fs: FileSystem;
+  fs: FuseFileSystem;
 }
 
 export interface CommandContextFactory {
   create(options: CommandContextOptions): CommandContext;
+  dispose(): Promise<void>;
 }
 
 export function createCommandContextFactory(
   init: CommandContextFactoryInit
 ): CommandContextFactory {
   const { fs } = init;
+  const previews = new Set<FuseFileSystem>();
   let feedbackEmitted = false;
 
   // The feedback footer closes the panel, so it must be emitted once per
@@ -85,6 +87,7 @@ export function createCommandContextFactory(
 
     const recorder = new DryRunRecorder();
     const proxyFs = createDryRunFileSystem(fs, recorder);
+    previews.add(proxyFs);
     const recordedCommands = new Set<string>();
     let hasEmittedChanges = false;
 
@@ -137,7 +140,17 @@ export function createCommandContextFactory(
     };
   };
 
-  return { create };
+  return {
+    create,
+    async dispose() {
+      const owned = [...previews];
+      previews.clear();
+      const results = await Promise.allSettled(owned.map(core => core.destroy()));
+      const failures = results.filter(result => result.status === "rejected").map(result => result.reason);
+      if (failures.length === 1) throw failures[0];
+      if (failures.length > 1) throw new AggregateError(failures, "Unable to close preview filesystems");
+    }
+  };
 }
 
 export function createLoggingCommandRunner(

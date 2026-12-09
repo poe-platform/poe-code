@@ -1,5 +1,5 @@
+import { readFuseFile, statFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
-import * as fs from "node:fs/promises";
 import { execSync } from "node:child_process";
 import parseDuration from "parse-duration";
 import { Option, type Command } from "commander";
@@ -121,7 +121,10 @@ async function queryBudget(container: CliContainer, value: string | undefined): 
   });
 }
 
-function parseDecimalNonNegativeInteger(value: string | undefined, label: string): number | undefined {
+function parseDecimalNonNegativeInteger(
+  value: string | undefined,
+  label: string
+): number | undefined {
   if (value === undefined) {
     return undefined;
   }
@@ -172,7 +175,8 @@ function resolveEditor(container: CliContainer): string {
 
 async function resolveIngestSource(
   cwd: string,
-  input: string
+  input: string,
+  fs: FuseFileSystem
 ): Promise<{ kind: "url"; url: string } | { kind: "file"; absPath: string }> {
   try {
     const url = new URL(input);
@@ -187,7 +191,7 @@ async function resolveIngestSource(
 
   const absPath = path.resolve(cwd, input);
   try {
-    await fs.stat(absPath);
+    await statFusePath(fs, absPath);
   } catch (error) {
     if (!hasOwnErrorCode(error, "ENOENT")) {
       throw error;
@@ -233,7 +237,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
         return;
       }
 
-      await initMemory(root);
+      await initMemory(root, { fs: container.fs });
       resources.context.complete({
         success: `Initialized memory at ${path.relative(container.env.cwd, root)}`,
         dry: `Would initialize memory at ${path.relative(container.env.cwd, root)}`
@@ -249,7 +253,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
       const flags = resolveCommandFlags(program);
       const resources = createExecutionResources(container, flags, "memory:list");
       const root = await resolveRoot(container);
-      const mem = openMemory({ root });
+      const mem = openMemory({ root, fs: container.fs });
 
       await assertInitialized(mem);
 
@@ -259,7 +263,9 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
 
       if (pages.length === 0) {
         resources.logger.info("No memory pages yet.");
-        resources.logger.nextSteps(['Run "poe-code memory write <page> --reason <text>" to add one.']);
+        resources.logger.nextSteps([
+          'Run "poe-code memory write <page> --reason <text>" to add one.'
+        ]);
         return;
       }
 
@@ -284,7 +290,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
     .argument("<path>", "Page path (relative to the memory root, or to memory pages/)")
     .action(async (pagePath: string) => {
       const root = await resolveRoot(container);
-      const mem = openMemory({ root });
+      const mem = openMemory({ root, fs: container.fs });
 
       await assertInitialized(mem);
 
@@ -293,7 +299,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
       for (const relPath of candidates) {
         try {
           await mem.readPage(relPath);
-          const content = await fs.readFile(path.join(mem.root, relPath), "utf8");
+          const content = new TextDecoder().decode(await readFuseFile(container.fs, path.join(mem.root, relPath)));
           process.stdout.write(content.endsWith("\n") ? content : `${content}\n`);
           return;
         } catch (error) {
@@ -314,7 +320,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
       const flags = resolveCommandFlags(program);
       const resources = createExecutionResources(container, flags, "memory:search");
       const root = await resolveRoot(container);
-      const mem = openMemory({ root });
+      const mem = openMemory({ root, fs: container.fs });
 
       await assertInitialized(mem);
 
@@ -353,7 +359,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
     .action(async (pagePath: string, options: { reason: string; content?: string }) => {
       const flags = resolveCommandFlags(program);
       const root = await resolveRoot(container);
-      const mem = openMemory({ root });
+      const mem = openMemory({ root, fs: container.fs });
       await assertInitialized(mem);
       const relPath = resolvePageRelPath(pagePath);
       const content = await readCommandContent(options.content);
@@ -375,7 +381,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
     .action(async (pagePath: string, options: { reason: string; content?: string }) => {
       const flags = resolveCommandFlags(program);
       const root = await resolveRoot(container);
-      const mem = openMemory({ root });
+      const mem = openMemory({ root, fs: container.fs });
       await assertInitialized(mem);
       const relPath = resolvePageRelPath(pagePath);
       const content = await readCommandContent(options.content);
@@ -396,12 +402,14 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
     .action(async (pagePath: string, options: { reason: string }) => {
       const flags = resolveCommandFlags(program);
       const root = await resolveRoot(container);
-      const mem = openMemory({ root });
+      const mem = openMemory({ root, fs: container.fs });
       await assertInitialized(mem);
       const relPath = resolvePageRelPath(pagePath);
       const editor = resolveEditor(container);
       if (flags.dryRun) {
-        createExecutionResources(container, flags, "memory:edit").logger.dryRun(`Would open ${relPath} in ${editor}.`);
+        createExecutionResources(container, flags, "memory:edit").logger.dryRun(
+          `Would open ${relPath} in ${editor}.`
+        );
         return;
       }
       await editPage(root, relPath, {
@@ -409,7 +417,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
         launchEditor: async (filePath) => {
           execSync(`${editor} ${shlexQuote(filePath)}`, { stdio: "inherit" });
         }
-      });
+      }, { fs: container.fs });
     });
 
   memory
@@ -421,23 +429,36 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
     .option("--timeout-ms <ms>", "Timeout in milliseconds")
     .option("--force", "Bypass an existing cache hit")
     .option("--no-cache-write", "Skip cache persistence")
-    .action(async (source: string, options: { agent?: string; reason?: string; timeoutMs?: string; force?: boolean; cacheWrite?: boolean }) => {
-      const flags = resolveCommandFlags(program);
-      const root = await resolveRoot(container);
-      const mem = openMemory({ root });
-      await assertInitialized(mem);
-      const timeoutMs = parseDecimalNonNegativeInteger(options.timeoutMs, "Timeout");
-      const result = await mem.ingest({
-        source: await resolveIngestSource(container.env.cwd, source),
-        agent: options.agent,
-        reason: options.reason,
-        timeoutMs,
-        force: options.force,
-        noCacheWrite: options.cacheWrite === false,
-        dryRun: flags.dryRun
-      });
-      process.stdout.write(`${result.cacheHit ? "Cache hit" : "Ingested"}: ${result.diff.created.length} created, ${result.diff.updated.length} updated, ${result.diff.deleted.length} deleted.\n`);
-    });
+    .action(
+      async (
+        source: string,
+        options: {
+          agent?: string;
+          reason?: string;
+          timeoutMs?: string;
+          force?: boolean;
+          cacheWrite?: boolean;
+        }
+      ) => {
+        const flags = resolveCommandFlags(program);
+        const root = await resolveRoot(container);
+        const mem = openMemory({ root, fs: container.fs });
+        await assertInitialized(mem);
+        const timeoutMs = parseDecimalNonNegativeInteger(options.timeoutMs, "Timeout");
+        const result = await mem.ingest({
+          source: await resolveIngestSource(container.env.cwd, source, container.fs),
+          agent: options.agent,
+          reason: options.reason,
+          timeoutMs,
+          force: options.force,
+          noCacheWrite: options.cacheWrite === false,
+          dryRun: flags.dryRun
+        });
+        process.stdout.write(
+          `${result.cacheHit ? "Cache hit" : "Ingested"}: ${result.diff.created.length} created, ${result.diff.updated.length} updated, ${result.diff.deleted.length} deleted.\n`
+        );
+      }
+    );
 
   memory
     .command("lint")
@@ -446,7 +467,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
       const flags = resolveCommandFlags(program);
       const resources = createExecutionResources(container, flags, "memory:lint");
       const root = await resolveRoot(container);
-      const mem = openMemory({ root });
+      const mem = openMemory({ root, fs: container.fs });
       await assertInitialized(mem);
       const audits = await mem.auditClaims({ repoRoot: container.env.cwd });
 
@@ -475,58 +496,71 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
     .command("query")
     .description("Answer a question using memory-only context.")
     .argument("<question>", "Natural-language question to answer using stored memory pages")
-    .option("--budget <tokens>", `Max tokens of memory context sent to the agent (default: ${DEFAULT_QUERY_BUDGET_TOKENS})`)
-    .option("--agent <agent>", "Agent to answer the question, instead of the configured memory agent")
+    .option(
+      "--budget <tokens>",
+      `Max tokens of memory context sent to the agent (default: ${DEFAULT_QUERY_BUDGET_TOKENS})`
+    )
+    .option(
+      "--agent <agent>",
+      "Agent to answer the question, instead of the configured memory agent"
+    )
     .option("--model <model>", "Model identifier override passed to the agent")
-    .action(async (question: string, options: { budget?: string; agent?: string; model?: string }) => {
-      const flags = resolveCommandFlags(program);
-      const root = await resolveRoot(container);
-      const mem = openMemory({ root });
-      await assertInitialized(mem);
-      const budget = await queryBudget(container, options.budget);
-      if (flags.dryRun) {
-        createExecutionResources(container, flags, "memory:query").logger.dryRun(
-          `Would query memory with budget ${budget}.`
-        );
-        return;
+    .action(
+      async (question: string, options: { budget?: string; agent?: string; model?: string }) => {
+        const flags = resolveCommandFlags(program);
+        const root = await resolveRoot(container);
+        const mem = openMemory({ root, fs: container.fs });
+        await assertInitialized(mem);
+        const budget = await queryBudget(container, options.budget);
+        if (flags.dryRun) {
+          createExecutionResources(container, flags, "memory:query").logger.dryRun(
+            `Would query memory with budget ${budget}.`
+          );
+          return;
+        }
+        const result = await mem.query({
+          question,
+          budget,
+          agent: options.agent,
+          model: options.model
+        });
+        process.stdout.write(`${result.answer}\n`);
       }
-      const result = await mem.query({
-        question,
-        budget,
-        agent: options.agent,
-        model: options.model
-      });
-      process.stdout.write(`${result.answer}\n`);
-    });
+    );
 
   memory
     .command("explain")
     .description("Summarize a memory page and its relationships.")
     .argument("<path>", "Page to summarize (relative to memory pages/)")
-    .option("--budget <tokens>", `Max tokens of memory context sent to the agent (default: ${DEFAULT_QUERY_BUDGET_TOKENS})`)
+    .option(
+      "--budget <tokens>",
+      `Max tokens of memory context sent to the agent (default: ${DEFAULT_QUERY_BUDGET_TOKENS})`
+    )
     .option("--agent <agent>", "Agent to write the summary, instead of the configured memory agent")
     .option("--model <model>", "Model identifier override passed to the agent")
-    .action(async (pagePath: string, options: { budget?: string; agent?: string; model?: string }) => {
-      const flags = resolveCommandFlags(program);
-      const root = await resolveRoot(container);
-      const mem = openMemory({ root });
-      await assertInitialized(mem);
-      const relPath = resolvePageRelPath(pagePath);
-      const budget = await queryBudget(container, options.budget);
-      if (flags.dryRun) {
-        createExecutionResources(container, flags, "memory:explain").logger.dryRun(
-          `Would explain ${relPath} with budget ${budget}.`
-        );
-        return;
+    .action(
+      async (pagePath: string, options: { budget?: string; agent?: string; model?: string }) => {
+        const flags = resolveCommandFlags(program);
+        const root = await resolveRoot(container);
+        const mem = openMemory({ root, fs: container.fs });
+        await assertInitialized(mem);
+        const relPath = resolvePageRelPath(pagePath);
+        const budget = await queryBudget(container, options.budget);
+        if (flags.dryRun) {
+          createExecutionResources(container, flags, "memory:explain").logger.dryRun(
+            `Would explain ${relPath} with budget ${budget}.`
+          );
+          return;
+        }
+        const result = await mem.explainPage({
+          relPath,
+          budget,
+          agent: options.agent,
+          model: options.model
+        });
+        process.stdout.write(`${result.answer}\n`);
       }
-      const result = await mem.explainPage({
-        relPath,
-        budget,
-        agent: options.agent,
-        model: options.model
-      });
-      process.stdout.write(`${result.answer}\n`);
-    });
+    );
 
   memory
     .command("install")
@@ -544,23 +578,32 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
     .option("--mcp-only", "Configure only the MCP server")
     .option("--allow-writes", "Allow MCP append writes")
     .option("--force", "Overwrite an existing memory skill")
-    .action(async (options: { agent: string; global?: boolean; skillOnly?: boolean; mcpOnly?: boolean; allowWrites?: boolean; force?: boolean }) => {
-      const flags = resolveCommandFlags(program);
-      await installMemory({
-        agent: options.agent,
-        skillContent: memorySkillTemplate,
-        fs: container.fs,
-        cwd: container.env.cwd,
-        homeDir: container.env.homeDir,
-        platform: container.env.platform as "darwin" | "linux" | "win32",
-        scope: options.global ? "global" : "local",
-        skillOnly: options.skillOnly,
-        mcpOnly: options.mcpOnly,
-        allowWrites: options.allowWrites,
-        force: options.force,
-        dryRun: flags.dryRun
-      });
-    });
+    .action(
+      async (options: {
+        agent: string;
+        global?: boolean;
+        skillOnly?: boolean;
+        mcpOnly?: boolean;
+        allowWrites?: boolean;
+        force?: boolean;
+      }) => {
+        const flags = resolveCommandFlags(program);
+        await installMemory({
+          agent: options.agent,
+          skillContent: memorySkillTemplate,
+          fs: container.fs,
+          cwd: container.env.cwd,
+          homeDir: container.env.homeDir,
+          platform: container.env.platform as "darwin" | "linux" | "win32",
+          scope: options.global ? "global" : "local",
+          skillOnly: options.skillOnly,
+          mcpOnly: options.mcpOnly,
+          allowWrites: options.allowWrites,
+          force: options.force,
+          dryRun: flags.dryRun
+        });
+      }
+    );
 
   memory
     .command("status")
@@ -568,7 +611,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
     .option("--no-tokens", "Skip token stats calculation")
     .action(async function (this: Command) {
       const root = await resolveRoot(container);
-      const mem = openMemory({ root });
+      const mem = openMemory({ root, fs: container.fs });
       const options = this.opts<{ tokens: boolean }>();
 
       await assertInitialized(mem);
@@ -604,9 +647,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
       ]);
     });
 
-  const cache = memory
-    .command("cache")
-    .description("Inspect or clear ingest cache entries.");
+  const cache = memory.command("cache").description("Inspect or clear ingest cache entries.");
 
   cache
     .command("status")
@@ -614,7 +655,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
     .action(async () => {
       const flags = resolveCommandFlags(program);
       const resources = createExecutionResources(container, flags, "memory:cache:status");
-      const status = await cacheStatus(await resolveRoot(container));
+      const status = await cacheStatus(await resolveRoot(container), { fs: container.fs });
       resources.logger.info(
         `${status.entries} cache ${status.entries === 1 ? "entry" : "entries"} (${status.bytes} bytes)`
       );
@@ -639,7 +680,8 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
 
       const result = await clearCache(
         await resolveRoot(container),
-        olderThanMs === undefined ? {} : { olderThanMs }
+        olderThanMs === undefined ? {} : { olderThanMs },
+        { fs: container.fs }
       );
       resources.logger.info(
         `removed ${result.removed} cache ${result.removed === 1 ? "entry" : "entries"}`
@@ -653,7 +695,7 @@ export function registerMemoryCommand(program: Command, container: CliContainer)
       const flags = resolveCommandFlags(program);
       const resources = createExecutionResources(container, flags, "memory:clear");
       const root = await resolveRoot(container);
-      const mem = openMemory({ root });
+      const mem = openMemory({ root, fs: container.fs });
 
       resources.logger.intro("memory clear");
       await assertInitialized(mem);

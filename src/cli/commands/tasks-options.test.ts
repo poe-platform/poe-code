@@ -1,10 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fs as memfs, vol } from "memfs";
-
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
+import { createFs } from "../../../packages/config-mutations/testing/native.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+let fs: FuseFileSystem;
 
 const { resolveTasksOptions, resolveWorkflowTasksOptions, TasksOptionsError } = await import(
   "./tasks-options.js"
@@ -41,22 +39,17 @@ async function withObjectPrototypeProperties<T>(
   }
 }
 
-function seedWorkflow(frontmatter: string): void {
-  vol.fromJSON(
-    {
-      "/repo/WORKFLOW.md": ["---", frontmatter.trim(), "---", "# Workflow", ""].join("\n")
-    },
-    "/"
-  );
+async function seedWorkflow(frontmatter: string): Promise<void> {
+  await writeFuseFile(fs, "/repo/WORKFLOW.md", new TextEncoder().encode(["---", frontmatter.trim(), "---", "# Workflow", ""].join("\n")));
 }
 
 describe("resolveTasksOptions", () => {
-  beforeEach(() => {
-    vol.reset();
+  beforeEach(async () => {
+    fs = await createFs({}, "/repo");
   });
 
   it("--states overrides frontmatter", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -71,7 +64,7 @@ tasks:
         workflow: "/repo/WORKFLOW.md",
         states: "triage, blocked ,done",
         repo: "flag/repo"
-      })
+      }, fs)
     ).resolves.toEqual({
       owner: "acme",
       number: 12,
@@ -82,7 +75,7 @@ tasks:
   });
 
   it("reads required states from the maestro active and terminal union", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -98,7 +91,7 @@ tasks:
     await expect(
       resolveTasksOptions("acme/12", {
         workflow: "/repo/WORKFLOW.md"
-      })
+      }, fs)
     ).resolves.toEqual({
       owner: "acme",
       number: 12,
@@ -109,7 +102,7 @@ tasks:
   });
 
   it("expands maestroTaskStateMachine references", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   state_machine: maestroTaskStateMachine
 `);
@@ -117,14 +110,14 @@ maestro:
     await expect(
       resolveTasksOptions("acme/12", {
         workflow: "/repo/WORKFLOW.md"
-      })
+      }, fs)
     ).resolves.toMatchObject({
       requiredStates: ["queued", "agent-running", "human-review", "done", "failed", "archived"]
     });
   });
 
   it("--project overrides the positional list", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -136,7 +129,7 @@ maestro:
       resolveTasksOptions("positional/1", {
         workflow: "/repo/WORKFLOW.md",
         project: "flagged/42"
-      })
+      }, fs)
     ).resolves.toMatchObject({
       owner: "flagged",
       number: 42
@@ -144,7 +137,7 @@ maestro:
   });
 
   it("rejects project numbers that are not plain decimal integers", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -156,7 +149,7 @@ maestro:
       await expect(
         resolveTasksOptions(project, {
           workflow: "/repo/WORKFLOW.md"
-        })
+        }, fs)
       ).rejects.toMatchObject({
         code: "invalid_project"
       });
@@ -167,7 +160,7 @@ maestro:
     await expect(
       resolveTasksOptions("acme/12", {
         workflow: "/repo/WORKFLOW.md"
-      })
+      }, fs)
     ).rejects.toMatchObject({
       code: "missing_workflow"
     });
@@ -175,19 +168,19 @@ maestro:
 
   it("does not treat inherited workflow read codes as missing workflows", async () => {
     const readError = new Error("workflow read denied");
-    vi.spyOn(memfs.promises, "readFile").mockRejectedValueOnce(readError);
+    vi.spyOn(fs, "lookup").mockRejectedValueOnce(readError);
 
     await withObjectPrototypeCode("ENOENT", async () => {
       await expect(
         resolveTasksOptions("acme/12", {
           workflow: "/repo/WORKFLOW.md"
-        })
+        }, fs)
       ).rejects.toBe(readError);
     });
   });
 
   it("does not read inherited top-level tasks configuration", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -206,7 +199,7 @@ maestro:
         await expect(
           resolveTasksOptions("acme/12", {
             workflow: "/repo/WORKFLOW.md"
-          })
+          }, fs)
         ).resolves.toEqual({
           owner: "acme",
           number: 12,
@@ -218,7 +211,7 @@ maestro:
   });
 
   it("does not read inherited legacy workflow states", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 tasks:
   repo: frontmatter/repo
 `);
@@ -232,7 +225,7 @@ tasks:
         await expect(
           resolveTasksOptions("acme/12", {
             workflow: "/repo/WORKFLOW.md"
-          })
+          }, fs)
         ).rejects.toMatchObject({
           code: "missing_required_states"
         });
@@ -241,7 +234,7 @@ tasks:
   });
 
   it("does not resolve inherited task backend paths", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 tasks:
   type: gh-issues
   repo: octo/repo
@@ -255,7 +248,7 @@ states:
     await withObjectPrototypeProperties({ path: "./polluted.yml" }, async () => {
       const resolved = await resolveWorkflowTasksOptions({
         workflow: "/repo/WORKFLOW.md"
-      });
+      }, fs);
 
       expect(resolved.taskListOptions).toEqual({
         type: "gh-issues",
@@ -266,7 +259,7 @@ states:
   });
 
   it("throws missing_required_states when no source defines states", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 tasks:
   repo: frontmatter/repo
 `);
@@ -274,14 +267,14 @@ tasks:
     await expect(
       resolveTasksOptions("acme/12", {
         workflow: "/repo/WORKFLOW.md"
-      })
+      }, fs)
     ).rejects.toMatchObject({
       code: "missing_required_states"
     });
   });
 
   it("throws missing_required_states when --states has no states", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -293,14 +286,14 @@ maestro:
       resolveTasksOptions("acme/12", {
         workflow: "/repo/WORKFLOW.md",
         states: " , "
-      })
+      }, fs)
     ).rejects.toMatchObject({
       code: "missing_required_states"
     });
   });
 
   it("trims --repo before overriding the frontmatter repo", async () => {
-    seedWorkflow(`
+    await seedWorkflow(`
 maestro:
   active_states:
     - queued
@@ -314,19 +307,19 @@ tasks:
       resolveTasksOptions("acme/12", {
         workflow: "/repo/WORKFLOW.md",
         repo: " flag/repo "
-      })
+      }, fs)
     ).resolves.toMatchObject({
       repo: "flag/repo"
     });
   });
 
   it("uses TasksOptionsError for missing required states", async () => {
-    seedWorkflow("{}");
+    await seedWorkflow("{}");
 
     await expect(
       resolveTasksOptions("acme/12", {
         workflow: "/repo/WORKFLOW.md"
-      })
+      }, fs)
     ).rejects.toBeInstanceOf(TasksOptionsError);
   });
 });

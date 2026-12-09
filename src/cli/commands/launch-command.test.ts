@@ -1,7 +1,8 @@
+import { createFs } from "../../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { Command } from "commander";
-import { Volume, createFsFromVolume } from "memfs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { FileSystem } from "../../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { createCliContainer } from "../container.js";
 import { ValidationError } from "../errors.js";
 import { registerLaunchCommand } from "./launch.js";
@@ -108,7 +109,7 @@ describe("launch command", () => {
 
   it("parses launch start flags and forwards a structured spec to the sdk", async () => {
     const program = createBaseProgram();
-    registerLaunchCommand(program, createContainer());
+    registerLaunchCommand(program, await createContainer());
 
     await program.parseAsync([
       "node",
@@ -187,7 +188,7 @@ describe("launch command", () => {
 
   it("describes TCP readiness while launch start waits", async () => {
     const program = createBaseProgram();
-    registerLaunchCommand(program, createContainer());
+    registerLaunchCommand(program, await createContainer());
 
     await program.parseAsync([
       "node",
@@ -211,7 +212,7 @@ describe("launch command", () => {
 
   it("rejects max restarts with trailing suffixes", async () => {
     const program = createBaseProgram();
-    registerLaunchCommand(program, createContainer());
+    registerLaunchCommand(program, await createContainer());
 
     await expect(
       program.parseAsync([
@@ -233,7 +234,7 @@ describe("launch command", () => {
 
   it("preserves prototype-named launch environment entries", async () => {
     const program = createBaseProgram();
-    registerLaunchCommand(program, createContainer());
+    registerLaunchCommand(program, await createContainer());
 
     await program.parseAsync([
       "node", "cli", "launch", "start", "api", "--env", "__proto__=visible", "--", "node", "server.js"
@@ -250,7 +251,7 @@ describe("launch command", () => {
       .mockResolvedValueOnce("npm run dev");
 
     const program = createBaseProgram();
-    registerLaunchCommand(program, createContainer());
+    registerLaunchCommand(program, await createContainer());
 
     await program.parseAsync(["node", "cli", "launch", "start"]);
 
@@ -285,7 +286,7 @@ describe("launch command", () => {
       { line: "echo\t\talpha  beta", command: "echo", args: ["alpha", "beta"] }
     ])("preserves arguments for $line", async ({ line, command, args }) => {
       const program = createBaseProgram();
-      registerLaunchCommand(program, createContainer());
+      registerLaunchCommand(program, await createContainer());
       const argv = ["node", "cli", "launch", "start", "api"];
       if (source === "interactive") {
         promptTextMock.mockResolvedValueOnce(line);
@@ -313,7 +314,7 @@ describe("launch command", () => {
       { line: "''\"\" echo", args: ["echo"] }
     ])("rejects an empty executable for $line before calling the SDK", async ({ line, args }) => {
       const program = createBaseProgram();
-      registerLaunchCommand(program, createContainer());
+      registerLaunchCommand(program, await createContainer());
       const argv = ["node", "cli", "launch", "start", "api"];
       if (source === "interactive") {
         promptTextMock.mockResolvedValueOnce(line);
@@ -335,7 +336,7 @@ describe("launch command", () => {
     "rejects an unterminated quote in %s before calling the SDK",
     async (line) => {
       const program = createBaseProgram();
-      registerLaunchCommand(program, createContainer());
+      registerLaunchCommand(program, await createContainer());
       promptTextMock.mockResolvedValueOnce(line);
 
       const result = program.parseAsync(["node", "cli", "launch", "start", "api"]);
@@ -349,14 +350,14 @@ describe("launch command", () => {
 
   it("rejects missing launch start values under --yes without prompting", async () => {
     const missingIdProgram = createBaseProgram();
-    registerLaunchCommand(missingIdProgram, createContainer());
+    registerLaunchCommand(missingIdProgram, await createContainer());
 
     await expect(
       missingIdProgram.parseAsync(["node", "cli", "--yes", "launch", "start"])
     ).rejects.toThrow("Process ID is required.");
 
     const missingCommandProgram = createBaseProgram();
-    registerLaunchCommand(missingCommandProgram, createContainer());
+    registerLaunchCommand(missingCommandProgram, await createContainer());
 
     await expect(
       missingCommandProgram.parseAsync(["node", "cli", "--yes", "launch", "start", "api"])
@@ -371,14 +372,14 @@ describe("launch command", () => {
 
     try {
       const missingIdProgram = createBaseProgram();
-      registerLaunchCommand(missingIdProgram, createContainer());
+      registerLaunchCommand(missingIdProgram, await createContainer());
 
       await expect(
         missingIdProgram.parseAsync(["node", "cli", "launch", "start"])
       ).rejects.toThrow("Process ID is required when running without an interactive TTY.");
 
       const missingCommandProgram = createBaseProgram();
-      registerLaunchCommand(missingCommandProgram, createContainer());
+      registerLaunchCommand(missingCommandProgram, await createContainer());
 
       await expect(
         missingCommandProgram.parseAsync(["node", "cli", "launch", "start", "api"])
@@ -394,7 +395,7 @@ describe("launch command", () => {
 
   it("infers the host runtime when a command is provided without a docker image", async () => {
     const program = createBaseProgram();
-    registerLaunchCommand(program, createContainer());
+    registerLaunchCommand(program, await createContainer());
 
     await program.parseAsync([
       "node",
@@ -427,7 +428,7 @@ describe("launch command", () => {
   it("previews launch start without executing the managed process", async () => {
     const logs: string[] = [];
     const program = createBaseProgram();
-    registerLaunchCommand(program, createContainer((message) => logs.push(message)));
+    registerLaunchCommand(program, await createContainer((message) => logs.push(message)));
 
     await program.parseAsync([
       "node", "cli", "--dry-run", "--yes", "launch", "start", "api", "--", "node", "server.js"
@@ -441,7 +442,7 @@ describe("launch command", () => {
   it("rejects launch start ids that can never name a managed process", async () => {
     const logs: string[] = [];
     const program = createBaseProgram();
-    registerLaunchCommand(program, createContainer((message) => logs.push(message)));
+    registerLaunchCommand(program, await createContainer((message) => logs.push(message)));
 
     await expect(program.parseAsync([
       "node", "cli", "--dry-run", "--yes", "launch", "start", "slee:\n#", "--", "echo", "hi"
@@ -455,7 +456,7 @@ describe("launch command", () => {
     const logs: string[] = [];
     listLaunchesMock.mockResolvedValue([{ id: "api" }]);
     const program = createBaseProgram();
-    registerLaunchCommand(program, createContainer((message) => logs.push(message)));
+    registerLaunchCommand(program, await createContainer((message) => logs.push(message)));
 
     await program.parseAsync(["node", "cli", "--dry-run", "launch", "stop", "api"]);
 
@@ -467,7 +468,7 @@ describe("launch command", () => {
   it("rejects launch stop dry runs for missing managed processes", async () => {
     const logs: string[] = [];
     const program = createBaseProgram();
-    registerLaunchCommand(program, createContainer((message) => logs.push(message)));
+    registerLaunchCommand(program, await createContainer((message) => logs.push(message)));
 
     await expect(
       program.parseAsync(["node", "cli", "--dry-run", "launch", "stop", "missing-process"])
@@ -481,7 +482,7 @@ describe("launch command", () => {
     const logs: string[] = [];
     listLaunchesMock.mockResolvedValue([{ id: "api" }]);
     const program = createBaseProgram();
-    registerLaunchCommand(program, createContainer((message) => logs.push(message)));
+    registerLaunchCommand(program, await createContainer((message) => logs.push(message)));
 
     await program.parseAsync(["node", "cli", "--dry-run", "launch", "restart", "api"]);
 
@@ -494,7 +495,7 @@ describe("launch command", () => {
   it("rejects launch restart dry runs for missing managed processes", async () => {
     const logs: string[] = [];
     const program = createBaseProgram();
-    registerLaunchCommand(program, createContainer((message) => logs.push(message)));
+    registerLaunchCommand(program, await createContainer((message) => logs.push(message)));
 
     await expect(
       program.parseAsync(["node", "cli", "--dry-run", "launch", "restart", "missing-process"])
@@ -507,7 +508,7 @@ describe("launch command", () => {
 
   it("wraps launch restart in a progress spinner", async () => {
     const program = createBaseProgram();
-    registerLaunchCommand(program, createContainer());
+    registerLaunchCommand(program, await createContainer());
 
     await program.parseAsync(["node", "cli", "launch", "restart", "api"]);
 
@@ -524,7 +525,7 @@ describe("launch command", () => {
   it("previews launch rm without removing managed process data", async () => {
     const logs: string[] = [];
     const program = createBaseProgram();
-    registerLaunchCommand(program, createContainer((message) => logs.push(message)));
+    registerLaunchCommand(program, await createContainer((message) => logs.push(message)));
 
     await program.parseAsync(["node", "cli", "--dry-run", "launch", "rm", "api"]);
 
@@ -539,7 +540,7 @@ describe("launch command", () => {
     const program = createBaseProgram();
     registerLaunchCommand(
       program,
-      createContainer((message) => {
+      await createContainer((message) => {
         loggerOutput += `${message}\n`;
       })
     );
@@ -560,7 +561,7 @@ describe("launch command", () => {
     ])("follows $name exactly once and cleans up on completion", async ({ args, lines, history, next }) => {
       const logs: string[] = [];
       const program = createBaseProgram();
-      registerLaunchCommand(program, createContainer((message) => logs.push(message)));
+      registerLaunchCommand(program, await createContainer((message) => logs.push(message)));
       const sigintListeners = process.listeners("SIGINT");
       const sigtermListeners = process.listeners("SIGTERM");
       readLaunchLogsMock.mockResolvedValue(history);
@@ -594,7 +595,7 @@ describe("launch command", () => {
     ])("reads only the requested history without follow (lines: $lines)", async ({ args, lines, history }) => {
       const logs: string[] = [];
       const program = createBaseProgram();
-      registerLaunchCommand(program, createContainer((message) => logs.push(message)));
+      registerLaunchCommand(program, await createContainer((message) => logs.push(message)));
       readLaunchLogsMock.mockResolvedValue(history);
 
       await program.parseAsync([
@@ -613,7 +614,7 @@ describe("launch command", () => {
   it("cleans up follow listeners when the iterator throws", async () => {
     const logs: string[] = [];
     const program = createBaseProgram();
-    registerLaunchCommand(program, createContainer((message) => logs.push(message)));
+    registerLaunchCommand(program, await createContainer((message) => logs.push(message)));
     const sigintListeners = process.listeners("SIGINT");
     const sigtermListeners = process.listeners("SIGTERM");
     const failure = new Error("Log stream failed");
@@ -635,7 +636,7 @@ describe("launch command", () => {
   it.each(["SIGINT", "SIGTERM"])("aborts follow and cleans up through the captured %s callback", async (event) => {
     const logs: string[] = [];
     const program = createBaseProgram();
-    registerLaunchCommand(program, createContainer((message) => logs.push(message)));
+    registerLaunchCommand(program, await createContainer((message) => logs.push(message)));
     const sigintListeners = process.listeners("SIGINT");
     const sigtermListeners = process.listeners("SIGTERM");
     const onceSpy = vi.spyOn(process, "once");
@@ -686,7 +687,7 @@ describe("launch command", () => {
     const program = createBaseProgram();
     registerLaunchCommand(
       program,
-      createContainer((message) => {
+      await createContainer((message) => {
         loggerOutput += `${message}\n`;
       })
     );
@@ -711,7 +712,7 @@ describe("launch command", () => {
 
   it("forwards string ids for restart, rm, and internal daemon run", async () => {
     const program = createBaseProgram();
-    registerLaunchCommand(program, createContainer());
+    registerLaunchCommand(program, await createContainer());
 
     await program.parseAsync(["node", "cli", "launch", "restart", "api"]);
     await program.parseAsync(["node", "cli", "launch", "rm", "api"]);
@@ -724,7 +725,7 @@ describe("launch command", () => {
 
   it("shows help for launch start", async () => {
     const program = createBaseProgram();
-    registerLaunchCommand(program, createContainer());
+    registerLaunchCommand(program, await createContainer());
 
     let helpOutput = "";
     program.configureOutput({
@@ -777,7 +778,7 @@ describe("launch command", () => {
 
   it("shows argument descriptions for launch subcommands with process ids", async () => {
     const program = createBaseProgram();
-    registerLaunchCommand(program, createContainer());
+    registerLaunchCommand(program, await createContainer());
 
     for (const argv of [
       ["node", "cli", "launch", "stop", "--help"],
@@ -834,19 +835,19 @@ function createBaseProgram(): Command {
   return program;
 }
 
-function createContainer(logger: (message: string) => void = () => {}): ReturnType<typeof createCliContainer> {
+async function createContainer(logger: (message: string) => void = () => {}): Promise<ReturnType<typeof createCliContainer>> {
   return createCliContainer({
-    fs: createMemFs(),
+    fs: await createMemFs(),
     prompts: vi.fn().mockResolvedValue({}),
     env: { cwd: "/repo", homeDir: "/home/test", variables: { POE_CODE_OAUTH_LOGIN: "0" } },
     logger
   });
 }
 
-function createMemFs(): FileSystem {
-  const volume = new Volume();
-  volume.mkdirSync("/repo", { recursive: true });
-  volume.mkdirSync("/home/test", { recursive: true });
-  volume.mkdirSync("/home/test/.poe-code", { recursive: true });
-  return createFsFromVolume(volume).promises as unknown as FileSystem;
+async function createMemFs(): Promise<FuseFileSystem> {
+  const fs = await createFs({}, "/home/test");
+  await mkdirFusePath(fs, "/repo", { recursive: true });
+  await mkdirFusePath(fs, "/home/test", { recursive: true });
+  await mkdirFusePath(fs, "/home/test/.poe-code", { recursive: true });
+  return fs;
 }

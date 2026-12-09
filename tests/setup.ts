@@ -110,6 +110,6 @@ async function createDefaultSnapshotClient(): Promise<SnapshotClient> {
     mode: config.mode,
     snapshotDir: configModule.SNAPSHOT_DIR,
     onMiss: config.onMiss,
-    fs: fsPromises as unknown as import("../src/utils/file-system.js").FileSystem
+    fs: fsPromises
   });
 }

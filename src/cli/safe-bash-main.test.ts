@@ -1,43 +1,45 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { mkdirFusePath, writeFuseFile, readFuseFile, statFusePath, readFuseDirectory, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { pickRuntimeOptions } from "./commands/runtime-options.js";
 import { describe, expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-platform/safe-bash";
+
 import { parseSafeBashCliArgs, runSafeBashCli } from "./safe-bash-main.js";
 
 describe("safe-bash CLI and workspace backend", () => {
   it("reads script files through native symlink traversal and borrows the supplied filesystem", async () => {
-    const memory = new MemoryFileSystem();
-    await memory.mkdir("/work");
-    await memory.mkdir("/scripts/child", { recursive: true });
-    await memory.symlink("/scripts/child", "/work/link");
-    await memory.writeFile("/scripts/run.sh", new TextEncoder().encode("printf native-script"));
+    const memory = createMemoryFuseFileSystem();
+    await mkdirFusePath(memory, "/work");
+    await mkdirFusePath(memory, "/scripts/child", { recursive: true });
+    await symlinkFusePath(memory, "/scripts/child", "/work/link");
+    await writeFuseFile(memory, "/scripts/run.sh", new TextEncoder().encode("printf native-script"));
     const output: Uint8Array[] = [];
     expect(await runSafeBashCli(["link/../run.sh"], {
-      fs: memory.fuse!, cwd: "/work", workspaceRoot: "/work",
+      fs: memory, cwd: "/work", workspaceRoot: "/work",
       stdout: bytes => { output.push(bytes); }, stderr: () => {}
     })).toBe(0);
     expect(Buffer.concat(output).toString()).toBe("native-script");
-    expect((await memory.fuse!.getattr(memory.fuse!.root)).type).toBe("directory");
+    expect((await memory.getattr(memory.root)).type).toBe("directory");
   });
   it.each(["/private/tmp/project", "/tmp/project"])("supports sed backups through the temporary mount alias %s", async workspaceRoot => {
-    const workspaceBackend = new MemoryFileSystem();
-    await workspaceBackend.writeFile("/value.txt", new TextEncoder().encode("before\n"), { mode: 0o640 });
-    await workspaceBackend.writeFile("/value.txt.bak", new TextEncoder().encode("previous\n"), { mode: 0o600 });
+    const workspaceBackend = createMemoryFuseFileSystem();
+    await writeFuseFile(workspaceBackend, "/value.txt", new TextEncoder().encode("before\n"), { mode: 0o640 });
+    await writeFuseFile(workspaceBackend, "/value.txt.bak", new TextEncoder().encode("previous\n"), { mode: 0o600 });
     const output: Uint8Array[] = [];
     const errors: Uint8Array[] = [];
     const status = await runSafeBashCli(["-c", "sed -i.bak 's/before/after/' value.txt && sed -i 's/after/done/' value.txt && cat value.txt value.txt.bak"], {
-      workspaceRoot, cwd: workspaceRoot, workspaceBackend: workspaceBackend.fuse!, homeDir: "/Users/test",
+      workspaceRoot, cwd: workspaceRoot, workspaceBackend: workspaceBackend, homeDir: "/Users/test",
       stdout: bytes => { output.push(bytes); }, stderr: bytes => { errors.push(bytes); }
     });
     expect(Buffer.concat(errors).toString()).toBe("");
     expect(status).toBe(0);
     expect(Buffer.concat(output).toString()).toBe("done\nbefore\n");
-    expect((await workspaceBackend.stat("/value.txt.bak")).mode & 0o7777).toBe(0o640);
-    expect((await workspaceBackend.readdir("/")).map(entry => entry.name).sort()).toEqual(["value.txt", "value.txt.bak"]);
+    expect((await statFusePath(workspaceBackend, "/value.txt.bak")).mode! & 0o7777).toBe(0o640);
+    expect((await readFuseDirectory(workspaceBackend, "/").then(entries => entries.map(entry => ({ ...entry, name: new TextDecoder().decode(entry.name) })))).map(entry => entry.name).sort()).toEqual(["value.txt", "value.txt.bak"]);
   });
   it("persists writes through both macOS temporary-directory aliases across invocations", async () => {
-    const workspaceBackend = new MemoryFileSystem();
+    const workspaceBackend = createMemoryFuseFileSystem();
     for (const workspaceRoot of ["/private/tmp/project", "/tmp/project"]) {
-      const options = { workspaceRoot, cwd: workspaceRoot, workspaceBackend: workspaceBackend.fuse!, homeDir: "/Users/test" };
+      const options = { workspaceRoot, cwd: workspaceRoot, workspaceBackend: workspaceBackend, homeDir: "/Users/test" };
       expect(await runSafeBashCli(["-c", "printf persisted > /tmp/project/value.txt"], options)).toBe(0);
       const output: Uint8Array[] = [];
       expect(await runSafeBashCli(["-c", "cat /private/tmp/project/value.txt"], {
@@ -45,7 +47,7 @@ describe("safe-bash CLI and workspace backend", () => {
         stdout: (bytes) => { output.push(bytes); }
       })).toBe(0);
       expect(Buffer.concat(output).toString()).toBe("persisted");
-      expect(new TextDecoder().decode(await workspaceBackend.readFile("/value.txt"))).toBe("persisted");
+      expect(new TextDecoder().decode(await readFuseFile(workspaceBackend, "/value.txt"))).toBe("persisted");
     }
   });
 
@@ -56,15 +58,15 @@ describe("safe-bash CLI and workspace backend", () => {
     ["exec builtin", "exec /bin/bash -c 'printf snapshot-ok'; printf unreachable", "snapshot-ok"],
     ["snapshot wrapper", "__CODEX_SNAPSHOT_OVERRIDE_SET_0=1\nexec /Users/test/.local/bin/safe-bash-bin/bash -c 'printf snapshot-ok'", "snapshot-ok"]
   ])("supports %s under a nested temporary mount", async (_name, command, expected) => {
-    const workspaceBackend = new MemoryFileSystem();
-    await workspaceBackend.writeFile("/value.txt", new TextEncoder().encode("before\n"));
+    const workspaceBackend = createMemoryFuseFileSystem();
+    await writeFuseFile(workspaceBackend, "/value.txt", new TextEncoder().encode("before\n"));
     const stdout: Uint8Array[] = [];
     const stderr: Uint8Array[] = [];
     const status = await runSafeBashCli(["-lc", command], {
       workspaceRoot: "/private/tmp/project",
       cwd: "/private/tmp/project",
       homeDir: "/Users/test",
-      workspaceBackend: workspaceBackend.fuse!,
+      workspaceBackend: workspaceBackend,
       stdout: (bytes) => { stdout.push(bytes); },
       stderr: (bytes) => { stderr.push(bytes); }
     });
@@ -106,7 +108,7 @@ describe("safe-bash CLI and workspace backend", () => {
   });
 
   it("carries over parent environment variables (e.g. from Codex) into the shell", async () => {
-    const workspaceBackend = new MemoryFileSystem();
+    const workspaceBackend = createMemoryFuseFileSystem();
     const outChunks: Uint8Array[] = [];
 
     const exitCode = await runSafeBashCli(
@@ -115,7 +117,7 @@ describe("safe-bash CLI and workspace backend", () => {
         workspaceRoot: "/workspace/project",
         cwd: "/workspace/project",
         homeDir: "/Users/test",
-        workspaceBackend: workspaceBackend.fuse!,
+        workspaceBackend: workspaceBackend,
         env: {
           CODEX_THREAD_ID: "thr_codex_123",
           CUSTOM_VAR: "carried-over-value",
@@ -133,8 +135,8 @@ describe("safe-bash CLI and workspace backend", () => {
   });
 
   it("mounts the workspace backend at the host path while isolating paths outside the workspace in memory", async () => {
-    const workspaceBackend = new MemoryFileSystem();
-    await workspaceBackend.writeFile("/existing.txt", new TextEncoder().encode("from-workspace\n"));
+    const workspaceBackend = createMemoryFuseFileSystem();
+    await writeFuseFile(workspaceBackend, "/existing.txt", new TextEncoder().encode("from-workspace\n"));
 
     const outChunks: Uint8Array[] = [];
     const exitCode = await runSafeBashCli(
@@ -152,7 +154,7 @@ describe("safe-bash CLI and workspace backend", () => {
         workspaceRoot: "/workspace/project",
         cwd: "/workspace/project",
         homeDir: "/Users/test",
-        workspaceBackend: workspaceBackend.fuse!,
+        workspaceBackend: workspaceBackend,
         env: { HOME: "/Users/test" },
         stdout: (bytes) => {
           outChunks.push(bytes);
@@ -165,15 +167,15 @@ describe("safe-bash CLI and workspace backend", () => {
     expect(stdout).toBe("from-workspace\nfrom-workspace\nscratch-only\n");
 
     // Verify file created inside the workspace was persisted to workspaceBackend
-    const createdBytes = await workspaceBackend.readFile("/created.txt");
+    const createdBytes = await readFuseFile(workspaceBackend, "/created.txt");
     expect(new TextDecoder().decode(createdBytes)).toBe("written-inside\n");
 
     // Verify /tmp/scratch.txt was NOT written to workspaceBackend
-    await expect(workspaceBackend.stat("/tmp/scratch.txt")).rejects.toThrow();
+    await expect(statFusePath(workspaceBackend, "/tmp/scratch.txt")).rejects.toThrow();
   });
 
   it("supports full git and git-rust workflows inside the mounted workspace backend", async () => {
-    const workspaceBackend = new MemoryFileSystem();
+    const workspaceBackend = createMemoryFuseFileSystem();
     const outChunks: Uint8Array[] = [];
 
     const exitCode = await runSafeBashCli(
@@ -193,7 +195,7 @@ describe("safe-bash CLI and workspace backend", () => {
         workspaceRoot: "/workspace/repo",
         cwd: "/workspace/repo",
         homeDir: "/Users/test",
-        workspaceBackend: workspaceBackend.fuse!,
+        workspaceBackend: workspaceBackend,
         env: { HOME: "/Users/test" },
         stdout: (bytes) => {
           outChunks.push(bytes);
@@ -204,14 +206,14 @@ describe("safe-bash CLI and workspace backend", () => {
     const stdout = Buffer.concat(outChunks.map((b) => Buffer.from(b))).toString("utf8");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("feat: initial commit");
-    expect(new TextDecoder().decode(await workspaceBackend.readFile("/README.md"))).toBe(
+    expect(new TextDecoder().decode(await readFuseFile(workspaceBackend, "/README.md"))).toBe(
       "hello safe-bash\n"
     );
-    expect((await workspaceBackend.stat("/.git/HEAD")).type).toBe("file");
+    expect((await statFusePath(workspaceBackend, "/.git/HEAD")).type).toBe("file");
   });
 
   it("supports bash --version, /bin/bash --version, and nested login subshells", async () => {
-    const workspaceBackend = new MemoryFileSystem();
+    const workspaceBackend = createMemoryFuseFileSystem();
     const outChunks: Uint8Array[] = [];
 
     const exitCode = await runSafeBashCli(
@@ -220,7 +222,7 @@ describe("safe-bash CLI and workspace backend", () => {
         workspaceRoot: "/workspace/project",
         cwd: "/workspace/project",
         homeDir: "/Users/test",
-        workspaceBackend: workspaceBackend.fuse!,
+        workspaceBackend: workspaceBackend,
         stdout: (bytes) => {
           outChunks.push(bytes);
         }
@@ -233,7 +235,7 @@ describe("safe-bash CLI and workspace backend", () => {
   });
 
   it("supports data (jq, yq, csvcut, sqlite3), image (magick, sips, exiftool), and video (ffmpeg, ffprobe) manipulation pipelines", async () => {
-    const workspaceBackend = new MemoryFileSystem();
+    const workspaceBackend = createMemoryFuseFileSystem();
     const outChunks: Uint8Array[] = [];
 
     const exitCode = await runSafeBashCli(
@@ -252,7 +254,7 @@ describe("safe-bash CLI and workspace backend", () => {
         workspaceRoot: "/workspace/media",
         cwd: "/workspace/media",
         homeDir: "/Users/test",
-        workspaceBackend: workspaceBackend.fuse!,
+        workspaceBackend: workspaceBackend,
         stdout: (bytes) => {
           outChunks.push(bytes);
         }
@@ -269,7 +271,7 @@ describe("safe-bash CLI and workspace backend", () => {
   });
 
   it("emits memory, CPU, and I/O telemetry for executed safe-bash commands", async () => {
-    const workspaceBackend = new MemoryFileSystem();
+    const workspaceBackend = createMemoryFuseFileSystem();
     const records: Array<Record<string, unknown>> = [];
 
     const exitCode = await runSafeBashCli(
@@ -278,7 +280,7 @@ describe("safe-bash CLI and workspace backend", () => {
         workspaceRoot: "/workspace/telemetry",
         cwd: "/workspace/telemetry",
         homeDir: "/Users/test",
-        workspaceBackend: workspaceBackend.fuse!,
+        workspaceBackend: workspaceBackend,
         stdout: () => {},
         stderr: () => {},
         onTelemetry: (record) => {
@@ -304,7 +306,7 @@ describe("safe-bash CLI and workspace backend", () => {
   });
 
   it("supports Codex shell-snapshot exec builtin, sqlite3 BEGIN TRANSACTION + .import, and exiftool -ImageDescription/-ver", async () => {
-    const workspaceBackend = new MemoryFileSystem();
+    const workspaceBackend = createMemoryFuseFileSystem();
     const outChunks: Uint8Array[] = [];
 
     const exitCode = await runSafeBashCli(
@@ -313,7 +315,7 @@ describe("safe-bash CLI and workspace backend", () => {
         workspaceRoot: "/workspace/regressions",
         cwd: "/workspace/regressions",
         homeDir: "/Users/test",
-        workspaceBackend: workspaceBackend.fuse!,
+        workspaceBackend: workspaceBackend,
         stdout: (bytes) => {
           outChunks.push(bytes);
         }

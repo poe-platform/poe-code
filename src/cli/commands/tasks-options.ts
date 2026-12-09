@@ -1,4 +1,5 @@
-import * as fsPromises from "node:fs/promises";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import { parseFrontmatter } from "@poe-code/github-workflows";
 import type { OpenTaskListOptions, StateMachineDef } from "@poe-code/task-list";
@@ -56,16 +57,18 @@ export interface ResolvedWorkflowTasksOptions {
 }
 
 export async function resolveWorkflowTaskListOptions(
-  workflowPath: string
+  workflowPath: string,
+  fs: FuseFileSystem
 ): Promise<OpenTaskListOptions> {
-  const frontmatter = await readWorkflowFrontmatter(workflowPath);
+  const frontmatter = await readWorkflowFrontmatter(workflowPath, fs);
   return readTaskListOptions(frontmatter, workflowPath);
 }
 
 export async function resolveWorkflowMoveTargetOptions(
-  workflowPath: string
+  workflowPath: string,
+  fs: FuseFileSystem
 ): Promise<OpenTaskListOptions> {
-  const frontmatter = await readWorkflowFrontmatter(workflowPath);
+  const frontmatter = await readWorkflowFrontmatter(workflowPath, fs);
   const taskListOptions = readTaskListOptions(frontmatter, workflowPath);
   const stateOrder = readWorkflowStates(frontmatter);
 
@@ -81,11 +84,12 @@ export async function resolveWorkflowMoveTargetOptions(
 
 export async function resolveTasksOptions(
   list: string | undefined,
-  options: TasksCliOptions
+  options: TasksCliOptions,
+  fs: FuseFileSystem
 ): Promise<ResolvedTasksOptions> {
   const workflowPath = options.workflow ?? DEFAULT_WORKFLOW_PATH;
   const project = parseProject(options.project ?? list);
-  const frontmatter = await readWorkflowFrontmatter(workflowPath);
+  const frontmatter = await readWorkflowFrontmatter(workflowPath, fs);
   const frontmatterRepo = readTasksRepo(frontmatter);
   const requiredStates = resolveRequiredStates(options.states, frontmatter);
   const repo = resolveRepo(options.repo, frontmatterRepo);
@@ -102,10 +106,11 @@ export async function resolveTasksOptions(
 }
 
 export async function resolveWorkflowTasksOptions(
-  options: TasksCliOptions
+  options: TasksCliOptions,
+  fs: FuseFileSystem
 ): Promise<ResolvedWorkflowTasksOptions> {
   const workflowPath = options.workflow ?? DEFAULT_WORKFLOW_PATH;
-  const frontmatter = await readWorkflowFrontmatter(workflowPath);
+  const frontmatter = await readWorkflowFrontmatter(workflowPath, fs);
   const taskListOptions = readTaskListOptions(frontmatter, workflowPath);
   const stateOrder = resolveRequiredStates(undefined, frontmatter);
   const stateMachine = createAnyToAnyStateMachine(stateOrder);
@@ -131,15 +136,15 @@ function readGateStates(frontmatter: Record<string, unknown>): string[] {
     .map(([name]) => name);
 }
 
-async function readWorkflowFrontmatter(workflowPath: string): Promise<Record<string, unknown>> {
-  const workflowContent = await readWorkflow(workflowPath);
+async function readWorkflowFrontmatter(workflowPath: string, fs: FuseFileSystem): Promise<Record<string, unknown>> {
+  const workflowContent = await readWorkflow(workflowPath, fs);
   const { frontmatter } = parseFrontmatter(workflowContent);
   return frontmatter;
 }
 
-async function readWorkflow(workflowPath: string): Promise<string> {
+async function readWorkflow(workflowPath: string, fs: FuseFileSystem): Promise<string> {
   try {
-    return await fsPromises.readFile(workflowPath, "utf8");
+    return new TextDecoder("utf-8", { ignoreBOM: true }).decode(await readFuseFile(fs, path.resolve(workflowPath)));
   } catch (error) {
     if (isFileNotFoundError(error)) {
       throw new TasksOptionsError("missing_workflow", `Workflow file not found: ${workflowPath}`);

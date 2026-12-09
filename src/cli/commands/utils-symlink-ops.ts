@@ -1,11 +1,12 @@
+import { statFusePath, mkdirFusePath, renameFusePath, symlinkFusePath, removeFusePath, readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { dirname } from "node:path";
 import { isNotFound } from "@poe-code/config-mutations";
 import { hasOwnErrorCode } from "../../utils/error-codes.js";
-import type { FileSystem } from "../../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 
-export async function tryLstat(fs: FileSystem, path: string) {
+export async function tryLstat(fs: FuseFileSystem, path: string) {
   try {
-    return await fs.lstat(path);
+    return await statFusePath(fs, path, { followFinal: false });
   } catch (error) {
     if (isNotFound(error)) {
       return null;
@@ -34,7 +35,7 @@ export type SymlinkOp =
   | { kind: "conflict"; message: string };
 
 export async function applySymlinkOps(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   ops: SymlinkOp[],
   opts: { dryRun: boolean; log: (msg: string) => void }
 ): Promise<{ conflicts: number }> {
@@ -47,8 +48,8 @@ export async function applySymlinkOps(
         case "rename": {
           opts.log(`rename ${op.from} -> ${op.to}`);
           if (!opts.dryRun) {
-            await fs.mkdir(dirname(op.to), { recursive: true });
-            await fs.rename(op.from, op.to);
+            await mkdirFusePath(fs, dirname(op.to), { recursive: true });
+            await renameFusePath(fs, op.from, op.to);
             appliedOps.push(op);
           }
           break;
@@ -56,8 +57,8 @@ export async function applySymlinkOps(
         case "symlink": {
           opts.log(`symlink ${op.path} -> ${op.target}`);
           if (!opts.dryRun) {
-            await fs.mkdir(dirname(op.path), { recursive: true });
-            await fs.symlink(op.target, op.path);
+            await mkdirFusePath(fs, dirname(op.path), { recursive: true });
+            await symlinkFusePath(fs, op.target, op.path);
             appliedOps.push(op);
           }
           break;
@@ -96,16 +97,16 @@ export async function applySymlinkOps(
 }
 
 async function rollbackSymlinkOps(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   appliedOps: Array<Extract<SymlinkOp, { kind: "rename" | "symlink" }>>
 ): Promise<void> {
   for (const op of appliedOps.reverse()) {
     if (op.kind === "symlink") {
-      await fs.unlink(op.path);
+      await removeFusePath(fs, op.path);
       continue;
     }
 
-    await fs.rename(op.to, op.from);
+    await renameFusePath(fs, op.to, op.from);
   }
 }
 
@@ -118,17 +119,17 @@ function formatUnknownError(error: unknown): string {
 }
 
 export async function isSymlinkPointingTo(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   path: string,
   expectedTarget: string
 ): Promise<boolean> {
   try {
-    const stats = await fs.lstat(path);
-    if (!stats.isSymbolicLink()) {
+    const stats = await statFusePath(fs, path, { followFinal: false });
+    if (!(stats.type === "symlink")) {
       return false;
     }
 
-    return (await fs.readlink(path)) === expectedTarget;
+    return (await readlinkFusePath(fs, path)) === expectedTarget;
   } catch (error) {
     if (isNotFound(error)) {
       return false;

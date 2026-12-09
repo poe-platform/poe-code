@@ -1,8 +1,9 @@
+import { createFs, readText } from "../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath, writeFuseFile, symlinkFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
 import path from "node:path";
 import { resolveConfigPath } from "@poe-code/poe-code-config/core";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import {
   coreConfigScope,
   knownConfigScopes,
@@ -27,19 +28,14 @@ import {
 
 // ── config ────────────────────────────────────────────────────────────────────
 
-function createMemFs(): FileSystem {
-  const vol = new Volume();
-  return createFsFromVolume(vol).promises as unknown as FileSystem;
-}
-
 describe("config store", () => {
   const configPath = resolveConfigPath("/home/user");
   const projectConfigPath = "/home/user/workspace/.poe-code/config.json";
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
 
   beforeEach(async () => {
-    fs = createMemFs();
-    await fs.mkdir(path.dirname(configPath), { recursive: true });
+    fs = await createFs();
+    await mkdirFusePath(fs, path.dirname(configPath), { recursive: true });
   });
 
   it("declares core.defaultAgent in the core config scope", () => {
@@ -81,9 +77,7 @@ describe("config store", () => {
         }
       }
     };
-    await fs.writeFile(configPath, JSON.stringify(initial, null, 2), {
-      encoding: "utf8"
-    });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(JSON.stringify(initial, null, 2)));
 
     await saveConfig({
       fs,
@@ -91,15 +85,13 @@ describe("config store", () => {
       apiKey: "updated"
     });
 
-    const updated = JSON.parse(await fs.readFile(configPath, "utf8"));
+    const updated = JSON.parse(await readText(fs, configPath));
     expect(updated.core.apiKey).toBe("updated");
     expect(updated.configured_services).toEqual(initial.configured_services);
   });
 
   it("migrates top-level apiKey into the core scope", async () => {
-    await fs.writeFile(configPath, `${JSON.stringify({ apiKey: "legacy-key" }, null, 2)}\n`, {
-      encoding: "utf8"
-    });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(`${JSON.stringify({ apiKey: "legacy-key" }, null, 2)}\n`));
 
     await expect(
       loadConfig({
@@ -108,7 +100,7 @@ describe("config store", () => {
       })
     ).resolves.toBe("legacy-key");
 
-    const migrated = JSON.parse(await fs.readFile(configPath, "utf8"));
+    const migrated = JSON.parse(await readText(fs, configPath));
     expect(migrated).toEqual({
       core: {
         apiKey: "legacy-key"
@@ -172,10 +164,8 @@ describe("config store", () => {
   });
 
   it("removes configured service metadata from the project config layer", async () => {
-    await fs.mkdir(path.dirname(projectConfigPath), { recursive: true });
-    await fs.writeFile(
-      configPath,
-      `${JSON.stringify(
+    await mkdirFusePath(fs, path.dirname(projectConfigPath), { recursive: true });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(`${JSON.stringify(
         {
           configured_services: {
             codex: { files: ["/home/user/.codex/config.toml"], provider: "poe" }
@@ -183,12 +173,8 @@ describe("config store", () => {
         },
         null,
         2
-      )}\n`,
-      { encoding: "utf8" }
-    );
-    await fs.writeFile(
-      projectConfigPath,
-      `${JSON.stringify(
+      )}\n`));
+    await writeFuseFile(fs, projectConfigPath, new TextEncoder().encode(`${JSON.stringify(
         {
           configured_services: {
             "claude-code": {
@@ -199,9 +185,7 @@ describe("config store", () => {
         },
         null,
         2
-      )}\n`,
-      { encoding: "utf8" }
-    );
+      )}\n`));
 
     await expect(
       unconfigureService({
@@ -225,7 +209,7 @@ describe("config store", () => {
         files: ["/home/user/.codex/config.toml"]
       }
     });
-    expect(JSON.parse(await fs.readFile(projectConfigPath, "utf8"))).toEqual({});
+    expect(JSON.parse(await readText(fs, projectConfigPath))).toEqual({});
   });
 
   it("migrates legacy credentials.json to config.json on first read", async () => {
@@ -235,9 +219,7 @@ describe("config store", () => {
         codex: { files: ["/home/user/.codex/config.toml"] }
       }
     };
-    await fs.writeFile(legacyPath, JSON.stringify(data, null, 2), {
-      encoding: "utf8"
-    });
+    await writeFuseFile(fs, legacyPath, new TextEncoder().encode(JSON.stringify(data, null, 2)));
 
     const services = await loadConfiguredServices({
       fs,
@@ -252,39 +234,29 @@ describe("config store", () => {
       }
     });
 
-    await expect(fs.readFile(configPath, "utf8")).resolves.toBeDefined();
-    await expect(fs.readFile(legacyPath, "utf8")).rejects.toThrow();
+    await expect(readText(fs, configPath)).resolves.toBeDefined();
+    await expect(readText(fs, legacyPath)).rejects.toThrow();
   });
 
   it("does not partially commit legacy credentials when the atomic config replacement fails", async () => {
     const legacyPath = path.join(path.dirname(configPath), "credentials.json");
     const base = fs;
-    await base.writeFile(legacyPath, JSON.stringify({
+    await writeFuseFile(base, legacyPath, new TextEncoder().encode(JSON.stringify({
       apiKey: "legacy-key",
       configured_services: { codex: { files: ["/home/user/.codex/config.toml"] } }
-    }), { encoding: "utf8" });
-    const failingFs = {
-      ...base,
-      async rename(oldPath: string, newPath: string) {
-        if (newPath === configPath) {
-          throw new Error("core write offline");
-        }
-        await base.rename(oldPath, newPath);
-      }
-    };
+    })));
+    vi.spyOn(base, "rename").mockImplementation(async () => {
+      throw new Error("core write offline");
+    });
 
-    await expect(loadConfig({ fs: failingFs, filePath: configPath })).rejects.toThrow("core write offline");
-    await expect(base.readFile(configPath, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
-    await expect(base.readFile(legacyPath, "utf8")).resolves.toContain("legacy-key");
+    await expect(loadConfig({ fs: base, filePath: configPath })).rejects.toThrow("core write offline");
+    await expect(readText(base, configPath)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readText(base, legacyPath)).resolves.toContain("legacy-key");
   });
 
   it("preserves prototype-named configured services during legacy credentials migration", async () => {
     const legacyPath = path.join(path.dirname(configPath), "credentials.json");
-    await fs.writeFile(
-      legacyPath,
-      '{"apiKey":"legacy-key","configured_services":{"__proto__":{"files":["/home/user/.custom/config"]}}}',
-      { encoding: "utf8" }
-    );
+    await writeFuseFile(fs, legacyPath, new TextEncoder().encode('{"apiKey":"legacy-key","configured_services":{"__proto__":{"files":["/home/user/.custom/config"]}}}'));
 
     await expect(loadConfig({ fs, filePath: configPath })).resolves.toBe("legacy-key");
     const services = await loadConfiguredServices({ fs, filePath: configPath });
@@ -295,32 +267,30 @@ describe("config store", () => {
 
   it("rejects a symlinked legacy credentials file before importing external secrets", async () => {
     const legacyPath = path.join(path.dirname(configPath), "credentials.json");
-    await fs.mkdir("/outside", { recursive: true });
-    await fs.writeFile("/outside/credentials.json", JSON.stringify({ apiKey: "external-key" }), {
-      encoding: "utf8"
-    });
-    await fs.symlink("/outside/credentials.json", legacyPath);
+    await mkdirFusePath(fs, "/outside", { recursive: true });
+    await writeFuseFile(fs, "/outside/credentials.json", new TextEncoder().encode(JSON.stringify({ apiKey: "external-key" })));
+    await symlinkFusePath(fs, "/outside/credentials.json", legacyPath);
 
     await expect(loadConfig({ fs, filePath: configPath })).rejects.toThrow(
       "Refusing legacy credentials access through symbolic link"
     );
-    await expect(fs.readFile(configPath, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
-    await expect(fs.readFile("/outside/credentials.json", "utf8")).resolves.toContain("external-key");
+    await expect(readText(fs, configPath)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readText(fs, "/outside/credentials.json")).resolves.toContain("external-key");
   });
 
   it("preserves malformed legacy credentials during a config read", async () => {
     const legacyPath = path.join(path.dirname(configPath), "credentials.json");
-    await fs.writeFile(legacyPath, "{ malformed-secret", { encoding: "utf8" });
+    await writeFuseFile(fs, legacyPath, new TextEncoder().encode("{ malformed-secret"));
 
     await expect(loadConfig({ fs, filePath: configPath })).resolves.toBeNull();
-    await expect(fs.readFile(legacyPath, "utf8")).resolves.toBe("{ malformed-secret");
-    await expect(fs.readdir(path.dirname(configPath))).resolves.not.toContainEqual(
+    await expect(readText(fs, legacyPath)).resolves.toBe("{ malformed-secret");
+    await expect(readFuseDirectory(fs, path.dirname(configPath)).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.not.toContainEqual(
       expect.stringMatching(/^credentials\.json\.invalid-/)
     );
   });
 
   it("backs up and resets invalid json content", async () => {
-    await fs.writeFile(configPath, "test\n", { encoding: "utf8" });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode("test\n"));
 
     const apiKey = await loadConfig({
       fs,
@@ -330,30 +300,22 @@ describe("config store", () => {
     expect(apiKey).toBeNull();
 
     const configDir = path.dirname(configPath);
-    const entries = await fs.readdir(configDir);
+    const entries = await readFuseDirectory(fs, configDir).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)));
     const backupName = entries.find((entry) => entry.startsWith("config.json.invalid-"));
     expect(backupName).toBeDefined();
 
     const backupPath = path.join(configDir, backupName as string);
-    const backupContent = await fs.readFile(backupPath, "utf8");
+    const backupContent = await readText(fs, backupPath);
     expect(backupContent).toBe("test\n");
 
-    const rewritten = await fs.readFile(configPath, "utf8");
+    const rewritten = await readText(fs, configPath);
     expect(JSON.parse(rewritten)).toEqual({});
   });
 
   it("prefers the project api key over the global one on load", async () => {
-    await fs.writeFile(
-      configPath,
-      `${JSON.stringify({ core: { apiKey: "global-key" } }, null, 2)}\n`,
-      { encoding: "utf8" }
-    );
-    await fs.mkdir(path.dirname(projectConfigPath), { recursive: true });
-    await fs.writeFile(
-      projectConfigPath,
-      `${JSON.stringify({ core: { apiKey: "project-key" } }, null, 2)}\n`,
-      { encoding: "utf8" }
-    );
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(`${JSON.stringify({ core: { apiKey: "global-key" } }, null, 2)}\n`));
+    await mkdirFusePath(fs, path.dirname(projectConfigPath), { recursive: true });
+    await writeFuseFile(fs, projectConfigPath, new TextEncoder().encode(`${JSON.stringify({ core: { apiKey: "project-key" } }, null, 2)}\n`));
 
     await expect(
       loadConfig({
@@ -371,7 +333,7 @@ describe("config store", () => {
         codex: { files: ["/home/user/.codex/config.toml"] }
       }
     };
-    await fs.writeFile(configPath, JSON.stringify(initial, null, 2), { encoding: "utf8" });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(JSON.stringify(initial, null, 2)));
 
     const services = await loadConfiguredServices({ fs, filePath: configPath });
 
@@ -387,7 +349,7 @@ describe("config store", () => {
         files: ["/home/user/.codex/config.toml"]
       }
     });
-    const saved = JSON.parse(await fs.readFile(configPath, "utf8"));
+    const saved = JSON.parse(await readText(fs, configPath));
     expect(saved.configured_services["claude-code"].provider).toBe("poe");
     expect(saved.configured_services["claude-code"].apiShape).toBe("anthropic-messages");
     expect(saved.configured_services.codex.provider).toBe("poe");
@@ -401,7 +363,7 @@ describe("config store", () => {
         codex: { files: ["/home/user/.codex/config.toml"], provider: "poe" }
       }
     };
-    await fs.writeFile(configPath, JSON.stringify(initial, null, 2), { encoding: "utf8" });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(JSON.stringify(initial, null, 2)));
     const services = await loadConfiguredServices({ fs, filePath: configPath });
 
     expect(services).toEqual({
@@ -416,16 +378,14 @@ describe("config store", () => {
         files: ["/home/user/.codex/config.toml"]
       }
     });
-    const saved = JSON.parse(await fs.readFile(configPath, "utf8"));
+    const saved = JSON.parse(await readText(fs, configPath));
     expect(saved.configured_services["claude-code"].provider).toBe("anthropic");
     expect(saved.configured_services["claude-code"].apiShape).toBe("anthropic-messages");
     expect(saved.configured_services.codex.apiShape).toBe("openai-responses");
   });
 
   it("merges configured services from global and project config", async () => {
-    await fs.writeFile(
-      configPath,
-      `${JSON.stringify(
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(`${JSON.stringify(
         {
           configured_services: {
             codex: { files: ["/home/user/.codex/config.toml"] }
@@ -433,13 +393,9 @@ describe("config store", () => {
         },
         null,
         2
-      )}\n`,
-      { encoding: "utf8" }
-    );
-    await fs.mkdir(path.dirname(projectConfigPath), { recursive: true });
-    await fs.writeFile(
-      projectConfigPath,
-      `${JSON.stringify(
+      )}\n`));
+    await mkdirFusePath(fs, path.dirname(projectConfigPath), { recursive: true });
+    await writeFuseFile(fs, projectConfigPath, new TextEncoder().encode(`${JSON.stringify(
         {
           configured_services: {
             claude: { files: ["/home/user/.claude/settings.json"] }
@@ -447,9 +403,7 @@ describe("config store", () => {
         },
         null,
         2
-      )}\n`,
-      { encoding: "utf8" }
-    );
+      )}\n`));
 
     await expect(
       loadConfiguredServices({
@@ -472,10 +426,8 @@ describe("config store", () => {
   });
 
   it("writes configured service updates to the global config only", async () => {
-    await fs.mkdir(path.dirname(projectConfigPath), { recursive: true });
-    await fs.writeFile(
-      projectConfigPath,
-      `${JSON.stringify(
+    await mkdirFusePath(fs, path.dirname(projectConfigPath), { recursive: true });
+    await writeFuseFile(fs, projectConfigPath, new TextEncoder().encode(`${JSON.stringify(
         {
           configured_services: {
             codex: { files: ["/home/user/.codex/config.toml"] }
@@ -483,9 +435,7 @@ describe("config store", () => {
         },
         null,
         2
-      )}\n`,
-      { encoding: "utf8" }
-    );
+      )}\n`));
 
     await saveConfiguredService({
       fs,
@@ -498,7 +448,7 @@ describe("config store", () => {
       }
     });
 
-    expect(JSON.parse(await fs.readFile(configPath, "utf8"))).toEqual({
+    expect(JSON.parse(await readText(fs, configPath))).toEqual({
       configured_services: {
         "claude-code": {
           apiShape: "anthropic-messages",
@@ -507,7 +457,7 @@ describe("config store", () => {
         }
       }
     });
-    expect(JSON.parse(await fs.readFile(projectConfigPath, "utf8"))).toEqual({
+    expect(JSON.parse(await readText(fs, projectConfigPath))).toEqual({
       configured_services: {
         codex: {
           files: ["/home/user/.codex/config.toml"]

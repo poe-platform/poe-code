@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { vol, fs as memfs } from "memfs";
+import { core, resetFs, seedFs } from "./testing/filesystem.js";
 import { Command } from "commander";
 import { createCliContainer } from "../container.js";
-import type { FileSystem } from "../../utils/file-system.js";
+import { readFuseFile, readFuseDirectory, statFusePath, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 
 const memoryModuleMocks = vi.hoisted(() => ({
   memoryRoot: "/repo/.memfs/memory",
@@ -34,10 +34,10 @@ vi.mock("@poe-code/memory", async () => {
   };
 });
 
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
+vi.mock("@poe-code/safe-fs/node", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@poe-code/safe-fs/node")>()),
+  openRealFuseFileSystem: vi.fn(async () => { throw new Error("Unexpected host filesystem acquisition"); })
+}));
 
 vi.mock("tokenfill", () => ({
   countTokens: (input: string) => input.length
@@ -58,9 +58,8 @@ function createBaseProgram(): Command {
 }
 
 function createContainer(logs: string[] = []): ReturnType<typeof createCliContainer> {
-  const fs = memfs.promises as unknown as FileSystem;
   return createCliContainer({
-    fs,
+    fs: core,
     prompts: vi.fn().mockResolvedValue({}),
     env: { cwd, homeDir },
     logger: (message) => {
@@ -106,10 +105,8 @@ function withMockedStdin<T>(run: () => Promise<T>, isTTY: boolean): Promise<T> {
 }
 
 describe("memory command", () => {
-  beforeEach(() => {
-    vol.reset();
-    vol.mkdirSync(cwd, { recursive: true });
-    vol.mkdirSync(homeDir, { recursive: true });
+  beforeEach(async () => {
+    await resetFs(cwd, homeDir);
     memoryModuleMocks.resolveConfiguredMemoryRootMock.mockReset();
     memoryModuleMocks.resolveConfiguredMemoryRootMock.mockResolvedValue(memoryRoot);
     memoryModuleMocks.openMemoryMock.mockClear();
@@ -124,6 +121,41 @@ describe("memory command", () => {
     memoryModuleMocks.editPageMock.mockReset();
   });
 
+  it("resolves configured memory roots through the borrowed native filesystem", async () => {
+    const container = createContainer();
+    const actual = await vi.importActual<typeof import("@poe-code/memory")>("@poe-code/memory");
+    memoryModuleMocks.resolveConfiguredMemoryRootMock.mockImplementation(actual.resolveConfiguredMemoryRoot);
+    await seedFs({ [container.env.configPath]: JSON.stringify({ memory: { root: "/repo/custom-memory" } }) });
+    const program = createBaseProgram();
+    registerMemoryCommand(program, container);
+    await program.parseAsync(["node", "cli", "memory", "init"]);
+    expect(memoryModuleMocks.resolveConfiguredMemoryRootMock).toHaveBeenCalledWith(expect.objectContaining({ fs: core }));
+    expect(await readFuseFile(core, "/repo/custom-memory/INDEX.md").then(bytes => new TextDecoder().decode(bytes))).toContain("Memory");
+    expect(core.destroy).not.toHaveBeenCalled();
+  });
+
+  it("preserves root resolution failure without closing borrowed storage", async () => {
+    const primary = new Error("config read failed");
+    memoryModuleMocks.resolveConfiguredMemoryRootMock.mockRejectedValue(primary);
+    vi.mocked(core.destroy).mockRejectedValue(new Error("host close failed"));
+    const program = createBaseProgram();
+    registerMemoryCommand(program, createContainer());
+    await expect(program.parseAsync(["node", "cli", "memory", "init"])).rejects.toBe(primary);
+    expect(core.destroy).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("borrows the native installer filesystem after failure=%s", async (fail) => {
+    const primary = new Error("install failed");
+    if (fail) memoryModuleMocks.installMemoryMock.mockRejectedValue(primary);
+    const program = createBaseProgram();
+    registerMemoryCommand(program, createContainer());
+    const result = program.parseAsync(["node", "cli", "memory", "install", "--agent", "codex"]);
+    if (fail) await expect(result).rejects.toBe(primary);
+    else await result;
+    expect(memoryModuleMocks.installMemoryMock).toHaveBeenCalledWith(expect.objectContaining({ fs: core }));
+    expect(core.destroy).not.toHaveBeenCalled();
+  });
+
   it("initializes the memory directory", async () => {
     const container = createContainer();
     const program = createBaseProgram();
@@ -132,9 +164,9 @@ describe("memory command", () => {
     await program.parseAsync(["node", "cli", "--yes", "memory", "init"]);
 
     await expect(
-      memfs.promises.readFile(`${memoryRoot}/INDEX.md`, "utf8")
+      readFuseFile(core, `${memoryRoot}/INDEX.md`).then(bytes => new TextDecoder().decode(bytes))
     ).resolves.toContain("Memory index");
-    await expect(memfs.promises.readFile(`${memoryRoot}/LOG.md`, "utf8")).resolves.toBe("");
+    await expect(readFuseFile(core, `${memoryRoot}/LOG.md`).then(bytes => new TextDecoder().decode(bytes))).resolves.toBe("");
     expect(memoryModuleMocks.resolveConfiguredMemoryRootMock).toHaveBeenCalledOnce();
     expect(memoryModuleMocks.openMemoryMock).not.toHaveBeenCalled();
   });
@@ -145,7 +177,7 @@ describe("memory command", () => {
     const program = createBaseProgram();
     registerMemoryCommand(program, container);
 
-    vol.fromJSON({
+    await seedFs({
       [`${memoryRoot}/INDEX.md`]: "# Memory index\n",
       [`${memoryRoot}/LOG.md`]: "",
       [`${memoryRoot}/pages/one.md`]:
@@ -211,7 +243,7 @@ describe("memory command", () => {
       program.parseAsync(["node", "cli", "--yes", "memory", "ls"])
     ).rejects.toThrow(/memory init/i);
     expect(memoryModuleMocks.resolveConfiguredMemoryRootMock).toHaveBeenCalledOnce();
-    expect(memoryModuleMocks.openMemoryMock).toHaveBeenCalledWith({ root: memoryRoot });
+    expect(memoryModuleMocks.openMemoryMock).toHaveBeenCalledWith({ root: memoryRoot, fs: core });
   });
 
   it("clears memory", async () => {
@@ -219,7 +251,7 @@ describe("memory command", () => {
     const program = createBaseProgram();
     registerMemoryCommand(program, container);
 
-    vol.fromJSON({
+    await seedFs({
       [`${memoryRoot}/INDEX.md`]: "# Memory index\n",
       [`${memoryRoot}/LOG.md`]: "",
       [`${memoryRoot}/pages/one.md`]: "# One\n"
@@ -227,9 +259,9 @@ describe("memory command", () => {
 
     await program.parseAsync(["node", "cli", "--yes", "memory", "clear"]);
 
-    await expect(memfs.promises.readdir(`${memoryRoot}/pages`)).resolves.toEqual([]);
+    await expect(readFuseDirectory(core, `${memoryRoot}/pages`)).resolves.toEqual([]);
     expect(memoryModuleMocks.resolveConfiguredMemoryRootMock).toHaveBeenCalledOnce();
-    expect(memoryModuleMocks.openMemoryMock).toHaveBeenCalledWith({ root: memoryRoot });
+    expect(memoryModuleMocks.openMemoryMock).toHaveBeenCalledWith({ root: memoryRoot, fs: core });
   });
 
   it("rejects memory clear without --yes in non-interactive mode", async () => {
@@ -237,7 +269,7 @@ describe("memory command", () => {
     const program = createBaseProgram();
     registerMemoryCommand(program, container);
 
-    vol.fromJSON({
+    await seedFs({
       [`${memoryRoot}/INDEX.md`]: "# Memory index\n",
       [`${memoryRoot}/LOG.md`]: "",
       [`${memoryRoot}/pages/one.md`]: "# One\n"
@@ -247,7 +279,7 @@ describe("memory command", () => {
       withMockedStdin(() => program.parseAsync(["node", "cli", "memory", "clear"]), false)
     ).rejects.toThrow("memory clear requires --yes when running without an interactive TTY.");
 
-    await expect(memfs.promises.readFile(`${memoryRoot}/pages/one.md`, "utf8")).resolves.toBe(
+    await expect(readFuseFile(core, `${memoryRoot}/pages/one.md`).then(bytes => new TextDecoder().decode(bytes))).resolves.toBe(
       "# One\n"
     );
   });
@@ -258,7 +290,7 @@ describe("memory command", () => {
     const program = createBaseProgram();
     registerMemoryCommand(program, container);
 
-    vol.fromJSON({
+    await seedFs({
       [`${memoryRoot}/INDEX.md`]: "# Memory index\n",
       [`${memoryRoot}/LOG.md`]: "",
       [`${memoryRoot}/pages/one.md`]: "---\ndescription: First page\n---\n# One\n",
@@ -274,7 +306,7 @@ describe("memory command", () => {
     expect(output).toContain("First page");
     expect(output).toContain("two.md");
     expect(memoryModuleMocks.resolveConfiguredMemoryRootMock).toHaveBeenCalledOnce();
-    expect(memoryModuleMocks.openMemoryMock).toHaveBeenCalledWith({ root: memoryRoot });
+    expect(memoryModuleMocks.openMemoryMock).toHaveBeenCalledWith({ root: memoryRoot, fs: core });
   });
 
   it("shows a page by relative path", async () => {
@@ -283,7 +315,7 @@ describe("memory command", () => {
     const program = createBaseProgram();
     registerMemoryCommand(program, container);
 
-    vol.fromJSON({
+    await seedFs({
       [`${memoryRoot}/INDEX.md`]: "# Memory index\n",
       [`${memoryRoot}/LOG.md`]: "",
       [`${memoryRoot}/pages/nested/example.md`]: "Hello world"
@@ -296,7 +328,7 @@ describe("memory command", () => {
     expect(writeSpy).toHaveBeenCalledWith("Hello world\n");
     expect(logs).toEqual([]);
     expect(memoryModuleMocks.resolveConfiguredMemoryRootMock).toHaveBeenCalledOnce();
-    expect(memoryModuleMocks.openMemoryMock).toHaveBeenCalledWith({ root: memoryRoot });
+    expect(memoryModuleMocks.openMemoryMock).toHaveBeenCalledWith({ root: memoryRoot, fs: core });
     writeSpy.mockRestore();
   });
 
@@ -305,7 +337,7 @@ describe("memory command", () => {
     const program = createBaseProgram();
     registerMemoryCommand(program, container);
 
-    vol.fromJSON({
+    await seedFs({
       [`${memoryRoot}/INDEX.md`]: "# Memory index\n",
       [`${memoryRoot}/LOG.md`]: "",
       [`${memoryRoot}/pages`]: null
@@ -324,7 +356,7 @@ describe("memory command", () => {
     const program = createBaseProgram();
     registerMemoryCommand(program, container);
 
-    vol.fromJSON({
+    await seedFs({
       [`${memoryRoot}/INDEX.md`]: "# Memory index\n",
       [`${memoryRoot}/LOG.md`]: "",
       [`${memoryRoot}/pages`]: null
@@ -341,25 +373,25 @@ describe("memory command", () => {
     registerMemoryCommand(program, container);
     const pagePath = `${memoryRoot}/pages/nested/example.md`;
     const readError = new Error("memory read denied");
-    const originalReadFile = memfs.promises.readFile.bind(memfs.promises);
 
-    vol.fromJSON({
+    await seedFs({
       [`${memoryRoot}/INDEX.md`]: "# Memory index\n",
       [`${memoryRoot}/LOG.md`]: "",
       [pagePath]: "Hello world"
     });
-    vi.spyOn(memfs.promises, "readFile").mockImplementation(async (filePath, options) => {
-      if (String(filePath) === pagePath) {
-        throw readError;
-      }
-      return originalReadFile(filePath, options as never) as never;
+    const target = await resolveFusePath(core, pagePath);
+    const originalRead = core.read.bind(core);
+    vi.spyOn(core, "read").mockImplementation(async (ino, ...args) => {
+      if (ino === target.ino) throw readError;
+      return originalRead(ino, ...args);
     });
-
-    await withObjectPrototypeCode("ENOENT", async () => {
-      await expect(
-        program.parseAsync(["node", "cli", "--yes", "memory", "show", "nested/example"])
-      ).rejects.toBe(readError);
-    });
+    try {
+      await withObjectPrototypeCode("ENOENT", async () => {
+        await expect(
+          program.parseAsync(["node", "cli", "--yes", "memory", "show", "nested/example"])
+        ).rejects.toBe(readError);
+      });
+    } finally { await target.forget(); }
   });
 
   it("rejects show paths that escape the pages directory", async () => {
@@ -367,7 +399,7 @@ describe("memory command", () => {
     const program = createBaseProgram();
     registerMemoryCommand(program, container);
 
-    vol.fromJSON({
+    await seedFs({
       [`${memoryRoot}/INDEX.md`]: "# Memory index\n",
       [`${memoryRoot}/LOG.md`]: "",
       [`${memoryRoot}/pages/valid.md`]: "# Valid\n",
@@ -385,7 +417,7 @@ describe("memory command", () => {
     const program = createBaseProgram();
     registerMemoryCommand(program, container);
 
-    vol.fromJSON({
+    await seedFs({
       [`${memoryRoot}/INDEX.md`]: "# Memory index\n",
       [`${memoryRoot}/LOG.md`]: "",
       [`${memoryRoot}/pages/one.md`]: "alpha\nbeta match\n",
@@ -400,7 +432,7 @@ describe("memory command", () => {
     expect(output).toContain("two.md");
     expect(output).toContain("match again");
     expect(memoryModuleMocks.resolveConfiguredMemoryRootMock).toHaveBeenCalledOnce();
-    expect(memoryModuleMocks.openMemoryMock).toHaveBeenCalledWith({ root: memoryRoot });
+    expect(memoryModuleMocks.openMemoryMock).toHaveBeenCalledWith({ root: memoryRoot, fs: core });
   });
 
   it("registers the documented authoring and retrieval commands", () => {
@@ -416,17 +448,17 @@ describe("memory command", () => {
   it("writes and appends page content from command input", async () => {
     const program = createBaseProgram();
     registerMemoryCommand(program, createContainer());
-    vol.fromJSON({
+    await seedFs({
       [`${memoryRoot}/INDEX.md`]: "# Memory index\n",
       [`${memoryRoot}/LOG.md`]: "",
       [`${memoryRoot}/pages/one.md`]: "Old content\n"
     });
 
     await program.parseAsync(["node", "cli", "--yes", "memory", "write", "one", "--reason", "rewrite", "--content", "Fresh content\n"]);
-    await expect(memfs.promises.readFile(`${memoryRoot}/pages/one.md`, "utf8")).resolves.toContain("Fresh content");
+    await expect(readFuseFile(core, `${memoryRoot}/pages/one.md`).then(bytes => new TextDecoder().decode(bytes))).resolves.toContain("Fresh content");
 
     await program.parseAsync(["node", "cli", "--yes", "memory", "append", "one", "--reason", "append", "--content", "More content\n"]);
-    await expect(memfs.promises.readFile(`${memoryRoot}/pages/one.md`, "utf8")).resolves.toContain("More content");
+    await expect(readFuseFile(core, `${memoryRoot}/pages/one.md`).then(bytes => new TextDecoder().decode(bytes))).resolves.toContain("More content");
   });
 
   it("queries, explains, and audits through the memory handle", async () => {
@@ -549,7 +581,7 @@ describe("memory command", () => {
     };
     memoryModuleMocks.openMemoryMock.mockReturnValue(handle);
     memoryModuleMocks.installMemoryMock.mockResolvedValue({ skillInstalled: true, mcpConfigured: true });
-    vol.fromJSON({ "/repo/docs/source.md": "hello world" });
+    await seedFs({ "/repo/docs/source.md": "hello world" });
     const program = createBaseProgram();
     registerMemoryCommand(program, createContainer());
     const writeSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
@@ -650,7 +682,7 @@ describe("memory command", () => {
     const program = createBaseProgram();
     registerMemoryCommand(program, container);
 
-    vol.fromJSON({
+    await seedFs({
       [`${memoryRoot}/INDEX.md`]: "# Memory index\n",
       [`${memoryRoot}/LOG.md`]: "",
       [`${memoryRoot}/pages/one.md`]:
@@ -661,7 +693,7 @@ describe("memory command", () => {
     await program.parseAsync(["node", "cli", "--yes", "memory", "status"]);
     expect(logs.join("\n")).toMatch(/tokens/i);
     expect(memoryModuleMocks.resolveConfiguredMemoryRootMock).toHaveBeenCalledTimes(1);
-    expect(memoryModuleMocks.openMemoryMock).toHaveBeenCalledWith({ root: memoryRoot });
+    expect(memoryModuleMocks.openMemoryMock).toHaveBeenCalledWith({ root: memoryRoot, fs: core });
 
     logs.length = 0;
     await program.parseAsync(["node", "cli", "--yes", "memory", "status", "--no-tokens"]);
@@ -675,7 +707,7 @@ describe("memory command", () => {
     const container = createContainer(logs);
     const program = createBaseProgram();
     registerMemoryCommand(program, container);
-    vol.fromJSON({ [`${memoryRoot}/.cache/ingest/one.json`]: "abc" });
+    await seedFs({ [`${memoryRoot}/.cache/ingest/one.json`]: "abc" });
 
     await program.parseAsync(["node", "cli", "--yes", "memory", "cache", "status"]);
 
@@ -686,11 +718,11 @@ describe("memory command", () => {
     const container = createContainer();
     const program = createBaseProgram();
     registerMemoryCommand(program, container);
-    vol.fromJSON({ [`${memoryRoot}/.cache/ingest/one.json`]: "abc" });
+    await seedFs({ [`${memoryRoot}/.cache/ingest/one.json`]: "abc" });
 
     await program.parseAsync(["node", "cli", "--yes", "memory", "cache", "clear"]);
 
-    await expect(memfs.promises.stat(`${memoryRoot}/.cache`)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(statFusePath(core, `${memoryRoot}/.cache`)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("does not clear memory cache entries during dry-run", async () => {
@@ -698,11 +730,11 @@ describe("memory command", () => {
     const container = createContainer(logs);
     const program = createBaseProgram();
     registerMemoryCommand(program, container);
-    vol.fromJSON({ [`${memoryRoot}/.cache/ingest/one.json`]: "abc" });
+    await seedFs({ [`${memoryRoot}/.cache/ingest/one.json`]: "abc" });
 
     await program.parseAsync(["node", "cli", "--dry-run", "--yes", "memory", "cache", "clear"]);
 
-    await expect(memfs.promises.stat(`${memoryRoot}/.cache/ingest/one.json`)).resolves.toBeDefined();
+    await expect(statFusePath(core, `${memoryRoot}/.cache/ingest/one.json`)).resolves.toBeDefined();
     expect(logs).toContain("Would clear all memory cache entries.");
   });
 });

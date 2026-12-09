@@ -1,34 +1,22 @@
-import { Volume, createFsFromVolume } from "memfs";
+import { onTestFinished } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { Command } from "commander";
 import { createSecretStore } from "auth-store";
-import type { FileSystem } from "../src/utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 
-export function createHomeFs(homeDir: string): FileSystem {
-  const vol = new Volume();
-  vol.mkdirSync(homeDir, { recursive: true });
-  return createFsFromVolume(vol).promises as unknown as FileSystem;
+export async function createHomeFs(homeDir: string): Promise<FuseFileSystem> {
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await mkdirFusePath(fs, homeDir, { recursive: true });
+  return fs;
 }
 
-export async function storeTestApiKey(fs: FileSystem, homeDir: string, apiKey: string): Promise<void> {
-  const authFs = {
-    readFile: (filePath: string, encoding: BufferEncoding) => fs.readFile(filePath, encoding),
-    writeFile: (
-      filePath: string,
-      data: string | NodeJS.ArrayBufferView,
-      opts?: { encoding?: BufferEncoding }
-    ) => fs.writeFile(filePath, data, opts),
-    mkdir: (directoryPath: string, opts?: { recursive?: boolean }) =>
-      fs.mkdir(directoryPath, opts).then(() => undefined),
-    rename: (oldPath: string, newPath: string) => fs.rename(oldPath, newPath),
-    lstat: (filePath: string) => fs.lstat(filePath),
-    unlink: (filePath: string) => fs.unlink(filePath),
-    chmod: (filePath: string, mode: number) =>
-      fs.chmod ? fs.chmod(filePath, mode) : Promise.resolve()
-  };
+export async function storeTestApiKey(fs: FuseFileSystem, homeDir: string, apiKey: string): Promise<void> {
   const { store } = createSecretStore({
     backendEnvVar: "POE_AUTH_BACKEND",
     fileStore: {
-      fs: authFs,
+      fs,
       salt: "poe-code:encrypted-file-auth-store:v1",
       defaultDirectory: ".poe-code",
       defaultFileName: "credentials.enc",

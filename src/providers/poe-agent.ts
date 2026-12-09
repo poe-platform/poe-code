@@ -1,4 +1,4 @@
-import fsPromises from "node:fs/promises";
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
 import os from "node:os";
 import { randomUUID } from "node:crypto";
 import type {
@@ -21,7 +21,7 @@ import {
   type ToolCallStatus,
   type ToolKind
 } from "@poe-code/poe-acp-client";
-import type { FileSystem as ConfigFileSystem } from "@poe-code/config-mutations";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import {
   createConfigStore,
   resolveConfigPath,
@@ -56,7 +56,7 @@ interface PoeAgentLifecycleOptions {
   homeDir?: string;
   configPath?: string;
   projectConfigPath?: string;
-  fs?: Pick<ConfigFileSystem, "mkdir" | "readFile" | "writeFile">;
+  fs?: FuseFileSystem;
   resumeThreadId?: string;
   onEvent?: (event: AcpEvent) => void;
 }
@@ -518,60 +518,16 @@ function emitEvent(callback: ((event: AcpEvent) => void) | undefined, event: Acp
 async function loadConfiguredPlugins(
   options: Pick<
     PoeAgentLifecycleOptions,
-    "cwd" | "homeDir" | "configPath" | "projectConfigPath" | "fs"
-  >
+    "cwd" | "homeDir" | "configPath" | "projectConfigPath"
+  > & { fs: FuseFileSystem }
 ): Promise<PluginConfigEntry[] | undefined> {
-  const fs = createConfigFileSystem(options.fs);
   const homeDir = options.homeDir ?? os.homedir();
   const store = createConfigStore({
-    fs,
+    fs: options.fs,
     filePath: options.configPath ?? resolveConfigPath(homeDir),
     projectFilePath: options.projectConfigPath ?? resolveProjectConfigPath(options.cwd)
   });
-  const plugins = await store.scope(agentConfigScope).get("plugins");
-  return plugins ?? undefined;
-}
-
-function createConfigFileSystem(
-  fs: Pick<ConfigFileSystem, "mkdir" | "readFile" | "writeFile"> | undefined
-): ConfigFileSystem {
-  if (fs) {
-    return fs as ConfigFileSystem;
-  }
-
-  return {
-    readFile(filePath: string, encoding: "utf8"): Promise<string> {
-      return fsPromises.readFile(filePath, encoding);
-    },
-    async writeFile(
-      filePath: string,
-      content: string,
-      options?: { encoding: "utf8"; flag?: string }
-    ): Promise<void> {
-      await fsPromises.writeFile(filePath, content, options);
-    },
-    async mkdir(filePath: string, options?: { recursive: boolean }): Promise<void> {
-      await fsPromises.mkdir(filePath, options);
-    },
-    rename(oldPath: string, newPath: string): Promise<void> {
-      return fsPromises.rename(oldPath, newPath);
-    },
-    unlink(filePath: string): Promise<void> {
-      return fsPromises.unlink(filePath);
-    },
-    stat(filePath: string): Promise<{ mode?: number }> {
-      return fsPromises.stat(filePath);
-    },
-    lstat(filePath: string): Promise<{ isSymbolicLink(): boolean }> {
-      return fsPromises.lstat(filePath);
-    },
-    readdir(filePath: string): Promise<string[]> {
-      return fsPromises.readdir(filePath);
-    },
-    chmod(filePath: string, mode: number): Promise<void> {
-      return fsPromises.chmod(filePath, mode);
-    }
-  };
+  return (await store.scope(agentConfigScope).get("plugins")) ?? undefined;
 }
 
 function createInMemoryAcpTransport(options: {
@@ -750,85 +706,97 @@ function createInMemoryAcpTransport(options: {
 async function runPoeAgentAcpLifecycle(
   options: PoeAgentLifecycleOptions
 ): Promise<PoeAgentSpawnResult> {
-  const sessionUpdates: SessionUpdateNotification[] = [];
-  const toolState = createToolRenderState();
-  let sessionId = "";
-  let assistantText = "";
-  const pluginsConfig = await loadConfiguredPlugins(options);
-  const { createAgentSessionStore } = await import("@poe-code/poe-agent");
-  const sessionStore = createAgentSessionStore({ homeDir: options.homeDir, fs: options.fs });
-  const persistedSession = options.resumeThreadId
-    ? await sessionStore.load(options.resumeThreadId)
-    : undefined;
-  if (options.resumeThreadId && !persistedSession) {
-    throw new Error(
-      `Unknown poe-agent thread "${options.resumeThreadId}". Sessions are stored in ~/.poe-code/sessions.`
-    );
-  }
-  const model = options.model ?? persistedSession?.model;
-  if (!model) {
-    throw new Error("poe-agent requires an explicit model.");
-  }
-
-  const transport = createInMemoryAcpTransport({
-    model,
-    cwd: options.cwd,
-    baseUrl: options.baseUrl,
-    mcpServers: options.mcpServers,
-    pluginsConfig,
-    persistedSession,
-    saveSession: (session) => sessionStore.save(session)
-  });
-
-  const client = new AcpClient({ transport });
-  let turn: ReturnType<AcpClient["prompt"]> | undefined;
-
+  const fs = options.fs ?? (await openRealFuseFileSystem("/"));
+  let failed = false;
   try {
-    await client.initialize();
-    const session = await client.newSession(options.cwd, []);
-    sessionId = session.sessionId;
-
-    emitEvent(options.onEvent, {
-      event: "session_start",
-      threadId: sessionId
-    });
-
-    turn = client.prompt(sessionId, [{ type: "text", text: options.prompt }]);
-    for await (const notification of turn) {
-      sessionUpdates.push(notification);
-
-      const update = notification.params.update;
-      if (update.sessionUpdate === "agent_message_chunk" && update.content.type === "text") {
-        assistantText += update.content.text;
-      }
-
-      for (const event of toEventsFromSessionUpdate(notification, toolState)) {
-        emitEvent(options.onEvent, event);
-      }
+    const sessionUpdates: SessionUpdateNotification[] = [];
+    const toolState = createToolRenderState();
+    let sessionId = "";
+    let assistantText = "";
+    const pluginsConfig = await loadConfiguredPlugins({ ...options, fs });
+    const { createAgentSessionStore } = await import("@poe-code/poe-agent");
+    const sessionStore = createAgentSessionStore({ homeDir: options.homeDir, fs });
+    const persistedSession = options.resumeThreadId
+      ? await sessionStore.load(options.resumeThreadId)
+      : undefined;
+    if (options.resumeThreadId && !persistedSession) {
+      throw new Error(
+        `Unknown poe-agent thread "${options.resumeThreadId}". Sessions are stored in ~/.poe-code/sessions.`
+      );
+    }
+    const model = options.model ?? persistedSession?.model;
+    if (!model) {
+      throw new Error("poe-agent requires an explicit model.");
     }
 
-    const promptResponse = await turn.response;
-    await generateRunReportFromSessionUpdateStream(sessionUpdates, {
-      runId: sessionId,
-      exitStatus: promptResponse.stopReason === "completed" ? "success" : "failed"
+    const transport = createInMemoryAcpTransport({
+      model,
+      cwd: options.cwd,
+      baseUrl: options.baseUrl,
+      mcpServers: options.mcpServers,
+      pluginsConfig,
+      persistedSession,
+      saveSession: (session) => sessionStore.save(session)
     });
 
-    return {
-      stdout: assistantText.length > 0 ? `${assistantText}\n` : "",
-      stderr: "",
-      exitCode: promptResponse.stopReason === "completed" ? 0 : 1,
-      threadId: sessionId
-    };
+    const client = new AcpClient({ transport });
+    let turn: ReturnType<AcpClient["prompt"]> | undefined;
+
+    try {
+      await client.initialize();
+      const session = await client.newSession(options.cwd, []);
+      sessionId = session.sessionId;
+
+      emitEvent(options.onEvent, {
+        event: "session_start",
+        threadId: sessionId
+      });
+
+      turn = client.prompt(sessionId, [{ type: "text", text: options.prompt }]);
+      for await (const notification of turn) {
+        sessionUpdates.push(notification);
+
+        const update = notification.params.update;
+        if (update.sessionUpdate === "agent_message_chunk" && update.content.type === "text") {
+          assistantText += update.content.text;
+        }
+
+        for (const event of toEventsFromSessionUpdate(notification, toolState)) {
+          emitEvent(options.onEvent, event);
+        }
+      }
+
+      const promptResponse = await turn.response;
+      await generateRunReportFromSessionUpdateStream(sessionUpdates, {
+        runId: sessionId,
+        exitStatus: promptResponse.stopReason === "completed" ? "success" : "failed"
+      });
+
+      return {
+        stdout: assistantText.length > 0 ? `${assistantText}\n` : "",
+        stderr: "",
+        exitCode: promptResponse.stopReason === "completed" ? 0 : 1,
+        threadId: sessionId
+      };
+    } catch (error) {
+      emitEvent(options.onEvent, {
+        event: "error",
+        message: toErrorMessage(error),
+        ...(toErrorStack(error) ? { stack: toErrorStack(error) } : {})
+      });
+      throw error;
+    } finally {
+      await turn?.response.catch(() => undefined);
+      await client.dispose();
+    }
   } catch (error) {
-    emitEvent(options.onEvent, {
-      event: "error",
-      message: toErrorMessage(error),
-      ...(toErrorStack(error) ? { stack: toErrorStack(error) } : {})
-    });
+    failed = true;
     throw error;
   } finally {
-    await turn?.response.catch(() => undefined);
-    await client.dispose();
+    if (!options.fs)
+      await fs.destroy().catch((error) => {
+        if (!failed) throw error;
+      });
   }
 }
 
@@ -841,7 +809,7 @@ export function spawnPoeAgentWithAcp(options: {
   homeDir?: string;
   configPath?: string;
   projectConfigPath?: string;
-  fs?: Pick<ConfigFileSystem, "mkdir" | "readFile" | "writeFile">;
+  fs?: FuseFileSystem;
   resumeThreadId?: string;
 }): { events: AsyncIterable<AcpEvent>; done: Promise<PoeAgentSpawnResult> } {
   const queue = createEventQueue<AcpEvent>();

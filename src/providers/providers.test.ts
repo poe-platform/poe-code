@@ -1,18 +1,18 @@
+import { createFs, readText, readTree } from "../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath, writeFuseFile, statFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import path from "node:path";
 import fs from "node:fs";
 import { Volume, createFsFromVolume } from "memfs";
 import { parse as parseYaml } from "yaml";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { ProviderContext } from "../cli/service-registry.js";
 import { createCliEnvironment } from "../cli/environment.js";
 import { resolveProviderRuntimeEnv } from "../cli/isolated-env.js";
 import { createTestCommandContext } from "../../tests/test-command-context.js";
 import { createLoggerFactory } from "../cli/logger.js";
 import {
-  createMockFs,
-  parseToml,
-  type MockFileSystem
+  parseToml
 } from "@poe-code/config-mutations/testing";
 import { createCliContainer } from "../cli/container.js";
 import { buildProviderContext, createExecutionResources } from "../cli/commands/shared.js";
@@ -58,8 +58,8 @@ const cwd = "/repo";
 const homeDir = "/home/test";
 
 describe("buildProviderContext", () => {
-  it("skips resolving provider paths", () => {
-    const mockFs = createMockFs({}, homeDir);
+  it("skips resolving provider paths", async () => {
+    const mockFs = await createFs({}, homeDir);
     const container = createCliContainer({
       fs: mockFs,
       prompts: vi.fn(),
@@ -85,9 +85,9 @@ describe("buildProviderContext", () => {
 });
 
 describe("provider filtering", () => {
-  it("omits non-agent utilities from the registry list", () => {
+  it("omits non-agent utilities from the registry list", async () => {
     const container = createCliContainer({
-      fs: createMockFs({}, homeDir),
+      fs: await createFs({}, homeDir),
       prompts: async () => ({}),
       env: { cwd, homeDir },
       logger: () => {}
@@ -111,7 +111,7 @@ describe("constant pins", () => {
 });
 
 describe("claude-code service", () => {
-  let mockFsObj: FileSystem;
+  let mockFsObj: FuseFileSystem;
   const home = "/home/user";
   const settingsPath = path.join(home, ".claude", "settings.json");
   let env = createCliEnvironment({
@@ -120,7 +120,7 @@ describe("claude-code service", () => {
   });
 
   beforeEach(async () => {
-    mockFsObj = createMockFs({}, home);
+    mockFsObj = await createFs({}, home);
     env = createCliEnvironment({
       cwd: home,
       homeDir: home
@@ -212,10 +212,8 @@ describe("claude-code service", () => {
   }
 
   it("removeClaudeCode prunes manifest-managed env keys from settings json", async () => {
-    await mockFsObj.mkdir(path.dirname(settingsPath), { recursive: true });
-    await mockFsObj.writeFile(
-      settingsPath,
-      JSON.stringify(
+    await mkdirFusePath(mockFsObj, path.dirname(settingsPath), { recursive: true });
+    await writeFuseFile(mockFsObj, settingsPath, new TextEncoder().encode(JSON.stringify(
         {
           apiKeyHelper: "echo sk-test",
           theme: "dark",
@@ -231,14 +229,12 @@ describe("claude-code service", () => {
         },
         null,
         2
-      ),
-      { encoding: "utf8" }
-    );
+      )));
 
     const removed = await unconfigureClaude();
     expect(removed).toBe(true);
 
-    const content = await mockFsObj.readFile(settingsPath, "utf8");
+    const content = await readText(mockFsObj, settingsPath);
     const parsed = JSON.parse(content);
     expect(parsed).toEqual({
       theme: "dark",
@@ -250,10 +246,8 @@ describe("claude-code service", () => {
   });
 
   it("removeClaudeCode deletes settings file when only manifest keys remain", async () => {
-    await mockFsObj.mkdir(path.dirname(settingsPath), { recursive: true });
-    await mockFsObj.writeFile(
-      settingsPath,
-      JSON.stringify(
+    await mkdirFusePath(mockFsObj, path.dirname(settingsPath), { recursive: true });
+    await writeFuseFile(mockFsObj, settingsPath, new TextEncoder().encode(JSON.stringify(
         {
           apiKeyHelper: "echo sk-test",
           env: {
@@ -266,14 +260,12 @@ describe("claude-code service", () => {
         },
         null,
         2
-      ),
-      { encoding: "utf8" }
-    );
+      )));
 
     const removed = await unconfigureClaude();
     expect(removed).toBe(true);
 
-    await expect(mockFsObj.readFile(settingsPath, "utf8")).rejects.toThrow();
+    await expect(readText(mockFsObj, settingsPath)).rejects.toThrow();
   });
 
   it("removeClaudeCode returns false when settings file absent", async () => {
@@ -284,7 +276,7 @@ describe("claude-code service", () => {
   it("creates settings json with claude env configuration", async () => {
     await configureClaude();
 
-    const content = await mockFsObj.readFile(settingsPath, "utf8");
+    const content = await readText(mockFsObj, settingsPath);
     const parsed = JSON.parse(content);
     expect(parsed).toEqual({
       env: {
@@ -297,19 +289,17 @@ describe("claude-code service", () => {
   it("writes the requested reasoning effort as effortLevel", async () => {
     await configureClaude({ reasoningEffort: "low" });
 
-    const parsed = JSON.parse(await mockFsObj.readFile(settingsPath, "utf8"));
+    const parsed = JSON.parse(await readText(mockFsObj, settingsPath));
     expect(parsed.effortLevel).toBe("low");
   });
 
   it("leaves effortLevel untouched when no reasoning effort is requested", async () => {
-    await mockFsObj.mkdir(path.dirname(settingsPath), { recursive: true });
-    await mockFsObj.writeFile(settingsPath, JSON.stringify({ effortLevel: "high" }, null, 2), {
-      encoding: "utf8"
-    });
+    await mkdirFusePath(mockFsObj, path.dirname(settingsPath), { recursive: true });
+    await writeFuseFile(mockFsObj, settingsPath, new TextEncoder().encode(JSON.stringify({ effortLevel: "high" }, null, 2)));
 
     await configureClaude();
 
-    const parsed = JSON.parse(await mockFsObj.readFile(settingsPath, "utf8"));
+    const parsed = JSON.parse(await readText(mockFsObj, settingsPath));
     expect(parsed.effortLevel).toBe("high");
   });
 
@@ -325,7 +315,7 @@ describe("claude-code service", () => {
       }
     });
 
-    const content = await mockFsObj.readFile(settingsPath, "utf8");
+    const content = await readText(mockFsObj, settingsPath);
     const parsed = JSON.parse(content);
     expect(parsed).toEqual({
       env: {
@@ -336,10 +326,8 @@ describe("claude-code service", () => {
   });
 
   it("removes existing apiKeyHelper during configure", async () => {
-    await mockFsObj.mkdir(path.dirname(settingsPath), { recursive: true });
-    await mockFsObj.writeFile(
-      settingsPath,
-      JSON.stringify(
+    await mkdirFusePath(mockFsObj, path.dirname(settingsPath), { recursive: true });
+    await writeFuseFile(mockFsObj, settingsPath, new TextEncoder().encode(JSON.stringify(
         {
           apiKeyHelper: "/existing/helper.sh",
           theme: "dark",
@@ -350,13 +338,11 @@ describe("claude-code service", () => {
         },
         null,
         2
-      ),
-      { encoding: "utf8" }
-    );
+      )));
 
     await configureClaude();
 
-    const content = await mockFsObj.readFile(settingsPath, "utf8");
+    const content = await readText(mockFsObj, settingsPath);
     const parsed = JSON.parse(content);
     expect(parsed).toEqual({
       theme: "dark",
@@ -378,15 +364,13 @@ describe("claude-code service", () => {
       },
       model: "user-model"
     };
-    await mockFsObj.mkdir(path.dirname(settingsPath), { recursive: true });
-    await mockFsObj.writeFile(settingsPath, JSON.stringify(originalSettings, null, 2), {
-      encoding: "utf8"
-    });
+    await mkdirFusePath(mockFsObj, path.dirname(settingsPath), { recursive: true });
+    await writeFuseFile(mockFsObj, settingsPath, new TextEncoder().encode(JSON.stringify(originalSettings, null, 2)));
 
     await configureClaude();
     await expect(unconfigureClaude()).resolves.toBe(true);
 
-    expect(JSON.parse(await mockFsObj.readFile(settingsPath, "utf8"))).toEqual(originalSettings);
+    expect(JSON.parse(await readText(mockFsObj, settingsPath))).toEqual(originalSettings);
   });
 
   it("runs the Claude CLI health check via runCommand when invoking the provider test", async () => {
@@ -461,25 +445,25 @@ describe("claude-code service", () => {
 
   it("creates ~/.claude directory when configuring", async () => {
     await configureClaude();
-    await mockFsObj.stat(path.join(home, ".claude"));
+    await statFusePath(mockFsObj, path.join(home, ".claude"));
   });
 
   it("does not create history.jsonl when configuring", async () => {
     await configureClaude();
-    await expect(mockFsObj.stat(path.join(home, ".claude", "history.jsonl"))).rejects.toThrow();
+    await expect(statFusePath(mockFsObj, path.join(home, ".claude", "history.jsonl"))).rejects.toThrow();
   });
 });
 
 describe("codex service", () => {
-  let mockFsObj: FileSystem;
-  let mockFs: MockFileSystem;
+  let mockFsObj: FuseFileSystem;
+  let mockFs: FuseFileSystem;
   const home = "/home/user";
   const configDir = path.join(home, ".codex");
   const configPath = path.join(configDir, "config.toml");
   let env = createCliEnvironment({ cwd: home, homeDir: home });
 
   beforeEach(async () => {
-    mockFs = createMockFs({}, home);
+    mockFs = await createFs({}, home);
     mockFsObj = mockFs;
     env = createCliEnvironment({ cwd: home, homeDir: home });
   });
@@ -583,7 +567,7 @@ describe("codex service", () => {
       timestamp: () => "20240101T000000"
     });
 
-    const doc = parseToml(await mockFsObj.readFile(configPath, "utf8"));
+    const doc = parseToml(await readText(mockFsObj, configPath));
     expect(doc["model_provider"]).toBe("poe");
     expect(doc["model"]).toBeUndefined();
     expect(doc["model_reasoning_effort"]).toBeUndefined();
@@ -595,10 +579,10 @@ describe("codex service", () => {
     expect(providers["poe"]["requires_openai_auth"]).toBe(false);
     expect(providers["poe"]["supports_websockets"]).toBe(false);
 
-    await expect(mockFsObj.readFile(path.join(configDir, "auth.json"), "utf8")).rejects.toThrow();
+    await expect(readText(mockFsObj, path.join(configDir, "auth.json"))).rejects.toThrow();
 
     await expect(
-      mockFsObj.readFile(`${configPath}.backup.20240101T000000`, "utf8")
+      readText(mockFsObj, `${configPath}.backup.20240101T000000`)
     ).rejects.toThrow();
   });
 
@@ -615,7 +599,7 @@ describe("codex service", () => {
       }
     });
 
-    const doc = parseToml(await mockFsObj.readFile(configPath, "utf8"));
+    const doc = parseToml(await readText(mockFsObj, configPath));
     expect(doc["model_provider"]).toBe("openai");
     expect(doc["forced_login_method"]).toBe("api");
     expect(doc["model"]).toBeUndefined();
@@ -635,25 +619,25 @@ describe("codex service", () => {
 
   it("restores overwritten Codex selection after unconfigure", async () => {
     const original = 'model_provider = "user-provider"\nmodel = "user-model"\n';
-    await mockFsObj.mkdir(configDir, { recursive: true });
-    await mockFsObj.writeFile(configPath, original, { encoding: "utf8" });
+    await mkdirFusePath(mockFsObj, configDir, { recursive: true });
+    await writeFuseFile(mockFsObj, configPath, new TextEncoder().encode(original));
 
     await configureCodex();
     await expect(unconfigureCodex()).resolves.toBe(true);
 
-    await expect(mockFsObj.readFile(configPath, "utf8")).resolves.toBe(original);
+    await expect(readText(mockFsObj, configPath)).resolves.toBe(original);
   });
 
   it("restores the original Codex selection after repeated configure", async () => {
     const original = 'model_provider = "user-provider"\nmodel = "user-model"\n';
-    await mockFsObj.mkdir(configDir, { recursive: true });
-    await mockFsObj.writeFile(configPath, original, { encoding: "utf8" });
+    await mkdirFusePath(mockFsObj, configDir, { recursive: true });
+    await writeFuseFile(mockFsObj, configPath, new TextEncoder().encode(original));
 
     await configureCodex();
     await configureCodex({ model: "anthropic/claude-opus-4.7" });
     await expect(unconfigureCodex()).resolves.toBe(true);
 
-    await expect(mockFsObj.readFile(configPath, "utf8")).resolves.toBe(original);
+    await expect(readText(mockFsObj, configPath)).resolves.toBe(original);
   });
 
   it("uses provider.baseUrl when writing base_url", async () => {
@@ -667,27 +651,25 @@ describe("codex service", () => {
       }
     });
 
-    const doc = parseToml(await mockFsObj.readFile(configPath, "utf8"));
+    const doc = parseToml(await readText(mockFsObj, configPath));
     const providers = doc["model_providers"] as Record<string, unknown>;
     const poe = providers["poe"] as Record<string, unknown>;
     expect(poe.base_url).toBe("https://proxy.example.com/v1");
   });
 
   it("restores the generated backup and ignores legacy backup naming", async () => {
-    await mockFsObj.mkdir(configDir, { recursive: true });
-    await mockFsObj.writeFile(configPath, "original", { encoding: "utf8" });
+    await mkdirFusePath(mockFsObj, configDir, { recursive: true });
+    await writeFuseFile(mockFsObj, configPath, new TextEncoder().encode("original"));
 
     await configureCodex({
       timestamp: () => "20240101T000000"
     });
 
-    await mockFsObj.writeFile(`${configPath}.backup.20240101T000000`, "legacy", {
-      encoding: "utf8"
-    });
+    await writeFuseFile(mockFsObj, `${configPath}.backup.20240101T000000`, new TextEncoder().encode("legacy"));
     const removed = await unconfigureCodex();
     expect(removed).toBe(true);
 
-    await expect(mockFsObj.readFile(configPath, "utf8")).resolves.toBe("original");
+    await expect(readText(mockFsObj, configPath)).resolves.toBe("original");
   });
 
   it("deletes config when content matches template", async () => {
@@ -698,27 +680,23 @@ describe("codex service", () => {
     const removed = await unconfigureCodex();
     expect(removed).toBe(true);
 
-    await expect(mockFsObj.readFile(configPath, "utf8")).rejects.toThrow();
+    await expect(readText(mockFsObj, configPath)).rejects.toThrow();
   });
 
   it("keeps config when file differs from template", async () => {
-    await mockFsObj.mkdir(configDir, { recursive: true });
-    await mockFsObj.writeFile(configPath, 'model = "custom"', {
-      encoding: "utf8"
-    });
+    await mkdirFusePath(mockFsObj, configDir, { recursive: true });
+    await writeFuseFile(mockFsObj, configPath, new TextEncoder().encode('model = "custom"'));
 
     const removed = await unconfigureCodex();
     expect(removed).toBe(false);
 
-    const content = await mockFsObj.readFile(configPath, "utf8");
+    const content = await readText(mockFsObj, configPath);
     expect(content).toBe('model = "custom"');
   });
 
   it("does not remove an absent prototype-named provider", async () => {
-    await mockFsObj.mkdir(configDir, { recursive: true });
-    await mockFsObj.writeFile(configPath, "[model_providers]\n", {
-      encoding: "utf8"
-    });
+    await mkdirFusePath(mockFsObj, configDir, { recursive: true });
+    await writeFuseFile(mockFsObj, configPath, new TextEncoder().encode("[model_providers]\n"));
 
     const removed = await codexService.codexService.unconfigure({
       fs: mockFsObj,
@@ -731,14 +709,12 @@ describe("codex service", () => {
     });
 
     expect(removed).toBe(false);
-    await expect(mockFsObj.readFile(configPath, "utf8")).resolves.toBe("[model_providers]\n");
+    await expect(readText(mockFsObj, configPath)).resolves.toBe("[model_providers]\n");
   });
 
   it("removes codex block with different formatting", async () => {
-    await mockFsObj.mkdir(configDir, { recursive: true });
-    await mockFsObj.writeFile(
-      configPath,
-      [
+    await mkdirFusePath(mockFsObj, configDir, { recursive: true });
+    await writeFuseFile(mockFsObj, configPath, new TextEncoder().encode([
         'model_provider="poe"',
         `model="${CODEX_EXPLICIT_MODEL_ID}"`,
         'model_reasoning_effort="medium"',
@@ -754,22 +730,18 @@ describe("codex service", () => {
         "[features]",
         "foo = true",
         ""
-      ].join("\n"),
-      { encoding: "utf8" }
-    );
+      ].join("\n")));
 
     const removed = await unconfigureCodex();
     expect(removed).toBe(true);
 
-    const content = await mockFsObj.readFile(configPath, "utf8");
+    const content = await readText(mockFsObj, configPath);
     expect(content.trim()).toBe("[features]\nfoo = true");
   });
 
   it("removes legacy codex provider configuration", async () => {
-    await mockFsObj.mkdir(configDir, { recursive: true });
-    await mockFsObj.writeFile(
-      configPath,
-      [
+    await mkdirFusePath(mockFsObj, configDir, { recursive: true });
+    await writeFuseFile(mockFsObj, configPath, new TextEncoder().encode([
         'model_provider="poe"',
         `model="${CODEX_EXPLICIT_MODEL_ID}"`,
         'model_reasoning_effort="medium"',
@@ -783,22 +755,18 @@ describe("codex service", () => {
         "[features]",
         "foo = true",
         ""
-      ].join("\n"),
-      { encoding: "utf8" }
-    );
+      ].join("\n")));
 
     const removed = await unconfigureCodex();
     expect(removed).toBe(true);
 
-    const content = await mockFsObj.readFile(configPath, "utf8");
+    const content = await readText(mockFsObj, configPath);
     expect(content.trim()).toBe("[features]\nfoo = true");
   });
 
   it("removes codex configuration with wire_api responses format", async () => {
-    await mockFsObj.mkdir(configDir, { recursive: true });
-    await mockFsObj.writeFile(
-      configPath,
-      [
+    await mkdirFusePath(mockFsObj, configDir, { recursive: true });
+    await writeFuseFile(mockFsObj, configPath, new TextEncoder().encode([
         'model_provider="poe"',
         `model="${CODEX_EXPLICIT_MODEL_ID}"`,
         'model_reasoning_effort="medium"',
@@ -812,22 +780,18 @@ describe("codex service", () => {
         "[features]",
         "bar = true",
         ""
-      ].join("\n"),
-      { encoding: "utf8" }
-    );
+      ].join("\n")));
 
     const removed = await unconfigureCodex();
     expect(removed).toBe(true);
 
-    const content = await mockFsObj.readFile(configPath, "utf8");
+    const content = await readText(mockFsObj, configPath);
     expect(content.trim()).toBe("[features]\nbar = true");
   });
 
   it("removes profile-based poe configuration", async () => {
-    await mockFsObj.mkdir(configDir, { recursive: true });
-    await mockFsObj.writeFile(
-      configPath,
-      [
+    await mkdirFusePath(mockFsObj, configDir, { recursive: true });
+    await writeFuseFile(mockFsObj, configPath, new TextEncoder().encode([
         "[profiles.opus]",
         'model = "claude-opus-4.7"',
         'model_provider = "poe"',
@@ -842,42 +806,36 @@ describe("codex service", () => {
         "[features]",
         "bar = true",
         ""
-      ].join("\n"),
-      { encoding: "utf8" }
-    );
+      ].join("\n")));
 
     const removed = await unconfigureCodex();
     expect(removed).toBe(true);
 
-    const content = await mockFsObj.readFile(configPath, "utf8");
+    const content = await readText(mockFsObj, configPath);
     expect(content.trim()).toBe("[features]\nbar = true");
   });
 
   it("creates timestamped backup when overwriting existing config", async () => {
-    await mockFsObj.mkdir(configDir, { recursive: true });
-    await mockFsObj.writeFile(configPath, "legacy-config", { encoding: "utf8" });
+    await mkdirFusePath(mockFsObj, configDir, { recursive: true });
+    await writeFuseFile(mockFsObj, configPath, new TextEncoder().encode("legacy-config"));
 
     await configureCodex();
 
-    const files = mockFs.files;
+    const files = await readTree(mockFs);
     const backupFile = Object.keys(files).find((f) => f.startsWith(`${configPath}.backup-`));
     expect(backupFile).toBeDefined();
-    const backupContent = await mockFsObj.readFile(backupFile!, "utf8");
+    const backupContent = await readText(mockFsObj, backupFile!);
     expect(backupContent).toBe("legacy-config");
-    await expect(mockFsObj.readFile(path.join(configDir, "auth.json"), "utf8")).rejects.toThrow();
+    await expect(readText(mockFsObj, path.join(configDir, "auth.json"))).rejects.toThrow();
   });
 
   it("merges codex configuration with existing content", async () => {
-    await mockFsObj.mkdir(configDir, { recursive: true });
-    await mockFsObj.writeFile(
-      configPath,
-      ['model_provider = "legacy"', "", "[features]", "foo = true", ""].join("\n"),
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(mockFsObj, configDir, { recursive: true });
+    await writeFuseFile(mockFsObj, configPath, new TextEncoder().encode(['model_provider = "legacy"', "", "[features]", "foo = true", ""].join("\n")));
 
     await configureCodex();
 
-    const doc = parseToml(await mockFsObj.readFile(configPath, "utf8"));
+    const doc = parseToml(await readText(mockFsObj, configPath));
     expect(doc["model_provider"]).toBe("poe");
     expect(doc["model"]).toBeUndefined();
     expect(doc["features"]).toEqual({ foo: true });
@@ -893,13 +851,13 @@ describe("codex service", () => {
       experimental_bearer_token: "sk-test"
     });
 
-    const files = mockFs.files;
+    const files = await readTree(mockFs);
     const backupFile = Object.keys(files).find((f) => f.startsWith(`${configPath}.backup-`));
     expect(backupFile).toBeDefined();
-    const backupContent = await mockFsObj.readFile(backupFile!, "utf8");
+    const backupContent = await readText(mockFsObj, backupFile!);
     expect(backupContent.trim()).toContain('model_provider = "legacy"');
     expect(backupContent.trim()).toContain("[features]");
-    await expect(mockFsObj.readFile(path.join(configDir, "auth.json"), "utf8")).rejects.toThrow();
+    await expect(readText(mockFsObj, path.join(configDir, "auth.json"))).rejects.toThrow();
   });
 
   it("runs the Codex CLI health check via runCommand when invoking the provider test", async () => {
@@ -990,7 +948,7 @@ describe("codex service", () => {
 
 
 describe("opencode service", () => {
-  let mockFsObj: FileSystem;
+  let mockFsObj: FuseFileSystem;
   const homeDir = "/home/user";
   const configPath = path.join(homeDir, ".config", "opencode", "config.json");
   const authPath = path.join(homeDir, ".local", "share", "opencode", "auth.json");
@@ -998,8 +956,8 @@ describe("opencode service", () => {
 
   const withProviderPrefix = (model: string): string => `${PROVIDER_NAME}/${model}`;
 
-  beforeEach(() => {
-    mockFsObj = createMockFs({}, homeDir);
+  beforeEach(async () => {
+    mockFsObj = await createFs({}, homeDir);
     env = createCliEnvironment({ cwd: homeDir, homeDir });
   });
 
@@ -1105,13 +1063,13 @@ describe("opencode service", () => {
   it("creates the opencode config and auth files", async () => {
     await configureOpenCode();
 
-    const config = JSON.parse(await mockFsObj.readFile(configPath, "utf8"));
+    const config = JSON.parse(await readText(mockFsObj, configPath));
     expect(config).toEqual({
       $schema: "https://opencode.ai/config.json",
       enabled_providers: [PROVIDER_NAME]
     });
 
-    const auth = JSON.parse(await mockFsObj.readFile(authPath, "utf8"));
+    const auth = JSON.parse(await readText(mockFsObj, authPath));
     expect(auth).toEqual({
       [PROVIDER_NAME]: {
         type: "api",
@@ -1121,22 +1079,19 @@ describe("opencode service", () => {
   });
 
   it("merges with existing config and preserves other settings", async () => {
-    await mockFsObj.mkdir(path.dirname(configPath), { recursive: true });
-    await mockFsObj.writeFile(
-      configPath,
-      JSON.stringify(
+    await mkdirFusePath(mockFsObj, path.dirname(configPath), { recursive: true });
+    await writeFuseFile(mockFsObj, configPath, new TextEncoder().encode(JSON.stringify(
         {
           theme: "dark",
           customSetting: true
         },
         null,
         2
-      )
-    );
+      )));
 
     await configureOpenCode();
 
-    const config = JSON.parse(await mockFsObj.readFile(configPath, "utf8"));
+    const config = JSON.parse(await readText(mockFsObj, configPath));
     expect(config.theme).toBe("dark");
     expect(config.customSetting).toBe(true);
     expect(config.enabled_providers).toEqual([PROVIDER_NAME]);
@@ -1144,23 +1099,18 @@ describe("opencode service", () => {
   });
 
   it("preserves existing enabled providers while enabling Poe", async () => {
-    await mockFsObj.mkdir(path.dirname(configPath), { recursive: true });
-    await mockFsObj.writeFile(
-      configPath,
-      JSON.stringify({ enabled_providers: ["local", "anthropic"] }, null, 2)
-    );
+    await mkdirFusePath(mockFsObj, path.dirname(configPath), { recursive: true });
+    await writeFuseFile(mockFsObj, configPath, new TextEncoder().encode(JSON.stringify({ enabled_providers: ["local", "anthropic"] }, null, 2)));
 
     await configureOpenCode();
 
-    const config = JSON.parse(await mockFsObj.readFile(configPath, "utf8"));
+    const config = JSON.parse(await readText(mockFsObj, configPath));
     expect(config.enabled_providers).toEqual(["local", "anthropic", PROVIDER_NAME]);
   });
 
   it("replaces the Poe auth entry while keeping other providers", async () => {
-    await mockFsObj.mkdir(path.dirname(authPath), { recursive: true });
-    await mockFsObj.writeFile(
-      authPath,
-      JSON.stringify(
+    await mkdirFusePath(mockFsObj, path.dirname(authPath), { recursive: true });
+    await writeFuseFile(mockFsObj, authPath, new TextEncoder().encode(JSON.stringify(
         {
           poe: {
             type: "legacy",
@@ -1173,12 +1123,11 @@ describe("opencode service", () => {
         },
         null,
         2
-      )
-    );
+      )));
 
     await configureOpenCode();
 
-    const auth = JSON.parse(await mockFsObj.readFile(authPath, "utf8"));
+    const auth = JSON.parse(await readText(mockFsObj, authPath));
     expect(auth).toEqual({
       [PROVIDER_NAME]: {
         type: "api",
@@ -1192,22 +1141,18 @@ describe("opencode service", () => {
   });
 
   it("removes Poe model and auth configuration on remove", async () => {
-    await mockFsObj.mkdir(path.dirname(configPath), { recursive: true });
-    await mockFsObj.writeFile(
-      configPath,
-      JSON.stringify({ theme: "dark", enabled_providers: ["local"] }, null, 2),
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(mockFsObj, path.dirname(configPath), { recursive: true });
+    await writeFuseFile(mockFsObj, configPath, new TextEncoder().encode(JSON.stringify({ theme: "dark", enabled_providers: ["local"] }, null, 2)));
     await configureOpenCode();
 
     const removed = await unconfigureOpenCode();
     expect(removed).toBe(true);
 
-    const config = JSON.parse(await mockFsObj.readFile(configPath, "utf8"));
+    const config = JSON.parse(await readText(mockFsObj, configPath));
     expect(config.theme).toBe("dark");
     expect(config.model).toBeUndefined();
     expect(config.enabled_providers).toEqual(["local"]);
-    await expect(mockFsObj.readFile(authPath, "utf8")).rejects.toThrow();
+    await expect(readText(mockFsObj, authPath)).rejects.toThrow();
   });
 
   it("spawns the opencode CLI with the provided prompt and args", async () => {
@@ -1477,13 +1422,13 @@ describe("opencode service", () => {
 });
 
 describe("gemini-cli service", () => {
-  let mockFsObj: FileSystem;
+  let mockFsObj: FuseFileSystem;
   const homeDir = "/home/user";
   const settingsPath = path.join(homeDir, ".gemini", "settings.json");
   let env = createCliEnvironment({ cwd: homeDir, homeDir });
 
-  beforeEach(() => {
-    mockFsObj = createMockFs({}, homeDir);
+  beforeEach(async () => {
+    mockFsObj = await createFs({}, homeDir);
     env = createCliEnvironment({ cwd: homeDir, homeDir });
   });
 
@@ -1589,7 +1534,7 @@ describe("gemini-cli service", () => {
   it("creates Gemini settings for API key auth", async () => {
     await configureGemini();
 
-    expect(JSON.parse(await mockFsObj.readFile(settingsPath, "utf8"))).toMatchInlineSnapshot(`
+    expect(JSON.parse(await readText(mockFsObj, settingsPath))).toMatchInlineSnapshot(`
       {
         "mcpServers": {},
         "security": {
@@ -1602,10 +1547,8 @@ describe("gemini-cli service", () => {
   });
 
   it("merges Gemini settings, migrates prior managed keys, and preserves user keys", async () => {
-    await mockFsObj.mkdir(path.dirname(settingsPath), { recursive: true });
-    await mockFsObj.writeFile(
-      settingsPath,
-      JSON.stringify(
+    await mkdirFusePath(mockFsObj, path.dirname(settingsPath), { recursive: true });
+    await writeFuseFile(mockFsObj, settingsPath, new TextEncoder().encode(JSON.stringify(
         {
           theme: "dark",
           selectedAuthType: "gemini-api-key",
@@ -1619,12 +1562,11 @@ describe("gemini-cli service", () => {
         },
         null,
         2
-      )
-    );
+      )));
 
     await configureGemini({ model: "gemini-2.5-flash" });
 
-    const settings = JSON.parse(await mockFsObj.readFile(settingsPath, "utf8"));
+    const settings = JSON.parse(await readText(mockFsObj, settingsPath));
     expect(settings).toEqual({
       theme: "dark",
       security: { auth: { selectedType: "gemini-api-key" } },
@@ -1635,11 +1577,11 @@ describe("gemini-cli service", () => {
         }
       }
     });
-    const backupPath = Object.keys(mockFsObj.files).find((filePath) =>
+    const backupPath = Object.keys(await readTree(mockFsObj)).find((filePath) =>
       filePath.startsWith(`${settingsPath}.backup-`)
     );
     expect(backupPath).toBeDefined();
-    await expect(mockFsObj.readFile(backupPath!, "utf8")).resolves.toContain('"theme": "dark"');
+    await expect(readText(mockFsObj, backupPath!)).resolves.toContain('"theme": "dark"');
   });
 
   it("tests Gemini availability and health with sandbox disabled through environment", async () => {
@@ -1657,10 +1599,8 @@ describe("gemini-cli service", () => {
   });
 
   it("unconfigures only Gemini-managed settings", async () => {
-    await mockFsObj.mkdir(path.dirname(settingsPath), { recursive: true });
-    await mockFsObj.writeFile(
-      settingsPath,
-      JSON.stringify(
+    await mkdirFusePath(mockFsObj, path.dirname(settingsPath), { recursive: true });
+    await writeFuseFile(mockFsObj, settingsPath, new TextEncoder().encode(JSON.stringify(
         {
           theme: "dark",
           security: { auth: { selectedType: "gemini-api-key", useExternal: false } },
@@ -1674,12 +1614,11 @@ describe("gemini-cli service", () => {
         },
         null,
         2
-      )
-    );
+      )));
 
     const removed = await unconfigureGemini();
 
-    const settings = JSON.parse(await mockFsObj.readFile(settingsPath, "utf8"));
+    const settings = JSON.parse(await readText(mockFsObj, settingsPath));
     expect(removed).toBe(true);
     expect(settings).toEqual({
       theme: "dark",
@@ -1702,15 +1641,13 @@ describe("gemini-cli service", () => {
       model: { name: "user-model" },
       mcpServers: { local: { command: "node", args: ["server.js"] } }
     };
-    await mockFsObj.mkdir(path.dirname(settingsPath), { recursive: true });
-    await mockFsObj.writeFile(settingsPath, JSON.stringify(originalSettings, null, 2), {
-      encoding: "utf8"
-    });
+    await mkdirFusePath(mockFsObj, path.dirname(settingsPath), { recursive: true });
+    await writeFuseFile(mockFsObj, settingsPath, new TextEncoder().encode(JSON.stringify(originalSettings, null, 2)));
 
     await configureGemini();
     await expect(unconfigureGemini()).resolves.toBe(true);
 
-    expect(JSON.parse(await mockFsObj.readFile(settingsPath, "utf8"))).toEqual(originalSettings);
+    expect(JSON.parse(await readText(mockFsObj, settingsPath))).toEqual(originalSettings);
     await expect(unconfigureGemini()).resolves.toBe(false);
   });
 
@@ -1721,20 +1658,18 @@ describe("gemini-cli service", () => {
       model: { name: "user-selected-model" },
       mcpServers: {}
     };
-    await mockFsObj.mkdir(path.dirname(settingsPath), { recursive: true });
-    await mockFsObj.writeFile(settingsPath, JSON.stringify(userSettings, null, 2));
+    await mkdirFusePath(mockFsObj, path.dirname(settingsPath), { recursive: true });
+    await writeFuseFile(mockFsObj, settingsPath, new TextEncoder().encode(JSON.stringify(userSettings, null, 2)));
 
     await expect(unconfigureGemini()).resolves.toBe(false);
-    await expect(mockFsObj.readFile(settingsPath, "utf8")).resolves.toBe(
+    await expect(readText(mockFsObj, settingsPath)).resolves.toBe(
       JSON.stringify(userSettings, null, 2)
     );
   });
 
   it("unconfigures legacy Gemini-managed settings from older poe-code versions", async () => {
-    await mockFsObj.mkdir(path.dirname(settingsPath), { recursive: true });
-    await mockFsObj.writeFile(
-      settingsPath,
-      JSON.stringify(
+    await mkdirFusePath(mockFsObj, path.dirname(settingsPath), { recursive: true });
+    await writeFuseFile(mockFsObj, settingsPath, new TextEncoder().encode(JSON.stringify(
         {
           theme: "dark",
           selectedAuthType: "gemini-api-key",
@@ -1743,25 +1678,24 @@ describe("gemini-cli service", () => {
         },
         null,
         2
-      )
-    );
+      )));
 
     await expect(unconfigureGemini()).resolves.toBe(true);
-    await expect(mockFsObj.readFile(settingsPath, "utf8")).resolves.toContain('"theme": "dark"');
-    expect(JSON.parse(await mockFsObj.readFile(settingsPath, "utf8"))).toEqual({ theme: "dark" });
+    await expect(readText(mockFsObj, settingsPath)).resolves.toContain('"theme": "dark"');
+    expect(JSON.parse(await readText(mockFsObj, settingsPath))).toEqual({ theme: "dark" });
   });
 
   it("removes the generated settings document when no user keys remain", async () => {
     await configureGemini();
 
     await expect(unconfigureGemini()).resolves.toBe(true);
-    await expect(mockFsObj.readFile(settingsPath, "utf8")).rejects.toThrow(/ENOENT/);
+    await expect(readText(mockFsObj, settingsPath)).rejects.toThrow(/ENOENT/);
     await expect(unconfigureGemini()).resolves.toBe(false);
   });
 });
 
 describe("goose service", () => {
-  let mockFsObj: FileSystem;
+  let mockFsObj: FuseFileSystem;
   const home = "/home/user";
   const configPath = path.join(home, ".config", "goose", "config.yaml");
   const providerPath = path.join(home, ".config", "goose", "custom_providers", "custom_poe.json");
@@ -1771,8 +1705,8 @@ describe("goose service", () => {
     homeDir: home
   });
 
-  beforeEach(() => {
-    mockFsObj = createMockFs({}, home);
+  beforeEach(async () => {
+    mockFsObj = await createFs({}, home);
     env = createCliEnvironment({
       cwd: home,
       homeDir: home
@@ -1840,7 +1774,7 @@ describe("goose service", () => {
   it("creates the goose config, custom provider, and persisted secrets files", async () => {
     await configureGoose();
 
-    const config = parseYaml(await mockFsObj.readFile(configPath, "utf8")) as Record<
+    const config = parseYaml(await readText(mockFsObj, configPath)) as Record<
       string,
       unknown
     >;
@@ -1848,7 +1782,7 @@ describe("goose service", () => {
     expect(config.GOOSE_MODEL).toBeUndefined();
     expect(config.GOOSE_DISABLE_KEYRING).toBe(true);
 
-    const provider = JSON.parse(await mockFsObj.readFile(providerPath, "utf8")) as Record<
+    const provider = JSON.parse(await readText(mockFsObj, providerPath)) as Record<
       string,
       unknown
     >;
@@ -1858,7 +1792,7 @@ describe("goose service", () => {
     expect(provider.headers).toBeUndefined();
     expect(provider.models).toEqual([]);
 
-    const secrets = parseYaml(await mockFsObj.readFile(secretsPath, "utf8")) as Record<
+    const secrets = parseYaml(await readText(mockFsObj, secretsPath)) as Record<
       string,
       unknown
     >;
@@ -1868,16 +1802,12 @@ describe("goose service", () => {
   });
 
   it("merges existing goose config and preserves unrelated settings", async () => {
-    await mockFsObj.mkdir(path.dirname(configPath), { recursive: true });
-    await mockFsObj.writeFile(
-      configPath,
-      ["theme: dark", "extensions:", "  custom:", "    enabled: true"].join("\n"),
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(mockFsObj, path.dirname(configPath), { recursive: true });
+    await writeFuseFile(mockFsObj, configPath, new TextEncoder().encode(["theme: dark", "extensions:", "  custom:", "    enabled: true"].join("\n")));
 
     await configureGoose({ model: FRONTIER_MODELS[FRONTIER_MODELS.length - 1]! });
 
-    const config = parseYaml(await mockFsObj.readFile(configPath, "utf8")) as Record<
+    const config = parseYaml(await readText(mockFsObj, configPath)) as Record<
       string,
       unknown
     >;
@@ -1890,12 +1820,12 @@ describe("goose service", () => {
 
   it("preserves an existing Goose provider model catalog", async () => {
     const models = [{ name: "personal-model", context_limit: 64000 }];
-    await mockFsObj.mkdir(path.dirname(providerPath), { recursive: true });
-    await mockFsObj.writeFile(providerPath, JSON.stringify({ models, headers: { "X-Custom": "keep" } }), "utf8");
+    await mkdirFusePath(mockFsObj, path.dirname(providerPath), { recursive: true });
+    await writeFuseFile(mockFsObj, providerPath, new TextEncoder().encode(JSON.stringify({ models, headers: { "X-Custom": "keep" } })));
 
     await configureGoose();
 
-    const provider = JSON.parse(await mockFsObj.readFile(providerPath, "utf8"));
+    const provider = JSON.parse(await readText(mockFsObj, providerPath));
     expect(provider.models).toEqual(models);
     expect(provider.headers).toEqual({ "X-Custom": "keep" });
   });
@@ -1911,7 +1841,7 @@ describe("goose service", () => {
       }
     });
 
-    const provider = JSON.parse(await mockFsObj.readFile(providerPath, "utf8")) as Record<
+    const provider = JSON.parse(await readText(mockFsObj, providerPath)) as Record<
       string,
       unknown
     >;
@@ -1929,9 +1859,9 @@ describe("goose service", () => {
     });
 
     expect(changed).toBe(true);
-    await expect(mockFsObj.readFile(configPath, "utf8")).rejects.toThrow();
-    await expect(mockFsObj.readFile(providerPath, "utf8")).rejects.toThrow();
-    await expect(mockFsObj.readFile(secretsPath, "utf8")).rejects.toThrow();
+    await expect(readText(mockFsObj, configPath)).rejects.toThrow();
+    await expect(readText(mockFsObj, providerPath)).rejects.toThrow();
+    await expect(readText(mockFsObj, secretsPath)).rejects.toThrow();
   });
 
   it("restores overwritten Goose settings after unconfigure", async () => {
@@ -1942,11 +1872,11 @@ describe("goose service", () => {
     ].join("\n");
     const originalProvider = '{"name":"user provider"}\n';
     const originalSecrets = ["CUSTOM_POE_API_KEY: user-key", "USER_SECRET: keep"].join("\n");
-    await mockFsObj.mkdir(path.dirname(configPath), { recursive: true });
-    await mockFsObj.mkdir(path.dirname(providerPath), { recursive: true });
-    await mockFsObj.writeFile(configPath, originalConfig, { encoding: "utf8" });
-    await mockFsObj.writeFile(providerPath, originalProvider, { encoding: "utf8" });
-    await mockFsObj.writeFile(secretsPath, originalSecrets, { encoding: "utf8" });
+    await mkdirFusePath(mockFsObj, path.dirname(configPath), { recursive: true });
+    await mkdirFusePath(mockFsObj, path.dirname(providerPath), { recursive: true });
+    await writeFuseFile(mockFsObj, configPath, new TextEncoder().encode(originalConfig));
+    await writeFuseFile(mockFsObj, providerPath, new TextEncoder().encode(originalProvider));
+    await writeFuseFile(mockFsObj, secretsPath, new TextEncoder().encode(originalSecrets));
 
     await configureGoose();
     await expect(
@@ -1958,34 +1888,22 @@ describe("goose service", () => {
       })
     ).resolves.toBe(true);
 
-    await expect(mockFsObj.readFile(configPath, "utf8")).resolves.toBe(originalConfig);
-    await expect(mockFsObj.readFile(providerPath, "utf8")).resolves.toBe(originalProvider);
-    await expect(mockFsObj.readFile(secretsPath, "utf8")).resolves.toBe(originalSecrets);
+    await expect(readText(mockFsObj, configPath)).resolves.toBe(originalConfig);
+    await expect(readText(mockFsObj, providerPath)).resolves.toBe(originalProvider);
+    await expect(readText(mockFsObj, secretsPath)).resolves.toBe(originalSecrets);
   });
 
   it("only prunes Goose YAML settings when the active provider is Poe-managed", async () => {
-    await mockFsObj.mkdir(path.dirname(configPath), { recursive: true });
-    await mockFsObj.mkdir(path.dirname(providerPath), { recursive: true });
-    await mockFsObj.writeFile(
-      configPath,
-      [
+    await mkdirFusePath(mockFsObj, path.dirname(configPath), { recursive: true });
+    await mkdirFusePath(mockFsObj, path.dirname(providerPath), { recursive: true });
+    await writeFuseFile(mockFsObj, configPath, new TextEncoder().encode([
         "GOOSE_PROVIDER: openai",
         "GOOSE_MODEL: openai/gpt-5.4",
         "GOOSE_DISABLE_KEYRING: true",
         "theme: dark"
-      ].join("\n"),
-      { encoding: "utf8" }
-    );
-    await mockFsObj.writeFile(
-      providerPath,
-      `${JSON.stringify(buildCustomProviderFixture(), null, 2)}\n`,
-      { encoding: "utf8" }
-    );
-    await mockFsObj.writeFile(
-      secretsPath,
-      ["CUSTOM_POE_API_KEY: sk-goose", "OPENAI_API_KEY: openai-key"].join("\n"),
-      { encoding: "utf8" }
-    );
+      ].join("\n")));
+    await writeFuseFile(mockFsObj, providerPath, new TextEncoder().encode(`${JSON.stringify(buildCustomProviderFixture(), null, 2)}\n`));
+    await writeFuseFile(mockFsObj, secretsPath, new TextEncoder().encode(["CUSTOM_POE_API_KEY: sk-goose", "OPENAI_API_KEY: openai-key"].join("\n")));
 
     const changed = await gooseService.gooseService.unconfigure({
       fs: mockFsObj,
@@ -1995,15 +1913,15 @@ describe("goose service", () => {
     });
 
     expect(changed).toBe(true);
-    const config = parseYaml(await mockFsObj.readFile(configPath, "utf8")) as Record<
+    const config = parseYaml(await readText(mockFsObj, configPath)) as Record<
       string,
       unknown
     >;
     expect(config.GOOSE_PROVIDER).toBe("openai");
     expect(config.GOOSE_MODEL).toBe("openai/gpt-5.4");
     expect(config.theme).toBe("dark");
-    await expect(mockFsObj.readFile(providerPath, "utf8")).rejects.toThrow();
-    const secrets = parseYaml(await mockFsObj.readFile(secretsPath, "utf8")) as Record<
+    await expect(readText(mockFsObj, providerPath)).rejects.toThrow();
+    const secrets = parseYaml(await readText(mockFsObj, secretsPath)) as Record<
       string,
       unknown
     >;
@@ -2204,15 +2122,12 @@ describe("poe-agent provider", () => {
     getHistoryMock.mockReset();
     createAgentSessionStoreMock.mockReset();
     createAgentSessionStoreMock.mockImplementation(
-      (options: { homeDir?: string; fs: MockFileSystem }) => {
+      (options: { homeDir?: string; fs: FuseFileSystem }) => {
         const sessionsDir = path.join(options.homeDir ?? homeDir, ".poe-code", "sessions");
         return {
           async load(threadId: string) {
             try {
-              const value = await options.fs.readFile(
-                path.join(sessionsDir, `${threadId}.json`),
-                "utf8"
-              );
+              const value = await readText(options.fs, path.join(sessionsDir, `${threadId}.json`));
               return JSON.parse(String(value));
             } catch (error) {
               if (error instanceof Error && "code" in error && error.code === "ENOENT") {
@@ -2222,12 +2137,8 @@ describe("poe-agent provider", () => {
             }
           },
           async save(session: { threadId: string }) {
-            await options.fs.mkdir(sessionsDir, { recursive: true });
-            await options.fs.writeFile(
-              path.join(sessionsDir, `${session.threadId}.json`),
-              `${JSON.stringify(session)}\n`,
-              { encoding: "utf8" }
-            );
+            await mkdirFusePath(options.fs, sessionsDir, { recursive: true });
+            await writeFuseFile(options.fs, path.join(sessionsDir, `${session.threadId}.json`), new TextEncoder().encode(`${JSON.stringify(session)}\n`));
           }
         };
       }
@@ -2291,7 +2202,7 @@ describe("poe-agent provider", () => {
   });
 
   it("saves accepted delegate history when an automatic follow-up fails", async () => {
-    const fs = createMockFs(undefined, homeDir);
+    const fs = await createFs(undefined, homeDir);
     const history = [{role:"user",content:"accepted child result"}];
     createAgentSessionMock.mockResolvedValueOnce({
       sendMessage: sendMessageMock, getHistory: () => history,
@@ -2302,9 +2213,9 @@ describe("poe-agent provider", () => {
     });
     await expect(done).rejects.toThrow("follow-up failed");
     const directory = path.join(homeDir, ".poe-code/sessions");
-    const names = await fs.readdir(directory);
+    const names = await readFuseDirectory(fs, directory).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)));
     expect(names).toHaveLength(1);
-    const saved = JSON.parse(await fs.readFile(path.join(directory, names[0]), "utf8"));
+    const saved = JSON.parse(await readText(fs, path.join(directory, names[0])));
     expect(saved.messages).toEqual(history);
   });
 
@@ -2312,7 +2223,7 @@ describe("poe-agent provider", () => {
     const initializeSpy = vi.spyOn(AcpClient.prototype, "initialize");
     const newSessionSpy = vi.spyOn(AcpClient.prototype, "newSession");
     const promptSpy = vi.spyOn(AcpClient.prototype, "prompt");
-    const fs = createMockFs(undefined, homeDir);
+    const fs = await createFs(undefined, homeDir);
 
     const { events, done } = spawnPoeAgentWithAcp({
       prompt: "Summarize this diff",
@@ -2400,7 +2311,7 @@ describe("poe-agent provider", () => {
   });
 
   it("resumes a persisted session and reuses its thread id", async () => {
-    const fs = createMockFs(
+    const fs = await createFs(
       {
         "~/.poe-code/sessions/poe-agent-existing.json": `${JSON.stringify({
           version: 1,
@@ -2444,7 +2355,7 @@ describe("poe-agent provider", () => {
       prompt: "continue",
       resumeThreadId: "nope",
       homeDir,
-      fs: createMockFs(undefined, homeDir)
+      fs: await createFs(undefined, homeDir)
     });
 
     await expect(done).rejects.toThrow(
@@ -2454,7 +2365,7 @@ describe("poe-agent provider", () => {
   });
 
   it("loads agent.plugins from poe-code-config and forwards pluginsConfig", async () => {
-    const fs = createMockFs(
+    const fs = await createFs(
       {
         "~/.poe-code/config.json": `${JSON.stringify(
           {
@@ -2496,7 +2407,7 @@ describe("poe-agent provider", () => {
   });
 
   it("forwards baseUrl override to createAgentSession", async () => {
-    const fs = createMockFs(undefined, homeDir);
+    const fs = await createFs(undefined, homeDir);
     const { done } = spawnPoeAgentWithAcp({
       model: DEFAULT_FRONTIER_MODEL,
       prompt: "Explain this function",
@@ -2523,7 +2434,7 @@ describe("poe-agent provider", () => {
       homeDir,
       configPath: `${homeDir}/.poe-code/config.json`,
       projectConfigPath: `${process.cwd()}/.poe-code/config.json`,
-      fs: createMockFs(undefined, homeDir)
+      fs: await createFs(undefined, homeDir)
     });
     await done;
 
@@ -2538,7 +2449,7 @@ describe("poe-agent provider", () => {
       homeDir,
       configPath: `${homeDir}/.poe-code/config.json`,
       projectConfigPath: `${process.cwd()}/.poe-code/config.json`,
-      fs: createMockFs(undefined, homeDir)
+      fs: await createFs(undefined, homeDir)
     });
     await expect(done).rejects.toThrow("requires an explicit model");
   });

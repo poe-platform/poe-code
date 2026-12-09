@@ -1,10 +1,12 @@
+import { readText } from "../../packages/config-mutations/testing/native.js";
+import { statFusePath, mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { Volume, createFsFromVolume } from "memfs";
 import { ErrorLogger } from "./error-logger.js";
 import { createCliContainer } from "./container.js";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { createHomeFs } from "../../tests/test-helpers.js";
 import { ensureIsolatedConfigForService } from "./commands/ensure-isolated-config.js";
 import { resolveIsolatedTargetDirectory } from "./isolated-env.js";
@@ -975,10 +977,10 @@ describe("ErrorLogger (read-only environments)", () => {
 describe("ensureIsolatedConfigForService", () => {
   const cwd = "/repo";
   const homeDir = "/home/test";
-  let isolatedFs: FileSystem;
+  let isolatedFs: FuseFileSystem;
 
-  beforeEach(() => {
-    isolatedFs = createHomeFs(homeDir);
+  beforeEach(async () => {
+    isolatedFs = await createHomeFs(homeDir);
   });
 
   it("creates Codex isolated config without touching ~/.codex", async () => {
@@ -1008,10 +1010,10 @@ describe("ensureIsolatedConfigForService", () => {
     });
 
     await expect(
-      isolatedFs.stat(`${homeDir}/.poe-code/codex/config.toml`)
+      statFusePath(isolatedFs, `${homeDir}/.poe-code/codex/config.toml`)
     ).resolves.toBeTruthy();
     await expect(
-      isolatedFs.stat(`${homeDir}/.codex/config.toml`)
+      statFusePath(isolatedFs, `${homeDir}/.codex/config.toml`)
     ).rejects.toBeTruthy();
   });
 
@@ -1039,10 +1041,10 @@ describe("ensureIsolatedConfigForService", () => {
     });
 
     await expect(
-      isolatedFs.stat(`${homeDir}/.poe-code/opencode/.config/opencode/config.json`)
+      statFusePath(isolatedFs, `${homeDir}/.poe-code/opencode/.config/opencode/config.json`)
     ).resolves.toBeTruthy();
     await expect(
-      isolatedFs.stat(`${homeDir}/.config/opencode/config.json`)
+      statFusePath(isolatedFs, `${homeDir}/.config/opencode/config.json`)
     ).rejects.toBeTruthy();
   });
 
@@ -1070,7 +1072,7 @@ describe("ensureIsolatedConfigForService", () => {
     );
 
     const configPath = `${homeDir}/.poe-code/codex/config.toml`;
-    await isolatedFs.mkdir(`${homeDir}/.poe-code/codex`, { recursive: true });
+    await mkdirFusePath(isolatedFs, `${homeDir}/.poe-code/codex`, { recursive: true });
     const initialConfig = [
       'model_provider = "poe"',
       'model = "o1-mini"',
@@ -1083,9 +1085,9 @@ describe("ensureIsolatedConfigForService", () => {
       'experimental_bearer_token = "sk-old"',
       ""
     ].join("\n");
-    await isolatedFs.writeFile(configPath, initialConfig, { encoding: "utf8" });
+    await writeFuseFile(isolatedFs, configPath, new TextEncoder().encode(initialConfig));
 
-    const before = await isolatedFs.readFile(configPath, "utf8");
+    const before = await readText(isolatedFs, configPath);
     expect(before).toContain('experimental_bearer_token = "sk-old"');
 
     const adapter = container.registry.require("codex");
@@ -1098,7 +1100,7 @@ describe("ensureIsolatedConfigForService", () => {
       refresh: true
     });
 
-    const after = await isolatedFs.readFile(configPath, "utf8");
+    const after = await readText(isolatedFs, configPath);
     expect(after).toContain('experimental_bearer_token = "sk-new"');
   });
 });

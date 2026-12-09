@@ -1,3 +1,4 @@
+import { mkdirFusePath, writeFuseFile, removeFusePath } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import { deepMergeDocuments, readDocument, writeScope } from "@poe-code/poe-code-config/core";
 import { pathExists } from "@poe-code/config-mutations";
@@ -81,15 +82,12 @@ export async function writeDefaultDockerfileIfNeeded(input: {
     return false;
   }
 
-  await input.container.fs.mkdir(path.dirname(dockerfilePath), { recursive: true });
+  await mkdirFusePath(input.container.fs, path.dirname(dockerfilePath), { recursive: true });
   try {
-    await input.container.fs.writeFile(dockerfilePath, defaultDockerfile, {
-      encoding: "utf8",
-      flag: "wx"
-    });
+    await writeFuseFile(input.container.fs, dockerfilePath, new TextEncoder().encode(defaultDockerfile), { flag: "wx" });
   } catch (error) {
     if (!isAlreadyExists(error)) {
-      await input.container.fs.unlink(dockerfilePath).catch(() => undefined);
+      await removeFusePath(input.container.fs, dockerfilePath).catch(() => undefined);
     }
     throw error;
   }

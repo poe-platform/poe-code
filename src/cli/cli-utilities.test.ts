@@ -9,7 +9,7 @@ import { createLoggerFactory } from "./logger.js";
 import { createMutationReporter } from "../services/mutation-events.js";
 import { createCliContainer } from "./container.js";
 import { listIsolatedServiceIds } from "./commands/shared.js";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { createHomeFs } from "../../tests/test-helpers.js";
 import { createProviderStub } from "../../tests/provider-stub.js";
 import { resolveConfigPath, resolveProjectConfigPath } from "@poe-code/poe-code-config/core";
@@ -171,10 +171,10 @@ describe("--verbose flag logging behavior", () => {
 
 // isolated-services
 describe("listIsolatedServiceIds", () => {
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
 
-  beforeEach(() => {
-    fs = createHomeFs(homeDir);
+  beforeEach(async () => {
+    fs = await createHomeFs(homeDir);
   });
 
   it("collects providers that declare an isolated environment", () => {

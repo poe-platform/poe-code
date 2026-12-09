@@ -1,7 +1,7 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import { createFs } from "../../packages/config-mutations/testing/native.js";
 import { describe, it, expect, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
 import { isUserError } from "@poe-code/user-error";
-import type { FileSystem } from "../utils/file-system.js";
 import type { CommandRunner } from "../utils/command-checks.js";
 import { createCliContainer } from "../cli/container.js";
 import { spawnCore } from "./spawn-core.js";
@@ -9,13 +9,11 @@ import { spawnCore } from "./spawn-core.js";
 const cwd = "/repo";
 const homeDir = "/home/test";
 
-function createContainer(commandRunner?: CommandRunner) {
-  const vol = new Volume();
-  vol.mkdirSync(homeDir, { recursive: true });
-  vol.mkdirSync(cwd, { recursive: true });
-  vol.mkdirSync(`${homeDir}/.poe-code/opencode/.config/opencode`, { recursive: true });
-  vol.writeFileSync(`${homeDir}/.poe-code/opencode/.config/opencode/config.json`, "{}");
-  const fs = createFsFromVolume(vol).promises as unknown as FileSystem;
+async function createContainer(commandRunner?: CommandRunner) {
+  const fs = await createFs({
+    [`${homeDir}/.poe-code/opencode/.config/opencode/config.json`]: "{}"
+  }, homeDir);
+  await mkdirFusePath(fs, cwd, { recursive: true });
   return createCliContainer({
     fs,
     prompts: vi.fn().mockResolvedValue({}),
@@ -43,7 +41,7 @@ describe("spawnCore resume thread id validation", () => {
       return { stdout: "", stderr: "", exitCode: 0 };
     };
 
-    const error = await spawnCore(createContainer(runner), "opencode", {
+    const error = await spawnCore(await createContainer(runner), "opencode", {
       prompt: "hello",
       resumeThreadId
     })
@@ -62,7 +60,7 @@ describe("spawnCore resume thread id validation", () => {
       return { stdout: "", stderr: "", exitCode: 0 };
     };
 
-    await spawnCore(createContainer(runner), "opencode", {
+    await spawnCore(await createContainer(runner), "opencode", {
       prompt: "hello",
       resumeThreadId: "ses_abc-123"
     });

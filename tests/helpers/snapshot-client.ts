@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
 import { isNotFound } from "@poe-code/config-mutations";
-import type { FileSystem } from "../../src/utils/file-system.js";
+import type * as nodeFs from "node:fs/promises";
 import type {
   LlmClient,
   LlmRequest,
@@ -15,7 +15,7 @@ export interface SnapshotOptions {
   mode: SnapshotMode;
   snapshotDir: string;
   onMiss: SnapshotMissBehavior;
-  fs: FileSystem;
+  fs: typeof nodeFs;
   now?: () => Date;
 }
 
@@ -194,7 +194,7 @@ function buildSnapshotRequest(
 }
 
 async function loadSnapshot(
-  fs: FileSystem,
+  fs: typeof nodeFs,
   snapshotPath: string
 ): Promise<SnapshotEntry | null> {
   try {
@@ -209,7 +209,7 @@ async function loadSnapshot(
 }
 
 async function saveSnapshot(
-  fs: FileSystem,
+  fs: typeof nodeFs,
   snapshotPath: string,
   snapshot: SnapshotEntry
 ): Promise<void> {

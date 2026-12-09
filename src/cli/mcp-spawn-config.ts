@@ -1,6 +1,7 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import type { McpSpawnConfig } from "@poe-code/agent-spawn";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { ValidationError } from "./errors.js";
 
 export type McpSpawnInput = {
@@ -10,7 +11,7 @@ export type McpSpawnInput = {
 
 export async function resolveMcpSpawnInput(
   input: string | undefined,
-  fs: Pick<FileSystem, "readFile">,
+  fs: FuseFileSystem,
   baseDir: string
 ): Promise<McpSpawnInput | undefined> {
   if (!input) {
@@ -29,7 +30,7 @@ export async function resolveMcpSpawnInput(
   const filePath = path.isAbsolute(rawPath) ? rawPath : path.join(baseDir, rawPath);
 
   try {
-    return { content: await fs.readFile(filePath, "utf8"), filePath };
+    return { content: await readFuseFile(fs, filePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)), filePath };
   } catch (error) {
     throw new ValidationError(
       `--mcp-servers could not read file "${filePath}": ${(error as Error).message}`

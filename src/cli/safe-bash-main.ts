@@ -1,22 +1,14 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
-import {
-  MemoryFileSystem,
-  Shell,
-  agentCommands,
-  gitCommands,
-  optionalCommands,
-  createLazyCommands,
-  lazyCommandPlugin,
-  type CommandContext,
-  type FuseFileSystem
-} from "@poe-platform/safe-bash/node";
+import { Shell, agentCommands, gitCommands, optionalCommands, createLazyCommands, lazyCommandPlugin, type CommandContext, type FuseFileSystem } from "@poe-platform/safe-bash/node";
 import { openRealFuseFileSystem } from "@poe-code/safe-fs/node";
-import { createMountFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMountFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 
 export interface WorkspaceFileSystemOptions {
   workspaceRoot: string;
@@ -134,21 +126,21 @@ function resolveNativeGitRustBinary(): string | undefined {
 }
 
 async function seedHostGitAndSshMetadata(
-  memoryFs: MemoryFileSystem,
+  memoryFs: FuseFileSystem,
   homeDir: string,
   mountedRoots: readonly string[],
   skipHostRead: boolean
 ): Promise<void> {
-  await memoryFs.mkdir("/tmp", { recursive: true });
-  await memoryFs.mkdir("/bin", { recursive: true });
-  await memoryFs.writeFile("/bin/bash", new TextEncoder().encode("bash \"$@\"\n"), { mode: 0o755 });
-  await memoryFs.writeFile("/bin/sh", new TextEncoder().encode("sh \"$@\"\n"), { mode: 0o755 });
-  await memoryFs.mkdir("/root/.ssh", { recursive: true });
+  await mkdirFusePath(memoryFs, "/tmp", { recursive: true });
+  await mkdirFusePath(memoryFs, "/bin", { recursive: true });
+  await writeFuseFile(memoryFs, "/bin/bash", new TextEncoder().encode("bash \"$@\"\n"), { mode: 0o755 });
+  await writeFuseFile(memoryFs, "/bin/sh", new TextEncoder().encode("sh \"$@\"\n"), { mode: 0o755 });
+  await mkdirFusePath(memoryFs, "/root/.ssh", { recursive: true });
 
   const normalizedHome = normalizePosixMountPath(homeDir);
   const homeIsMounted = mountedRoots.some((root) => isSubpathOrEqual(root, normalizedHome));
   if (!homeIsMounted && normalizedHome !== "/") {
-    await memoryFs.mkdir(`${normalizedHome}/.ssh`, { recursive: true });
+    await mkdirFusePath(memoryFs, `${normalizedHome}/.ssh`, { recursive: true });
   }
 
   if (skipHostRead) {
@@ -176,9 +168,9 @@ async function seedHostGitAndSshMetadata(
     }
 
     const rootTarget = `/root/${rel}`;
-    await memoryFs.writeFile(rootTarget, content, { mode });
+    await writeFuseFile(memoryFs, rootTarget, content, { mode });
     if (!homeIsMounted && normalizedHome !== "/") {
-      await memoryFs.writeFile(`${normalizedHome}/${rel}`, content, { mode });
+      await writeFuseFile(memoryFs, `${normalizedHome}/${rel}`, content, { mode });
     }
   }
 }
@@ -267,11 +259,11 @@ export async function createWorkspaceFileSystem(
       }
     }
 
-    const memoryRoot = new MemoryFileSystem();
-    owned.push(memoryRoot.fuse!);
+    const memoryRoot = createMemoryFuseFileSystem();
+    owned.push(memoryRoot);
     // Real directory entries give mount ancestors stable identities for retained reads.
     for (const mountPath of Object.keys(mounts)) {
-      await memoryRoot.mkdir(path.posix.dirname(mountPath), { recursive: true });
+      await mkdirFusePath(memoryRoot, path.posix.dirname(mountPath), { recursive: true });
     }
     await seedHostGitAndSshMetadata(
       memoryRoot,
@@ -284,7 +276,7 @@ export async function createWorkspaceFileSystem(
       cwdCovered || mounts[cwdMountPath] !== undefined ? cwdMountPath : workspaceMountPath;
 
     const mounted = createMountFuseFileSystem([
-      { path: "/", core: memoryRoot.fuse!, readOnly: false },
+      { path: "/", core: memoryRoot, readOnly: false },
       ...Object.entries(mounts).map(([path, core]) => ({ path, core, readOnly: false }))
     ]);
     const destroy = mounted.destroy;

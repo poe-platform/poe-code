@@ -1,8 +1,12 @@
+import { createNativeFs } from "../../../packages/plan-browser/testing/filesystem.js";
+
+
+import { mkdirFusePath, writeFuseFile, readFuseFile, readFuseDirectory, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+
 import { Command } from "commander";
 import { createCliContainer } from "../container.js";
-import type { FileSystem } from "../../utils/file-system.js";
+
 import { registerPlanCommand } from "./plan.js";
 import planSkillTemplate from "../../templates/plan/SKILL_plan.md";
 
@@ -24,12 +28,7 @@ vi.mock("toolcraft-design", async () => {
 const cwd = "/repo";
 const homeDir = "/home/test";
 
-function createMemFs(): FileSystem {
-  const volume = new Volume();
-  volume.mkdirSync(cwd, { recursive: true });
-  volume.mkdirSync(homeDir, { recursive: true });
-  return createFsFromVolume(volume).promises as unknown as FileSystem;
-}
+
 
 function createBaseProgram(): Command {
   const program = new Command();
@@ -56,7 +55,7 @@ function withMockedStdin<T>(run: () => Promise<T>, isTTY: boolean): Promise<T> {
 }
 
 describe("plan install command", () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.clearAllMocks();
   });
 
@@ -68,7 +67,7 @@ describe("plan install command", () => {
   });
 
   it("installs the plan skill locally for claude-code", async () => {
-    const fs = createMemFs();
+    const fs = await createNativeFs();
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -88,13 +87,13 @@ describe("plan install command", () => {
       "--local"
     ]);
 
-    await expect(fs.readFile("/repo/.claude/skills/poe-code-plan/SKILL.md", "utf8")).resolves.toBe(
+    await expect(readFuseFile(fs, "/repo/.claude/skills/poe-code-plan/SKILL.md").then(bytes => new TextDecoder().decode(bytes))).resolves.toBe(
       planSkillTemplate
     );
   });
 
   it("defaults to claude-code and local scope with --yes", async () => {
-    const fs = createMemFs();
+    const fs = await createNativeFs();
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -106,7 +105,7 @@ describe("plan install command", () => {
 
     await program.parseAsync(["node", "cli", "--yes", "plan", "install"]);
 
-    await expect(fs.readFile("/repo/.claude/skills/poe-code-plan/SKILL.md", "utf8")).resolves.toBe(
+    await expect(readFuseFile(fs, "/repo/.claude/skills/poe-code-plan/SKILL.md").then(bytes => new TextDecoder().decode(bytes))).resolves.toBe(
       planSkillTemplate
     );
   });
@@ -114,7 +113,7 @@ describe("plan install command", () => {
   it("announces the default agent and scope that --yes selected", async () => {
     const logs: string[] = [];
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: (message) => {
@@ -133,7 +132,7 @@ describe("plan install command", () => {
 
   it("announces a configured default agent instead of the built-in one", async () => {
     const logs: string[] = [];
-    const fs = createMemFs();
+    const fs = await createNativeFs();
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -142,12 +141,8 @@ describe("plan install command", () => {
         logs.push(message);
       }
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      container.env.configPath,
-      `${JSON.stringify({ core: { defaultAgent: "codex:openai/gpt-5.4" } }, null, 2)}\n`,
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, container.env.configPath, new TextEncoder().encode(`${JSON.stringify({ core: { defaultAgent: "codex:openai/gpt-5.4" } }, null, 2)}\n`));
     const program = createBaseProgram();
     registerPlanCommand(program, container);
 
@@ -159,7 +154,7 @@ describe("plan install command", () => {
   });
 
   it("does not recover malformed config while previewing plan installation", async () => {
-    const fs = createMemFs();
+    const fs = await createNativeFs();
     const malformedConfig = "{ invalid json\n";
     const container = createCliContainer({
       fs,
@@ -167,8 +162,8 @@ describe("plan install command", () => {
       env: { cwd, homeDir },
       logger: () => {}
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(container.env.configPath, malformedConfig, { encoding: "utf8" });
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, container.env.configPath, new TextEncoder().encode(malformedConfig));
     const program = createBaseProgram();
     registerPlanCommand(program, container);
 
@@ -176,38 +171,34 @@ describe("plan install command", () => {
       program.parseAsync(["node", "cli", "--dry-run", "--yes", "plan", "install", "--local"])
     ).rejects.toThrow();
 
-    await expect(fs.readFile(container.env.configPath, "utf8")).resolves.toBe(malformedConfig);
-    await expect(fs.readdir(`${homeDir}/.poe-code`)).resolves.toEqual(["config.json"]);
+    await expect(readFuseFile(fs, container.env.configPath).then(bytes => new TextDecoder().decode(bytes))).resolves.toBe(malformedConfig);
+    await expect(readFuseDirectory(fs, `${homeDir}/.poe-code`).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
   });
 
   it("uses core.defaultAgent for install with --yes and drops the model portion", async () => {
-    const fs = createMemFs();
+    const fs = await createNativeFs();
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}
     });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      container.env.configPath,
-      `${JSON.stringify({ core: { defaultAgent: "codex:openai/gpt-5.4" } }, null, 2)}
-`,
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, container.env.configPath, new TextEncoder().encode(`${JSON.stringify({ core: { defaultAgent: "codex:openai/gpt-5.4" } }, null, 2)}
+`));
     const program = createBaseProgram();
     registerPlanCommand(program, container);
 
     await program.parseAsync(["node", "cli", "--yes", "plan", "install", "--local"]);
 
     expect(selectMock).not.toHaveBeenCalled();
-    await expect(fs.readFile("/repo/.codex/skills/poe-code-plan/SKILL.md", "utf8")).resolves.toBe(
+    await expect(readFuseFile(fs, "/repo/.codex/skills/poe-code-plan/SKILL.md").then(bytes => new TextDecoder().decode(bytes))).resolves.toBe(
       planSkillTemplate
     );
   });
 
   it("prompts for the install agent when core.defaultAgent exists without --yes", async () => {
-    const fs = createMemFs();
+    const fs = await createNativeFs();
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -215,13 +206,9 @@ describe("plan install command", () => {
       logger: () => {}
     });
     selectMock.mockResolvedValueOnce("claude-code");
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      container.env.configPath,
-      `${JSON.stringify({ core: { defaultAgent: "codex:openai/gpt-5.4" } }, null, 2)}
-`,
-      { encoding: "utf8" }
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, container.env.configPath, new TextEncoder().encode(`${JSON.stringify({ core: { defaultAgent: "codex:openai/gpt-5.4" } }, null, 2)}
+`));
     const program = createBaseProgram();
     registerPlanCommand(program, container);
 
@@ -235,14 +222,14 @@ describe("plan install command", () => {
       message: "Select agent to install the plan skill for:",
       options: expect.arrayContaining([expect.objectContaining({ value: "claude-code" })])
     });
-    await expect(fs.readFile("/repo/.claude/skills/poe-code-plan/SKILL.md", "utf8")).resolves.toBe(
+    await expect(readFuseFile(fs, "/repo/.claude/skills/poe-code-plan/SKILL.md").then(bytes => new TextDecoder().decode(bytes))).resolves.toBe(
       planSkillTemplate
     );
-    await expect(fs.stat("/repo/.codex/skills/poe-code-plan/SKILL.md")).rejects.toThrow("ENOENT");
+    await expect(statFusePath(fs, "/repo/.codex/skills/poe-code-plan/SKILL.md")).rejects.toThrow("ENOENT");
   });
 
   it("rejects missing install agent selection in non-interactive mode", async () => {
-    const fs = createMemFs();
+    const fs = await createNativeFs();
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -262,7 +249,7 @@ describe("plan install command", () => {
   });
 
   it("rejects missing install scope selection in non-interactive mode", async () => {
-    const fs = createMemFs();
+    const fs = await createNativeFs();
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -283,7 +270,7 @@ describe("plan install command", () => {
   });
 
   it("installs globally when --global is passed", async () => {
-    const fs = createMemFs();
+    const fs = await createNativeFs();
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -304,13 +291,13 @@ describe("plan install command", () => {
     ]);
 
     await expect(
-      fs.readFile("/home/test/.claude/skills/poe-code-plan/SKILL.md", "utf8")
+      readFuseFile(fs, "/home/test/.claude/skills/poe-code-plan/SKILL.md").then(bytes => new TextDecoder().decode(bytes))
     ).resolves.toBe(planSkillTemplate);
   });
 
   it("rejects using --local and --global together", async () => {
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createNativeFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {}

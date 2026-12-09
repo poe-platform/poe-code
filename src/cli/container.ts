@@ -1,5 +1,5 @@
 import * as nodeFsSync from "node:fs";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { createSecretStore, MigratingSecretStore, type SecretStore } from "auth-store";
 import { createCliEnvironment } from "./environment.js";
 import { createServiceRegistry, type ProviderService } from "./service-registry.js";
@@ -35,7 +35,7 @@ import {
 } from "./provider-auth-storage.js";
 
 export interface CliDependencies {
-  fs: FileSystem;
+  fs: FuseFileSystem;
   prompts: PromptFn;
   env: {
     cwd: string;
@@ -52,7 +52,7 @@ export interface CliDependencies {
 
 export interface CliContainer {
   readonly env: ReturnType<typeof createCliEnvironment>;
-  readonly fs: FileSystem;
+  readonly fs: FuseFileSystem;
   readonly prompts: PromptFn;
   readonly promptLibrary: ReturnType<typeof createPromptLibrary>;
   readonly loggerFactory: LoggerFactory;
@@ -68,7 +68,7 @@ export interface CliContainer {
   readonly readApiKey: (options?: { readOnly?: boolean }) => Promise<string | null>;
   readonly writeApiKey: (apiKey: string) => Promise<void>;
   readonly deleteApiKey: () => Promise<void>;
-  readonly createPreviewProviderStore: (providerId: string, fs: FileSystem) => SecretStore | undefined;
+  readonly createPreviewProviderStore: (providerId: string, fs: FuseFileSystem) => SecretStore | undefined;
 }
 
 export function createCliContainer(dependencies: CliDependencies): CliContainer {
@@ -126,30 +126,13 @@ export function createCliContainer(dependencies: CliDependencies): CliContainer 
     return provider;
   };
 
-  const authFs = {
-    readFile: (filePath: string, encoding: BufferEncoding) =>
-      dependencies.fs.readFile(filePath, encoding),
-    writeFile: (
-      filePath: string,
-      data: string | NodeJS.ArrayBufferView,
-      opts?: { encoding?: BufferEncoding; flag?: string }
-    ) => dependencies.fs.writeFile(filePath, data, opts),
-    mkdir: (directoryPath: string, opts?: { recursive?: boolean }) =>
-      dependencies.fs.mkdir(directoryPath, opts).then(() => undefined),
-    lstat: (filePath: string) => dependencies.fs.lstat(filePath),
-    rename: (oldPath: string, newPath: string) => dependencies.fs.rename(oldPath, newPath),
-    unlink: (filePath: string) => dependencies.fs.unlink(filePath),
-    chmod: (filePath: string, mode: number) =>
-      dependencies.fs.chmod ? dependencies.fs.chmod(filePath, mode) : Promise.resolve()
-  };
-
   const createAuthStore = (defaultFileName: string): SecretStore =>
     createSecretStore({
       backendEnvVar: "POE_AUTH_BACKEND",
       env: dependencies.env.variables,
       platform: dependencies.env.platform,
       fileStore: {
-        fs: authFs,
+        fs: dependencies.fs,
         salt: "poe-code:encrypted-file-auth-store:v1",
         defaultDirectory: ".poe-code",
         defaultFileName,
@@ -178,7 +161,7 @@ export function createCliContainer(dependencies: CliDependencies): CliContainer 
   const writeApiKey = poeAuthStore.set.bind(poeAuthStore);
   const deleteApiKey = poeAuthStore.delete.bind(poeAuthStore);
 
-  const createPreviewProviderStore = (providerId: string, fs: FileSystem): SecretStore | undefined => {
+  const createPreviewProviderStore = (providerId: string, fs: FuseFileSystem): SecretStore | undefined => {
     const provider = requireAuthProvider(providerId);
     const createPreviewStore = (defaultFileName: string) =>
       createSecretStore({
@@ -186,18 +169,7 @@ export function createCliContainer(dependencies: CliDependencies): CliContainer 
         env: dependencies.env.variables,
         platform: dependencies.env.platform,
         fileStore: {
-          fs: {
-            readFile: (filePath: string, encoding: BufferEncoding) => fs.readFile(filePath, encoding),
-            writeFile: (filePath: string, data: string | NodeJS.ArrayBufferView, opts?: { encoding?: BufferEncoding; flag?: string }) =>
-              fs.writeFile(filePath, data, opts),
-            mkdir: (directoryPath: string, opts?: { recursive?: boolean }) =>
-              fs.mkdir(directoryPath, opts).then(() => undefined),
-            lstat: (filePath: string) => fs.lstat(filePath),
-            rename: (oldPath: string, newPath: string) => fs.rename(oldPath, newPath),
-            unlink: (filePath: string) => fs.unlink(filePath),
-            chmod: (filePath: string, mode: number) =>
-              fs.chmod ? fs.chmod(filePath, mode) : Promise.resolve()
-          },
+          fs,
           salt: "poe-code:encrypted-file-auth-store:v1",
           defaultDirectory: ".poe-code",
           defaultFileName,

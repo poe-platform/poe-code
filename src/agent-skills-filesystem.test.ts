@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createFs } from "../packages/config-mutations/testing/native.js";
 import { agent, skillsPlugin } from "./agent.js";
 import { toAcpModelResponse } from "../packages/poe-agent/src/testing/model-response.js";
 
@@ -15,11 +15,10 @@ vi.mock("tiny-mcp-client", () => ({
 }));
 
 it("exports a virtual skill catalog and accepts a grant for one trusted MCP server", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/skills/demo", { recursive: true });
-  await fs.writeFile("/skills/demo/SKILL.md", new TextEncoder().encode("# Demo\nUse this virtual skill."));
-  await fs.mkdir("/skills/.system/creator", { recursive: true });
-  await fs.writeFile("/skills/.system/creator/SKILL.md", new TextEncoder().encode("# Creator\nUse this system skill."));
+  const fs = await createFs({
+    "/skills/demo/SKILL.md": "# Demo\nUse this virtual skill.",
+    "/skills/.system/creator/SKILL.md": "# Creator\nUse this system skill."
+  });
   let system = "";
   await agent({ fs, cwd: "/" })
     .use(skillsPlugin({ directories: ["/skills"] }))

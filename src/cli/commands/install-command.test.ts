@@ -1,10 +1,11 @@
+import { createFs } from "../../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { Command } from "commander";
-import { Volume, createFsFromVolume } from "memfs";
 import { createCliContainer } from "../container.js";
 import { registerInstallCommand } from "./install.js";
 import { createProviderStub } from "../../../tests/provider-stub.js";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { ProviderService } from "../service-registry.js";
 
 const withSpinnerMock = vi.hoisted(() =>
@@ -22,11 +23,11 @@ vi.mock("toolcraft-design", async (importOriginal) => {
 const cwd = "/repo";
 const homeDir = "/home/test";
 
-function createMemFs(): FileSystem {
-  const vol = new Volume();
-  vol.mkdirSync(homeDir, { recursive: true });
-  vol.mkdirSync(cwd, { recursive: true });
-  return createFsFromVolume(vol).promises as unknown as FileSystem;
+async function createMemFs(): Promise<FuseFileSystem> {
+  const fs = await createFs({}, homeDir);
+  await mkdirFusePath(fs, homeDir, { recursive: true });
+  await mkdirFusePath(fs, cwd, { recursive: true });
+  return fs;
 }
 
 function createBaseProgram(): Command {
@@ -36,9 +37,9 @@ function createBaseProgram(): Command {
   return program;
 }
 
-function createInstallProgram(install: ProviderService["install"], logs: string[] = []): Command {
+async function createInstallProgram(install: ProviderService["install"], logs: string[] = []): Promise<Command> {
   const container = createCliContainer({
-    fs: createMemFs(),
+    fs: await createMemFs(),
     prompts: vi.fn().mockResolvedValue({}),
     env: { cwd, homeDir },
     logger: (message) => {
@@ -63,7 +64,7 @@ describe("install command progress", () => {
 
   it("wraps provider installs in a progress spinner", async () => {
     const install = vi.fn(async () => {});
-    const program = createInstallProgram(install);
+    const program = await createInstallProgram(install);
 
     await program.parseAsync(["node", "cli", "install", "test-service"]);
 
@@ -78,7 +79,7 @@ describe("install command progress", () => {
 
   it("does not show a progress spinner during dry runs", async () => {
     const install = vi.fn(async () => {});
-    const program = createInstallProgram(install);
+    const program = await createInstallProgram(install);
 
     await program.parseAsync(["node", "cli", "--dry-run", "install", "test-service"]);
 
@@ -94,7 +95,7 @@ describe("install command outcome reporting", () => {
 
   it("reports the agent as already installed when the provider changed nothing", async () => {
     const logs: string[] = [];
-    const program = createInstallProgram(async () => false, logs);
+    const program = await createInstallProgram(async () => false, logs);
 
     await program.parseAsync(["node", "cli", "install", "test-service"]);
 
@@ -104,7 +105,7 @@ describe("install command outcome reporting", () => {
 
   it("reports a completed install when the provider installed the agent", async () => {
     const logs: string[] = [];
-    const program = createInstallProgram(async () => true, logs);
+    const program = await createInstallProgram(async () => true, logs);
 
     await program.parseAsync(["node", "cli", "install", "test-service"]);
 
@@ -114,7 +115,7 @@ describe("install command outcome reporting", () => {
 
   it("reports a completed install when the provider reports no outcome", async () => {
     const logs: string[] = [];
-    const program = createInstallProgram(async () => {}, logs);
+    const program = await createInstallProgram(async () => {}, logs);
 
     await program.parseAsync(["node", "cli", "install", "test-service"]);
 
@@ -123,7 +124,7 @@ describe("install command outcome reporting", () => {
 
   it("does not claim success when the provider install fails", async () => {
     const logs: string[] = [];
-    const program = createInstallProgram(async () => {
+    const program = await createInstallProgram(async () => {
       throw new Error("npm install exited with code 1");
     }, logs);
 
@@ -139,7 +140,7 @@ describe("install command default agent", () => {
   it("announces the built-in default agent that --yes selected", async () => {
     const logs: string[] = [];
     const container = createCliContainer({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: (message) => {
@@ -156,7 +157,7 @@ describe("install command default agent", () => {
 
   it("does not announce a default agent when the agent is explicit", async () => {
     const logs: string[] = [];
-    const program = createInstallProgram(async () => {}, logs);
+    const program = await createInstallProgram(async () => {}, logs);
 
     await program.parseAsync(["node", "cli", "--yes", "install", "test-service"]);
 

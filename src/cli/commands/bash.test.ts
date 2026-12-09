@@ -4,11 +4,11 @@ import { expect, it, vi } from 'vitest';
 const { runBash, createWriteStream, memoryCore, realCore, openRealFuseFileSystem } = vi.hoisted(() => {
   const memoryCore = { root: {}, destroy: vi.fn(async () => {}) };
   const realCore = { root: {}, destroy: vi.fn(async () => {}) };
-  return { runBash: vi.fn(async () => ({ exitCode: 0 })), createWriteStream: vi.fn(), memoryCore, realCore,
+  return { runBash: vi.fn(async (_options: import('../../sdk/bash.js').BashOptions) => ({ exitCode: 0 })), createWriteStream: vi.fn(), memoryCore, realCore,
     openRealFuseFileSystem: vi.fn(async () => realCore) };
 });
 vi.mock('../../sdk/bash.js', () => ({ runBash }));
-vi.mock('@poe-platform/safe-bash/node', () => ({ MemoryFileSystem: class { fuse = memoryCore; } }));
+vi.mock('@poe-code/safe-fs/fs/memory', () => ({ createMemoryFuseFileSystem: () => memoryCore }));
 vi.mock('@poe-code/safe-fs/node', () => ({ openRealFuseFileSystem }));
 vi.mock('node:fs', async importOriginal => ({ ...await importOriginal<typeof import('node:fs')>(), createWriteStream }));
 import { registerBashCommand } from './bash.js';
@@ -101,7 +101,7 @@ it('accepts each public remote setting as an explicit outer CLI option', async (
 });
 
 it('retains a progress destination that opens while the shell module loads', async () => {
-  const ui = Object.assign(new EventEmitter(), { destroyed: false, write: vi.fn(() => true), end() { queueMicrotask(() => this.emit('finish')); } });
+  const ui = Object.assign(new EventEmitter(), { destroyed: false, write: vi.fn(() => true), end() { queueMicrotask(() => ui.emit('finish')); } });
   createWriteStream.mockImplementationOnce(() => { queueMicrotask(() => ui.emit('open')); return ui; });
   runBash.mockImplementationOnce(async () => {
     const [{ media }] = runBash.mock.calls.at(-1)! as unknown as [{ media: { onProgress(event: { direction: string; bytes: number }): Promise<void> } }];
@@ -124,7 +124,7 @@ it('awaits progress destination backpressure before the SDK completes', async ()
   const ready = new Promise<void>(resolve => { entered = resolve; });
   const ui = Object.assign(new EventEmitter(), { destroyed: false,
     write: vi.fn(() => { entered(); return false; }),
-    end() { queueMicrotask(() => this.emit('finish')); },
+    end() { queueMicrotask(() => ui.emit('finish')); },
   });
   createWriteStream.mockImplementationOnce(() => { queueMicrotask(() => ui.emit('open')); return ui; });
   runBash.mockImplementationOnce(async () => {

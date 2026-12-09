@@ -43,7 +43,7 @@ async function executeRuntimeTemplatesLs(
   const window = resolveListWindow(options);
   const state = createStateManager(
     container.env.homeDir,
-    container.fs as unknown as Parameters<typeof createStateManager>[1]
+    container.fs
   );
   const theme = getTheme();
   const rows: Record<string, string>[] = [];

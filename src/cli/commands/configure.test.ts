@@ -1,23 +1,20 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { createMockFs } from "@poe-code/config-mutations/testing";
+import { readFuseFile, writeFuseFile, mkdirFusePath, readFuseDirectory, removeFusePath } from "@poe-code/safe-fs/runtime-core";
+import { describe, it, expect, vi, beforeEach, onTestFinished } from "vitest";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Command } from "commander";
-import {
-  createOverlayFileSystem,
-  executeConfigure,
-  registerConfigureCommand,
-  resolveServiceArgument
-} from "./configure.js";
+import { executeConfigure, registerConfigureCommand, resolveServiceArgument } from "./configure.js";
 import { executeUnconfigure } from "./unconfigure.js";
 import { createCliContainer } from "../container.js";
-import { createHomeFs, createTestProgram } from "../../../tests/test-helpers.js";
+import { createTestProgram } from "../../../tests/test-helpers.js";
 import { loadConfiguredServices } from "../../services/config.js";
 import { resolveConfigPath } from "@poe-code/poe-code-config/core";
 import { claudeCodeAgent } from "@poe-code/agent-defs";
 import { createProviderStub } from "../../../tests/provider-stub.js";
 import type { AuthProvider } from "@poe-code/providers";
 import type { CommandRunner } from "../../utils/command-checks.js";
-import type { FileSystem } from "../../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { PromptFn } from "../types.js";
 import { ValidationError } from "../errors.js";
 import { PROVIDER_NAME } from "../constants.js";
@@ -31,7 +28,7 @@ const configPath = resolveConfigPath(homeDir);
 const fixtureDir = path.join(import.meta.dirname, "__fixtures__");
 
 function createContainer(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   envVars: Record<string, string | undefined> = {},
   prompts: PromptFn = vi.fn().mockResolvedValue({}),
   commandRunner?: CommandRunner
@@ -165,60 +162,20 @@ function stubInvokeAndCaptureProvider(container: ReturnType<typeof createContain
   };
 }
 
-function withRenameOverride(fs: FileSystem, rename: FileSystem["rename"]): FileSystem {
-  return new Proxy(fs, {
-    get(target, property, receiver) {
-      if (property === "rename") {
-        return rename;
-      }
-      const value = Reflect.get(target, property, receiver) as unknown;
-      return typeof value === "function" ? value.bind(target) : value;
-    }
-  }) as FileSystem;
-}
 
-function withWriteFileOverride(fs: FileSystem, writeFile: FileSystem["writeFile"]): FileSystem {
-  return new Proxy(fs, {
-    get(target, property, receiver) {
-      if (property === "writeFile") {
-        return writeFile;
-      }
-      const value = Reflect.get(target, property, receiver) as unknown;
-      return typeof value === "function" ? value.bind(target) : value;
-    }
-  }) as FileSystem;
-}
 
-function createTestFsError(code: string, filePath: string): NodeJS.ErrnoException {
-  const error = new Error(`${code}: test failure, '${filePath}'`) as NodeJS.ErrnoException;
-  error.code = code;
-  return error;
-}
 
-async function withObjectPrototypeCode<T>(code: string, callback: () => Promise<T>): Promise<T> {
-  const descriptor = Object.getOwnPropertyDescriptor(Object.prototype, "code");
-  Object.defineProperty(Object.prototype, "code", {
-    configurable: true,
-    value: code,
-    writable: true
-  });
 
-  try {
-    return await callback();
-  } finally {
-    if (descriptor) {
-      Object.defineProperty(Object.prototype, "code", descriptor);
-    } else {
-      delete (Object.prototype as { code?: unknown }).code;
-    }
-  }
-}
+
+
+
 
 describe("configure provider resolution", () => {
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
 
-  beforeEach(() => {
-    fs = createHomeFs(homeDir);
+  beforeEach(async () => {
+    fs = await createMockFs({}, homeDir);
+    onTestFinished(() => fs.destroy());
   });
 
   it("rejects Pi as spawn-only rather than unknown", async () => {
@@ -234,7 +191,8 @@ describe("configure provider resolution", () => {
   it("does not offer Pi in configure, install, or test selection", async () => {
     for (const action of ["configure", "install", "test"] as const) {
       let offeredValues: string[] = [];
-      const prompts = vi.fn(async (descriptor) => {
+      const prompts = vi.fn<PromptFn>(async value => {
+        const descriptor = value as { name: string; choices?: { value: string }[] };
         offeredValues = (descriptor.choices ?? []).map((choice) => choice.value);
         return { [descriptor.name]: "codex" };
       });
@@ -352,7 +310,7 @@ describe("configure provider resolution", () => {
       {}
     );
 
-    const settings = JSON.parse(await fs.readFile(`${homeDir}/.claude/settings.json`, "utf8"));
+    const settings = JSON.parse(await readFuseFile(fs, `${homeDir}/.claude/settings.json`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(settings.env.ANTHROPIC_BASE_URL).toBe("https://api.poe.com");
     expect(settings.env.ANTHROPIC_API_KEY).toBe("sk-test");
     expect(settings.env.ANTHROPIC_CUSTOM_HEADERS).toBeUndefined();
@@ -381,7 +339,7 @@ describe("configure provider resolution", () => {
       provider: "anthropic"
     });
 
-    const settings = JSON.parse(await fs.readFile(`${homeDir}/.claude/settings.json`, "utf8"));
+    const settings = JSON.parse(await readFuseFile(fs, `${homeDir}/.claude/settings.json`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(settings.env.ANTHROPIC_BASE_URL).toBe("https://api.anthropic.com");
 
     const services = await loadConfiguredServices({ fs, filePath: configPath });
@@ -414,7 +372,7 @@ describe("configure provider resolution", () => {
       {}
     );
 
-    const settings = JSON.parse(await fs.readFile(`${homeDir}/.claude/settings.json`, "utf8"));
+    const settings = JSON.parse(await readFuseFile(fs, `${homeDir}/.claude/settings.json`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(settings.env.ANTHROPIC_BASE_URL).toBe("https://api.anthropic.com");
 
     const services = await loadConfiguredServices({ fs, filePath: configPath });
@@ -432,7 +390,7 @@ describe("configure provider resolution", () => {
       apiKey: "sk-ant-test"
     });
 
-    const settings = JSON.parse(await fs.readFile(`${homeDir}/.claude/settings.json`, "utf8"));
+    const settings = JSON.parse(await readFuseFile(fs, `${homeDir}/.claude/settings.json`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(settings.env.ANTHROPIC_BASE_URL).toBe("https://api.anthropic.com");
 
     const services = await loadConfiguredServices({ fs, filePath: configPath });
@@ -489,7 +447,7 @@ describe("configure provider resolution", () => {
         "https://gateway.ai.cloudflare.com/v1/fdb283a7279a7b4d1f3577dbb2089ff2/poe-ai-gateway/"
     });
 
-    const document = parseToml(await fs.readFile(`${homeDir}/.codex/config.toml`, "utf8"));
+    const document = parseToml(await readFuseFile(fs, `${homeDir}/.codex/config.toml`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(document.model_provider).toBe("cloudflare");
     expect(document.model).toBeUndefined();
   });
@@ -504,7 +462,7 @@ describe("configure provider resolution", () => {
         "https://gateway.ai.cloudflare.com/v1/fdb283a7279a7b4d1f3577dbb2089ff2/poe-ai-gateway/"
     });
 
-    const settings = JSON.parse(await fs.readFile(`${homeDir}/.claude/settings.json`, "utf8"));
+    const settings = JSON.parse(await readFuseFile(fs, `${homeDir}/.claude/settings.json`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(settings.env.ANTHROPIC_BASE_URL).toBe(
       "https://gateway.ai.cloudflare.com/v1/fdb283a7279a7b4d1f3577dbb2089ff2/poe-ai-gateway/anthropic"
     );
@@ -531,7 +489,7 @@ describe("configure provider resolution", () => {
         "https://gateway.ai.cloudflare.com/v1/fdb283a7279a7b4d1f3577dbb2089ff2/poe-ai-gateway/"
     });
 
-    const document = parseToml(await fs.readFile(`${homeDir}/.codex/config.toml`, "utf8"));
+    const document = parseToml(await readFuseFile(fs, `${homeDir}/.codex/config.toml`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(document.model_provider).toBe("cloudflare");
     const providers = document.model_providers as Record<string, Record<string, unknown>>;
     expect(providers.cloudflare?.base_url).toBe(
@@ -566,7 +524,7 @@ describe("configure provider resolution", () => {
         type: "password"
       })
     );
-    const document = parseToml(await fs.readFile(`${homeDir}/.codex/config.toml`, "utf8"));
+    const document = parseToml(await readFuseFile(fs, `${homeDir}/.codex/config.toml`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(document.model_provider).toBe("openai");
     expect(document.forced_login_method).toBe("api");
     expect(document.model).toBeUndefined();
@@ -590,7 +548,7 @@ describe("configure provider resolution", () => {
   });
 
   it("does not prompt for or write a default Codex model when none is supplied", async () => {
-    const commandRunner = vi.fn(async () => ({ stdout: "", stderr: "", exitCode: 0 }));
+    const commandRunner = vi.fn<CommandRunner>(async () => ({ stdout: "", stderr: "", exitCode: 0 }));
     const prompts = vi.fn().mockRejectedValue(new Error("prompt should not be called"));
     const container = createContainer(
       fs,
@@ -606,7 +564,7 @@ describe("configure provider resolution", () => {
 
     expect(resolveModelSpy).not.toHaveBeenCalled();
     expect(prompts).not.toHaveBeenCalled();
-    const rawConfig = await fs.readFile(`${homeDir}/.codex/config.toml`, "utf8");
+    const rawConfig = await readFuseFile(fs, `${homeDir}/.codex/config.toml`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     expect(rawConfig).toMatchInlineSnapshot(`
       "model_provider = "openai"
       forced_login_method = "api"
@@ -643,17 +601,15 @@ describe("configure provider resolution", () => {
     });
 
     expect(prompts).not.toHaveBeenCalled();
-    const document = parseToml(await fs.readFile(`${homeDir}/.codex/config.toml`, "utf8"));
+    const document = parseToml(await readFuseFile(fs, `${homeDir}/.codex/config.toml`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(document.model_reasoning_effort).toBe("high");
     expect(document.profiles).toBeUndefined();
   });
 
   it("does not persist global codex configuration when isolated setup fails", async () => {
     const container = createContainer(fs);
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(`${homeDir}/.poe-code/codex`, "block isolated directory", {
-      encoding: "utf8"
-    });
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, `${homeDir}/.poe-code/codex`, new TextEncoder().encode("block isolated directory"));
 
     await expect(
       executeConfigure(createTestProgram(["node", "cli", "--yes"]), container, "codex", {
@@ -663,7 +619,7 @@ describe("configure provider resolution", () => {
       })
     ).rejects.toThrow();
 
-    await expect(fs.readFile(`${homeDir}/.codex/config.toml`, "utf8")).rejects.toThrow();
+    await expect(readFuseFile(fs, `${homeDir}/.codex/config.toml`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).rejects.toThrow();
     expect(await loadConfiguredServices({ fs, filePath: configPath })).not.toHaveProperty("codex");
     await expect(container.providerRegistry.resolveCredential("cloudflare")).rejects.toThrow();
   });
@@ -702,7 +658,7 @@ describe("configure provider resolution", () => {
       apiKey: "sk-cloudflare-test",
       baseUrl: "https://gateway.example.test"
     });
-    await fs.unlink(`${homeDir}/.poe-code/codex/config.toml`);
+    await removeFusePath(fs, `${homeDir}/.poe-code/codex/config.toml`);
 
     await ensureIsolatedConfigForService({
       container,
@@ -711,7 +667,7 @@ describe("configure provider resolution", () => {
       flags: { dryRun: false, assumeYes: true, verbose: false }
     });
 
-    const document = parseToml(await fs.readFile(`${homeDir}/.poe-code/codex/config.toml`, "utf8"));
+    const document = parseToml(await readFuseFile(fs, `${homeDir}/.poe-code/codex/config.toml`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(document.model).toBeUndefined();
   });
 
@@ -725,7 +681,7 @@ describe("configure provider resolution", () => {
         "https://gateway.ai.cloudflare.com/v1/fdb283a7279a7b4d1f3577dbb2089ff2/poe-ai-gateway/"
     });
 
-    const document = JSON.parse(await fs.readFile(`${homeDir}/.config/goose/custom_providers/custom_poe.json`, "utf8"));
+    const document = JSON.parse(await readFuseFile(fs, `${homeDir}/.config/goose/custom_providers/custom_poe.json`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(document.base_url).toBe(
       "https://gateway.ai.cloudflare.com/v1/fdb283a7279a7b4d1f3577dbb2089ff2/poe-ai-gateway/compat/chat/completions"
     );
@@ -747,7 +703,7 @@ describe("configure provider resolution", () => {
         "https://gateway.ai.cloudflare.com/v1/fdb283a7279a7b4d1f3577dbb2089ff2/poe-ai-gateway/compat"
     });
 
-    const document = parseToml(await fs.readFile(`${homeDir}/.codex/config.toml`, "utf8"));
+    const document = parseToml(await readFuseFile(fs, `${homeDir}/.codex/config.toml`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     const providers = document.model_providers as Record<string, Record<string, unknown>>;
     expect(providers.cloudflare?.base_url).toBe(
       "https://gateway.ai.cloudflare.com/v1/fdb283a7279a7b4d1f3577dbb2089ff2/poe-ai-gateway/openai"
@@ -765,7 +721,7 @@ describe("configure provider resolution", () => {
       provider: "cloudflare",
     });
 
-    const document = parseToml(await fs.readFile(`${homeDir}/.codex/config.toml`, "utf8"));
+    const document = parseToml(await readFuseFile(fs, `${homeDir}/.codex/config.toml`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     const providers = document.model_providers as Record<string, Record<string, unknown>>;
     expect(providers.cloudflare?.base_url).toBe(
       "https://gateway.ai.cloudflare.com/v1/fdb283a7279a7b4d1f3577dbb2089ff2/poe-ai-gateway/openai"
@@ -783,7 +739,7 @@ describe("configure provider resolution", () => {
       {}
     );
 
-    const settings = JSON.parse(await fs.readFile(`${homeDir}/.claude/settings.json`, "utf8"));
+    const settings = JSON.parse(await readFuseFile(fs, `${homeDir}/.claude/settings.json`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(settings.env.ANTHROPIC_BASE_URL).toBe("https://api.poe.com");
 
     const services = await loadConfiguredServices({ fs, filePath: configPath });
@@ -979,8 +935,8 @@ describe("configure provider resolution", () => {
 
   it("does not recover malformed config while selecting a default agent in dry-run mode", async () => {
     const malformedConfig = "{ invalid json\n";
-    await fs.mkdir(path.dirname(configPath), { recursive: true });
-    await fs.writeFile(configPath, malformedConfig, { encoding: "utf8" });
+    await mkdirFusePath(fs, path.dirname(configPath), { recursive: true });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(malformedConfig));
     const container = createContainer(fs);
     const program = createBaseProgram();
     registerConfigureCommand(program, container);
@@ -1001,8 +957,8 @@ describe("configure provider resolution", () => {
       ])
     ).rejects.toThrow();
 
-    await expect(fs.readFile(configPath, "utf8")).resolves.toBe(malformedConfig);
-    await expect(fs.readdir(path.dirname(configPath))).resolves.toEqual(["config.json"]);
+    await expect(readFuseFile(fs, configPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(malformedConfig);
+    await expect(readFuseDirectory(fs, path.dirname(configPath)).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
   });
 
   it("honors the --provider flag", async () => {
@@ -1125,7 +1081,7 @@ describe("configure provider resolution", () => {
 
     await executeConfigure(createTestProgram(), container, "claude-code", {});
 
-    const saved = JSON.parse(await fs.readFile(configPath, "utf8"));
+    const saved = JSON.parse(await readFuseFile(fs, configPath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(saved.configured_services["claude-code"]).toMatchObject({
       provider: "poe",
       apiShape: "anthropic-messages"
@@ -1395,7 +1351,7 @@ describe("configure provider resolution", () => {
       {}
     );
 
-    const actual = await fs.readFile(`${homeDir}/.claude/settings.json`, "utf8");
+    const actual = await readFuseFile(fs, `${homeDir}/.claude/settings.json`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const expected = await readFile(
       path.join(fixtureDir, "plan14-pre-phase4-claude-settings.json"),
       "utf8"
@@ -1412,8 +1368,8 @@ describe("configure provider resolution", () => {
     });
 
     const configFile = `${homeDir}/.codex/config.toml`;
-    const before = await fs.readFile(configFile, "utf8");
-    const writeSpy = vi.spyOn(fs, "writeFile");
+    const before = await readFuseFile(fs, configFile).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
+    const writeSpy = vi.spyOn(fs, "write");
 
     await executeConfigure(createTestProgram(["node", "cli", "--yes"]), container, "codex", {
       provider: "poe",
@@ -1421,7 +1377,7 @@ describe("configure provider resolution", () => {
     });
 
     expect(writeSpy).not.toHaveBeenCalled();
-    await expect(fs.readFile(configFile, "utf8")).resolves.toBe(before);
+    await expect(readFuseFile(fs, configFile).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(before);
   });
 
   it("--skip-if-configured keeps an existing config whose model differs from the default", async () => {
@@ -1436,8 +1392,8 @@ describe("configure provider resolution", () => {
     });
 
     const settingsFile = `${homeDir}/.claude/settings.json`;
-    const before = await fs.readFile(settingsFile, "utf8");
-    const writeSpy = vi.spyOn(fs, "writeFile");
+    const before = await readFuseFile(fs, settingsFile).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
+    const writeSpy = vi.spyOn(fs, "write");
     const resolveModelSpy = vi.spyOn(container.options, "resolveModel");
 
     await executeConfigure(createTestProgram(["node", "cli", "--yes"]), container, "claude-code", {
@@ -1447,7 +1403,7 @@ describe("configure provider resolution", () => {
 
     expect(writeSpy).not.toHaveBeenCalled();
     expect(resolveModelSpy).not.toHaveBeenCalled();
-    await expect(fs.readFile(settingsFile, "utf8")).resolves.toBe(before);
+    await expect(readFuseFile(fs, settingsFile).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(before);
   });
 
   it("--skip-if-configured --dry-run reports a skip instead of a default model rewrite", async () => {
@@ -1507,130 +1463,13 @@ describe("configure provider resolution", () => {
     expect(output).toContain("no configuration files");
   });
 
-  it("keeps overlay symlinks staged until commit", async () => {
-    const linkPath = `${homeDir}/links/current`;
-    const targetPath = `${homeDir}/target`;
-    const transaction = createOverlayFileSystem(fs);
 
-    await fs.mkdir(path.dirname(linkPath), { recursive: true });
-    await fs.writeFile(targetPath, "target", { encoding: "utf8" });
-    await transaction.fs.symlink("../target", linkPath);
 
-    await expect(fs.lstat(linkPath)).rejects.toMatchObject({ code: "ENOENT" });
-    await expect(transaction.fs.readlink(linkPath)).resolves.toBe("../target");
-    await expect(transaction.hasMaterialChange()).resolves.toBe(true);
 
-    await transaction.commit();
 
-    expect((await fs.lstat(linkPath)).isSymbolicLink()).toBe(true);
-    await expect(fs.readlink(linkPath)).resolves.toBe("../target");
-  });
 
-  it("replaces symlinked overlay targets without writing through them", async () => {
-    const outsidePath = "/outside/config.toml";
-    const configFile = `${homeDir}/.poe-code/config.toml`;
-    const transaction = createOverlayFileSystem(fs);
 
-    await fs.mkdir(path.dirname(outsidePath), { recursive: true });
-    await fs.mkdir(path.dirname(configFile), { recursive: true });
-    await fs.writeFile(outsidePath, "outside", { encoding: "utf8" });
-    await fs.symlink(outsidePath, configFile);
 
-    await transaction.fs.writeFile(configFile, "inside", { encoding: "utf8" });
-    await transaction.commit();
 
-    await expect(fs.readFile(outsidePath, "utf8")).resolves.toBe("outside");
-    expect((await fs.lstat(configFile)).isSymbolicLink()).toBe(false);
-    await expect(fs.readFile(configFile, "utf8")).resolves.toBe("inside");
-  });
 
-  it("removes partial overlay temps when base file writes fail", async () => {
-    const configFile = `${homeDir}/.poe-code/config.toml`;
-    const partialTemps: string[] = [];
-    await fs.mkdir(path.dirname(configFile), { recursive: true });
-    await fs.writeFile(configFile, "original", { encoding: "utf8" });
-    const failingFs = withWriteFileOverride(fs, async (filePath, data, options) => {
-      const filePathText = String(filePath);
-      if (filePathText.startsWith(`${configFile}.overlay-tmp-${process.pid}-`)) {
-        partialTemps.push(filePathText);
-        await fs.writeFile(filePath, "partial", options);
-        throw new Error("overlay write failed");
-      }
-      await fs.writeFile(filePath, data, options);
-    });
-    const transaction = createOverlayFileSystem(failingFs);
-
-    await transaction.fs.writeFile(configFile, "inside", { encoding: "utf8" });
-
-    await withObjectPrototypeCode("EEXIST", async () => {
-      await expect(transaction.commit()).rejects.toThrow("overlay write failed");
-    });
-
-    expect(partialTemps.length).toBeGreaterThan(0);
-    await expect(fs.readFile(configFile, "utf8")).resolves.toBe("original");
-    for (const partialTemp of partialTemps) {
-      await expect(fs.lstat(partialTemp)).rejects.toMatchObject({ code: "ENOENT" });
-    }
-  });
-
-  it("restores original symlinks and removes staged temps when overlay commit fails", async () => {
-    const outsidePath = "/outside/config.toml";
-    const configFile = `${homeDir}/.poe-code/config.toml`;
-    const laterFile = `${homeDir}/.poe-code/later.toml`;
-    const failedRenames: string[] = [];
-    const failingFs = withRenameOverride(fs, async (from, to) => {
-      if (to === laterFile) {
-        failedRenames.push(from);
-        throw createTestFsError("EIO", to);
-      }
-      await fs.rename(from, to);
-    });
-    const transaction = createOverlayFileSystem(failingFs);
-
-    await fs.mkdir(path.dirname(outsidePath), { recursive: true });
-    await fs.mkdir(path.dirname(configFile), { recursive: true });
-    await fs.writeFile(outsidePath, "outside", { encoding: "utf8" });
-    await fs.symlink(outsidePath, configFile);
-
-    await transaction.fs.writeFile(configFile, "inside", { encoding: "utf8" });
-    await transaction.fs.writeFile(laterFile, "later", { encoding: "utf8" });
-
-    await expect(transaction.commit()).rejects.toThrow("EIO");
-
-    expect((await fs.lstat(configFile)).isSymbolicLink()).toBe(true);
-    await expect(fs.readlink(configFile)).resolves.toBe(outsidePath);
-    await expect(fs.readFile(outsidePath, "utf8")).resolves.toBe("outside");
-    await expect(fs.lstat(laterFile)).rejects.toMatchObject({ code: "ENOENT" });
-    for (const failedRename of failedRenames) {
-      await expect(fs.lstat(failedRename)).rejects.toMatchObject({ code: "ENOENT" });
-    }
-  });
-
-  it("does not treat inherited lstat codes as missing overlay base entries", async () => {
-    const configFile = `${homeDir}/.poe-code/config.toml`;
-    const lstatError = new Error("overlay lstat denied");
-    await fs.mkdir(path.dirname(configFile), { recursive: true });
-    await fs.writeFile(configFile, "original", { encoding: "utf8" });
-    const failingFs = new Proxy(fs, {
-      get(target, property, receiver) {
-        if (property === "lstat") {
-          return async (filePath: string) => {
-            if (filePath === configFile) {
-              throw lstatError;
-            }
-            return target.lstat(filePath);
-          };
-        }
-        const value = Reflect.get(target, property, receiver) as unknown;
-        return typeof value === "function" ? value.bind(target) : value;
-      }
-    }) as FileSystem;
-    const transaction = createOverlayFileSystem(failingFs);
-
-    await transaction.fs.writeFile(configFile, "inside", { encoding: "utf8" });
-
-    await withObjectPrototypeCode("ENOENT", async () => {
-      await expect(transaction.hasMaterialChange()).rejects.toBe(lstatError);
-    });
-  });
 });

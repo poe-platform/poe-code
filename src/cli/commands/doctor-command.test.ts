@@ -1,10 +1,11 @@
+import { createFs } from "../../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
 import { resolveConfigPath } from "@poe-code/poe-code-config/core";
 import { createProgram } from "../program.js";
 import { saveConfiguredService } from "../../services/config.js";
 import { storeTestApiKey } from "../../../tests/test-helpers.js";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { HttpClient } from "../http.js";
 import type { CommandRunner } from "../../utils/command-checks.js";
 
@@ -39,11 +40,11 @@ const cwd = "/repo";
 const homeDir = "/home/test";
 const configPath = resolveConfigPath(homeDir);
 
-function createMemfs(): FileSystem {
-  const volume = new Volume();
-  volume.mkdirSync(`${homeDir}/.poe-code`, { recursive: true });
-  volume.mkdirSync(cwd, { recursive: true });
-  return createFsFromVolume(volume).promises as unknown as FileSystem;
+async function createMemfs(): Promise<FuseFileSystem> {
+  const fs = await createFs({}, "/home/test");
+  await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+  await mkdirFusePath(fs, cwd, { recursive: true });
+  return fs;
 }
 
 function createModelsResponse(models: Array<{ id: string; owned_by: string }>) {
@@ -103,19 +104,19 @@ function createCommandRunner(foundBinaries: string[]): CommandRunner {
 }
 
 describe("doctor command", () => {
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
   let logs: string[];
   let originalPoeApiKey: string | undefined;
   let originalExitCode: number | string | undefined;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     onTestFinished(() => stdout.mockRestore());
     originalPoeApiKey = process.env.POE_API_KEY;
     delete process.env.POE_API_KEY;
     originalExitCode = process.exitCode;
     process.exitCode = undefined;
-    fs = createMemfs();
+    fs = await createMemfs();
     logs = [];
     getThemeMock.mockReturnValue(createIdentityTheme());
   });

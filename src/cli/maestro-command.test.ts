@@ -1,6 +1,7 @@
+import { createFs } from "../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 
 const runMaestroMock = vi.hoisted(() => vi.fn());
 const runMaestroTickMock = vi.hoisted(() => vi.fn());
@@ -17,10 +18,10 @@ vi.mock("@poe-code/maestro-tui", () => ({
 
 import { createProgram } from "./program.js";
 
-function createMemFs(homeDir: string): FileSystem {
-  const vol = new Volume();
-  vol.mkdirSync(homeDir, { recursive: true });
-  return createFsFromVolume(vol).promises as unknown as FileSystem;
+async function createMemFs(homeDir: string): Promise<FuseFileSystem> {
+  const fs = await createFs({}, homeDir);
+  await mkdirFusePath(fs, homeDir, { recursive: true });
+  return fs;
 }
 
 describe("maestro command", () => {
@@ -32,12 +33,12 @@ describe("maestro command", () => {
     runMaestroTuiMock.mockReset();
   });
 
-  function createTestProgram() {
+  async function createTestProgram() {
     runMaestroMock.mockResolvedValue(async () => undefined);
     runMaestroTickMock.mockResolvedValue(undefined);
     runMaestroTuiMock.mockResolvedValue(undefined);
     return createProgram({
-      fs: createMemFs(homeDir),
+      fs: await createMemFs(homeDir),
       prompts: async () => ({}),
       env: { cwd: "/repo", homeDir },
       logger: () => {},
@@ -47,7 +48,7 @@ describe("maestro command", () => {
   }
 
   it("passes parsed args to runMaestro", async () => {
-    const program = createTestProgram();
+    const program = await createTestProgram();
 
     await program.parseAsync([
       "node",
@@ -80,7 +81,7 @@ describe("maestro command", () => {
   });
 
   it("passes --name through maestro run", async () => {
-    const program = createTestProgram();
+    const program = await createTestProgram();
 
     await program.parseAsync(["node", "cli", "maestro", "run", "--name", "bugs"]);
 
@@ -92,7 +93,7 @@ describe("maestro command", () => {
   });
 
   it("uses command defaults when optional args are omitted", async () => {
-    const program = createTestProgram();
+    const program = await createTestProgram();
 
     await program.parseAsync(["node", "cli", "maestro"]);
 
@@ -110,7 +111,7 @@ describe("maestro command", () => {
   });
 
   it("honors global yes and dry-run flags before the command", async () => {
-    const program = createTestProgram();
+    const program = await createTestProgram();
 
     await program.parseAsync(["node", "cli", "--yes", "--dry-run", "maestro"]);
 
@@ -135,7 +136,7 @@ describe("maestro command", () => {
     ["--poll-interval-ms", "1.5"],
     ["--poll-interval-ms", "abc"]
   ])("rejects invalid positive integer option %s %s", async (flag, value) => {
-    const program = createTestProgram();
+    const program = await createTestProgram();
 
     await expect(program.parseAsync(["node", "cli", "maestro", flag, value])).rejects.toThrow(
       `Invalid ${flag} "${value}". Expected a positive integer.`
@@ -144,7 +145,7 @@ describe("maestro command", () => {
   });
 
   it("accepts --config as an alias for the workflow path argument", async () => {
-    const program = createTestProgram();
+    const program = await createTestProgram();
 
     await program.parseAsync(["node", "cli", "maestro", "--config", "custom/WORKFLOW.md"]);
 
@@ -158,7 +159,7 @@ describe("maestro command", () => {
     ["yes", "--yes"],
     ["log-level", "--log-level"]
   ])("rejects positional %s that names an option with a hint", async (positional, flag) => {
-    const program = createTestProgram();
+    const program = await createTestProgram();
 
     await expect(
       program.parseAsync(["node", "cli", "maestro", positional])
@@ -166,8 +167,8 @@ describe("maestro command", () => {
     expect(runMaestroMock).not.toHaveBeenCalled();
   });
 
-  it("registers tui as a maestro subcommand", () => {
-    const program = createTestProgram();
+  it("registers tui as a maestro subcommand", async () => {
+    const program = await createTestProgram();
 
     const maestroCommand = program.commands.find((command) => command.name() === "maestro");
     const tuiCommand = maestroCommand?.commands.find((command) => command.name() === "tui");
@@ -175,8 +176,8 @@ describe("maestro command", () => {
     expect(tuiCommand?.description()).toBe("Open the Maestro interactive task explorer.");
   });
 
-  it("registers tick as a maestro subcommand", () => {
-    const program = createTestProgram();
+  it("registers tick as a maestro subcommand", async () => {
+    const program = await createTestProgram();
 
     const maestroCommand = program.commands.find((command) => command.name() === "maestro");
     const tickCommand = maestroCommand?.commands.find((command) => command.name() === "tick");
@@ -186,7 +187,7 @@ describe("maestro command", () => {
 
   it("runs maestro tick and writes emitted events as NDJSON", async () => {
     const stdout = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
-    const program = createTestProgram();
+    const program = await createTestProgram();
     runMaestroTickMock.mockImplementation(async (options) => {
       options.onEvent({ type: "tick_started", at: "2026-01-01T00:00:00.000Z" });
     });
@@ -227,7 +228,7 @@ describe("maestro command", () => {
   });
 
   it("passes --name through maestro tick", async () => {
-    const program = createTestProgram();
+    const program = await createTestProgram();
 
     await program.parseAsync([
       "node",
@@ -246,7 +247,7 @@ describe("maestro command", () => {
   });
 
   it("forwards parent --list to maestro tick when tick --list is omitted", async () => {
-    const program = createTestProgram();
+    const program = await createTestProgram();
 
     await program.parseAsync([
       "node",
@@ -273,7 +274,7 @@ describe("maestro command", () => {
   });
 
   it("forwards root dry-run to maestro tick", async () => {
-    const program = createTestProgram();
+    const program = await createTestProgram();
 
     await program.parseAsync([
       "node",
@@ -293,7 +294,7 @@ describe("maestro command", () => {
   });
 
   it("requires task and transition for maestro tick", async () => {
-    const program = createTestProgram();
+    const program = await createTestProgram();
 
     await expect(program.parseAsync(["node", "cli", "maestro", "tick"])).rejects.toThrow(
       /--task <qualifiedId>[\s\S]*--transition <fromState:toState>/
@@ -302,7 +303,7 @@ describe("maestro command", () => {
   });
 
   it("opens the Maestro TUI with --workflow forwarded as workflowPath", async () => {
-    const program = createTestProgram();
+    const program = await createTestProgram();
 
     await program.parseAsync(["node", "cli", "maestro", "tui", "--workflow", "custom/WORKFLOW.md"]);
 
@@ -313,7 +314,7 @@ describe("maestro command", () => {
   });
 
   it("opens the Maestro TUI with --config forwarded as workflowPath", async () => {
-    const program = createTestProgram();
+    const program = await createTestProgram();
 
     await program.parseAsync(["node", "cli", "maestro", "tui", "--config", "custom/WORKFLOW.md"]);
 
@@ -323,7 +324,7 @@ describe("maestro command", () => {
   });
 
   it("treats --workflow as an alias of --config for the Maestro TUI", async () => {
-    const program = createTestProgram();
+    const program = await createTestProgram();
 
     await program.parseAsync([
       "node",
@@ -339,8 +340,8 @@ describe("maestro command", () => {
     expect(runMaestroTuiMock).toHaveBeenCalledWith({ workflowPath: "custom/WORKFLOW.md" });
   });
 
-  it("documents --workflow as an alias instead of duplicating the --config description", () => {
-    const program = createTestProgram();
+  it("documents --workflow as an alias instead of duplicating the --config description", async () => {
+    const program = await createTestProgram();
 
     const tuiCommand = program.commands
       .find((command) => command.name() === "maestro")
@@ -353,7 +354,7 @@ describe("maestro command", () => {
   });
 
   it("passes --name through maestro tui", async () => {
-    const program = createTestProgram();
+    const program = await createTestProgram();
 
     await program.parseAsync(["node", "cli", "maestro", "tui", "--name", "bugs"]);
 
@@ -363,7 +364,7 @@ describe("maestro command", () => {
   it("opens the Maestro TUI without prompting when --workflow is omitted", async () => {
     const prompts = vi.fn().mockResolvedValue({});
     const program = createProgram({
-      fs: createMemFs(homeDir),
+      fs: await createMemFs(homeDir),
       prompts,
       env: { cwd: "/repo", homeDir },
       logger: () => {},
@@ -379,7 +380,7 @@ describe("maestro command", () => {
   });
 
   it("opens the Maestro TUI from the root dashboard command", async () => {
-    const program = createTestProgram();
+    const program = await createTestProgram();
 
     await program.parseAsync(["node", "cli", "dashboard", "--workflow", "custom/WORKFLOW.md"]);
 
@@ -388,7 +389,7 @@ describe("maestro command", () => {
   });
 
   it("passes --name and --config through the root dashboard command", async () => {
-    const program = createTestProgram();
+    const program = await createTestProgram();
 
     await program.parseAsync([
       "node",
@@ -409,7 +410,7 @@ describe("maestro command", () => {
   it.each(["--dry-run", "--yes", "--verbose"])(
     "names the dashboard command, not maestro tui, when rejecting global %s",
     async (flag) => {
-      const program = createTestProgram();
+      const program = await createTestProgram();
 
       await expect(program.parseAsync(["node", "cli", flag, "dashboard"])).rejects.toThrow(
         "`poe-code dashboard` only accepts --config, --workflow, or --name."
@@ -419,7 +420,7 @@ describe("maestro command", () => {
   );
 
   it("rejects unsupported Maestro TUI flags", async () => {
-    const program = createTestProgram();
+    const program = await createTestProgram();
 
     await expect(
       program.parseAsync(["node", "cli", "maestro", "tui", "--list", "backlog"])
@@ -430,7 +431,7 @@ describe("maestro command", () => {
   it.each(["--dry-run", "--yes", "--verbose"])(
     "rejects global %s when passed before the Maestro TUI command",
     async (flag) => {
-      const program = createTestProgram();
+      const program = await createTestProgram();
 
       await expect(program.parseAsync(["node", "cli", flag, "maestro", "tui"])).rejects.toThrow(
         "`poe-code maestro tui` only accepts --config, --workflow, or --name."
@@ -442,7 +443,7 @@ describe("maestro command", () => {
   it.each(["--dry-run", "--yes", "--verbose"])(
     "rejects global %s when passed after the Maestro TUI command",
     async (flag) => {
-      const program = createTestProgram();
+      const program = await createTestProgram();
 
       await expect(program.parseAsync(["node", "cli", "maestro", "tui", flag])).rejects.toThrow(
         "`poe-code maestro tui` only accepts --config, --workflow, or --name."
@@ -452,7 +453,7 @@ describe("maestro command", () => {
   );
 
   it("rejects an unsupported log level", async () => {
-    const program = createTestProgram();
+    const program = await createTestProgram();
 
     await expect(
       program.parseAsync(["node", "cli", "maestro", "--log-level", "verbose"])

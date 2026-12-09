@@ -1,8 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import path from "node:path";
-import { Volume, createFsFromVolume } from "memfs";
+import { createFs } from "../../packages/config-mutations/testing/native.js";
 import { createPoeAgentProgram, normalizePoeAgentArgv } from "./poe-agent-main.js";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 
 const spawnPoeAgentWithAcpMock = vi.hoisted(() =>
   vi.fn(() => ({
@@ -41,15 +42,10 @@ vi.mock("toolcraft-design", async (importOriginal) => {
 
 const cliCwd = "/repo";
 
-function createMemFs(): FileSystem {
-  const vol = new Volume();
-  vol.mkdirSync(cliCwd, { recursive: true });
-  return createFsFromVolume(vol).promises as unknown as FileSystem;
-}
 
-async function runProgram(args: string[], options: { fs?: FileSystem; cwd?: string } = {}): Promise<void> {
+async function runProgram(args: string[], options: { fs?: FuseFileSystem; cwd?: string } = {}): Promise<void> {
   const program = createPoeAgentProgram({
-    fs: options.fs,
+    fs: options.fs ?? await createFs(),
     cwd: options.cwd
   });
   program.exitOverride();
@@ -161,16 +157,12 @@ describe("poe-agent CLI", () => {
   });
 
   it("reads --mcp-servers from a standard .mcp.json @file", async () => {
-    const fs = createMemFs();
-    await fs.writeFile(
-      path.join(cliCwd, ".mcp.json"),
-      JSON.stringify({
+    const fs = await createFs({ "/repo/.keep": "" });
+    await writeFuseFile(fs, path.join(cliCwd, ".mcp.json"), new TextEncoder().encode(JSON.stringify({
         mcpServers: {
           "test-server": { command: "test-mcp", args: ["serve"], timeout: 15 }
         }
-      }),
-      { encoding: "utf8" }
-    );
+      })));
 
     await runProgram(["--mcp-servers", "@.mcp.json", "Test prompt"], { fs, cwd: cliCwd });
 

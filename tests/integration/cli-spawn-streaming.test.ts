@@ -1,9 +1,10 @@
+import { createFs } from "../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { spawn as spawnChildProcess } from "node:child_process";
 import { PassThrough } from "node:stream";
 import { EventEmitter } from "node:events";
-import { Volume, createFsFromVolume } from "memfs";
-import type { FileSystem } from "../../src/utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { createProgram } from "../../src/cli/program.js";
 
 vi.mock("node:child_process", async (importOriginal) => {
@@ -26,10 +27,10 @@ vi.mock("toolcraft-design", async (importOriginal) => {
 const cwd = "/repo";
 const homeDir = "/home/test";
 
-function createMemFs(): FileSystem {
-  const vol = new Volume();
-  vol.mkdirSync(`${homeDir}/.poe-code`, { recursive: true });
-  return createFsFromVolume(vol).promises as unknown as FileSystem;
+async function createMemFs(): Promise<FuseFileSystem> {
+  const fs = await createFs({}, "/home/test");
+  await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+  return fs;
 }
 
 function stripAnsi(input: string): string {
@@ -120,7 +121,7 @@ describe("CLI spawn streaming integration", () => {
     );
 
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       commandRunner: vi.fn().mockResolvedValue({ stdout: "", stderr: "", exitCode: 0 }),

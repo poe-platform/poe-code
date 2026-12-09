@@ -1,22 +1,24 @@
-import { describe, it, expect, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
-import type { FileSystem } from "../../utils/file-system.js";
+import { describe, it, expect, vi, onTestFinished } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { ValidationError } from "../errors.js";
 import { createProgram } from "../program.js";
 
 const cwd = "/repo";
 const homeDir = "/home/test";
 
-function createMemFs(): FileSystem {
-  const vol = new Volume();
-  vol.mkdirSync(homeDir, { recursive: true });
-  vol.mkdirSync(cwd, { recursive: true });
-  return createFsFromVolume(vol).promises as unknown as FileSystem;
+async function createMemFs(): Promise<FuseFileSystem> {
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await mkdirFusePath(fs, cwd, { recursive: true });
+  await mkdirFusePath(fs, homeDir, { recursive: true });
+  return fs;
 }
 
-function runCli(argv: string[]): Promise<unknown> {
+async function runCli(argv: string[]): Promise<unknown> {
   const program = createProgram({
-    fs: createMemFs(),
+    fs: await createMemFs(),
     prompts: vi.fn().mockResolvedValue({}),
     env: { cwd, homeDir },
     logger: () => {},
@@ -54,7 +56,7 @@ describe("skill commands share the unknown-agent message", () => {
 
   it("advertises alias-inclusive skill agents in help so it matches configure", async () => {
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
       env: { cwd, homeDir },
       logger: () => {},

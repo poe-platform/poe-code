@@ -1,3 +1,6 @@
+import { createFs } from "../../packages/config-mutations/testing/native.js";
+const openHost = vi.hoisted(() => vi.fn());
+vi.mock("@poe-code/safe-fs/fs/real", () => ({ openRealFuseFileSystem: openHost }));
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { Command } from "commander";
 import { CommanderError } from "commander";
@@ -44,8 +47,13 @@ describe("createCliMain", () => {
   let exitSpy: ReturnType<typeof vi.spyOn>;
   let originalEnvValue: string | undefined;
   let originalArgv: string[];
+  let originalExitCode: typeof process.exitCode;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    openHost.mockReset();
+    openHost.mockResolvedValue(await createFs());
+    originalExitCode = process.exitCode;
+    process.exitCode = undefined;
     capturedOptions = undefined;
     logErrorWithStackTrace.mockReset();
     originalEnvValue = process.env.POE_CODE_STDERR_LOGS;
@@ -59,6 +67,7 @@ describe("createCliMain", () => {
   });
 
   afterEach(() => {
+    process.exitCode = originalExitCode;
     if (originalEnvValue === undefined) {
       delete process.env.POE_CODE_STDERR_LOGS;
     } else {
@@ -81,7 +90,8 @@ describe("createCliMain", () => {
 
     const main = createCliMain(() => fakeProgram as Command);
 
-    await expect(main()).rejects.toThrow("exit:1");
+    await expect(main()).resolves.toBeUndefined();
+    expect(process.exitCode).toBe(1);
 
     expect(parseAsync).toHaveBeenCalled();
     expect(logErrorWithStackTrace).toHaveBeenCalledWith(
@@ -106,7 +116,8 @@ describe("createCliMain", () => {
     };
     const main = createCliMain(() => fakeProgram as Command);
 
-    await expect(main()).rejects.toThrow("exit:1");
+    await expect(main()).resolves.toBeUndefined();
+    expect(process.exitCode).toBe(1);
 
     expect(logErrorWithStackTrace).toHaveBeenCalledWith(
       expect.objectContaining({ message: "sandbox failure" }),
@@ -127,7 +138,8 @@ describe("createCliMain", () => {
     };
     const main = createCliMain(() => fakeProgram as Command);
 
-    await expect(main()).rejects.toThrow("exit:1");
+    await expect(main()).resolves.toBeUndefined();
+    expect(process.exitCode).toBe(1);
 
     expect(logErrorWithStackTrace).toHaveBeenCalledWith(
       expect.objectContaining({ message: rawMessage }),
@@ -167,7 +179,8 @@ describe("createCliMain", () => {
 
     const main = createCliMain(() => fakeProgram as Command);
 
-    await expect(main()).rejects.toThrow("exit:1");
+    await expect(main()).resolves.toBeUndefined();
+    expect(process.exitCode).toBe(1);
 
     expect(parseAsync).toHaveBeenCalledWith(process.argv);
     const context = logErrorWithStackTrace.mock.calls[0][2] as { argv: string[] };
@@ -203,7 +216,8 @@ describe("createCliMain", () => {
     };
     const main = createCliMain(() => fakeProgram as Command);
 
-    await expect(main()).rejects.toThrow("exit:1");
+    await expect(main()).resolves.toBeUndefined();
+    expect(process.exitCode).toBe(1);
 
     expect(logErrorWithStackTrace).not.toHaveBeenCalled();
     expect(vi.mocked(log.message)).not.toHaveBeenCalled();
@@ -219,7 +233,8 @@ describe("createCliMain", () => {
     };
     const main = createCliMain(() => fakeProgram as Command);
 
-    await expect(main()).rejects.toThrow("exit:1");
+    await expect(main()).resolves.toBeUndefined();
+    expect(process.exitCode).toBe(1);
 
     expect(logErrorWithStackTrace).not.toHaveBeenCalled();
     expect(vi.mocked(log.error)).toHaveBeenCalledWith(
@@ -239,7 +254,8 @@ describe("createCliMain", () => {
     };
     const main = createCliMain(() => fakeProgram as Command);
 
-    await expect(main()).rejects.toThrow("exit:1");
+    await expect(main()).resolves.toBeUndefined();
+    expect(process.exitCode).toBe(1);
 
     expect(logErrorWithStackTrace).not.toHaveBeenCalled();
     expect(vi.mocked(log.error)).toHaveBeenCalledWith(
@@ -262,7 +278,8 @@ describe("createCliMain", () => {
     };
     const main = createCliMain(() => fakeProgram as Command);
 
-    await expect(main()).rejects.toThrow("exit:1");
+    await expect(main()).resolves.toBeUndefined();
+    expect(process.exitCode).toBe(1);
 
     expect(logErrorWithStackTrace).not.toHaveBeenCalled();
     expect(vi.mocked(log.error)).toHaveBeenCalledWith("No editor found. Set $EDITOR.");
@@ -279,7 +296,8 @@ describe("createCliMain", () => {
     };
     const main = createCliMain(() => fakeProgram as Command);
 
-    await expect(main()).rejects.toThrow("exit:1");
+    await expect(main()).resolves.toBeUndefined();
+    expect(process.exitCode).toBe(1);
 
     expect(logErrorWithStackTrace).not.toHaveBeenCalled();
     expect(vi.mocked(log.error)).not.toHaveBeenCalled();
@@ -297,7 +315,8 @@ describe("createCliMain", () => {
     };
     const main = createCliMain(() => fakeProgram as Command);
 
-    await expect(main()).rejects.toThrow("exit:1");
+    await expect(main()).resolves.toBeUndefined();
+    expect(process.exitCode).toBe(1);
 
     expect(logErrorWithStackTrace).toHaveBeenCalled();
   });
@@ -333,7 +352,8 @@ describe("createCliMain", () => {
 
     const main = createCliMain(() => fakeProgram as Command);
 
-    await expect(main()).rejects.toThrow("exit:1");
+    await expect(main()).resolves.toBeUndefined();
+    expect(process.exitCode).toBe(1);
 
     expect(logErrorWithStackTrace).toHaveBeenCalledWith(
       expect.any(Error),

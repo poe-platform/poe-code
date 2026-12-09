@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
 import { homedir } from "node:os";
 import { randomUUID } from "node:crypto";
@@ -52,7 +53,7 @@ import type { SpawnCommandOptions } from "../../providers/spawn-options.js";
 import { formatSpawnDryRunMessage, resolveConfiguredModel } from "../../sdk/spawn-core.js";
 import { spawn as spawnSdk } from "../../sdk/spawn.js";
 import { spawnAutonomous } from "../../sdk/autonomous.js";
-import type { FileSystem } from "../../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { OperationCancelledError, ValidationError } from "../errors.js";
 import { requireNonEmpty } from "../options.js";
 import { resolveSpawnWorkspace } from "../../workspace/resolve-spawn-workspace.js";
@@ -646,7 +647,7 @@ function formatDetachedJob(detached: { jobId: string; envId: string }): string {
   return `job started: ${detached.jobId}\nsandbox: ${detached.envId}\ndetached.`;
 }
 
-async function resolvePromptInput(input: string, fs: FileSystem, baseDir: string): Promise<string> {
+async function resolvePromptInput(input: string, fs: FuseFileSystem, baseDir: string): Promise<string> {
   if (!input.startsWith("@")) {
     return input;
   }
@@ -660,7 +661,7 @@ async function resolvePromptInput(input: string, fs: FileSystem, baseDir: string
 
   let contents: string;
   try {
-    contents = await fs.readFile(filePath, "utf8");
+    contents = await readFuseFile(fs, filePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
   } catch (error) {
     throw new ValidationError(
       `prompt could not read file "${filePath}": ${(error as Error).message}`

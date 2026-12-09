@@ -1,8 +1,15 @@
+import {
+  mkdirFusePath,
+  symlinkFusePath,
+  statFusePath,
+  writeFuseFile,
+  readFuseFile
+} from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, beforeEach } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { createFs } from "../../packages/config-mutations/testing/native.js";
 import path from "node:path";
 import { resolveConfigPath } from "@poe-code/poe-code-config/core";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import {
   loadConfiguredServices,
   saveConfiguredService,
@@ -12,18 +19,13 @@ import {
   loadConfig
 } from "./config.js";
 
-function createMemFs(): FileSystem {
-  const vol = new Volume();
-  return createFsFromVolume(vol).promises as unknown as FileSystem;
-}
-
 describe("config.ts — saveConfig / loadConfig", () => {
   const configPath = resolveConfigPath("/home/user");
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
 
   beforeEach(async () => {
-    fs = createMemFs();
-    await fs.mkdir(path.dirname(configPath), { recursive: true });
+    fs = await createFs();
+    await mkdirFusePath(fs, path.dirname(configPath), { recursive: true });
   });
 
   it("saves and loads an API key", async () => {
@@ -43,37 +45,41 @@ describe("config.ts — saveConfig / loadConfig", () => {
 
   it("does not write global config through a symlinked state directory", async () => {
     const outsidePath = "/outside/config.json";
-    fs = createMemFs();
-    await fs.mkdir("/home/user", { recursive: true });
-    await fs.mkdir("/outside", { recursive: true });
-    await fs.symlink("/outside", path.dirname(configPath));
+    fs = await createFs();
+    await mkdirFusePath(fs, "/home/user", { recursive: true });
+    await mkdirFusePath(fs, "/outside", { recursive: true });
+    await symlinkFusePath(fs, "/outside", path.dirname(configPath));
 
     await expect(saveConfig({ fs, filePath: configPath, apiKey: "sk-test" })).rejects.toThrow(
       "symbolic link"
     );
-    await expect(fs.stat(outsidePath)).rejects.toBeTruthy();
+    await expect(statFusePath(fs, outsidePath)).rejects.toBeTruthy();
   });
 
   it("does not delete global config through a symlinked state directory", async () => {
     const outsidePath = "/outside/config.json";
-    fs = createMemFs();
-    await fs.mkdir("/home/user", { recursive: true });
-    await fs.mkdir("/outside", { recursive: true });
-    await fs.writeFile(outsidePath, "outside", { encoding: "utf8" });
-    await fs.symlink("/outside", path.dirname(configPath));
+    fs = await createFs();
+    await mkdirFusePath(fs, "/home/user", { recursive: true });
+    await mkdirFusePath(fs, "/outside", { recursive: true });
+    await writeFuseFile(fs, outsidePath, new TextEncoder().encode("outside"));
+    await symlinkFusePath(fs, "/outside", path.dirname(configPath));
 
     await expect(deleteConfig({ fs, filePath: configPath })).rejects.toThrow("symbolic link");
-    await expect(fs.readFile(outsidePath, "utf8")).resolves.toBe("outside");
+    await expect(
+      readFuseFile(fs, outsidePath).then((bytes) =>
+        new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
+      )
+    ).resolves.toBe("outside");
   });
 });
 
 describe("config.ts — loadConfiguredServices / saveConfiguredService", () => {
   const configPath = resolveConfigPath("/home/user");
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
 
   beforeEach(async () => {
-    fs = createMemFs();
-    await fs.mkdir(path.dirname(configPath), { recursive: true });
+    fs = await createFs();
+    await mkdirFusePath(fs, path.dirname(configPath), { recursive: true });
   });
 
   it("saves and loads configured service metadata", async () => {
@@ -124,7 +130,7 @@ describe("config.ts — loadConfiguredServices / saveConfiguredService", () => {
         codex: { files: ["/home/user/.codex/config.toml"] }
       }
     };
-    await fs.writeFile(configPath, JSON.stringify(raw, null, 2), { encoding: "utf8" });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(JSON.stringify(raw, null, 2)));
 
     const services = await loadConfiguredServices({ fs, filePath: configPath });
     expect(services["codex"]!.provider).toBe("poe");
@@ -136,7 +142,7 @@ describe("config.ts — loadConfiguredServices / saveConfiguredService", () => {
         codex: { files: [], provider: "anthropic" }
       }
     };
-    await fs.writeFile(configPath, JSON.stringify(raw, null, 2), { encoding: "utf8" });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(JSON.stringify(raw, null, 2)));
     const warn = vi.fn();
 
     const services = await loadConfiguredServices({ fs, filePath: configPath, warn });

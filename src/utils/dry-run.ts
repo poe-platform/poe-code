@@ -1,9 +1,9 @@
-import { Buffer } from "node:buffer";
 import { basename } from "node:path";
 import { createTwoFilesPatch } from "diff";
 import chalk from "chalk";
-import { isNotFound, pathExists } from "@poe-code/config-mutations";
-import type { FileSystem } from "./file-system.js";
+import { posixPath, type FuseFileSystem, type FuseInode, type FuseFileHandle, type FsOptions } from "@poe-code/safe-fs/contracts";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createOverlayFuseFileSystem } from "@poe-code/safe-fs/fs/overlay";
 
 const REDACTED_PLACEHOLDER = "<redacted>";
 const SENSITIVE_KEYS = [
@@ -97,100 +97,182 @@ export class DryRunRecorder {
 }
 
 export function createDryRunFileSystem(
-  base: FileSystem,
+  base: FuseFileSystem,
   recorder: DryRunRecorder
-): FileSystem {
-  const proxy: Partial<FileSystem> = {
-    async readFile(path: string, encoding?: BufferEncoding): Promise<any> {
-      if (encoding) {
-        return base.readFile(path, encoding);
+): FuseFileSystem {
+  const upper = createMemoryFuseFileSystem();
+  const fs = createOverlayFuseFileSystem({ lower: base, upper });
+  // Names are diagnostics only. Keep their lineage so retained handles follow
+  // preview renames without ever resolving a diagnostic name for authority.
+  interface DisplayEntry { parent?: DisplayEntry; name: string }
+  const names = new WeakMap<FuseInode, DisplayEntry>();
+  names.set(fs.root, { name: "/" });
+  const pending = new Map<FuseFileHandle, { entry: DisplayEntry; previousContent: string | null }>();
+  const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+  const displayPath = (entry: DisplayEntry): string => entry.parent
+    ? posixPath.join(displayPath(entry.parent), entry.name) : entry.name;
+  const childName = (parent: FuseInode, name: Uint8Array): DisplayEntry | undefined => {
+    const parentName = names.get(parent);
+    return parentName ? { parent: parentName, name: decoder.decode(name) } : undefined;
+  };
+  const remember = (ino: FuseInode, entry: DisplayEntry | undefined): void => {
+    if (!entry) return;
+    const previous = names.get(ino);
+    if (previous) Object.assign(previous, entry);
+    else names.set(ino, entry);
+  };
+  // Read through retained authority. Display paths are never used to acquire files.
+  const readText = async (ino: FuseInode, options: FsOptions = {}): Promise<string | null> => {
+    options.signal?.throwIfAborted();
+    try {
+      if ((await fs.getattr(ino, undefined, options)).type !== "file") return null;
+      const fh = await fs.open(ino, { ...options, access: "read" });
+      try {
+        const text = new TextDecoder("utf-8", { ignoreBOM: true });
+        let result = "", offset = 0n;
+        while (true) {
+          const bytes = await fs.read(ino, fh, offset, 65_536, options);
+          if (bytes.length === 0) return result + text.decode();
+          result += text.decode(bytes, { stream: true });
+          offset += BigInt(bytes.length);
+        }
+      } finally {
+        await fs.release(ino, fh);
       }
-      return base.readFile(path);
-    },
-    async writeFile(
-      path: string,
-      data: string | NodeJS.ArrayBufferView,
-      options?: { encoding?: BufferEncoding }
-    ): Promise<void> {
-      const previousContent = await tryReadText(base, path);
-      const nextContent = formatData(data, options?.encoding);
-      recorder.record({
-        type: "writeFile",
-        path,
-        nextContent,
-        previousContent
-      });
-    },
-    async symlink(target: string, path: string): Promise<void> {
-      recorder.record({ type: "symlink", target, path });
-    },
-    async readlink(path: string): Promise<string> {
-      return base.readlink(path);
-    },
-    async realpath(path: string): Promise<string> {
-      return base.realpath(path);
-    },
-    async mkdir(
-      path: string,
-      options?: { recursive?: boolean }
-    ): Promise<void> {
-      recorder.record({
-        type: "mkdir",
-        path,
-        options,
-        // Matches how the mutation layer itself decides the mkdir is a no-op.
-        existing: await pathExists(base, path)
-      });
-    },
-    async stat(path: string) {
-      return base.stat(path);
-    },
-    async lstat(path: string) {
-      return base.lstat(path);
-    },
-    async rename(from: string, to: string): Promise<void> {
-      const staged = recorder.takeStagedWrite(from);
-      if (staged) {
-        recorder.record({
-          type: "writeFile",
-          path: to,
-          nextContent: staged.nextContent,
-          previousContent: await tryReadText(base, to)
-        });
-        return;
-      }
-      recorder.record({ type: "rename", from, to });
-    },
-    async unlink(path: string): Promise<void> {
-      recorder.record({ type: "unlink", path });
-    },
-    async readdir(path: string): Promise<string[]> {
-      return base.readdir(path);
+    } catch {
+      options.signal?.throwIfAborted();
+      return null;
     }
   };
-
-  if (typeof base.rm === "function") {
-    proxy.rm = async (
-      path: string,
-      options?: { recursive?: boolean; force?: boolean }
-    ): Promise<void> => {
-      recorder.record({ type: "rm", path, options });
-    };
-  }
-
-  if (typeof base.copyFile === "function") {
-    proxy.copyFile = async (from: string, to: string) => {
-      recorder.record({ type: "copyFile", from, to });
-    };
-  }
-
-  if (typeof base.chmod === "function") {
-    proxy.chmod = async (target: string, mode: number) => {
-      recorder.record({ type: "chmod", path: target, mode });
-    };
-  }
-
-  return proxy as FileSystem;
+  const readEntry = async (parent: FuseInode, name: Uint8Array, options: FsOptions = {}): Promise<string | null> => {
+    options.signal?.throwIfAborted();
+    try {
+      const entry = await fs.lookup(parent, name, options);
+      try { return await readText(entry.ino, options); }
+      finally { await fs.forget(entry.ino, 1); }
+    } catch { options.signal?.throwIfAborted(); return null; }
+  };
+  const beginWrite = async (ino: FuseInode, fh: FuseFileHandle, options: FsOptions = {}): Promise<void> => {
+    options.signal?.throwIfAborted();
+    const entry = names.get(ino);
+    if (entry && !pending.has(fh)) pending.set(fh, { entry, previousContent: await readText(ino, options) });
+  };
+  let destruction: Promise<void> | undefined;
+  return {
+    ...fs,
+    async lookup(parent, name, options) {
+      const entry = await fs.lookup(parent, name, options);
+      remember(entry.ino, childName(parent, name));
+      return entry;
+    },
+    async create(parent, name, options) {
+      const previousContent = await readEntry(parent, name, options);
+      const entry = await fs.create!(parent, name, options);
+      const display = childName(parent, name);
+      remember(entry.ino, display);
+      if (display) pending.set(entry.fh, { entry: display, previousContent });
+      return entry;
+    },
+    async write(ino, fh, offset, bytes, options) {
+      await beginWrite(ino, fh, options);
+      return fs.write!(ino, fh, offset, bytes, options);
+    },
+    async append(ino, fh, bytes, options) {
+      await beginWrite(ino, fh, options);
+      return fs.append!(ino, fh, bytes, options);
+    },
+    async setattr(ino, changes, fh, options) {
+      options?.signal?.throwIfAborted();
+      const entry = names.get(ino);
+      let previousContent: string | null = null;
+      if (entry && changes.size !== undefined) {
+        if (fh !== undefined) await beginWrite(ino, fh, options);
+        else previousContent = await readText(ino, options);
+      }
+      const result = await fs.setattr!(ino, changes, fh, options);
+      if (entry) {
+        const path = displayPath(entry);
+        if (changes.mode !== undefined) recorder.record({ type: "chmod", path, mode: changes.mode });
+        if (changes.size !== undefined && fh === undefined) recorder.record({ type: "writeFile", path, previousContent, nextContent: await readText(ino) ?? "" });
+      }
+      return result;
+    },
+    async release(ino, fh) {
+      const change = pending.get(fh);
+      pending.delete(fh);
+      try {
+        if (change) recorder.record({ type: "writeFile", path: displayPath(change.entry), previousContent: change.previousContent, nextContent: await readText(ino) ?? "" });
+      } finally {
+        await fs.release(ino, fh);
+      }
+    },
+    async mkdir(parent, name, mode, options) {
+      const result = await fs.mkdir!(parent, name, mode, options);
+      const entry = childName(parent, name);
+      remember(result.ino, entry);
+      if (entry) recorder.record({ type: "mkdir", path: displayPath(entry) });
+      return result;
+    },
+    async symlink(parent, name, target, options) {
+      const result = await fs.symlink!(parent, name, target, options);
+      const entry = childName(parent, name);
+      remember(result.ino, entry);
+      if (entry) recorder.record({ type: "symlink", path: displayPath(entry), target: decoder.decode(target) });
+      return result;
+    },
+    async publish(parent, name, source, options) {
+      const previousContent = await readEntry(parent, name, options);
+      const result = await fs.publish!(parent, name, source, options);
+      const entry = childName(parent, name);
+      remember(result.ino, entry);
+      if (entry) recorder.record({ type: "writeFile", path: displayPath(entry), previousContent, nextContent: await readText(result.ino) ?? "" });
+      return result;
+    },
+    async publishSymlink(parent, name, target, options) {
+      const result = await fs.publishSymlink!(parent, name, target, options);
+      const entry = childName(parent, name);
+      remember(result.ino, entry);
+      if (entry) recorder.record({ type: "symlink", path: displayPath(entry), target: decoder.decode(target) });
+      return result;
+    },
+    async rename(parent, name, destination, newName, options) {
+      const fromEntry = childName(parent, name), toEntry = childName(destination, newName);
+      const previousContent = await readEntry(destination, newName, options);
+      const source = await fs.lookup(parent, name, options);
+      try {
+        await fs.rename!(parent, name, destination, newName, options);
+        remember(source.ino, toEntry);
+        if (fromEntry && toEntry) {
+          const from = displayPath(fromEntry), to = displayPath(toEntry);
+          const staged = recorder.takeStagedWrite(from);
+          recorder.record(staged ? { type: "writeFile", path: to, previousContent, nextContent: staged.nextContent } : { type: "rename", from, to });
+        }
+      } finally { await fs.forget(source.ino, 1); }
+    },
+    async unlink(parent, name, options) {
+      const result = await fs.unlink!(parent, name, options);
+      const entry = childName(parent, name);
+      if (entry) recorder.record({ type: "unlink", path: displayPath(entry) });
+      return result;
+    },
+    async rmdir(parent, name, options) {
+      const result = await fs.rmdir!(parent, name, options);
+      const entry = childName(parent, name);
+      if (entry) recorder.record({ type: "rm", path: displayPath(entry), options: { recursive: true } });
+      return result;
+    },
+    destroy() {
+      return destruction ??= (async () => {
+        let failed = false;
+        try { await fs.destroy(); }
+        catch (error) { failed = true; throw error; }
+        finally {
+          pending.clear();
+          await upper.destroy().catch(error => { if (!failed) throw error; });
+        }
+      })();
+    }
+  };
 }
 
 export function formatDryRunOperations(
@@ -612,38 +694,4 @@ export function describesChange(operation: DryRunOperation): boolean {
     return operation.existing !== true;
   }
   return true;
-}
-
-async function tryReadText(
-  base: FileSystem,
-  path: string
-): Promise<string | null> {
-  try {
-    return await base.readFile(path, "utf8");
-  } catch (error) {
-    if (isNotFound(error)) {
-      return null;
-    }
-    return null;
-  }
-}
-
-function formatData(
-  data: string | NodeJS.ArrayBufferView,
-  encoding: BufferEncoding = "utf8"
-): string {
-  if (typeof data === "string") {
-    return data;
-  }
-
-  try {
-    const buffer = bufferFromView(data);
-    return buffer.toString(encoding);
-  } catch {
-    return `<binary data (${data.byteLength} bytes)>`;
-  }
-}
-
-function bufferFromView(view: NodeJS.ArrayBufferView): Buffer {
-  return Buffer.from(view.buffer, view.byteOffset, view.byteLength);
 }

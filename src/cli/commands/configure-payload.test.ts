@@ -1,9 +1,10 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createConfigurePayload } from "./configure-payload.js";
 import { createCliContainer } from "../container.js";
 import { createHomeFs, createTestProgram } from "../../../tests/test-helpers.js";
 import { createExecutionResources, buildProviderContext, type CommandFlags } from "./shared.js";
-import type { FileSystem } from "../../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { createProviderStub } from "../../../tests/provider-stub.js";
 import { resolveServicesConfigPath } from "@poe-code/poe-code-config/core";
 
@@ -12,7 +13,7 @@ const homeDir = "/home/test";
 
 const defaultFlags: CommandFlags = { dryRun: false, assumeYes: true, verbose: false };
 
-function createContainer(fs: FileSystem) {
+function createContainer(fs: FuseFileSystem) {
   return createCliContainer({
     fs,
     prompts: vi.fn().mockResolvedValue({}),
@@ -21,7 +22,7 @@ function createContainer(fs: FileSystem) {
   });
 }
 
-function createLoggingContainer(fs: FileSystem, lines: string[]) {
+function createLoggingContainer(fs: FuseFileSystem, lines: string[]) {
   return createCliContainer({
     fs,
     prompts: vi.fn().mockResolvedValue({}),
@@ -33,10 +34,10 @@ function createLoggingContainer(fs: FileSystem, lines: string[]) {
 }
 
 describe("createConfigurePayload — ActiveProvider fields", () => {
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
 
-  beforeEach(() => {
-    fs = createHomeFs(homeDir);
+  beforeEach(async () => {
+    fs = await createHomeFs(homeDir);
     createTestProgram();
   });
 
@@ -110,10 +111,8 @@ describe("createConfigurePayload — ActiveProvider fields", () => {
     const container = createContainer(fs);
     vi.spyOn(container.options, "resolveApiKey").mockResolvedValue("sk-test");
     const servicesConfigPath = resolveServicesConfigPath(homeDir);
-    await fs.mkdir(`${homeDir}/.config/poe-code`, { recursive: true });
-    await fs.writeFile(
-      servicesConfigPath,
-      JSON.stringify(
+    await mkdirFusePath(fs, `${homeDir}/.config/poe-code`, { recursive: true });
+    await writeFuseFile(fs, servicesConfigPath, new TextEncoder().encode(JSON.stringify(
         {
           providers: {
             poe: {
@@ -125,9 +124,7 @@ describe("createConfigurePayload — ActiveProvider fields", () => {
         },
         null,
         2
-      ) + "\n",
-      "utf8"
-    );
+      ) + "\n"));
 
     const adapter = container.registry.require("claude-code");
     const resources = createExecutionResources(container, defaultFlags, "test");
@@ -206,7 +203,7 @@ describe("createConfigurePayload — ActiveProvider fields", () => {
 
 describe("createConfigurePayload — model-free configuration", () => {
   it("rejects configure-time model selection", async () => {
-    const fs = createHomeFs(homeDir);
+    const fs = await createHomeFs(homeDir);
     const container = createContainer(fs);
     vi.spyOn(container.options, "resolveApiKey").mockResolvedValue("sk-test");
     const adapter = container.registry.require("claude-code");
@@ -225,7 +222,7 @@ describe("createConfigurePayload — model-free configuration", () => {
   });
 
   it("still accepts provider-independent reasoning configuration", async () => {
-    const fs = createHomeFs(homeDir);
+    const fs = await createHomeFs(homeDir);
     const container = createContainer(fs);
     vi.spyOn(container.options, "resolveApiKey").mockResolvedValue("sk-test");
     const adapter = container.registry.require("claude-code");

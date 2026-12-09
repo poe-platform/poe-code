@@ -1,10 +1,11 @@
+import { createFs } from "../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
 import type { ExperimentRunOptions } from "@poe-code/experiment-loop";
-import { Volume, createFsFromVolume } from "memfs";
 import path from "node:path";
 import { resolveConfigPath } from "@poe-code/poe-code-config/core";
 import { createCliContainer, type CliDependencies } from "../cli/container.js";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type {
   CommandRunner,
   CommandRunnerOptions,
@@ -376,11 +377,11 @@ describe("launch sdk", () => {
 const cwd = "/repo";
 const homeDir = "/home/test";
 
-function createMemFs(): FileSystem {
-  const vol = new Volume();
-  vol.mkdirSync(homeDir, { recursive: true });
-  vol.mkdirSync(`${homeDir}/.poe-code`, { recursive: true });
-  return createFsFromVolume(vol).promises as unknown as FileSystem;
+async function createMemFs(): Promise<FuseFileSystem> {
+  const fs = await createFs({}, homeDir);
+  await mkdirFusePath(fs, homeDir, { recursive: true });
+  await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+  return fs;
 }
 
 interface CommandCall {
@@ -404,15 +405,15 @@ function createCommandRunnerStub(
   return { runner, calls };
 }
 
-function createContainerWithDependencies(overrides: Partial<CliDependencies> = {}): {
+async function createContainerWithDependencies(overrides: Partial<CliDependencies> = {}): Promise<{
   container: ReturnType<typeof createCliContainer>;
   logs: string[];
   commandCalls: CommandCall[];
-} {
+}> {
   const logs: string[] = [];
   const { runner, calls } = createCommandRunnerStub();
   const container = createCliContainer({
-    fs: overrides.fs ?? createMemFs(),
+    fs: overrides.fs ?? await createMemFs(),
     prompts: overrides.prompts ?? vi.fn().mockResolvedValue({}),
     env: overrides.env ?? { cwd, homeDir },
     commandRunner: overrides.commandRunner ?? runner,
@@ -426,10 +427,10 @@ function createContainerWithDependencies(overrides: Partial<CliDependencies> = {
 }
 
 describe("spawnCore", () => {
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
 
-  beforeEach(() => {
-    fs = createMemFs();
+  beforeEach(async () => {
+    fs = await createMemFs();
     vi.clearAllMocks();
     vi.mocked(resolveWorkspace).mockReset();
     vi.mocked(resolveWorkspace).mockImplementation(async (input, options) => ({
@@ -439,13 +440,9 @@ describe("spawnCore", () => {
   });
 
   it("prefers explicit model over configured values", async () => {
-    await fs.writeFile(
-      resolveConfigPath(homeDir),
-      `${JSON.stringify({ models: { default: "anthropic/claude-opus-4.7", opencode: "openai/gpt-5.4" } }, null, 2)}\n`,
-      { encoding: "utf8" }
-    );
+    await writeFuseFile(fs, resolveConfigPath(homeDir), new TextEncoder().encode(`${JSON.stringify({ models: { default: "anthropic/claude-opus-4.7", opencode: "openai/gpt-5.4" } }, null, 2)}\n`));
 
-    const { container } = createContainerWithDependencies({ fs });
+    const { container } = await createContainerWithDependencies({ fs });
 
     await expect(
       resolveConfiguredModel(container, "opencode", "google/gemini-3-pro")
@@ -453,41 +450,35 @@ describe("spawnCore", () => {
   });
 
   it("ignores the global configured model when no explicit model exists", async () => {
-    await fs.writeFile(
-      resolveConfigPath(homeDir),
-      `${JSON.stringify({ models: { default: "anthropic/claude-opus-4.7" } }, null, 2)}\n`,
-      { encoding: "utf8" }
-    );
+    await writeFuseFile(fs, resolveConfigPath(homeDir), new TextEncoder().encode(`${JSON.stringify({ models: { default: "anthropic/claude-opus-4.7" } }, null, 2)}\n`));
 
-    const { container } = createContainerWithDependencies({ fs });
+    const { container } = await createContainerWithDependencies({ fs });
 
     await expect(resolveConfiguredModel(container, "opencode")).resolves.toBeUndefined();
   });
 
   it("leaves the model unset when no explicit or configured model exists", async () => {
-    const { container } = createContainerWithDependencies({ fs });
+    const { container } = await createContainerWithDependencies({ fs });
 
     await expect(resolveConfiguredModel(container, "opencode")).resolves.toBeUndefined();
   });
 
   async function ensureIsolatedConfig(service: string): Promise<void> {
     if (service === "codex") {
-      await fs.mkdir(`${homeDir}/.poe-code/codex`, { recursive: true });
-      await fs.writeFile(`${homeDir}/.poe-code/codex/config.toml`, "", { encoding: "utf8" });
+      await mkdirFusePath(fs, `${homeDir}/.poe-code/codex`, { recursive: true });
+      await writeFuseFile(fs, `${homeDir}/.poe-code/codex/config.toml`, new TextEncoder().encode(""));
       return;
     }
     if (service === "opencode") {
-      await fs.mkdir(`${homeDir}/.poe-code/opencode/.config/opencode`, {
+      await mkdirFusePath(fs, `${homeDir}/.poe-code/opencode/.config/opencode`, {
         recursive: true
       });
-      await fs.writeFile(`${homeDir}/.poe-code/opencode/.config/opencode/config.json`, "{}", {
-        encoding: "utf8"
-      });
+      await writeFuseFile(fs, `${homeDir}/.poe-code/opencode/.config/opencode/config.json`, new TextEncoder().encode("{}"));
     }
   }
 
   it("throws error for unknown agent", async () => {
-    const { container } = createContainerWithDependencies({ fs });
+    const { container } = await createContainerWithDependencies({ fs });
 
     await expect(spawnCore(container, "unknown-service", { prompt: "test" })).rejects.toThrow(
       /^Unknown agent "unknown-service"\. Agents supporting spawn: /
@@ -500,7 +491,7 @@ describe("spawnCore", () => {
       stderr: "error text",
       exitCode: 0
     });
-    const { container } = createContainerWithDependencies({
+    const { container } = await createContainerWithDependencies({
       fs,
       commandRunner: runner
     });
@@ -523,13 +514,9 @@ describe("spawnCore", () => {
       stderr: "",
       exitCode: 0
     });
-    await fs.writeFile(
-      resolveConfigPath(homeDir),
-      `${JSON.stringify({ models: { opencode: "openai/gpt-5.4" } }, null, 2)}\n`,
-      { encoding: "utf8" }
-    );
+    await writeFuseFile(fs, resolveConfigPath(homeDir), new TextEncoder().encode(`${JSON.stringify({ models: { opencode: "openai/gpt-5.4" } }, null, 2)}\n`));
 
-    const { container } = createContainerWithDependencies({
+    const { container } = await createContainerWithDependencies({
       fs,
       commandRunner: runner
     });
@@ -550,7 +537,7 @@ describe("spawnCore", () => {
       stderr: "",
       exitCode: 0
     });
-    const { container } = createContainerWithDependencies({
+    const { container } = await createContainerWithDependencies({
       fs,
       commandRunner: runner
     });
@@ -570,7 +557,7 @@ describe("spawnCore", () => {
 
   it("passes per-invocation environment overrides to providers", async () => {
     const { runner, calls } = createCommandRunnerStub();
-    const { container } = createContainerWithDependencies({
+    const { container } = await createContainerWithDependencies({
       fs,
       commandRunner: runner
     });
@@ -585,7 +572,7 @@ describe("spawnCore", () => {
   });
 
   it("handles dry run mode", async () => {
-    const { container, logs } = createContainerWithDependencies({ fs });
+    const { container, logs } = await createContainerWithDependencies({ fs });
     await ensureIsolatedConfig("opencode");
     const prompt = "investigate token=sk-dry-run-secret";
 
@@ -608,7 +595,7 @@ describe("spawnCore", () => {
   });
 
   it("does not resolve workspace locators during dry run", async () => {
-    const { container, logs } = createContainerWithDependencies({ fs });
+    const { container, logs } = await createContainerWithDependencies({ fs });
     await ensureIsolatedConfig("opencode");
 
     const result = await spawnCore(
@@ -636,7 +623,7 @@ describe("spawnCore", () => {
       stderr: "",
       exitCode: 0
     });
-    const { container } = createContainerWithDependencies({
+    const { container } = await createContainerWithDependencies({
       fs,
       commandRunner: runner
     });
@@ -658,7 +645,7 @@ describe("spawnCore", () => {
       stderr: "",
       exitCode: 0
     });
-    const { container } = createContainerWithDependencies({
+    const { container } = await createContainerWithDependencies({
       fs,
       commandRunner: runner
     });
@@ -684,7 +671,7 @@ describe("spawnCore", () => {
       stderr: "",
       exitCode: 0
     });
-    const { container } = createContainerWithDependencies({
+    const { container } = await createContainerWithDependencies({
       fs,
       commandRunner: runner
     });
@@ -712,7 +699,7 @@ describe("spawnCore", () => {
       locator: { scheme: "github", owner: "poe-platform", repo: "poe-code" }
     });
     const { runner } = createCommandRunnerStub();
-    const { container } = createContainerWithDependencies({ fs, commandRunner: runner });
+    const { container } = await createContainerWithDependencies({ fs, commandRunner: runner });
     await ensureIsolatedConfig("opencode");
 
     await spawnCore(container, "opencode", {
@@ -739,7 +726,7 @@ describe("spawnCore", () => {
       stderr: "",
       exitCode: 0
     });
-    const { container } = createContainerWithDependencies({ fs, commandRunner: runner });
+    const { container } = await createContainerWithDependencies({ fs, commandRunner: runner });
     await ensureIsolatedConfig("opencode");
 
     await expect(
@@ -752,7 +739,7 @@ describe("spawnCore", () => {
   });
 
   it("returns empty result when provider returns void", async () => {
-    const { container } = createContainerWithDependencies({ fs });
+    const { container } = await createContainerWithDependencies({ fs });
 
     const originalGet = container.registry.get.bind(container.registry);
     vi.spyOn(container.registry, "get").mockImplementation((name) => {

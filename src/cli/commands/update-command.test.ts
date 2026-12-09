@@ -1,7 +1,8 @@
+import { createFs } from "../../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
 import { createProgram } from "../program.js";
-import type { FileSystem } from "../../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { HttpClient } from "../http.js";
 
 const withSpinnerMock = vi.hoisted(() =>
@@ -19,11 +20,11 @@ vi.mock("toolcraft-design", async (importOriginal) => {
 const cwd = "/repo";
 const homeDir = "/home/test";
 
-function createMemFs(): FileSystem {
-  const vol = new Volume();
-  vol.mkdirSync(homeDir, { recursive: true });
-  vol.mkdirSync(cwd, { recursive: true });
-  return createFsFromVolume(vol).promises as unknown as FileSystem;
+async function createMemFs(): Promise<FuseFileSystem> {
+  const fs = await createFs({}, homeDir);
+  await mkdirFusePath(fs, homeDir, { recursive: true });
+  await mkdirFusePath(fs, cwd, { recursive: true });
+  return fs;
 }
 
 function createHttpClient(latestVersion: string): HttpClient {
@@ -39,9 +40,9 @@ describe("update command", () => {
     withSpinnerMock.mockClear();
   });
 
-  it("registers update in the root command and root help", () => {
+  it("registers update in the root command and root help", async () => {
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: async () => ({}),
       env: { cwd, homeDir },
       logger: () => {},
@@ -57,7 +58,7 @@ describe("update command", () => {
     const logs: string[] = [];
     const commandRunner = vi.fn();
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: async () => ({}),
       env: { cwd, homeDir },
       logger: (message) => logs.push(message),
@@ -75,7 +76,7 @@ describe("update command", () => {
     const logs: string[] = [];
     const commandRunner = vi.fn(async () => ({ exitCode: 0, stdout: "updated", stderr: "" }));
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: async () => ({}),
       env: {
         cwd,
@@ -103,7 +104,7 @@ describe("update command", () => {
     const logs: string[] = [];
     const commandRunner = vi.fn(async () => ({ exitCode: 0, stdout: "updated", stderr: "" }));
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: async () => ({}),
       env: { cwd, homeDir },
       logger: (message) => logs.push(message),
@@ -120,7 +121,7 @@ describe("update command", () => {
   it("supports overriding package manager detection", async () => {
     const commandRunner = vi.fn(async () => ({ exitCode: 0, stdout: "updated", stderr: "" }));
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: async () => ({}),
       env: {
         cwd,

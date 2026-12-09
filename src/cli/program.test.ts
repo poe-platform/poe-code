@@ -1,14 +1,15 @@
+import { createFs } from "../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { stripVTControlCharacters } from "node:util";
 import { CommanderError } from "commander";
-import { Volume, createFsFromVolume } from "memfs";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { createProgram } from "./program.js";
 
-function createMemFs(homeDir: string): FileSystem {
-  const vol = new Volume();
-  vol.mkdirSync(homeDir, { recursive: true });
-  return createFsFromVolume(vol).promises as unknown as FileSystem;
+async function createMemFs(homeDir: string): Promise<FuseFileSystem> {
+  const fs = await createFs({}, homeDir);
+  await mkdirFusePath(fs, homeDir, { recursive: true });
+  return fs;
 }
 
 describe("createProgram", () => {
@@ -20,8 +21,8 @@ describe("createProgram", () => {
     vi.restoreAllMocks();
   });
 
-  it("registers the provider command group", () => {
-    const fs = createMemFs(homeDir);
+  it("registers the provider command group", async () => {
+    const fs = await createMemFs(homeDir);
     const program = createProgram({
       fs,
       prompts: async () => ({}),
@@ -35,8 +36,8 @@ describe("createProgram", () => {
     expect(providerCommand).toBeDefined();
   });
 
-  it("registers login command", () => {
-    const fs = createMemFs(homeDir);
+  it("registers login command", async () => {
+    const fs = await createMemFs(homeDir);
     const program = createProgram({
       fs,
       prompts: async () => ({}),
@@ -57,7 +58,7 @@ describe("createProgram", () => {
       return true;
     }) as typeof process.stdout.write);
     const program = createProgram({
-      fs: createMemFs(homeDir),
+      fs: await createMemFs(homeDir),
       prompts: async () => ({}),
       env: { cwd: "/repo", homeDir },
       logger: () => {},
@@ -86,7 +87,7 @@ describe("createProgram", () => {
     process.argv = ["node", "/usr/local/bin/poe-code", ...args];
     const prompts = vi.fn().mockResolvedValue({});
     const program = createProgram({
-      fs: createMemFs(homeDir),
+      fs: await createMemFs(homeDir),
       prompts,
       env: { cwd: "/repo", homeDir, variables: {} },
       logger: () => {},
@@ -117,7 +118,7 @@ describe("createProgram", () => {
       return true;
     }) as typeof process.stdout.write);
     const program = createProgram({
-      fs: createMemFs(homeDir),
+      fs: await createMemFs(homeDir),
       prompts: async () => ({}),
       env: { cwd: "/repo", homeDir },
       logger: () => {},
@@ -133,7 +134,7 @@ describe("createProgram", () => {
 
   it("reports command not found for `help <unknown>`", async () => {
     const program = createProgram({
-      fs: createMemFs(homeDir),
+      fs: await createMemFs(homeDir),
       prompts: async () => ({}),
       env: { cwd: "/repo", homeDir },
       logger: () => {},
@@ -146,8 +147,8 @@ describe("createProgram", () => {
     process.exitCode = 0;
   });
 
-  it("registers configure command", () => {
-    const fs = createMemFs(homeDir);
+  it("registers configure command", async () => {
+    const fs = await createMemFs(homeDir);
     const program = createProgram({
       fs,
       prompts: async () => ({}),
@@ -162,7 +163,7 @@ describe("createProgram", () => {
   });
 
   it("renders maestro help and exits 0", async () => {
-    const fs = createMemFs(homeDir);
+    const fs = await createMemFs(homeDir);
     const chunks: string[] = [];
     const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(((chunk: unknown) => {
       chunks.push(String(chunk));
@@ -196,8 +197,8 @@ describe("createProgram", () => {
     stdoutSpy.mockRestore();
   });
 
-  it("lists every registered command in root help", () => {
-    const fs = createMemFs(homeDir);
+  it("lists every registered command in root help", async () => {
+    const fs = await createMemFs(homeDir);
     const program = createProgram({
       fs,
       prompts: async () => ({}),
@@ -219,9 +220,9 @@ describe("createProgram", () => {
 
   it.each(["help", "version", "dashboard"])(
     "lists the conventional %s command in root help",
-    (name) => {
+    async (name) => {
       const program = createProgram({
-        fs: createMemFs(homeDir),
+        fs: await createMemFs(homeDir),
         prompts: async () => ({}),
         env: { cwd: "/repo", homeDir },
         logger: () => {},
@@ -234,9 +235,9 @@ describe("createProgram", () => {
     }
   );
 
-  it("does not expose the employee-only whoami commands", () => {
+  it("does not expose the employee-only whoami commands", async () => {
     const program = createProgram({
-      fs: createMemFs(homeDir),
+      fs: await createMemFs(homeDir),
       prompts: async () => ({}),
       env: { cwd: "/repo", homeDir },
       logger: () => {},
@@ -249,8 +250,8 @@ describe("createProgram", () => {
     expect(auth?.commands.some((command) => command.name() === "whoami")).toBe(false);
   });
 
-  it("groups less-common commands under an Advanced heading in root help", () => {
-    const fs = createMemFs(homeDir);
+  it("groups less-common commands under an Advanced heading in root help", async () => {
+    const fs = await createMemFs(homeDir);
     const program = createProgram({
       fs,
       prompts: async () => ({}),
@@ -269,8 +270,8 @@ describe("createProgram", () => {
     }
   });
 
-  it("registers the code-review command group", () => {
-    const fs = createMemFs(homeDir);
+  it("registers the code-review command group", async () => {
+    const fs = await createMemFs(homeDir);
     const program = createProgram({
       fs,
       prompts: async () => ({}),
@@ -284,7 +285,7 @@ describe("createProgram", () => {
   });
 
   it("forwards code-review help through the root command", async () => {
-    const fs = createMemFs(homeDir);
+    const fs = await createMemFs(homeDir);
     const writes: string[] = [];
     vi.spyOn(process.stdout, "write").mockImplementation(((chunk: unknown) => {
       writes.push(String(chunk));
@@ -312,7 +313,7 @@ describe("createProgram", () => {
   it.each(["install", "profiles", "ingest", "run", "drafts", "commit", "agent-mcp"])(
     "forwards code-review %s help through the root command",
     async (command) => {
-      const fs = createMemFs(homeDir);
+      const fs = await createMemFs(homeDir);
       const writes: string[] = [];
       vi.spyOn(process.stdout, "write").mockImplementation(((chunk: unknown) => {
         writes.push(String(chunk));
@@ -343,7 +344,7 @@ describe("createProgram", () => {
       }) as typeof process.stdout.write);
       process.argv = ["node", "/usr/local/bin/poe-code", ...args];
       const program = createProgram({
-        fs: createMemFs(homeDir),
+        fs: await createMemFs(homeDir),
         prompts: async () => ({}),
         env: { cwd: "/repo", homeDir },
         logger: () => {},
@@ -386,7 +387,7 @@ describe("createProgram", () => {
     const logs: string[] = [];
     process.argv = ["node", "/usr/local/bin/poe-code", "worktree", "add", "--help"];
     const program = createProgram({
-      fs: createMemFs(homeDir),
+      fs: await createMemFs(homeDir),
       prompts: async () => ({}),
       env: { cwd: "/repo", homeDir },
       logger: (message) => logs.push(message),
@@ -412,7 +413,7 @@ describe("createProgram", () => {
       }) as typeof process.stdout.write);
       process.argv = ["node", "/usr/local/bin/poe-code", ...args];
       const program = createProgram({
-        fs: createMemFs(homeDir),
+        fs: await createMemFs(homeDir),
         prompts: async () => ({}),
         env: { cwd: "/repo", homeDir },
         logger: () => {},
@@ -474,7 +475,7 @@ describe("createProgram", () => {
       // where the 'npm run dev --' invocation used to leak into help output.
       process.argv = ["node", "/repo/src/index.ts", ...args];
       const program = createProgram({
-        fs: createMemFs(homeDir),
+        fs: await createMemFs(homeDir),
         prompts: async () => ({}),
         env: { cwd: "/repo", homeDir },
         logger: () => {},

@@ -1,15 +1,16 @@
+import { createFs } from "../../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Command, CommanderError, Option } from "commander";
-import { Volume, createFsFromVolume } from "memfs";
 import { createProgram } from "../program.js";
 import { registerCompletionCommand } from "./completion.js";
-import type { FileSystem } from "../../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 
-function createMemFs(): FileSystem {
-  const volume = new Volume();
-  volume.mkdirSync("/home/test", { recursive: true });
-  volume.mkdirSync("/repo", { recursive: true });
-  return createFsFromVolume(volume).promises as unknown as FileSystem;
+async function createMemFs(): Promise<FuseFileSystem> {
+  const fs = await createFs({}, "/home/test");
+  await mkdirFusePath(fs, "/home/test", { recursive: true });
+  await mkdirFusePath(fs, "/repo", { recursive: true });
+  return fs;
 }
 
 /** A tiny stand-in tree: completion output must be derived from commander, not hand-written. */
@@ -219,7 +220,7 @@ describe("completion command", () => {
       { path: "plan list", prefix: "--o", expected: ["--output"] }
     ])("completes real $path $prefix with local and inherited flags", async ({ path, prefix, expected }) => {
       const program = createProgram({
-        fs: createMemFs(),
+        fs: await createMemFs(),
         prompts: async () => ({}),
         env: { cwd: "/repo", homeDir: "/home/test", variables: {} },
         logger: () => {},
@@ -302,7 +303,7 @@ describe("completion command", () => {
 
   it("emits real inherited fish options with their ancestor descriptions", async () => {
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: async () => ({}),
       env: { cwd: "/repo", homeDir: "/home/test", variables: {} },
       logger: () => {},
@@ -344,7 +345,7 @@ describe("completion command", () => {
       { input: "plan --kind -- -- v", path: "plan", prefix: "v", ended: true, expected: ["view"] }
     ])("generates the real-tree candidate branch for $input", async ({ path, prefix, ended, expected }) => {
       const program = createProgram({
-        fs: createMemFs(),
+        fs: await createMemFs(),
         prompts: async () => ({}),
         env: { cwd: "/repo", homeDir: "/home/test", variables: {} },
         logger: () => {},
@@ -420,7 +421,7 @@ describe("completion command", () => {
       { input: "s codex hello -- --model -- --mo", path: "s", prefix: "--mo", ended: true, expected: [] }
     ])("emits leaf retention and candidates for $input", async ({ path, prefix, ended, expected }) => {
       const program = createProgram({
-        fs: createMemFs(),
+        fs: await createMemFs(),
         prompts: async () => ({}),
         env: { cwd: "/repo", homeDir: "/home/test", variables: {} },
         logger: () => {},
@@ -468,7 +469,7 @@ describe("completion command", () => {
 
     it("does not treat unknown paths, no-positional leaves, or parents as positional leaves", async () => {
       const program = createProgram({
-        fs: createMemFs(),
+        fs: await createMemFs(),
         prompts: async () => ({}),
         env: { cwd: "/repo", homeDir: "/home/test", variables: {} },
         logger: () => {},
@@ -545,7 +546,7 @@ describe("completion command", () => {
       { input: "unknown WORKFLOW.md --co", path: "unknown WORKFLOW.md", prefix: "--co", parent: false, ended: false, expected: [] }
     ])("generates the real-tree branch for $input", async ({ path, prefix, parent, ended, expected }) => {
       const program = createProgram({
-        fs: createMemFs(),
+        fs: await createMemFs(),
         prompts: async () => ({}),
         env: { cwd: "/repo", homeDir: "/home/test", variables: {} },
         logger: () => {},
@@ -641,7 +642,7 @@ describe("completion command", () => {
       "includes current-command help and description at real path '%s'",
       async (path) => {
         const program = createProgram({
-          fs: createMemFs(),
+          fs: await createMemFs(),
           prompts: async () => ({}),
           env: { cwd: "/repo", homeDir: "/home/test", variables: {} },
           logger: () => {},
@@ -668,7 +669,7 @@ describe("completion command", () => {
       "does not inherit implicit help into disabled real wrapper %s",
       async (path) => {
         const program = createProgram({
-          fs: createMemFs(),
+          fs: await createMemFs(),
           prompts: async () => ({}),
           env: { cwd: "/repo", homeDir: "/home/test", variables: {} },
           logger: () => {},
@@ -983,7 +984,7 @@ describe("completion command", () => {
         return true;
       }) as unknown as typeof process.stdout.write);
     const program = createProgram({
-      fs: createMemFs(),
+      fs: await createMemFs(),
       prompts: async () => ({}),
       env: { cwd: "/repo", homeDir: "/home/test", variables: {} },
       logger: () => {}

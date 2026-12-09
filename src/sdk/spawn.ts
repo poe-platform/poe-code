@@ -1,4 +1,5 @@
-import * as nodeFs from "node:fs/promises";
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import os from "node:os";
 import { assertUsableThreadId, resolveConfiguredModel, spawnCore } from "./spawn-core.js";
 import { createSdkContainer } from "./container.js";
@@ -163,24 +164,23 @@ export function spawn(
 
   const result = (async (): Promise<SpawnResult> => {
     let workspace: Awaited<ReturnType<typeof resolveSpawnWorkspace>> | undefined;
+    let fs: FuseFileSystem | undefined;
+    let ownedContainer: ReturnType<typeof createSdkContainer> | undefined;
+    let failed = false;
 
     try {
+      fs = await openRealFuseFileSystem("/");
       workspace = await resolveSpawnWorkspace(options.cwd, {
         baseDir: process.cwd(),
         homeDir: os.homedir(),
         mode: options.mode,
-        fs: {
-          mkdir: async (target, resolveOptions) =>
-            await nodeFs.mkdir(target, resolveOptions).then(() => undefined),
-          stat: async (target) => await nodeFs.stat(target),
-          lstat: async (target) => await nodeFs.lstat(target),
-          rm: async (target, resolveOptions) => await nodeFs.rm(target, resolveOptions)
-        },
+        fs,
         exec: runCommand
       });
       const cwd = workspace.cwd;
 
-      const container = createSdkContainer({ cwd });
+      const container = createSdkContainer({ cwd, fs });
+      ownedContainer = container;
       const acpSpawnConfig = getAcpSpawnConfig(service);
       const spawnConfig = getSpawnConfig(service);
       const registeredService = container.registry.get(service);
@@ -408,7 +408,7 @@ export function spawn(
       if (spawnConfig && spawnConfig.kind === "cli") {
         resolveEventsOnce(emptyEvents);
         const model = await resolveModel();
-        return spawnNonStreaming(service, {
+        return await spawnNonStreaming(service, {
           prompt: options.prompt,
           cwd,
           model,
@@ -443,7 +443,7 @@ export function spawn(
       }
 
       const model = await resolveModel();
-      return spawnCore(container, service, {
+      return await spawnCore(container, service, {
         prompt: options.prompt,
         cwd,
         model,
@@ -459,10 +459,20 @@ export function spawn(
         useStdin: options.useStdin ?? false
       });
     } catch (error) {
+      failed = true;
       resolveEventsOnce(emptyEvents);
       throw error;
     } finally {
       await workspace?.cleanup?.().catch(() => undefined);
+      let cleanupFailed = failed;
+      try {
+        await ownedContainer?.contextFactory.dispose().catch(error => {
+          cleanupFailed = true;
+          if (!failed) throw error;
+        });
+      } finally {
+        await fs?.destroy().catch(error => { if (!cleanupFailed) throw error; });
+      }
     }
   })();
 

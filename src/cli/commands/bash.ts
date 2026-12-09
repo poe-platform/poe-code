@@ -82,9 +82,9 @@ export function registerBashCommand(program: Command): Command {
       ui?.on('error', error => { uiError = error; });
       try {
         if (ui) await once(ui, 'open');
-        const { MemoryFileSystem } = await import('@poe-platform/safe-bash/node');
+        const { createMemoryFuseFileSystem } = await import('@poe-code/safe-fs/fs/memory');
         const { openRealFuseFileSystem } = await import('@poe-code/safe-fs/node');
-        const filesystem = flags.root && !dryRun ? await openRealFuseFileSystem(flags.root) : new MemoryFileSystem().fuse!;
+        const filesystem = flags.root && !dryRun ? await openRealFuseFileSystem(flags.root) : createMemoryFuseFileSystem();
         let failed = false;
         try {
         const totals = { upload: 0, download: 0 };

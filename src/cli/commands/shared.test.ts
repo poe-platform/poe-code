@@ -1,9 +1,10 @@
+import { createFs } from "../../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
 import { allAgents } from "@poe-code/agent-defs";
 import { resolveConfigPath, resolveProjectConfigPath } from "@poe-code/poe-code-config/core";
 import { createCliContainer } from "../container.js";
-import type { FileSystem } from "../../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { ValidationError } from "../errors.js";
 import {
   resolveAssumedDefaultAgent,
@@ -16,14 +17,14 @@ const homeDir = "/home/test";
 const globalConfigPath = resolveConfigPath(homeDir);
 const projectConfigPath = resolveProjectConfigPath(cwd);
 
-function createMemFs(files: Record<string, string> = {}): FileSystem {
-  const volume = Volume.fromJSON(files, "/");
-  volume.mkdirSync(cwd, { recursive: true });
-  volume.mkdirSync(homeDir, { recursive: true });
-  return createFsFromVolume(volume).promises as unknown as FileSystem;
+async function createMemFs(files: Record<string, string> = {}): Promise<FuseFileSystem> {
+  const fs = await createFs(files, homeDir);
+  await mkdirFusePath(fs, cwd, { recursive: true });
+  await mkdirFusePath(fs, homeDir, { recursive: true });
+  return fs;
 }
 
-function createContainer(options?: {
+async function createContainer(options?: {
   globalDocument?: Record<string, unknown>;
   projectDocument?: Record<string, unknown>;
   variables?: Record<string, string | undefined>;
@@ -40,7 +41,7 @@ function createContainer(options?: {
   }
 
   return createCliContainer({
-    fs: createMemFs(files),
+    fs: await createMemFs(files),
     prompts: vi.fn().mockResolvedValue({}),
     env: {
       cwd,
@@ -55,13 +56,13 @@ function createContainer(options?: {
 
 describe("shared command helpers", () => {
   it("returns null when the core scope is absent", async () => {
-    const container = createContainer();
+    const container = await createContainer();
 
     await expect(resolveDefaultAgent(container)).resolves.toBeNull();
   });
 
   it("returns null when defaultAgent is empty string", async () => {
-    const container = createContainer({
+    const container = await createContainer({
       globalDocument: {
         core: {
           defaultAgent: ""
@@ -73,7 +74,7 @@ describe("shared command helpers", () => {
   });
 
   it("returns null when defaultAgent is whitespace only", async () => {
-    const container = createContainer({
+    const container = await createContainer({
       globalDocument: {
         core: {
           defaultAgent: "   \t  "
@@ -85,7 +86,7 @@ describe("shared command helpers", () => {
   });
 
   it("returns the bare id for a valid agent", async () => {
-    const container = createContainer({
+    const container = await createContainer({
       globalDocument: {
         core: {
           defaultAgent: "claude-code"
@@ -97,7 +98,7 @@ describe("shared command helpers", () => {
   });
 
   it("returns the full specifier for valid agent:model input", async () => {
-    const container = createContainer({
+    const container = await createContainer({
       globalDocument: {
         core: {
           defaultAgent: "claude-code:anthropic/claude-sonnet-4.6"
@@ -111,7 +112,7 @@ describe("shared command helpers", () => {
   });
 
   it("throws ValidationError naming core.defaultAgent for an unknown agent id", async () => {
-    const container = createContainer({
+    const container = await createContainer({
       globalDocument: {
         core: {
           defaultAgent: "unknown-agent"
@@ -129,7 +130,7 @@ describe("shared command helpers", () => {
 
   it("throws ValidationError for agent:model with an unknown agent portion", async () => {
     const value = "unknown-agent:anthropic/claude-sonnet-4.6";
-    const container = createContainer({
+    const container = await createContainer({
       globalDocument: {
         core: {
           defaultAgent: value
@@ -146,7 +147,7 @@ describe("shared command helpers", () => {
   });
 
   it("project-scope value overrides global-scope value", async () => {
-    const container = createContainer({
+    const container = await createContainer({
       globalDocument: {
         core: {
           defaultAgent: "codex"
@@ -163,7 +164,7 @@ describe("shared command helpers", () => {
   });
 
   it("POE_DEFAULT_AGENT env overrides both file scopes", async () => {
-    const container = createContainer({
+    const container = await createContainer({
       globalDocument: {
         core: {
           defaultAgent: "codex"
@@ -191,7 +192,7 @@ describe("shared command helpers", () => {
 describe("resolveAssumedDefaultAgent", () => {
   it("announces the built-in default agent when no config default exists", async () => {
     const logs: string[] = [];
-    const container = createContainer({ logs });
+    const container = await createContainer({ logs });
 
     await expect(
       resolveAssumedDefaultAgent({
@@ -205,7 +206,7 @@ describe("resolveAssumedDefaultAgent", () => {
 
   it("announces the configured default agent and drops the model portion", async () => {
     const logs: string[] = [];
-    const container = createContainer({
+    const container = await createContainer({
       globalDocument: { core: { defaultAgent: "codex:openai/gpt-5.4" } },
       logs
     });

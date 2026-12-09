@@ -1,20 +1,21 @@
+import { createFs } from "../../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
-import { Volume, createFsFromVolume } from "memfs";
 import { createCliContainer } from "../container.js";
 import { registerVersionCommand } from "./version.js";
 import { VersionExit } from "../exit-signals.js";
-import type { FileSystem } from "../../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { HttpClient } from "../http.js";
 
 const cwd = "/repo";
 const homeDir = "/home/test";
 
-function createMemFs(): FileSystem {
-  const vol = new Volume();
-  vol.mkdirSync(homeDir, { recursive: true });
-  vol.mkdirSync(cwd, { recursive: true });
-  return createFsFromVolume(vol).promises as unknown as FileSystem;
+async function createMemFs(): Promise<FuseFileSystem> {
+  const fs = await createFs({}, homeDir);
+  await mkdirFusePath(fs, homeDir, { recursive: true });
+  await mkdirFusePath(fs, cwd, { recursive: true });
+  return fs;
 }
 
 function createHttpClient(latestVersion: string): HttpClient {
@@ -33,7 +34,7 @@ async function runVersion(options: {
 }): Promise<string[]> {
   const logs: string[] = [];
   const container = createCliContainer({
-    fs: createMemFs(),
+    fs: await createMemFs(),
     prompts: async () => ({}),
     env: { cwd, homeDir, variables: options.variables ?? {} },
     logger: (message) => logs.push(message),

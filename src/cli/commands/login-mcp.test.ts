@@ -1,8 +1,9 @@
+import { createFs, readText } from "../../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
 import { resolveConfigPath } from "@poe-code/poe-code-config/core";
 import { createProgram } from "../program.js";
-import type { FileSystem } from "../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { CommandRunner } from "../../utils/command-checks.js";
 import { createSecretStore } from "auth-store";
 import { resolveApiKeyViaOAuth } from "../oauth-login.js";
@@ -29,31 +30,17 @@ const MANUAL_KEY = "sk-poe-ManualKeyVal1234567890abcdefghijklmnop";
 const DRY_KEY = "sk-poe-DryRunKeyVal1234567890abcdefghijklmnop";
 const OAUTH_KEY = "sk-poe-OAuthKeyFromBrowserFlowTestValue1234567890abc";
 
-function createLoginMemfs(homeDir: string): FileSystem {
-  const volume = new Volume();
-  volume.mkdirSync(homeDir, { recursive: true });
-  return createFsFromVolume(volume).promises as unknown as FileSystem;
+async function createMemfs(homeDir: string): Promise<FuseFileSystem> {
+  const fs = await createFs({}, homeDir);
+  await mkdirFusePath(fs, homeDir, { recursive: true });
+  return fs;
 }
 
-function readStoredApiKey(fs: FileSystem, homeDir: string): Promise<string | null> {
-  const authFs = {
-    readFile: (filePath: string, encoding: BufferEncoding) => fs.readFile(filePath, encoding),
-    writeFile: (
-      filePath: string,
-      data: string | NodeJS.ArrayBufferView,
-      opts?: { encoding?: BufferEncoding }
-    ) => fs.writeFile(filePath, data, opts),
-    mkdir: (directoryPath: string, opts?: { recursive?: boolean }) =>
-      fs.mkdir(directoryPath, opts).then(() => undefined),
-    lstat: (filePath: string) => fs.lstat(filePath),
-    unlink: (filePath: string) => fs.unlink(filePath),
-    chmod: (filePath: string, mode: number) =>
-      fs.chmod ? fs.chmod(filePath, mode) : Promise.resolve()
-  };
+function readStoredApiKey(fs: FuseFileSystem, homeDir: string): Promise<string | null> {
   const { store } = createSecretStore({
     backendEnvVar: "POE_AUTH_BACKEND",
     fileStore: {
-      fs: authFs,
+      fs,
       salt: "poe-code:encrypted-file-auth-store:v1",
       defaultDirectory: ".poe-code",
       defaultFileName: "credentials.enc",
@@ -81,12 +68,12 @@ describe("login command", () => {
   const cwd = "/repo";
   const homeDir = "/home/test";
   const configPath = resolveConfigPath(homeDir);
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
   let logs: string[];
   let prompts: ReturnType<typeof vi.fn>;
 
-  beforeEach(() => {
-    fs = createLoginMemfs(homeDir);
+  beforeEach(async () => {
+    fs = await createMemfs(homeDir);
     logs = [];
     prompts = vi.fn();
     vi.mocked(checkAuth).mockClear();
@@ -119,9 +106,9 @@ describe("login command", () => {
     expect(prompts).not.toHaveBeenCalled();
     expect(logs.some((message) => message.includes("Logged in."))).toBe(true);
 
-    await expect(fs.stat(`${homeDir}/.claude/settings.json`)).rejects.toBeTruthy();
-    await expect(fs.stat(`${homeDir}/.codex/config.toml`)).rejects.toBeTruthy();
-    await expect(fs.stat(`${homeDir}/.config/opencode/config.json`)).rejects.toBeTruthy();
+    await expect(statFusePath(fs, `${homeDir}/.claude/settings.json`)).rejects.toBeTruthy();
+    await expect(statFusePath(fs, `${homeDir}/.codex/config.toml`)).rejects.toBeTruthy();
+    await expect(statFusePath(fs, `${homeDir}/.config/opencode/config.json`)).rejects.toBeTruthy();
   });
 
   it("reads API key from POE_API_KEY env variable when flag not provided", async () => {
@@ -203,26 +190,15 @@ describe("login command", () => {
   });
 
   it("reconfigures all previously configured services with new api key", async () => {
-    const volume = new Volume();
-    volume.mkdirSync(homeDir, { recursive: true });
-    volume.mkdirSync(`${homeDir}/.claude`, { recursive: true });
-    volume.mkdirSync(`${homeDir}/.poe-code`, { recursive: true });
-
-    volume.writeFileSync(
-      `${homeDir}/.claude/settings.json`,
-      JSON.stringify({ apiKeyHelper: "echo old-key", model: "claude-sonnet-4.6" })
-    );
-    volume.writeFileSync(
-      configPath,
-      JSON.stringify({
+    fs = await createFs({
+      [`${homeDir}/.claude/settings.json`]: JSON.stringify({ apiKeyHelper: "echo old-key", model: "claude-sonnet-4.6" }),
+      [configPath]: JSON.stringify({
         apiKey: "old-key",
         configured_services: {
           "claude-code": { files: [`${homeDir}/.claude/settings.json`] }
         }
       })
-    );
-
-    fs = createFsFromVolume(volume).promises as unknown as FileSystem;
+    }, homeDir);
 
     const commandRunner: CommandRunner = vi.fn(async () => ({
       stdout: "",
@@ -244,7 +220,7 @@ describe("login command", () => {
 
     await program.parseAsync(["node", "cli", "login", "--api-key", NEW_KEY]);
 
-    const settingsRaw = await fs.readFile(`${homeDir}/.claude/settings.json`, "utf8");
+    const settingsRaw = await readText(fs, `${homeDir}/.claude/settings.json`);
     const settings = JSON.parse(settingsRaw);
     expect(settings.apiKeyHelper).toBeUndefined();
     expect(settings.env.ANTHROPIC_API_KEY).toBe(NEW_KEY);
@@ -417,8 +393,8 @@ describe("login command", () => {
 
   it("does not backfill legacy service metadata while previewing login", async () => {
     const legacyConfig = JSON.stringify({ configured_services: { opencode: { files: [] } } });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(configPath, legacyConfig, "utf8");
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(legacyConfig));
     const program = createProgram({
       fs,
       prompts,
@@ -428,16 +404,12 @@ describe("login command", () => {
 
     await program.parseAsync(["node", "cli", "--dry-run", "--yes", "login", "--api-key", DRY_KEY]);
 
-    await expect(fs.readFile(configPath, "utf8")).resolves.toBe(legacyConfig);
+    await expect(readText(fs, configPath)).resolves.toBe(legacyConfig);
   });
 
   it.each(["goose"])("does not expose the API key while previewing login reconfiguration for %s", async (service) => {
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(
-      configPath,
-      JSON.stringify({ configured_services: { [service]: { provider: "poe", files: [] } } }),
-      "utf8"
-    );
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode(JSON.stringify({ configured_services: { [service]: { provider: "poe", files: [] } } })));
     const program = createProgram({
       fs,
       prompts,

@@ -1,14 +1,13 @@
-import * as fsPromises from "node:fs/promises";
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/node";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { parse as parseYaml } from "yaml";
 import {
   resolveAbsolutePlanPath,
-  createPipelineFileSystem,
   includePipelineInitialization,
   cancelPipelineInitialization,
   runPipeline as runWorkspacePipeline,
   runPipelineSequence as runWorkspaceSequence,
   type AgentRunUsage,
-  type PipelineFileSystem,
   type PipelineRunOptions as WorkspacePipelineRunOptions,
   type PipelineRunResult,
   type PipelineSequenceOptions as WorkspaceSequenceOptions,
@@ -49,7 +48,12 @@ export type PipelineSequenceOptions = WorkspaceSequenceOptions & {
   worktree?: WorktreeExecutionOptions;
 };
 export type { PipelineRunResult, PipelineSequenceResult };
-export { createRunQueue, type RunQueue, type RunQueueSnapshot, type RunQueueItem } from "@poe-code/agent-harness-tools";
+export {
+  createRunQueue,
+  type RunQueue,
+  type RunQueueSnapshot,
+  type RunQueueItem
+} from "@poe-code/agent-harness-tools";
 
 export interface PipelineInitSource {
   absolutePath: string;
@@ -64,6 +68,7 @@ type PipelineAgentRunnerResult = Awaited<ReturnType<PipelineAgentRunner>>;
 const PIPELINE_ACTIVITY_TIMEOUT_RETRY_COUNT = 3;
 
 export interface PipelineInitRunOptions {
+  fs?: PipelineRunOptions["fs"];
   agent: string;
   model?: string;
   cwd: string;
@@ -108,11 +113,7 @@ function assertNotAborted(signal: AbortSignal | undefined): void {
   }
 }
 
-async function planNeedsInit(
-  absolutePath: string,
-  fs: Pick<PipelineFileSystem, "readFile">
-): Promise<boolean> {
-  const content = await fs.readFile(absolutePath, "utf8");
+function planNeedsInit(content: string): boolean {
   if (!content.startsWith("---\n") && !content.startsWith("---\r\n")) {
     return true;
   }
@@ -169,21 +170,23 @@ export async function runPipeline(options: PipelineRunOptions): Promise<Pipeline
 
 const runDefaultPipelineAgent: PipelineAgentRunner = async (input) => {
   return await sdkSpawn.autonomous(input.agent, {
-        captureSession: false,
-        prompt: input.prompt,
-        cwd: input.cwd,
-        logDir: input.logDir,
-        ...(input.logFileName ? { logFileName: input.logFileName } : {}),
-        model: input.model,
-        ...(input.mode ? { mode: input.mode } : {}),
-        ...(input.skills ? { skills: input.skills } : {}),
-        ...(input.hooks ? { hooks: input.hooks } : {}),
-        ...(input.mcpServers ? { mcpServers: input.mcpServers } : {}),
-        ...(input.signal ? { signal: input.signal } : {})
+    captureSession: false,
+    prompt: input.prompt,
+    cwd: input.cwd,
+    logDir: input.logDir,
+    ...(input.logFileName ? { logFileName: input.logFileName } : {}),
+    model: input.model,
+    ...(input.mode ? { mode: input.mode } : {}),
+    ...(input.skills ? { skills: input.skills } : {}),
+    ...(input.hooks ? { hooks: input.hooks } : {}),
+    ...(input.mcpServers ? { mcpServers: input.mcpServers } : {}),
+    ...(input.signal ? { signal: input.signal } : {})
   });
 };
 
-export async function runPipelineSequence(options: PipelineSequenceOptions): Promise<PipelineSequenceResult> {
+export async function runPipelineSequence(
+  options: PipelineSequenceOptions
+): Promise<PipelineSequenceResult> {
   const { worktree, ...sequenceOptions } = options;
   const execute = async (cwd: string): Promise<PipelineSequenceResult> => {
     const runAgent = options.runAgent ?? runDefaultPipelineAgent;
@@ -192,11 +195,16 @@ export async function runPipelineSequence(options: PipelineSequenceOptions): Pro
       ...sequenceOptions,
       cwd,
       runAgent,
-      ...(options.planDirectory ? { planDirectory: mapSourcePathIntoWorktree(options.cwd, options.planDirectory, cwd) } : {}),
-      runPlan: (planOptions) => runPlan({
-        ...planOptions,
-        ...(planOptions.plan ? { plan: mapSourcePathIntoWorktree(options.cwd, planOptions.plan, cwd) } : {})
-      })
+      ...(options.planDirectory
+        ? { planDirectory: mapSourcePathIntoWorktree(options.cwd, options.planDirectory, cwd) }
+        : {}),
+      runPlan: (planOptions) =>
+        runPlan({
+          ...planOptions,
+          ...(planOptions.plan
+            ? { plan: mapSourcePathIntoWorktree(options.cwd, planOptions.plan, cwd) }
+            : {})
+        })
     });
   };
   if (!isWorktreeEnabled(options.worktree)) return execute(options.cwd);
@@ -214,68 +222,88 @@ export async function runPipelineSequence(options: PipelineSequenceOptions): Pro
 
 async function runPipelineDirect(options: PipelineRunOptions): Promise<PipelineRunResult> {
   assertNotAborted(options.signal);
-  let initialization: { durationMs: number; usage?: AgentRunUsage } | undefined;
-  const userRunAgent = options.runAgent ?? runDefaultPipelineAgent;
+  const fs = options.fs ?? (await openRealFuseFileSystem("/"));
+  let failed = false;
+  try {
+    let initialization: { durationMs: number; usage?: AgentRunUsage } | undefined;
+    const userRunAgent = options.runAgent ?? runDefaultPipelineAgent;
 
-  if (options.plan) {
-    const planFs = options.fs && "capabilities" in options.fs
-      ? createPipelineFileSystem(options.fs)
-      : options.fs ?? fsPromises;
-    const planAbsolutePath = resolveAbsolutePlanPath(options.plan, options.cwd, options.homeDir);
-    if (await planNeedsInit(planAbsolutePath, planFs)) {
-      const initializationStartedAt = Date.now();
-      const sourceDocContent = await planFs.readFile(planAbsolutePath, "utf8");
-      const prompt = buildPipelineInitPrompt({
-        sourceDocPath: options.plan,
-        sourceDocContent,
-        skillContent: pipelineSkillPlan
-      });
-      let initResult;
-      try {
-        initResult = await runWithRetry(
-          () =>
-            userRunAgent({
-              agent: options.agent,
-              prompt,
-              cwd: options.cwd,
-              ...(options.model ? { model: options.model } : {}),
-              ...(options.signal ? { signal: options.signal } : {})
-            }),
-          PIPELINE_ACTIVITY_TIMEOUT_RETRY_COUNT,
-          options.signal
-        );
-      } catch (error) {
-        if (!(error instanceof Error) || error.name !== "AbortError") throw error;
-        return cancelPipelineInitialization({ planPath: planAbsolutePath, durationMs: Date.now() - initializationStartedAt, result: error });
-      }
-      if (options.signal?.aborted) {
-        return cancelPipelineInitialization({ planPath: planAbsolutePath, durationMs: Date.now() - initializationStartedAt, result: initResult });
-      }
-      if (initResult.exitCode !== 0) {
-        throw new Error(`Pipeline initialization failed with exit code ${initResult.exitCode}.`);
-      }
-      initialization = {
-        durationMs: Math.max(0, Date.now() - initializationStartedAt),
-        ...(initResult.usage ? { usage: initResult.usage } : {})
-      };
-    }
-  }
-
-  const retryRunAgent: PipelineAgentRunner = (input) =>
-    runWithRetry(() => userRunAgent(input), PIPELINE_ACTIVITY_TIMEOUT_RETRY_COUNT, input.signal);
-
-  const initializationUsage = initialization?.usage;
-  const result = await runWorkspacePipeline({
-    ...options,
-    ...(initializationUsage && options.onPlanResolved
-      ? {
-          onPlanResolved: (summary) =>
-            options.onPlanResolved?.({ ...summary, initializationUsage })
+    if (options.plan) {
+      const planAbsolutePath = resolveAbsolutePlanPath(options.plan, options.cwd, options.homeDir);
+      const sourceDocContent = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+        await readFuseFile(fs, planAbsolutePath, { signal: options.signal })
+      );
+      if (planNeedsInit(sourceDocContent)) {
+        const initializationStartedAt = Date.now();
+        const prompt = buildPipelineInitPrompt({
+          sourceDocPath: options.plan,
+          sourceDocContent,
+          skillContent: pipelineSkillPlan
+        });
+        let initResult;
+        try {
+          initResult = await runWithRetry(
+            () =>
+              userRunAgent({
+                agent: options.agent,
+                prompt,
+                cwd: options.cwd,
+                ...(options.model ? { model: options.model } : {}),
+                ...(options.signal ? { signal: options.signal } : {})
+              }),
+            PIPELINE_ACTIVITY_TIMEOUT_RETRY_COUNT,
+            options.signal
+          );
+        } catch (error) {
+          if (!(error instanceof Error) || error.name !== "AbortError") throw error;
+          return cancelPipelineInitialization({
+            planPath: planAbsolutePath,
+            durationMs: Date.now() - initializationStartedAt,
+            result: error
+          });
         }
-      : {}),
-    runAgent: retryRunAgent
-  });
-  return initialization ? includePipelineInitialization(result, initialization) : result;
+        if (options.signal?.aborted) {
+          return cancelPipelineInitialization({
+            planPath: planAbsolutePath,
+            durationMs: Date.now() - initializationStartedAt,
+            result: initResult
+          });
+        }
+        if (initResult.exitCode !== 0) {
+          throw new Error(`Pipeline initialization failed with exit code ${initResult.exitCode}.`);
+        }
+        initialization = {
+          durationMs: Math.max(0, Date.now() - initializationStartedAt),
+          ...(initResult.usage ? { usage: initResult.usage } : {})
+        };
+      }
+    }
+
+    const retryRunAgent: PipelineAgentRunner = (input) =>
+      runWithRetry(() => userRunAgent(input), PIPELINE_ACTIVITY_TIMEOUT_RETRY_COUNT, input.signal);
+
+    const initializationUsage = initialization?.usage;
+    const result = await runWorkspacePipeline({
+      ...options,
+      fs,
+      ...(initializationUsage && options.onPlanResolved
+        ? {
+            onPlanResolved: (summary) =>
+              options.onPlanResolved?.({ ...summary, initializationUsage })
+          }
+        : {}),
+      runAgent: retryRunAgent
+    });
+    return initialization ? includePipelineInitialization(result, initialization) : result;
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    if (!options.fs)
+      await fs.destroy().catch((error) => {
+        if (!failed) throw error;
+      });
+  }
 }
 
 function isWorktreeEnabled(worktree: WorktreeExecutionOptions | undefined): boolean {
@@ -307,20 +335,10 @@ export async function runPipelineInit(
   let sourcesProcessed = 0;
   const totalSources = options.sources.length;
 
-  for (const [sourceIndex, source] of options.sources.entries()) {
-    if (options.signal?.aborted) {
-      return {
-        stopReason: "cancelled",
-        sourcesProcessed
-      };
-    }
-
-    const displayIndex = sourceIndex + 1;
-
-    try {
-      options.onSourceStart?.(source, displayIndex, totalSources);
-
-      const sourceDocContent = await fsPromises.readFile(source.absolutePath, "utf8");
+  let fs = options.fs;
+  let completed = false;
+  try {
+    for (const [sourceIndex, source] of options.sources.entries()) {
       if (options.signal?.aborted) {
         return {
           stopReason: "cancelled",
@@ -328,56 +346,76 @@ export async function runPipelineInit(
         };
       }
 
-      const prompt = buildPipelineInitPrompt({
-        question: options.question,
-        sourceDocPath: source.relativePath,
-        sourceDocContent,
-        skillContent: pipelineSkillPlan
-      });
-      const result = await runAgent({
-        agent: options.agent,
-        prompt,
-        cwd: options.cwd,
-        ...(options.model ? { model: options.model } : {}),
-        ...(options.signal ? { signal: options.signal } : {})
-      });
+      const displayIndex = sourceIndex + 1;
 
-      if (options.signal?.aborted) {
-        return {
-          stopReason: "cancelled",
-          sourcesProcessed
-        };
-      }
+      try {
+        options.onSourceStart?.(source, displayIndex, totalSources);
 
-      options.onSourceComplete?.(source, displayIndex, totalSources, result);
+        fs ??= await openRealFuseFileSystem("/", { signal: options.signal });
+        const sourceDocContent = await readFuseFile(fs, source.absolutePath, { signal: options.signal }).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
+        if (options.signal?.aborted) {
+          return {
+            stopReason: "cancelled",
+            sourcesProcessed
+          };
+        }
 
-      if (result.exitCode !== 0) {
+        const prompt = buildPipelineInitPrompt({
+          question: options.question,
+          sourceDocPath: source.relativePath,
+          sourceDocContent,
+          skillContent: pipelineSkillPlan
+        });
+        const result = await runAgent({
+          agent: options.agent,
+          prompt,
+          cwd: options.cwd,
+          ...(options.model ? { model: options.model } : {}),
+          ...(options.signal ? { signal: options.signal } : {})
+        });
+
+        if (options.signal?.aborted) {
+          return {
+            stopReason: "cancelled",
+            sourcesProcessed
+          };
+        }
+
+        options.onSourceComplete?.(source, displayIndex, totalSources, result);
+
+        if (result.exitCode !== 0) {
+          return {
+            stopReason: "failed",
+            sourcesProcessed,
+            failedSource: source.relativePath
+          };
+        }
+
+        sourcesProcessed += 1;
+      } catch (error) {
+        if (options.signal?.aborted || isAbortError(error)) {
+          return {
+            stopReason: "cancelled",
+            sourcesProcessed
+          };
+        }
+
         return {
           stopReason: "failed",
           sourcesProcessed,
           failedSource: source.relativePath
         };
       }
-
-      sourcesProcessed += 1;
-    } catch (error) {
-      if (options.signal?.aborted || isAbortError(error)) {
-        return {
-          stopReason: "cancelled",
-          sourcesProcessed
-        };
-      }
-
-      return {
-        stopReason: "failed",
-        sourcesProcessed,
-        failedSource: source.relativePath
-      };
     }
-  }
 
-  return {
-    stopReason: "done",
-    sourcesProcessed
-  };
+    completed = true;
+    return {
+      stopReason: "done",
+      sourcesProcessed
+    };
+  } finally {
+    if (!options.fs) await fs?.destroy().catch(error => {
+      if (completed) throw error;
+    });
+  }
 }

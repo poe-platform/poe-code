@@ -1,7 +1,8 @@
+import { createFs } from "../../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
-import { Volume, createFsFromVolume } from "memfs";
-import type { FileSystem } from "../../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { createCliContainer } from "../container.js";
 
 const { introMock, runTraceViewerMock } = vi.hoisted(() => ({
@@ -26,11 +27,11 @@ const { registerTracesCommand } = await import("./traces.js");
 const cwd = "/repo";
 const homeDir = "/home/test";
 
-function createMemFs(): FileSystem {
-  const volume = new Volume();
-  volume.mkdirSync(cwd, { recursive: true });
-  volume.mkdirSync(homeDir, { recursive: true });
-  return createFsFromVolume(volume).promises as unknown as FileSystem;
+async function createMemFs(): Promise<FuseFileSystem> {
+  const fs = await createFs({}, homeDir);
+  await mkdirFusePath(fs, cwd, { recursive: true });
+  await mkdirFusePath(fs, homeDir, { recursive: true });
+  return fs;
 }
 
 function createProgram(): Command {
@@ -42,8 +43,8 @@ function createProgram(): Command {
     .option("--verbose");
 }
 
-function createTracesProgram() {
-  const fs = createMemFs();
+async function createTracesProgram() {
+  const fs = await createMemFs();
   const logger = vi.fn();
   const container = createCliContainer({
     fs,
@@ -121,7 +122,7 @@ describe("traces command", () => {
         messages: ["Dry run: would display trace /tmp/session.jsonl."]
       }
     ])("previews $mode without invoking the viewer", async ({ args, messages }) => {
-      const { program, fs, logger } = createTracesProgram();
+      const { program, fs, logger } = await createTracesProgram();
 
       await program.parseAsync(["node", "cli", ...prefix, ...args, ...suffix]);
 
@@ -130,13 +131,13 @@ describe("traces command", () => {
       expect(logger.mock.calls.flat().join("\n")).not.toContain("{");
       expect(logger.mock.calls.flat().join("\n")).not.toContain(cwd);
       expect(logger.mock.calls.flat().join("\n")).not.toContain(homeDir);
-      expect(await fs.readdir(cwd)).toEqual([]);
-      expect(await fs.readdir(homeDir)).toEqual([]);
+      expect(await readFuseDirectory(fs, cwd).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).toEqual([]);
+      expect(await readFuseDirectory(fs, homeDir).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).toEqual([]);
       expect(globalThis.fetch).not.toHaveBeenCalled();
     });
 
     it("shows only requested filters with parsed values", async () => {
-      const { program, logger } = createTracesProgram();
+      const { program, logger } = await createTracesProgram();
 
       await program.parseAsync([
         "node",
@@ -166,7 +167,7 @@ describe("traces command", () => {
     it.each([undefined, "/tmp/session.jsonl"])(
       "emits only a JSON preview for path %s with parsed options",
       async (pathArg) => {
-        const { program, logger } = createTracesProgram();
+        const { program, logger } = await createTracesProgram();
         const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
 
         await program.parseAsync([
@@ -240,7 +241,7 @@ describe("traces command", () => {
       { args: ["--limit", "bad"], error: 'Invalid --limit value "bad".' },
       { args: ["--limit", " "], error: 'Invalid --limit value " ".' }
     ])("rejects $args before preview or delegation", async ({ args, error }) => {
-      const { program, logger } = createTracesProgram();
+      const { program, logger } = await createTracesProgram();
       const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
 
       await expect(
@@ -260,7 +261,7 @@ describe("traces command", () => {
   });
 
   it("delegates parsed flags to the trace viewer", async () => {
-    const { program, fs } = createTracesProgram();
+    const { program, fs } = await createTracesProgram();
 
     await program.parseAsync([
       "node",
@@ -299,7 +300,7 @@ describe("traces command", () => {
   });
 
   it("supports trace as an alias", async () => {
-    const { program } = createTracesProgram();
+    const { program } = await createTracesProgram();
 
     await program.parseAsync(["node", "cli", "trace", "--json"]);
 
@@ -310,7 +311,7 @@ describe("traces command", () => {
   });
 
   it("forwards --full-titles to the trace viewer", async () => {
-    const { program } = createTracesProgram();
+    const { program } = await createTracesProgram();
 
     await program.parseAsync(["node", "cli", "traces", "--json", "--full-titles"]);
 
@@ -320,7 +321,7 @@ describe("traces command", () => {
   });
 
   it("forwards --open and --html-out for a path", async () => {
-    const { program } = createTracesProgram();
+    const { program } = await createTracesProgram();
 
     await program.parseAsync([
       "node",
@@ -343,7 +344,7 @@ describe("traces command", () => {
   });
 
   it("requires a path for --open and --html-out", async () => {
-    const { program } = createTracesProgram();
+    const { program } = await createTracesProgram();
 
     await expect(program.parseAsync(["node", "cli", "traces", "--open"])).rejects.toThrow(
       "--open requires a trace path."
@@ -355,7 +356,7 @@ describe("traces command", () => {
   });
 
   it("rejects --open/--html-out with --json", async () => {
-    const { program } = createTracesProgram();
+    const { program } = await createTracesProgram();
 
     await expect(
       program.parseAsync(["node", "cli", "traces", "/tmp/session.jsonl", "--open", "--json"])
@@ -375,7 +376,7 @@ describe("traces command", () => {
   });
 
   it("emits json without an intro", async () => {
-    const { program } = createTracesProgram();
+    const { program } = await createTracesProgram();
 
     await program.parseAsync(["node", "cli", "traces", "--json"]);
 
@@ -392,7 +393,7 @@ describe("traces command", () => {
   });
 
   it("reads every source and workspace by default without adding a limit", async () => {
-    const { program } = createTracesProgram();
+    const { program } = await createTracesProgram();
 
     await program.parseAsync(["node", "cli", "traces", "--yes"]);
 
@@ -406,7 +407,7 @@ describe("traces command", () => {
   });
 
   it("rejects unknown trace sources with a clear error", async () => {
-    const { program } = createTracesProgram();
+    const { program } = await createTracesProgram();
 
     await expect(
       program.parseAsync(["node", "cli", "traces", "--source", "claude", "gemini"])

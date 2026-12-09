@@ -1,3 +1,6 @@
+import type { FuseTreeCleanup, FuseEntry, FuseRevision } from "@poe-code/safe-fs/contracts";
+import { mkdirFusePath, openFuseFile, readFuseFile, statFusePath, resolveFusePath, renameFusePath, resolveFuseParent } from "@poe-code/safe-fs/runtime-core";
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/node";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { readFile, stat } from "node:fs/promises";
@@ -80,7 +83,7 @@ import {
   registerDashboardQuitCommands,
   shouldUseInteractiveDashboard
 } from "./dashboard-loop-shared.js";
-import type { FileSystem } from "../../utils/file-system.js";
+import { BytePath, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
 
 async function resolvePipelineCommandConfig(
   container: CliContainer,
@@ -91,6 +94,9 @@ async function resolvePipelineCommandConfig(
   archive: boolean;
   tui: boolean;
 }> {
+  const fs = await openRealFuseFileSystem("/");
+  let failed = false;
+  try {
   const [configDoc, pipelineYamlConfig] = await Promise.all([
     (options.readOnly ? readMergedDocumentReadonly : readMergedDocument)(
       container.fs,
@@ -98,9 +104,9 @@ async function resolvePipelineCommandConfig(
       container.env.projectConfigPath
     ),
     loadPipelineConfig({
+      fs,
       cwd: container.env.cwd,
-      homeDir: container.env.homeDir,
-      fs: container.fs
+      homeDir: container.env.homeDir
     })
   ]);
   const pipelineConfig = resolveScope(
@@ -123,6 +129,8 @@ async function resolvePipelineCommandConfig(
     archive: pipelineConfig["auto-archive"] === true,
     tui: pipelineConfig.tui === true
   };
+  } catch (error) { failed = true; throw error; }
+  finally { await fs.destroy().catch(error => { if (!failed) throw error; }); }
 }
 
 const DEFAULT_PIPELINE_AGENT = "claude-code";
@@ -320,7 +328,7 @@ async function dryRunPipelinePlans(options: {
       options.container.env.cwd,
       options.container.env.homeDir
     );
-    const content = (await options.container.fs.readFile(absolutePath, "utf8")) as string;
+    const content = (await readFuseFile(options.container.fs, absolutePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))) as string;
     const plan = parsePlan(content);
     const summary = summarizePipelinePlan(plan, options.task);
 
@@ -521,7 +529,7 @@ async function findPackageRoot(entryFilePath: string): Promise<string> {
 
 async function pathExists(fs: CliContainer["fs"], targetPath: string): Promise<boolean> {
   try {
-    await fs.stat(targetPath);
+    await statFusePath(fs, targetPath);
     return true;
   } catch (error) {
     if (hasOwnErrorCode(error, "ENOENT")) {
@@ -531,40 +539,45 @@ async function pathExists(fs: CliContainer["fs"], targetPath: string): Promise<b
   }
 }
 
-async function writePipelineTextFile(
-  fs: Pick<FileSystem, "writeFile" | "rename" | "unlink">,
+async function stagePipelineTextFile(
+  fs: FuseFileSystem,
   filePath: string,
   content: string,
   options: { exclusive: boolean }
-): Promise<void> {
-  if (options.exclusive) {
-    try {
-      await fs.writeFile(filePath, content, { encoding: "utf8", flag: "wx" });
-    } catch (error) {
-      if (!isAlreadyExists(error)) {
-        await fs.unlink(filePath).catch(() => undefined);
-      }
-      throw error;
-    }
-    return;
-  }
-
-  const temporaryPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
-  let temporaryCreated = false;
+): Promise<{ parent: Awaited<ReturnType<typeof resolveFuseParent>>; staged: BytePath; cleanup?: FuseTreeCleanup }> {
+  const parent = await resolveFuseParent(fs, filePath);
+  const target = new BytePath(parent.name);
+  const staged = options.exclusive ? target : new BytePath(new TextEncoder().encode(`${path.basename(filePath)}.${process.pid}.${randomUUID()}.tmp`));
+  let failed = false;
   try {
-    await fs.writeFile(temporaryPath, content, { encoding: "utf8", flag: "wx" });
-    temporaryCreated = true;
-    await fs.rename(temporaryPath, filePath);
-  } catch (error) {
-    if (temporaryCreated || !isAlreadyExists(error)) {
-      await fs.unlink(temporaryPath).catch(() => undefined);
+    const file = await openFuseFile(fs, staged, {
+      flag: "wx", root: parent.ino, writeOperation: "write", ownCleanup: (await fs.getattr(parent.ino)).treeCleanup === true
+    });
+    try {
+      const bytes = new TextEncoder().encode(content);
+      for (let offset = 0; offset < bytes.length;) {
+        const chunk = bytes.subarray(offset, offset + 65536);
+        const count = await fs.write!(file.ino, file.fh, BigInt(offset), chunk);
+        if (!Number.isSafeInteger(count) || count <= 0 || count > chunk.length) throw new Error("Invalid scaffold write count.");
+        offset += count;
+      }
+      await fs.flush?.(file.ino, file.fh);
+      await file.release();
+      return { parent, staged, cleanup: file.cleanup };
+    } catch (error) {
+      failed = true;
+      await file.cleanup?.remove().catch(() => undefined);
+      throw error;
+    } finally {
+      await Promise.allSettled([failed ? file.cleanup?.close() : undefined, file.release()]).then(results => {
+        if (!failed) {
+          const failure = results.find(result => result.status === "rejected");
+          if (failure?.status === "rejected") throw failure.reason;
+        }
+      });
     }
-    throw error;
-  }
-}
-
-function isAlreadyExists(error: unknown): boolean {
-  return hasOwnErrorCode(error, "EEXIST");
+  } catch (error) { failed = true; throw error; }
+  finally { if (failed) await parent.forget().catch(() => undefined); }
 }
 
 export function registerPipelineCommand(program: Command, container: CliContainer): void {
@@ -638,7 +651,6 @@ export function registerPipelineCommand(program: Command, container: CliContaine
           ...(options.plan ? { plan: options.plan } : {}),
           ...(options.plans && options.plans.length > 0 ? { plans: options.plans } : {}),
           assumeYes: flags.assumeYes,
-          fs: container.fs,
           ...createPipelinePlanPromptHandlers("Pipeline run cancelled.")
         });
 
@@ -688,7 +700,6 @@ export function registerPipelineCommand(program: Command, container: CliContaine
         ...(options.plan ? { plan: options.plan } : {}),
         ...(options.plans && options.plans.length > 0 ? { plans: options.plans } : {}),
         assumeYes: flags.assumeYes,
-        fs: container.fs,
         ...createPipelinePlanPromptHandlers("Pipeline run cancelled.")
       });
 
@@ -724,8 +735,8 @@ export function registerPipelineCommand(program: Command, container: CliContaine
                   const plan = mapSourcePathIntoWorktree(container.env.cwd, input, worktreeCwd);
                   const absolute = resolveAbsolutePlanPath(plan, worktreeCwd, container.env.homeDir);
                   try {
-                    if (!(await container.fs.stat(absolute)).isFile()) throw new ValidationError(`Not a plan file: ${input}`);
-                    await container.fs.readFile(absolute, "utf8");
+                    if ((await statFusePath(container.fs, absolute)).type !== "file") throw new ValidationError(`Not a plan file: ${input}`);
+                    await readFuseFile(container.fs, absolute).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
                   } catch (error) {
                     if (hasOwnErrorCode(error, "ENOENT")) throw new ValidationError(`Plan file not found: ${input}`);
                     throw error;
@@ -917,6 +928,7 @@ export function registerPipelineCommand(program: Command, container: CliContaine
         }
 
         const result = await sdkRunPipelineInit({
+          fs: container.fs,
           agent,
           cwd: container.env.cwd,
           homeDir: container.env.homeDir,
@@ -972,16 +984,22 @@ export function registerPipelineCommand(program: Command, container: CliContaine
           container.env.homeDir
         );
 
-        const content = await container.fs.readFile(absolutePath, "utf8");
+        const content = await readFuseFile(container.fs, absolutePath).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
 
         const draftPlan = parsePlan(content);
-        const steps = await loadResolvedSteps({
+        const fs = await openRealFuseFileSystem("/");
+        let failed = false;
+        let steps: Awaited<ReturnType<typeof loadResolvedSteps>>;
+        try {
+          steps = await loadResolvedSteps({
+          fs,
           cwd: container.env.cwd,
           homeDir: container.env.homeDir,
-          fs: container.fs,
           name: draftPlan.extends,
           stepOverrides: draftPlan.stepOverrides
         });
+        } catch (error) { failed = true; throw error; }
+        finally { await fs.destroy().catch(error => { if (!failed) throw error; }); }
         const plan = parsePlan(content, { availableSteps: steps.steps });
 
         const total = plan.tasks.length;
@@ -989,7 +1007,7 @@ export function registerPipelineCommand(program: Command, container: CliContaine
           if (typeof t.status === "string") return t.status === "done";
           return Object.values(t.status).every((s) => s === "done");
         }).length;
-        const readFile = container.fs.readFile.bind(container.fs);
+        const readFile = async (file: string) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(await readFuseFile(container.fs, file));
         const resolvedVars = await resolvePipelineVars(
           plan.vars ?? {},
           container.env.cwd,
@@ -1162,13 +1180,11 @@ export function registerPipelineCommand(program: Command, container: CliContaine
           pipelinePaths.legacyDefaultStepsPath
         );
         const stepsExists = await pathExists(container.fs, pipelinePaths.stepsPath);
-        const previousSteps =
-          stepsExists && options.force
-            ? await container.fs.readFile(pipelinePaths.stepsPath, "utf8")
-            : undefined;
-        let createdPlans = false;
-        let createdSteps = false;
-        let migratedSteps = false;
+        let plansParent: Awaited<ReturnType<typeof resolveFuseParent>> | undefined;
+        let plansEntry: FuseEntry | undefined;
+        let stepsFile: Awaited<ReturnType<typeof stagePipelineTextFile>> | undefined;
+        let scaffoldFailed = false;
+        let migratedRevision: FuseRevision | undefined;
         let skillOutcome: SkillInstallOutcome | undefined;
 
         try {
@@ -1180,11 +1196,11 @@ export function registerPipelineCommand(program: Command, container: CliContaine
                 `Would rename: ${pipelinePaths.displayStepsPath} (migrate from steps/default.yaml)`
               );
             } else {
-              await container.fs.rename(
-                pipelinePaths.legacyDefaultStepsPath,
-                pipelinePaths.stepsPath
-              );
-              migratedSteps = true;
+              const migrated = await resolveFusePath(container.fs, pipelinePaths.legacyDefaultStepsPath, { followFinal: false });
+              try {
+                await renameFusePath(container.fs, pipelinePaths.legacyDefaultStepsPath, pipelinePaths.stepsPath, { noReplace: true });
+                migratedRevision = (await container.fs.getattr(migrated.ino)).revision;
+              } finally { await migrated.forget(); }
               resources.logger.info(
                 `Rename: steps/default.yaml -> ${pipelinePaths.displayStepsPath}`
               );
@@ -1199,24 +1215,22 @@ export function registerPipelineCommand(program: Command, container: CliContaine
               `Would ${finalStepsExists ? "overwrite" : "create"}: ${pipelinePaths.displayStepsPath}`
             );
           } else {
-            await container.fs.mkdir(path.dirname(pipelinePaths.stepsPath), {
+            await mkdirFusePath(container.fs, path.dirname(pipelinePaths.stepsPath), {
               recursive: true
             });
-            await writePipelineTextFile(container.fs, pipelinePaths.stepsPath, templates.steps, {
+            stepsFile = await stagePipelineTextFile(container.fs, pipelinePaths.stepsPath, templates.steps, {
               exclusive: !finalStepsExists
             });
-            createdSteps = !finalStepsExists;
-            resources.logger.info(
-              `${finalStepsExists ? "Overwrite" : "Create"}: ${pipelinePaths.displayStepsPath}`
-            );
+            if (!finalStepsExists) resources.logger.info(`Create: ${pipelinePaths.displayStepsPath}`);
           }
 
           if (!plansExists) {
             if (flags.dryRun) {
               resources.logger.dryRun(`Would create: ${pipelinePaths.displayPlansPath}`);
             } else {
-              await container.fs.mkdir(pipelinePaths.plansPath, { recursive: true });
-              createdPlans = true;
+              await mkdirFusePath(container.fs, path.dirname(pipelinePaths.plansPath), { recursive: true });
+              plansParent = await resolveFuseParent(container.fs, pipelinePaths.plansPath);
+              plansEntry = await container.fs.mkdir!(plansParent.ino, plansParent.name, 0o777);
               resources.logger.info(`Create: ${pipelinePaths.displayPlansPath}`);
             }
           }
@@ -1233,25 +1247,49 @@ export function registerPipelineCommand(program: Command, container: CliContaine
             force: options.force === true,
             dryRun: flags.dryRun
           });
+          if (finalStepsExists && options.force && !flags.dryRun) {
+            await renameFusePath(container.fs, stepsFile!.staged, new BytePath(stepsFile!.parent.name), { root: stepsFile!.parent.ino });
+            resources.logger.info(`Overwrite: ${pipelinePaths.displayStepsPath}`);
+          }
         } catch (error) {
+          scaffoldFailed = true;
           if (!flags.dryRun) {
-            if (previousSteps !== undefined) {
-              await writePipelineTextFile(container.fs, pipelinePaths.stepsPath, previousSteps, {
-                exclusive: false
-              });
-            } else if (migratedSteps) {
-              await container.fs.rename(
-                pipelinePaths.stepsPath,
-                pipelinePaths.legacyDefaultStepsPath
-              );
-            } else if (createdSteps) {
-              await container.fs.unlink(pipelinePaths.stepsPath);
+            await stepsFile?.cleanup?.remove().catch(() => undefined);
+            if (migratedRevision !== undefined) {
+              const revision = migratedRevision;
+              await (async () => {
+                const from = await resolveFuseParent(container.fs, pipelinePaths.stepsPath);
+                try {
+                  const to = await resolveFuseParent(container.fs, pipelinePaths.legacyDefaultStepsPath);
+                  try {
+                    await container.fs.rename!(from.ino, from.name, to.ino, to.name, { entries: [
+                      { parent: from.ino, name: from.name, expected: revision },
+                      { parent: to.ino, name: to.name, expected: null }
+                    ] });
+                  } finally { await to.forget(); }
+                } finally { await from.forget(); }
+              })().catch(() => undefined);
             }
-            if (createdPlans && container.fs.rm) {
-              await container.fs.rm(pipelinePaths.plansPath, { recursive: true, force: true });
+            if (plansEntry && plansParent) {
+              const parent = plansParent, entry = plansEntry;
+              await (async () => {
+                if (!(await container.fs.getattr(parent.ino)).conditionalRemoval) return;
+                const current = await container.fs.getattr(entry.ino);
+                if (current.revision !== undefined) await container.fs.rmdir!(parent.ino, parent.name, { expected: current.revision });
+              })().catch(() => undefined);
             }
           }
           throw error;
+        } finally {
+          await Promise.allSettled([
+            stepsFile?.cleanup?.close(), stepsFile?.parent.forget(), plansParent?.forget(),
+            plansEntry ? container.fs.forget(plansEntry.ino, 1) : undefined
+          ]).then(results => {
+            if (!scaffoldFailed) {
+              const failure = results.find(result => result.status === "rejected");
+              if (failure?.status === "rejected") throw failure.reason;
+            }
+          });
         }
 
         // Existing steps/plans and an existing skill are skipped, so a re-run can

@@ -1,8 +1,9 @@
+import { createFs, readText } from "../../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
 import { ensureIsolatedConfigForService } from "./ensure-isolated-config.js";
 import { createCliContainer } from "../container.js";
-import type { FileSystem } from "../../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { CommandFlags } from "./shared.js";
 import { saveConfiguredService } from "../../services/config.js";
 import { parseToml } from "@poe-code/config-mutations/testing";
@@ -12,13 +13,13 @@ const homeDir = "/home/test";
 
 const defaultFlags: CommandFlags = { dryRun: false, assumeYes: true, verbose: false };
 
-function createMemFs(): FileSystem {
-  const vol = new Volume();
-  vol.mkdirSync(homeDir, { recursive: true });
-  return createFsFromVolume(vol).promises as unknown as FileSystem;
+async function createMemFs(): Promise<FuseFileSystem> {
+  const fs = await createFs({}, homeDir);
+  await mkdirFusePath(fs, homeDir, { recursive: true });
+  return fs;
 }
 
-function createContainer(fs: FileSystem) {
+function createContainer(fs: FuseFileSystem) {
   return createCliContainer({
     fs,
     prompts: vi.fn().mockResolvedValue({}),
@@ -29,10 +30,10 @@ function createContainer(fs: FileSystem) {
 }
 
 describe("ensureIsolatedConfigForService — provider resolution", () => {
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
 
-  beforeEach(() => {
-    fs = createMemFs();
+  beforeEach(async () => {
+    fs = await createMemFs();
   });
 
   it("uses the provider from services.json when the service is configured", async () => {
@@ -61,7 +62,7 @@ describe("ensureIsolatedConfigForService — provider resolution", () => {
     });
 
     await expect(
-      fs.stat(`${homeDir}/.poe-code/codex/config.toml`)
+      statFusePath(fs, `${homeDir}/.poe-code/codex/config.toml`)
     ).resolves.toBeTruthy();
   });
 
@@ -87,7 +88,7 @@ describe("ensureIsolatedConfigForService — provider resolution", () => {
     });
 
     await expect(
-      fs.stat(`${homeDir}/.poe-code/codex/config.toml`)
+      statFusePath(fs, `${homeDir}/.poe-code/codex/config.toml`)
     ).resolves.toBeTruthy();
   });
 
@@ -104,7 +105,7 @@ describe("ensureIsolatedConfigForService — provider resolution", () => {
     });
 
     await expect(
-      fs.stat(`${homeDir}/.poe-code/codex/config.toml`)
+      statFusePath(fs, `${homeDir}/.poe-code/codex/config.toml`)
     ).rejects.toBeTruthy();
   });
 
@@ -113,8 +114,8 @@ describe("ensureIsolatedConfigForService — provider resolution", () => {
     const resolveApiKey = vi.spyOn(container.options, "resolveApiKey").mockResolvedValue("sk-test");
 
     const configPath = `${homeDir}/.poe-code/codex/config.toml`;
-    await fs.mkdir(`${homeDir}/.poe-code/codex`, { recursive: true });
-    await fs.writeFile(configPath, "[config]\n", { encoding: "utf8" });
+    await mkdirFusePath(fs, `${homeDir}/.poe-code/codex`, { recursive: true });
+    await writeFuseFile(fs, configPath, new TextEncoder().encode("[config]\n"));
 
     const adapter = container.registry.require("codex");
     await ensureIsolatedConfigForService({
@@ -130,8 +131,8 @@ describe("ensureIsolatedConfigForService — provider resolution", () => {
   it("does not backfill legacy service metadata during dry-run previews", async () => {
     const container = createContainer(fs);
     const legacyConfig = JSON.stringify({ configured_services: { codex: { files: [] } } });
-    await fs.mkdir(`${homeDir}/.poe-code`, { recursive: true });
-    await fs.writeFile(container.env.configPath, legacyConfig, { encoding: "utf8" });
+    await mkdirFusePath(fs, `${homeDir}/.poe-code`, { recursive: true });
+    await writeFuseFile(fs, container.env.configPath, new TextEncoder().encode(legacyConfig));
 
     const adapter = container.registry.require("codex");
     await ensureIsolatedConfigForService({
@@ -142,7 +143,7 @@ describe("ensureIsolatedConfigForService — provider resolution", () => {
       refresh: true
     });
 
-    await expect(fs.readFile(container.env.configPath, "utf8")).resolves.toBe(legacyConfig);
+    await expect(readText(fs, container.env.configPath)).resolves.toBe(legacyConfig);
   });
 
   it("recreates missing isolated codex config without applying stored model metadata", async () => {
@@ -170,7 +171,7 @@ describe("ensureIsolatedConfigForService — provider resolution", () => {
       flags: defaultFlags
     });
 
-    const document = parseToml(await fs.readFile(`${homeDir}/.poe-code/codex/config.toml`, "utf8"));
+    const document = parseToml(await readText(fs, `${homeDir}/.poe-code/codex/config.toml`));
     expect(document.model).toBeUndefined();
     expect(document.model_reasoning_effort).toBe("high");
   });

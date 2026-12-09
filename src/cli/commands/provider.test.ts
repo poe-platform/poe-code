@@ -1,10 +1,12 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { createMockFs } from "@poe-code/config-mutations/testing";
+import { readFuseFile, writeFuseFile, readFuseDirectory, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { describe, it, expect, vi, beforeEach, onTestFinished } from "vitest";
 import { Command } from "commander";
 import { createCliContainer } from "../container.js";
-import { createHomeFs, createTestProgram } from "../../../tests/test-helpers.js";
+import { createTestProgram } from "../../../tests/test-helpers.js";
 import { registerProviderCommand } from "./provider.js";
 import { executeConfigure } from "./configure.js";
-import type { FileSystem } from "../../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { resolveServicesConfigPath } from "@poe-code/poe-code-config/core";
 import type { AuthProvider } from "@poe-code/providers";
 import type { PromptFn } from "../types.js";
@@ -22,7 +24,7 @@ function createBaseProgram(): Command {
 }
 
 function createContainer(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   logs: string[] = [],
   prompts: PromptFn = vi.fn().mockResolvedValue({}),
   envVars: Record<string, string | undefined> = {}
@@ -87,10 +89,11 @@ function makeProvider(overrides: Partial<AuthProvider> & Pick<AuthProvider, "id"
 // ─── provider list ────────────────────────────────────────────────────────────
 
 describe("provider list", () => {
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
 
-  beforeEach(() => {
-    fs = createHomeFs(homeDir);
+  beforeEach(async () => {
+    fs = await createMockFs({}, homeDir);
+    onTestFinished(() => fs.destroy());
   });
 
   it("renders the provider list when invoked bare, without printing help", async () => {
@@ -247,7 +250,7 @@ describe("provider list", () => {
     await program.parseAsync(["node", "cli", "--dry-run", "provider", "list"]);
 
     expect(logs.join("\n")).toMatch(/logged in/i);
-    await expect(fs.readdir(`${homeDir}/.poe-code`)).resolves.toEqual(["credentials.enc"]);
+    await expect(readFuseDirectory(fs, `${homeDir}/.poe-code`).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["credentials.enc"]);
   });
 
   it("snapshots provider shape and agent columns", async () => {
@@ -353,10 +356,11 @@ describe("provider list", () => {
 // ─── provider login ───────────────────────────────────────────────────────────
 
 describe("provider login", () => {
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
 
-  beforeEach(() => {
-    fs = createHomeFs(homeDir);
+  beforeEach(async () => {
+    fs = await createMockFs({}, homeDir);
+    onTestFinished(() => fs.destroy());
   });
 
   it("calls ProviderRegistry.login(id, { apiKey }) with the resolved key", async () => {
@@ -470,7 +474,7 @@ describe("provider login", () => {
     ]);
 
     expect(logs.join("\n")).toContain("services.json");
-    await expect(fs.stat(resolveServicesConfigPath(homeDir))).rejects.toBeTruthy();
+    await expect(statFusePath(fs, resolveServicesConfigPath(homeDir))).rejects.toBeTruthy();
   });
 
   it("rejects missing required credentials during non-interactive dry-run login", async () => {
@@ -537,7 +541,7 @@ describe("provider login", () => {
       "anthropic-messages=https://example/anth"
     ]);
 
-    const saved = JSON.parse(await fs.readFile(resolveServicesConfigPath(homeDir), "utf8"));
+    const saved = JSON.parse(await readFuseFile(fs, resolveServicesConfigPath(homeDir)).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(saved.providers.poe.shapeBaseUrls).toEqual({
       "anthropic-messages": "https://example/anth"
     });
@@ -545,7 +549,7 @@ describe("provider login", () => {
 
   it("does not persist a credential when provider endpoint storage fails", async () => {
     const container = createContainer(fs);
-    await fs.writeFile(`${homeDir}/.config`, "not a directory", { encoding: "utf8" });
+    await writeFuseFile(fs, `${homeDir}/.config`, new TextEncoder().encode("not a directory"));
 
     const program = createBaseProgram();
     registerProviderCommand(program, container);
@@ -577,7 +581,7 @@ describe("provider login", () => {
       }
       return "sk-new";
     });
-    await fs.writeFile(`${homeDir}/.config`, "not a directory", { encoding: "utf8" });
+    await writeFuseFile(fs, `${homeDir}/.config`, new TextEncoder().encode("not a directory"));
 
     const program = createBaseProgram();
     registerProviderCommand(program, container);
@@ -634,7 +638,7 @@ describe("provider login", () => {
       "https://gateway.example.test"
     ]);
 
-    const settings = JSON.parse(await fs.readFile(`${homeDir}/.claude/settings.json`, "utf8"));
+    const settings = JSON.parse(await readFuseFile(fs, `${homeDir}/.claude/settings.json`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(settings.env.ANTHROPIC_CUSTOM_HEADERS).toBe("Authorization: Bearer sk-new");
   });
 
@@ -672,7 +676,7 @@ describe("provider login", () => {
       "https://new-gateway.example.test"
     ]);
 
-    const settings = JSON.parse(await fs.readFile(`${homeDir}/.claude/settings.json`, "utf8"));
+    const settings = JSON.parse(await readFuseFile(fs, `${homeDir}/.claude/settings.json`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(settings.env.ANTHROPIC_BASE_URL).toBe("https://new-gateway.example.test/anthropic");
   });
 
@@ -707,7 +711,7 @@ describe("provider login", () => {
       message: "Cloudflare AI Gateway base URL",
       type: "text"
     });
-    const saved = JSON.parse(await fs.readFile(resolveServicesConfigPath(homeDir), "utf8"));
+    const saved = JSON.parse(await readFuseFile(fs, resolveServicesConfigPath(homeDir)).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(saved.providers.cloudflare.shapeBaseUrls).toEqual({
       "anthropic-messages": `${gatewayRoot}anthropic`,
       "google-generations": `${gatewayRoot}google-ai-studio`,
@@ -745,7 +749,7 @@ describe("provider login", () => {
     );
     expect(baseUrlPrompts).toHaveLength(2);
     expect(logs.join("\n")).toContain("Base URL must start with http:// or https://");
-    const saved = JSON.parse(await fs.readFile(resolveServicesConfigPath(homeDir), "utf8"));
+    const saved = JSON.parse(await readFuseFile(fs, resolveServicesConfigPath(homeDir)).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(saved.providers.cloudflare.shapeBaseUrls["openai-responses"]).toBe(
       `${gatewayRoot}openai`
     );
@@ -771,7 +775,7 @@ describe("provider login", () => {
       gatewayRoot
     ]);
 
-    const saved = JSON.parse(await fs.readFile(resolveServicesConfigPath(homeDir), "utf8"));
+    const saved = JSON.parse(await readFuseFile(fs, resolveServicesConfigPath(homeDir)).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(saved.providers.cloudflare.shapeBaseUrls["openai-chat-completions"]).toBe(
       "https://gateway.ai.cloudflare.com/v1/fdb283a7279a7b4d1f3577dbb2089ff2/poe-ai-gateway/compat"
     );
@@ -799,7 +803,7 @@ describe("provider login", () => {
       "https://proxy.example/v1"
     ]);
 
-    const saved = JSON.parse(await fs.readFile(resolveServicesConfigPath(homeDir), "utf8"));
+    const saved = JSON.parse(await readFuseFile(fs, resolveServicesConfigPath(homeDir)).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(saved.providers.poe.shapeBaseUrls).toEqual({
       "anthropic-messages": "https://proxy.example/anthropic",
       "openai-chat-completions": "https://proxy.example/v1",
@@ -826,7 +830,7 @@ describe("provider login", () => {
       "openai-responses=https://specific-responses.example.test/v1"
     ]);
 
-    const saved = JSON.parse(await fs.readFile(resolveServicesConfigPath(homeDir), "utf8"));
+    const saved = JSON.parse(await readFuseFile(fs, resolveServicesConfigPath(homeDir)).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(saved.providers.cloudflare.shapeBaseUrls["openai-responses"]).toBe(
       "https://specific-responses.example.test/v1"
     );
@@ -851,7 +855,7 @@ describe("provider login", () => {
       "openai-responses=https://example/responses"
     ]);
 
-    const saved = JSON.parse(await fs.readFile(resolveServicesConfigPath(homeDir), "utf8"));
+    const saved = JSON.parse(await readFuseFile(fs, resolveServicesConfigPath(homeDir)).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(saved.providers.poe.shapeBaseUrls).toEqual({
       "anthropic-messages": "https://example/anth",
       "openai-responses": "https://example/responses"
@@ -875,7 +879,7 @@ describe("provider login", () => {
       " anthropic-messages = https://example/anth "
     ]);
 
-    const saved = JSON.parse(await fs.readFile(resolveServicesConfigPath(homeDir), "utf8"));
+    const saved = JSON.parse(await readFuseFile(fs, resolveServicesConfigPath(homeDir)).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(saved.providers.poe.shapeBaseUrls).toEqual({
       "anthropic-messages": "https://example/anth"
     });
@@ -948,17 +952,18 @@ describe("provider login", () => {
       ])
     ).rejects.toThrow('Provider "poe" base URL must be an http(s) URL.');
     expect(loginSpy).not.toHaveBeenCalled();
-    await expect(fs.stat(resolveServicesConfigPath(homeDir))).rejects.toBeTruthy();
+    await expect(statFusePath(fs, resolveServicesConfigPath(homeDir))).rejects.toBeTruthy();
   });
 });
 
 // ─── provider logout ──────────────────────────────────────────────────────────
 
 describe("provider logout", () => {
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
 
-  beforeEach(() => {
-    fs = createHomeFs(homeDir);
+  beforeEach(async () => {
+    fs = await createMockFs({}, homeDir);
+    onTestFinished(() => fs.destroy());
   });
 
   it("calls ProviderRegistry.logout(id)", async () => {
@@ -995,7 +1000,7 @@ describe("provider logout", () => {
     await program.parseAsync(["node", "cli", "--dry-run", "provider", "logout", "anthropic"]);
 
     expect(logs.join("\n")).toContain("credentials.anthropic.enc");
-    await expect(fs.stat(`${homeDir}/.poe-code/credentials.anthropic.enc`)).resolves.toBeTruthy();
+    await expect(statFusePath(fs, `${homeDir}/.poe-code/credentials.anthropic.enc`)).resolves.toBeTruthy();
   });
 
   it("removes provider credentials deployed into configured service files", async () => {
@@ -1019,7 +1024,7 @@ describe("provider logout", () => {
 
     await program.parseAsync(["node", "cli", "--yes", "provider", "logout", "anthropic"]);
 
-    await expect(fs.stat(`${homeDir}/.claude/settings.json`)).rejects.toThrow();
+    await expect(statFusePath(fs, `${homeDir}/.claude/settings.json`)).rejects.toThrow();
   });
 
   it("warns when an environment credential remains after logout", async () => {

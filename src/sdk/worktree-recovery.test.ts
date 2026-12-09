@@ -1,4 +1,6 @@
-import { createFsFromVolume, Volume } from "memfs";
+import { writeFuseFile, readFuseFile, readFuseDirectory, removeFusePath } from "@poe-code/safe-fs/runtime-core";
+import { createFs } from "../../packages/pipeline/testing/filesystem.js";
+import { readTree } from "../../packages/config-mutations/testing/native.js";
 import { describe, expect, it, vi } from "vitest";
 import { readRegistry, type Worktree, type WorktreeDeps } from "@poe-code/worktree";
 import { reconcileManagedWorktree } from "./worktree.js";
@@ -7,14 +9,14 @@ import type { SpawnOptions, SpawnResult } from "./types.js";
 const registryFile = "/repo/.poe-code/worktrees.yaml";
 const worktreePath = "/repo/.poe-code/worktrees/fixture";
 
-function fixture(overrides: Partial<Worktree> = {}) {
+async function fixture(overrides: Partial<Worktree> = {}) {
   const entry: Worktree = {
     name: "fixture", path: worktreePath, branch: "poe-code/fixture",
     baseBranch: "HEAD", baseHead: "base123", createdAt: "2026-08-31T00:00:00.000Z",
     source: "sdk", sourceCwd: "/repo", agent: "fixture-agent", status: "failed",
     ...overrides
   };
-  const volume = Volume.fromJSON({
+  const fs = await createFs({
     [registryFile]: JSON.stringify({ worktrees: [entry] }),
     "/repo/keep.txt": "source content",
     "/repo/src/task.ts": "base task\n",
@@ -22,7 +24,6 @@ function fixture(overrides: Partial<Worktree> = {}) {
     [`${worktreePath}/src/task.ts`]: "worktree task\n",
     [`${worktreePath}/src/committed.ts`]: "worktree committed\n"
   });
-  const fs = createFsFromVolume(volume).promises;
   const state = { status: "", unmerged: "", applied: false, removed: false };
   const exec: WorktreeDeps["exec"] = vi.fn(async (command, options) => {
     const output = (stdout = "") => ({ stdout, stderr: "" });
@@ -36,28 +37,28 @@ function fixture(overrides: Partial<Worktree> = {}) {
     if (command === "git worktree list --porcelain") return output(state.removed ? "" : `worktree ${worktreePath}\n`);
     throw new Error(`Unexpected fixture Git command: ${command}`);
   });
-  const deps: WorktreeDeps = { fs: fs as unknown as WorktreeDeps["fs"], exec };
+  const deps: WorktreeDeps = { fs, exec };
   const options = { cwd: "/repo", name: "fixture", agent: "fixture-agent", registryFile, deps };
   const result = (exitCode = 0, threadId?: string): SpawnResult => ({ stdout: "", stderr: "", exitCode, threadId });
   async function conflict() {
     state.status = "UU src/task.ts\0";
     state.unmerged = "src/task.ts\0";
-    await fs.writeFile("/repo/src/task.ts", "<<<<<<< HEAD\nbase task\n=======\nworktree task\n>>>>>>> fixture\n");
+    await writeFuseFile(fs, "/repo/src/task.ts", new TextEncoder().encode("<<<<<<< HEAD\nbase task\n=======\nworktree task\n>>>>>>> fixture\n"));
   }
   async function applyChanges() {
-    await fs.writeFile("/repo/src/task.ts", "worktree task\n");
-    await fs.writeFile("/repo/src/committed.ts", "worktree committed\n");
+    await writeFuseFile(fs, "/repo/src/task.ts", new TextEncoder().encode("worktree task\n"));
+    await writeFuseFile(fs, "/repo/src/committed.ts", new TextEncoder().encode("worktree committed\n"));
     state.applied = true;
     state.unmerged = "";
     state.status = " M src/task.ts\0 M src/committed.ts\0";
   }
   async function finish() {
     await applyChanges();
-    await fs.rm(worktreePath, { recursive: true });
+    await removeFusePath(fs, worktreePath, { recursive: true });
     state.removed = true;
     return result();
   }
-  return { volume, fs, state, deps, options, result, conflict, applyChanges, finish };
+  return { fs, state, deps, options, result, conflict, applyChanges, finish };
 }
 
 const failures = [
@@ -67,7 +68,7 @@ const failures = [
 
 describe("SDK worktree reconciliation recovery", () => {
   it.each(failures)("recovers after %s without discarding retained changes", async failure => {
-    const setup = fixture();
+    const setup = await fixture();
     const controller = new AbortController();
     const agentError = new Error(`Fixture ${failure}`);
     const cleanup = failure.startsWith("cleanup");
@@ -81,8 +82,8 @@ describe("SDK worktree reconciliation recovery", () => {
       if (failure === "missing transfer") {
         setup.state.status = "?? partial.txt\0";
         setup.state.unmerged = "";
-        await setup.fs.writeFile("/repo/src/task.ts", "base task\n");
-        await setup.fs.writeFile("/repo/partial.txt", "partial agent output");
+        await writeFuseFile(setup.fs, "/repo/src/task.ts", new TextEncoder().encode("base task\n"));
+        await writeFuseFile(setup.fs, "/repo/partial.txt", new TextEncoder().encode("partial agent output"));
       }
       if (throws) {
         if (failure.endsWith("cancelled")) {
@@ -104,7 +105,7 @@ describe("SDK worktree reconciliation recovery", () => {
       committed: cleanup ? "merged_by_agent" : "failed",
       uncommitted: cleanup ? "applied_by_agent" : "failed", cleanup: "failed"
     });
-    const retainedTask = await setup.fs.readFile("/repo/src/task.ts", "utf8");
+    const retainedTask = await readFuseFile(setup.fs, "/repo/src/task.ts").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const recoveryAgent = vi.fn(async (_agent: string, options: SpawnOptions) => {
       expect(options.cwd).toBe("/repo");
       expect(options.worktree).toBe(false);
@@ -112,9 +113,9 @@ describe("SDK worktree reconciliation recovery", () => {
       expect(options.prompt).toContain("Resume the previous failed reconciliation");
       expect(options.prompt).toContain("Preserve existing destination changes and user conflict resolutions");
       expect(options.prompt).toContain("Complete an in-progress merge before starting another");
-      expect(await setup.fs.readFile("/repo/src/task.ts", "utf8")).toBe(retainedTask);
-      expect(await setup.fs.readFile(`${worktreePath}/src/task.ts`, "utf8")).toBe("worktree task\n");
-      expect(await setup.fs.readFile(`${worktreePath}/src/committed.ts`, "utf8")).toBe("worktree committed\n");
+      expect(await readFuseFile(setup.fs, "/repo/src/task.ts").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe(retainedTask);
+      expect(await readFuseFile(setup.fs, `${worktreePath}/src/task.ts`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe("worktree task\n");
+      expect(await readFuseFile(setup.fs, `${worktreePath}/src/committed.ts`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe("worktree committed\n");
       return setup.finish();
     });
     await expect(reconcileManagedWorktree({ ...setup.options, spawnAgent: recoveryAgent })).resolves.toMatchObject({
@@ -123,12 +124,12 @@ describe("SDK worktree reconciliation recovery", () => {
     });
     expect(recoveryAgent).toHaveBeenCalledTimes(1);
     expect((await readRegistry(registryFile, setup.deps.fs)).worktrees[0]?.status).toBe("done");
-    expect(await setup.fs.readFile("/repo/keep.txt", "utf8")).toBe("source content");
-    if (failure === "missing transfer") expect(await setup.fs.readFile("/repo/partial.txt", "utf8")).toBe("partial agent output");
+    expect(await readFuseFile(setup.fs, "/repo/keep.txt").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe("source content");
+    if (failure === "missing transfer") expect(await readFuseFile(setup.fs, "/repo/partial.txt").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe("partial agent output");
   });
 
   it("retains the thread across another failed retry without a replacement ID", async () => {
-    const setup = fixture();
+    const setup = await fixture();
     await expect(reconcileManagedWorktree({ ...setup.options, spawnAgent: async () => {
       await setup.conflict();
       return setup.result(1, "original-thread");
@@ -145,44 +146,44 @@ describe("SDK worktree reconciliation recovery", () => {
   });
 
   it("hands user resolutions and new notes intact to the recovery agent", async () => {
-    const setup = fixture();
+    const setup = await fixture();
     await expect(reconcileManagedWorktree({ ...setup.options, spawnAgent: async () => {
       await setup.conflict();
       return setup.result(1, "original-thread");
     } })).rejects.toThrow("exited with code 1");
-    await setup.fs.writeFile("/repo/src/task.ts", "user resolution\n");
-    await setup.fs.writeFile("/repo/user-note.txt", "keep my note");
+    await writeFuseFile(setup.fs, "/repo/src/task.ts", new TextEncoder().encode("user resolution\n"));
+    await writeFuseFile(setup.fs, "/repo/user-note.txt", new TextEncoder().encode("keep my note"));
     setup.state.status = "M  src/task.ts\0?? user-note.txt\0";
     setup.state.unmerged = "";
     await expect(reconcileManagedWorktree({ ...setup.options, spawnAgent: async (_agent, options) => {
       expect(options.prompt).toContain("Preserve existing destination changes and user conflict resolutions");
-      expect(await setup.fs.readFile("/repo/src/task.ts", "utf8")).toBe("user resolution\n");
-      expect(await setup.fs.readFile("/repo/user-note.txt", "utf8")).toBe("keep my note");
+      expect(await readFuseFile(setup.fs, "/repo/src/task.ts").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe("user resolution\n");
+      expect(await readFuseFile(setup.fs, "/repo/user-note.txt").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe("keep my note");
       await setup.finish();
-      await setup.fs.writeFile("/repo/src/task.ts", "user resolution\n");
+      await writeFuseFile(setup.fs, "/repo/src/task.ts", new TextEncoder().encode("user resolution\n"));
       return setup.result();
     } })).resolves.toMatchObject({ removed: true });
-    expect(await setup.fs.readFile("/repo/src/task.ts", "utf8")).toBe("user resolution\n");
-    expect(await setup.fs.readFile("/repo/user-note.txt", "utf8")).toBe("keep my note");
+    expect(await readFuseFile(setup.fs, "/repo/src/task.ts").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe("user resolution\n");
+    expect(await readFuseFile(setup.fs, "/repo/user-note.txt").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe("keep my note");
   });
 
   it.each(["active", "failed", "reconciling", "removing", "done", "conflicted", "cleanup_failed"] as const)(
     "keeps the dirty-destination guard for %s without a recorded recovery",
     async status => {
-      const setup = fixture({ status, ...(!["conflicted", "cleanup_failed"].includes(status) ? {
+      const setup = await fixture({ status, ...(!["conflicted", "cleanup_failed"].includes(status) ? {
         reconciliation: { committed: "failed", uncommitted: "failed", cleanup: "failed", removed: false, conflictFiles: [] }
       } : {}) });
       setup.state.status = " M keep.txt\0";
-      const before = setup.volume.toJSON();
+      const before = await readTree(setup.fs);
       const spawnAgent = vi.fn(setup.finish);
       await expect(reconcileManagedWorktree({ ...setup.options, spawnAgent })).rejects.toThrow("destination checkout has uncommitted changes");
       expect(spawnAgent).not.toHaveBeenCalled();
-      expect(setup.volume.toJSON()).toEqual(before);
+      expect(await readTree(setup.fs)).toEqual(before);
     }
   );
 
   it("still reconciles a fresh clean destination without recovery instructions", async () => {
-    const setup = fixture();
+    const setup = await fixture();
     await expect(reconcileManagedWorktree({ ...setup.options, spawnAgent: async (_agent, options) => {
       expect(options).not.toHaveProperty("resumeThreadId");
       expect(options.prompt).not.toContain("Resume the previous failed reconciliation");
@@ -191,7 +192,7 @@ describe("SDK worktree reconciliation recovery", () => {
   });
 
   it("reports both agent and failure-recording errors", async () => {
-    const setup = fixture();
+    const setup = await fixture();
     const agentError = new Error("Agent interrupted");
     const recordingError = new Error("Registry unavailable");
     const failure = await reconcileManagedWorktree({ ...setup.options, spawnAgent: async () => {
@@ -201,7 +202,7 @@ describe("SDK worktree reconciliation recovery", () => {
     } }).catch(error => error);
     expect(failure).toBeInstanceOf(AggregateError);
     expect(failure.errors).toEqual([agentError, recordingError]);
-    expect(await setup.fs.readFile(`${worktreePath}/src/task.ts`, "utf8")).toBe("worktree task\n");
-    expect(await setup.fs.readdir("/repo/.poe-code")).toEqual(["worktrees", "worktrees.yaml"]);
+    expect(await readFuseFile(setup.fs, `${worktreePath}/src/task.ts`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe("worktree task\n");
+    expect(await readFuseDirectory(setup.fs, "/repo/.poe-code").then(entries => entries.map(entry => new TextDecoder().decode(entry.name)).sort())).toEqual(["worktrees", "worktrees.yaml"]);
   });
 });

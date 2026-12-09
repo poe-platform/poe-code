@@ -1,7 +1,8 @@
-import { createFsFromVolume, Volume } from "memfs";
+import { readFuseDirectory, statFusePath, readlinkFusePath, readFuseFile, symlinkFusePath, mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createFs } from "../../../packages/config-mutations/testing/native.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { text } from "toolcraft-design";
-import type { FileSystem } from "../../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 
 const { selectMock, cancelMock } = vi.hoisted(() => ({
   selectMock: vi.fn(),
@@ -45,14 +46,16 @@ const globalTargets: SkillsTargets = {
   relativeTargetFromClaude: "../.agents/skills"
 };
 
-function createMemFs(files: Record<string, string> = {}): FileSystem {
-  const volume = Volume.fromJSON(files, "/");
-  volume.mkdirSync(cwd, { recursive: true });
-  volume.mkdirSync(homeDir, { recursive: true });
-  return createFsFromVolume(volume).promises as unknown as FileSystem;
+async function createMemFs(files: Record<string, string> = {}): Promise<FuseFileSystem> {
+  const fs = await createFs(files, homeDir);
+  for (const root of [cwd, homeDir]) {
+    await mkdirFusePath(fs, `${root}/.claude`, { recursive: true });
+    await mkdirFusePath(fs, `${root}/.agents`, { recursive: true });
+  }
+  return fs;
 }
 
-function createCliProgram(fs: FileSystem, logs: string[]) {
+function createCliProgram(fs: FuseFileSystem, logs: string[]) {
   return createProgram({
     fs,
     prompts: vi.fn().mockResolvedValue({}),
@@ -64,21 +67,21 @@ function createCliProgram(fs: FileSystem, logs: string[]) {
   });
 }
 
-async function readRepoState(fs: FileSystem): Promise<Record<string, string>> {
-  const names = (await fs.readdir(cwd)).slice().sort();
+async function readRepoState(fs: FuseFileSystem): Promise<Record<string, string>> {
+  const names = (await readFuseDirectory(fs, cwd).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).filter(name => name !== ".agents" && name !== ".claude").sort();
   const state: Record<string, string> = {};
 
   for (const name of names) {
     const path = `${cwd}/${name}`;
-    const stats = await fs.lstat(path);
+    const stats = await statFusePath(fs, path, { followFinal: false });
 
-    if (stats.isSymbolicLink()) {
-      state[name] = `symlink:${await fs.readlink(path)}`;
+    if ((stats.type === "symlink")) {
+      state[name] = `symlink:${await readlinkFusePath(fs, path)}`;
       continue;
     }
 
-    if (stats.isFile()) {
-      state[name] = `file:${await fs.readFile(path, "utf8")}`;
+    if ((stats.type === "file")) {
+      state[name] = `file:${await readFuseFile(fs, path).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))}`;
       continue;
     }
 
@@ -92,7 +95,7 @@ describe("planAgentsSymlink", () => {
   const cases: Array<{
     name: string;
     files?: Record<string, string>;
-    setup?: (fs: FileSystem) => Promise<void>;
+    setup?: (fs: FuseFileSystem) => Promise<void>;
     expected: SymlinkOp[];
   }> = [
     {
@@ -126,14 +129,14 @@ describe("planAgentsSymlink", () => {
     {
       name: "returns noop when CLAUDE.md already points to AGENTS.md",
       setup: async (fs) => {
-        await fs.symlink("AGENTS.md", `${cwd}/CLAUDE.md`);
+        await symlinkFusePath(fs, "AGENTS.md", `${cwd}/CLAUDE.md`);
       },
       expected: [{ kind: "noop", reason: "already linked" }]
     },
     {
       name: "returns conflict when CLAUDE.md is a symlink pointing elsewhere",
       setup: async (fs) => {
-        await fs.symlink("docs/CLAUDE.md", `${cwd}/CLAUDE.md`);
+        await symlinkFusePath(fs, "docs/CLAUDE.md", `${cwd}/CLAUDE.md`);
       },
       expected: [
         {
@@ -145,14 +148,14 @@ describe("planAgentsSymlink", () => {
     {
       name: "returns symlink when AGENTS.md is itself a symlink and CLAUDE.md is missing",
       setup: async (fs) => {
-        await fs.symlink("../shared/AGENTS.md", `${cwd}/AGENTS.md`);
+        await symlinkFusePath(fs, "../shared/AGENTS.md", `${cwd}/AGENTS.md`);
       },
       expected: [{ kind: "symlink", target: "AGENTS.md", path: `${cwd}/CLAUDE.md` }]
     },
     {
       name: "returns conflict when CLAUDE.md is a directory",
       setup: async (fs) => {
-        await fs.mkdir(`${cwd}/CLAUDE.md`, { recursive: true });
+        await mkdirFusePath(fs, `${cwd}/CLAUDE.md`, { recursive: true });
       },
       expected: [
         {
@@ -165,7 +168,7 @@ describe("planAgentsSymlink", () => {
   ];
 
   it.each(cases)("$name", async ({ files, setup, expected }) => {
-    const fs = createMemFs(files);
+    const fs = await createMemFs(files);
     await setup?.(fs);
 
     await expect(planAgentsSymlink(fs, cwd)).resolves.toEqual(expected);
@@ -197,13 +200,13 @@ describe.each([
 ])("planSkillsSymlink ($name)", ({ targets }) => {
   const cases: Array<{
     name: string;
-    setup?: (fs: FileSystem) => Promise<void>;
+    setup?: (fs: FuseFileSystem) => Promise<void>;
     expected: SymlinkOp[];
   }> = [
     {
       name: "returns rename and symlink when only claude dir exists",
       setup: async (fs) => {
-        await fs.mkdir(targets.claudeDir, { recursive: true });
+        await mkdirFusePath(fs, targets.claudeDir, { recursive: true });
       },
       expected: [
         { kind: "rename", from: targets.claudeDir, to: targets.agentsDir },
@@ -217,7 +220,7 @@ describe.each([
     {
       name: "returns symlink when only agents dir exists",
       setup: async (fs) => {
-        await fs.mkdir(targets.agentsDir, { recursive: true });
+        await mkdirFusePath(fs, targets.agentsDir, { recursive: true });
       },
       expected: [
         {
@@ -234,8 +237,8 @@ describe.each([
     {
       name: "returns conflict when both dirs exist",
       setup: async (fs) => {
-        await fs.mkdir(targets.claudeDir, { recursive: true });
-        await fs.mkdir(targets.agentsDir, { recursive: true });
+        await mkdirFusePath(fs, targets.claudeDir, { recursive: true });
+        await mkdirFusePath(fs, targets.agentsDir, { recursive: true });
       },
       expected: [
         {
@@ -248,20 +251,20 @@ describe.each([
     {
       name: "returns noop when claude dir is already linked",
       setup: async (fs) => {
-        await fs.mkdir(targets.claudeDir.split("/").slice(0, -1).join("/"), {
+        await mkdirFusePath(fs, targets.claudeDir.split("/").slice(0, -1).join("/"), {
           recursive: true
         });
-        await fs.symlink(targets.relativeTargetFromClaude, targets.claudeDir);
+        await symlinkFusePath(fs, targets.relativeTargetFromClaude, targets.claudeDir);
       },
       expected: [{ kind: "noop", reason: "already linked" }]
     },
     {
       name: "returns conflict when claude dir is a symlink pointing elsewhere",
       setup: async (fs) => {
-        await fs.mkdir(targets.claudeDir.split("/").slice(0, -1).join("/"), {
+        await mkdirFusePath(fs, targets.claudeDir.split("/").slice(0, -1).join("/"), {
           recursive: true
         });
-        await fs.symlink("../shared/skills", targets.claudeDir);
+        await symlinkFusePath(fs, "../shared/skills", targets.claudeDir);
       },
       expected: [
         {
@@ -274,10 +277,10 @@ describe.each([
     {
       name: "returns conflict when claude skills path is a regular file",
       setup: async (fs) => {
-        await fs.mkdir(targets.claudeDir.split("/").slice(0, -1).join("/"), {
+        await mkdirFusePath(fs, targets.claudeDir.split("/").slice(0, -1).join("/"), {
           recursive: true
         });
-        await fs.writeFile(targets.claudeDir, "not a directory", { encoding: "utf8" });
+        await writeFuseFile(fs, targets.claudeDir, new TextEncoder().encode("not a directory"));
       },
       expected: [
         {
@@ -290,7 +293,7 @@ describe.each([
   ];
 
   it.each(cases)("$name", async ({ setup, expected }) => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     await setup?.(fs);
 
     await expect(planSkillsSymlink(fs, targets)).resolves.toEqual(expected);
@@ -299,13 +302,13 @@ describe.each([
 
 describe("applySymlinkOps", () => {
   it("rolls back a completed rename when a following symlink creation fails", async () => {
-    const rawFs = createMemFs({ [`${cwd}/CLAUDE.md`]: "instructions\n" });
+    const rawFs = await createMemFs({ [`${cwd}/CLAUDE.md`]: "instructions\n" });
     const fs = {
       ...rawFs,
       symlink: async () => {
         throw new Error("simulated symlink creation failure");
       }
-    } as FileSystem;
+    } as FuseFileSystem;
 
     await expect(
       applySymlinkOps(
@@ -318,17 +321,17 @@ describe("applySymlinkOps", () => {
       )
     ).rejects.toThrow("simulated symlink creation failure");
 
-    await expect(rawFs.readFile(`${cwd}/CLAUDE.md`, "utf8")).resolves.toBe("instructions\n");
-    await expect(rawFs.lstat(`${cwd}/AGENTS.md`)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readFuseFile(rawFs, `${cwd}/CLAUDE.md`).then(bytes => new TextDecoder().decode(bytes))).resolves.toBe("instructions\n");
+    await expect(statFusePath(rawFs, `${cwd}/AGENTS.md`, { followFinal: false })).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("reports both the operation failure and rollback failure", async () => {
-    const rawFs = createMemFs({ [`${cwd}/CLAUDE.md`]: "instructions\n" });
+    const rawFs = await createMemFs({ [`${cwd}/CLAUDE.md`]: "instructions\n" });
     const fs = {
       ...rawFs,
-      rename: async (from, to) => {
-        if (from === `${cwd}/CLAUDE.md` && to === `${cwd}/AGENTS.md`) {
-          await rawFs.rename(from, to);
+      rename: async (parent, name, destination, newName, options) => {
+        if (new TextDecoder().decode(name) === "CLAUDE.md") {
+          await rawFs.rename(parent, name, destination, newName, options);
           return;
         }
 
@@ -337,7 +340,7 @@ describe("applySymlinkOps", () => {
       symlink: async () => {
         throw new Error("simulated symlink creation failure");
       }
-    } as FileSystem;
+    } as FuseFileSystem;
 
     let failure: unknown;
     try {
@@ -365,24 +368,24 @@ describe("applySymlinkOps", () => {
 });
 
 describe("utils symlink help", () => {
-  const findSymlink = (fs: FileSystem) => {
+  const findSymlink = (fs: FuseFileSystem) => {
     const program = createCliProgram(fs, []);
     const utils = program.commands.find((c) => c.name() === "utils");
     return { utils, symlink: utils?.commands.find((c) => c.name() === "symlink") };
   };
 
-  it("renders through the shared design-system help formatter", () => {
-    const { utils, symlink } = findSymlink(createMemFs());
+  it("renders through the shared design-system help formatter", async () => {
+    const { utils, symlink } = findSymlink(await createMemFs());
 
     expect(symlink?.configureHelp().formatHelp).toBe(utils?.configureHelp().formatHelp);
   });
 
-  it("documents its options and commands with design-system styling", () => {
+  it("documents its options and commands with design-system styling", async () => {
     const originalForceColor = process.env.FORCE_COLOR;
     process.env.FORCE_COLOR = "1";
 
     try {
-      const { symlink } = findSymlink(createMemFs());
+      const { symlink } = findSymlink(await createMemFs());
       symlink?.configureOutput({ getOutHasColors: () => true });
       const help = symlink?.helpInformation() ?? "";
 
@@ -401,8 +404,8 @@ describe("utils symlink help", () => {
 });
 
 describe("utils symlink subcommand help", () => {
-  it.each(["agents", "skills"])("%s --help shows its own flags, not the parent help", (sub) => {
-    const fs = createMemFs();
+  it.each(["agents", "skills"])("%s --help shows its own flags, not the parent help", async (sub) => {
+    const fs = await createMemFs();
     const program = createCliProgram(fs, []);
     const symlink = program.commands
       .find((c) => c.name() === "utils")
@@ -427,21 +430,25 @@ describe("utils symlink skills command", () => {
   });
 
   it("runs the skills command through the utils symlink-skills alias", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
-    const lstatSpy = vi.spyOn(fs, "lstat");
+    const checkedPaths: string[] = [];
+    const lookup = fs.lookup.bind(fs);
+    vi.spyOn(fs, "lookup").mockImplementation(async (parent, name, options) => {
+      checkedPaths.push(`${new TextDecoder().decode((await fs.getpath!(parent)).bytes())}/${new TextDecoder().decode(name)}`);
+      return lookup(parent, name, options);
+    });
     const program = createCliProgram(fs, logs);
 
     await program.parseAsync(["node", "cli", "utils", "symlink-skills", "--global"]);
 
-    const checkedPaths = lstatSpy.mock.calls.map(([path]) => path);
     expect(checkedPaths).toContain(globalTargets.claudeDir);
     expect(checkedPaths).toContain(globalTargets.agentsDir);
     expect(process.exitCode).toBe(0);
   });
 
   it("errors when both --local and --global are passed", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
     const program = createCliProgram(fs, logs);
 
@@ -461,14 +468,18 @@ describe("utils symlink skills command", () => {
   });
 
   it("uses local targets when --local is passed", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
-    const lstatSpy = vi.spyOn(fs, "lstat");
+    const checkedPaths: string[] = [];
+    const lookup = fs.lookup.bind(fs);
+    vi.spyOn(fs, "lookup").mockImplementation(async (parent, name, options) => {
+      checkedPaths.push(`${new TextDecoder().decode((await fs.getpath!(parent)).bytes())}/${new TextDecoder().decode(name)}`);
+      return lookup(parent, name, options);
+    });
     const program = createCliProgram(fs, logs);
 
     await program.parseAsync(["node", "cli", "utils", "symlink", "skills", "--local"]);
 
-    const checkedPaths = lstatSpy.mock.calls.map(([path]) => path);
     expect(checkedPaths).toContain(localTargets.claudeDir);
     expect(checkedPaths).toContain(localTargets.agentsDir);
     expect(checkedPaths).not.toContain(globalTargets.claudeDir);
@@ -478,14 +489,18 @@ describe("utils symlink skills command", () => {
   });
 
   it("uses global targets when --global is passed", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
-    const lstatSpy = vi.spyOn(fs, "lstat");
+    const checkedPaths: string[] = [];
+    const lookup = fs.lookup.bind(fs);
+    vi.spyOn(fs, "lookup").mockImplementation(async (parent, name, options) => {
+      checkedPaths.push(`${new TextDecoder().decode((await fs.getpath!(parent)).bytes())}/${new TextDecoder().decode(name)}`);
+      return lookup(parent, name, options);
+    });
     const program = createCliProgram(fs, logs);
 
     await program.parseAsync(["node", "cli", "utils", "symlink", "skills", "--global"]);
 
-    const checkedPaths = lstatSpy.mock.calls.map(([path]) => path);
     expect(checkedPaths).toContain(globalTargets.claudeDir);
     expect(checkedPaths).toContain(globalTargets.agentsDir);
     expect(checkedPaths).not.toContain(localTargets.claudeDir);
@@ -495,14 +510,18 @@ describe("utils symlink skills command", () => {
   });
 
   it("defaults to global scope when --yes is passed without a scope flag", async () => {
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
-    const lstatSpy = vi.spyOn(fs, "lstat");
+    const checkedPaths: string[] = [];
+    const lookup = fs.lookup.bind(fs);
+    vi.spyOn(fs, "lookup").mockImplementation(async (parent, name, options) => {
+      checkedPaths.push(`${new TextDecoder().decode((await fs.getpath!(parent)).bytes())}/${new TextDecoder().decode(name)}`);
+      return lookup(parent, name, options);
+    });
     const program = createCliProgram(fs, logs);
 
     await program.parseAsync(["node", "cli", "utils", "symlink", "skills", "--yes"]);
 
-    const checkedPaths = lstatSpy.mock.calls.map(([path]) => path);
     expect(checkedPaths).toContain(globalTargets.claudeDir);
     expect(checkedPaths).toContain(globalTargets.agentsDir);
     expect(checkedPaths).not.toContain(localTargets.claudeDir);
@@ -527,15 +546,19 @@ describe("utils symlink skills command", () => {
     try {
       selectMock.mockResolvedValueOnce("global");
 
-      const fs = createMemFs();
+      const fs = await createMemFs();
       const logs: string[] = [];
-      const lstatSpy = vi.spyOn(fs, "lstat");
+      const checkedPaths: string[] = [];
+    const lookup = fs.lookup.bind(fs);
+    vi.spyOn(fs, "lookup").mockImplementation(async (parent, name, options) => {
+      checkedPaths.push(`${new TextDecoder().decode((await fs.getpath!(parent)).bytes())}/${new TextDecoder().decode(name)}`);
+      return lookup(parent, name, options);
+    });
       const program = createCliProgram(fs, logs);
 
       await program.parseAsync(["node", "cli", "utils", "symlink", "skills"]);
 
-      const checkedPaths = lstatSpy.mock.calls.map(([path]) => path);
-      expect(checkedPaths).toContain(globalTargets.claudeDir);
+        expect(checkedPaths).toContain(globalTargets.claudeDir);
       expect(checkedPaths).toContain(globalTargets.agentsDir);
       expect(checkedPaths).not.toContain(localTargets.claudeDir);
       expect(checkedPaths).not.toContain(localTargets.agentsDir);
@@ -564,9 +587,14 @@ describe("utils symlink skills command", () => {
       value: false
     });
 
-    const fs = createMemFs();
+    const fs = await createMemFs();
     const logs: string[] = [];
-    const lstatSpy = vi.spyOn(fs, "lstat");
+    const checkedPaths: string[] = [];
+    const lookup = fs.lookup.bind(fs);
+    const lstatSpy = vi.spyOn(fs, "lookup").mockImplementation(async (parent, name, options) => {
+      checkedPaths.push(`${new TextDecoder().decode((await fs.getpath!(parent)).bytes())}/${new TextDecoder().decode(name)}`);
+      return lookup(parent, name, options);
+    });
     const program = createCliProgram(fs, logs);
 
     try {
@@ -590,9 +618,9 @@ describe("utils symlink skills command", () => {
 
 describe("applySymlinkOps", () => {
   it("creates missing parent directories when applying skills rename and symlink ops", async () => {
-    const fs = createMemFs();
-    await fs.mkdir(localTargets.claudeDir, { recursive: true });
-    await fs.writeFile(`${localTargets.claudeDir}/example.md`, "skill", { encoding: "utf8" });
+    const fs = await createMemFs();
+    await mkdirFusePath(fs, localTargets.claudeDir, { recursive: true });
+    await writeFuseFile(fs, `${localTargets.claudeDir}/example.md`, new TextEncoder().encode("skill"));
     const logs: string[] = [];
     const ops = await planSkillsSymlink(fs, localTargets);
 
@@ -603,9 +631,9 @@ describe("applySymlinkOps", () => {
       })
     ).resolves.toEqual({ conflicts: 0 });
 
-    expect(await fs.readFile(`${localTargets.agentsDir}/example.md`, "utf8")).toBe("skill");
-    expect((await fs.lstat(localTargets.claudeDir)).isSymbolicLink()).toBe(true);
-    expect(await fs.readlink(localTargets.claudeDir)).toBe(localTargets.relativeTargetFromClaude);
+    expect(await readFuseFile(fs, `${localTargets.agentsDir}/example.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe("skill");
+    expect(((await statFusePath(fs, localTargets.claudeDir, { followFinal: false })).type === "symlink")).toBe(true);
+    expect(await readlinkFusePath(fs, localTargets.claudeDir)).toBe(localTargets.relativeTargetFromClaude);
     expect(logs).toEqual([
       "rename /repo/.claude/skills -> /repo/.agents/skills",
       "symlink /repo/.claude/skills -> ../.agents/skills"
@@ -613,9 +641,9 @@ describe("applySymlinkOps", () => {
   });
 
   it("creates the missing legacy parent before symlinking existing agents skills", async () => {
-    const fs = createMemFs();
-    await fs.mkdir(localTargets.agentsDir, { recursive: true });
-    await fs.writeFile(`${localTargets.agentsDir}/example.md`, "skill", { encoding: "utf8" });
+    const fs = await createMemFs();
+    await mkdirFusePath(fs, localTargets.agentsDir, { recursive: true });
+    await writeFuseFile(fs, `${localTargets.agentsDir}/example.md`, new TextEncoder().encode("skill"));
     const logs: string[] = [];
     const ops = await planSkillsSymlink(fs, localTargets);
 
@@ -626,14 +654,14 @@ describe("applySymlinkOps", () => {
       })
     ).resolves.toEqual({ conflicts: 0 });
 
-    expect((await fs.lstat(localTargets.claudeDir)).isSymbolicLink()).toBe(true);
-    expect(await fs.readlink(localTargets.claudeDir)).toBe(localTargets.relativeTargetFromClaude);
-    expect(await fs.readFile(`${localTargets.claudeDir}/example.md`, "utf8")).toBe("skill");
+    expect(((await statFusePath(fs, localTargets.claudeDir, { followFinal: false })).type === "symlink")).toBe(true);
+    expect(await readlinkFusePath(fs, localTargets.claudeDir)).toBe(localTargets.relativeTargetFromClaude);
+    expect(await readFuseFile(fs, `${localTargets.claudeDir}/example.md`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).toBe("skill");
     expect(logs).toEqual(["symlink /repo/.claude/skills -> ../.agents/skills"]);
   });
 
   it("does not mutate the filesystem during dry run and logs each op", async () => {
-    const fs = createMemFs({ [`${cwd}/CLAUDE.md`]: "claude" });
+    const fs = await createMemFs({ [`${cwd}/CLAUDE.md`]: "claude" });
     const before = await readRepoState(fs);
     const logs: string[] = [];
     const ops: SymlinkOp[] = [
@@ -654,7 +682,7 @@ describe("applySymlinkOps", () => {
   });
 
   it("applies rename, symlink, and noop ops during a real run", async () => {
-    const fs = createMemFs({ [`${cwd}/CLAUDE.md`]: "claude" });
+    const fs = await createMemFs({ [`${cwd}/CLAUDE.md`]: "claude" });
     const logs: string[] = [];
     const ops: SymlinkOp[] = [
       { kind: "rename", from: `${cwd}/CLAUDE.md`, to: `${cwd}/AGENTS.md` },
@@ -677,7 +705,7 @@ describe("applySymlinkOps", () => {
   });
 
   it("increments conflict count and leaves the filesystem unchanged for conflict ops", async () => {
-    const fs = createMemFs({
+    const fs = await createMemFs({
       [`${cwd}/CLAUDE.md`]: "claude",
       [`${cwd}/AGENTS.md`]: "agents"
     });

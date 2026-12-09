@@ -1,17 +1,19 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { createMockFs } from "@poe-code/config-mutations/testing";
+import { readFuseFile, writeFuseFile, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import { describe, it, expect, vi, beforeEach, onTestFinished } from "vitest";
 import { executeLogin, registerLoginCommand } from "./login.js";
 import { createCliContainer } from "../container.js";
-import { createHomeFs, createTestProgram } from "../../../tests/test-helpers.js";
+import { createTestProgram } from "../../../tests/test-helpers.js";
 import { saveConfiguredService } from "../../services/config.js";
 import { resolveConfigPath } from "@poe-code/poe-code-config/core";
-import type { FileSystem } from "../../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { parseToml } from "@poe-code/config-mutations/testing";
 
 const cwd = "/repo";
 const homeDir = "/home/test";
 const configPath = resolveConfigPath(homeDir);
 
-function createContainer(fs: FileSystem, logs: string[] = []) {
+function createContainer(fs: FuseFileSystem, logs: string[] = []) {
   return createCliContainer({
     fs,
     prompts: vi.fn().mockResolvedValue({}),
@@ -21,10 +23,11 @@ function createContainer(fs: FileSystem, logs: string[] = []) {
 }
 
 describe("executeLogin", () => {
-  let fs: FileSystem;
+  let fs: FuseFileSystem;
 
-  beforeEach(() => {
-    fs = createHomeFs(homeDir);
+  beforeEach(async () => {
+    fs = await createMockFs({}, homeDir);
+    onTestFinished(() => fs.destroy());
   });
 
   it("documents POE_API_KEY as the preferred path on login --api-key help", async () => {
@@ -87,7 +90,7 @@ describe("executeLogin", () => {
     const container = createContainer(fs);
     vi.spyOn(container.options, "resolveApiKey").mockResolvedValue("sk-test");
     vi.spyOn(container.providerRegistry, "login").mockResolvedValue();
-    const invokeSpy = vi.spyOn(container.registry, "invoke").mockResolvedValue();
+    const invokeSpy = vi.spyOn(container.registry, "invoke").mockResolvedValue(undefined);
     const program = createTestProgram();
 
     await saveConfiguredService({ fs, filePath: configPath, service: "claude-code", metadata: { files: [], provider: "poe" } });
@@ -104,7 +107,7 @@ describe("executeLogin", () => {
     const container = createContainer(fs);
     vi.spyOn(container.options, "resolveApiKey").mockResolvedValue("sk-test");
     vi.spyOn(container.providerRegistry, "login").mockResolvedValue();
-    const invokeSpy = vi.spyOn(container.registry, "invoke").mockResolvedValue();
+    const invokeSpy = vi.spyOn(container.registry, "invoke").mockResolvedValue(undefined);
     const program = createTestProgram();
 
     await saveConfiguredService({ fs, filePath: configPath, service: "claude-code", metadata: { files: [], provider: "poe" } });
@@ -136,8 +139,8 @@ describe("executeLogin", () => {
 
     await executeLogin(createTestProgram(), container, { apiKey: "sk-new" });
 
-    const globalConfig = parseToml(await fs.readFile(`${homeDir}/.codex/config.toml`, "utf8"));
-    const isolatedConfig = parseToml(await fs.readFile(`${homeDir}/.poe-code/codex/config.toml`, "utf8"));
+    const globalConfig = parseToml(await readFuseFile(fs, `${homeDir}/.codex/config.toml`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
+    const isolatedConfig = parseToml(await readFuseFile(fs, `${homeDir}/.poe-code/codex/config.toml`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)));
     expect(globalConfig.model).toBeUndefined();
     expect(globalConfig.model_reasoning_effort).toBe("high");
     expect(isolatedConfig.model).toBeUndefined();
@@ -160,13 +163,13 @@ describe("executeLogin", () => {
       service: "opencode",
       metadata: { files: [], provider: "poe", model: "configured-open" }
     });
-    await fs.mkdir(`${homeDir}/.poe-code/opencode`, { recursive: true });
-    await fs.writeFile(`${homeDir}/.poe-code/opencode/.config`, "blocked", { encoding: "utf8" });
+    await mkdirFusePath(fs, `${homeDir}/.poe-code/opencode`, { recursive: true });
+    await writeFuseFile(fs, `${homeDir}/.poe-code/opencode/.config`, new TextEncoder().encode("blocked"));
 
     await expect(executeLogin(createTestProgram(), container, { apiKey: "sk-new" })).rejects.toThrow();
 
     await expect(container.readApiKey()).resolves.toBe("sk-old");
-    await expect(fs.readFile(`${homeDir}/.codex/config.toml`, "utf8")).rejects.toThrow();
+    await expect(readFuseFile(fs, `${homeDir}/.codex/config.toml`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).rejects.toThrow();
   });
 
   it("rolls back earlier writes when committing a later rewrite fails", async () => {
@@ -185,22 +188,22 @@ describe("executeLogin", () => {
       service: "opencode",
       metadata: { files: [], provider: "poe", model: "configured-open" }
     });
-    await fs.mkdir(`${homeDir}/.codex`, { recursive: true });
-    await fs.mkdir(`${homeDir}/.poe-code/codex`, { recursive: true });
-    await fs.writeFile(`${homeDir}/.codex/config.toml`, "before-global", { encoding: "utf8" });
-    await fs.writeFile(`${homeDir}/.poe-code/codex/config.toml`, "before-isolated", { encoding: "utf8" });
-    const writeFile = fs.writeFile.bind(fs);
-    vi.spyOn(fs, "writeFile").mockImplementation(async (filePath, data, options) => {
-      if (filePath.includes("/.config/opencode/config.json") && !filePath.includes(".mutation-tmp-")) {
+    await mkdirFusePath(fs, `${homeDir}/.codex`, { recursive: true });
+    await mkdirFusePath(fs, `${homeDir}/.poe-code/codex`, { recursive: true });
+    await writeFuseFile(fs, `${homeDir}/.codex/config.toml`, new TextEncoder().encode("before-global"));
+    await writeFuseFile(fs, `${homeDir}/.poe-code/codex/config.toml`, new TextEncoder().encode("before-isolated"));
+    const create = fs.create!.bind(fs);
+    vi.spyOn(fs, "create").mockImplementation(async (parent, name, options) => {
+      if (new TextDecoder().decode(name) === "config.json" && new TextDecoder().decode((await fs.getpath!(parent)).bytes()).includes("/opencode")) {
         throw new Error("write failed");
       }
-      return writeFile(filePath, data, options);
+      return create(parent, name, options);
     });
 
     await expect(executeLogin(createTestProgram(), container, { apiKey: "sk-new" })).rejects.toThrow("write failed");
 
     await expect(container.readApiKey()).resolves.toBe("sk-old");
-    await expect(fs.readFile(`${homeDir}/.codex/config.toml`, "utf8")).resolves.toBe("before-global");
-    await expect(fs.readFile(`${homeDir}/.poe-code/codex/config.toml`, "utf8")).resolves.toBe("before-isolated");
+    await expect(readFuseFile(fs, `${homeDir}/.codex/config.toml`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe("before-global");
+    await expect(readFuseFile(fs, `${homeDir}/.poe-code/codex/config.toml`).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe("before-isolated");
   });
 });

@@ -56,7 +56,6 @@ export { bridgeHooks, cleanupBridgedHooks, supportedHookAgents } from "@poe-code
 export { planDocumentSchema, planDocumentSchemaId } from "./plan/document-schema.js";
 export { resolvePromptDocument } from "./sdk/prompt-document.js";
 export type {
-  PromptDocumentFileSystem,
   PromptDocumentBaseDocument,
   ResolvedPromptDocument,
   ResolvePromptDocumentInput
@@ -159,7 +158,6 @@ export type {
   StopLaunchOptions
 } from "./sdk/launch.js";
 export type {
-  LauncherFileSystem,
   LogWriter,
   ManagedProcessRecord,
   ProcessSpec,

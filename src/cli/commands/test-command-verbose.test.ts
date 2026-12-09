@@ -1,10 +1,11 @@
+import { createFs } from "../../../packages/config-mutations/testing/native.js";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, vi } from "vitest";
 import { Command } from "commander";
-import { Volume, createFsFromVolume } from "memfs";
 import { createCliContainer } from "../container.js";
 import { registerTestCommand } from "./test.js";
 import { createProviderStub } from "../../../tests/provider-stub.js";
-import type { FileSystem } from "../../utils/file-system.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { CommandCheck, CommandCheckContext } from "../../utils/command-checks.js";
 
 vi.mock("toolcraft-design", async (importOriginal) => {
@@ -18,11 +19,11 @@ vi.mock("toolcraft-design", async (importOriginal) => {
 const cwd = "/repo";
 const homeDir = "/home/test";
 
-function createMemFs(): FileSystem {
-  const vol = new Volume();
-  vol.mkdirSync(homeDir, { recursive: true });
-  vol.mkdirSync(cwd, { recursive: true });
-  return createFsFromVolume(vol).promises as unknown as FileSystem;
+async function createMemFs(): Promise<FuseFileSystem> {
+  const fs = await createFs({}, homeDir);
+  await mkdirFusePath(fs, homeDir, { recursive: true });
+  await mkdirFusePath(fs, cwd, { recursive: true });
+  return fs;
 }
 
 function createBaseProgram(): Command {
@@ -49,12 +50,12 @@ function createRecordingCheck(): { check: CommandCheck; contexts: CommandCheckCo
   };
 }
 
-function createProgramForProvider(
+async function createProgramForProvider(
   recording: ReturnType<typeof createRecordingCheck>,
   providerOverrides: Record<string, unknown> = {}
-): Command {
+): Promise<Command> {
   const container = createCliContainer({
-    fs: createMemFs(),
+    fs: await createMemFs(),
     prompts: vi.fn().mockResolvedValue({}),
     env: { cwd, homeDir },
     logger: () => {}
@@ -78,7 +79,7 @@ function createProgramForProvider(
 describe("test command verbose wiring", () => {
   it("marks health checks as non-verbose by default", async () => {
     const recording = createRecordingCheck();
-    const program = createProgramForProvider(recording);
+    const program = await createProgramForProvider(recording);
 
     await program.parseAsync(["node", "cli", "test", "demo-service"]);
 
@@ -88,7 +89,7 @@ describe("test command verbose wiring", () => {
 
   it("marks health checks as verbose when --verbose is passed", async () => {
     const recording = createRecordingCheck();
-    const program = createProgramForProvider(recording);
+    const program = await createProgramForProvider(recording);
 
     await program.parseAsync(["node", "cli", "--verbose", "test", "demo-service"]);
 
@@ -98,7 +99,7 @@ describe("test command verbose wiring", () => {
 
   it("marks health checks as verbose for providers that resolve a runtime env", async () => {
     const recording = createRecordingCheck();
-    const program = createProgramForProvider(recording, {
+    const program = await createProgramForProvider(recording, {
       runtimeEnv: { DEMO_TOKEN: { kind: "envVar", name: "DEMO_TOKEN" } }
     });
 

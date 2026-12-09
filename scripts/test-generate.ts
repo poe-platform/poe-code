@@ -4,14 +4,11 @@ import { createProgram } from "../src/cli/program.js";
 import { setGlobalClient } from "../src/services/client-instance.js";
 import { createPoeClient } from "../src/services/llm-client.js";
 import type { LlmClient } from "../src/services/llm-client.js";
-import type { FileSystem } from "../src/utils/file-system.js";
 import { getPoeApiKey } from "../src/sdk/credentials.js";
 import { createSnapshotClient } from "../tests/helpers/snapshot-client.js";
 import { parseSnapshotConfig } from "../tests/helpers/snapshot-config.js";
 import { createNodeHttpClient } from "../tests/helpers/http-client.js";
 import { loadTestEnv } from "../tests/test-env.js";
-
-const fsAdapter = fsPromises as unknown as FileSystem;
 
 const fallbackClient: LlmClient = {
   text: async () => {
@@ -41,7 +38,7 @@ async function initializeSnapshotClient(): Promise<void> {
       mode: config.mode,
       snapshotDir: config.snapshotDir,
       onMiss: config.onMiss,
-      fs: fsAdapter
+      fs: fsPromises
     })
   );
 }

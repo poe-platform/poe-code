@@ -245,21 +245,48 @@ impl Iterator for FuseReadStream<'_> {
     }
 }
 
-async fn read_chunks<'a>(
-    fs: &'a dyn FuseFileSystem,
-    path: &[u8],
-    options: &FuseReadOptions<'_>,
-    whole_file: bool,
-) -> Result<FuseReadStream<'a>, String> {
-    let controls = &options.resolution.operation;
-    controls.check()?;
+fn read_end(options: &FuseReadOptions<'_>) -> Result<u64, String> {
+    options.resolution.operation.check()?;
     let end = options.end_exclusive.unwrap_or(i64::MAX as u64);
     validate_offset(options.start)?;
     validate_offset(end)?;
     if end < options.start || options.chunk_size == 0 {
         return Err("EINVAL: invalid read range or chunk size".into());
     }
+    Ok(end)
+}
+
+async fn read_chunks<'a>(
+    fs: &'a dyn FuseFileSystem,
+    path: &[u8],
+    options: &FuseReadOptions<'_>,
+    whole_file: bool,
+) -> Result<FuseReadStream<'a>, String> {
+    let end = read_end(options)?;
     let resolved = resolve_fuse_path(fs, path, &options.resolution)?;
+    read_resolved(fs, resolved, options, whole_file, end).await
+}
+
+pub(crate) async fn read_resolved_fuse_file_stream<'a>(
+    fs: &'a dyn FuseFileSystem,
+    mut resolved: ResolvedFusePath<'a>,
+    options: &FuseReadOptions<'_>,
+) -> Result<FuseReadStream<'a>, String> {
+    let end = match read_end(options) {
+        Ok(end) => end,
+        Err(error) => return combine_cleanup(Err(error), resolved.forget()),
+    };
+    read_resolved(fs, resolved, options, false, end).await
+}
+
+async fn read_resolved<'a>(
+    fs: &'a dyn FuseFileSystem,
+    resolved: ResolvedFusePath<'a>,
+    options: &FuseReadOptions<'_>,
+    whole_file: bool,
+    end: u64,
+) -> Result<FuseReadStream<'a>, String> {
+    let controls = &options.resolution.operation;
     let mut file = open_resolved(
         fs,
         resolved,

@@ -8,7 +8,7 @@ pub use directory::{
     FuseDirectoryStream, FuseReadDirectoryOptions, iterate_fuse_directory, read_fuse_directory,
 };
 pub use driver::run_fuse_future;
-pub(crate) use io::open_resolved;
+pub(crate) use io::{open_resolved, read_resolved_fuse_file_stream};
 pub use io::{
     FuseReadOptions, FuseReadStream, OpenedFuseFile, open_fuse_file, read_fuse_file,
     read_fuse_file_stream,

@@ -1,4 +1,5 @@
 mod copy_up;
+mod materialize;
 mod create;
 mod link;
 mod metadata;
@@ -113,6 +114,8 @@ struct State {
     borrowed: HashMap<u64, Borrow>,
     failure: Option<String>,
     mutating: Option<CancellationToken>,
+    copying: bool,
+    copies: Vec<materialize::Copy>,
     destroying: bool,
     destroyed: Option<Result<(), String>>,
 }
@@ -785,6 +788,7 @@ impl FuseFileSystem for OverlayFuse {
             for done in pending {
                 done.cancelled().await;
             }
+            let _mutation = self.mutation(&Default::default()).await?;
             let work = {
                 let mut state = self.state.lock().unwrap();
                 if let Some(result) = &state.destroyed {

@@ -1,10 +1,11 @@
+import { readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createApplyPatchCommand } from "./index.js";
 
 for (const mode of ["success", "quota", "sink"] as const) test(`large success summaries remain staged and bounded: ${mode}`, async t => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const names = Array.from({ length: 180 }, (_, index) => `${"é".repeat(100)}${index}`);
   const expected = "Success. Updated the following files:\n" + names.map(name => `A ${name}\n`).join("");
   const expectedBytes = new TextEncoder().encode(expected);
@@ -17,7 +18,7 @@ for (const mode of ["success", "quota", "sink"] as const) test(`large success su
   const decoder = new TextDecoder();
   const failure = new Error("sink failed");
   const result = Promise.resolve(createApplyPatchCommand(mode === "quota" ? { limits: { maxOutputBytes: expectedBytes.length - 1 } } : {}).execute({
-    command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {
       const encoder = new TextEncoder();
       yield encoder.encode("*** Begin Patch\n");
@@ -38,6 +39,6 @@ for (const mode of ["success", "quota", "sink"] as const) test(`large success su
   output += decoder.decode();
   if (mode === "success") assert.equal(output, expected);
   if (mode === "quota") { assert.equal(output, ""); assert.notEqual(diagnostic, ""); }
-  assert.equal((await fs.readdir("/")).length, mode === "quota" ? 0 : names.length);
-  if (mode !== "quota") for (const name of names) assert.equal(new TextDecoder().decode(await fs.readFile(`/${name}`)), "created\n");
+  assert.equal((await readFuseDirectory(fs, "/")).length, mode === "quota" ? 0 : names.length);
+  if (mode !== "quota") for (const name of names) assert.equal(new TextDecoder().decode(await readFuseFile(fs, `/${name}`)), "created\n");
 });

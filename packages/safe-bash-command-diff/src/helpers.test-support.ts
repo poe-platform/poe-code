@@ -1,9 +1,10 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { mock } from "node:test";
 import { Pattern } from "safe-bash-regex-engine/text/regex";
 import { dirname } from "node:path";
 import { toByteSource, type ByteSink, type ByteSource, type FuseFileSystem } from "safe-bash-contracts";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createDiffCommand, type DiffPatchOptions } from "./index.js";
 
 export type Files = Readonly<Record<string, string | Uint8Array>>;
@@ -18,13 +19,13 @@ export function createBufferedDiffCommand(options?: DiffPatchOptions): ReturnTyp
   } };
 }
 
-export async function filesystem(files: Files = {}): Promise<MemoryFileSystem> {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
+export async function filesystem(files: Files = {}): Promise<FuseFileSystem> {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
   for (const [path, text] of Object.entries(files)) {
     assert(path && !path.startsWith("/") && !path.split("/").includes(".."));
-    await fs.mkdir(`/work/${dirname(path)}`, { recursive: true });
-    await fs.writeFile(`/work/${path}`, typeof text === "string" ? Buffer.from(text) : text);
+    await mkdirFusePath(fs, `/work/${dirname(path)}`, { recursive: true });
+    await writeFuseFile(fs, `/work/${path}`, typeof text === "string" ? Buffer.from(text) : text);
   }
   return fs;
 }
@@ -40,7 +41,7 @@ interface RunOptions {
 }
 
 export async function run(tool: "diff", args: readonly string[], options: RunOptions = {}) {
-  const fs = options.fs ?? (await filesystem(options.files)).fuse!;
+  const fs = options.fs ?? (await filesystem(options.files));
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const command = (options.buffered ? createBufferedDiffCommand : createDiffCommand)(options.options);

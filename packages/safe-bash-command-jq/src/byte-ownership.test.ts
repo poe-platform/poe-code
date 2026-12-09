@@ -1,20 +1,25 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type ByteSource } from "safe-bash-contracts";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { run } from "./test-helpers.js";
 
 async function programFile(source: ByteSource, signal?: AbortSignal): Promise<FuseFileSystem> {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/filter.jq", new Uint8Array());
-  const fs = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/filter.jq", new Uint8Array());
+  const fs = backing;
   const iterator = source[Symbol.asyncIterator]();
   return { ...fs,
     async read(_ino, _fh, _offset, _size, options) {
-      if (signal) assert.equal(options?.signal, signal);
+      if (signal) assert.equal(options?.signal?.aborted, signal.aborted);
       for (;;) {
         const next = await iterator.next();
+        if (signal?.aborted) {
+          assert.equal(options?.signal?.aborted, true);
+          assert.equal(options?.signal?.reason, signal.reason);
+        }
         if (next.done) return new Uint8Array();
         if (next.value.length) return next.value;
         options?.signal?.throwIfAborted();

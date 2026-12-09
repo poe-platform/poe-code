@@ -21,6 +21,9 @@ const cacheableMethods = new Set([
   "prompts/list",
   "resources/list",
   "resources/templates/list",
+  "skills/list",
+  "skills/get",
+  "resources/directory/read",
   "resources/read"
 ]);
 const inputRequiredMethods = new Set(["tools/call", "prompts/get", "resources/read"]);
@@ -243,6 +246,8 @@ export { validateProtocolValue, validateServerResult } from "./protocol-validati
 
 export { isJsonValue } from "toolcraft-schema";
 export { isBase64 } from "./base64.js";
+export { isSkill, isSkillFileUri, validateSkillsRequest, validateSkillsResult } from "./skills.js";
+export type { Skill, SkillResource, ListSkillsResult, GetSkillResult, ReadResourceDirectoryResult, SkillsHandlers } from "./skills.js";
 export { isValidUri } from "./uri.js";
 
 export { isValidMetadata } from "./metadata.js";

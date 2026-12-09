@@ -1,5 +1,6 @@
 pub mod challenge;
 pub mod client;
+pub use tiny_stdio_mcp_server_rust::skills;
 pub mod discovery;
 pub mod http;
 pub mod http_json_budget;

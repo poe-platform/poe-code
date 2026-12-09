@@ -268,6 +268,31 @@ impl ClientState {
             _ => Ok(()),
         }
     }
+    pub fn require_skills(&self, method: &str, params: &Value) -> Result<(), ClientError> {
+        self.require_connection()?;
+        let caps = self.server_capabilities.as_ref();
+        let extension = caps
+            .and_then(|caps| caps.get("extensions"))
+            .and_then(|extensions| extensions.get(tiny_stdio_mcp_server_rust::skills::EXTENSION));
+        if caps.and_then(|caps| caps.get("resources")).is_none()
+            || !matches!(extension, Some(Value::Object(_)))
+        {
+            return Err(error(None, "Server does not support skills"));
+        }
+        if method == "resources/directory/read"
+            && extension.and_then(|extension| extension.get("directoryRead"))
+                != Some(&Value::Bool(true))
+        {
+            return Err(error(
+                None,
+                "Server does not support resource directory reads",
+            ));
+        }
+        if !tiny_stdio_mcp_server_rust::skills::valid_request(method, Some(params)) {
+            return Err(error(None, &format!("Invalid {method} params")));
+        }
+        Ok(())
+    }
     pub fn require_resource_subscriptions(&self) -> Result<(), ClientError> {
         self.require_connection()?;
         let Some(capabilities) = &self.server_capabilities else {
@@ -290,6 +315,7 @@ impl ClientState {
     }
     pub fn validate_result(&self, method: &str, result: &Value) -> Result<(), ClientError> {
         let valid = match method {
+            "skills/list" | "skills/get" | "resources/directory/read" => tiny_stdio_mcp_server_rust::skills::valid_result(method, result, None),
             "tools/list" => matches!(result.get("tools"), Some(Value::Array(tools)) if tools.iter().all(|tool| matches!(tool.get("name"), Some(Value::String(_))) && matches!(tool.get("inputSchema"), Some(Value::Object(_))) && text_is(tool.get("inputSchema").and_then(|schema| schema.get("type")), "object"))) && optional_string(result.get("nextCursor")),
             "tools/call" => matches!(result.get("content"), Some(Value::Array(content)) if content.iter().all(content_item)) && (self.modern || result.get("structuredContent").is_none_or(|value| matches!(value, Value::Object(_)))) && result.get("isError").is_none_or(|value| matches!(value, Value::Bool(_))),
             "resources/list" => matches!(result.get("resources"), Some(Value::Array(resources)) if resources.iter().all(resource)) && optional_string(result.get("nextCursor")),

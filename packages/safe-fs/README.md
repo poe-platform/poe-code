@@ -58,6 +58,8 @@ For host storage, use `await openRealFuseFileSystem("/absolute/existing/director
 
 `mountFuseFileSystem(core, mountpoint)` exposes an existing core through the optional kernel FUSE binding. Kernel mounting requires platform support and an available FUSE device. Linux builds require libfuse3 development headers; `SAFE_FS_FUSE_HEADERS` selects an explicit header directory, which the native builder hashes and verifies. Kernel directory replies use bounded pages and retained directory cookies; concurrent namespace changes can shift entries or invalidate a resumed position.
 
+Optional `getxattr`/`listxattr` inspect inode metadata, and `ioctl(ino, fh, operation, input)` dispatches a named virtual control through a retained handle. Scoped, mount, device, and overlay views forward them. Controls may have external effects even on a read-only mount; this is not a native Linux ioctl API.
+
 ## Entry points and shared identity
 
 | Import | Use |

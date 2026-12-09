@@ -1,7 +1,7 @@
 import { createJqCommand } from "./index.js";
 import type { StructuredCommandsOptions } from "safe-bash-query-engine/limits";
 import { toByteSource, type ByteSource, type CommandContext } from "safe-bash-contracts";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 
 export async function run(args: readonly string[], input: string | Uint8Array | ByteSource = "null", options: StructuredCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [];
@@ -10,7 +10,7 @@ export async function run(args: readonly string[], input: string | Uint8Array | 
     command: "jq", args, stdin: typeof input === "string" || input instanceof Uint8Array ? toByteSource(input) : input,
     stdout: { async write(chunk) { stdout.push(Buffer.from(chunk)); } },
     stderr: { async write(chunk) { stderr.push(Buffer.from(chunk)); } },
-    cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!, signal: new AbortController().signal, ...overrides,
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal, ...overrides,
   };
   const result = await createJqCommand(options).execute(context);
   const stdoutBytes = Buffer.concat(stdout);

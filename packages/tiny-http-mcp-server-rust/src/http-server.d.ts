@@ -33,6 +33,7 @@ export interface HttpServerHandle {
     closeAllConnections(): void;
 }
 export interface HttpServer extends Omit<Server, "tool" | "registerTool"> {
+    skills(handlers: Parameters<Server["skills"]>[0]): HttpServer;
     tool<TIn, TOut = never>(name: string, description: string, inputSchema: TypedSchema<TIn>, handler: HttpToolHandler<TIn, TOut>, outputSchema?: TypedOutputSchema<TOut>): HttpServer;
     registerTool<TIn, TOut = never>(definition: Omit<ToolDefinition<TIn, TOut>, "handler">, handler: HttpToolHandler<TIn, TOut>): HttpServer;
     listenHttp(options?: HttpListenOptions): Promise<HttpServerHandle>;

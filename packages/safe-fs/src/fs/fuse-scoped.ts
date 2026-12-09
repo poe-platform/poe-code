@@ -388,6 +388,20 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
       const read = async () => scopedStat(ino, await dispatch(fuse.getattr!, controls, ino, fh, controls));
       return fh === undefined ? onInode(ino, read) : onHandle(ino, fh, read);
     }),
+    getxattr: (ino, name, settings) => invoke(settings, controls => {
+      assertInode(ino);
+      if (!fuse.getxattr) throw new FsError("ENOTSUP");
+      return onInode(ino, () => dispatch(fuse.getxattr!, controls, ino, name, controls));
+    }),
+    listxattr: (ino, settings) => invoke(settings, controls => {
+      assertInode(ino);
+      if (!fuse.listxattr) throw new FsError("ENOTSUP");
+      return onInode(ino, () => dispatch(fuse.listxattr!, controls, ino, controls));
+    }),
+    ioctl: (ino, fh, operation, input, settings) => invoke(settings, controls => {
+      if (!fuse.ioctl) throw new FsError("ENOTSUP");
+      return onHandle(ino, fh, () => dispatch(fuse.ioctl!, controls, ino, fh, operation, input, controls));
+    }),
     getpath: (ino, settings) => invoke(settings, controls => {
       assertInode(ino);
       if (!fuse.getpath) throw new FsError("ENOTSUP");
@@ -540,7 +554,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     release: (ino, fh, options) => track(() => release(ino, fh, options)),
     forget: (ino, count) => track(() => forget(ino, count)),
   };
-  for (const method of ["getpath", "fileInfo", "seekEnd", "probeRead", "write", "append", "setattr", "flush", "fsync", "create", "createAnonymous", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishSymlink"] as const) {
+  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "fileInfo", "seekEnd", "probeRead", "write", "append", "setattr", "flush", "fsync", "create", "createAnonymous", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishSymlink"] as const) {
     if (!fuse[method]) delete scoped[method];
   }
   const inspection = fuseAtomicInspections.get(fuse);

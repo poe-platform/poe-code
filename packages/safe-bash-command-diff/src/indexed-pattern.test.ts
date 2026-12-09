@@ -1,3 +1,4 @@
+import { writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileHandle } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -9,7 +10,7 @@ const fallback = ["-I", "^\\(__unused_ignore_pattern__\\)\\1$"];
 for (const failure of ["none", "storage", "cancel"]) test(`backreferences spill text and search state to caller storage: ${failure}`, async t => {
   const fs = await filesystem();
   const block = new Uint8Array(128).fill(97);
-  for (const side of ["left", "right"]) await fs.writeStream(`/work/${side}`, { async *[Symbol.asyncIterator]() {
+  for (const side of ["left", "right"]) await writeFuseFile(fs, `/work/${side}`, { async *[Symbol.asyncIterator]() {
     for (let copy = 0; copy < 2; copy++) {
       if (copy) yield new Uint8Array([120]);
       for (let index = 0; index < 8; index++) yield block;
@@ -21,7 +22,7 @@ for (const failure of ["none", "storage", "cancel"]) test(`backreferences spill 
   t.mock.method(Budget.prototype, "readDiff", async () => assert.fail("whole-file collector"));
   const controller = new AbortController(), reason = new Error("backreference spill stopped");
   let opened = 0, closed = 0, writes = 0;
-  const core = fs.fuse!;
+  const core = fs;
   const anonymous = new Set<FuseFileHandle>();
   const create = core.createAnonymous!, write = core.write!, release = core.release;
   core.createAnonymous = async (...args: Parameters<typeof create>) => {
@@ -38,7 +39,7 @@ for (const failure of ["none", "storage", "cancel"]) test(`backreferences spill 
     return release(...args);
   });
   let stdout = "";
-  const result = run("diff", ["-u", "-I", "^\\(a*\\)x\\1$", "left", "right"], { fs: fs.fuse!, signal: controller.signal,
+  const result = run("diff", ["-u", "-I", "^\\(a*\\)x\\1$", "left", "right"], { fs: fs, signal: controller.signal,
     stdout: { async write(bytes) { assert.ok(bytes.length <= 16384); await Promise.resolve(); stdout += new TextDecoder().decode(bytes); } },
   });
   if (failure === "cancel") await assert.rejects(result, error => error === reason);
@@ -46,7 +47,7 @@ for (const failure of ["none", "storage", "cancel"]) test(`backreferences spill 
   if (failure === "none") assert.equal(stdout, "--- left\n+++ right\n@@ -7,4 +7,4 @@\n same\n same\n same\n-left\n+right\n");
   else assert.equal(stdout, "");
   assert.ok(writes > 0); assert.equal(closed, opened);
-  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), ["left", "right"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["left", "right"]);
 });
 for (const format of [[], ["-u"], ["-c"], ["-e"], ["-n"], ["-D", "FLAG"], ["-y"], ["-q", "-s"]]) {
   test(`indexed pattern filtering matches buffered output: ${format}`, async () => {
@@ -68,16 +69,16 @@ for (const flags of [["-I", "^ *$", "-u"], ["-F", "^ *\n$", "-u"]]) {
   test(`pattern scanning avoids whole-file collection: ${flags}`, async t => {
     const fs = await filesystem();
     const block = new Uint8Array(16384).fill(32);
-    for (const side of ["left", "right"]) await fs.writeStream(`/work/${side}`, { async *[Symbol.asyncIterator]() {
+    for (const side of ["left", "right"]) await writeFuseFile(fs, `/work/${side}`, { async *[Symbol.asyncIterator]() {
       for (let index = 0; index < (side === "left" || flags[0] === "-F" ? 40 : 41); index++) yield block;
       yield new TextEncoder().encode(`\n${"same\n".repeat(8)}${side}\n`);
     } });
     t.mock.method(Budget.prototype, "read", async () => assert.fail("whole-file collector"));
     t.mock.method(Budget.prototype, "readDiff", async () => assert.fail("whole-file collector"));
-    const result = await run("diff", [...flags, "left", "right"], { fs: fs.fuse! });
+    const result = await run("diff", [...flags, "left", "right"], { fs: fs });
     assert.equal(result.exitCode, 1, result.stderr);
     assert.ok(result.stdout.endsWith("-left\n+right\n"));
     if (flags[0] === "-F") assert.ok(result.stdout.includes(`@@${" ".repeat(41)}\n`));
-    assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), ["left", "right"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["left", "right"]);
   });
 }

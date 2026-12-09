@@ -8,7 +8,7 @@ use mcp_protocol_rust::{
 use std::{collections::BTreeSet, sync::OnceLock};
 use toolcraft_schema_rust::{CompiledSchema, FormatValidator, ValidationOptions};
 
-pub const DEFINITIONS: [&str; 16] = [
+pub const DEFINITIONS: [&str; 17] = [
     "InputRequest",
     "InputResponses",
     "ClientCapabilities",
@@ -24,6 +24,7 @@ pub const DEFINITIONS: [&str; 16] = [
     "ListResourceTemplatesResult",
     "ReadResourceResult",
     "CompleteResult",
+    "Resource",
     "Result",
 ];
 static VALIDATORS: [OnceLock<CompiledSchema>; DEFINITIONS.len()] =

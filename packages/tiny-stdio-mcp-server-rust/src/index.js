@@ -146,6 +146,8 @@ export function createServer(options) {
                 });
               };
             }
+            const skillUri = action.handlerKind === "skills/get" || action.handlerKind === "resources/directory/read"
+              ? action.arguments.uri : undefined;
             let result;
             if (action.handlerKind === "tool") {
               const admission = new AbortController();
@@ -201,13 +203,14 @@ export function createServer(options) {
               result,
               action.modern,
               action.handlerKind,
-              action.allowResourceLinks
+              action.allowResourceLinks,
+              skillUri === undefined ? undefined : { uri: skillUri }
             );
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
             if (
               error instanceof ToolError &&
-              (action.handlerKind === "tool" || action.handlerKind === "custom")
+              (action.handlerKind === "tool" || action.handlerKind === "custom" || action.handlerKind.startsWith("skills/") || action.handlerKind === "resources/directory/read")
             ) {
               return {
                 error: {
@@ -402,6 +405,16 @@ export function createServer(options) {
       );
     };
   }
+  let skillHandlerIds = [];
+  server.skills = ({ list, get, readDirectory }) => {
+    if (typeof list !== "function" || typeof get !== "function" || (readDirectory !== undefined && typeof readDirectory !== "function"))
+      throw new TypeError("Skills require list/get handlers and an optional readDirectory handler");
+    const ids = native.setSkills(readDirectory !== undefined);
+    for (const id of skillHandlerIds) handlers.delete(id);
+    skillHandlerIds = ids;
+    [list, get, readDirectory].forEach((handler, index) => { if (handler !== undefined) handlers.set(ids[index], handler); });
+    return server;
+  };
   for (const kind of ["prompt", "resource", "resourceTemplate", "method"]) {
     const registered = new Map();
     featureHandlers.set(kind, registered);

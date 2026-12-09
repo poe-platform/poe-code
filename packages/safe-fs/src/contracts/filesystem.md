@@ -63,6 +63,12 @@ Native file offsets use the nonnegative signed-64-bit profile. Do not convert
 through JavaScript numbers or millisecond timestamps. Size limits, access,
 permissions, and unsupported metadata fields are validated before mutation.
 
+`changeVersion`, when present, is a backing inode display version for equality
+comparison within the same `identityDomain`, `dev`, and `ino`. It lets consumers
+detect changes when timestamps and size match. Composed directory listings may
+change independently of that backing inode. Absence means unknown; it never
+replaces the opaque `revision` used for conditional mutations.
+
 `read(ino, fh, offset, size)` returns at most the requested bytes. `write` reports
 actual settled progress, including partial progress before cancellation.
 `append` chooses EOF and writes as one backend operation; its optional resulting

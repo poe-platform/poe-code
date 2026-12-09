@@ -137,7 +137,7 @@ for (const synchronization of ["data", "all"] as const) {
 test("memory rejects invalid synchronization before create or truncate", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/old", bytes("old"));
-  const synchronization = "invalid" as FuseOpenOptions["synchronization"];
+  const synchronization = "invalid" as NonNullable<FuseOpenOptions["synchronization"]>;
   try {
     for (const name of ["old", "new"]) await expect(fs.create!(fs.root, bytes(name), { flag: "w", synchronization })).rejects.toMatchObject({ code: "EINVAL" });
     expect(await readFuseFile(fs, "/old")).toEqual(bytes("old"));

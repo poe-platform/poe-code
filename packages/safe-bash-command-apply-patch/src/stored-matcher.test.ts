@@ -1,6 +1,7 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { collectBytes, toByteSource } from "safe-bash-contracts";
 import { IndexedDocument } from "safe-bash-diff-engine/document";
 import { contents } from "./matcher.js";
@@ -10,7 +11,7 @@ import { settings } from "./options.js";
 import { Work } from "./shared.js";
 
 for (const ending of ["\n", "\r\n", ""]) test(`stored matcher preserves buffered semantics: ending=${JSON.stringify(ending)}`, async () => {
-  const context = { command: "apply_patch", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+  const context = { command: "apply_patch", args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }, signal: new AbortController().signal };
   for (const body of ["old", "old  ", "  old", "‘old’—", "old\r"]) {
     for (const edit of ["@@\n-old\n+new", "@@ anchor\n+inserted", "@@\n+end\n*** End of File", "@@\n anchor\n-old\n+new", "@@\n-'old'-\n+new", "@@\n-old\n", "@@ anchor\n+one\n@@ old\n+two"]) {
@@ -33,8 +34,8 @@ for (const ending of ["\n", "\r\n", ""]) test(`stored matcher preserves buffered
 });
 
 test("normalized matching scans long Unicode whitespace without collecting target lines", async () => {
-  const fs = createMemoryFileSystem();
-  const context = { command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs.fuse!,
+  const fs = createMemoryFuseFileSystem();
+  const context = { command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }, signal: new AbortController().signal };
   const work = new Work(context, settings({}));
   const original = new IndexedDocument(work);
@@ -49,5 +50,5 @@ test("normalized matching scans long Unicode whitespace without collecting targe
     result = await storedContents(file!, original, work);
     assert.equal(new TextDecoder().decode(await collectBytes(result!.range(0, result!.size), {})), "new\r\n");
   } finally { await result?.close(); await original.close(); work.close(); }
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });

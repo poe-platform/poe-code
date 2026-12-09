@@ -1,40 +1,43 @@
+import { writeFuseFile, statFusePath } from "../src/fs/fuse-runtime.js";
+import { symlinkFusePath } from "../src/fs/fuse-path-mutations.js";
 import { expect, it } from "vitest";
-import type { FileStat, FsOptions } from "../src/contracts/filesystem.js";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
-import { MountFileSystem } from "../src/fs/mount/index.js";
-import { OverlayFileSystem } from "../src/fs/overlay/index.js";
-import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
+import type { FuseStat, FuseFileSystem } from "../src/contracts/fuse.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../src/fs/mount/index.js";
+import { createOverlayFuseFileSystem } from "../src/fs/overlay/index.js";
+import { createReadOnlyFuseFileSystem } from "../src/fs/readonly/index.js";
 
-class CharacterMetadataFileSystem extends MemoryFileSystem {
-  constructor(readonly numbers: Pick<FileStat, "rdevMajor" | "rdevMinor">) { super(); }
-
-  override async stat(path: string, options?: FsOptions): Promise<FileStat> {
-    const stat = await super.stat(path, options);
-    return stat.type === "file" ? { ...stat, type: "character", mode: 0o020666, ...this.numbers } : stat;
-  }
-
-  override async lstat(path: string, options?: FsOptions): Promise<FileStat> {
-    const stat = await super.lstat(path, options);
-    return stat.type === "file" ? { ...stat, type: "character", mode: 0o020666, ...this.numbers } : stat;
-  }
+function characterMetadataFileSystem(numbers: Pick<FuseStat, "rdevMajor" | "rdevMinor">): FuseFileSystem {
+  const backing = createMemoryFuseFileSystem();
+  const metadata = (stat: FuseStat): FuseStat => stat.type === "file" ? { ...stat, type: "character", mode: 0o020666, ...numbers } : stat;
+  return new Proxy(backing, { get(target, property) {
+    if (property === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => {
+      const entry = await target.lookup(...args);
+      return { ...entry, attr: metadata(entry.attr) };
+    };
+    if (property === "getattr") return async (...args: Parameters<FuseFileSystem["getattr"]>) => metadata(await target.getattr(...args));
+    const value = Reflect.get(target, property);
+    return typeof value === "function" ? value.bind(target) : value;
+  } });
 }
 
 for (const kind of ["readonly", "mount", "overlay"] as const) {
   it.each([
-    { label: "known", numbers: { rdevMajor: 7, rdevMinor: 11 } },
-    { label: "zero", numbers: { rdevMajor: 0, rdevMinor: 0 } },
+    { label: "known", numbers: { rdevMajor: 7n, rdevMinor: 11n } },
+    { label: "zero", numbers: { rdevMajor: 0n, rdevMinor: 0n } },
     { label: "unknown", numbers: {} },
-    { label: "major only", numbers: { rdevMajor: 7 } },
-    { label: "minor only", numbers: { rdevMinor: 11 } },
-  ] satisfies { label: string; numbers: Pick<FileStat, "rdevMajor" | "rdevMinor"> }[])(`${kind} preserves $label character-device numbers`, async ({ numbers }) => {
-    const source = new CharacterMetadataFileSystem(numbers);
-    await source.writeFile("/node", new Uint8Array());
-    await source.symlink("/node", "/link");
-    const fs = kind === "readonly" ? new ReadOnlyFileSystem(source)
-      : kind === "mount" ? new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/devices": source } })
-        : new OverlayFileSystem({ lower: source, upper: new MemoryFileSystem() });
+    { label: "major only", numbers: { rdevMajor: 7n } },
+    { label: "minor only", numbers: { rdevMinor: 11n } },
+  ] satisfies { label: string; numbers: Pick<FuseStat, "rdevMajor" | "rdevMinor"> }[])(`${kind} preserves $label character-device numbers`, async ({ numbers }) => {
+    const source = characterMetadataFileSystem(numbers);
+    await writeFuseFile(source, "/node", new Uint8Array());
+    await symlinkFusePath(source, "/node", "/link");
+    const upper = createMemoryFuseFileSystem();
+    const fs = kind === "readonly" ? createReadOnlyFuseFileSystem(source)
+      : kind === "mount" ? createMountFuseFileSystem([{ path: "/", core: upper, readOnly: false }, { path: "/devices", core: source, readOnly: false }])
+        : createOverlayFuseFileSystem({ lower: source, upper });
     for (const operation of ["stat", "lstat"] as const) {
-      const stat = await fs[operation](kind === "mount" ? "/devices/node" : "/node");
+      const stat = await statFusePath(fs, kind === "mount" ? "/devices/node" : "/node", { followFinal: operation === "stat" });
       expect(stat.type).toBe("character");
       expect(stat.mode).toBe(0o020666);
       for (const field of ["rdevMajor", "rdevMinor"] as const) {
@@ -43,15 +46,16 @@ for (const kind of ["readonly", "mount", "overlay"] as const) {
       }
     }
     const linkPath = kind === "mount" ? "/devices/link" : "/link";
-    const target = await fs.stat(linkPath);
+    const target = await statFusePath(fs, linkPath);
     expect(target.type).toBe("character");
     for (const field of ["rdevMajor", "rdevMinor"] as const) {
       expect(target[field]).toBe(numbers[field]);
       expect(Object.hasOwn(target, field)).toBe(Object.hasOwn(numbers, field));
     }
-    const link = await fs.lstat(linkPath);
+    const link = await statFusePath(fs, linkPath, { followFinal: false });
     expect(link.type).toBe("symlink");
     expect(Object.hasOwn(link, "rdevMajor")).toBe(false);
     expect(Object.hasOwn(link, "rdevMinor")).toBe(false);
+    await fs.destroy(); await source.destroy(); await upper.destroy();
   });
 }

@@ -26,6 +26,14 @@ const compatibleOptions:HttpTransportOptions=oldOptions;
 const transport=new StreamableHttpTransport(nativeServer,{enableJsonResponse:true});
 void [compatibleHttpServer,compatibleNativeServer,compatibleOptions,transport];
 
+const skillHandlers: Original.SkillsHandlers = {
+  list: () => ({ skills: [] }),
+  get: ({ uri }) => ({ skill: { uri, frontmatter: { name: "demo", description: "Demo" }, resources: "dynamic" } })
+};
+const skillsHttp: HttpServer = nativeServer.skills(skillHandlers);
+const originalSkillsHttp: Original.HttpServer = oldHttpServer.skills(skillHandlers);
+void [skillsHttp, originalSkillsHttp];
+
 import {createInMemoryTokenVerifier,type InMemoryAccessTokenInput,type InMemoryTokenVerifier} from '../dist/testing.js';
 import type * as OriginalTesting from 'tiny-http-mcp-server/testing';
 const issued:InMemoryAccessTokenInput={issuer:'https://issuer.example',audience:['https://resource.example'],scopes:['read'],expiresAt:100};

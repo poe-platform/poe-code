@@ -1,10 +1,11 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { convert } from "./fixtures.js";
 
 test("command stores large text in the injected filesystem and writes bounded output", async () => {
-  const fs = new MemoryFileSystem(), core = fs.fuse!, release = core.release.bind(core), write = core.write!.bind(core);
+  const fs = createMemoryFuseFileSystem(), core = fs, release = core.release.bind(core), write = core.write!.bind(core);
   let opened = 0, closed = 0, writeSize = 0, outputSize = 0, calls = 0;
   const create = core.createAnonymous!.bind(core);
   core.createAnonymous = async (...args) => { opened++; return create(...args); };
@@ -25,11 +26,11 @@ test("command stores large text in the injected filesystem and writes bounded ou
   assert.equal(outputSize, 131073); assert.ok(calls > 1);
   assert.ok(opened > 0, "command must spill instead of retaining the whole document");
   assert.equal(closed, opened); assert.ok(writeSize <= 16384);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 for (const outcome of ["failure", "abort"] as const) test(`spilling ${outcome} preserves the primary reason and releases backing`, async () => {
-  const fs = new MemoryFileSystem(), core = fs.fuse!, release = core.release.bind(core), controller = new AbortController();
+  const fs = createMemoryFuseFileSystem(), core = fs, release = core.release.bind(core), controller = new AbortController();
   const reason = new Error("backing interrupted");
   let closed = 0, observed: unknown;
   core.write = async () => { if (outcome === "abort") controller.abort(reason); throw reason; };
@@ -42,11 +43,11 @@ for (const outcome of ["failure", "abort"] as const) test(`spilling ${outcome} p
     const result = await invocation;
     assert.equal(result.exitCode, 1); assert.equal(result.stdout, ""); assert.equal(observed, reason);
   }
-  assert.equal(closed, 1); assert.deepEqual(await fs.readdir("/"), []);
+  assert.equal(closed, 1); assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 test("command spills an unfinished attribute before reading its closing bytes", async () => {
-  const fs = new MemoryFileSystem(), core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), core = fs;
   let opened = 0;
   const create = core.createAnonymous!.bind(core);
   core.createAnonymous = async (...args) => { opened++; return create(...args); };
@@ -59,11 +60,11 @@ test("command spills an unfinished attribute before reading its closing bytes", 
   } };
   const result = await convert(source, {}, { fs: core });
   assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdout, "ok\n");
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 for (const outcome of ["failure", "abort"] as const) test(`renderer continuation spill ${outcome} cleans up and preserves the primary reason`, async () => {
-  const fs = new MemoryFileSystem(), core = fs.fuse!, release = core.release.bind(core), write = core.write!.bind(core), controller = new AbortController();
+  const fs = createMemoryFuseFileSystem(), core = fs, release = core.release.bind(core), write = core.write!.bind(core), controller = new AbortController();
   const reason = new Error("render backing interrupted");
   let parsed = false, closed = 0, observed: unknown;
   core.write = async (...args) => {
@@ -84,7 +85,7 @@ for (const outcome of ["failure", "abort"] as const) test(`renderer continuation
     const result = await invocation;
     assert.equal(result.exitCode, 1); assert.equal(result.stdout, ""); assert.equal(observed, reason);
   }
-  assert.equal(parsed, true); assert.equal(closed, 1); assert.deepEqual(await fs.readdir("/"), []);
+  assert.equal(parsed, true); assert.equal(closed, 1); assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 for (const [name, prefix, repeated, suffix] of [

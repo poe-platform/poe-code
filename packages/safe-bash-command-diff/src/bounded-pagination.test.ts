@@ -1,18 +1,19 @@
+import { writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileHandle } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { type FuseFileSystem, createMemoryFileSystem } from "@poe-code/safe-fs";
+import { type FuseFileSystem, createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource } from "safe-bash-contracts";
 import { createPrCommand } from "safe-bash-command-pr";
 import { Budget as PrBudget } from "safe-bash-command-pr/internal";
 import { createDiffCommand } from "./index.js";
 
 for (const failure of ["none", "storage", "sink", "cancel"] as const) test(`pagination stages through caller storage: ${failure}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/empty", new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/empty", new Uint8Array());
   const controller = new AbortController();
   let opened = 0, closed = 0, writes = 0, total = 0, outstanding = 0, peak = 0, largest = 0;
-  const core = fs.fuse!;
+  const core = fs;
   const anonymous = new Map<FuseFileHandle, number>();
   const view: FuseFileSystem = {
     ...core,
@@ -62,17 +63,17 @@ for (const failure of ["none", "storage", "sink", "cancel"] as const) test(`pagi
   assert.ok(opened >= 3, `expected source, diff output and paginated output spill, got ${opened}`);
   assert.equal(closed, opened);
   assert.ok(peak <= 16384);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["empty"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["empty"]);
 });
 
 
 test("pagination preserves formatter bytes and the diff exit status", async t => {
   t.mock.method(Date, "now", () => 0);
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/empty", new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/empty", new Uint8Array());
   let expected = "", actual = "";
   const context = {
-    cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
     stderr: { async write() { assert.fail("unexpected diagnostic"); } },
   };
   const formatted = await createPrCommand().execute({
@@ -93,8 +94,8 @@ test("pagination preserves formatter bytes and the diff exit status", async t =>
 
 
 test("pagination keeps the transitive formatter bounded for long lines", async t => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/empty", new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/empty", new Uint8Array());
   let resident = 0, peak = 0, total = 0;
   const retain = PrBudget.prototype.retain;
   t.mock.method(PrBudget.prototype, "retain", function (this: PrBudget, amount: number) {
@@ -104,7 +105,7 @@ test("pagination keeps the transitive formatter bounded for long lines", async t
   const chunk = new Uint8Array(16384).fill(120);
   const stdin = { async *[Symbol.asyncIterator]() { for (let index = 0; index < 8; index++) yield chunk; } };
   const result = await createDiffCommand().execute({
-    command: "diff", args: ["-l", "/empty", "-"], cwd: "/", env: {}, fs: fs.fuse!,
+    command: "diff", args: ["-l", "/empty", "-"], cwd: "/", env: {}, fs: fs,
     stdin, signal: new AbortController().signal,
     stdout: { async write(bytes) { assert.ok(bytes.length <= 16384); total += bytes.length; } },
     stderr: { async write() { assert.fail("unexpected diagnostic"); } },

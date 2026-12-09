@@ -1,3 +1,4 @@
+import { writeFuseFile, readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
@@ -10,7 +11,7 @@ for (const flags of [
   const { fs, shell } = await fixture();
   try {
     const bytes = archive(member("input", binary));
-    await fs.writeFile("/work/host:archive.tar", bytes);
+    await writeFuseFile(fs, "/work/host:archive.tar", bytes);
     for (const input of ["host:archive.tar", "-"]) {
       const result = await shell.exec(`tar ${flags} -tf ${input}`, { stdin: bytes });
       assert.equal(result.exitCode, 0, result.stderr);
@@ -23,7 +24,7 @@ for (const flags of [
 test("tar record sizing pads creation to the requested multiple, including old-style options", async () => {
   const { fs, shell } = await fixture();
   try {
-    await fs.writeFile("/work/input", Buffer.from("x\n"));
+    await writeFuseFile(fs, "/work/input", Buffer.from("x\n"));
     for (const [flags, size] of [["-cf - --record-size=512", 2048], ["-cf - --record-size=8K", 8192], ["-cf - -b10", 5120], ["cbf 10 -", 5120], ["-cf - -b10 --record-size=512", 2048]] as const) {
       const result = await shell.exec(`tar ${flags} --format=ustar --mtime=@0 input`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -36,11 +37,11 @@ test("tar record sizing pads creation to the requested multiple, including old-s
 test("tar rejects invalid record sizes before replacing an existing archive", async () => {
   const { fs, shell } = await fixture({ limits: { maxArchiveBytes: 4096 } });
   try {
-    await fs.writeFile("/work/input", binary);
-    await fs.writeFile("/work/saved", binary);
+    await writeFuseFile(fs, "/work/input", binary);
+    await writeFuseFile(fs, "/work/saved", binary);
     for (const flag of ["--record-size=0", "--record-size=513", "--record-size=1.5K", "--record-size=8K", "--record-size=Infinity", "--record-size=", "--blocking-factor=0", "-b-1", "-b1.5", "-b9007199254740992", "--record-size", "-b"]) {
       assert.equal((await shell.exec(`tar -cf saved input ${flag}`)).exitCode, 2, flag);
-      assert.deepEqual(await fs.readFile("/work/saved"), binary);
+      assert.deepEqual(await readFuseFile(fs, "/work/saved"), binary);
     }
   } finally { await shell.dispose(); }
 });
@@ -57,7 +58,7 @@ test("tar ignore-zeros reads concatenated archives and isolated zero blocks thro
     assert.equal(first.stdout, "first\n");
     const extracted = await shell.exec("tar --ignore-zeros -xf - -C /out", { stdin: bytes });
     assert.equal(extracted.exitCode, 0, extracted.stderr);
-    assert.deepEqual(await fs.readFile("/out/second"), binary);
+    assert.deepEqual(await readFuseFile(fs, "/out/second"), binary);
     const compressed = await shell.exec("tar -itf -", { stdin: gzipSync(bytes) });
     assert.equal(compressed.exitCode, 0, compressed.stderr);
     assert.equal(compressed.stdout, result.stdout);
@@ -75,7 +76,7 @@ test("tar ignore-zeros retains truncation, checksum, orphan-header, and extracti
     }
     const result = await shell.exec("tar -ixf - -C /out", { stdin: Buffer.concat([archive(), archive(member("../escape", binary))]) });
     assert.equal(result.exitCode, 2, result.stderr);
-    await assert.rejects(fs.stat("/escape"));
+    await assert.rejects(statFusePath(fs, "/escape"));
   } finally { await shell.dispose(); }
 });
 
@@ -116,7 +117,7 @@ test("tar totals report consumed archive bytes on stderr, including compression 
       assert.equal(result.stdout, "input\n");
       assert.ok(result.stderr.startsWith("Total bytes read: 10240"), result.stderr);
     }
-    await fs.writeFile("/work/input", binary);
+    await writeFuseFile(fs, "/work/input", binary);
     const created = await shell.exec("tar --totals --record-size=8K --format=ustar -cf - input");
     assert.equal(created.exitCode, 0, created.stderr);
     assert.equal(created.stdoutBytes.length, 8192);
@@ -128,12 +129,12 @@ for (const mode of ["c", "r"]) test(`tar ${mode} admits record padding before re
   const { fs, shell } = await fixture({ limits: { maxArchiveBytes: 4096 } });
   try {
     const original = archive(member("old", Buffer.from("x\n")));
-    await fs.writeFile("/work/archive", original);
-    await fs.writeFile("/work/input", Buffer.from("x\n"));
+    await writeFuseFile(fs, "/work/archive", original);
+    await writeFuseFile(fs, "/work/input", Buffer.from("x\n"));
     const result = await shell.exec(`tar -${mode}f archive --record-size=3K --format=ustar --mtime=@0 input input${mode === "c" ? " input" : ""}`);
     assert.equal(result.exitCode, 2, result.stderr);
     assert.ok(result.stderr.includes("archive byte limit"), result.stderr);
-    assert.ok(Buffer.from(await fs.readFile("/work/archive")).equals(original), "original archive must survive padding rejection");
+    assert.ok(Buffer.from(await readFuseFile(fs, "/work/archive")).equals(original), "original archive must survive padding rejection");
   } finally { await shell.dispose(); }
 });
 

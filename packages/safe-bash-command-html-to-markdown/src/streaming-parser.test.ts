@@ -1,7 +1,8 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { toByteSource, type CommandContext } from "safe-bash-contracts";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { Inputs } from "./input.js";
 import { Budget } from "./budget.js";
 import { settings } from "./options.js";
@@ -10,7 +11,7 @@ import { Parser, type HtmlEvent, type HtmlNode } from "./parser.js";
 function commandContext(overrides: Partial<CommandContext> = {}): CommandContext {
   return {
     command: "html-to-markdown", args: [], env: {}, cwd: "/",
-    fs: new MemoryFileSystem().fuse!, stdin: toByteSource(""),
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
     stdout: { write() { throw new Error("unexpected stdout"); } },
     stderr: { write() { throw new Error("unexpected stderr"); } },
     signal: new AbortController().signal, ...overrides,
@@ -103,9 +104,9 @@ test("cancellation while a sink is pending prevents subsequent events", async ()
 });
 
 test("injected filesystem input streams events without payload reads", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.html", new TextEncoder().encode("<p>" + "x".repeat(10000) + "</p>"));
-  const context = commandContext({ fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.html", new TextEncoder().encode("<p>" + "x".repeat(10000) + "</p>"));
+  const context = commandContext({ fs: fs });
   const inputs = new Inputs(context, budget(context.signal));
   let textBytes = 0, maximum = 0;
   try {

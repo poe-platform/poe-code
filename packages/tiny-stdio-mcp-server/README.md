@@ -135,6 +135,19 @@ Schema. Async parsing shares the tool timeout and concurrency limits.
 `validateToolArguments: false` disables input parsing, including defaults and
 transforms; handlers then receive the original arguments.
 
+### `.skills({ list, get, readDirectory? })`
+
+Serve the `io.modelcontextprotocol/skills` extension. `list({ cursor }, context)`
+returns `{ skills, nextCursor? }`; `get({ uri }, context)` returns `{ skill }`.
+Each skill contains its `uri`, verbatim `frontmatter`, and a complete `resources`
+manifest of `{ uri, digest, size }` entries, or `"dynamic"`. Register the file
+contents separately with `.resource()` or `.resourceTemplate()`.
+
+The optional `readDirectory({ uri, cursor }, context)` returns `{ resources,
+nextCursor? }` containing direct children and advertises `directoryRead: true`.
+Modern results accept `ttlMs` and `cacheScope`, defaulting to `0` and `"private"`.
+Malformed manifests and responses for the wrong URI return protocol errors.
+
 ### `.listen()`
 
 Start listening on stdin/stdout (standard MCP stdio transport).

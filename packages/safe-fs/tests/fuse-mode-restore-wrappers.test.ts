@@ -32,7 +32,7 @@ for (const wrapper of ["devices", "mount", "overlay", "quota"] as const)
                 }
                 await fs.destroy();
                 await directory.modeRestore.restore();
-                assert.equal((await statFusePath(memory, "/owned")).mode & 0o7777, 0o550);
+                assert.equal((await statFusePath(memory, "/owned")).mode! & 0o7777, 0o550);
             }
             finally {
                 await fs.destroy();

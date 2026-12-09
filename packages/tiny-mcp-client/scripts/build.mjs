@@ -17,6 +17,7 @@ const temporaryDir = await mkdtemp(path.join(os.tmpdir(), "tiny-mcp-client-build
 
 const declarationAliases = new Map([
   ["mcp-oauth", path.join(packagesDir, "mcp-oauth", "dist", "index.d.ts")],
+  ["tiny-stdio-mcp-server/protocol", path.join(packagesDir, "tiny-stdio-mcp-server", "dist", "protocol.d.ts")],
   ["auth-store", path.join(packagesDir, "auth-store", "dist", "index.d.ts")]
 ]);
 

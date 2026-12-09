@@ -1,4 +1,4 @@
-export { fetchRemoteMcpSchema, resolveRemoteMcpSchemas } from "./schema.js";
+export { fetchRemoteMcpSchema, resolveRemoteMcpSchemas, snapshotRemoteMcpServer, preflightRemoteMcpServers } from "./schema.js";
 export type { RemoteMcpServer, RemoteMcpSchema, SchemaFetchOptions, RemoteMcpElicitationContext, RemoteMcpElicitationHandler } from "./schema.js";
 export { compileToolArguments } from "./arguments.js";
 export type { ToolArgumentParser, ToolArgumentParseOptions, ToolParameter } from "./arguments.js";
@@ -23,6 +23,7 @@ export type { RemoteMcpCredentialImportOptions, RemoteMcpCredentialImportResult 
 export { accessRemoteMcpResources } from "./resources.js";
 export type { RemoteMcpResourceRequest, RemoteMcpResourceOptions, RemoteMcpResourceResult } from "./resources.js";
 export { callRemoteMcpTool } from "./tool-call.js";
+export { withRemoteMcpClient } from "./remote.js";
 export type { RemoteMcpToolCallParams, RemoteMcpToolCallOptions, RemoteMcpToolCallResult } from "./tool-call.js";
 
 export { prepareRemoteMcpAuthorization, beginRemoteMcpAuthorization, completeRemoteMcpAuthorization } from "mcp-oauth";

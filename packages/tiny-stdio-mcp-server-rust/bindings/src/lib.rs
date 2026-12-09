@@ -594,6 +594,28 @@ impl NativeServer {
         ])))
     }
 
+    #[napi(ts_return_type = "number[]")]
+    pub fn set_skills(&self, directory: bool) -> Result<NativeJson> {
+        let mut state = self.state.borrow_mut();
+        let last = state
+            .next_handler
+            .checked_add(if directory { 3 } else { 2 })
+            .ok_or_else(|| Error::from_reason("Handler identifier exhausted"))?;
+        let list = state.next_handler + 1;
+        let get = list + 1;
+        state.server.features.skills = Some((
+            u64::from(list),
+            u64::from(get),
+            directory.then_some(u64::from(last)),
+        ));
+        state.next_handler = last;
+        Ok(NativeJson(Value::Array(
+            (list..=last)
+                .map(|id| Value::Number(f64::from(id)))
+                .collect(),
+        )))
+    }
+
     #[napi]
     pub fn remove_feature(&self, kind: String, name: Utf16String) -> Result<Option<f64>> {
         Ok(self
@@ -613,6 +635,7 @@ impl NativeServer {
         modern: bool,
         kind: String,
         allow_resource_links: bool,
+        request_params: Option<Unknown<'_>>,
     ) -> Result<NativeJson> {
         let kind = match kind.as_str() {
             "prompt" => FeatureKind::Prompt {
@@ -620,9 +643,40 @@ impl NativeServer {
             },
             "resource" => FeatureKind::Resource,
             "custom" => FeatureKind::Custom,
+            "skills/list" => FeatureKind::Skills {
+                method: "skills/list",
+            },
+            "skills/get" => FeatureKind::Skills {
+                method: "skills/get",
+            },
+            "resources/directory/read" => FeatureKind::Skills {
+                method: "resources/directory/read",
+            },
             _ => return Err(Error::from_reason("Unknown handler kind")),
         };
         let result = input::read(&env, source, input::Mode::Json)?;
+        if let FeatureKind::Skills { method } = kind {
+            let params = request_params
+                .map(|params| input::read(&env, params, input::Mode::Json))
+                .transpose()?
+                .flatten();
+            if !result.as_ref().is_some_and(|value| {
+                tiny_stdio_mcp_server_rust::skills::valid_result(
+                    method,
+                    value,
+                    params.as_ref().and_then(|params| params.get("uri")),
+                )
+            }) {
+                return Ok(NativeJson(object([(
+                    "error",
+                    rpc_error_value(RpcError {
+                        code: -32603,
+                        message: format!("Invalid {method} result"),
+                        data: None,
+                    }),
+                )])));
+            }
+        }
         let result = match tiny_stdio_mcp_server_rust::features::validate_result(kind, result) {
             Ok(result) => result,
             Err(error) => return Ok(NativeJson(object([("error", rpc_error_value(error))]))),
@@ -630,7 +684,7 @@ impl NativeServer {
         let result = if modern {
             let decorated = match result {
                 Some(result) => {
-                    if kind == FeatureKind::Resource {
+                    if kind == FeatureKind::Resource || matches!(kind, FeatureKind::Skills { .. }) {
                         self.state.borrow().server.decorate_resource_result(result)
                     } else {
                         self.state.borrow().server.decorate_result(result)
@@ -961,6 +1015,7 @@ fn action_value(action: Action) -> Value {
                 } => ("prompt", allow_resource_links),
                 FeatureKind::Resource => ("resource", false),
                 FeatureKind::Custom => ("custom", false),
+                FeatureKind::Skills { method } => (method, false),
             };
             let mut fields = vec![
                 ("type".encode_utf16().collect(), string("invoke")),

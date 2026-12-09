@@ -1,17 +1,18 @@
+import { writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createApplyPatchCommand } from "./index.js";
 import type { ApplyPatchLimits } from "./options.js";
 
 async function update(limits: Partial<ApplyPatchLimits> = {}, extra: Partial<CommandContext> = {}) {
- const fs = createMemoryFileSystem();
- await fs.writeFile("/file", new TextEncoder().encode("anchor\nold\n"));
+ const fs = createMemoryFuseFileSystem();
+ await writeFuseFile(fs, "/file", new TextEncoder().encode("anchor\nold\n"));
  const input = "*** Begin Patch\n*** Update File: /file\n@@ anchor\n-old\n+new\n*** End Patch\n";
  let stderr = "";
  const result = await createApplyPatchCommand({ limits }).execute({
-  command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs.fuse!, stdin: toByteSource(input),
+  command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs, stdin: toByteSource(input),
   stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal, ...extra,
  });
@@ -21,7 +22,7 @@ async function update(limits: Partial<ApplyPatchLimits> = {}, extra: Partial<Com
 test("named anchors count one hunk and input lines are not charged again as output records", async () => {
  const result = await update({ maxHunks: 1, maxLines: 8 });
  assert.equal(result.exitCode, 0, result.stderr);
- assert.equal(new TextDecoder().decode(await result.fs.readFile("/file")), "anchor\nnew\n");
+ assert.equal(new TextDecoder().decode(await readFuseFile(result.fs, "/file")), "anchor\nnew\n");
  assert.notEqual((await update({ maxLines: 7 })).exitCode, 0);
  const two = "*** Begin Patch\n*** Update File: /file\n@@ anchor\n+first\n@@ old\n+second\n*** End Patch\n";
  assert.notEqual((await update({ maxHunks: 1 }, { stdin: toByteSource(two) })).exitCode, 0);
@@ -30,7 +31,7 @@ test("named anchors count one hunk and input lines are not charged again as outp
 test("invocation applyPatch limits restrict configured limits", async () => {
  const result = await update({}, { capabilities: { commandLimits: { applyPatch: { maxPatchBytes: 1 } } } });
  assert.notEqual(result.exitCode, 0);
- assert.equal(new TextDecoder().decode(await result.fs.readFile("/file")), "anchor\nold\n");
+ assert.equal(new TextDecoder().decode(await readFuseFile(result.fs, "/file")), "anchor\nold\n");
  assert.notEqual((await update({ maxPatchBytes: 1 }, { capabilities: { commandLimits: { applyPatch: { maxPatchBytes: 1000 } } } })).exitCode, 0);
 });
 
@@ -47,7 +48,7 @@ test("apply-patch behavior works through the standalone portable factory", async
  let output = "";
  const result = await createApplyPatchCommand().execute({
   command: "apply-patch", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem().fuse!, stdin: toByteSource("*** Begin Patch\n*** Add File: /hello.txt\n+hello\n*** End Patch\n"),
+  fs: createMemoryFuseFileSystem(), stdin: toByteSource("*** Begin Patch\n*** Add File: /hello.txt\n+hello\n*** End Patch\n"),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -58,18 +59,18 @@ test("apply-patch behavior works through the standalone portable factory", async
 
 for (const [original, context] of [["old  ", "old"], ["    old", "old"], ["‘old’— ", "'old'-"]]) {
  test(`patch matching falls back for ${JSON.stringify(original)}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", new TextEncoder().encode(`    anchor\n${original}\n`));
-  const result = await update({}, { fs: fs.fuse!, stdin: toByteSource(`\n \n*** Begin Patch\n*** Update File: /file\n@@ anchor\n-${context}\n+new\n*** End Patch\n\n`) });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", new TextEncoder().encode(`    anchor\n${original}\n`));
+  const result = await update({}, { fs: fs, stdin: toByteSource(`\n \n*** Begin Patch\n*** Update File: /file\n@@ anchor\n-${context}\n+new\n*** End Patch\n\n`) });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/file")), "    anchor\nnew\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file")), "    anchor\nnew\n");
  });
 }
 
 test("exact matches take priority over earlier whitespace matches", async () => {
- const fs = createMemoryFileSystem();
- await fs.writeFile("/file", new TextEncoder().encode("old  \nold\n"));
- const result = await update({}, { fs: fs.fuse!, stdin: toByteSource("*** Begin Patch\n*** Update File: /file\n@@\n-old\n+new\n*** End Patch") });
+ const fs = createMemoryFuseFileSystem();
+ await writeFuseFile(fs, "/file", new TextEncoder().encode("old  \nold\n"));
+ const result = await update({}, { fs: fs, stdin: toByteSource("*** Begin Patch\n*** Update File: /file\n@@\n-old\n+new\n*** End Patch") });
  assert.equal(result.exitCode, 0, result.stderr);
- assert.equal(new TextDecoder().decode(await fs.readFile("/file")), "old  \nnew\n");
+ assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file")), "old  \nnew\n");
 });

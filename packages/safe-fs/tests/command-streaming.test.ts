@@ -1,3 +1,4 @@
+import { writeFuseFile } from "../src/fs/fuse-runtime.js";
 import { expect, it } from "vitest";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { csvcut } from "../../safe-bash-command-csvcut/src/command.js";
@@ -5,7 +6,7 @@ import { csvgrep } from "../../safe-bash-command-csvgrep/src/command.js";
 import { fold } from "../../safe-bash-command-fold/src/command.js";
 import { fmt } from "../../safe-bash-command-fmt/src/command.js";
 import { input } from "../../safe-bash-io-engine/src/internal.js";
-import { createMemoryFileSystem } from "../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 
 // The filesystem generates payloads in one reusable window. No payload file,
 // output collection, RAM spool or host filesystem participates in this fixture.
@@ -15,9 +16,9 @@ for (const size of [4096, 16384, 65536]) {
       const pattern = new TextEncoder().encode("x,y\n");
       const buffer = new Uint8Array(65536);
       let read = 0, closed = 0, output = 0, pending = false, maxRead = 0;
-      const memory = createMemoryFileSystem();
-      await memory.writeFile("/input", new Uint8Array());
-      const fs = memory.fuse!;
+      const memory = createMemoryFuseFileSystem();
+      await writeFuseFile(memory, "/input", new Uint8Array());
+      const fs = memory;
       const lookup = fs.lookup, getattr = fs.getattr, release = fs.release;
       fs.lookup = async (...args) => {
         const entry = await lookup(...args);

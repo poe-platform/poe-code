@@ -81,3 +81,4 @@ export type {
 } from "./types.js";
 
 export { JSON_RPC_ERROR_CODES, ToolError } from "./types.js";
+export type { Skill, SkillResource, ListSkillsResult, GetSkillResult, ReadResourceDirectoryResult, SkillsHandlers } from "./skills.js";

@@ -168,6 +168,9 @@ const client = new McpClient({
 void client.listTools().then(({ tools }) => tools.map((tool) => tool.name));
 void client.callTool({ name: "echo", arguments: { message: "hello" } }, { progressToken: "p" });
 void client.getPrompt({ name: "review" }).then(({ messages }) => messages[0]?.role);
+void client.listSkills().then(({ skills }) => skills[0]?.frontmatter.name);
+void client.getSkill({ uri: "skill://demo/SKILL.md" }).then(({ skill }) => skill.resources);
+void client.readResourceDirectory({ uri: "skill://demo" }).then(({ resources }) => resources[0]?.uri);
 void client.complete({ ref: { type: "ref/prompt", name: "review" }, argument: { name: "topic", value: "r" } });
 void client.close();
 void client.subscribe("file:///workspace");

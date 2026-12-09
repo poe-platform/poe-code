@@ -51,6 +51,9 @@ impl RetryState {
                     | "resources/list"
                     | "resources/templates/list"
                     | "resources/read"
+                    | "skills/list"
+                    | "skills/get"
+                    | "resources/directory/read"
             ) {
                 if !matches!(result.get("ttlMs"), Some(Value::Number(ttl)) if ttl.is_finite() && ttl.fract() == 0.0 && (0.0..=9_007_199_254_740_991.0).contains(ttl))
                 {
@@ -67,6 +70,15 @@ impl RetryState {
             }
             if let Some(definition) = result_definition(&self.method)
                 && !validate_definition(definition, &result)
+            {
+                return Err(error(-32600, &format!("Invalid {} result", self.method)));
+            }
+            if tiny_stdio_mcp_server_rust::skills::method(&self.method)
+                && !tiny_stdio_mcp_server_rust::skills::valid_result(
+                    &self.method,
+                    &result,
+                    self.original.as_ref().and_then(|params| params.get("uri")),
+                )
             {
                 return Err(error(-32600, &format!("Invalid {} result", self.method)));
             }

@@ -579,6 +579,21 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       if (fh !== undefined) { const held = file(ino, fh); return qualify(held.node, held.side, await held.side.core.getattr(held.side.ino, held.fh, options)); }
       return attr(node(ino), options);
     },
+    async getxattr(ino, name, options) {
+      const side = selected(node(ino));
+      if (!side.core.getxattr) return fail("ENOTSUP");
+      return side.core.getxattr(side.ino, name, options);
+    },
+    async listxattr(ino, options) {
+      const side = selected(node(ino));
+      if (!side.core.listxattr) return fail("ENOTSUP");
+      return side.core.listxattr(side.ino, options);
+    },
+    async ioctl(ino, fh, operation, input, options) {
+      const held = file(ino, fh);
+      if (!held.side.core.ioctl) return fail("ENOTSUP");
+      return held.side.core.ioctl(held.side.ino, held.fh, operation, input, options);
+    },
     async getpath(ino, options = {}) {
       const side = selected(node(ino));
       if (!side.core.getpath) return fail("ENOTSUP");

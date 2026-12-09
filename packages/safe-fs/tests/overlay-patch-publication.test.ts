@@ -226,7 +226,7 @@ test("staged writes preserve cancellation and publication guards lower ancestry"
 
 test("removing backend publication support refuses before consuming input", async () => {
   const { fs, upper, parent, destination } = await fixture();
-  upper.publish = undefined;
+  delete upper.publish;
   let consumed = false;
   await expect(fs.publish!(parent.ino, bytes("file"), (async function* () { consumed = true; yield bytes("new"); })(), { expected: destination.attr.revision! })).rejects.toMatchObject({ code: "ENOTSUP" });
   expect(consumed).toBe(false);
@@ -240,8 +240,8 @@ test.each(["file", "symlink"] as const)("unsupported %s publication leaves lower
   onTestFinished(async () => { await fs.destroy(); await upper.destroy(); await lower.destroy(); });
   const parent = await resolveFusePath(fs, "/work/nested");
   let consumed = false;
-  if (kind === "file") upper.publish = undefined;
-  else upper.publishSymlink = undefined;
+  if (kind === "file") delete upper.publish;
+  else delete upper.publishSymlink;
   const operation = kind === "file"
     ? fs.publish!(parent.ino, bytes("new"), (async function* () { consumed = true; yield bytes("new"); })(), { expected: null })
     : fs.publishSymlink!(parent.ino, bytes("new"), bytes("target"), { expected: null });

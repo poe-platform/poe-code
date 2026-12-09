@@ -40,6 +40,13 @@ require an object. Complete `content[]` blocks remain available in either case.
 the options object cannot leave a finished call's progress token active; progress
 notifications remain available while that call is pending.
 
+`listSkills({ cursor? })` and `getSkill({ uri })` return the Skills extension's
+frontmatter and file manifests. `readResourceDirectory({ uri, cursor? })` lists
+direct children when the server advertises `directoryRead`. These methods require
+the server's `io.modelcontextprotocol/skills` capability and validate manifests,
+requested URIs and modern cache metadata. Read file bytes with `readResource`;
+the host verifies their digest, size and frontmatter before loading a skill.
+
 Set `requestTimeoutMs` on `McpClient` or `timeoutMs` on individual requests.
 Use `Infinity` to disable a deadline while retaining caller cancellation.
 `requestTimeoutMs: Infinity` also disables subscription acknowledgement deadlines.

@@ -193,6 +193,7 @@ export { enableCommands, createEnableCommand, createEnableCommands, type EnableC
 export { trashCommands, createTrashCommand, createTrashCommands, type TrashCommandsOptions, type TrashLimits, type TrashBackend, type TrashItem } from "./commands/trash/index.js";
 export { jqCommands, createJqCommand, createJqCommands, type JqCommandsOptions } from "./commands/jq/index.js";
 export { mcpCommands, createMcpCommand, createMcpCommands, type McpCommandsOptions } from "safe-bash-command-mcp";
+export { createMcpFileSystem, mcpfsCommands, createMcpfsCommand, createMcpfsCommands, type McpfsCommandsOptions, type McpFileSystemOptions, type McpFsServer, type McpfsLimits } from "./commands/mcpfs/index.js";
 export { md5sumCommands, createMd5sumCommand, createMd5sumCommands, type Md5sumCommandsOptions } from "./commands/md5sum/index.js";
 export { mediaCommands, createMediaCommand, createMediaCommands, type MediaCommandsOptions } from "./commands/media/index.js";
 export { mktempCommands, createMktempCommand, createMktempCommands, type MktempCommandsOptions } from "./commands/mktemp/index.js";

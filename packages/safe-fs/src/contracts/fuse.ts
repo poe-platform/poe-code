@@ -121,6 +121,10 @@ export interface FuseStat extends ExactFileStat {
   readonly identityDomain?: object;
   readonly dev?: bigint;
   readonly ino?: bigint;
+  /** Backing inode display version, for equality comparison within identityDomain/dev/ino.
+   * Composed directory listings may change independently. Absence means unknown.
+   * Never use it as conditional mutation authority. */
+  readonly changeVersion?: bigint;
   /** Whether the backing resource enforces the reported permission bits. */
   readonly permissions?: boolean;
   readonly rdevMajor?: bigint;
@@ -284,6 +288,14 @@ export interface FuseFileSystem {
    * so copying providers can reject unsupported destinations before publication. */
   access(ino: FuseInode, mask: number, options?: FsOptions & Pick<FuseOpenOptions, "synchronization">): Promise<void>;
   getattr(ino: FuseInode, fh?: FuseFileHandle, options?: FsOptions): Promise<FuseStat>;
+  /** Read-only metadata; undefined means the named attribute does not exist. */
+  getxattr?(ino: FuseInode, name: string, options?: FsOptions): Promise<Uint8Array | undefined>;
+  listxattr?(ino: FuseInode, options?: FsOptions): Promise<readonly string[]>;
+  /** Named virtual control operation on a retained open file. The backend selects
+   * the operation and authority by inode/handle, never by caller-supplied paths.
+   * A read-only mount does not prohibit external effects (for example MCP tools).
+   * This is a virtual ABI, not a host kernel ioctl or a filesystem write fallback. */
+  ioctl?(ino: FuseInode, fh: FuseFileHandle, operation: string, input: Uint8Array, options?: FsOptions): Promise<Uint8Array>;
   /** Observe a retained directory's current absolute spelling in this view.
    * Rename may immediately stale it; it conveys no authority. Unlinked or
    * outside-view directories reject ENOENT; other inode types reject ENOTDIR. */

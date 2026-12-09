@@ -1,4 +1,5 @@
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts";
 import {
   createAstGrepCommands,
@@ -12,10 +13,10 @@ export async function run(
   options: AstGrepCommandsOptions = {},
   overrides: Partial<CommandContext> = {}
 ) {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   for (const [path, text] of Object.entries(files)) {
-    await fs.mkdir(path.slice(0, path.lastIndexOf("/")) || "/", { recursive: true });
-    await fs.writeFile(path, new TextEncoder().encode(text));
+    await mkdirFusePath(fs, path.slice(0, path.lastIndexOf("/")) || "/", { recursive: true });
+    await writeFuseFile(fs, path, new TextEncoder().encode(text));
   }
   let stdout = "",
     stderr = "";
@@ -24,7 +25,7 @@ export async function run(
     args: createCommandArguments(args).args,
     cwd: "/",
     env: {},
-    fs: fs.fuse!,
+    fs: fs,
     stdin: (async function* () {
       yield new TextEncoder().encode(stdin);
     })(),

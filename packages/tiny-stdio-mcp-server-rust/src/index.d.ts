@@ -197,6 +197,7 @@ export interface Transport {
 }
 
 export interface Server {
+  skills(handlers: SkillsHandlers): Server;
   tool<T, TOut = ToolReturn>(
     name: string,
     description: string,
@@ -259,6 +260,7 @@ export type ProtocolDefinition =
   | "ListResourceTemplatesResult"
   | "ReadResourceResult"
   | "CompleteResult"
+  | "Resource"
   | "Result";
 export declare function validateProtocolValue(
   definition: ProtocolDefinition,
@@ -547,3 +549,28 @@ export type ToolHandler<T = Record<string, unknown>, TOut = ToolReturn> = (
   | TOut
   | CallToolResult
   | InputRequiredResult;
+
+export interface SkillResource { uri: string; digest: string; size: number }
+export interface Skill {
+  uri: string;
+  frontmatter: { name: string; description: string; [key: string]: unknown };
+  resources: SkillResource[] | "dynamic";
+  _meta?: Record<string, unknown>;
+}
+export interface SkillResultMetadata {
+  resultType?: "complete";
+  ttlMs?: number;
+  cacheScope?: "public" | "private";
+  _meta?: Record<string, unknown>;
+}
+export interface ListSkillsResult extends SkillResultMetadata { skills: Skill[]; nextCursor?: string }
+export interface GetSkillResult extends SkillResultMetadata { skill: Skill }
+export interface ReadResourceDirectoryResult extends SkillResultMetadata {
+  resources: Resource[];
+  nextCursor?: string;
+}
+export interface SkillsHandlers {
+  list(params: { cursor?: string }, context: HandlerRequestContext): ListSkillsResult | Promise<ListSkillsResult>;
+  get(params: { uri: string }, context: HandlerRequestContext): GetSkillResult | Promise<GetSkillResult>;
+  readDirectory?(params: { uri: string; cursor?: string }, context: HandlerRequestContext): ReadResourceDirectoryResult | Promise<ReadResourceDirectoryResult>;
+}

@@ -29,7 +29,11 @@ for(const name of readdirSync(client)){
  let text=readFileSync(new URL(name,client),'utf8').replaceAll('./tiny-mcp-client-rust.node','../tiny-http-mcp-server-rust.node');
  if(name==='index.d.ts'){
   const file=ts.createSourceFile(name,text,ts.ScriptTarget.Latest,true,ts.ScriptKind.TS);
-  const statements=file.statements.map(statement=>ts.isImportDeclaration(statement)&&statement.moduleSpecifier.text==='tiny-stdio-mcp-server-rust'?ts.factory.updateImportDeclaration(statement,statement.modifiers,statement.importClause,ts.factory.createStringLiteral('../stdio-server.js'),statement.attributes):statement);
+  const statements=file.statements.map(statement=>{
+   if(ts.isImportDeclaration(statement)&&statement.moduleSpecifier.text==='tiny-stdio-mcp-server-rust')return ts.factory.updateImportDeclaration(statement,statement.modifiers,statement.importClause,ts.factory.createStringLiteral('../stdio-server.js'),statement.attributes);
+   if(ts.isExportDeclaration(statement)&&statement.moduleSpecifier?.text==='tiny-stdio-mcp-server-rust')return ts.factory.updateExportDeclaration(statement,statement.modifiers,statement.isTypeOnly,statement.exportClause,ts.factory.createStringLiteral('../stdio-server.js'),statement.attributes);
+   return statement;
+  });
   text=ts.createPrinter().printFile(ts.factory.updateSourceFile(file,statements));
  }
  writeFileSync(new URL(name,clientOutput),text);

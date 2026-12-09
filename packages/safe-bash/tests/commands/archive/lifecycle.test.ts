@@ -1,3 +1,4 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { randomBytes } from "node:crypto";
@@ -58,9 +59,9 @@ for (const stage of ["header", "body"]) test(`cancellation while reading ${stage
 });
 
 test("blocked stdout backpressures before payload acquisition and abort settles", async () => {
-  const { fs, shell } = await fixture(); await shell.dispose(); await fs.writeFile("/work/file", binary);
+  const { fs, shell } = await fixture(); await shell.dispose(); await writeFuseFile(fs, "/work/file", binary);
   let reads = 0;
-  const adapter = wrapped(fs, { open(ino, options) { reads++; return fs.fuse!.open(ino, options); } });
+  const adapter = wrapped(fs, { open(ino, options) { reads++; return fs.open(ino, options); } });
   const controller = new AbortController(); const entered = gate();
   const reason = new Error("blocked archive output");
   const checked = assert.rejects(direct(["cf", "-", "file"], adapter, { signal: controller.signal, stdout: { async write() { entered.resolve(); await pause(controller.signal); } } }), error => error === reason);
@@ -94,11 +95,11 @@ for (const toStdout of [false, true]) test(`blocked extractor ${toStdout ? "stdo
 
 test("gzip compressor has bounded read-ahead at a blocked output sink", async () => {
   const { fs, shell } = await fixture(); await shell.dispose();
-  const payload = randomBytes(2 * 1024 * 1024); await fs.writeFile("/work/file", payload);
+  const payload = randomBytes(2 * 1024 * 1024); await writeFuseFile(fs, "/work/file", payload);
   const controller = new AbortController(); const entered = gate(); const closed = gate();
   let produced = 0;
-  const adapter = wrapped(fs, { async read(ino, fh, offset, size, options) { produced++; return fs.fuse!.read(ino, fh, offset, Math.min(size, 4096), options); },
-    async release(ino, fh) { try { await fs.fuse!.release(ino, fh); } finally { closed.resolve(); } } });
+  const adapter = wrapped(fs, { async read(ino, fh, offset, size, options) { produced++; return fs.read(ino, fh, offset, Math.min(size, 4096), options); },
+    async release(ino, fh) { try { await fs.release(ino, fh); } finally { closed.resolve(); } } });
   const reason = new Error("cancel gzip output");
   const checked = assert.rejects(direct(["czf", "-", "file"], adapter, { signal: controller.signal, stdout: { async write() { entered.resolve(); await pause(controller.signal); } } }), error => error === reason);
   await settle(entered.promise); await new Promise(resolve => setTimeout(resolve, 30));
@@ -108,20 +109,20 @@ test("gzip compressor has bounded read-ahead at a blocked output sink", async ()
 });
 
 test("cancellation during compressor source read closes the source task", async () => {
-  const { fs, shell } = await fixture(); await shell.dispose(); await fs.writeFile("/work/file", binary);
+  const { fs, shell } = await fixture(); await shell.dispose(); await writeFuseFile(fs, "/work/file", binary);
   const entered = gate(); const closed = gate(); const controller = new AbortController();
   const adapter = wrapped(fs, { async read(_ino, _fh, _offset, _size, options) { entered.resolve(); return pause(options!.signal!); },
-    async release(ino, fh) { try { await fs.fuse!.release(ino, fh); } finally { closed.resolve(); } } });
+    async release(ino, fh) { try { await fs.release(ino, fh); } finally { closed.resolve(); } } });
   const reason = new Error("cancel gzip producer");
   const checked = assert.rejects(direct(["czf", "-", "file"], adapter, { signal: controller.signal }), error => error === reason);
   await settle(entered.promise); controller.abort(reason); await settle(checked); await settle(closed.promise);
 });
 
 for (const gzip of [false, true]) test(`early consumer sink rejection closes ${gzip ? "gzip" : "plain"} producer`, async () => {
-  const { fs, shell } = await fixture(); await shell.dispose(); await fs.writeFile("/work/file", binary);
+  const { fs, shell } = await fixture(); await shell.dispose(); await writeFuseFile(fs, "/work/file", binary);
   let closed = false; let opened = false;
-  const adapter = wrapped(fs, { async open(ino, options) { opened = true; return fs.fuse!.open(ino, options); },
-    async release(ino, fh) { try { await fs.fuse!.release(ino, fh); } finally { closed = true; } } });
+  const adapter = wrapped(fs, { async open(ino, options) { opened = true; return fs.open(ino, options); },
+    async release(ino, fh) { try { await fs.release(ino, fh); } finally { closed = true; } } });
   const result = await settle(direct([gzip ? "czf" : "cf", "-", "file"], adapter, { stdout: { async write() { throw new Error("EPIPE early consumer"); } } }));
   assert.equal(result.exitCode, 2, result.stderr);
   await new Promise<void>(resolve => setImmediate(resolve));
@@ -131,7 +132,7 @@ for (const gzip of [false, true]) test(`early consumer sink rejection closes ${g
 test("Shell head partial consumer closes plain/gzip archive pipelines", async () => {
   const { fs, shell } = await fixture();
   try {
-    await fs.writeFile("/work/file", randomBytes(256 * 1024));
+    await writeFuseFile(fs, "/work/file", randomBytes(256 * 1024));
     for (const flags of ["cf", "czf"]) {
       const result = await settle(shell.exec(`tar ${flags} - file | head -c 16`));
       assert.equal(result.exitCode, 0, result.stderr);

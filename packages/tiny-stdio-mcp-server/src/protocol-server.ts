@@ -45,6 +45,7 @@ import { waitForRequest } from "./request-cancellation.js";
 import { isJsonValue } from "toolcraft-schema";
 import { isValidUri } from "./uri.js";
 import { getParameterHeaders, validateParameterHeaders, type ParameterHeader } from "./headers.js";
+import { validateSkillsRequest, validateSkillsResult, type SkillsHandlers } from "./skills.js";
 
 interface StdioRuntime {
   readline: typeof import("node:readline");
@@ -56,6 +57,7 @@ const PROTOCOL_VERSION = "2025-11-25";
 const SUPPORTED_PROTOCOL_VERSIONS = new Set(["2025-03-26", "2025-06-18", PROTOCOL_VERSION, MODERN_PROTOCOL_VERSION]);
 
 export interface Server {
+  skills(handlers: SkillsHandlers): Server;
   tool<TIn, TOut = never>(
     name: string,
     description: string,
@@ -218,6 +220,7 @@ export function createProtocolServer(options: ServerOptions, stdio?: StdioRuntim
   const resources = new Map<string, ResourceDefinition>();
   const resourceTemplates = new Map<string, RegisteredResourceTemplateDefinition>();
   const methods = new Map<string, CustomMethodHandler>();
+  let skillHandlers: SkillsHandlers | undefined;
   const notificationListeners = new Set<(notification: JSONRPCNotification) => void>();
   const connectionNotificationListeners = new Map<
     (notification: JSONRPCNotification) => void | Promise<void>,
@@ -230,6 +233,9 @@ export function createProtocolServer(options: ServerOptions, stdio?: StdioRuntim
   let activeRequests = 0;
 
   const describeCapabilities = (): InitializeResult["capabilities"] => ({
+    ...(skillHandlers === undefined ? {} : { extensions: { "io.modelcontextprotocol/skills": {
+      ...(skillHandlers.readDirectory === undefined ? {} : { directoryRead: true })
+    } } }),
     tools: {
       ...(supportNotifications ? { listChanged: true } : {})
     },
@@ -333,6 +339,23 @@ export function createProtocolServer(options: ServerOptions, stdio?: StdioRuntim
           message: "Server not initialized"
         }
       };
+    }
+
+    if (method === "skills/list" || method === "skills/get" || method === "resources/directory/read") {
+      if (skillHandlers === undefined || (method === "resources/directory/read" && skillHandlers.readDirectory === undefined))
+        return { error: { code: -32601, message: `Method not found: ${method}` } };
+      if (!validateSkillsRequest(method, params)) return invalidParams(`Invalid ${method} params`);
+      try {
+        const result = await (method === "skills/list" ? skillHandlers.list({ cursor: params?.cursor as string | undefined }, handlerContext)
+          : method === "skills/get" ? skillHandlers.get({ uri: params!.uri as string }, handlerContext)
+            : skillHandlers.readDirectory!({ uri: params!.uri as string, cursor: params?.cursor as string | undefined }, handlerContext));
+        if (!validateSkillsResult(method, result, params?.uri as string | undefined)) throw new Error(`Invalid ${method} result`);
+        return { result: structuredClone(result) };
+      } catch (error) {
+        return { error: { code: error instanceof ToolError ? error.code : -32603,
+          message: error instanceof Error ? error.message : String(error),
+          ...(error instanceof ToolError && error.data !== undefined ? { data: error.data } : {}) } };
+      }
     }
 
     if (method === "tools/list") {
@@ -916,6 +939,14 @@ export function createProtocolServer(options: ServerOptions, stdio?: StdioRuntim
         parameterHeaders: getParameterHeaders(inputSchema),
         ...(outputValidator === undefined ? {} : { outputValidator })
       });
+      return server;
+    },
+
+    skills(handlers: SkillsHandlers): Server {
+      const { list, get, readDirectory } = handlers;
+      if (typeof list !== "function" || typeof get !== "function" || (readDirectory !== undefined && typeof readDirectory !== "function"))
+        throw new TypeError("Skills require list/get handlers and an optional readDirectory handler");
+      skillHandlers = { list, get, readDirectory };
       return server;
     },
 

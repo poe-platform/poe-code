@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
@@ -59,7 +60,7 @@ for (const live of [false, true]) {
         expect(result.stderr).toBe("");
         expect(result.exitCode).toBe(0);
         expect(project(JSON.parse(result.stdout))).toEqual(project(expected, file));
-        expect(new TextDecoder().decode(await result.fs.readFile("/" + file))).toBe(updated);
+        expect(new TextDecoder().decode(await readFuseFile(result.fs, "/" + file))).toBe(updated);
       }
     });
   });
@@ -71,10 +72,10 @@ it("updates a wide command corpus and leaves over-budget files untouched", async
   const accepted = await run(args, { "/input.ts": source }, "", { maxMatches: 200 });
   expect(accepted.exitCode).toBe(0);
   expect(JSON.parse(accepted.stdout)).toHaveLength(200);
-  expect(new TextDecoder().decode(await accepted.fs.readFile("/input.ts")))
+  expect(new TextDecoder().decode(await readFuseFile(accepted.fs, "/input.ts")))
     .toBe(Array.from({ length: 200 }, (_, i) => `/* 😀 */ g(v${i});`).join("\n"));
   const rejected = await run(args, { "/input.ts": source }, "", { maxMatches: 199 });
   expect(rejected.exitCode).toBe(2);
   expect(rejected.stderr).toContain("match limit exceeded");
-  expect(new TextDecoder().decode(await rejected.fs.readFile("/input.ts"))).toBe(source);
+  expect(new TextDecoder().decode(await readFuseFile(rejected.fs, "/input.ts"))).toBe(source);
 });

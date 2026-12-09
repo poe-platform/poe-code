@@ -19,6 +19,7 @@ export {
   OAuthMetadataError,
   snapshotHttpTransportHeaders,
 } from "./internal.js";
+export type { Skill, SkillResource, ListSkillsResult, GetSkillResult, ReadResourceDirectoryResult } from "tiny-stdio-mcp-server/protocol";
 
 export type {
   AudioContent,

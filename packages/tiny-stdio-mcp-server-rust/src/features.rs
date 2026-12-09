@@ -17,6 +17,7 @@ pub enum RegistrationKind {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FeatureKind {
+    Skills { method: &'static str },
     Prompt { allow_resource_links: bool },
     Resource,
     Custom,
@@ -29,6 +30,7 @@ pub(crate) struct Registered {
 }
 #[derive(Default)]
 pub struct Features {
+    pub skills: Option<(u64, u64, Option<u64>)>,
     prompts: Vec<Registered>,
     resources: Vec<Registered>,
     templates: Vec<Registered>,
@@ -145,6 +147,26 @@ impl Features {
         params: Option<Value>,
         modern: bool,
     ) -> Option<Action> {
+        if super::skills::method(method) {
+            let (list, get, directory) = self.skills?;
+            let (handler, method) = match method {
+                "skills/list" => (list, "skills/list"),
+                "skills/get" => (get, "skills/get"),
+                _ => (directory?, "resources/directory/read"),
+            };
+            if !super::skills::valid_request(method, params.as_ref()) {
+                return Some(failure(
+                    jsonrpc::INVALID_PARAMS,
+                    &format!("Invalid {method} params"),
+                ));
+            }
+            return Some(Action::InvokeFeature {
+                handler,
+                context: handler_context(params.as_ref(), modern),
+                arguments: Some(params.unwrap_or_else(|| object([]))),
+                kind: FeatureKind::Skills { method },
+            });
+        }
         let list = match method {
             "prompts/list" => Some((RegistrationKind::Prompt, "prompts")),
             "resources/list" => Some((RegistrationKind::Resource, "resources")),
@@ -254,6 +276,9 @@ pub fn validate_result(
     result: Option<Value>,
 ) -> Result<Option<Value>, RpcError> {
     let valid = match kind {
+        FeatureKind::Skills { method } => result
+            .as_ref()
+            .is_some_and(|result| super::skills::valid_result(method, result, None)),
         FeatureKind::Custom => true,
         FeatureKind::Resource => {
             matches!(&result, Some(Value::Object(_)))

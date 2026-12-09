@@ -35,7 +35,8 @@ for (const operation of ["chmod", "append", "truncate"] as const) {
 
 test("upper without write support refuses streaming before consuming input", async () => {
   const upper = createMemoryFuseFileSystem();
-  const fs = overlay(createMemoryFuseFileSystem(), { ...upper, write: undefined });
+  delete upper.write;
+  const fs = overlay(createMemoryFuseFileSystem(), upper);
   const next = vi.fn(async () => ({ done: true as const, value: undefined }));
   await expect(writeFuseFile(fs, "/file", { [Symbol.asyncIterator]: () => ({ next }) })).rejects.toMatchObject({ code: "ENOTSUP" });
   expect(next).not.toHaveBeenCalled();
@@ -110,7 +111,8 @@ test("slow sink applies backpressure to reused input chunks and closes failed so
 
 test("quota refuses unsupported append before acquiring the source", async () => {
   const backend = createMemoryFuseFileSystem();
-  const fs = createQuotaFuseFileSystem({ ...backend, append: undefined }, { maxBytes: 1048576 });
+  delete backend.append;
+  const fs = createQuotaFuseFileSystem(backend, { maxBytes: 1048576 });
   onTestFinished(async () => { await fs.destroy(); await backend.destroy(); });
   let consumed = false;
   await expect(writeFuseFile(fs, "/file", (async function* () { consumed = true; yield chunk; })(), { flag: "a" })).rejects.toMatchObject({ code: "ENOTSUP" });
@@ -143,7 +145,8 @@ test("S3 and quota enforce the bounded writable image during append", async () =
 
 test("quota refuses missing native writes before consuming input", async () => {
   const backend = createMemoryFuseFileSystem();
-  const fs = createQuotaFuseFileSystem({ ...backend, write: undefined }, { maxBytes: 1048576 });
+  delete backend.write;
+  const fs = createQuotaFuseFileSystem(backend, { maxBytes: 1048576 });
   onTestFinished(async () => { await fs.destroy(); await backend.destroy(); });
   let consumed = false;
   await expect(writeFuseFile(fs, "/file", (async function* () { consumed = true; yield chunk; })())).rejects.toMatchObject({ code: "ENOTSUP" });

@@ -949,12 +949,12 @@ for (const mounted of [false, true]) for (const named of [false, true]) {
     const native = await f.open();
     let fs = native, cwd = "/work";
     if (mounted) {
-      const { createMemoryFileSystem } = await import("../../src/fs/memory/index.ts");
+      const { createMemoryFuseFileSystem } = await import("../../src/fs/memory/index.ts");
       const { createMountFuseFileSystem } = await import("../../src/fs/mount/fuse.ts");
-      const outer = createMemoryFileSystem();
-      fs = createMountFuseFileSystem([{ path: "/", core: outer.fuse, readOnly: false }, { path: "/host", core: native, readOnly: false }]);
+      const outer = createMemoryFuseFileSystem();
+      fs = createMountFuseFileSystem([{ path: "/", core: outer, readOnly: false }, { path: "/host", core: native, readOnly: false }]);
       cwd = "/host/work";
-      context.after(async () => { await fs.destroy(); await outer.fuse.destroy(); });
+      context.after(async () => { await fs.destroy(); await outer.destroy(); });
     }
     const { createPatchCommand } = await import("../../../safe-bash-command-patch/src/index.ts");
     let stderr = "";

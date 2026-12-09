@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Shell } from "../../src/shell/index.js";
+import { createMountFuseFileSystem, createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMcpFileSystem, mcpfsCommands } from "../../src/commands/mcpfs/index.js";
+import { fixture } from "../../../safe-bash-command-mcpfs/src/fixture.js";
+import { basicCommands } from "../../src/commands/basic.js";
+import { streamCommands } from "../../src/commands/streams.js";
+
+test("mcpfs executes mounted tools by shebang, PATH and relative path while preserving mount confinement", async () => {
+  const f = fixture();
+  const memory = createMemoryFileSystem();
+  await memory.symlink("/mcp/a/tools/echo", "/echo-link");
+  const mcp = createMcpFileSystem({ servers: [{ name: "a", url: "https://a/mcp" }], fetch: f.fetch });
+  const fs = createMountFuseFileSystem([{ path: "/", core: memory.fuse!, readOnly: false }, { path: "/mcp", core: mcp, readOnly: true }]);
+  const shell = new Shell({ fs, cwd: "/", env: { PATH: "/mcp/a/tools" } }).use(mcpfsCommands());
+  for (const command of [...basicCommands(), ...streamCommands()]) if (command.name !== "echo") shell.commands.register(command);
+  try {
+    assert.deepEqual(f.calls, []);
+    for (const source of ["/mcp/a/tools/echo --value 005930", "mcp/a/tools/echo '{\"value\":\"005930\"}'", "echo --value=005930", "printf '%s' '{\"value\":\"005930\"}' | /mcp/a/tools/echo"]) {
+      const result = await shell.exec(source);
+      assert.equal(result.stderr, ""); assert.equal(result.exitCode, 0); assert.equal(result.stdout, "005930");
+    }
+    const before = f.calls.filter(call => call.method === "tools/call").length;
+    assert.notEqual((await shell.exec("/echo-link --value blocked")).exitCode, 0);
+    assert.ok((await shell.exec("/mcp/a/tools/echo --help")).stdout.includes("Echo text"));
+    assert.ok((await shell.exec("cat /mcp/a/tools/echo")).stdout.includes("#!/bin/mcpfs"));
+    assert.ok((await shell.exec("mcpfs inspect /mcp/a/tools/echo")).stdout.includes("input_schema"));
+    assert.equal((await shell.exec("/mcp/a/search echo --tools")).stdout, "tools/echo\n");
+    assert.equal(f.calls.filter(call => call.method === "tools/call").length, before);
+    await memory.writeFile("/copied", new TextEncoder().encode("#!/bin/mcpfs\n"), { mode: 0o755 });
+    assert.notEqual((await shell.exec("/copied --value bad")).exitCode, 0);
+    assert.equal(f.calls.filter(call => call.method === "tools/call").length, before);
+  } finally { await shell.dispose(); await fs.destroy(); await mcp.destroy(); await memory.fuse!.destroy(); }
+});

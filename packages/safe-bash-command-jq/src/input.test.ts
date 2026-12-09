@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { run } from "./test-helpers.js";
 
 for (const [flags, filter, stdin, stdout] of [
@@ -28,10 +29,10 @@ test("input reports exhaustion as a runtime error", async () => {
 });
 
 test("input continues across files and updates input location", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/one.json", new TextEncoder().encode("1\n"));
-  await fs.writeFile("/two.json", new TextEncoder().encode("2\n3\n"));
-  const result = await run(["-cn", "[input,input,input_filename,input_line_number],[inputs]", "/one.json", "/two.json"], "", {}, { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/one.json", new TextEncoder().encode("1\n"));
+  await writeFuseFile(fs, "/two.json", new TextEncoder().encode("2\n3\n"));
+  const result = await run(["-cn", "[input,input,input_filename,input_line_number],[inputs]", "/one.json", "/two.json"], "", {}, { fs: fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, '[1,2,"/two.json",1]\n[3]\n');
 });

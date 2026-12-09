@@ -632,6 +632,21 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
         retire(node);
       }
     },
+    async getxattr(ino, name, options = {}) {
+      const node = inode(ino);
+      if (node.backing === undefined || !backing?.getxattr) fail("ENOTSUP");
+      return dispatch(backing.getxattr, options, node.backing, name, options);
+    },
+    async listxattr(ino, options = {}) {
+      const node = inode(ino);
+      if (node.backing === undefined || !backing?.listxattr) fail("ENOTSUP");
+      return dispatch(backing.listxattr, options, node.backing, options);
+    },
+    async ioctl(ino, fh, operation, input, options = {}) {
+      const held = handle(ino, fh);
+      if (held.backing === undefined || !backing?.ioctl) fail("ENOTSUP");
+      return dispatch(backing.ioctl, options, held.node.backing!, held.backing, operation, input, options);
+    },
     async getpath(ino, options = {}) {
       options.signal?.throwIfAborted();
       const node = inode(ino);
@@ -927,6 +942,9 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     forget: (ino, count) => invoke(() => operations.forget(ino, count)),
     getattr: (ino, fh, options) => invoke(() => operations.getattr(ino, fh, options), ino, fh),
     getpath: (ino, options) => invoke(() => operations.getpath!(ino, options), ino),
+    getxattr: (ino, name, options) => invoke(() => operations.getxattr!(ino, name, options), ino),
+    listxattr: (ino, options) => invoke(() => operations.listxattr!(ino, options), ino),
+    ioctl: (ino, fh, operation, input, options) => invoke(() => operations.ioctl!(ino, fh, operation, input, options), ino, fh),
     access: (ino, mask, options) => invoke(() => operations.access(ino, mask, options), ino),
     open: (ino, options) => invoke(() => operations.open(ino, options), ino),
     fileInfo: (ino, fh, options) => invoke(() => operations.fileInfo!(ino, fh, options), ino, fh),
@@ -990,7 +1008,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       return destruction;
     },
   };
-  for (const method of ["getpath", "setattr", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishSymlink"] as const) {
+  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "setattr", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishSymlink"] as const) {
     if (!backing?.[method] && (backing || method !== "getpath")) delete core[method];
   }
   registerFuseIdentity(core, (ino, options) => invoke(async () => {

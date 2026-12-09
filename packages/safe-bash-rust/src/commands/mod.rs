@@ -28,6 +28,21 @@ use crate::vfs::SafeBashFs;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
+fn operand_stat(
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    path: &str,
+    follow_final: bool,
+) -> Result<crate::vfs::fuse::FuseStat, String> {
+    let mut options = budget.fuse_path_options(path)?;
+    options.follow_final = follow_final;
+    let mut entry = crate::vfs::fuse_runtime::resolve_fuse_path(
+        fs, &crate::vfs::stream_string_to_bytes(path), &options,
+    )?;
+    entry.forget()?;
+    Ok(entry.entry.stat)
+}
+
 /// Collect a command operand with the execution's input cap, retaining its inode until EOF.
 fn collect_operand(
     fs: &dyn FuseFileSystem,

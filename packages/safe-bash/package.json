@@ -2438,6 +2438,19 @@
             "mcp-protocol-rust": "*"
           },
           "portable": true
+        },
+        "safe-bash-command-mcpfs": {
+          "version": "0.0.1",
+          "dependencies": {},
+          "devDependencies": {
+            "safe-bash-contracts": "*",
+            "@poe-code/safe-fs": "*",
+            "safe-bash-command-mcp": "*",
+            "tiny-mcp-client": "*",
+            "@noble/hashes": "2.4.0",
+            "yaml": "2.9.0"
+          },
+          "portable": true
         }
       },
       "peerProfile": "checkout-root"
@@ -3858,6 +3871,12 @@
       "types": "./dist/worker/filesystem.d.ts",
       "poe-code-source": "./src/worker/filesystem.ts",
       "import": "./dist/worker/filesystem.js"
+    },
+    "./mcpfs": {
+      "types": "./dist/commands/mcpfs/index.d.ts",
+      "workerd": "./dist/commands/mcpfs/index.browser.js",
+      "browser": "./dist/commands/mcpfs/index.browser.js",
+      "import": "./dist/commands/mcpfs/index.js"
     }
   },
   "sideEffects": [
@@ -4143,7 +4162,8 @@
     "safe-bash-byte-codec-engine": "*",
     "@poe-code/compression": "*",
     "safe-bash-command-printf": "*",
-    "@poe-platform/tesseract": "^0.1.0"
+    "@poe-platform/tesseract": "^0.1.0",
+    "safe-bash-command-mcpfs": "*"
   },
   "main": "./dist/index.js",
   "imports": {

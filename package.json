@@ -751,7 +751,8 @@
     "safe-bash-command-zmore": "*",
     "safe-bash-command-ls": "*",
     "safe-bash-byte-codec-engine": "*",
-    "safe-bash-command-printf": "*"
+    "safe-bash-command-printf": "*",
+    "safe-bash-command-mcpfs": "*"
   },
   "version": "0.0.0-dev",
   "repository": {

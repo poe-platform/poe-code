@@ -10,6 +10,26 @@ import { webcrypto } from "node:crypto";
 import { scanPortableRuntime } from "../packages/package-lint/src/portable-runtime.js";
 import { memLintFs, pkgJson } from "../packages/package-lint/src/fixtures.js";
 
+it("bundles mcpfs for portable consumers and constructs it without network access", async () => {
+  const root = process.cwd();
+  const name = "safe-bash-command-mcpfs";
+  const pkg = JSON.parse(readFileSync(path.join(root, "packages", name, "package.json"), "utf8"));
+  const manifest = JSON.parse(readFileSync(path.join(root, "packages/safe-bash/package.json"), "utf8"));
+  const recipe = resolvePrivateCommandBuild(root,
+    { [name]: manifest.poeCode.integration.privateWorkspaces[name] }, [{ dir: name, pkg }],
+    { alias: {}, external: [], portable: true });
+  const result = await build({ ...recipe, splitting: false, sourcemap: false, format: "iife", globalName: "mcpfs", metafile: true });
+  expect(Object.values(result.metafile!.outputs).flatMap(output => output.imports)).toEqual([]);
+  const realm = { TextEncoder, TextDecoder, URL, Headers, AbortController, AbortSignal, structuredClone,
+    fetch() { throw new Error("Construction must stay offline"); } };
+  runInNewContext(result.outputFiles[0]!.text, realm);
+  await runInNewContext(`
+    const filesystem = mcpfs.createMcpFileSystem({servers: [{name: "docs", url: "https://example.com/mcp"}], fetch});
+    mcpfs.mcpfsCommands();
+    filesystem.destroy();
+  `, realm);
+});
+
 it("keeps OpenSSL certificate dependencies inside its published portable bundle", async () => {
   const root = process.cwd();
   const name = "safe-bash-command-openssl";

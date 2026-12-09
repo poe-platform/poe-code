@@ -1,0 +1,45 @@
+{
+  "name": "safe-bash-command-mcpfs",
+  "version": "0.0.1",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "workerd": "./dist/index.js",
+      "browser": "./dist/index.js",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/guard-package-dist.mjs && tsc",
+    "test:unit": "cd ../.. && vitest run packages/safe-bash-command-mcpfs/src",
+    "test": "cd ../.. && vitest run packages/safe-bash-command-mcpfs/src",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "lint": "eslint src && npm run typecheck"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "safe-bash-contracts": "*",
+    "@poe-code/safe-fs": "*",
+    "safe-bash-command-mcp": "*",
+    "tiny-mcp-client": "*",
+    "@noble/hashes": "2.4.0",
+    "yaml": "2.9.0"
+  },
+  "poeCode": {
+    "safeLibraryExports": {
+      "safe-bash": {
+        "./mcpfs": ".",
+        "./commands/mcpfs": "."
+      }
+    }
+  }
+}

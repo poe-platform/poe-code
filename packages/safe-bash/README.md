@@ -700,6 +700,10 @@ see [defaults and configuration](src/commands/node/README.md#configuration).
 
 ## Wire an individual MCP tool
 
+To consume remote MCP servers as files and executable tool paths, use
+[`createMcpFileSystem` and `mcpfsCommands`](../safe-bash-command-mcpfs/README.md).
+Construction and registration are offline; discovery connects only when a namespace is accessed.
+
 There is no generic safe-bash MCP server. Define each server and tool around the
 specific operation it grants, then call `Shell.exec()` with fixed shell source.
 For example, this server exposes name normalization without accepting arbitrary

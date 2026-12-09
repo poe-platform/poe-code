@@ -1,5 +1,7 @@
-import { HttpTransport, HttpTransportError, McpClient, type McpClientOptions } from "tiny-mcp-client";
+import { HttpTransport, HttpTransportError, McpClient, type McpClientOptions, type ConnectResult } from "tiny-mcp-client";
 import type { RemoteMcpServer, SchemaFetchOptions } from "./schema.js";
+import { preflightRemoteMcpServers, snapshotRemoteMcpServer } from "./schema.js";
+import { snapshotRemoteMcpSchemaOptions } from "./schema-options.js";
 
 function positiveLimit(value: number, name: string): number {
   if (value !== Infinity && (!Number.isSafeInteger(value) || value < 1)) throw new Error(`${name} must be a positive safe integer`);
@@ -21,10 +23,13 @@ export function remoteLimits(options: SchemaFetchOptions) {
 export async function withRemoteMcpClient<T>(
   server: RemoteMcpServer,
   options: SchemaFetchOptions & Pick<McpClientOptions, "onProgress">,
-  operation: (client: McpClient, limits: ReturnType<typeof remoteLimits>) => Promise<T>,
+  operation: (client: McpClient, limits: ReturnType<typeof remoteLimits>, connection: ConnectResult) => Promise<T>,
   mode: "streamable-http" | "sse" = server.transport === "sse" ? "sse" : "streamable-http"
 ): Promise<T> {
   options.signal?.throwIfAborted();
+  options = snapshotRemoteMcpSchemaOptions(options);
+  preflightRemoteMcpServers([server], options);
+  server = snapshotRemoteMcpServer(server);
   const limits = remoteLimits(options);
   const identity = { name: server.name, url: server.url };
   const client = new McpClient({
@@ -46,10 +51,11 @@ export async function withRemoteMcpClient<T>(
     onWarning: options.onWarning, maxResponseBytes: limits.maxResponseBytes
   });
   try {
+    let connection: ConnectResult;
     if (server.tools !== undefined && transport.filterTools([...server.tools]).length !== server.tools.length)
       throw new Error("Unsupported MCP parameter header metadata in supplied schemas");
     try {
-      await client.connect(transport, { signal: options.signal });
+      connection = await client.connect(transport, { signal: options.signal });
     } catch (primaryError) {
       options.signal?.throwIfAborted();
       if (server.transport !== undefined || server.protocolVersion === "2026-07-28" || mode !== "streamable-http" ||
@@ -66,7 +72,7 @@ export async function withRemoteMcpClient<T>(
         throw new AggregateError([primaryError, fallbackError], "Remote MCP HTTP and legacy SSE connection failed", { cause: primaryError });
       }
     }
-    return await operation(client, limits);
+    return await operation(client, limits, connection);
   } finally {
     await client.close();
     transport.dispose();

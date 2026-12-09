@@ -1,26 +1,21 @@
-import { describe, expect, it } from "vitest";
-import { getSystemErrorMap } from "node:util";
 import { constants } from "node:os";
+import { getSystemErrorMap } from "node:util";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FsError, isErrnoCode } from "../src/contracts/errors.js";
-import type { FileSystem } from "../src/contracts/filesystem.js";
-import { compareResolvedEntries, registerEntryAuthority } from "../src/fs/mount/comparison.js";
-import type { EntryView } from "../src/fs/mount/comparison.js";
-import { S3FileSystem } from "../src/fs/s3/filesystem.js";
+import type { FuseFileSystem } from "../src/contracts/fuse.js";
+import { compareFuseInodes } from "../src/fs/fuse-identity.js";
+import { resolveFusePath, writeFuseFile } from "../src/fs/fuse-runtime.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { createReadOnlyFuseFileSystem } from "../src/fs/readonly/index.js";
+import { createS3FuseFileSystem } from "../src/fs/s3/fuse.js";
 import { MockS3Client } from "../src/fs/s3/mock.js";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
-import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
-import { queryS3Head, recordMockS3Head, recordS3Stat, registerS3EntryOwner, getOwnedS3Entry } from "../src/fs/s3/authority.js";
 
-function view(): EntryView {
-  return {
-    filesystem: { capabilities: {} } as FileSystem,
-    path: "/file",
-    readOnly: false,
-    stat: { type: "file", size: 0, mode: 0o644, atimeMs: 0, mtimeMs: 0, ctimeMs: 0 }
-  };
-}
+const cores: FuseFileSystem[] = [];
+afterEach(async () => {
+  for (const fs of cores.splice(0).reverse()) await fs.destroy();
+});
 
-describe("Node policy preservation", () => {
+describe("Node provider policy", () => {
   it("retains every supported native errno and ENOTSUP alias", () => {
     for (const [errno, [code]] of getSystemErrorMap()) {
       if (isErrnoCode(code) && code !== "EOPNOTSUPP") expect(new FsError(code).errno).toBe(errno);
@@ -29,125 +24,71 @@ describe("Node policy preservation", () => {
     expect(new FsError("EOPNOTSUPP").errno).toBe(new FsError("ENOTSUP").errno);
   });
 
-  it("retains ALS through callbacks discarding options and isolates unrelated calls", async () => {
-    const own = view();
-    const peer = view();
-    const independent = view();
-    let resume!: () => void;
-    let entered!: () => void;
-    const paused = new Promise<void>(resolve => { resume = resolve; });
+  it("compares retained S3 inodes through a read-only view and isolates private memory", async () => {
+    const transport = new MockS3Client({ buckets: ["test"] });
+    const s3 = createS3FuseFileSystem({ bucket: "test", transport });
+    const memory = createMemoryFuseFileSystem();
+    const view = createReadOnlyFuseFileSystem(s3);
+    cores.push(s3, memory, view);
+    await writeFuseFile(s3, "/file", Uint8Array.of(1));
+    await writeFuseFile(memory, "/file", Uint8Array.of(1));
+    const original = await resolveFusePath(s3, "/file");
+    const alias = await resolveFusePath(view, "/file");
+    const other = await resolveFusePath(memory, "/file");
+    expect(await compareFuseInodes(s3, original.ino, view, alias.ino, {})).toBe(true);
+    expect(await compareFuseInodes(s3, original.ino, memory, other.ino, {})).toBe(false);
+    await expect(compareFuseInodes(memory, original.ino, view, alias.ino, {})).rejects.toMatchObject({ code: "EBADF" });
+    await expect(compareFuseInodes(s3, { ...original.ino }, view, alias.ino, {})).rejects.toMatchObject({ code: "EBADF" });
+    await alias.forget();
+    await original.forget();
+    await expect(compareFuseInodes(s3, original.ino, memory, other.ino, {})).rejects.toMatchObject({ code: "EBADF" });
+    await other.forget();
+  });
+
+  it.each(["clone", "replay", "Bucket", "Key"] as const)("keeps S3 identity independent of a %s HEAD response or request", async mode => {
+    const transport = new MockS3Client({ buckets: ["test"] });
+    const left = createS3FuseFileSystem({ bucket: "test", transport });
+    const right = createS3FuseFileSystem({ bucket: "test", transport });
+    cores.push(left, right);
+    for (const path of ["/first", "/second"]) await writeFuseFile(left, path, Uint8Array.of(1));
+    const input = { Bucket: "test", Key: "first" };
+    const head = transport.headObject.bind(transport);
+    const shared = await head(input);
+    const observed = vi.spyOn(transport, "headObject").mockImplementation(async (query, options) => {
+      if (mode === "clone") return { ...await head(query, options) };
+      if (mode === "Bucket" || mode === "Key") Object.assign(query, { [mode]: "changed" });
+      return shared;
+    });
+    const [first, independent, second] = await Promise.all([
+      resolveFusePath(left, "/first"), resolveFusePath(right, "/first"), resolveFusePath(left, "/second"),
+    ]);
+    expect(observed).toHaveBeenCalled();
+    expect(await compareFuseInodes(left, first.ino, right, independent.ino, {})).toBeUndefined();
+    expect(await compareFuseInodes(left, first.ino, left, second.ino, {})).toBe(false);
+    expect(await compareFuseInodes(left, first.ino, left, first.ino, {})).toBe(true);
+    await Promise.all([first.forget(), independent.forget(), second.forget()]);
+  });
+
+  it("keeps a paused provider comparison independent of another call and its cancellation", async () => {
+    const left = createMemoryFuseFileSystem(), right = createMemoryFuseFileSystem();
+    cores.push(left, right);
+    let entered!: () => void, resume!: () => void;
     const started = new Promise<void>(resolve => { entered = resolve; });
-    let invoked = 0;
-    own.filesystem.compareEntry = async () => {
-      invoked++;
+    const pause = new Promise<void>(resolve => { resume = resolve; });
+    const compare = left.sameInode!.bind(left);
+    const pendingCall = vi.spyOn(left, "sameInode").mockImplementation(async (ino, other) => {
       entered();
-      await paused;
-      expect(await compareResolvedEntries(own, peer)).toBe("unknown");
-      return "same";
-    };
-    registerEntryAuthority(independent.filesystem, async () => "distinct");
-    const pending = compareResolvedEntries(own, peer);
+      await pause;
+      return compare(ino, other);
+    });
+    const controller = new AbortController();
+    const pending = compareFuseInodes(left, left.root, left, left.root, { signal: controller.signal });
     await started;
     try {
-      expect(await compareResolvedEntries(independent, peer)).toBe("distinct");
-    } finally {
-      resume();
-    }
-    expect(await pending).toBe("same");
-    expect(invoked).toBe(1);
-  });
-
-  it("keeps exact S3 invocation proofs, refusing clones, replay and query cross-binding", async () => {
-    const input = { Bucket: "bucket", Key: "file" };
-    const storage = {};
-    const own = view();
-    const comparison = async () => "unknown" as const;
-    registerS3EntryOwner(own.filesystem, path => path, () => true, comparison);
-    const output = {};
-    const accepted = await queryS3Head(input, async query => {
-      await Promise.resolve();
-      recordMockS3Head(output, query, storage);
-      return output;
-    });
-    recordS3Stat(own.filesystem, "/file", own.stat, accepted);
-    expect(getOwnedS3Entry(own)).toEqual({ storage, key: "file" });
-    expect(getOwnedS3Entry({ ...own, stat: { ...own.stat } })).toBeUndefined();
-    expect(getOwnedS3Entry({ ...own, path: "/elsewhere" })).toBeUndefined();
-    for (const mode of ["clone", "replay", "cross-query"] as const) {
-      const target = { ...own, stat: { ...own.stat } };
-      const result = await queryS3Head(input, async query => {
-        if (mode === "replay") return output;
-        const inner = {};
-        if (mode === "clone") {
-          recordMockS3Head(inner, query, storage);
-          return { ...inner };
-        }
-        return queryS3Head(input, async nested => {
-          recordMockS3Head(inner, nested, storage);
-          return inner;
-        });
-      });
-      recordS3Stat(own.filesystem, "/file", target.stat, result);
-      expect(getOwnedS3Entry(target)).toBeUndefined();
-    }
-  });
-
-  it.each(["Bucket", "Key"])("rejects an S3 proof after the transport mutates %s", async field => {
-    const own = view();
-    registerS3EntryOwner(own.filesystem, path => path, () => true, async () => "unknown");
-    const output = await queryS3Head({ Bucket: "bucket", Key: "file" }, async query => {
-      Object.assign(query, { [field]: "other" });
-      const head = {};
-      recordMockS3Head(head, query, {});
-      return head;
-    });
-    recordS3Stat(own.filesystem, own.path, own.stat, output);
-    expect(getOwnedS3Entry(own)).toBeUndefined();
-  });
-
-  it("retains S3 and memory cross-adapter authority in one registry", async () => {
-    const transport = new MockS3Client({ buckets: ["test"] });
-    const left = new S3FileSystem({ transport, bucket: "test" });
-    const right = new S3FileSystem({ transport, bucket: "test" });
-    const memory = new MemoryFileSystem();
-    await left.writeFile("/file", new Uint8Array([1]));
-    await memory.writeFile("/file", new Uint8Array([1]));
-    expect(await left.compareEntry("/file", new ReadOnlyFileSystem(right), "/file")).toBe("same");
-    expect(await memory.compareEntry("/file", left, "/file")).toBe("distinct");
-    const head = transport.headObject.bind(transport);
-    transport.headObject = async (input, options) => ({ ...await head(input, options) });
-    expect(await memory.compareEntry("/file", left, "/file")).toBe("unknown");
-  });
-
-  it("does not cross-bind overlapping identical queries sharing a returned object", async () => {
-    const input = { Bucket: "bucket", Key: "file" };
-    const output = {};
-    const firstStorage = {};
-    const secondStorage = {};
-    const first = view();
-    const second = view();
-    const comparison = async () => "unknown" as const;
-    registerS3EntryOwner(first.filesystem, path => path, () => true, comparison);
-    registerS3EntryOwner(second.filesystem, path => path, () => true, comparison);
-    let resume!: () => void;
-    const pause = new Promise<void>(resolve => { resume = resolve; });
-    const pending = queryS3Head(input, async query => {
-      recordMockS3Head(output, query, firstStorage);
-      await pause;
-      return output;
-    });
-    try {
-      const observed = await queryS3Head(input, async query => {
-        await Promise.resolve();
-        recordMockS3Head(output, query, secondStorage);
-        return output;
-      });
-      recordS3Stat(second.filesystem, "/file", second.stat, observed);
-      expect(getOwnedS3Entry(second)).toEqual({ storage: secondStorage, key: "file" });
-    } finally {
-      resume();
-    }
-    recordS3Stat(first.filesystem, "/file", first.stat, await pending);
-    expect(getOwnedS3Entry(first)).toBeUndefined();
+      controller.abort(false);
+      expect(await compareFuseInodes(right, right.root, right, right.root, {})).toBe(true);
+    } finally { resume(); }
+    await expect(pending).rejects.toBe(false);
+    expect(pendingCall).toHaveBeenCalledOnce();
   });
 });

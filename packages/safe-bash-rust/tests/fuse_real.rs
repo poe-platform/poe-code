@@ -792,6 +792,18 @@ fn real_special_metadata_and_directory_entries_do_not_open_devices() {
     ] {
         let entry = fs.lookup(fs.root(), name, &Default::default()).unwrap();
         assert_eq!(entry.stat.metadata.mode & 0o170000, kind);
+        let error = fs
+            .setattr(
+                entry.ino,
+                &FuseAttributes {
+                    size: Some(0),
+                    ..Default::default()
+                },
+                None,
+                &Default::default(),
+            )
+            .unwrap_err();
+        assert!(error.starts_with("ENOTSUP:"), "{error}");
         assert!(
             fs.open(
                 entry.ino,
@@ -819,6 +831,18 @@ fn real_special_metadata_and_directory_entries_do_not_open_devices() {
         .lookup(devices.root(), b"null", &Default::default())
         .unwrap();
     assert_eq!(null.stat.metadata.mode & 0o170000, 0o020000);
+    let error = devices
+        .setattr(
+            null.ino,
+            &FuseAttributes {
+                size: Some(0),
+                ..Default::default()
+            },
+            None,
+            &Default::default(),
+        )
+        .unwrap_err();
+    assert!(error.starts_with("ENOTSUP:"), "{error}");
     assert!(
         devices
             .open(
@@ -833,4 +857,6 @@ fn real_special_metadata_and_directory_entries_do_not_open_devices() {
             .starts_with("ENOTSUP:")
     );
     devices.forget(null.ino, 1).unwrap();
+    fuse_async::block_on(fs.destroy()).unwrap();
+    fuse_async::block_on(devices.destroy()).unwrap();
 }

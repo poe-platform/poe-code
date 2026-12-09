@@ -143,11 +143,23 @@ fn procfs_failure(failure: String) -> String {
     }
 }
 fn reopen(file: &File, flags: c_int) -> Result<File, String> {
+    let before = file.metadata().map_err(error)?;
+    // O_PATH retains metadata; O_DIRECTORY acquires a directory cursor. Every
+    // data reopen must reject special inodes before the host driver's open runs.
+    if flags & (0o10000000 | O_DIRECTORY) == 0 && !before.is_file() {
+        return Err(if before.is_dir() {
+            "EISDIR: cannot open directory as file"
+        } else if before.is_symlink() {
+            "ELOOP: unfollowed symlink"
+        } else {
+            "ENOTSUP: special file open unavailable"
+        }
+        .into());
+    }
     let path = CString::new(format!("/proc/self/fd/{}", file.as_raw_fd())).unwrap();
     // SAFETY: path is NUL terminated; the retained descriptor cannot close while borrowed.
     let opened = opened(unsafe { openat(-100, path.as_ptr(), flags | 0o2000000 | 0o4000, 0) })
         .map_err(procfs_failure)?;
-    let before = file.metadata().map_err(error)?;
     let after = opened.metadata().map_err(error)?;
     if before.dev() != after.dev()
         || before.ino() != after.ino()
@@ -591,17 +603,6 @@ impl FuseFileSystem for RealFuse {
             return Err("ENOTSUP: special file open unavailable".into());
         }
         let node = self.node(&state, ino)?;
-        let metadata = node.file.metadata().map_err(error)?;
-        if !metadata.is_file() {
-            return Err(if metadata.is_dir() {
-                "EISDIR: cannot open directory as file"
-            } else if metadata.is_symlink() {
-                "ELOOP: unfollowed symlink"
-            } else {
-                "ENOTSUP: special file open unavailable"
-            }
-            .into());
-        }
         let flags = match open.access {
             FuseAccess::Read => 0,
             FuseAccess::Write => 1,

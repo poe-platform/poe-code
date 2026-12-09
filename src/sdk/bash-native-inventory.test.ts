@@ -24,7 +24,7 @@ beforeAll(async () => {
       grantId: 'host-issued', profile: 'live' as const },
     fetch: createTransport({ observe(request) { requests.push(request); }, output: Uint8Array.of(0, 255, 10) }),
   };
-  const settings = { fs, media, cwd: '/work', env: { NATIVE: 'a b' } };
+  const settings = { fs: fs.fuse!, media, cwd: '/work', env: { NATIVE: 'a b' } };
   const direct = await runBash({ ...settings, command,
     args: ['-help', '--media-provider', 'native-value', 'a b', '', Uint8Array.of(255)] });
   const scripted = await runBash({ ...settings, source: `cat > /native.sh <<'EOF'
@@ -57,7 +57,7 @@ it.each(commands)('preserves %s SDK argv and executable heredocs through the aut
 
 beforeAll(async () => {
   const requests: unknown[] = [];
-  const initialized = await runBash({ source: ':', fs: new MemoryFileSystem(), media: {
+  const initialized = await runBash({ source: ':', fs: new MemoryFileSystem().fuse!, media: {
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
     resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read', 'write'], grantId: 'host-issued', profile: 'live' },
     fetch: createTransport({ observe(request) { requests.push(request); } }),

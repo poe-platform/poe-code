@@ -73,6 +73,10 @@ pub struct FuseAccessOptions<'a> {
     /// Admission for this inode or prospective children of a directory. This
     /// checks support before copying/publishing; it does not synchronize data.
     pub synchronization: Option<FuseSynchronization>,
+    /// Require this payload operation on the inode or prospective children.
+    /// Providers refuse unsupported operations without acquiring output handles
+    /// or changing data; overlays use this before creating copy-up ancestors.
+    pub write_operation: Option<FuseWriteOperation>,
 }
 
 #[derive(Clone, Copy, Debug)]

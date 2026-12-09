@@ -1,0 +1,1106 @@
+mod copy_up;
+use crate::CancellationToken;
+use crate::vfs::fuse::*;
+use crate::vfs::{EntryIdentity, VfsEntryKind};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+
+#[derive(Clone)]
+struct Node {
+    parent: Option<u64>,
+    name: Vec<u8>,
+    upper: Option<FuseInode>,
+    lower: Option<FuseInode>,
+    boundary: Option<u64>,
+    references: u64,
+    opens: u64,
+    closing: u64,
+    dependents: u64,
+    pending: u64,
+    children: HashMap<Vec<u8>, u64>,
+}
+impl Node {
+    fn selected(&self) -> (usize, FuseInode) {
+        self.upper
+            .map(|ino| (0, ino))
+            .or_else(|| self.lower.map(|ino| (1, ino)))
+            .unwrap()
+    }
+}
+#[derive(Clone, Copy)]
+struct File {
+    node: u64,
+    layer: usize,
+    ino: FuseInode,
+    fh: FuseFileHandle,
+}
+#[derive(Clone, Copy, Default)]
+struct Cursor {
+    ordinal: u64,
+    phase: usize,
+    offset: u64,
+    checkpoint: u64,
+    distance: u64,
+    window: u64,
+}
+impl Cursor {
+    fn next_layer(&mut self) {
+        *self = Self {
+            phase: self.phase + 1,
+            ordinal: self.ordinal,
+            ..Self::default()
+        };
+    }
+    fn advance(&mut self, cookie: u64) -> Result<(), String> {
+        if cookie == 0 || cookie == self.offset || cookie == self.checkpoint {
+            return Err("EIO: cycling overlay backing cookie".into());
+        }
+        // Brent cycle detection keeps directory traversal memory bounded,
+        // including when all lower entries are hidden by the upper layer.
+        if self.distance == self.window {
+            self.checkpoint = cookie;
+            self.window = self.window.saturating_mul(2).max(1);
+            self.distance = 0;
+        }
+        self.distance += 1;
+        self.offset = cookie;
+        Ok(())
+    }
+}
+#[derive(Clone)]
+struct Directory {
+    node: u64,
+    layers: [Option<(FuseInode, FuseDirectoryHandle)>; 2],
+    cursor: Cursor,
+    high_water: u64,
+}
+enum Held {
+    File(File),
+    Directory(Directory),
+}
+impl Held {
+    fn node(&self) -> u64 {
+        match self {
+            Self::File(file) => file.node,
+            Self::Directory(dir) => dir.node,
+        }
+    }
+}
+struct Borrow {
+    count: u64,
+    retired: Option<Held>,
+}
+#[derive(Default)]
+struct State {
+    next: u64,
+    nodes: HashMap<u64, Node>,
+    files: HashMap<u64, File>,
+    directories: HashMap<u64, Directory>,
+    operations: HashMap<u64, CancellationToken>,
+    borrowed: HashMap<u64, Borrow>,
+    failure: Option<String>,
+    mutating: Option<CancellationToken>,
+    destroying: bool,
+    destroyed: Option<Result<(), String>>,
+}
+
+/// A retained inode view of an upper layer and its borrowed lower layer.
+pub struct OverlayFuse {
+    scope: u64,
+    layers: [Arc<dyn FuseFileSystem>; 2],
+    state: Mutex<State>,
+    closing: AtomicBool,
+    abort: CancellationToken,
+    destroyed: CancellationToken,
+}
+impl State {
+    fn allocate(&mut self) -> Result<u64, String> {
+        self.next = self
+            .next
+            .checked_add(1)
+            .ok_or("ENOSPC: overlay token capacity exceeded")?;
+        Ok(self.next)
+    }
+}
+struct Completion<'a> {
+    fs: &'a OverlayFuse,
+    id: u64,
+}
+impl Drop for Completion<'_> {
+    fn drop(&mut self) {
+        let mut state = self.fs.state.lock().unwrap_or_else(|p| p.into_inner());
+        if std::thread::panicking() {
+            state
+                .failure
+                .get_or_insert("EIO: overlay operation interrupted".into());
+        }
+        let done = state.operations.remove(&self.id).unwrap();
+        drop(state);
+        done.cancel();
+    }
+}
+struct Operation<'a> {
+    completion: Completion<'a>,
+    pins: Vec<u64>,
+    handle: Option<u64>,
+}
+impl Drop for Operation<'_> {
+    fn drop(&mut self) {
+        let fs = self.completion.fs;
+        let (held, mut retired) = {
+            let mut state = fs.state.lock().unwrap();
+            for id in &self.pins {
+                state.nodes.get_mut(id).unwrap().pending -= 1;
+            }
+            let held = self.handle.and_then(|handle| {
+                let borrowed = state.borrowed.get_mut(&handle).unwrap();
+                borrowed.count -= 1;
+                if borrowed.count == 0 {
+                    state.borrowed.remove(&handle).unwrap().retired
+                } else {
+                    None
+                }
+            });
+            let mut retired = Vec::new();
+            for id in &self.pins {
+                fs.collect(&mut state, *id, &mut retired);
+            }
+            (held, retired)
+        };
+        if let Some(held) = held {
+            fs.record(fs.close_backing(&held));
+            let mut state = fs.state.lock().unwrap();
+            state.nodes.get_mut(&held.node()).unwrap().closing -= 1;
+            fs.collect(&mut state, held.node(), &mut retired);
+        }
+        fs.record(fs.forget_backing(retired));
+    }
+}
+struct Destruction<'a> {
+    fs: &'a OverlayFuse,
+    result: Result<(), String>,
+}
+impl Drop for Destruction<'_> {
+    fn drop(&mut self) {
+        self.fs
+            .state
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .destroyed = Some(self.result.clone());
+        self.fs.destroyed.cancel();
+    }
+}
+impl OverlayFuse {
+    pub fn new(
+        lower: Arc<dyn FuseFileSystem>,
+        upper: Arc<dyn FuseFileSystem>,
+    ) -> Result<Self, String> {
+        if Arc::ptr_eq(&lower, &upper) {
+            return Err("EINVAL: overlay layers must be distinct".into());
+        }
+        let roots = [upper.root(), lower.root()];
+        for (layer, root) in [(&upper, roots[0]), (&lower, roots[1])] {
+            if layer
+                .getattr(root, None, &Default::default())?
+                .metadata
+                .kind
+                != VfsEntryKind::Directory
+            {
+                return Err("ENOTDIR: overlay layer root must be a directory".into());
+            }
+        }
+        let mut state = State {
+            next: 1,
+            ..Default::default()
+        };
+        state.nodes.insert(
+            1,
+            Node {
+                parent: None,
+                name: Vec::new(),
+                upper: Some(roots[0]),
+                lower: Some(roots[1]),
+                boundary: None,
+                references: 0,
+                opens: 0,
+                closing: 0,
+                dependents: 0,
+                pending: 0,
+                children: HashMap::new(),
+            },
+        );
+        Ok(Self {
+            scope: next_fuse_scope(),
+            layers: [upper, lower],
+            state: Mutex::new(state),
+            closing: AtomicBool::new(false),
+            abort: CancellationToken::new(),
+            destroyed: CancellationToken::new(),
+        })
+    }
+    fn inode(&self, id: u64) -> FuseInode {
+        FuseInode {
+            scope: self.scope,
+            id,
+        }
+    }
+    fn node<'a>(&self, state: &'a State, ino: FuseInode) -> Result<&'a Node, String> {
+        let node = state
+            .nodes
+            .get(&ino.id)
+            .filter(|_| ino.scope == self.scope)
+            .ok_or("EBADF: foreign or retired overlay inode")?;
+        if ino.id != 1 && node.references == 0 && node.opens == 0 && node.dependents == 0 {
+            return Err("EBADF: overlay inode no longer retained".into());
+        }
+        Ok(node)
+    }
+    fn live(&self) -> Result<MutexGuard<'_, State>, String> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| "EIO: overlay state poisoned")?;
+        if self.closing.load(Ordering::Acquire) {
+            return Err("EBADF: overlay destroyed".into());
+        }
+        Ok(state)
+    }
+    fn operation<'a>(
+        &'a self,
+        state: &mut State,
+        mut pins: Vec<FuseInode>,
+        handle: Option<u64>,
+    ) -> Result<Operation<'a>, String> {
+        pins.sort_unstable_by_key(|ino| ino.id);
+        pins.dedup();
+        for ino in &pins {
+            self.node(state, *ino)?;
+        }
+        let id = state.allocate()?;
+        for ino in &pins {
+            state.nodes.get_mut(&ino.id).unwrap().pending += 1;
+        }
+        state.operations.insert(id, CancellationToken::new());
+        if let Some(handle) = handle {
+            state
+                .borrowed
+                .entry(handle)
+                .or_insert(Borrow {
+                    count: 0,
+                    retired: None,
+                })
+                .count += 1;
+        }
+        Ok(Operation {
+            completion: Completion { fs: self, id },
+            pins: pins.into_iter().map(|ino| ino.id).collect(),
+            handle,
+        })
+    }
+    fn admit(&self, ino: FuseInode) -> Result<(Node, Operation<'_>), String> {
+        let mut state = self.live()?;
+        let node = self.node(&state, ino)?.clone();
+        let operation = self.operation(&mut state, vec![ino], None)?;
+        Ok((node, operation))
+    }
+    fn file(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(File, Operation<'_>), String> {
+        if fh.scope != self.scope {
+            return Err("EBADF: foreign overlay file handle".into());
+        }
+        let mut state = self.live()?;
+        self.node(&state, ino)?;
+        let file = *state
+            .files
+            .get(&fh.id)
+            .filter(|file| file.node == ino.id)
+            .ok_or("EBADF: invalid overlay file handle")?;
+        let operation = self.operation(&mut state, vec![ino], Some(fh.id))?;
+        Ok((file, operation))
+    }
+    fn collect(&self, state: &mut State, id: u64, retired: &mut Vec<Node>) {
+        let Some(node) = state.nodes.get(&id) else {
+            return;
+        };
+        if id == 1
+            || node.references != 0
+            || node.opens != 0
+            || node.closing != 0
+            || node.dependents != 0
+            || node.pending != 0
+        {
+            return;
+        }
+        let node = state.nodes.remove(&id).unwrap();
+        if let Some(parent) = node.parent {
+            let owner = state.nodes.get_mut(&parent).unwrap();
+            if owner.children.get(&node.name) == Some(&id) {
+                owner.children.remove(&node.name);
+            }
+            owner.dependents -= 1;
+        }
+        let parent = node.parent;
+        retired.push(node);
+        if let Some(parent) = parent {
+            self.collect(state, parent, retired);
+        }
+    }
+    fn forget_backing(&self, nodes: Vec<Node>) -> Result<(), String> {
+        let mut result = Ok(());
+        for node in nodes {
+            for (layer, ino) in [node.upper, node.lower].into_iter().enumerate() {
+                if let Some(ino) = ino {
+                    let next = self.layers[layer].forget(ino, 1);
+                    result = result.and(next);
+                }
+            }
+        }
+        result
+    }
+    fn record(&self, result: Result<(), String>) {
+        if let Err(reason) = result {
+            self.state.lock().unwrap().failure.get_or_insert(reason);
+        }
+    }
+    fn close_backing(&self, held: &Held) -> Result<(), String> {
+        match held {
+            Held::File(file) => self.layers[file.layer].release(file.ino, file.fh),
+            Held::Directory(dir) => {
+                let mut result = Ok(());
+                for (layer, held) in dir.layers.iter().enumerate() {
+                    if let Some((ino, dh)) = held {
+                        let next = self.layers[layer].releasedir(*ino, *dh);
+                        result = result.and(next);
+                    }
+                }
+                result
+            }
+        }
+    }
+    fn retire_handle(
+        &self,
+        mut state: MutexGuard<'_, State>,
+        id: u64,
+        held: Held,
+    ) -> Result<(), String> {
+        {
+            let node = state.nodes.get_mut(&held.node()).unwrap();
+            node.opens -= 1;
+            node.closing += 1;
+            if let Some(borrowed) = state.borrowed.get_mut(&id) {
+                borrowed.retired = Some(held);
+                return Ok(());
+            }
+        }
+        drop(state);
+        let result = self.close_backing(&held);
+        let retired = {
+            let mut state = self.state.lock().unwrap();
+            state.nodes.get_mut(&held.node()).unwrap().closing -= 1;
+            let mut retired = Vec::new();
+            self.collect(&mut state, held.node(), &mut retired);
+            retired
+        };
+        let cleanup = self.forget_backing(retired);
+        if result.is_err() {
+            self.record(cleanup);
+            result
+        } else {
+            cleanup
+        }
+    }
+    fn qualify(&self, id: u64, mut stat: FuseStat) -> FuseStat {
+        if stat.metadata.kind == VfsEntryKind::Directory {
+            stat.metadata.identity = Some(EntryIdentity::OverlayDirectory {
+                scope: self.scope,
+                dev: 0,
+                ino: id,
+            });
+            stat.revision = None;
+        }
+        stat.recursive_removal = false;
+        stat
+    }
+    fn maybe(
+        &self,
+        layer: usize,
+        parent: Option<FuseInode>,
+        name: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<Option<FuseEntry>, String> {
+        let Some(parent) = parent else {
+            return Ok(None);
+        };
+        match self.layers[layer].lookup(parent, name, options) {
+            Ok(entry) => Ok(Some(entry)),
+            Err(reason) if reason.starts_with("ENOENT:") || reason.starts_with("ENOTDIR:") => {
+                Ok(None)
+            }
+            Err(reason) => Err(reason),
+        }
+    }
+    fn page(
+        &self,
+        dir: &Directory,
+        cursor: &mut Cursor,
+        maximum: usize,
+        options: &FuseOptions<'_>,
+    ) -> Result<Vec<FuseDirectoryEntry>, String> {
+        let mut entries = Vec::new();
+        while cursor.phase < 2 && entries.len() < maximum {
+            options.check()?;
+            let Some((ino, dh)) = dir.layers[cursor.phase] else {
+                cursor.next_layer();
+                continue;
+            };
+            let page = self.layers[cursor.phase].readdir(ino, dh, cursor.offset, 1, options)?;
+            if page.entries.len() > 1 || page.entries.is_empty() && !page.eof {
+                return Err("EIO: invalid overlay backing directory page".into());
+            }
+            for mut entry in page.entries {
+                validate_name(&entry.name)?;
+                cursor.advance(entry.cookie)?;
+                if cursor.phase == 1 {
+                    if let Some((parent, _)) = dir.layers[0] {
+                        if let Some(high) = self.maybe(0, Some(parent), &entry.name, options)? {
+                            self.layers[0].forget(high.ino, 1)?;
+                            continue;
+                        }
+                    }
+                }
+                cursor.ordinal = cursor
+                    .ordinal
+                    .checked_add(1)
+                    .ok_or("ENOSPC: overlay directory cookie capacity")?;
+                entry.cookie = cursor.ordinal;
+                entries.push(entry);
+            }
+            if page.eof {
+                cursor.next_layer();
+            }
+        }
+        Ok(entries)
+    }
+}
+impl OverlayFuse {
+    fn check_access(
+        &self,
+        id: u64,
+        node: &Node,
+        mask: u32,
+        options: &FuseAccessOptions<'_>,
+    ) -> Result<(), String> {
+        options.operation.check()?;
+        if mask > 7 {
+            return Err("EINVAL: invalid overlay access mask".into());
+        }
+        let (layer, backing) = node.selected();
+        if layer == 0 || mask & 2 == 0 && options.write_operation.is_none() {
+            return self.layers[layer].access(backing, mask, options);
+        }
+        // Copy-up writes into the nearest retained upper directory. Capability
+        // and destination permission checks must precede ancestor creation.
+        let destination = {
+            let state = self.state.lock().unwrap();
+            let mut id = id;
+            loop {
+                let node = &state.nodes[&id];
+                if let Some(upper) = node.upper {
+                    break upper;
+                }
+                id = node.parent.ok_or("EBADF: overlay copy-up has no parent")?;
+            }
+        };
+        if options.synchronization.is_some() && !self.layers[0].supports_fsync() {
+            return Err("ENOTSUP: upper synchronization unavailable".into());
+        }
+        self.layers[0].access(destination, 2, options)?;
+        self.layers[1].access(
+            backing,
+            mask & !2,
+            &FuseAccessOptions {
+                operation: options.operation.clone(),
+                ..Default::default()
+            },
+        )?;
+        let stat = self.layers[1].getattr(backing, None, &options.operation)?;
+        if (stat.metadata.mode >> 6) & mask != mask {
+            return Err("EACCES: overlay access denied".into());
+        }
+        Ok(())
+    }
+}
+impl FuseFileSystem for OverlayFuse {
+    fn root(&self) -> FuseInode {
+        self.inode(1)
+    }
+    fn destroy(&self) -> FuseFuture<'_, ()> {
+        self.closing.store(true, Ordering::Release);
+        self.abort.cancel();
+        Box::pin(async move {
+            let pending: Vec<_> = self
+                .state
+                .lock()
+                .unwrap()
+                .operations
+                .values()
+                .cloned()
+                .collect();
+            for done in pending {
+                done.cancelled().await;
+            }
+            let work = {
+                let mut state = self.state.lock().unwrap();
+                if let Some(result) = &state.destroyed {
+                    return result.clone();
+                }
+                if state.destroying {
+                    None
+                } else {
+                    state.destroying = true;
+                    Some((
+                        std::mem::take(&mut state.files),
+                        std::mem::take(&mut state.directories),
+                        std::mem::take(&mut state.nodes),
+                        state.failure.take(),
+                    ))
+                }
+            };
+            let Some((files, directories, mut nodes, failure)) = work else {
+                self.destroyed.cancelled().await;
+                return self
+                    .state
+                    .lock()
+                    .unwrap()
+                    .destroyed
+                    .as_ref()
+                    .unwrap()
+                    .clone();
+            };
+            let mut completion = Destruction {
+                fs: self,
+                result: Err("EIO: overlay destruction interrupted".into()),
+            };
+            let mut result = failure.map_or(Ok(()), Err);
+            for file in files.into_values() {
+                let next = self.close_backing(&Held::File(file));
+                result = result.and(next);
+            }
+            for dir in directories.into_values() {
+                let next = self.close_backing(&Held::Directory(dir));
+                result = result.and(next);
+            }
+            nodes.remove(&1);
+            let cleanup = self.forget_backing(nodes.into_values().collect());
+            result = result.and(cleanup);
+            completion.result = result.clone();
+            result
+        })
+    }
+    fn lookup(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseEntry, String> {
+        validate_name(name)?;
+        std::str::from_utf8(name).map_err(|_| "ENOTSUP: overlay names require UTF-8")?;
+        options.check()?;
+        let (node, _operation) = self.admit(parent)?;
+        let (layer, ino) = node.selected();
+        if self.layers[layer]
+            .getattr(ino, None, options)?
+            .metadata
+            .kind
+            != VfsEntryKind::Directory
+        {
+            return Err("ENOTDIR: overlay lookup parent is not a directory".into());
+        }
+        self.layers[layer].access(
+            ino,
+            1,
+            &FuseAccessOptions {
+                operation: options.clone(),
+                ..Default::default()
+            },
+        )?;
+        let high = self.maybe(0, node.upper, name, options)?;
+        let mut low = if high
+            .as_ref()
+            .is_none_or(|entry| entry.stat.metadata.kind == VfsEntryKind::Directory)
+        {
+            match self.maybe(1, node.lower, name, options) {
+                Ok(low) => low,
+                Err(reason) => {
+                    if let Some(high) = high {
+                        self.record(self.layers[0].forget(high.ino, 1));
+                    }
+                    return Err(reason);
+                }
+            }
+        } else {
+            None
+        };
+        // Only directories merge. A lower file hidden by an upper directory
+        // contributes neither children nor retained directory authority.
+        if let Some(high) = &high
+            && low
+                .as_ref()
+                .is_some_and(|entry| entry.stat.metadata.kind != VfsEntryKind::Directory)
+        {
+            if let Err(reason) = self.layers[1].forget(low.take().unwrap().ino, 1) {
+                self.record(self.layers[0].forget(high.ino, 1));
+                return Err(reason);
+            }
+        }
+        let Some(selected) = high.as_ref().or(low.as_ref()) else {
+            return Err("ENOENT: overlay entry missing".into());
+        };
+        let stat = selected.stat.clone();
+        let boundary = selected.boundary;
+        let side = usize::from(high.is_none());
+        let backing = selected.ino;
+        let acquired: Result<(u64, Option<u64>, bool), String> = (|| {
+            let mut state = self.state.lock().unwrap();
+            let high_ino = high.as_ref().map(|entry| entry.ino);
+            let low_ino = low.as_ref().map(|entry| entry.ino);
+            if let Some(id) = state.nodes[&parent.id].children.get(name).copied() {
+                let prior = state.nodes.get_mut(&id).unwrap();
+                if prior.upper == high_ino && prior.lower == low_ino {
+                    prior.references = prior
+                        .references
+                        .checked_add(1)
+                        .ok_or("ENOSPC: overlay references exceeded")?;
+                    return Ok((id, prior.boundary, true));
+                }
+            }
+            let id = state.allocate()?;
+            let inherited = node.boundary;
+            let boundary = match boundary {
+                Some(limit)
+                    if limit == backing && stat.metadata.kind == VfsEntryKind::Directory =>
+                {
+                    Some(id)
+                }
+                Some(limit) => {
+                    let mut current = Some(parent.id);
+                    let mut found = None;
+                    while let Some(id) = current {
+                        let ancestor = &state.nodes[&id];
+                        if [ancestor.upper, ancestor.lower][side] == Some(limit) {
+                            found = Some(id);
+                            break;
+                        }
+                        current = ancestor.parent;
+                    }
+                    let found = found.ok_or("ENOTSUP: unqualifiable overlay boundary")?;
+                    let mut current = parent.id;
+                    loop {
+                        if Some(current) == inherited || current == found {
+                            break Some(current);
+                        }
+                        current = state.nodes[&current].parent.unwrap();
+                    }
+                }
+                None => inherited,
+            };
+            let owner = state.nodes.get_mut(&parent.id).unwrap();
+            owner.children.insert(name.to_vec(), id);
+            owner.dependents += 1;
+            state.nodes.insert(
+                id,
+                Node {
+                    parent: Some(parent.id),
+                    name: name.to_vec(),
+                    upper: high_ino,
+                    lower: low_ino,
+                    boundary,
+                    references: 1,
+                    opens: 0,
+                    closing: 0,
+                    dependents: 0,
+                    pending: 0,
+                    children: HashMap::new(),
+                },
+            );
+            Ok((id, boundary, false))
+        })();
+        if matches!(&acquired, Err(_) | Ok((_, _, true))) {
+            let mut cleanup = Ok(());
+            for (layer, entry) in [high, low].into_iter().enumerate() {
+                if let Some(entry) = entry {
+                    let next = self.layers[layer].forget(entry.ino, 1);
+                    cleanup = cleanup.and(next);
+                }
+            }
+            if let Err(reason) = cleanup {
+                if let Ok((id, _, _)) = &acquired {
+                    let retired = {
+                        let mut state = self.state.lock().unwrap();
+                        state.nodes.get_mut(id).unwrap().references -= 1;
+                        let mut retired = Vec::new();
+                        self.collect(&mut state, *id, &mut retired);
+                        retired
+                    };
+                    self.record(self.forget_backing(retired));
+                    return Err(reason);
+                }
+                self.record(Err(reason));
+            }
+        }
+        let (id, boundary, _) = acquired?;
+        Ok(FuseEntry {
+            ino: self.inode(id),
+            stat: self.qualify(id, stat),
+            boundary: boundary.map(|id| self.inode(id)),
+        })
+    }
+    fn forget(&self, ino: FuseInode, count: u64) -> Result<(), String> {
+        let (retired, _operation) = {
+            let mut state = self.live()?;
+            let node = self.node(&state, ino)?;
+            if count > node.references {
+                return Err("EINVAL: excessive overlay forget".into());
+            }
+            let operation = self.operation(&mut state, vec![], None)?;
+            state.nodes.get_mut(&ino.id).unwrap().references -= count;
+            let mut retired = Vec::new();
+            self.collect(&mut state, ino.id, &mut retired);
+            (retired, operation)
+        };
+        self.forget_backing(retired)
+    }
+    fn access(
+        &self,
+        ino: FuseInode,
+        mask: u32,
+        options: &FuseAccessOptions<'_>,
+    ) -> Result<(), String> {
+        options.operation.check()?;
+        let (node, _operation) = self.admit(ino)?;
+        self.check_access(ino.id, &node, mask, options)
+    }
+    fn getattr(
+        &self,
+        ino: FuseInode,
+        fh: Option<FuseFileHandle>,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseStat, String> {
+        options.check()?;
+        let stat = if let Some(fh) = fh {
+            let (file, _operation) = self.file(ino, fh)?;
+            self.layers[file.layer].getattr(file.ino, Some(file.fh), options)?
+        } else {
+            let (node, _operation) = self.admit(ino)?;
+            let (layer, backing) = node.selected();
+            self.layers[layer].getattr(backing, None, options)?
+        };
+        Ok(self.qualify(ino.id, stat))
+    }
+    fn open<'a>(
+        &'a self,
+        ino: FuseInode,
+        open: &'a FuseOpenOptions,
+        options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, FuseFileHandle> {
+        Box::pin(async move {
+            let result = async {
+                options.check()?;
+                let (_, _operation) = self.admit(ino)?;
+                let cancel = CancellationToken::linked(
+                    [Some(&self.abort), options.cancel].into_iter().flatten(),
+                );
+                let controls = FuseOptions {
+                    cancel: Some(&cancel),
+                    removal: options.removal.clone(),
+                };
+                let _mutation = self.mutation(&controls).await?;
+                let node = self.state.lock().unwrap().nodes[&ino.id].clone();
+                self.check_access(
+                    ino.id,
+                    &node,
+                    match open.access {
+                        FuseAccess::Read => 4,
+                        FuseAccess::Write => 2,
+                        FuseAccess::ReadWrite => 6,
+                    },
+                    &FuseAccessOptions {
+                        operation: controls.clone(),
+                        synchronization: open.synchronization,
+                        write_operation: open.write_operation,
+                    },
+                )?;
+                let (layer, backing) = if open.access.writable() {
+                    (0, self.copy_up(ino.id, &controls).await?)
+                } else {
+                    node.selected()
+                };
+                let fh = self.layers[layer].open(backing, open, &controls).await?;
+                if let Err(reason) = controls.check() {
+                    self.record(self.layers[layer].release(backing, fh));
+                    return Err(reason);
+                }
+                let id = {
+                    let mut state = self.state.lock().unwrap();
+                    match state.allocate() {
+                        Ok(id) => {
+                            state.nodes.get_mut(&ino.id).unwrap().opens += 1;
+                            state.files.insert(
+                                id,
+                                File {
+                                    node: ino.id,
+                                    layer,
+                                    ino: backing,
+                                    fh,
+                                },
+                            );
+                            id
+                        }
+                        Err(reason) => {
+                            drop(state);
+                            self.record(self.layers[layer].release(backing, fh));
+                            return Err(reason);
+                        }
+                    }
+                };
+                Ok(FuseFileHandle {
+                    scope: self.scope,
+                    id,
+                })
+            }
+            .await;
+            result.map_err(|reason: String| {
+                if self.closing.load(Ordering::Acquire) && reason.starts_with("ECANCELED:") {
+                    "EBADF: overlay destroyed".into()
+                } else {
+                    reason
+                }
+            })
+        })
+    }
+    fn file_info(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseFileInfo, String> {
+        options.check()?;
+        let (file, _operation) = self.file(ino, fh)?;
+        self.layers[file.layer].file_info(file.ino, file.fh, options)
+    }
+    fn seek_end(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        options: &FuseOptions<'_>,
+    ) -> Result<u64, String> {
+        options.check()?;
+        let (file, _operation) = self.file(ino, fh)?;
+        self.layers[file.layer].seek_end(file.ino, file.fh, options)
+    }
+    fn probe_read(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseReadiness, String> {
+        options.check()?;
+        let (file, _operation) = self.file(ino, fh)?;
+        self.layers[file.layer].probe_read(file.ino, file.fh, options)
+    }
+    fn read(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        offset: u64,
+        size: usize,
+        options: &FuseOptions<'_>,
+    ) -> Result<Vec<u8>, String> {
+        options.check()?;
+        let (file, _operation) = self.file(ino, fh)?;
+        self.layers[file.layer].read(file.ino, file.fh, offset, size, options)
+    }
+    fn write(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        offset: u64,
+        bytes: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<usize, String> {
+        options.check()?;
+        let (file, _operation) = self.file(ino, fh)?;
+        self.layers[file.layer].write(file.ino, file.fh, offset, bytes, options)
+    }
+    fn append(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        bytes: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseAppendResult, String> {
+        options.check()?;
+        let (file, _operation) = self.file(ino, fh)?;
+        self.layers[file.layer].append(file.ino, file.fh, bytes, options)
+    }
+    fn flush(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        options.check()?;
+        let (file, _operation) = self.file(ino, fh)?;
+        self.layers[file.layer].flush(file.ino, file.fh, options)
+    }
+    fn supports_fsync(&self) -> bool {
+        self.layers.iter().any(|layer| layer.supports_fsync())
+    }
+    fn fsync(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        data_only: bool,
+        options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        options.check()?;
+        let (file, _operation) = self.file(ino, fh)?;
+        self.layers[file.layer].fsync(file.ino, file.fh, data_only, options)
+    }
+    fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String> {
+        let mut state = self.live()?;
+        self.node(&state, ino)?;
+        if fh.scope != self.scope
+            || !state
+                .files
+                .get(&fh.id)
+                .is_some_and(|file| file.node == ino.id)
+        {
+            return Err("EBADF: invalid overlay file handle".into());
+        }
+        let _operation = self.operation(&mut state, vec![], None)?;
+        let held = state.files.remove(&fh.id).unwrap();
+        self.retire_handle(state, fh.id, Held::File(held))
+    }
+    fn readlink(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
+        options.check()?;
+        let (node, _operation) = self.admit(ino)?;
+        let (layer, backing) = node.selected();
+        self.layers[layer].readlink(backing, options)
+    }
+    fn opendir(
+        &self,
+        ino: FuseInode,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseDirectoryHandle, String> {
+        options.check()?;
+        let (node, _operation) = self.admit(ino)?;
+        let mut directory = Directory {
+            node: ino.id,
+            layers: [None, None],
+            cursor: Cursor::default(),
+            high_water: 0,
+        };
+        for (layer, backing) in [node.upper, node.lower].into_iter().enumerate() {
+            if let Some(backing) = backing {
+                match self.layers[layer].opendir(backing, options) {
+                    Ok(dh) => directory.layers[layer] = Some((backing, dh)),
+                    Err(reason) => {
+                        self.record(self.close_backing(&Held::Directory(directory)));
+                        return Err(reason);
+                    }
+                }
+            }
+        }
+        let mut state = self.state.lock().unwrap();
+        let id = match state.allocate() {
+            Ok(id) => id,
+            Err(reason) => {
+                drop(state);
+                self.record(self.close_backing(&Held::Directory(directory)));
+                return Err(reason);
+            }
+        };
+        state.nodes.get_mut(&ino.id).unwrap().opens += 1;
+        state.directories.insert(id, directory);
+        Ok(FuseDirectoryHandle {
+            scope: self.scope,
+            id,
+        })
+    }
+    fn readdir(
+        &self,
+        ino: FuseInode,
+        dh: FuseDirectoryHandle,
+        offset: u64,
+        maximum: usize,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseDirectoryPage, String> {
+        options.check()?;
+        if dh.scope != self.scope {
+            return Err("EBADF: foreign overlay directory handle".into());
+        }
+        let (held, _operation) = {
+            let mut state = self.live()?;
+            self.node(&state, ino)?;
+            let held = state
+                .directories
+                .get(&dh.id)
+                .filter(|dir| dir.node == ino.id)
+                .cloned()
+                .ok_or("EBADF: invalid overlay directory handle")?;
+            let operation = self.operation(&mut state, vec![ino], Some(dh.id))?;
+            (held, operation)
+        };
+        for (layer, backing) in held.layers.iter().enumerate() {
+            if let Some((ino, dh)) = backing {
+                self.layers[layer].readdir(*ino, *dh, 0, 0, options)?;
+            }
+        }
+        if offset > held.high_water {
+            return Err("EINVAL: unobserved overlay directory cookie".into());
+        }
+        if maximum == 0 {
+            return Ok(FuseDirectoryPage {
+                entries: Vec::new(),
+                eof: false,
+            });
+        }
+        let mut cursor = if offset == held.cursor.ordinal {
+            held.cursor
+        } else {
+            Cursor::default()
+        };
+        while cursor.ordinal < offset && cursor.phase < 2 {
+            let remaining = (offset - cursor.ordinal).min(128) as usize;
+            self.page(&held, &mut cursor, remaining, options)?;
+        }
+        if cursor.ordinal != offset {
+            return Err("EAGAIN: overlay directory changed".into());
+        }
+        let entries = self.page(&held, &mut cursor, maximum, options)?;
+        if let Some(held) = self.state.lock().unwrap().directories.get_mut(&dh.id) {
+            held.cursor = cursor;
+            held.high_water = held.high_water.max(cursor.ordinal);
+        }
+        Ok(FuseDirectoryPage {
+            entries,
+            eof: cursor.phase == 2,
+        })
+    }
+    fn releasedir(&self, ino: FuseInode, dh: FuseDirectoryHandle) -> Result<(), String> {
+        let mut state = self.live()?;
+        self.node(&state, ino)?;
+        if dh.scope != self.scope
+            || !state
+                .directories
+                .get(&dh.id)
+                .is_some_and(|dir| dir.node == ino.id)
+        {
+            return Err("EBADF: invalid overlay directory handle".into());
+        }
+        let _operation = self.operation(&mut state, vec![], None)?;
+        let held = state.directories.remove(&dh.id).unwrap();
+        self.retire_handle(state, dh.id, Held::Directory(held))
+    }
+}

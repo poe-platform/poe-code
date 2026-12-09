@@ -1,3 +1,5 @@
+mod fuse;
+pub use fuse::OverlayFuse;
 mod chmod;
 use crate::vfs::path::normalize_posix_path;
 use crate::vfs::{EntryIdentity, FileStat, SafeBashFs, VfsEntryKind, VfsFileEntry};

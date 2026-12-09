@@ -1,7 +1,8 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
 import * as api from "../../src/sdk.js";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
 import { readPackage, assertPackageLinks } from "../../../safe-bash-docx-engine/tests/assertions.js";
@@ -15,8 +16,8 @@ for (const strict of [false, true]) for (const operation of ["paragraphs.format.
   const memory = Volume.fromJSON({ "/out": "" }), sink = { async write(bytes: Uint8Array) { memory.appendFileSync("/out", bytes); } };
   if (route === "model-batch") { const result = await api.applyStyleModelBatch(input, batch, textContext); await result.save(sink); }
   else if (route === "sdk-batch") await api.executeDocumentBatch(input, batch, { output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: sink });
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-   try { const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify(batch)}' --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/out", await fs.readFile("/out")); } finally { await shell.dispose(); }
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+   try { const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify(batch)}' --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await readFuseFile(fs, "/input")).toEqual(input); memory.writeFileSync("/out", await readFuseFile(fs, "/out")); } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), before = readPackage(input), after = readPackage(output); assertPackageLinks(after); for (const [name, bytes] of before) if (name !== "word/document.xml") expect(after.get(name), name).toEqual(bytes);
   const p = (await api.Document(output, textContext)).paragraphs[0]!; expect(p.text).toBe("🌊 é日本 עברית"); expect(p.paragraph_format.keep_with_next).toBe(true); expect(p.runs[0]!.bold).toBe(true); expect(p.runs[0]!.font.rtl).toBe(true);
@@ -30,8 +31,8 @@ for (const strict of [false, true]) for (const route of ["sdk", "shell"] as cons
   const input = await textFixture('<w:p><w:pPr><w:pBdr><w:top w:val="single" w:sz="8" w:space="6" w:color="112233"/></w:pBdr></w:pPr><w:r><w:t>coast</w:t></w:r></w:p>', {}, strict), memory = Volume.fromJSON({ "/out": "" });
   const borders = { top: { style: "double" as const, width: { value: 2, unit: "pt" as const }, color: "224466" } };
   if (route === "sdk") await api.editDocumentParagraphs(input, { operation: "paragraphs.set", options: { paragraph: 1, borders, output: "-" } }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/out", bytes); } } });
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-   try { const result = await shell.exec(`docx paragraphs set /input --paragraph 1 --borders-json '${JSON.stringify(borders)}' --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await fs.readFile("/input")).toEqual(input); memory.writeFileSync("/out", await fs.readFile("/out")); } finally { await shell.dispose(); }
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+   try { const result = await shell.exec(`docx paragraphs set /input --paragraph 1 --borders-json '${JSON.stringify(borders)}' --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(0); expect(await readFuseFile(fs, "/input")).toEqual(input); memory.writeFileSync("/out", await readFuseFile(fs, "/out")); } finally { await shell.dispose(); }
   }
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), before = readPackage(input), after = readPackage(output); assertPackageLinks(after); for (const [name, bytes] of before) if (name !== "word/document.xml") expect(after.get(name), name).toEqual(bytes);
   const root = api.parseDocumentXml(after.get("word/document.xml")!).root, border = root.children[0]!.children[0]!.children[0]!.children[0]!.children[0]!;

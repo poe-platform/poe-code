@@ -1,7 +1,8 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
 import * as api from "../../src/sdk.js";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
 
@@ -17,8 +18,8 @@ for (const strict of [false, true]) for (const route of ["sdk", "shell"] as cons
   const input = await textFixture('<w:p><w:r><w:t>Original</w:t></w:r></w:p>', {}, strict), memory = Volume.fromJSON({ "/out": "" });
   const batch = { version: 1, operations: [{ operation: value.operation === "runs.fonts.set" ? "runs.get" : "paragraphs.get", arguments: value.operation === "runs.fonts.set" ? { paragraph: 1, run: 1 } : { paragraph: 1 }, resultHandle: "owner" }, { operation: value.operation, receiver: { resultHandle: "owner" }, arguments: value.arguments }] };
   if (route === "sdk") await expect(api.executeDocumentBatch(input, batch, { output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/out", bytes); } } })).rejects.toMatchObject({ code: "usage" });
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-   try { const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify(batch)}' --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(2); expect(await fs.readFile("/input")).toEqual(input); expect(await fs.readFile("/out")).toHaveLength(0); } finally { await shell.dispose(); }
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+   try { const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify(batch)}' --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(2); expect(await readFuseFile(fs, "/input")).toEqual(input); expect(await readFuseFile(fs, "/out")).toHaveLength(0); } finally { await shell.dispose(); }
   }
   expect(memory.readFileSync("/out")).toHaveLength(0);
  });
@@ -30,8 +31,8 @@ for (const strict of [false, true]) for (const operation of ["paragraphs.format.
   const input = await textFixture(guard === "range" ? '<w:moveFromRangeStart w:id="7" w:name="Review"/>' + p + '<w:moveFromRangeEnd w:id="7"/>' : p, {}, strict), memory = Volume.fromJSON({ "/out": "" });
   const isRun = operation === "runs.fonts.set", batch = { version: 1, operations: [{ operation: isRun ? "runs.get" : "paragraphs.get", arguments: isRun ? { paragraph: 1, run: 1 } : { paragraph: 1 }, resultHandle: "owner" }, { operation, receiver: { resultHandle: "owner" }, arguments: isRun ? { ascii: "New font" } : { shading: { fill: "224466", pattern: "clear" } } }] };
   if (route === "sdk") await expect(api.executeDocumentBatch(input, batch, { output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { memory.appendFileSync("/out", bytes); } } })).rejects.toMatchObject({ code: "unsupported-edit" });
-  else { const fs = new MemoryFileSystem(); await fs.writeFile("/input", input); const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
-   try { const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify(batch)}' --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(1); expect(result.stderr).toContain("unsupported-edit"); expect(await fs.readFile("/input")).toEqual(input); expect(await fs.readFile("/out")).toHaveLength(0); } finally { await shell.dispose(); }
+  else { const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input); const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
+   try { const result = await shell.exec(`docx batch /input --ops-json '${JSON.stringify(batch)}' --output - > /out`); expect(result.exitCode, result.stdout + result.stderr).toBe(1); expect(result.stderr).toContain("unsupported-edit"); expect(await readFuseFile(fs, "/input")).toEqual(input); expect(await readFuseFile(fs, "/out")).toHaveLength(0); } finally { await shell.dispose(); }
   }
   expect(memory.readFileSync("/out")).toHaveLength(0);
  });

@@ -240,6 +240,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn namespace_commit_holds_every_backing_lock_and_refuses_stale_observations() {
+        let lower = MemoryVfs::new(); let upper = MemoryVfs::new();
+        let low = lower.fuse(); let high = upper.fuse();
+        let observations = [&low, &high].into_iter().map(|fs| fs.observe(FuseAtomicCondition::Entry(&FuseEntryBinding {
+            parent: fs.root(), name: b"entry".to_vec(), expected: None,
+        })).unwrap()).collect::<Vec<_>>();
+        FuseAtomicObservation::commit(&observations, &Default::default(), || {
+            assert!(matches!(lower.state.try_write(), Err(std::sync::TryLockError::WouldBlock)));
+            assert!(matches!(upper.state.try_write(), Err(std::sync::TryLockError::WouldBlock)));
+            Ok(())
+        }).unwrap();
+        lower.write_bytes("/entry", b"concurrent", false).unwrap();
+        let result: Result<(), String> = FuseAtomicObservation::commit(&observations, &Default::default(), || panic!("stale namespace commit ran"));
+        assert!(result.unwrap_err().starts_with("EAGAIN:"));
+        assert!(lower.state.try_write().is_ok()); assert!(upper.state.try_write().is_ok());
+    }
+
+    #[test]
     fn observation_locks_follow_existing_storage_id_order() {
         let mut lower = MemoryVfs::new();
         let mut upper = MemoryVfs::new();

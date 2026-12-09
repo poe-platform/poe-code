@@ -103,6 +103,7 @@ struct State {
     next: u64,
     generation: u64,
     whiteouts: HashSet<Vec<Vec<u8>>>,
+    whiteout_bytes: usize,
     removing: Option<Vec<Vec<u8>>>,
     nodes: HashMap<u64, Node>,
     files: HashMap<u64, File>,

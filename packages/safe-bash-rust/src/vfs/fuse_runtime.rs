@@ -1,6 +1,7 @@
 //! Path traversal over retained FUSE authority, shared by filesystem consumers.
 mod directory;
 mod io;
+mod mutations;
 mod output;
 pub use directory::{
     FuseDirectoryStream, FuseReadDirectoryOptions, iterate_fuse_directory, read_fuse_directory,
@@ -8,6 +9,11 @@ pub use directory::{
 pub use io::{
     FuseReadOptions, FuseReadStream, OpenedFuseFile, open_fuse_file, read_fuse_file,
     read_fuse_file_stream,
+};
+pub use mutations::{
+    FuseMkdirPathOptions, FuseRemovePathOptions, ResolvedFuseParent, link_fuse_path,
+    mkdir_fuse_path, remove_fuse_path, rename_fuse_path, resolve_fuse_parent, rmdir_fuse_path,
+    setattr_fuse_path, symlink_fuse_path,
 };
 pub use output::{
     OpenFuseOutputOptions, open_fuse_output, write_fuse_file, write_fuse_file_stream,

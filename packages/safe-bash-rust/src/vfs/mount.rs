@@ -1,3 +1,5 @@
+mod fuse;
+pub use fuse::{FuseMount, MountFuse};
 use crate::vfs::path::{WalkPurpose, normalize_posix_path, walk_path};
 use crate::vfs::{FileStat, SafeBashFs, VfsFileEntry};
 use std::collections::BTreeMap;

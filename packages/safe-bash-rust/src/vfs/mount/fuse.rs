@@ -1,0 +1,1741 @@
+mod publication;
+mod restore;
+use crate::vfs::fuse::*;
+use crate::vfs::{FileStat, VfsEntryKind};
+use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+
+pub struct FuseMount {
+    pub path: String,
+    pub core: Arc<dyn FuseFileSystem>,
+    pub read_only: bool,
+}
+
+#[derive(Default)]
+struct Route {
+    children: Vec<(Vec<u8>, usize)>,
+    mount: Option<usize>,
+}
+#[derive(Clone)]
+struct Node {
+    id: u64,
+    mount: usize,
+    backing: Option<FuseInode>,
+    route: Option<usize>,
+    boundary: u64,
+    kind: VfsEntryKind,
+    references: u64,
+    backing_references: u64,
+    opens: u64,
+    dependents: u64,
+    pending: u64,
+}
+#[derive(Clone, Copy)]
+struct File {
+    node: u64,
+    backing: FuseFileHandle,
+}
+#[derive(Clone, Copy, Default)]
+struct Position {
+    ordinal: u64,
+    synthetic: usize,
+    backing: u64,
+    anchor: u64,
+    power: u64,
+    distance: u64,
+}
+struct Directory {
+    node: u64,
+    backing: Option<FuseDirectoryHandle>,
+    last: Position,
+    high_water: u64,
+    checkpoints: VecDeque<Position>,
+}
+#[derive(Default)]
+struct State {
+    next: u64,
+    destroyed: Option<Result<(), String>>,
+    nodes: HashMap<u64, Node>,
+    identities: HashMap<(usize, Option<FuseInode>, Option<usize>, u64), u64>,
+    files: HashMap<u64, File>,
+    directories: HashMap<u64, Directory>,
+    cleanup_failure: Option<String>,
+    publications: HashMap<u64, crate::CancellationToken>,
+}
+
+/// An inode mount view borrowing its backing sessions. All references acquired
+/// through this view are retired independently of the backing roots.
+pub struct MountFuse {
+    scope: u64,
+    root: u64,
+    mounts: Vec<FuseMount>,
+    roots: Vec<u64>,
+    routes: Vec<Route>,
+    state: Mutex<State>,
+    closing: AtomicBool,
+    publication_abort: crate::CancellationToken,
+    restores: Arc<Mutex<HashMap<u64, Arc<restore::MountModeRestore>>>>,
+}
+
+fn error(code: &str, message: &str) -> String {
+    format!("{code}: {message}")
+}
+fn component(name: &[u8]) -> Result<(), String> {
+    if name.is_empty() || name == b"." || name == b".." || name.contains(&0) || name.contains(&b'/')
+    {
+        return Err(error("EINVAL", "invalid mount name component"));
+    }
+    Ok(())
+}
+fn virtual_stat() -> FuseStat {
+    FuseStat::new(
+        0,
+        FileStat {
+            kind: VfsEntryKind::Directory,
+            mode: 0o40555,
+            size: 0,
+            atime_ms: 0.,
+            mtime_ms: 0.,
+            ctime_ms: Some(0.),
+            birthtime_ms: None,
+            revision: None,
+            nlink: Some(2),
+            uid: Some(0),
+            gid: Some(0),
+            io_block_size: None,
+            preferred_io_block_size: None,
+            filesystem_type: None,
+            allocated_bytes: None,
+            identity: None,
+        },
+    )
+}
+impl State {
+    fn allocate(&mut self) -> Result<u64, String> {
+        self.next = self
+            .next
+            .checked_add(1)
+            .ok_or_else(|| error("ENOSPC", "mount token capacity exceeded"))?;
+        Ok(self.next)
+    }
+}
+impl MountFuse {
+    pub fn new(mounts: Vec<FuseMount>) -> Result<Self, String> {
+        let mut routes = vec![Route::default()];
+        let mut mount_routes = Vec::new();
+        for (index, mount) in mounts.iter().enumerate() {
+            if !mount.path.starts_with('/') || mount.path != "/" && mount.path.ends_with('/') {
+                return Err(error("EINVAL", "mount path must be absolute"));
+            }
+            let mut route = 0;
+            if mount.path != "/" {
+                for name in mount.path.as_bytes()[1..].split(|byte| *byte == b'/') {
+                    component(name)?;
+                    let child = routes[route]
+                        .children
+                        .iter()
+                        .find(|(part, _)| part == name)
+                        .map(|(_, child)| *child);
+                    route = match child {
+                        Some(child) => child,
+                        None => {
+                            let child = routes.len();
+                            routes.push(Route::default());
+                            routes[route].children.push((name.to_vec(), child));
+                            child
+                        }
+                    };
+                }
+            }
+            if routes[route].mount.replace(index).is_some() {
+                return Err(error("EINVAL", "duplicate mount path"));
+            }
+            mount_routes.push(route);
+        }
+        let root_mount = routes[0]
+            .mount
+            .ok_or_else(|| error("EINVAL", "root mount required"))?;
+        let mut state = State::default();
+        let mut roots = Vec::new();
+        for (mount, route) in mount_routes.into_iter().enumerate() {
+            let id = state.allocate()?;
+            let backing = mounts[mount].core.root();
+            state.nodes.insert(
+                id,
+                Node {
+                    id,
+                    mount,
+                    route: Some(route),
+                    backing: Some(backing),
+                    boundary: id,
+                    kind: VfsEntryKind::Directory,
+                    references: 0,
+                    backing_references: 0,
+                    opens: 0,
+                    dependents: 0,
+                    pending: 0,
+                },
+            );
+            state
+                .identities
+                .insert((mount, Some(backing), Some(route), id), id);
+            roots.push(id);
+        }
+        Ok(Self {
+            scope: next_fuse_scope(),
+            root: roots[root_mount],
+            mounts,
+            roots,
+            routes,
+            state: Mutex::new(state),
+            closing: AtomicBool::new(false),
+            publication_abort: crate::CancellationToken::new(),
+            restores: Arc::default(),
+        })
+    }
+    fn inode(&self, id: u64) -> FuseInode {
+        FuseInode {
+            scope: self.scope,
+            id,
+        }
+    }
+    fn live(&self) -> Result<MutexGuard<'_, State>, String> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| error("EIO", "mount state poisoned"))?;
+        if state.destroyed.is_some() || self.closing.load(Ordering::Acquire) {
+            return Err(error("EBADF", "mount view destroyed"));
+        }
+        Ok(state)
+    }
+    fn node<'a>(&self, state: &'a State, ino: FuseInode) -> Result<&'a Node, String> {
+        let node = state
+            .nodes
+            .get(&ino.id)
+            .filter(|_| ino.scope == self.scope)
+            .ok_or_else(|| error("EBADF", "foreign or retired mount inode"))?;
+        if self.roots[node.mount] != ino.id
+            && node.references == 0
+            && node.opens == 0
+            && node.dependents == 0
+        {
+            return Err(error("EBADF", "mount inode no longer retained"));
+        }
+        Ok(node)
+    }
+    fn route_child(&self, node: &Node, name: &[u8]) -> Option<usize> {
+        node.route.and_then(|route| {
+            self.routes[route]
+                .children
+                .iter()
+                .find(|(part, _)| part == name)
+                .map(|(_, child)| *child)
+        })
+    }
+    fn retain_entry(
+        &self,
+        state: &mut State,
+        mount: usize,
+        backing: Option<FuseInode>,
+        route: Option<usize>,
+        boundary: u64,
+        stat: FuseStat,
+        acquired: bool,
+    ) -> Result<FuseEntry, String> {
+        let key = (mount, backing, route, boundary);
+        let id = if let Some(id) = state.identities.get(&key) {
+            *id
+        } else {
+            let id = state.allocate()?;
+            if boundary != 0 {
+                state.nodes.get_mut(&boundary).unwrap().dependents += 1;
+            }
+            state.nodes.insert(
+                id,
+                Node {
+                    id,
+                    mount,
+                    backing,
+                    route,
+                    boundary: if boundary == 0 { id } else { boundary },
+                    kind: stat.metadata.kind,
+                    references: 0,
+                    backing_references: 0,
+                    opens: 0,
+                    dependents: 0,
+                    pending: 0,
+                },
+            );
+            state.identities.insert(key, id);
+            id
+        };
+        let node = state.nodes.get_mut(&id).unwrap();
+        node.references = node
+            .references
+            .checked_add(1)
+            .ok_or_else(|| error("ENOSPC", "mount reference capacity exceeded"))?;
+        if acquired {
+            node.backing_references += 1;
+        }
+        Ok(FuseEntry {
+            ino: self.inode(id),
+            stat,
+            boundary: Some(self.inode(node.boundary)),
+        })
+    }
+    fn collect(&self, state: &mut State, id: u64) -> Result<(), String> {
+        let Some(node) = state.nodes.get(&id) else {
+            return Ok(());
+        };
+        if self.roots[node.mount] == id
+            || node.references != 0
+            || node.opens != 0
+            || node.dependents != 0
+            || node.pending != 0
+        {
+            return Ok(());
+        }
+        let node = state.nodes.remove(&id).unwrap();
+        state.identities.remove(&(
+            node.mount,
+            node.backing,
+            node.route,
+            if node.boundary == id {
+                0
+            } else {
+                node.boundary
+            },
+        ));
+        let result = if node.backing_references > 0 {
+            self.mounts[node.mount]
+                .core
+                .forget(node.backing.unwrap(), node.backing_references)
+        } else {
+            Ok(())
+        };
+        if node.boundary == id {
+            return result;
+        }
+        state.nodes.get_mut(&node.boundary).unwrap().dependents -= 1;
+        let boundary = self.collect(state, node.boundary);
+        match (result, boundary) {
+            (Err(primary), Err(suppressed)) => {
+                state.cleanup_failure.get_or_insert(suppressed);
+                Err(primary)
+            }
+            (Ok(()), result) | (result, Ok(())) => result,
+        }
+    }
+    fn file(
+        &self,
+        state: &State,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+    ) -> Result<(Node, File), String> {
+        let node = self.node(state, ino)?.clone();
+        let file = state
+            .files
+            .get(&fh.id)
+            .filter(|file| fh.scope == self.scope && file.node == ino.id)
+            .ok_or_else(|| error("EBADF", "foreign mount file handle"))?;
+        Ok((node, *file))
+    }
+    fn mutation_parent(&self, state: &State, ino: FuseInode, name: &[u8]) -> Result<Node, String> {
+        component(name)?;
+        let node = self.node(state, ino)?;
+        if node.kind != VfsEntryKind::Directory {
+            return Err(error("ENOTDIR", "mount parent is not a directory"));
+        }
+        if self.mounts[node.mount].read_only || node.backing.is_none() {
+            return Err(error("EROFS", "read-only mount"));
+        }
+        if self.route_child(node, name).is_some() {
+            return Err(error("EBUSY", "mount route is protected"));
+        }
+        Ok(node.clone())
+    }
+    fn guards(
+        &self,
+        state: &State,
+        mount: usize,
+        options: &FuseMutationOptions<'_>,
+    ) -> Result<(Vec<FuseEntryBinding>, Vec<FuseAncestorBinding>), String> {
+        let mut entries = Vec::new();
+        for binding in options.entries {
+            component(&binding.name)?;
+            let parent = self.node(state, binding.parent)?;
+            if parent.mount != mount
+                || parent.backing.is_none()
+                || self.route_child(parent, &binding.name).is_some()
+            {
+                return Err(error("ENOTSUP", "conditional entry spans mount routes"));
+            }
+            entries.push(FuseEntryBinding {
+                parent: parent.backing.unwrap(),
+                name: binding.name.clone(),
+                expected: binding.expected.clone(),
+            });
+        }
+        let mut ancestors = Vec::new();
+        for binding in options.ancestors {
+            component(&binding.name)?;
+            let parent = self.node(state, binding.parent)?;
+            let child = self.node(state, binding.ino)?;
+            if let Some(route) = self.route_child(parent, &binding.name) {
+                if self.routes[route].mount.is_some() {
+                    if child.route != Some(route) {
+                        return Err(error("EAGAIN", "mount boundary changed"));
+                    }
+                    continue;
+                }
+            }
+            if parent.mount != mount
+                || child.mount != mount
+                || parent.backing.is_none()
+                || child.backing.is_none()
+            {
+                return Err(error("ENOTSUP", "atomic ancestry spans mount cores"));
+            }
+            ancestors.push(FuseAncestorBinding {
+                parent: parent.backing.unwrap(),
+                name: binding.name.clone(),
+                ino: child.backing.unwrap(),
+            });
+        }
+        Ok((entries, ancestors))
+    }
+    fn acquired(
+        &self,
+        state: &mut State,
+        parent: &Node,
+        entry: FuseEntry,
+    ) -> Result<FuseEntry, String> {
+        let boundary = match entry.boundary {
+            None => parent.boundary,
+            Some(boundary)
+                if boundary == entry.ino && entry.stat.metadata.kind == VfsEntryKind::Directory =>
+            {
+                0
+            }
+            Some(boundary) if boundary == self.mounts[parent.mount].core.root() => {
+                self.roots[parent.mount]
+            }
+            Some(boundary) if Some(boundary) == state.nodes[&parent.boundary].backing => {
+                parent.boundary
+            }
+            Some(boundary) if Some(boundary) == parent.backing => parent.id,
+            _ => return Err(error("ENOTSUP", "unqualifiable acquired boundary")),
+        };
+        self.retain_entry(
+            state,
+            parent.mount,
+            Some(entry.ino),
+            None,
+            boundary,
+            entry.stat,
+            true,
+        )
+    }
+    fn backing_page(
+        &self,
+        node: &Node,
+        directory: &Directory,
+        position: Position,
+        maximum: usize,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseDirectoryPage, String> {
+        let page = self.mounts[node.mount].core.readdir(
+            node.backing.unwrap(),
+            directory.backing.unwrap(),
+            position.backing,
+            maximum,
+            options,
+        )?;
+        options.check()?;
+        if page.entries.len() > maximum
+            || maximum == 0 && page.eof
+            || maximum != 0 && page.entries.is_empty() && !page.eof
+        {
+            return Err(error("EIO", "invalid backing directory page"));
+        }
+        let mut previous = position.backing;
+        for entry in &page.entries {
+            component(&entry.name).map_err(|_| error("EIO", "invalid backing directory name"))?;
+            if entry.cookie == 0 || entry.cookie == previous {
+                return Err(error("EIO", "invalid backing directory cookie"));
+            }
+            previous = entry.cookie;
+        }
+        Ok(page)
+    }
+    fn consume(
+        &self,
+        node: &Node,
+        directory: &Directory,
+        mut position: Position,
+        maximum: usize,
+        options: &FuseOptions<'_>,
+    ) -> Result<(Position, FuseDirectoryPage), String> {
+        let mut entries = Vec::new();
+        let children = node
+            .route
+            .map_or(&[][..], |route| self.routes[route].children.as_slice());
+        while position.synthetic < children.len() && entries.len() < maximum {
+            options.check()?;
+            let (name, route) = &children[position.synthetic];
+            if let Some(mount) = self.routes[*route].mount {
+                let core = &self.mounts[mount].core;
+                if core.getattr(core.root(), None, options)?.metadata.kind
+                    != VfsEntryKind::Directory
+                {
+                    return Err(error("ENOTDIR", "mounted root is not a directory"));
+                }
+                options.check()?;
+            }
+            position.ordinal = position
+                .ordinal
+                .checked_add(1)
+                .ok_or_else(|| error("ENOSPC", "directory cookie capacity exceeded"))?;
+            position.synthetic += 1;
+            entries.push(FuseDirectoryEntry {
+                name: name.clone(),
+                kind: VfsEntryKind::Directory,
+                cookie: position.ordinal,
+            });
+        }
+        if position.synthetic < children.len() {
+            return Ok((
+                position,
+                FuseDirectoryPage {
+                    entries,
+                    eof: false,
+                },
+            ));
+        }
+        if directory.backing.is_none() {
+            return Ok((position, FuseDirectoryPage { entries, eof: true }));
+        }
+        while entries.len() < maximum {
+            options.check()?;
+            let page = self.backing_page(
+                node,
+                directory,
+                position,
+                (maximum - entries.len()).min(128),
+                options,
+            )?;
+            for entry in page.entries {
+                position.distance = position.distance.saturating_add(1);
+                if entry.cookie == position.anchor {
+                    return Err(error("EIO", "cyclic backing directory cookies"));
+                }
+                if position.distance == position.power {
+                    position.anchor = entry.cookie;
+                    position.power = position.power.saturating_mul(2);
+                    position.distance = 0;
+                }
+                position.backing = entry.cookie;
+                if children.iter().any(|(name, _)| name == &entry.name) {
+                    continue;
+                }
+                position.ordinal = position
+                    .ordinal
+                    .checked_add(1)
+                    .ok_or_else(|| error("ENOSPC", "directory cookie capacity exceeded"))?;
+                entries.push(FuseDirectoryEntry {
+                    cookie: position.ordinal,
+                    ..entry
+                });
+            }
+            if page.eof {
+                return Ok((position, FuseDirectoryPage { entries, eof: true }));
+            }
+        }
+        Ok((
+            position,
+            FuseDirectoryPage {
+                entries,
+                eof: false,
+            },
+        ))
+    }
+}
+
+impl FuseFileSystem for MountFuse {
+    fn root(&self) -> FuseInode {
+        self.inode(self.root)
+    }
+    fn destroy(&self) -> FuseFuture<'_, ()> {
+        Box::pin(async move {
+            self.closing.store(true, Ordering::Release);
+            self.publication_abort.cancel();
+            let pending: Vec<_> = self
+                .state
+                .lock()
+                .map_err(|_| error("EIO", "mount state poisoned"))?
+                .publications
+                .values()
+                .cloned()
+                .collect();
+            for done in pending {
+                done.cancelled().await;
+            }
+            let restores = std::mem::take(
+                &mut *self
+                    .restores
+                    .lock()
+                    .map_err(|_| error("EIO", "mount restoration registry poisoned"))?,
+            );
+            let mut restore_failure = None;
+            for lease in restores.values() {
+                if let Err(reason) = lease.retire(true) {
+                    restore_failure.get_or_insert(reason);
+                }
+            }
+            (|| {
+                let mut state = self
+                    .state
+                    .lock()
+                    .map_err(|_| error("EIO", "mount state poisoned"))?;
+                if let Some(result) = &state.destroyed {
+                    return result.clone();
+                }
+                let mut failure = state.cleanup_failure.take().or(restore_failure);
+                for (_, file) in state.files.drain().collect::<Vec<_>>() {
+                    let node = &state.nodes[&file.node];
+                    if let Err(reason) = self.mounts[node.mount]
+                        .core
+                        .release(node.backing.unwrap(), file.backing)
+                    {
+                        failure.get_or_insert(reason);
+                    }
+                }
+                for (_, directory) in state.directories.drain().collect::<Vec<_>>() {
+                    let node = &state.nodes[&directory.node];
+                    if let Some(backing) = directory.backing {
+                        if let Err(reason) = self.mounts[node.mount]
+                            .core
+                            .releasedir(node.backing.unwrap(), backing)
+                        {
+                            failure.get_or_insert(reason);
+                        }
+                    }
+                }
+                for (_, node) in state.nodes.drain() {
+                    if node.backing_references != 0 {
+                        if let Err(reason) = self.mounts[node.mount]
+                            .core
+                            .forget(node.backing.unwrap(), node.backing_references)
+                        {
+                            failure.get_or_insert(reason);
+                        }
+                    }
+                }
+                state.identities.clear();
+                let result = failure.map_or(Ok(()), Err);
+                state.destroyed = Some(result.clone());
+                result
+            })()
+        })
+    }
+    fn publish<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &'a [u8],
+        source: Box<dyn FuseByteSource + 'a>,
+        options: &'a FusePublicationOptions<'a>,
+    ) -> FuseFuture<'a, FusePublishedEntry> {
+        Box::pin(self.publish_file(parent, name, source, options))
+    }
+    fn lookup(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseEntry, String> {
+        let mut state = self.live()?;
+        options.check()?;
+        component(name)?;
+        let node = self.node(&state, parent)?.clone();
+        if node.kind != VfsEntryKind::Directory {
+            return Err(error("ENOTDIR", "mount lookup requires directory"));
+        }
+        let core = &self.mounts[node.mount].core;
+        if let Some(backing) = node.backing {
+            core.access(backing, 1, options)?;
+            options.check()?;
+        }
+        let route = self.route_child(&node, name);
+        if let Some(mount) = route.and_then(|route| self.routes[route].mount) {
+            let core = &self.mounts[mount].core;
+            let stat = core.getattr(core.root(), None, options)?;
+            options.check()?;
+            if stat.metadata.kind != VfsEntryKind::Directory {
+                return Err(error("ENOTDIR", "mounted root is not a directory"));
+            }
+            return self.retain_entry(
+                &mut state,
+                mount,
+                Some(core.root()),
+                route,
+                self.roots[mount],
+                stat,
+                false,
+            );
+        }
+        let entry = if let Some(backing) = node.backing {
+            match core.lookup(backing, name, options) {
+                Ok(entry) => Some(entry),
+                Err(reason) if route.is_some() && reason.starts_with("ENOENT:") => None,
+                Err(reason) => return Err(reason),
+            }
+        } else {
+            None
+        };
+        if let Err(reason) = options.check() {
+            if let Some(entry) = entry {
+                if let Err(cleanup) = core.forget(entry.ino, 1) {
+                    state.cleanup_failure.get_or_insert(cleanup);
+                }
+            }
+            return Err(reason);
+        }
+        if route.is_some()
+            && entry
+                .as_ref()
+                .is_none_or(|entry| entry.stat.metadata.kind != VfsEntryKind::Directory)
+        {
+            if let Some(entry) = entry {
+                core.forget(entry.ino, 1)?;
+            }
+            return self.retain_entry(
+                &mut state,
+                node.mount,
+                None,
+                route,
+                node.boundary,
+                virtual_stat(),
+                false,
+            );
+        }
+        let entry = entry.ok_or_else(|| error("ENOENT", "mount entry missing"))?;
+        let boundary = match entry.boundary {
+            None => node.boundary,
+            Some(boundary)
+                if boundary == entry.ino && entry.stat.metadata.kind == VfsEntryKind::Directory =>
+            {
+                0
+            }
+            Some(boundary) if boundary == core.root() => self.roots[node.mount],
+            Some(boundary) if Some(boundary) == state.nodes[&node.boundary].backing => {
+                node.boundary
+            }
+            Some(boundary) if Some(boundary) == node.backing => parent.id,
+            _ => {
+                if let Err(cleanup) = core.forget(entry.ino, 1) {
+                    state.cleanup_failure.get_or_insert(cleanup);
+                }
+                return Err(error("ENOTSUP", "unqualifiable backing boundary"));
+            }
+        };
+        let ino = entry.ino;
+        let result = self.retain_entry(
+            &mut state,
+            node.mount,
+            Some(ino),
+            route,
+            boundary,
+            entry.stat,
+            true,
+        );
+        if result.is_err() {
+            if let Err(cleanup) = core.forget(ino, 1) {
+                state.cleanup_failure.get_or_insert(cleanup);
+            }
+        }
+        result
+    }
+    fn forget(&self, ino: FuseInode, count: u64) -> Result<(), String> {
+        let mut state = self.live()?;
+        let node = self.node(&state, ino)?;
+        if count > node.references {
+            return Err(error("EINVAL", "too many mount references forgotten"));
+        }
+        state.nodes.get_mut(&ino.id).unwrap().references -= count;
+        self.collect(&mut state, ino.id)
+    }
+    fn access(&self, ino: FuseInode, mask: u32, options: &FuseOptions<'_>) -> Result<(), String> {
+        let state = self.live()?;
+        options.check()?;
+        let node = self.node(&state, ino)?;
+        if mask > 7 {
+            return Err(error("EINVAL", "invalid access mask"));
+        }
+        if mask & 2 != 0 && (self.mounts[node.mount].read_only || node.backing.is_none()) {
+            return Err(error("EROFS", "read-only mount"));
+        }
+        if let Some(backing) = node.backing {
+            self.mounts[node.mount]
+                .core
+                .access(backing, mask, options)?;
+        }
+        options.check()
+    }
+    fn getattr(
+        &self,
+        ino: FuseInode,
+        fh: Option<FuseFileHandle>,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseStat, String> {
+        let state = self.live()?;
+        options.check()?;
+        let node = self.node(&state, ino)?;
+        let fh = fh
+            .map(|fh| self.file(&state, ino, fh).map(|(_, file)| file.backing))
+            .transpose()?;
+        let stat = if let Some(backing) = node.backing {
+            self.mounts[node.mount].core.getattr(backing, fh, options)?
+        } else {
+            virtual_stat()
+        };
+        options.check()?;
+        Ok(stat)
+    }
+    fn open(
+        &self,
+        ino: FuseInode,
+        open: &FuseOpenOptions,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseFileHandle, String> {
+        let mut state = self.live()?;
+        options.check()?;
+        let node = self.node(&state, ino)?.clone();
+        if self.mounts[node.mount].read_only && open.access != FuseAccess::Read {
+            return Err(error("EROFS", "read-only mount"));
+        }
+        let backing = node
+            .backing
+            .ok_or_else(|| error("EISDIR", "synthetic directory"))?;
+        let id = state.allocate()?;
+        let core = &self.mounts[node.mount].core;
+        let handle = core.open(backing, open, options)?;
+        if let Err(reason) = options.check() {
+            if let Err(cleanup) = core.release(backing, handle) {
+                state.cleanup_failure.get_or_insert(cleanup);
+            }
+            return Err(reason);
+        }
+        state.nodes.get_mut(&ino.id).unwrap().opens += 1;
+        state.files.insert(
+            id,
+            File {
+                node: ino.id,
+                backing: handle,
+            },
+        );
+        Ok(FuseFileHandle {
+            scope: self.scope,
+            id,
+        })
+    }
+    fn file_info(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseFileInfo, String> {
+        let state = self.live()?;
+        options.check()?;
+        let (node, file) = self.file(&state, ino, fh)?;
+        let result =
+            self.mounts[node.mount]
+                .core
+                .file_info(node.backing.unwrap(), file.backing, options)?;
+        options.check()?;
+        Ok(result)
+    }
+    fn seek_end(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        options: &FuseOptions<'_>,
+    ) -> Result<u64, String> {
+        let state = self.live()?;
+        options.check()?;
+        let (node, file) = self.file(&state, ino, fh)?;
+        let result =
+            self.mounts[node.mount]
+                .core
+                .seek_end(node.backing.unwrap(), file.backing, options)?;
+        options.check()?;
+        Ok(result)
+    }
+    fn probe_read(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseReadiness, String> {
+        let state = self.live()?;
+        options.check()?;
+        let (node, file) = self.file(&state, ino, fh)?;
+        let result = self.mounts[node.mount].core.probe_read(
+            node.backing.unwrap(),
+            file.backing,
+            options,
+        )?;
+        options.check()?;
+        Ok(result)
+    }
+    fn read(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        offset: u64,
+        size: usize,
+        options: &FuseOptions<'_>,
+    ) -> Result<Vec<u8>, String> {
+        let state = self.live()?;
+        options.check()?;
+        let (node, file) = self.file(&state, ino, fh)?;
+        let result = self.mounts[node.mount].core.read(
+            node.backing.unwrap(),
+            file.backing,
+            offset,
+            size,
+            options,
+        )?;
+        options.check()?;
+        Ok(result)
+    }
+    fn write(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        offset: u64,
+        bytes: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<usize, String> {
+        let state = self.live()?;
+        options.check()?;
+        let (node, file) = self.file(&state, ino, fh)?;
+        if self.mounts[node.mount].read_only {
+            return Err(error("EROFS", "read-only mount"));
+        }
+        self.mounts[node.mount].core.write(
+            node.backing.unwrap(),
+            file.backing,
+            offset,
+            bytes,
+            options,
+        )
+    }
+    fn append(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        bytes: &[u8],
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseAppendResult, String> {
+        let state = self.live()?;
+        options.check()?;
+        let (node, file) = self.file(&state, ino, fh)?;
+        if self.mounts[node.mount].read_only {
+            return Err(error("EROFS", "read-only mount"));
+        }
+        self.mounts[node.mount]
+            .core
+            .append(node.backing.unwrap(), file.backing, bytes, options)
+    }
+    fn check_entries(&self, options: &FuseMutationOptions<'_>) -> Result<(), String> {
+        let state = self.live()?;
+        options.operation.check()?;
+        let selected = options
+            .entries
+            .first()
+            .map(|binding| binding.parent)
+            .or_else(|| options.ancestors.last().map(|binding| binding.ino))
+            .unwrap_or_else(|| self.root());
+        let node = self.node(&state, selected)?;
+        let (entries, ancestors) = self.guards(&state, node.mount, options)?;
+        self.mounts[node.mount]
+            .core
+            .check_entries(&FuseMutationOptions {
+                operation: options.operation.clone(),
+                entries: &entries,
+                ancestors: &ancestors,
+            })
+    }
+    fn create_anonymous(
+        &self,
+        parent: FuseInode,
+        mode: u32,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseCreatedEntry, String> {
+        let mut state = self.live()?;
+        options.check()?;
+        let node = self.node(&state, parent)?.clone();
+        if node.kind != VfsEntryKind::Directory {
+            return Err(error(
+                "ENOTDIR",
+                "anonymous file parent must be a directory",
+            ));
+        }
+        if self.mounts[node.mount].read_only || node.backing.is_none() {
+            return Err(error("EROFS", "read-only mount"));
+        }
+        let id = state.allocate()?;
+        let core = &self.mounts[node.mount].core;
+        let created = core.create_anonymous(node.backing.unwrap(), mode, options)?;
+        let backing = created.entry.ino;
+        match self.acquired(&mut state, &node, created.entry) {
+            Ok(entry) => {
+                state.nodes.get_mut(&entry.ino.id).unwrap().opens += 1;
+                state.files.insert(
+                    id,
+                    File {
+                        node: entry.ino.id,
+                        backing: created.fh,
+                    },
+                );
+                Ok(FuseCreatedEntry {
+                    entry,
+                    fh: FuseFileHandle {
+                        scope: self.scope,
+                        id,
+                    },
+                    creation: created.creation,
+                    cleanup: created.cleanup,
+                })
+            }
+            Err(reason) => {
+                if let Some(lease) = created.cleanup {
+                    if let Err(cleanup) = lease.remove(&Default::default()) {
+                        state.cleanup_failure.get_or_insert(cleanup);
+                    }
+                }
+                if let Err(cleanup) = core.release(backing, created.fh) {
+                    state.cleanup_failure.get_or_insert(cleanup);
+                }
+                if let Err(cleanup) = core.forget(backing, 1) {
+                    state.cleanup_failure.get_or_insert(cleanup);
+                }
+                Err(reason)
+            }
+        }
+    }
+    fn prepare_tree_cleanup(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        ino: FuseInode,
+        options: &FuseMutationOptions<'_>,
+    ) -> Result<Arc<dyn FuseTreeCleanup>, String> {
+        let mut state = self.live()?;
+        options.operation.check()?;
+        let node = self.mutation_parent(&state, parent, name)?;
+        let child = self.node(&state, ino)?;
+        if child.mount != node.mount || child.backing.is_none() {
+            return Err(error("EXDEV", "cleanup spans mounts"));
+        }
+        let (entries, ancestors) = self.guards(&state, node.mount, options)?;
+        let lease = self.mounts[node.mount].core.prepare_tree_cleanup(
+            node.backing.unwrap(),
+            name,
+            child.backing.unwrap(),
+            &FuseMutationOptions {
+                operation: options.operation.clone(),
+                entries: &entries,
+                ancestors: &ancestors,
+            },
+        )?;
+        if let Err(reason) = options.operation.check() {
+            if let Err(cleanup) = lease.remove(&Default::default()) {
+                state.cleanup_failure.get_or_insert(cleanup);
+            }
+            return Err(reason);
+        }
+        Ok(lease)
+    }
+    fn check_tree_cleanup(
+        &self,
+        cleanup: &Arc<dyn FuseTreeCleanup>,
+        ino: FuseInode,
+        options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        let state = self.live()?;
+        options.check()?;
+        let node = self.node(&state, ino)?;
+        self.mounts[node.mount].core.check_tree_cleanup(
+            cleanup,
+            node.backing
+                .ok_or_else(|| error("ENOTSUP", "synthetic cleanup unavailable"))?,
+            options,
+        )
+    }
+    fn remove_recursive(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseRemoveOptions<'_>,
+    ) -> Result<(), String> {
+        let state = self.live()?;
+        options.mutation.operation.check()?;
+        let node = self.mutation_parent(&state, parent, name)?;
+        let (entries, ancestors) = self.guards(&state, node.mount, &options.mutation)?;
+        self.mounts[node.mount].core.remove_recursive(
+            node.backing.unwrap(),
+            name,
+            &FuseRemoveOptions {
+                mutation: FuseMutationOptions {
+                    operation: options.mutation.operation.clone(),
+                    entries: &entries,
+                    ancestors: &ancestors,
+                },
+                expected: options.expected.clone(),
+                return_receipt: options.return_receipt,
+            },
+        )
+    }
+    fn remove_tree(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseTreeRemoveOptions<'_>,
+    ) -> Result<(), String> {
+        let state = self.live()?;
+        options.mutation.operation.check()?;
+        let node = self.mutation_parent(&state, parent, name)?;
+        let (entries, ancestors) = self.guards(&state, node.mount, &options.mutation)?;
+        self.mounts[node.mount].core.remove_tree(
+            node.backing.unwrap(),
+            name,
+            &FuseTreeRemoveOptions {
+                mutation: FuseMutationOptions {
+                    operation: options.mutation.operation.clone(),
+                    entries: &entries,
+                    ancestors: &ancestors,
+                },
+                expected: options.expected.clone(),
+            },
+        )
+    }
+    fn publish_symlink(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        target: &[u8],
+        options: &FusePublicationOptions<'_>,
+    ) -> Result<FuseEntry, String> {
+        let mut state = self.live()?;
+        options.mutation.operation.check()?;
+        let node = self.mutation_parent(&state, parent, name)?;
+        let (entries, ancestors) = self.guards(&state, node.mount, &options.mutation)?;
+        let (remove, _) = self.guards(
+            &state,
+            node.mount,
+            &FuseMutationOptions {
+                operation: options.mutation.operation.clone(),
+                entries: options.remove,
+                ancestors: &[],
+            },
+        )?;
+        let backup = if let Some(backup) = &options.backup {
+            let destination = self.mutation_parent(&state, backup.parent, &backup.name)?;
+            if destination.mount != node.mount {
+                return Err(error("EXDEV", "publication backup spans mounts"));
+            }
+            let (entries, ancestors) = self.guards(&state, node.mount, &backup.mutation)?;
+            Some((destination.backing.unwrap(), entries, ancestors))
+        } else {
+            None
+        };
+        let mapped = FusePublicationOptions {
+            mutation: FuseMutationOptions {
+                operation: options.mutation.operation.clone(),
+                entries: &entries,
+                ancestors: &ancestors,
+            },
+            expected: options.expected.clone(),
+            max_bytes: options.max_bytes,
+            mode: options.mode,
+            atime_ns: options.atime_ns,
+            mtime_ns: options.mtime_ns,
+            own_cleanup: options.own_cleanup,
+            preserve_identity: options.preserve_identity,
+            remove: &remove,
+            backup: options.backup.as_ref().zip(backup.as_ref()).map(
+                |(original, (parent, entries, ancestors))| FusePublicationBackup {
+                    mutation: FuseMutationOptions {
+                        operation: original.mutation.operation.clone(),
+                        entries,
+                        ancestors,
+                    },
+                    parent: *parent,
+                    name: original.name.clone(),
+                    expected: original.expected.clone(),
+                },
+            ),
+        };
+        let core = &self.mounts[node.mount].core;
+        let entry = core.publish_symlink(node.backing.unwrap(), name, target, &mapped)?;
+        let backing = entry.ino;
+        let result = self.acquired(&mut state, &node, entry);
+        if result.is_err() {
+            if let Err(cleanup) = core.forget(backing, 1) {
+                state.cleanup_failure.get_or_insert(cleanup);
+            }
+        }
+        result
+    }
+    fn create(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseCreateOptions<'_>,
+    ) -> Result<FuseCreatedEntry, String> {
+        let mut state = self.live()?;
+        options.mutation.operation.check()?;
+        let node = self.mutation_parent(&state, parent, name)?;
+        let (entries, ancestors) = self.guards(&state, node.mount, &options.mutation)?;
+        let mapped = FuseCreateOptions {
+            mutation: FuseMutationOptions {
+                operation: options.mutation.operation.clone(),
+                entries: &entries,
+                ancestors: &ancestors,
+            },
+            write_operation: options.write_operation,
+            expected: options.expected.clone(),
+            flag: options.flag,
+            access: options.access,
+            mode: options.mode,
+            own_cleanup: options.own_cleanup,
+        };
+        let id = state.allocate()?;
+        let core = &self.mounts[node.mount].core;
+        let created = core.create(node.backing.unwrap(), name, &mapped)?;
+        let backing = created.entry.ino;
+        match self.acquired(&mut state, &node, created.entry) {
+            Ok(entry) => {
+                state.nodes.get_mut(&entry.ino.id).unwrap().opens += 1;
+                state.files.insert(
+                    id,
+                    File {
+                        node: entry.ino.id,
+                        backing: created.fh,
+                    },
+                );
+                Ok(FuseCreatedEntry {
+                    entry,
+                    fh: FuseFileHandle {
+                        scope: self.scope,
+                        id,
+                    },
+                    creation: created.creation,
+                    cleanup: created.cleanup,
+                })
+            }
+            Err(reason) => {
+                if let Err(cleanup) = core.release(backing, created.fh) {
+                    state.cleanup_failure.get_or_insert(cleanup);
+                }
+                if let Some(lease) = created.cleanup {
+                    if let Err(cleanup) = lease.remove(&Default::default()) {
+                        state.cleanup_failure.get_or_insert(cleanup);
+                    }
+                }
+                if let Err(cleanup) = core.forget(backing, 1) {
+                    state.cleanup_failure.get_or_insert(cleanup);
+                }
+                Err(reason)
+            }
+        }
+    }
+    fn mkdir(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        mode: u32,
+        options: &FuseMkdirOptions<'_>,
+    ) -> Result<FuseDirectoryCreation, String> {
+        let mut state = self.live()?;
+        options.mutation.operation.check()?;
+        let node = self.mutation_parent(&state, parent, name)?;
+        let (entries, ancestors) = self.guards(&state, node.mount, &options.mutation)?;
+        let mapped = FuseMkdirOptions {
+            mutation: FuseMutationOptions {
+                operation: options.mutation.operation.clone(),
+                entries: &entries,
+                ancestors: &ancestors,
+            },
+            expected: options.expected.clone(),
+            materialize: options.materialize,
+            own_cleanup: options.own_cleanup,
+            restore_mode: options.restore_mode,
+        };
+        let restore_id = state.allocate()?;
+        let core = &self.mounts[node.mount].core;
+        let created = core.mkdir(node.backing.unwrap(), name, mode, &mapped)?;
+        let backing = created.entry.ino;
+        match self.acquired(&mut state, &node, created.entry) {
+            Ok(entry) => Ok(FuseDirectoryCreation {
+                entry,
+                cleanup: created.cleanup,
+                mode_restore: created
+                    .mode_restore
+                    .map(|lease| self.own_restore(restore_id, lease)),
+            }),
+            Err(reason) => {
+                if let Some(lease) = created.mode_restore {
+                    if let Err(cleanup) = lease.restore() {
+                        state.cleanup_failure.get_or_insert(cleanup);
+                    }
+                }
+                if let Some(lease) = created.cleanup {
+                    if let Err(cleanup) = lease.remove(&Default::default()) {
+                        state.cleanup_failure.get_or_insert(cleanup);
+                    }
+                }
+                if let Err(cleanup) = core.forget(backing, 1) {
+                    state.cleanup_failure.get_or_insert(cleanup);
+                }
+                Err(reason)
+            }
+        }
+    }
+    fn unlink(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseRemoveOptions<'_>,
+    ) -> Result<Option<FuseRemovalReceipt>, String> {
+        let state = self.live()?;
+        options.mutation.operation.check()?;
+        let node = self.mutation_parent(&state, parent, name)?;
+        let (entries, ancestors) = self.guards(&state, node.mount, &options.mutation)?;
+        self.mounts[node.mount].core.unlink(
+            node.backing.unwrap(),
+            name,
+            &FuseRemoveOptions {
+                mutation: FuseMutationOptions {
+                    operation: options.mutation.operation.clone(),
+                    entries: &entries,
+                    ancestors: &ancestors,
+                },
+                expected: options.expected.clone(),
+                return_receipt: options.return_receipt,
+            },
+        )
+    }
+    fn rmdir(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseRemoveOptions<'_>,
+    ) -> Result<Option<FuseRemovalReceipt>, String> {
+        let state = self.live()?;
+        options.mutation.operation.check()?;
+        let node = self.mutation_parent(&state, parent, name)?;
+        let (entries, ancestors) = self.guards(&state, node.mount, &options.mutation)?;
+        self.mounts[node.mount].core.rmdir(
+            node.backing.unwrap(),
+            name,
+            &FuseRemoveOptions {
+                mutation: FuseMutationOptions {
+                    operation: options.mutation.operation.clone(),
+                    entries: &entries,
+                    ancestors: &ancestors,
+                },
+                expected: options.expected.clone(),
+                return_receipt: options.return_receipt,
+            },
+        )
+    }
+    fn symlink(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        target: &[u8],
+        options: &FuseMutationOptions<'_>,
+    ) -> Result<FuseEntry, String> {
+        let mut state = self.live()?;
+        options.operation.check()?;
+        let node = self.mutation_parent(&state, parent, name)?;
+        let (entries, ancestors) = self.guards(&state, node.mount, options)?;
+        let core = &self.mounts[node.mount].core;
+        let entry = core.symlink(
+            node.backing.unwrap(),
+            name,
+            target,
+            &FuseMutationOptions {
+                operation: options.operation.clone(),
+                entries: &entries,
+                ancestors: &ancestors,
+            },
+        )?;
+        let backing = entry.ino;
+        let result = self.acquired(&mut state, &node, entry);
+        if result.is_err() {
+            if let Err(cleanup) = core.forget(backing, 1) {
+                state.cleanup_failure.get_or_insert(cleanup);
+            }
+        }
+        result
+    }
+    fn rename(
+        &self,
+        parent: FuseInode,
+        name: &[u8],
+        destination: FuseInode,
+        new_name: &[u8],
+        options: &FuseRenameOptions<'_>,
+    ) -> Result<(), String> {
+        let state = self.live()?;
+        options.mutation.operation.check()?;
+        let node = self.mutation_parent(&state, parent, name)?;
+        let other = self.mutation_parent(&state, destination, new_name)?;
+        if node.mount != other.mount {
+            return Err(error("EXDEV", "rename spans mounts"));
+        }
+        let (entries, ancestors) = self.guards(&state, node.mount, &options.mutation)?;
+        self.mounts[node.mount].core.rename(
+            node.backing.unwrap(),
+            name,
+            other.backing.unwrap(),
+            new_name,
+            &FuseRenameOptions {
+                mutation: FuseMutationOptions {
+                    operation: options.mutation.operation.clone(),
+                    entries: &entries,
+                    ancestors: &ancestors,
+                },
+                no_replace: options.no_replace,
+            },
+        )
+    }
+    fn link(
+        &self,
+        ino: FuseInode,
+        parent: FuseInode,
+        name: &[u8],
+        options: &FuseLinkOptions<'_>,
+    ) -> Result<FuseEntry, String> {
+        let mut state = self.live()?;
+        options.mutation.operation.check()?;
+        let node = self.mutation_parent(&state, parent, name)?;
+        let source = self.node(&state, ino)?.clone();
+        if source.mount != node.mount {
+            return Err(error("EXDEV", "link spans mounts"));
+        }
+        let (entries, ancestors) = self.guards(&state, node.mount, &options.mutation)?;
+        let core = &self.mounts[node.mount].core;
+        let entry = core.link(
+            source
+                .backing
+                .ok_or_else(|| error("EPERM", "cannot link synthetic directory"))?,
+            node.backing.unwrap(),
+            name,
+            &FuseLinkOptions {
+                mutation: FuseMutationOptions {
+                    operation: options.mutation.operation.clone(),
+                    entries: &entries,
+                    ancestors: &ancestors,
+                },
+                expected: options.expected.clone(),
+            },
+        )?;
+        let backing = entry.ino;
+        let result = self.acquired(&mut state, &node, entry);
+        if result.is_err() {
+            if let Err(cleanup) = core.forget(backing, 1) {
+                state.cleanup_failure.get_or_insert(cleanup);
+            }
+        }
+        result
+    }
+    fn setattr(
+        &self,
+        ino: FuseInode,
+        changes: &FuseAttributes,
+        fh: Option<FuseFileHandle>,
+        options: &FuseSetattrOptions<'_>,
+    ) -> Result<FuseStat, String> {
+        let state = self.live()?;
+        options.mutation.operation.check()?;
+        let node = self.node(&state, ino)?;
+        if self.mounts[node.mount].read_only || node.backing.is_none() {
+            return Err(error("EROFS", "read-only mount"));
+        }
+        let fh = fh
+            .map(|fh| self.file(&state, ino, fh).map(|(_, file)| file.backing))
+            .transpose()?;
+        let (entries, ancestors) = self.guards(&state, node.mount, &options.mutation)?;
+        self.mounts[node.mount].core.setattr(
+            node.backing.unwrap(),
+            changes,
+            fh,
+            &FuseSetattrOptions {
+                mutation: FuseMutationOptions {
+                    operation: options.mutation.operation.clone(),
+                    entries: &entries,
+                    ancestors: &ancestors,
+                },
+                expected: options.expected.clone(),
+            },
+        )
+    }
+    fn flush(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        let state = self.live()?;
+        options.check()?;
+        let (node, file) = self.file(&state, ino, fh)?;
+        self.mounts[node.mount]
+            .core
+            .flush(node.backing.unwrap(), file.backing, options)
+    }
+    fn supports_fsync(&self) -> bool {
+        self.mounts.iter().all(|mount| mount.core.supports_fsync())
+    }
+    fn fsync(
+        &self,
+        ino: FuseInode,
+        fh: FuseFileHandle,
+        data_only: bool,
+        options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        let state = self.live()?;
+        options.check()?;
+        let (node, file) = self.file(&state, ino, fh)?;
+        self.mounts[node.mount]
+            .core
+            .fsync(node.backing.unwrap(), file.backing, data_only, options)
+    }
+    fn release(&self, ino: FuseInode, fh: FuseFileHandle) -> Result<(), String> {
+        let mut state = self.live()?;
+        let (node, file) = self.file(&state, ino, fh)?;
+        state.files.remove(&fh.id);
+        state.nodes.get_mut(&ino.id).unwrap().opens -= 1;
+        let result = self.mounts[node.mount]
+            .core
+            .release(node.backing.unwrap(), file.backing);
+        let cleanup = self.collect(&mut state, ino.id);
+        match (result, cleanup) {
+            (Err(primary), Err(suppressed)) => {
+                state.cleanup_failure.get_or_insert(suppressed);
+                Err(primary)
+            }
+            (Ok(()), result) | (result, Ok(())) => result,
+        }
+    }
+    fn readlink(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
+        let state = self.live()?;
+        options.check()?;
+        let node = self.node(&state, ino)?;
+        let backing = node
+            .backing
+            .ok_or_else(|| error("EINVAL", "synthetic directory is not a symlink"))?;
+        let result = self.mounts[node.mount].core.readlink(backing, options)?;
+        options.check()?;
+        Ok(result)
+    }
+    fn opendir(
+        &self,
+        ino: FuseInode,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseDirectoryHandle, String> {
+        let mut state = self.live()?;
+        options.check()?;
+        let node = self.node(&state, ino)?.clone();
+        if node.kind != VfsEntryKind::Directory {
+            return Err(error("ENOTDIR", "mount inode is not a directory"));
+        }
+        let id = state.allocate()?;
+        let backing = node
+            .backing
+            .map(|backing| self.mounts[node.mount].core.opendir(backing, options))
+            .transpose()?;
+        if let Err(reason) = options.check() {
+            if let Some(backing) = backing {
+                if let Err(cleanup) = self.mounts[node.mount]
+                    .core
+                    .releasedir(node.backing.unwrap(), backing)
+                {
+                    state.cleanup_failure.get_or_insert(cleanup);
+                }
+            }
+            return Err(reason);
+        }
+        state.nodes.get_mut(&ino.id).unwrap().opens += 1;
+        state.directories.insert(
+            id,
+            Directory {
+                node: ino.id,
+                backing,
+                last: Position {
+                    power: 1,
+                    ..Default::default()
+                },
+                high_water: 0,
+                checkpoints: VecDeque::new(),
+            },
+        );
+        Ok(FuseDirectoryHandle {
+            scope: self.scope,
+            id,
+        })
+    }
+    fn readdir(
+        &self,
+        ino: FuseInode,
+        dh: FuseDirectoryHandle,
+        offset: u64,
+        maximum: usize,
+        options: &FuseOptions<'_>,
+    ) -> Result<FuseDirectoryPage, String> {
+        let mut state = self.live()?;
+        options.check()?;
+        let node = self.node(&state, ino)?.clone();
+        let directory = state
+            .directories
+            .get_mut(&dh.id)
+            .filter(|directory| dh.scope == self.scope && directory.node == ino.id)
+            .ok_or_else(|| error("EBADF", "foreign mount directory handle"))?;
+        if offset > directory.high_water {
+            return Err(error("EINVAL", "directory cookie was not issued"));
+        }
+        let origin = Position {
+            power: 1,
+            ..Default::default()
+        };
+        if maximum == 0 {
+            let position = if offset == 0 {
+                origin
+            } else if directory.last.ordinal == offset {
+                directory.last
+            } else {
+                directory
+                    .checkpoints
+                    .iter()
+                    .find(|p| p.ordinal == offset)
+                    .copied()
+                    .unwrap_or(origin)
+            };
+            if directory.backing.is_some() {
+                self.backing_page(&node, directory, position, 0, options)?;
+            }
+            return Ok(FuseDirectoryPage {
+                entries: vec![],
+                eof: false,
+            });
+        }
+        let mut position = origin;
+        if offset > 0 {
+            if directory.last.ordinal <= offset {
+                position = directory.last;
+            }
+            for point in &directory.checkpoints {
+                if point.ordinal <= offset && point.ordinal > position.ordinal {
+                    position = *point;
+                }
+            }
+        }
+        if node
+            .route
+            .is_some_and(|route| position.synthetic < self.routes[route].children.len())
+            && directory.backing.is_some()
+        {
+            self.backing_page(&node, directory, position, 0, options)?;
+        }
+        while position.ordinal < offset {
+            let (next, page) = self.consume(
+                &node,
+                directory,
+                position,
+                (offset - position.ordinal).min(128) as usize,
+                options,
+            )?;
+            position = next;
+            if page.eof && position.ordinal < offset {
+                return Err(error("EAGAIN", "directory changed during cookie replay"));
+            }
+        }
+        let start = position;
+        let (position, page) =
+            self.consume(&node, directory, position, maximum.min(128), options)?;
+        for point in [start, position] {
+            if point.ordinal == 0 {
+                continue;
+            }
+            directory.checkpoints.retain(|p| p.ordinal != point.ordinal);
+            directory.checkpoints.push_back(point);
+            if directory.checkpoints.len() > 32 {
+                directory.checkpoints.pop_front();
+            }
+        }
+        directory.last = position;
+        directory.high_water = directory.high_water.max(position.ordinal);
+        Ok(page)
+    }
+    fn releasedir(&self, ino: FuseInode, dh: FuseDirectoryHandle) -> Result<(), String> {
+        let mut state = self.live()?;
+        let node = self.node(&state, ino)?.clone();
+        let directory = state
+            .directories
+            .get(&dh.id)
+            .filter(|directory| dh.scope == self.scope && directory.node == ino.id)
+            .ok_or_else(|| error("EBADF", "foreign mount directory handle"))?;
+        let backing = directory.backing;
+        state.directories.remove(&dh.id);
+        state.nodes.get_mut(&ino.id).unwrap().opens -= 1;
+        let result = backing.map_or(Ok(()), |backing| {
+            self.mounts[node.mount]
+                .core
+                .releasedir(node.backing.unwrap(), backing)
+        });
+        let cleanup = self.collect(&mut state, ino.id);
+        match (result, cleanup) {
+            (Err(primary), Err(suppressed)) => {
+                state.cleanup_failure.get_or_insert(suppressed);
+                Err(primary)
+            }
+            (Ok(()), result) | (result, Ok(())) => result,
+        }
+    }
+}
+
+impl Drop for MountFuse {
+    fn drop(&mut self) {
+        // Async operations borrow the view. Once it can be dropped, release the
+        // remaining borrowed tokens; explicit destroy is required to report errors.
+        let Ok(state) = self.state.get_mut() else {
+            return;
+        };
+        for file in state.files.values() {
+            let node = &state.nodes[&file.node];
+            let _ = self.mounts[node.mount]
+                .core
+                .release(node.backing.unwrap(), file.backing);
+        }
+        for directory in state.directories.values() {
+            if let Some(backing) = directory.backing {
+                let node = &state.nodes[&directory.node];
+                let _ = self.mounts[node.mount]
+                    .core
+                    .releasedir(node.backing.unwrap(), backing);
+            }
+        }
+        for node in state.nodes.values() {
+            if node.backing_references != 0 {
+                let _ = self.mounts[node.mount]
+                    .core
+                    .forget(node.backing.unwrap(), node.backing_references);
+            }
+        }
+    }
+}

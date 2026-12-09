@@ -447,7 +447,7 @@ impl MemoryFuse {
         directory: bool,
     ) -> Result<Option<FuseRemovalReceipt>, String> {
         let mut session = self.admit()?;
-        let mut storage = self.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
+        let mut storage = self.storage.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
         let (path, current) =
             self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
         if options.expected.as_ref().is_some_and(|receipt| {
@@ -622,7 +622,7 @@ impl FuseFileSystem for MemoryFuse {
                 }
             }
             for cleanup in cleanups.values() {
-                if let Err(error) = cleanup.retire(true, &FuseOptions::default(), true) {
+                if let Err(error) = cleanup.retire(true, &FuseCleanupOptions::default(), true) {
                     if result.is_ok() {
                         result = Err(error);
                     }
@@ -905,7 +905,7 @@ impl FuseFileSystem for MemoryFuse {
 
     fn check_entries(&self, options: &FuseMutationOptions<'_>) -> Result<(), String> {
         let session = self.admit()?;
-        let storage = self.mutation_storage(&options.operation, options.observations.iter())?;
+        let storage = self.storage.mutation_storage(&options.operation, options.observations.iter())?;
         self.check_guards(&session, &storage, options)
     }
 
@@ -917,7 +917,7 @@ impl FuseFileSystem for MemoryFuse {
     ) -> FuseFuture<'a, FuseCreatedEntry> {
         Box::pin(async move {
             let mut session = self.admit()?;
-            let mut storage = self.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
+            let mut storage = self.storage.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
             let (path, current) =
                 self.mutation_location(&session, &storage, parent, name, &options.mutation, true)?;
             self.check_expected(current.as_ref(), &options.expected)?;
@@ -1040,7 +1040,7 @@ impl FuseFileSystem for MemoryFuse {
     ) -> FuseFuture<'a, FuseDirectoryCreation> {
         Box::pin(async move {
             let mut session = self.admit()?;
-            let mut storage = self.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
+            let mut storage = self.storage.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
             let (path, current) =
                 self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
             self.check_expected(current.as_ref(), &options.expected)?;
@@ -1173,7 +1173,7 @@ impl FuseFileSystem for MemoryFuse {
     ) -> FuseFuture<'a, Arc<dyn FuseTreeCleanup>> {
         Box::pin(async move {
             let mut session = self.admit()?;
-            let storage = self.mutation_storage(&options.operation, options.observations.iter())?;
+            let storage = self.storage.mutation_storage(&options.operation, options.observations.iter())?;
             let (_, current) =
                 self.mutation_location(&session, &storage, parent, name, options, false)?;
             let inode = self.inode(&session, ino)?;
@@ -1242,7 +1242,7 @@ impl FuseFileSystem for MemoryFuse {
     ) -> FuseFuture<'a, ()> {
         Box::pin(async move {
             let session = self.admit()?;
-            let mut storage = self.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
+            let mut storage = self.storage.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
             let (path, current) =
                 self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
             let current = current
@@ -1267,7 +1267,7 @@ impl FuseFileSystem for MemoryFuse {
     ) -> FuseFuture<'a, FuseEntry> {
         Box::pin(async move {
             let mut session = self.admit()?;
-            let mut storage = self.mutation_storage(&options.operation, options.observations.iter())?;
+            let mut storage = self.storage.mutation_storage(&options.operation, options.observations.iter())?;
             let (path, current) =
                 self.mutation_location(&session, &storage, parent, name, options, false)?;
             if target.is_empty() || target.contains(&0) {
@@ -1320,7 +1320,7 @@ impl FuseFileSystem for MemoryFuse {
                 return Err("ENOTSUP: symlink publication option unavailable".into());
             }
             let mut session = self.admit()?;
-            let mut storage = self.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
+            let mut storage = self.storage.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
             let (path, current) =
                 self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
             if target.is_empty() || target.contains(&0) {
@@ -1394,7 +1394,7 @@ impl FuseFileSystem for MemoryFuse {
     ) -> FuseFuture<'a, ()> {
         Box::pin(async move {
             let session = self.admit()?;
-            let mut storage = self.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
+            let mut storage = self.storage.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
             let (from, _) =
                 self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
             let (to, _) = self.mutation_location(
@@ -1422,7 +1422,7 @@ impl FuseFileSystem for MemoryFuse {
         Box::pin(async move {
             let mut session = self.admit()?;
             let source = self.inode(&session, ino)?;
-            let mut storage = self.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
+            let mut storage = self.storage.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
             let (path, current) =
                 self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
             let (node, anonymous) = match &source.pin {
@@ -1575,7 +1575,7 @@ impl FuseFileSystem for MemoryFuse {
             } else {
                 (self.inode(&session, ino)?, None)
             };
-            let mut storage = self.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
+            let mut storage = self.storage.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
             let ownership = fh.and_then(|fh| session.files[&fh.id].ownership.as_deref());
             if let Some(ownership) = ownership {
                 ownership.check(&storage)?;

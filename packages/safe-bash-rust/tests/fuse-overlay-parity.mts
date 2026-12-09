@@ -1182,3 +1182,34 @@ test("overlay renames upper special entries without reading payload", async () =
     }
   }
 });
+
+for (const directory of [false, true]) test(`overlay owned cleanup leaves later lower names visible (directory=${directory})`, async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const entry = directory ? await fs.mkdir!(fs.root, bytes("owned"), 0o755, { ownCleanup: true })
+      : await fs.create!(fs.root, bytes("owned"), { flag: "w", access: "write", ownCleanup: true });
+    if ("fh" in entry) await fs.release(entry.ino, entry.fh);
+    await fs.forget(entry.ino, 1); await entry.cleanup!.remove();
+    await writeFuseFile(lower, "/owned", bytes("later"));
+    assert.deepEqual(await readFuseFile(fs, "/owned"), bytes("later"));
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("overlay owned cleanup checks lower absence at backing removal", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem(), create = upper.create!;
+  upper.create = async (...args) => {
+    const result = await create(...args), cleanup = result.cleanup!;
+    return { ...result, cleanup: { close: () => cleanup.close(), remove: async (options) => {
+      await writeFuseFile(lower, "/owned", bytes("concurrent")); await cleanup.remove(options);
+    } } };
+  };
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    const entry = await fs.create!(fs.root, bytes("owned"), { flag: "w", access: "write", ownCleanup: true });
+    await fs.release(entry.ino, entry.fh); await fs.forget(entry.ino, 1);
+    await assert.rejects(entry.cleanup!.remove(), { code: "EAGAIN" });
+    assert.deepEqual(await readFuseFile(fs, "/owned"), new Uint8Array());
+    assert.deepEqual(await readFuseFile(lower, "/owned"), bytes("concurrent"));
+  } finally { upper.create = create; await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});

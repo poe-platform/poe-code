@@ -108,10 +108,7 @@ fn cleanup_close_cancellation_and_foreign_leases_preserve_data() {
     .unwrap();
     let cancel = safe_bash_rust::CancellationToken::new();
     cancel.cancel();
-    assert!(fuse_async::block_on(cleanup.remove(&FuseOptions {
-        cancel: Some(&cancel),
-        ..Default::default()
-    }))
+    assert!(fuse_async::block_on(cleanup.remove(&FuseCleanupOptions { operation: FuseOptions { cancel: Some(&cancel), ..Default::default() }, ..Default::default() }))
     .unwrap_err()
     .starts_with("ECANCELED:"));
     assert!(fuse_async::block_on(cleanup.remove(&Default::default()))
@@ -181,10 +178,7 @@ fn destruction_drains_caller_cleanup_without_reporting_its_cancellation_again() 
         std::thread::scope(|scope| {
             let removal = scope.spawn(|| {
                 barrier.wait();
-                fuse_async::block_on(cleanup.remove(&FuseOptions {
-                    cancel: Some(&cancel),
-                    ..Default::default()
-                }))
+                fuse_async::block_on(cleanup.remove(&FuseCleanupOptions { operation: FuseOptions { cancel: Some(&cancel), ..Default::default() }, ..Default::default() }))
             });
             barrier.wait();
             block_on(fs.destroy()).unwrap();
@@ -425,4 +419,32 @@ fn memory_destroy_closes_admission_before_polling_and_stays_closed_after_drop() 
             .unwrap_err()
             .starts_with("EBADF:")
     );
+}
+
+#[test]
+fn cleanup_rechecks_atomic_observations_and_settles_conflicts() {
+    for same_storage in [false, true] {
+        for action in ["unchanged", "insert", "destroy"] {
+            let storage = MemoryVfs::new(); let fs = storage.fuse();
+            let other = if same_storage { storage.clone() } else { MemoryVfs::new() };
+            let observed = other.fuse();
+            let entry = block_on(fs.mkdir(fs.root(), b"owned", 0o755, &FuseMkdirOptions { own_cleanup: true, ..Default::default() })).unwrap();
+            let cleanup = entry.cleanup.unwrap(); fs.forget(entry.entry.ino, 1).unwrap();
+            let observation = observed.observe(FuseAtomicCondition::Entry(&FuseEntryBinding { parent: observed.root(), name: b"racer".to_vec(), expected: None })).unwrap();
+            match action {
+                "insert" => other.write_file("/racer", b"foreign").unwrap(),
+                "destroy" => block_on(observed.destroy()).unwrap(),
+                _ => {},
+            }
+            let result = block_on(cleanup.remove(&FuseCleanupOptions { observations: &[observation], ..Default::default() }));
+            if action == "unchanged" { result.unwrap(); assert!(!storage.exists("/owned")); }
+            else {
+                assert!(result.as_ref().unwrap_err().starts_with(if action == "insert" { "EAGAIN:" } else { "EBADF:" }));
+                assert_eq!(block_on(cleanup.remove(&Default::default())), result);
+                assert!(storage.exists("/owned"));
+            }
+            block_on(fs.destroy()).unwrap();
+            block_on(observed.destroy()).unwrap();
+        }
+    }
 }

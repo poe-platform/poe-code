@@ -2973,7 +2973,7 @@ fn overlay_cleanup_settlement_and_borrowed_destruction() {
         if action == "close" { block_on(lease.close()).unwrap(); assert!(block_on(lease.remove(&Default::default())).unwrap_err().starts_with("EBADF:")); }
         if action == "cancel" {
             let cancel = safe_bash_rust::CancellationToken::new(); cancel.cancel();
-            assert!(block_on(lease.remove(&FuseOptions { cancel: Some(&cancel), ..Default::default() })).unwrap_err().starts_with("ECANCELED:"));
+            assert!(block_on(lease.remove(&FuseCleanupOptions { operation: FuseOptions { cancel: Some(&cancel), ..Default::default() }, ..Default::default() })).unwrap_err().starts_with("ECANCELED:"));
         }
         if action == "replace" {
             seed(upper.as_ref(), b"/other", b"foreign");
@@ -3168,5 +3168,25 @@ fn overlay_renames_upper_special_entries_without_reading_payload() {
             }
             fs.forget(before.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
         }
+    }
+}
+
+#[test]
+fn overlay_cleanup_of_upper_only_entry_allows_later_lower_names() {
+    for directory in [false, true] {
+        let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+        let fs = OverlayFuse::new(lower.clone(), upper).unwrap();
+        let (ino, cleanup) = if directory {
+            let entry = block_on(fs.mkdir(fs.root(), b"owned", 0o755, &FuseMkdirOptions { own_cleanup: true, ..Default::default() })).unwrap();
+            (entry.entry.ino, entry.cleanup.unwrap())
+        } else {
+            let entry = block_on(fs.create(fs.root(), b"owned", &FuseCreateOptions { own_cleanup: true, ..Default::default() })).unwrap();
+            fs.release(entry.entry.ino, entry.fh, &Default::default()).unwrap();
+            (entry.entry.ino, entry.cleanup.unwrap())
+        };
+        fs.forget(ino, 1).unwrap(); block_on(cleanup.remove(&Default::default())).unwrap();
+        seed(lower.as_ref(), b"/owned", b"later");
+        assert_eq!(block_on(read_fuse_file(&fs, b"/owned", &Default::default())).unwrap(), b"later");
+        block_on(fs.destroy()).unwrap();
     }
 }

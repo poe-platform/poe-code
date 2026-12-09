@@ -89,7 +89,7 @@ impl MemoryTreeCleanup {
     pub(super) fn retire(
         &self,
         remove: bool,
-        options: &FuseOptions<'_>,
+        options: &FuseCleanupOptions<'_>,
         destruction: bool,
     ) -> Result<(), String> {
         let mut state = self
@@ -112,12 +112,7 @@ impl MemoryTreeCleanup {
             if !remove {
                 return Ok(());
             }
-            options.check()?;
-            let mut storage = self
-                .storage
-                .state
-                .write()
-                .map_err(|_| "EIO: storage lock poisoned")?;
+            let mut storage = self.storage.mutation_storage(&options.operation, options.observations.iter())?;
             let parent = state
                 .parent
                 .as_ref()
@@ -176,10 +171,10 @@ impl MemoryTreeCleanup {
 }
 
 impl FuseTreeCleanup for MemoryTreeCleanup {
-    fn remove<'a>(&'a self, options: &'a FuseOptions<'a>) -> FuseFuture<'a, ()> {
+    fn remove<'a>(&'a self, options: &'a FuseCleanupOptions<'a>) -> FuseFuture<'a, ()> {
         Box::pin(async move { self.retire(true, options, false) })
     }
     fn close(&self) -> FuseFuture<'_, ()> {
-        Box::pin(async move { self.retire(false, &FuseOptions::default(), false) })
+        Box::pin(async move { self.retire(false, &FuseCleanupOptions::default(), false) })
     }
 }

@@ -384,6 +384,13 @@ pub struct FuseRemoveOptions<'a> {
     pub return_receipt: bool,
 }
 
+#[derive(Default)]
+pub struct FuseCleanupOptions<'a> {
+    pub operation: FuseOptions<'a>,
+    /// Conditions checked atomically with removal of the owned binding.
+    pub observations: &'a [FuseAtomicObservation],
+}
+
 /// One-shot ownership of a previously acquired tree. Close keeps its data;
 /// remove checks the retained binding. Repeated calls return settled results.
 /// The lease is independent of borrowed views, including their destruction.
@@ -394,7 +401,7 @@ pub struct FuseRemoveOptions<'a> {
 /// the lease active for another call or destruction to resume. Providers keep
 /// required authority across suspension and subscribe to cancellation wakeups.
 pub trait FuseTreeCleanup: std::fmt::Debug + Send + Sync {
-    fn remove<'a>(&'a self, options: &'a FuseOptions<'a>) -> FuseFuture<'a, ()>;
+    fn remove<'a>(&'a self, options: &'a FuseCleanupOptions<'a>) -> FuseFuture<'a, ()>;
     fn close(&self) -> FuseFuture<'_, ()>;
 }
 

@@ -275,7 +275,7 @@ export interface OpenFuseFileOptions extends Omit<WriteFileOptions, "flag"> {
 
 export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
   options: OpenFuseFileOptions): Promise<FuseCreatedEntry & Pick<ResolvedFusePath, "canonicalPath" | "ancestors"> & { release(): Promise<void> }> {
-  const { signal, mode, flag, writeOperation, access = flag === "r" ? "read" : "write", noFollow, ownCleanup, cleanupFailures } = options;
+  const { signal, pathLimits, mode, flag, writeOperation, access = flag === "r" ? "read" : "write", noFollow, ownCleanup, cleanupFailures } = options;
   const root = Object.prototype.hasOwnProperty.call(options, "root") ? options.root : undefined;
   signal?.throwIfAborted();
   if (!["r", "w", "wx", "a", "ax"].includes(flag) || !["read", "write", "readwrite"].includes(access)
@@ -308,7 +308,7 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
   })();
   try {
     resolved = await walkFusePath(fs, bytes, { ...(signal === undefined ? {} : { signal }),
-      ...(root === undefined ? {} : { root }), followFinal: !exclusive && !noFollow }, flag === "r" ? undefined : async (parent, name) => {
+      ...(root === undefined ? {} : { root }), ...(pathLimits === undefined ? {} : { pathLimits }), followFinal: !exclusive && !noFollow }, flag === "r" ? undefined : async (parent, name) => {
       const create = fs.create!;
       signal?.throwIfAborted();
       const receipt = await create.call(fs, parent, name, { flag, access, ...(writeOperation === undefined ? {} : { writeOperation }), ...(mode === undefined ? {} : { mode }), ...(signal === undefined ? {} : { signal }), ...(ownCleanup ? { ownCleanup: true } : {}) });
@@ -416,7 +416,7 @@ async function* readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStre
   const chunkSize = options.chunkSize ?? 65536;
   if (!nonnegative(start) || !nonnegative(end) || end < start || !nonnegative(chunkSize) || chunkSize === 0) fail("EINVAL", "readStream");
   const root = Object.prototype.hasOwnProperty.call(options, "root") ? options.root : undefined;
-  const resolved = await resolveFusePath(fs, path, { ...controls, ...(root === undefined ? {} : { root }), followFinal: !options.noFollow });
+  const resolved = await resolveFusePath(fs, path, { ...controls, ...(root === undefined ? {} : { root }), ...(options.pathLimits === undefined ? {} : { pathLimits: options.pathLimits }), followFinal: !options.noFollow });
   let fh: FuseFileHandle | undefined;
   let failed = false;
   try {
@@ -486,9 +486,9 @@ export function readFuseFileStream(fs: FuseFileSystem, path: FusePath, options: 
 export async function readFuseFile(fs: FuseFileSystem, path: FusePath, options: ReadFileOptions & Pick<OpenFuseFileOptions, "access" | "root" | "noFollow"> = {}): Promise<Uint8Array> {
   const signal = options.signal;
   signal?.throwIfAborted();
-  const { noFollow } = options;
+  const { noFollow, pathLimits } = options;
   const root = Object.prototype.hasOwnProperty.call(options, "root") ? options.root : undefined;
-  const controls = { ...(signal === undefined ? {} : { signal }), ...(options.access === undefined ? {} : { access: options.access }), ...(root === undefined ? {} : { root }), ...(noFollow === undefined ? {} : { noFollow }) };
+  const controls = { ...(signal === undefined ? {} : { signal }), ...(options.access === undefined ? {} : { access: options.access }), ...(root === undefined ? {} : { root }), ...(noFollow === undefined ? {} : { noFollow }), ...(pathLimits === undefined ? {} : { pathLimits }) };
   const maximum = options.maxBytes ?? Infinity;
   if (maximum !== Infinity && !nonnegative(maximum)) fail("EINVAL", "readFile");
   const chunks: Uint8Array[] = [];

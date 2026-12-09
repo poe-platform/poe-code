@@ -894,3 +894,39 @@ test("overlay rmdir matches merged permission error precedence", async () => {
     const retained = await fs.lookup(fs.root, bytes("sealed")); await fs.forget(retained.ino, 1); await fs.forget(parent.ino, 1);
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+
+test("overlay rename moves retained file and preserves old readers", async () => {
+  for (const inUpper of [false, true]) {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    await writeFuseFile(lower, "/source", bytes("source")); await writeFuseFile(lower, "/target", bytes("target"));
+    if (inUpper) await writeFuseFile(upper, "/source", bytes("source"));
+    const fs = createOverlayFuseFileSystem({ lower, upper });
+    try {
+      const source = await fs.lookup(fs.root, bytes("source")), target = await fs.lookup(fs.root, bytes("target"));
+      const oldSource = await fs.open(source.ino, { access: "read" }), oldTarget = await fs.open(target.ino, { access: "read" });
+      await fs.rename!(fs.root, bytes("source"), fs.root, bytes("target"));
+      await assert.rejects(fs.lookup(fs.root, bytes("source")), { code: "ENOENT" });
+      const moved = await fs.lookup(fs.root, bytes("target")); assert.equal(moved.ino, source.ino);
+      assert.deepEqual(await readFuseFile(fs, "/target"), bytes("source"));
+      assert.deepEqual(await fs.read(source.ino, oldSource, 0n, 64), bytes("source")); assert.deepEqual(await fs.read(target.ino, oldTarget, 0n, 64), bytes("target"));
+      await fs.unlink!(fs.root, bytes("target")); await assert.rejects(fs.lookup(fs.root, bytes("target")), { code: "ENOENT" });
+      assert.deepEqual(await readFuseFile(lower, "/source"), bytes("source"));
+      await fs.release(source.ino, oldSource); await fs.release(target.ino, oldTarget); await fs.forget(source.ino, 2); await fs.forget(target.ino, 1);
+    } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+  }
+});
+
+test("overlay rename moves symlinks without following and refuses noReplace", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const source = await lower.symlink!(lower.root, bytes("source"), bytes("missing")); await lower.forget(source.ino, 1);
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    await fs.rename!(fs.root, bytes("source"), fs.root, bytes("renamed"));
+    const named = await fs.lookup(fs.root, bytes("renamed")); assert.deepEqual(await fs.readlink(named.ino), bytes("missing"));
+    const alias = await fs.link!(named.ino, fs.root, bytes("alias"));
+    await assert.rejects(fs.rename!(fs.root, bytes("renamed"), fs.root, bytes("alias"), { noReplace: true }), { code: "EEXIST" });
+    const retained = await fs.lookup(fs.root, bytes("renamed")); assert.deepEqual(await fs.readlink(retained.ino), bytes("missing"));
+    await fs.forget(retained.ino, 1); await fs.forget(named.ino, 1); await fs.forget(alias.ino, 1);
+  } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});

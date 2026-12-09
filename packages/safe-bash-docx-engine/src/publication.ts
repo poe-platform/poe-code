@@ -52,6 +52,13 @@ function sinkMethod<T>(sink: object, key: string): T | undefined {
 }
 
 export interface PublicationInput { readonly path: string; readonly stat: FuseStat }
+export const publicationInputStatKeys = [
+  "type", "size", "allocatedBytes", "nlink", "mode", "uid", "gid", "atimeNs", "mtimeNs", "ctimeNs",
+  "implicitDirectory", "revision", "conditionalRemoval", "treeRemoval", "recursiveRemoval", "treeCleanup",
+  "anonymousFiles", "atomicPublication", "preserveIdentityPublication", "identityDomain", "dev", "ino",
+  "changeVersion", "permissions", "rdevMajor", "rdevMinor", "ioBlockSize", "preferredIoBlockSize",
+  "birthtimeNs", "filesystemType"
+] as const satisfies readonly (keyof FuseStat)[];
 export interface PublicationOptions {
   readonly input?: PublicationInput;
   readonly output?: string;

@@ -22,7 +22,7 @@ import { parseDocumentXml, type XmlElement } from "./package-xml.js";
 import { DocumentXmlEditor, editActiveRelationshipXml, UnsupportedEditError } from "./xml-write.js";
 import { documentDialects, dialectForNamespace } from "./dialect.js";
 import { relativePartTarget, asciiKey } from "./part-uri.js";
-import { assertDocumentEditable, publishDocumentArchive } from "./publication.js";
+import { assertDocumentEditable, publicationInputStatKeys, publishDocumentArchive } from "./publication.js";
 import { LocationIndex, addressKey } from "./location-index.js";
 import { measurePackageResourceSerialization } from "./ancillary-resources.js";
 import type { PublicationContext, PublicationInput } from "./publication.js";
@@ -80,28 +80,7 @@ export async function replaceDocumentImage(
       ![Object.prototype, null].includes(Object.getPrototypeOf(request.input.stat))
     )
       throw new InputTypeError("Expected a closed file stat.");
-    closedRecord(request.input.stat, [
-      "type",
-      "filesystemType",
-      "size",
-      "allocatedBytes",
-      "ioBlockSize",
-      "preferredIoBlockSize",
-      "mode",
-      "mtimeNs",
-      "atimeNs",
-      "ctimeNs",
-      "birthtimeNs",
-      "revision",
-      "identityDomain", "permissions", "conditionalRemoval", "treeRemoval", "treeCleanup", "anonymousFiles", "atomicPublication", "preserveIdentityPublication",
-      "ino",
-      "dev",
-      "rdevMajor",
-      "rdevMinor",
-      "nlink",
-      "uid",
-      "gid"
-    ]);
+    closedRecord(request.input.stat, publicationInputStatKeys);
     request = { ...request, input: { path: request.input.path, stat: { ...request.input.stat } } };
   }
   const settings = archiveSettings(context),

@@ -67,8 +67,8 @@ impl FuseFileSystem for Provider {
             .getattr(ino, fh, options)
             .map(|stat| self.capabilities(stat))
     }
-    fn access(&self, ino: FuseInode, mask: u32, options: &FuseOptions<'_>) -> Result<(), String> {
-        self.observe(options);
+    fn access(&self, ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String> {
+        self.observe(&options.operation);
         self.inner.access(ino, mask, options)
     }
     fn lookup(

@@ -175,7 +175,7 @@ impl FuseFileSystem for ObservedFs {
         }
         Ok(())
     }
-    fn access(&self, ino: FuseInode, mask: u32, options: &FuseOptions<'_>) -> Result<(), String> {
+    fn access(&self, ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String> {
         self.inner.access(ino, mask, options)
     }
     fn getattr(

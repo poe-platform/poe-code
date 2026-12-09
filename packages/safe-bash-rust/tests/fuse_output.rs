@@ -247,7 +247,6 @@ impl FuseFileSystem for PartialFs {
     }
     delegate! {
         forget(ino: FuseInode, count: u64) -> Result<(), String>;
-        access(ino: FuseInode, mask: u32, options: &FuseOptions<'_>) -> Result<(), String>;
         unlink(parent: FuseInode, name: &[u8], options: &FuseRemoveOptions<'_>) -> Result<Option<FuseRemovalReceipt>, String>;
         file_info(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseFileInfo, String>;
         seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;
@@ -257,6 +256,20 @@ impl FuseFileSystem for PartialFs {
         opendir(ino: FuseInode, options: &FuseOptions<'_>) -> Result<FuseDirectoryHandle, String>;
         readdir(ino: FuseInode, dh: FuseDirectoryHandle, offset: u64, max_entries: usize, options: &FuseOptions<'_>) -> Result<FuseDirectoryPage, String>;
         releasedir(ino: FuseInode, dh: FuseDirectoryHandle) -> Result<(), String>;
+    }
+    fn access(
+        &self,
+        ino: FuseInode,
+        mask: u32,
+        options: &FuseAccessOptions<'_>,
+    ) -> Result<(), String> {
+        if let Some(request) = options.synchronization {
+            self.synchronizations.lock().unwrap().push(request);
+            if !self.sync_supported {
+                return Err("ENOTSUP: synchronization unavailable".into());
+            }
+        }
+        self.inner.access(ino, mask, options)
     }
     fn open(
         &self,
@@ -893,6 +906,33 @@ fn mixed_mount_sync_checks_the_destination_before_effects() {
                 inner.clone()
             };
             let prefix = if nested { "/outer" } else { "" };
+            let mut supported_parent = resolve_fuse_path(
+                fs.as_ref(),
+                format!("{prefix}/").as_bytes(),
+                &Default::default(),
+            )
+            .unwrap();
+            let mut unsupported_parent = resolve_fuse_path(
+                fs.as_ref(),
+                format!("{prefix}/no-sync").as_bytes(),
+                &Default::default(),
+            )
+            .unwrap();
+            for synchronization in [FuseSynchronization::Data, FuseSynchronization::All] {
+                let admission = FuseAccessOptions {
+                    synchronization: Some(synchronization),
+                    ..Default::default()
+                };
+                fs.access(supported_parent.entry.ino, 2, &admission)
+                    .unwrap();
+                assert!(
+                    fs.access(unsupported_parent.entry.ino, 2, &admission)
+                        .unwrap_err()
+                        .starts_with("ENOTSUP:")
+                );
+            }
+            supported_parent.forget().unwrap();
+            unsupported_parent.forget().unwrap();
             let options = OpenFuseOutputOptions {
                 sync: true,
                 ..Default::default()
@@ -995,6 +1035,8 @@ fn mixed_mount_sync_checks_the_destination_before_effects() {
             assert_eq!(
                 *supported.synchronizations.lock().unwrap(),
                 [
+                    FuseSynchronization::Data,
+                    FuseSynchronization::All,
                     FuseSynchronization::All,
                     FuseSynchronization::All,
                     FuseSynchronization::Data,

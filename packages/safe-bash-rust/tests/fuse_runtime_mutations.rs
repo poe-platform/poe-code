@@ -335,7 +335,7 @@ impl FuseFileSystem for RacingRemoval {
         Ok(result)
     }
     delegate! {
-        access(ino: FuseInode, mask: u32, options: &FuseOptions<'_>) -> Result<(), String>;
+        access(ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String>;
         open(ino: FuseInode, open: &FuseOpenOptions, options: &FuseOptions<'_>) -> Result<FuseFileHandle, String>;
         file_info(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseFileInfo, String>;
         seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;

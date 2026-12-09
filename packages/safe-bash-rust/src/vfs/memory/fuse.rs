@@ -670,10 +670,10 @@ impl FuseFileSystem for MemoryFuse {
         Ok(())
     }
 
-    fn access(&self, ino: FuseInode, mask: u32, options: &FuseOptions<'_>) -> Result<(), String> {
+    fn access(&self, ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String> {
         let session = self.admit()?;
         let inode = self.inode(&session, ino)?;
-        options.check()?;
+        options.operation.check()?;
         if mask > 7 {
             return Err("EINVAL: invalid access mask".into());
         }

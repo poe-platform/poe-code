@@ -427,8 +427,11 @@ export function createS3FuseFileSystem(options: S3FileSystemOptions, admit: (opt
       const node = inode(parent), other = inode(destination), from = childKey(node, name(input)), to = childKey(other, name(target));
       if (!client.capabilities?.conditionalDelete || !client.capabilities?.conditionalCopy || options.allowNonAtomicRename === false) throw new FsError('ENOTSUP');
       return run(node, controls, () => run(other, controls, async () => {
-        if (from === to) return;
         const source = await lookup(from, controls);
+        if (from === to) {
+          if (controls.noReplace) throw new FsError('EEXIST');
+          return;
+        }
         if (source.type === 'directory' && to.startsWith(source.key)) throw new FsError('EINVAL');
         const objects = source.type === 'file' ? [{ Key: source.key, ETag: source.metadata.ETag }] : (await listing(source.key, controls)).contents;
         let existing: Awaited<ReturnType<typeof lookup>> | undefined;

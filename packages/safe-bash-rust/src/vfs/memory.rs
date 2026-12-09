@@ -143,15 +143,6 @@ struct MemoryFile {
 }
 
 impl MemoryFile {
-    // An open stream owns its allocation independently of this inode's next contents.
-    fn reclaimable_bytes(&self) -> usize {
-        if Arc::strong_count(&self.data) == 1 {
-            self.data.len()
-        } else {
-            0
-        }
-    }
-
     fn resize_data(&mut self, size: usize) -> Result<&mut Vec<u8>, String> {
         if Arc::get_mut(&mut self.data).is_none() {
             let mut detached = Vec::new();
@@ -185,32 +176,21 @@ impl MemoryFile {
 }
 
 struct StreamSnapshot {
-    data: Option<Arc<Vec<u8>>>,
+    data: Arc<Vec<u8>>,
     file: RetainedFile,
 }
 
 impl super::FileReadHandle for StreamSnapshot {
     fn stat(&self) -> Result<FileStat, String> {
         let mut st = self.file.stat();
-        st.size = self.data.as_ref().unwrap().len();
+        st.size = self.data.len();
         Ok(st)
     }
 
     fn read(&self, position: u64, maximum: usize) -> Result<Vec<u8>, String> {
-        let data = self.data.as_ref().unwrap();
+        let data = &self.data;
         let start = position.min(data.len() as u64) as usize;
         Ok(data[start..start.saturating_add(maximum).min(data.len())].to_vec())
-    }
-}
-
-impl Drop for StreamSnapshot {
-    fn drop(&mut self) {
-        let mut state = self.file.fs.state.write().unwrap();
-        // Release under the same lock used to detach writes so the last owner
-        // of an old version returns its bytes to the filesystem exactly once.
-        if let Some(data) = Arc::into_inner(self.data.take().unwrap()) {
-            state.total_bytes -= data.len();
-        }
     }
 }
 
@@ -334,6 +314,8 @@ struct MemoryState {
     files: HashMap<u64, MemoryFile>,
     extra_links: HashMap<u64, LinkGroup>,
     child_dirs: HashMap<String, usize>,
+    // Current inode sizes, including unlinked retained inodes. Old stream
+    // allocations belong to retained-memory accounting, not logical capacity.
     total_bytes: usize,
     staged_entries: usize,
     anonymous_entries: usize,
@@ -680,7 +662,7 @@ impl MemoryVfs {
         }
         inode.atime_ms = super::now_ms();
         Ok(StreamSnapshot {
-            data: Some(inode.data.clone()),
+            data: inode.data.clone(),
             file,
         })
     }
@@ -1206,8 +1188,7 @@ impl MemoryVfs {
         if new_len > state.limits.max_file_bytes {
             return Err("EFBIG: file size budget exceeded".to_string());
         }
-        let reclaimed = existing.map_or(0, |ino| state.files[&ino].reclaimable_bytes());
-        let next_total = (state.total_bytes - reclaimed)
+        let next_total = (state.total_bytes - old_len)
             .checked_add(new_len)
             .ok_or("ENOSPC: byte limit exceeded")?;
         if next_total > state.limits.max_total_bytes {
@@ -2490,7 +2471,7 @@ impl SafeBashFs for MemoryVfs {
                 Ok(Box::new(move |chunk| {
                     chunk.clear();
                     if let Some(stream) = &snapshot {
-                        let data = stream.data.as_ref().unwrap();
+                        let data = &stream.data;
                         let end = data.len().min(offset + size);
                         chunk.extend_from_slice(&data[offset..end]);
                         offset = end;
@@ -3475,7 +3456,7 @@ impl SafeBashFs for MemoryVfs {
 
     fn replace_entries(&self, entries: &[VfsFileEntry]) -> Result<(), String> {
         let mut current = self.state.write().map_err(|e| e.to_string())?;
-        // Detached versions held by streams also survive replacement of the namespace.
+        // Inodes held by streams and handles survive replacement of the namespace.
         let released: usize = current
             .files
             .values()
@@ -4136,7 +4117,7 @@ mod tests {
     }
 
     #[test]
-    fn file_streams_retain_one_version_and_its_quota_until_the_last_reader_closes() {
+    fn file_streams_retain_one_version_without_charging_old_bytes_to_logical_capacity() {
         let fs = MemoryVfs::new();
         fs.write_file("/file", b"abcd").unwrap();
         fs.hard_link("/file", "/alias").unwrap();
@@ -4147,13 +4128,7 @@ mod tests {
         let mut chunk = Vec::new();
         first(&mut chunk).unwrap();
         assert_eq!(chunk, b"ab");
-        fs.set_max_total_bytes(7);
-        assert!(
-            fs.write_file("/alias", b"wxyz")
-                .unwrap_err()
-                .starts_with("ENOSPC")
-        );
-        fs.set_max_total_bytes(8);
+        fs.set_max_total_bytes(4);
         fs.write_file("/alias", b"wxyz").unwrap();
         first(&mut chunk).unwrap();
         assert_eq!(chunk, b"cd");
@@ -4174,6 +4149,7 @@ mod tests {
         );
         drop(second);
         fs.replace_entries(&entries).unwrap();
+        fs.set_max_total_bytes(8);
         fs.write_file("/new", b"more").unwrap();
     }
 
@@ -4183,13 +4159,8 @@ mod tests {
         fs.write_file("/f", b"abcd").unwrap();
         let descriptor = fs.retain_file("/f").unwrap();
         let mut stream = fs.open_chunks("/f").unwrap();
-        fs.set_max_total_bytes(6);
-        assert!(
-            descriptor
-                .write(Some(1), b"X")
-                .unwrap_err()
-                .starts_with("ENOSPC")
-        );
+        fs.set_max_total_bytes(4);
+        descriptor.write(Some(1), b"X").unwrap();
         descriptor.truncate(2).unwrap();
         descriptor.write(Some(1), b"X").unwrap();
         let mut original = Vec::new();
@@ -4197,7 +4168,7 @@ mod tests {
         assert_eq!(original, b"abcd");
         assert_eq!(descriptor.read(0, 10), b"aX");
         drop(stream);
-        descriptor.write(None, b"1234").unwrap();
+        descriptor.write(None, b"12").unwrap();
     }
 
     #[test]

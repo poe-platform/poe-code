@@ -377,7 +377,7 @@ impl MemoryFuse {
                         && storage.files[ino].opens == 0
                         && !storage.extra_links.contains_key(ino)) =>
             {
-                storage.files[ino].reclaimable_bytes()
+                storage.files[ino].data.len()
             }
             _ => 0,
         };
@@ -407,7 +407,7 @@ impl MemoryFuse {
                 return Err("EINVAL: identity preservation requires a regular file".into());
             };
             let data = Arc::new(std::mem::take(stage));
-            let old_size = storage.files[&ino].reclaimable_bytes();
+            let old_size = storage.files[&ino].data.len();
             storage.total_bytes = storage.total_bytes - old_size + data.len();
             let file = storage.files.get_mut(&ino).unwrap();
             file.data = data;

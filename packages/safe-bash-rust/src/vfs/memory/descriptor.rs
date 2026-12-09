@@ -233,7 +233,7 @@ impl RetainedFile {
         }
         let file = state.files.get_mut(&self.ino).unwrap();
         let old = file.data.len();
-        let total = (state.total_bytes - file.reclaimable_bytes())
+        let total = (state.total_bytes - file.data.len())
             .checked_add(size)
             .ok_or("ENOSPC: byte limit exceeded")?;
         if total > state.limits.max_total_bytes {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { createMountFuseFileSystem, FsError } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { createMountFuseFileSystem, FsError, mkdirFusePath, readFuseDirectory, readFuseFile, renameFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { bindFileOutputBudget } from "safe-bash-contracts/filesystem-output";
 import type { CommandContext } from "safe-bash-contracts";
 import { toByteSource } from "safe-bash-contracts";
@@ -10,8 +10,7 @@ import { headerBytes } from "./format.js";
 
 for (const mounted of [false, true]) for (const unavailable of ["method", "admission"] as const) {
   test(`tar rejects unsupported extraction before directory effects: mounted=${mounted}, unavailable=${unavailable}`, async () => {
-    const backing = createMemoryFileSystem(), outer = createMemoryFileSystem();
-    const core = backing.fuse!;
+    const core = createMemoryFuseFileSystem(), outer = createMemoryFuseFileSystem();
     let mutations = 0, archiveLookups = 0, retained = 0;
     const target: CommandContext["fs"] = { ...core,
       async lookup(...args: Parameters<typeof core.lookup>) {
@@ -30,12 +29,12 @@ for (const mounted of [false, true]) for (const unavailable of ["method", "admis
     };
     if (unavailable === "method") delete target.publish;
     const fs = mounted ? createMountFuseFileSystem([
-      { path: "/", core: outer.fuse!, readOnly: false }, { path: "/host", core: target, readOnly: false },
+      { path: "/", core: outer, readOnly: false }, { path: "/host", core: target, readOnly: false },
     ]) : target;
     const entry = { name: "package/", type: "5", linkname: "", size: 0, mode: 0o755, uid: 0, gid: 0, mtime: 0 };
     const archive = Buffer.concat([headerBytes(entry), headerBytes({ ...entry, name: "package/file", type: "0", size: 7 }),
       Buffer.from("payload"), new Uint8Array(505), new Uint8Array(1024)]);
-    await backing.writeFile("/archive.tar", archive);
+    await writeFuseFile(core, "/archive.tar", archive);
     try {
       for (const args of [["xf", "-"], ["xf", "archive.tar"], ["xf", "-", "--one-top-level=top"], ["tf", "-"], ["xOf", "-"]]) {
         let stdout = "", stderr = "";
@@ -47,21 +46,22 @@ for (const mounted of [false, true]) for (const unavailable of ["method", "admis
         assert.equal(result.exitCode, args[0] === "xf" ? 2 : 0, stderr);
         if (args[0] === "tf") assert.equal(stdout, "package/\npackage/file\n");
         if (args[0] === "xOf") assert.equal(stdout, "payload");
-        assert.deepEqual((await backing.readdir("/")).map(entry => entry.name), ["archive.tar"]);
+        assert.deepEqual((await readFuseDirectory(core, "/")).map(entry => new TextDecoder().decode(entry.name)), ["archive.tar"]);
         assert.equal(mutations, 0);
         assert.equal(archiveLookups, 0);
         assert.equal(retained, 0);
       }
-    } finally { if (mounted) await fs.destroy(); await core.destroy(); await outer.fuse!.destroy(); }
+    } finally { if (mounted) await fs.destroy(); await core.destroy(); await outer.destroy(); }
   });
 }
 
-test("tar creates and reads an archive through the inode filesystem", async () => {
-  const backing = createMemoryFileSystem();
-  await backing.writeFile("/note", new TextEncoder().encode("archive bytes"));
+test("tar creates and reads an archive through the inode filesystem", async t => {
+  const core = createMemoryFuseFileSystem();
+  t.after(() => core.destroy());
+  await writeFuseFile(core, "/note", new TextEncoder().encode("archive bytes"));
   const run = async (args: string[]) => {
     let stdout = "", stderr = "";
-    const result = await createTarCommand().execute({ command: "tar", args, fs: backing.fuse!, cwd: "/", env: {},
+    const result = await createTarCommand().execute({ command: "tar", args, fs: core, cwd: "/", env: {},
       stdin: toByteSource(""), signal: new AbortController().signal,
       inputBudget: { maxBytes: Infinity, check() {} },
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
@@ -72,20 +72,20 @@ test("tar creates and reads an archive through the inode filesystem", async () =
   };
   await run(["cf", "archive.tar", "note"]);
   assert.equal(await run(["xOf", "archive.tar"]), "archive bytes");
-  await backing.mkdir("/out");
+  await mkdirFusePath(core, "/out");
   await run(["xf", "archive.tar", "-C", "/out"]);
-  assert.equal(new TextDecoder().decode(await backing.readFile("/out/note")), "archive bytes");
-  await backing.writeFile("/next", new TextEncoder().encode("more"));
+  assert.equal(new TextDecoder().decode(await readFuseFile(core, "/out/note")), "archive bytes");
+  await writeFuseFile(core, "/next", new TextEncoder().encode("more"));
   await run(["rf", "archive.tar", "next"]);
   assert.equal(await run(["tf", "archive.tar"]), "note\nnext\n");
 });
 
-test("tar refuses publication after an extraction ancestor is moved", async () => {
-  const backing = createMemoryFileSystem();
-  await backing.writeFile("/note", new TextEncoder().encode("new bytes"));
-  await backing.mkdir("/out");
-  await backing.writeFile("/out/note", new TextEncoder().encode("original bytes"));
-  const core = backing.fuse!;
+test("tar refuses publication after an extraction ancestor is moved", async t => {
+  const core = createMemoryFuseFileSystem();
+  t.after(() => core.destroy());
+  await writeFuseFile(core, "/note", new TextEncoder().encode("new bytes"));
+  await mkdirFusePath(core, "/out");
+  await writeFuseFile(core, "/out/note", new TextEncoder().encode("original bytes"));
   let move = false;
   const view = new Proxy(core, { get(target, property) {
     if (property === "publish") return async (...args: Parameters<NonNullable<typeof core.publish>>) => {
@@ -94,8 +94,8 @@ test("tar refuses publication after an extraction ancestor is moved", async () =
         for await (const bytes of source) {
           if (move) {
             move = false;
-            await backing.rename("/out", "/moved");
-            await backing.mkdir("/out");
+            await renameFusePath(core, "/out", "/moved");
+            await mkdirFusePath(core, "/out");
           }
           yield bytes;
         }
@@ -118,19 +118,20 @@ test("tar refuses publication after an extraction ancestor is moved", async () =
   const result = await run(["xf", "archive.tar", "-C", "/out"]);
   assert.equal(result.exitCode, 2, result.stderr);
   assert.match(result.stderr, /EAGAIN/u);
-  assert.equal(new TextDecoder().decode(await backing.readFile("/moved/note")), "original bytes");
-  assert.deepEqual(await backing.readdir("/out"), []);
+  assert.equal(new TextDecoder().decode(await readFuseFile(core, "/moved/note")), "original bytes");
+  assert.deepEqual(await readFuseDirectory(core, "/out"), []);
 });
 
 for (const operation of ["create", "extract", "append"] as const) {
-  test(`tar ${operation} rejects file output over budget without changing its destination`, async () => {
-    const backing = createMemoryFileSystem();
-    await backing.writeFile("/note", new TextEncoder().encode("archive bytes"));
-    await backing.mkdir("/out");
-    await backing.writeFile("/out/note", new TextEncoder().encode("original bytes"));
+  test(`tar ${operation} rejects file output over budget without changing its destination`, async t => {
+    const core = createMemoryFuseFileSystem();
+    t.after(() => core.destroy());
+    await writeFuseFile(core, "/note", new TextEncoder().encode("archive bytes"));
+    await mkdirFusePath(core, "/out");
+    await writeFuseFile(core, "/out/note", new TextEncoder().encode("original bytes"));
     const run = async (args: string[], registerCleanup?: CommandContext["registerCleanup"]) => {
       let stderr = "";
-      const result = await createTarCommand().execute({ command: "tar", args, fs: backing.fuse!, cwd: "/", env: {},
+      const result = await createTarCommand().execute({ command: "tar", args, fs: core, cwd: "/", env: {},
         stdin: toByteSource(""), signal: new AbortController().signal,
         ...(registerCleanup === undefined ? {} : { registerCleanup }),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -138,14 +139,14 @@ for (const operation of ["create", "extract", "append"] as const) {
       return { ...result, stderr };
     };
     assert.equal((await run(["cf", "archive.tar", "note"])).exitCode, 0);
-    const original = await backing.readFile("/archive.tar");
+    const original = await readFuseFile(core, "/archive.tar");
     const registerCleanup: NonNullable<CommandContext["registerCleanup"]> = () => {};
     bindFileOutputBudget({ registerCleanup }, () => ({ async write() { throw undefined; } }));
     const args = operation === "extract" ? ["xf", "archive.tar", "-C", "/out"]
       : [operation === "create" ? "cf" : "rf", "archive.tar", "note"];
     const result = await run(args, registerCleanup);
     assert.equal(result.exitCode, 2, result.stderr);
-    assert.deepEqual(await backing.readFile("/archive.tar"), original);
-    assert.equal(new TextDecoder().decode(await backing.readFile("/out/note")), "original bytes");
+    assert.deepEqual(await readFuseFile(core, "/archive.tar"), original);
+    assert.equal(new TextDecoder().decode(await readFuseFile(core, "/out/note")), "original bytes");
   });
 }

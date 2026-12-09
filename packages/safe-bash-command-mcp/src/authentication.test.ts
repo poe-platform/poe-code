@@ -1,5 +1,5 @@
+import { readFuseDirectory, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
 import { createServer } from "node:http";
 
 vi.mock("node:crypto", async importOriginal => {
@@ -9,7 +9,7 @@ vi.mock("node:crypto", async importOriginal => {
   } };
 });
 import { authenticateRemoteMcpServer, createRemoteMcpManagementCommand, generateRemoteMcpArtifact, initRemoteMcpConfiguration } from "./index.js";
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 const resource = "https://resource.example/mcp", issuer = "https://auth.example";
 function createListener() {
@@ -91,7 +91,7 @@ it("retains management's selected authorization observer before host binding mut
   const sessionStore = f.binding.oauth.sessionStore;
   settings.binding = { ...f.binding, oauth: { ...f.binding.oauth, sessionStore: () => { settings.onAuthorizationUrl = replacement; return sessionStore(); } } };
   const entry = { name: "catalog", url: resource, tools: [], protocolVersion: "2025-03-26" as const, auth: { type: "oauth" as const, clientMode: "static" as const, env: { clientId: "ID" }, redirectUri: "http://127.0.0.1:39141/callback" } };
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([createRemoteMcpManagementCommand([entry], { authentication: settings })]) });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry([createRemoteMcpManagementCommand([entry], { authentication: settings })]) });
   try { const result = await shell.exec("mcp auth catalog --json"); expect(result.exitCode).toBe(0); expect(f.observed).toHaveBeenCalledOnce(); expect(replacement).not.toHaveBeenCalled(); }
   finally { await shell.dispose(); }
 });
@@ -107,7 +107,7 @@ it("preserves the management authorization observer's original private receiver"
   }
   const host = new Host(), entry = { name: "catalog", url: resource, tools: [], protocolVersion: "2025-03-26" as const,
     auth: { type: "oauth" as const, clientMode: "static" as const, env: { clientId: "ID" }, redirectUri: "http://127.0.0.1:39141/callback" } };
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([createRemoteMcpManagementCommand([entry], { authentication: host })]) });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry([createRemoteMcpManagementCommand([entry], { authentication: host })]) });
   try { expect((await shell.exec("mcp auth catalog --json")).exitCode).toBe(0); expect(host.count).toBe(1); expect(f.observed).toHaveBeenCalledOnce(); }
   finally { await shell.dispose(); }
 });
@@ -378,14 +378,14 @@ it.each(["replace", "remove"] as const)("retains the selected host reset when it
 });
 
 it("resets the same native record selected for authentication before its lifetime clock changes the path", async () => {
-  const f = fixture(), fs = createFsFromVolume(new Volume()).promises;
+  const f = fixture(), fs = createMemoryFuseFileSystem();
   const authStore = { backend: "file" as const, fileStore: { fs, filePath: "/original/auth.enc", salt: "fixture", getMachineIdentity: () => ({ hostname: "host", username: "user" }) } };
   await authenticateRemoteMcpServer(f.configuration, { binding: { env: { ...f.binding.env, MCP_CATALOG_ACCESS_TOKEN: "private-access", MCP_CATALOG_EXPIRES_IN: "60" },
     oauth: { authStore, browser: f.binding.oauth.browser, now: () => { authStore.fileStore.filePath = "/replacement/auth.enc"; return 1000; } } },
     fetch: f.fetch, onAuthorizationUrl: f.observed, reset: true });
   expect(f.observed).toHaveBeenCalledOnce();
-  expect((await fs.readdir("/original")).some(name => name.endsWith(".enc"))).toBe(true);
-  await expect(fs.stat("/replacement")).rejects.toMatchObject({ code: "ENOENT" });
+  expect((await readFuseDirectory(fs, "/original")).some(entry => new TextDecoder().decode(entry.name).endsWith(".enc"))).toBe(true);
+  await expect(statFusePath(fs, "/replacement")).rejects.toMatchObject({ code: "ENOENT" });
 });
 
 it("retains the original host reset receiver with live method state", async () => {

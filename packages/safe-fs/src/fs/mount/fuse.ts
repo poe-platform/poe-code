@@ -962,6 +962,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         const held = fh === undefined ? undefined : file(ino, fh), node = held?.node ?? inode(ino);
         return invoke(async () => {
           options.signal?.throwIfAborted();
+          if (node.route) throw new FsError("EBUSY");
           if (node.mount.readOnly || node.backing === undefined) fail("EROFS");
           if (!node.mount.core.setattr) fail("ENOTSUP");
           return dispatchMutation(node.mount.core, node.mount.core.setattr!, options, node.backing, changes, held?.backing, mutationOptions(options, node.mount));

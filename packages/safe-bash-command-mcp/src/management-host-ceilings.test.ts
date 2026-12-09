@@ -1,5 +1,6 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import { createRemoteMcpManagementCommand } from "./management.js";
 import { accessRemoteMcpResources } from "./resources.js";
@@ -15,9 +16,9 @@ vi.mock("./credential-reset.js", () => ({ resetRemoteMcpAuthentication: vi.fn(as
 vi.mock("./artifact.js", () => ({ generateRemoteMcpArtifact: vi.fn(async () => ({ json: "{}" })) }));
 
 it.each([" ", "="])("retains all management host ceilings with %j CLI values", async separator => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.json", new TextEncoder().encode("{}"));
-  const shell = new Shell({ fs, commands: new CommandRegistry([createRemoteMcpManagementCommand([
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.json", new TextEncoder().encode("{}"));
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry([createRemoteMcpManagementCommand([
     { name: "catalog", url: "https://catalog.example/mcp", tools: [] }
   ], {
     resources: { maxInputBytes: 200, requestTimeoutMs: 100, maxResponseBytes: 300 },
@@ -48,9 +49,9 @@ it.each([" ", "="])("retains all management host ceilings with %j CLI values", a
 });
 
 it("imports with an unlimited host deadline without creating a timer", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.json", new TextEncoder().encode("{}"));
-  const shell = new Shell({ fs, commands: new CommandRegistry([createRemoteMcpManagementCommand([
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.json", new TextEncoder().encode("{}"));
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry([createRemoteMcpManagementCommand([
     { name: "catalog", url: "https://catalog.example/mcp", tools: [] }
   ], { credentialImport: { requestTimeoutMs: Infinity } })]) });
   const deadline = vi.spyOn(AbortSignal, "timeout");

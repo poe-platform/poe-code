@@ -1,185 +1,176 @@
 import assert from "node:assert/strict";
-import { test } from "vitest";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
-import { MountFileSystem } from "../src/fs/mount/index.js";
-import { DeviceFileSystem } from "../src/fs/devices/index.js";
-import { ReadOnlyFileSystem } from "../src/fs/readonly/index.js";
+import { onTestFinished, test } from "vitest";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../src/fs/mount/index.js";
+import { createDeviceFuseFileSystem } from "../src/fs/devices/index.js";
+import { createReadOnlyFuseFileSystem } from "../src/fs/readonly/index.js";
 import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
-import { retainFileSystemCleanup, scopeFileSystem } from "../src/fs/scoped.js";
-import type { FileSystem } from "../src/contracts/filesystem.js";
-import { FsError } from "../src/contracts/errors.js";
+import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
+import type { FuseFileSystem, FuseRevision, FuseInode } from "../src/contracts/fuse.js";
+import { toByteSource } from "../src/contracts/io.js";
+import { mkdirFusePath, renameFusePath, removeFusePath } from "../src/fs/fuse-path-mutations.js";
+import { resolveFusePath, openFuseFile, readFuseFile, writeFuseFile, statFusePath } from "../src/fs/fuse-runtime.js";
+const bytes = (text: string) => new TextEncoder().encode(text);
 
-for (const kind of ["scope", "mount", "devices"] as const) for (const guarded of [false, true]) test(`${kind} preserves create intent for owned mutations without marking deletion as creation: guarded=${guarded}`, async () => {
-  const memory = new MemoryFileSystem();
-  const queries: { path: string; create: boolean }[] = [];
-  const backend = new Proxy(memory, { get(target, property) {
-    if (property === "capabilitiesFor") return (async (path, options) => {
-      queries.push({ path, create: options?.create === true });
-      try { await memory.lstat(path); }
-      catch (error) {
-        if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
-        if (!options?.create) return { ...memory.capabilities, atomicFileMutation: false, atomicFileStaging: false, atomicDirectoryMetadata: false };
-      }
-      return memory.capabilities;
-    }) satisfies NonNullable<FileSystem["capabilitiesFor"]>;
-    const value: unknown = Reflect.get(target, property);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const fs = kind === "scope" ? scopeFileSystem(backend, () => {}, new AbortController().signal)
-    : kind === "mount" ? new MountFileSystem({ root: backend }) : new DeviceFileSystem(backend);
-  const parent = await fs.lstat("/");
-  const file = await fs.writeFileConditional!("/file", Uint8Array.of(1), { parent, expected: null });
-  await fs.prepareDirectory!("/directory", { parent, expected: null });
-  const staging = await fs.createStagedFile!("/.stage", "payload", { type: "file", data: Uint8Array.of(2) }, { parent });
-  await fs.publishStagedFile!(staging, "/published", { parent, destination: null,
-    ...(guarded ? { ancestors: [{ path: "/", stat: parent }], commitGuard: () => true as const } : {}),
-  });
-  assert.deepEqual(await memory.readFile("/published"), Uint8Array.of(2));
-  for (const path of ["/file", "/directory", "/.stage", "/published"]) assert.ok(queries.some(query => query.path === path && query.create), path);
-  assert.ok(queries.filter(query => query.path === "/published").every(query => query.create));
-  queries.length = 0;
-  await fs.removeFileConditional!("/file", { parent, expected: file });
-  await fs.removeStagedFile!(staging);
-  assert.ok(queries.length > 0);
-  assert.ok(queries.every(query => !query.create));
-  await assert.rejects(memory.lstat("/file"), { code: "ENOENT" });
+function fixture(kind: "memory" | "scope" | "mount" | "devices" = "memory", options = {}) {
+  const memory = createMemoryFuseFileSystem(options);
+  const fs = kind === "scope" ? scopeFuseFileSystem(memory, () => {}, new AbortController().signal)
+    : kind === "mount" ? createMountFuseFileSystem([{ path: "/", core: memory, readOnly: false }])
+    : kind === "devices" ? createDeviceFuseFileSystem(memory) : memory;
+  onTestFinished(async () => { if (fs !== memory) await fs.destroy(); await memory.destroy(); });
+  return { memory, fs };
+}
+
+for (const kind of ["scope", "mount", "devices"] as const) for (const guarded of [false, true]) test(`${kind} creates and publishes new native entries with absence guards=${guarded}`, async () => {
+  const { memory, fs } = fixture(kind);
+  await mkdirFusePath(fs, "/work");
+  const parent = await resolveFusePath(fs, "/work");
+  try {
+    const controls = guarded ? { ancestors: parent.ancestors } : {};
+    const file = await fs.publish!(parent.ino, bytes("file"), toByteSource(Uint8Array.of(1)), { expected: null, ...controls });
+    const directory = await fs.mkdir!(parent.ino, bytes("directory"), 0o755, { entries: [{ parent: parent.ino, name: bytes("directory"), expected: null }], ...controls });
+    const published = await fs.publish!(parent.ino, bytes("published"), toByteSource(Uint8Array.of(2)), { expected: null, ...controls });
+    try {
+      assert.deepEqual(await readFuseFile(memory, "/work/published"), Uint8Array.of(2));
+      await fs.unlink!(parent.ino, bytes("file"), { expected: file.attr.revision!, ...controls });
+      await assert.rejects(statFusePath(memory, "/work/file"), { code: "ENOENT" });
+      assert.equal((await statFusePath(memory, "/work/directory")).type, "directory");
+    } finally { await fs.forget(file.ino, 1); await fs.forget(directory.ino, 1); await fs.forget(published.ino, 1); }
+  } finally { await parent.forget(); }
 });
 
-for (const kind of ["memory", "mount", "devices"] as const) test(`conditional raw writes and removal preserve committed receipts through ${kind}`, async () => {
-  const memory = new MemoryFileSystem();
-  const fs: FileSystem = kind === "memory" ? memory : kind === "devices" ? new DeviceFileSystem(memory)
-    : new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/work": memory } });
-  const directory = kind === "mount" ? "/work" : "/";
-  const path = kind === "mount" ? "/work/file" : "/file";
-  const parent = await fs.lstat(directory);
-  const first = await fs.writeFileConditional!(path, Uint8Array.of(0xc3), { parent, expected: null, append: true, mode: 0o600 });
-  await assert.rejects(fs.writeFileConditional!(path, Uint8Array.of(9), { parent, expected: null }), { code: "EAGAIN" });
-  const second = await fs.writeFileConditional!(path, Uint8Array.of(0, 255), { parent, expected: first, append: true });
-  assert.ok(second.revision! > first.revision!);
-  assert.equal(second.mode & 0o777, 0o600);
-  assert.deepEqual(await memory.readFile("/file"), Uint8Array.of(0xc3, 0, 255));
-  await assert.rejects(fs.removeFileConditional!(path, { parent, expected: first }), { code: "EAGAIN" });
-  await fs.removeFileConditional!(path, { parent, expected: second });
-  await assert.rejects(memory.lstat("/file"), { code: "ENOENT" });
+for (const kind of ["memory", "mount", "devices"] as const) test(`conditional raw append and removal preserve committed revisions through ${kind}`, async () => {
+  const { memory, fs } = fixture(kind);
+  const name = bytes("file");
+  const first = await fs.publish!(fs.root, name, toByteSource(Uint8Array.of(0xc3)), { expected: null, mode: 0o600 });
+  try {
+    await assert.rejects(fs.publish!(fs.root, name, toByteSource(Uint8Array.of(9)), { expected: null }), { code: "EEXIST" });
+    const fh = await fs.open(first.ino, { access: "write" });
+    try {
+      const appended = await fs.append!(first.ino, fh, Uint8Array.of(0, 255), { entries: [{ parent: fs.root, name, expected: first.attr.revision! }] });
+      assert.equal(appended.count, 2);
+      const second = await fs.getattr(first.ino, fh);
+      assert.notEqual(second.revision, first.attr.revision);
+      assert.equal(second.mode! & 0o777, 0o600);
+      assert.deepEqual(await readFuseFile(memory, "/file"), Uint8Array.of(0xc3, 0, 255));
+      await assert.rejects(fs.unlink!(fs.root, name, { expected: first.attr.revision! }), { code: "EAGAIN" });
+      await fs.unlink!(fs.root, name, { expected: second.revision! });
+      await assert.rejects(statFusePath(memory, "/file"), { code: "ENOENT" });
+    } finally { await fs.release(first.ino, fh); }
+  } finally { await fs.forget(first.ino, 1); }
 });
 
-test("conditional writes reject stale revision even with matching size and timestamps", async () => {
-  const fs = new MemoryFileSystem();
-  const parent = await fs.lstat("/");
-  const before = await fs.writeFileConditional("/file", Uint8Array.of(1), { parent, expected: null });
-  await fs.writeFile("/file", Uint8Array.of(2));
-  const current = await fs.lstat("/file");
-  const stale = { ...current, revision: before.revision! };
-  await assert.rejects(fs.writeFileConditional("/file", Uint8Array.of(3), { parent, expected: stale }), { code: "EAGAIN" });
-  assert.deepEqual(await fs.readFile("/file"), Uint8Array.of(2));
+test("conditional publication rejects stale revisions even with matching size and timestamps", async () => {
+  const { fs } = fixture();
+  await writeFuseFile(fs, "/file", Uint8Array.of(1));
+  const before = await statFusePath(fs, "/file");
+  await writeFuseFile(fs, "/file", Uint8Array.of(2));
+  await assert.rejects(fs.publish!(fs.root, bytes("file"), toByteSource(Uint8Array.of(3)), { expected: before.revision!, mtimeNs: before.mtimeNs! }), { code: "EAGAIN" });
+  assert.deepEqual(await readFuseFile(fs, "/file"), Uint8Array.of(2));
 });
 
 test("conditional output cannot follow a replaced parent or adopt a replacement file", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  const parent = await fs.lstat("/work");
-  const before = await fs.writeFileConditional("/work/file", Uint8Array.of(1), { parent, expected: null });
-  await fs.rename("/work", "/held");
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/file", Uint8Array.of(9));
-  await assert.rejects(fs.writeFileConditional("/work/file", Uint8Array.of(2), { parent, expected: before, append: true }), { code: "EAGAIN" });
-  await assert.rejects(fs.removeFileConditional("/work/file", { parent, expected: before }), { code: "EAGAIN" });
-  assert.deepEqual(await fs.readFile("/work/file"), Uint8Array.of(9));
-  assert.deepEqual(await fs.readFile("/held/file"), Uint8Array.of(1));
+  const { fs } = fixture();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/file", Uint8Array.of(1));
+  const parent = await resolveFusePath(fs, "/work"), file = await openFuseFile(fs, "/work/file", { flag: "r", access: "readwrite" });
+  try {
+    await renameFusePath(fs, "/work", "/held");
+    await mkdirFusePath(fs, "/work");
+    await writeFuseFile(fs, "/work/file", Uint8Array.of(9));
+    const guards = { ancestors: parent.ancestors, entries: [{ parent: parent.ino, name: bytes("file"), expected: file.attr.revision! }] };
+    await assert.rejects(fs.append!(file.ino, file.fh, Uint8Array.of(2), guards), { code: "EAGAIN" });
+    await assert.rejects(fs.unlink!(parent.ino, bytes("file"), { ...guards, expected: file.attr.revision! }), { code: "EAGAIN" });
+    assert.deepEqual(await readFuseFile(fs, "/work/file"), Uint8Array.of(9));
+    assert.deepEqual(await readFuseFile(fs, "/held/file"), Uint8Array.of(1));
+  } finally { await parent.forget(); await file.release(); }
 });
 
 test("conditional file-size failure preserves original bytes and revision", async () => {
-  const fs = new MemoryFileSystem({ maxFileBytes: 2 });
-  const parent = await fs.lstat("/");
-  const expected = await fs.writeFileConditional("/file", Uint8Array.of(1, 2), { parent, expected: null });
-  await assert.rejects(fs.writeFileConditional("/file", Uint8Array.of(3), { parent, expected, append: true }), { code: "EFBIG" });
-  assert.equal((await fs.lstat("/file")).revision, expected.revision);
-  assert.deepEqual(await fs.readFile("/file"), Uint8Array.of(1, 2));
+  const { fs } = fixture("memory", { maxFileBytes: 2 });
+  await writeFuseFile(fs, "/file", Uint8Array.of(1, 2));
+  const file = await openFuseFile(fs, "/file", { flag: "r", access: "readwrite" });
+  try {
+    await assert.rejects(fs.append!(file.ino, file.fh, Uint8Array.of(3), { ancestors: file.ancestors }), { code: "EFBIG" });
+    assert.equal((await statFusePath(fs, "/file")).revision, file.attr.revision);
+    assert.deepEqual(await readFuseFile(fs, "/file"), Uint8Array.of(1, 2));
+  } finally { await file.release(); }
 });
 
-test("unknown file revisions and parent identities refuse before mutation", async () => {
-  const fs = new MemoryFileSystem();
-  const parent = await fs.lstat("/");
-  const expected = await fs.writeFileConditional("/file", Uint8Array.of(1), { parent, expected: null });
-  const unknownRevision = { ...expected };
-  delete unknownRevision.revision;
-  await assert.rejects(fs.writeFileConditional("/file", Uint8Array.of(2), { parent, expected: unknownRevision }), { code: "ENOTSUP" });
-  const unknownParent = { ...parent };
-  delete unknownParent.identityScope;
-  await assert.rejects(fs.removeFileConditional("/file", { parent: unknownParent, expected }), { code: "ENOTSUP" });
-  assert.deepEqual(await fs.readFile("/file"), Uint8Array.of(1));
+test("foreign revisions and parent tokens refuse before mutation", async () => {
+  const { fs } = fixture();
+  await writeFuseFile(fs, "/file", Uint8Array.of(1));
+  await assert.rejects(fs.publish!(fs.root, bytes("file"), toByteSource(Uint8Array.of(2)), { expected: {} as FuseRevision }), { code: "EAGAIN" });
+  await assert.rejects(fs.unlink!({} as FuseInode, bytes("file")), { code: "EBADF" });
+  assert.deepEqual(await readFuseFile(fs, "/file"), Uint8Array.of(1));
 });
 
-test("conditional cleanup budget refuses without deleting a file", async () => {
-  const fs = new MemoryFileSystem();
-  const parent = await fs.lstat("/");
-  const expected = await fs.writeFileConditional("/file", Uint8Array.of(1), { parent, expected: null });
-  const cleanup = retainFileSystemCleanup(fs, async view => {
-    await view.removeFileConditional!("/file", { parent, expected });
-  }, { maxOperations: 0 });
-  await assert.rejects(cleanup(), { code: "EFBIG" });
-  assert.deepEqual(await fs.readFile("/file"), Uint8Array.of(1));
+test("readonly publication refuses and quota publication enforces its budget", async () => {
+  const { fs } = fixture();
+  const readonly = createReadOnlyFuseFileSystem(fs), quota = createQuotaFuseFileSystem(fs, { maxBytes: 1 });
+  try {
+    await assert.rejects(readonly.publish!(readonly.root, bytes("file"), toByteSource(Uint8Array.of(1)), { expected: null }), { code: "EROFS" });
+    await assert.rejects(quota.publish!(quota.root, bytes("file"), toByteSource(Uint8Array.of(1, 2)), { expected: null }), { code: "ENOSPC" });
+    await assert.rejects(statFusePath(fs, "/file"), { code: "ENOENT" });
+    const published = await quota.publish!(quota.root, bytes("file"), toByteSource(Uint8Array.of(1)), { expected: null });
+    await quota.unlink!(quota.root, bytes("file"), { expected: published.attr.revision! });
+    await quota.forget(published.ino, 1);
+  } finally { await readonly.destroy(); await quota.destroy(); }
 });
 
-test("readonly and quota views do not advertise or expose conditional mutation bypasses", async () => {
-  const fs = new MemoryFileSystem();
-  for (const view of [new ReadOnlyFileSystem(fs), createQuotaFuseFileSystem((fs).fuse!, { maxBytes: 10 })] as FileSystem[]) {
-    assert.equal(view.capabilities.atomicFileMutation, false);
-    assert.equal((await view.capabilitiesFor?.("/file") ?? view.capabilities).atomicFileMutation, false);
-    assert.equal(view.writeFileConditional, undefined);
-    assert.equal(view.removeFileConditional, undefined);
+test("composed views refuse publication when the native publisher is missing", async () => {
+  for (const kind of ["scope", "mount", "devices"] as const) {
+    const { memory } = fixture();
+    const incomplete: FuseFileSystem = { ...memory };
+    delete incomplete.publish;
+    const fs = kind === "scope" ? scopeFuseFileSystem(incomplete, () => {}, new AbortController().signal)
+      : kind === "mount" ? createMountFuseFileSystem([{ path: "/", core: incomplete, readOnly: false }]) : createDeviceFuseFileSystem(incomplete);
+    try {
+      let consumed = false;
+      const source = (async function* () { consumed = true; yield Uint8Array.of(1); })();
+      if (fs.publish) await assert.rejects(fs.publish(fs.root, bytes("file"), source, { expected: null }), { code: "ENOTSUP" });
+      assert.equal(consumed, false);
+      await assert.rejects(statFusePath(memory, "/file"), { code: "ENOENT" });
+    } finally { await fs.destroy(); }
   }
 });
 
-test("composed views refuse an atomic capability whose writer is missing", async () => {
-  const memory = new MemoryFileSystem();
-  const incomplete = new Proxy(memory, { get(target, property) {
-    if (property === "writeFileConditional") return undefined;
-    const value: unknown = Reflect.get(target, property);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-  const signal = new AbortController().signal;
-  for (const view of [scopeFileSystem(incomplete, () => {}, signal), new DeviceFileSystem(incomplete), new MountFileSystem({ root: incomplete })]) {
-    assert.equal(view.capabilities.atomicFileMutation, false);
-    assert.equal((await view.capabilitiesFor?.("/file") ?? view.capabilities).atomicFileMutation, false);
-  }
+test("scoped publication preserves its committed receipt after cancellation", async () => {
+  const { memory } = fixture(), controller = new AbortController();
+  const publish = memory.publish!;
+  memory.publish = async (...args) => { const receipt = await publish(...args); controller.abort(false); return receipt; };
+  const scoped = scopeFuseFileSystem(memory, () => {}, controller.signal);
+  try {
+    const receipt = await scoped.publish!(scoped.root, bytes("file"), toByteSource(Uint8Array.of(1)), { expected: null });
+    assert.equal(controller.signal.aborted, true);
+    assert.ok(receipt.attr.revision);
+    await scoped.forget(receipt.ino, 1);
+    assert.deepEqual(await readFuseFile(memory, "/file"), Uint8Array.of(1));
+  } finally { await scoped.destroy(); }
 });
 
-test("scoped committed receipt survives cancellation and retained conditional cleanup is charged", async () => {
-  const fs = new MemoryFileSystem();
-  const controller = new AbortController();
-  const original = fs.writeFileConditional.bind(fs);
-  fs.writeFileConditional = async (...args) => {
-    const receipt = await original(...args);
-    controller.abort(false);
-    return receipt;
-  };
+for (const replace of [false, true]) test(`owned tree cleanup survives cancelled scope and preserves replacements=${replace}`, async () => {
+  const { memory } = fixture(), controller = new AbortController();
   let charges = 0;
-  const scoped = scopeFileSystem(fs, () => {}, controller.signal, () => { charges++; });
-  const parent = await scoped.lstat("/");
-  const cleanup = retainFileSystemCleanup(scoped, async view => {
-    await view.removeFileConditional!("/file", { parent, expected: receipt });
-  }, { maxOperations: 1 });
-  const receipt = await scoped.writeFileConditional!("/file", Uint8Array.of(1), { parent, expected: null });
-  assert.equal(controller.signal.aborted, true);
-  await cleanup();
-  assert.equal(charges, 1);
-  await assert.rejects(fs.lstat("/file"), { code: "ENOENT" });
-});
-
-for(const replace of [false,true])test(`retained tree cleanup survives scope cancellation and preserves replacement directories; replacement=${replace}`,async()=>{
- const fs=new MemoryFileSystem(),controller=new AbortController();let charges=0;
- const scoped=scopeFileSystem(fs,()=>{},controller.signal,()=>{charges++;});
- const parent=await scoped.lstat('/');
- const identity=await scoped.prepareDirectory!('/owned',{parent,expected:null});
- await scoped.writeFile('/owned/data',Uint8Array.of(42));
- let escaped:Parameters<Parameters<typeof retainFileSystemCleanup>[1]>[0]|undefined;
- const cleanup=retainFileSystemCleanup(scoped,async view=>{escaped=view;await view.removeTreeConditional!('/owned',{parent,expected:identity});},{maxOperations:1});
- const denied=retainFileSystemCleanup(scoped,view=>view.removeTreeConditional!('/owned',{parent,expected:identity}),{maxOperations:0});
- controller.abort(new Error('invocation retired'));
- await assert.rejects(denied(),{code:'EFBIG'});
- if(replace){await fs.rm('/owned',{recursive:true});await fs.mkdir('/owned');await fs.writeFile('/owned/data',Uint8Array.of(7));await assert.rejects(cleanup(),{code:'EAGAIN'});assert.deepEqual(await fs.readFile('/owned/data'),Uint8Array.of(7));}
- else{await cleanup();await assert.rejects(fs.lstat('/owned'),{code:'ENOENT'});}
- assert.equal(charges,1);
- await assert.rejects(escaped!.removeTreeConditional!('/owned',{parent,expected:identity}),{code:'EBADF'});
+  const scoped = scopeFuseFileSystem(memory, () => { charges++; }, controller.signal);
+  const owned = await scoped.mkdir!(scoped.root, bytes("owned"), 0o755, { ownCleanup: true });
+  assert.ok(owned.cleanup);
+  await writeFuseFile(scoped, "/owned/data", Uint8Array.of(42));
+  const before = charges;
+  controller.abort(false);
+  if (replace) {
+    await removeFusePath(memory, "/owned", { recursive: true });
+    await mkdirFusePath(memory, "/owned");
+    await writeFuseFile(memory, "/owned/data", Uint8Array.of(7));
+    await assert.rejects(owned.cleanup.remove(), { code: "EAGAIN" });
+    assert.deepEqual(await readFuseFile(memory, "/owned/data"), Uint8Array.of(7));
+  } else {
+    await owned.cleanup.remove();
+    await assert.rejects(statFusePath(memory, "/owned"), { code: "ENOENT" });
+  }
+  // Cleanup is separately acquired, one-shot authority, independent of the scope.
+  assert.equal(charges, before);
+  if (replace) await assert.rejects(owned.cleanup.remove(), { code: "EAGAIN" });
+  else await owned.cleanup.remove();
+  await scoped.forget(owned.ino, 1); await scoped.destroy();
 });

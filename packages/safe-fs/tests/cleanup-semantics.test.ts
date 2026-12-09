@@ -1,54 +1,32 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { vol } from "memfs";
-import { FsError, MemoryFileSystem, MountFileSystem, OverlayFileSystem, RealFileSystem, readBytes } from "../src/index.js";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { FsError, readBytes } from "../src/index.js";
 import type { ByteSource } from "../src/index.js";
-
-const nativeFailures = vi.hoisted(() => ({
-  read: undefined as unknown,
-  close: undefined as unknown,
-  onRead: undefined as (() => void) | undefined,
-  closes: 0
-}));
-
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  const promises = {
-    ...fs.promises,
-    async open(filename: string, flags: number, mode?: number) {
-      const handle = await fs.promises.open(filename, flags, mode);
-      const read = handle.read.bind(handle);
-      const close = handle.close.bind(handle);
-      handle.read = async (buffer, offset, length, position) => {
-        nativeFailures.onRead?.();
-        if (nativeFailures.read !== undefined) throw nativeFailures.read;
-        return read(buffer, offset, length, position);
-      };
-      handle.close = async () => {
-        nativeFailures.closes++;
-        await close();
-        if (nativeFailures.close !== undefined) throw nativeFailures.close;
-      };
-      return handle;
-    }
-  };
-  return { ...promises, default: promises };
-});
-
-vi.mock("node:fs", async () => {
-  const { fs } = await import("memfs");
-  return { constants: fs.constants };
-});
-
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../src/fs/mount/index.js";
+import { createOverlayFuseFileSystem } from "../src/fs/overlay/index.js";
+import { openRealFuseFileSystem } from "../src/fs/real/index.js";
+import { readFuseFileStream, writeFuseFile } from "../src/fs/fuse-runtime.js";
+import { loadNativeSeekBinding } from "../src/node/native-seek.js";
+import { nativeRealBinding, nativeRealStat } from "./helpers/native-real-binding.js";
+vi.mock("../src/node/native-seek.js", () => ({ loadNativeSeekBinding: vi.fn() }));
+let binding: ReturnType<typeof nativeRealBinding>;
 beforeEach(() => {
-  vol.reset();
-  vol.fromJSON({ "/machine/file": "bytes" });
-  nativeFailures.read = undefined;
-  nativeFailures.close = undefined;
-  nativeFailures.onRead = undefined;
-  nativeFailures.closes = 0;
+  binding = nativeRealBinding();
+  const stat = nativeRealStat({ ino: 2n, mode: 0o100644, size: 5n });
+  binding.realLookup.mockResolvedValue({ errno: 0, fd: 11, stat });
+  binding.realGetattr.mockImplementation(async fd => ({ errno: 0, stat: fd === 10 ? nativeRealStat() : stat }));
+  binding.realOpen.mockResolvedValue({ errno: 0, fd: 30 });
+  binding.realRead.mockImplementation(async (_fd, offset, maximum) => ({ errno: 0, bytes: new TextEncoder().encode("bytes").slice(Number(offset), Number(offset) + maximum) }));
+  vi.mocked(loadNativeSeekBinding).mockResolvedValue(binding);
 });
-
 afterEach(() => { vi.restoreAllMocks(); });
+async function real() {
+  const fs = await openRealFuseFileSystem("/machine");
+  onTestFinished(() => fs.destroy());
+  return fs;
+}
+function closes() { return binding.realClose.mock.calls.filter(([fd]) => fd === 30).length; }
+function failClose() { binding.realClose.mockImplementation(async fd => ({ errno: fd === 30 ? 28 : 0 })); }
 
 function sourceWithCleanup(cleanup: () => Promise<IteratorResult<Uint8Array>>) {
   const cleanupCall = vi.fn(cleanup);
@@ -108,82 +86,79 @@ describe("byte iterator cleanup precedence", () => {
   });
 });
 
-describe("RealFileSystem read-stream cleanup", () => {
+describe("native real read-stream cleanup", () => {
   it("preserves normal iterator return and closes exactly once", async () => {
-    const iterator = new RealFileSystem({ root: "/machine" }).readStream("/file")[Symbol.asyncIterator]();
+    const iterator = readFuseFileStream(await real(), "/file")[Symbol.asyncIterator]();
     await iterator.next();
     await expect(iterator.return!("finished")).resolves.toEqual({ done: true, value: "finished" });
-    expect(nativeFailures.closes).toBe(1);
+    expect(closes()).toBe(1);
   });
 
   it.each(["exhaustion", "return"] as const)("reports a close failure after successful %s", async (ending) => {
-    nativeFailures.close = Object.assign(new Error("close"), { code: "ENOSPC" });
-    const iterator = new RealFileSystem({ root: "/machine" }).readStream("/file")[Symbol.asyncIterator]();
+    failClose();
+    const iterator = readFuseFileStream(await real(), "/file")[Symbol.asyncIterator]();
     await iterator.next();
     const completed = ending === "return" ? iterator.return!(undefined) : iterator.next();
-    await expect(completed).rejects.toMatchObject({ code: "ENOSPC", syscall: "readStream", path: "/file" });
-    expect(nativeFailures.closes).toBe(1);
+    await expect(completed).rejects.toMatchObject({ code: "ENOSPC" });
+    expect(closes()).toBe(1);
   });
 
   it("does not mask a read failure with a close failure", async () => {
-    nativeFailures.read = Object.assign(new Error("read"), { code: "EACCES" });
-    nativeFailures.close = Object.assign(new Error("close"), { code: "ENOSPC" });
-    const iterator = new RealFileSystem({ root: "/machine" }).readStream("/file")[Symbol.asyncIterator]();
-    await expect(iterator.next()).rejects.toMatchObject({ code: "EACCES", syscall: "readStream", path: "/file" });
-    expect(nativeFailures.closes).toBe(1);
+    binding.realRead.mockResolvedValue({ errno: 13 });
+    failClose();
+    const iterator = readFuseFileStream(await real(), "/file")[Symbol.asyncIterator]();
+    await expect(iterator.next()).rejects.toMatchObject({ code: "EACCES" });
+    expect(closes()).toBe(1);
   });
 
   it("does not mask cancellation reason with a close failure", async () => {
     const controller = new AbortController();
     const reason = { cancelled: true };
-    nativeFailures.onRead = () => controller.abort(reason);
-    nativeFailures.close = Object.assign(new Error("close"), { code: "ENOSPC" });
-    const iterator = new RealFileSystem({ root: "/machine" }).readStream("/file", { signal: controller.signal })[Symbol.asyncIterator]();
+    binding.realRead.mockImplementation(async () => { controller.abort(reason); return { errno: 0, bytes: Uint8Array.of(1) }; });
+    failClose();
+    const iterator = readFuseFileStream(await real(), "/file", { signal: controller.signal })[Symbol.asyncIterator]();
     await expect(iterator.next()).rejects.toBe(reason);
-    expect(nativeFailures.closes).toBe(1);
+    expect(closes()).toBe(1);
   });
 
   it("retains an injected consumer error over a close failure", async () => {
-    nativeFailures.close = Object.assign(new Error("close"), { code: "ENOSPC" });
-    const iterator = new RealFileSystem({ root: "/machine" }).readStream("/file")[Symbol.asyncIterator]();
+    failClose();
+    const iterator = readFuseFileStream(await real(), "/file")[Symbol.asyncIterator]();
     await iterator.next();
-    await expect(iterator.throw!(new FsError("EACCES"))).rejects.toMatchObject({ code: "EACCES", syscall: "readStream", path: "/file" });
-    expect(nativeFailures.closes).toBe(1);
+    await expect(iterator.throw!(new FsError("EACCES"))).rejects.toMatchObject({ code: "EACCES" });
+    expect(closes()).toBe(1);
   });
 });
 
-describe.each(["success", "failure"] as const)("wrapper cleanup after writer %s", (outcome) => {
-  it("preserves mount copy failure precedence and always returns the source", async () => {
-    const reader = new MemoryFileSystem();
-    const writer = new MemoryFileSystem();
-    const primary = new FsError("EACCES");
-    const cleanup = new FsError("ENOSPC");
-    const { source, cleanupCall } = sourceWithCleanup(async () => { throw cleanup; });
-    await reader.writeFile("/file", new Uint8Array([1]));
-    reader.readStream = () => source;
-    writer.writeStream = async (_path, input) => {
-      await input[Symbol.asyncIterator]().next();
-      if (outcome === "failure") throw primary;
-    };
-    const filesystem = new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/from": reader, "/to": writer } });
-    await expect(filesystem.copyFile("/from/file", "/to/file")).rejects.toMatchObject({
-      code: outcome === "failure" ? "EACCES" : "ENOSPC",
-      cause: outcome === "failure" ? primary : cleanup
-    });
-    expect(cleanupCall).toHaveBeenCalledOnce();
+describe.each(["success", "failure"] as const)("wrapper cleanup after writer %s", outcome => {
+  it("preserves mount copy failure precedence and always closes the source", async () => {
+    const reader = createMemoryFuseFileSystem(), writer = createMemoryFuseFileSystem(), root = createMemoryFuseFileSystem();
+    const primary = new FsError("EACCES"), cleanup = new FsError("ENOSPC");
+    await writeFuseFile(reader, "/file", Uint8Array.of(1));
+    const release = reader.release, close = vi.fn(async (...args: Parameters<typeof release>) => { await release(...args); throw cleanup; });
+    reader.release = close;
+    if (outcome === "failure") writer.write = async () => { throw primary; };
+    const fs = createMountFuseFileSystem([{ path: "/", core: root, readOnly: false },
+      { path: "/from", core: reader, readOnly: false }, { path: "/to", core: writer, readOnly: false }]);
+    try {
+      await expect(writeFuseFile(fs, "/to/file", readFuseFileStream(fs, "/from/file"))).rejects.toBe(outcome === "failure" ? primary : cleanup);
+      expect(close).toHaveBeenCalledOnce();
+    } finally { await fs.destroy(); await reader.destroy(); await writer.destroy(); await root.destroy(); }
   });
 
-  it("preserves overlay write failure precedence and always returns the source", async () => {
-    const upper = new MemoryFileSystem();
-    const primary = new FsError("EACCES");
-    const cleanup = new FsError("ENOSPC");
-    const { source, cleanupCall } = sourceWithCleanup(async () => { throw cleanup; });
-    upper.writeStream = async (_path, input) => {
-      await input[Symbol.asyncIterator]().next();
-      if (outcome === "failure") throw primary;
-    };
-    const filesystem = new OverlayFileSystem({ upper, lower: new MemoryFileSystem() });
-    await expect(filesystem.writeStream("/file", source)).rejects.toBe(outcome === "failure" ? primary : cleanup);
-    expect(cleanupCall).toHaveBeenCalledOnce();
+  it("preserves overlay write failure precedence and always closes the source", async () => {
+    const upper = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+    const primary = new FsError("EACCES"), cleanup = new FsError("ENOSPC");
+    const cleanupCall = vi.fn(async () => { throw cleanup; });
+    const source = (async function* () {
+      try { yield Uint8Array.of(1); }
+      finally { await cleanupCall(); }
+    })();
+    if (outcome === "failure") upper.write = async () => { throw primary; };
+    const fs = createOverlayFuseFileSystem({ upper, lower });
+    try {
+      await expect(writeFuseFile(fs, "/file", source)).rejects.toBe(outcome === "failure" ? primary : cleanup);
+      expect(cleanupCall).toHaveBeenCalledOnce();
+    } finally { await fs.destroy(); await upper.destroy(); await lower.destroy(); }
   });
 });

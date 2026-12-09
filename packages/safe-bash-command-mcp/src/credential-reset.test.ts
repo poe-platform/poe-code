@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import * as sdk from "./index.js";
 import { createResourceBoundOAuthStores, createDefaultOAuthClientProvider } from "mcp-oauth";
 vi.mock("node:crypto", async importOriginal => {
@@ -11,7 +12,7 @@ vi.mock("node:crypto", async importOriginal => {
 const resource = "https://resource.example/mcp";
 const server = sdk.initRemoteMcpConfiguration([{ name: "catalog", url: resource, tools: [], auth: { type: "oauth", clientMode: "static", env: { clientId: "ID" } } }]).configuration.servers[0];
 function fixture() {
-  const fs = createFsFromVolume(new Volume()).promises;
+  const fs = createMemoryFuseFileSystem();
   const authStore = { backend: "file" as const, fileStore: { fs, filePath: "/home/test/credentials.enc", salt: "fixture",
     getMachineIdentity: () => ({ hostname: "host", username: "user" }) } };
   return { fs, authStore };
@@ -20,8 +21,10 @@ it("resets a corrupt native identity without reading credential environment refe
   const f = fixture(), environmentRead = vi.fn(() => { throw new Error("must not read ID"); });
   const env = {}; Object.defineProperty(env, "ID", { enumerable: true, get: environmentRead });
   await createResourceBoundOAuthStores(f.authStore, undefined, "catalog").reset(resource);
-  const [file] = await f.fs.readdir("/home/test");
-  await f.fs.writeFile(`/home/test/${file}`, "corrupt-private-record");
+  const file = (await readFuseDirectory(f.fs, "/home/test")).find(entry => entry.type === "file");
+  expect(file).toBeDefined();
+  if (!file) throw new Error("credential record missing");
+  await writeFuseFile(f.fs, `/home/test/${new TextDecoder().decode(file.name)}`, new TextEncoder().encode("corrupt-private-record"));
   expect(await sdk.resetRemoteMcpAuthentication(server, { binding: { env, oauth: { authStore: f.authStore } } })).toEqual({ name: "catalog", url: resource, reset: true });
   expect(environmentRead).not.toHaveBeenCalled();
   const provider = createDefaultOAuthClientProvider({ client: { mode: "static", clientId: "original" }, browser: {}, authStore: f.authStore, resourceIdentity: "catalog",

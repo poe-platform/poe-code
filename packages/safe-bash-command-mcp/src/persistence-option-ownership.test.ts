@@ -1,4 +1,4 @@
-import { Volume, createFsFromVolume } from "memfs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { expect, it, vi } from "vitest";
 import type { CreateSecretStoreInput } from "auth-store";
 import { bindRemoteMcpConfiguration, authenticateRemoteMcpServer, resetRemoteMcpAuthentication, initRemoteMcpConfiguration } from "./index.js";
@@ -13,7 +13,7 @@ const configuration = initRemoteMcpConfiguration([entry]).configuration;
 it.each(["binding", "auth", "reset"] as const)("retains declared hidden persistence dependencies through facade %s", async route => {
   class Host {
     #home = "/synthetic";
-    fs = createFsFromVolume(new Volume()).promises;
+    fs = createMemoryFuseFileSystem();
     salt = "fixture";
     getHomeDirectory() { return this.#home; }
     getMachineIdentity() { return { hostname: "fixture-host", username: this.#home }; }

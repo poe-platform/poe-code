@@ -658,6 +658,7 @@ async function* directoryEntries(fs: FuseFileSystem, path: FusePath, options: Re
       catch (error) { releaseFailed = true; throw error; }
       finally { await finishCleanup(resolved.forget, releaseFailed); }
     }, failed);
+    if (!failed) signal?.throwIfAborted();
   }
 }
 

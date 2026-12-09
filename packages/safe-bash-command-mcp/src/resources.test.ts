@@ -1,6 +1,7 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import type { HttpTransportFetch } from "tiny-mcp-client";
 import type { RemoteMcpServer } from "./schema.js";
 import { accessRemoteMcpResources, createRemoteMcpManagementCommand } from "./index.js";
@@ -42,7 +43,7 @@ it.each(["fetch", "maxInputBytes", "maxResponseBytes", "requestTimeoutMs", "maxP
         return { load: async () => null, save: async () => {}, clear: async () => {} };
       }) } } };
     const definition = createRemoteMcpManagementCommand([{ ...server, auth: { type: "oauth", clientMode: "static", env: { clientId: "APP_ID" } } }], { resources: settings });
-    const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([definition]) });
+    const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry([definition]) });
     try {
       const result = await shell.exec("mcp resource docs file:///remote/readme");
       if (field === "maxInputBytes" || field === "maxResponseBytes") {
@@ -151,7 +152,7 @@ it("honors a pre-aborted management resource signal before credential binding", 
   const definition = createRemoteMcpManagementCommand([{ ...server, auth: { type: "bearer", env: "TOKEN" } }], {
     resources: { fetch: f.fetch, signal: controller.signal, binding: { env } }
   });
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([definition]) });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry([definition]) });
   try {
     const result = await shell.exec("mcp resource docs memo://one");
     expect(result.exitCode).toBe(1);
@@ -164,7 +165,7 @@ it("rejects the host resource input ceiling before credential binding", async ()
   const definition = createRemoteMcpManagementCommand([{ ...server, auth: { type: "bearer", env: "TOKEN" } }], {
     resources: { fetch: f.fetch, maxInputBytes: 1, binding: { env: Object.defineProperty({}, "TOKEN", { get: readToken }) } }
   });
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([definition]) });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry([definition]) });
   try {
     const result = await shell.exec("mcp resource docs file:///remote/readme");
     expect(result.exitCode).toBe(1); expect(result.stdout).toBe(""); expect(result.stderr).toContain("resource input byte limit");
@@ -188,7 +189,7 @@ it("bounds an in-flight resource request with the complete operation deadline", 
 it.each(["--timeout-ms 20", "--timeout-ms=20"])("applies a CLI resource deadline over the host timeout: %s", async flag => {
   const f = remote({ wait: true });
   const definition = createRemoteMcpManagementCommand([server], { resources: { fetch: f.fetch, requestTimeoutMs: 1000 } });
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([definition]) });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry([definition]) });
   try {
     const result = await shell.exec(`mcp resource docs memo://one ${flag}`);
     expect(result.exitCode).toBe(1);
@@ -201,7 +202,7 @@ it.each(["--timeout-ms 20", "--timeout-ms=20"])("applies a CLI resource deadline
 it("returns native protocol diagnostics on stderr with a nonzero management status", async () => {
   const f = remote({ fail: true });
   const definition = createRemoteMcpManagementCommand([server], { resources: { fetch: f.fetch } });
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([definition]) });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry([definition]) });
   try {
     const result = await shell.exec("mcp resource docs memo://one");
     expect(result.exitCode).toBe(1); expect(result.stdout).toBe("");
@@ -248,15 +249,15 @@ it("closes only its owned session when a parallel resource operation is canceled
   expect(active.size).toBe(0); expect(deleted).toHaveLength(2);
 });
 it("routes resource list/read/templates through management SDK parity and virtual redirection", async () => {
-  const f = remote(), fs = createMemoryFileSystem();
+  const f = remote(), fs = createMemoryFuseFileSystem();
   const definition = createRemoteMcpManagementCommand([server], { resources: { fetch: f.fetch } });
-  const shell = new Shell({ fs, commands: new CommandRegistry([definition]) });
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry([definition]) });
   try {
     for (const [script, expected] of [["mcp resource docs --cursor 'cursor=a=b'", listed],
       ["mcp resource docs file:///remote/readme >/resource.json", read], ["mcp resource docs --templates", templates]] as const) {
       const result = await shell.exec(script);
       expect(result.exitCode).toBe(0); expect(result.stderr).toBe("");
-      expect(JSON.parse(script.includes(">") ? new TextDecoder().decode(await fs.readFile("/resource.json")) : result.stdout)).toEqual(expected);
+      expect(JSON.parse(script.includes(">") ? new TextDecoder().decode(await readFuseFile(fs, "/resource.json")) : result.stdout)).toEqual(expected);
     }
     expect(f.requests.some(request => request.method === "tools/list")).toBe(false);
     f.fetch.mockClear();
@@ -271,7 +272,7 @@ it("routes resource list/read/templates through management SDK parity and virtua
 it.each([" ", "="])("keeps host resource input limits using %j", async separator => {
   const f = remote();
   const definition = createRemoteMcpManagementCommand([server], { resources: { fetch: f.fetch, maxInputBytes: 1, maxResponseBytes: 1 } });
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([definition]) });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry([definition]) });
   try {
     const result = await shell.exec(`mcp resource docs memo://one --max-input-bytes${separator}100 --max-response-bytes${separator}4096`);
     expect(result.exitCode).toBe(1); expect(result.stdout).toBe(""); expect(result.stderr).toContain("input byte limit");
@@ -282,7 +283,7 @@ it("rejects a resource request exceeding the selected UTF-8 input limit before c
   const f = remote(), readToken = vi.fn(() => { throw new Error("must remain unread"); });
   const binding = { env: Object.defineProperty({}, "TOKEN", { enumerable: true, get: readToken }) };
   const definition = createRemoteMcpManagementCommand([{ ...server, auth: { type: "bearer", env: "TOKEN" } }], { resources: { fetch: f.fetch, binding } });
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([definition]) });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry([definition]) });
   try {
     const result = await shell.exec("mcp resource docs --cursor éé --max-input-bytes=35");
     expect(result.exitCode).toBe(2); expect(result.stdout).toBe(""); expect(result.stderr).toContain("input byte limit");
@@ -290,7 +291,7 @@ it("rejects a resource request exceeding the selected UTF-8 input limit before c
   } finally { await shell.dispose(); }
 });
 it.each(["CLI", "host"])("enforces the %s resource response budget and retires initialization ownership", async owner => {
-  const f = remote(), shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([
+  const f = remote(), shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry([
     createRemoteMcpManagementCommand([server], { resources: { fetch: f.fetch, ...(owner === "host" ? { maxResponseBytes: 1 } : {}) } })
   ]) });
   try {
@@ -301,7 +302,7 @@ it.each(["CLI", "host"])("enforces the %s resource response budget and retires i
   } finally { await shell.dispose(); }
 });
 it("rejects malformed/repeated resource policy values before network", async () => {
-  const f = remote(), shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([
+  const f = remote(), shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry([
     createRemoteMcpManagementCommand([server], { resources: { fetch: f.fetch } })
   ]) });
   try {
@@ -316,7 +317,7 @@ it("rejects malformed/repeated resource policy values before network", async () 
 it("accepts unlimited SDK and CLI resource byte budgets", async () => {
   const f = remote();
   expect(await accessRemoteMcpResources(server, { operation: "read", uri: "memo://one" }, { fetch: f.fetch, maxInputBytes: Infinity, maxResponseBytes: Infinity })).toEqual(read);
-  const shell = new Shell({ fs: createMemoryFileSystem(), commands: new CommandRegistry([createRemoteMcpManagementCommand([server], { maxInputBytes: Infinity, maxOutputBytes: Infinity, resources: { fetch: f.fetch } })]) });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands: new CommandRegistry([createRemoteMcpManagementCommand([server], { maxInputBytes: Infinity, maxOutputBytes: Infinity, resources: { fetch: f.fetch } })]) });
   try {
     const result = await shell.exec("mcp resource docs memo://one --max-input-bytes Infinity --max-response-bytes=Infinity");
     expect(result.stderr).toBe("");

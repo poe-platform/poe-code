@@ -1,10 +1,11 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
 import {
   CommandRegistry, createCommandArguments, toByteSource,
   type CommandContext, type CommandDefinition, type ByteSink
 } from "@poe-platform/safe-bash/contracts";
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import type { CallToolResult, HttpTransportFetch, Tool } from "tiny-mcp-client";
 import type { DefaultOAuthClientProviderOptions } from "mcp-oauth";
 import { createRemoteMcpCommands, remoteMcpCommands } from "./index.js";
@@ -106,18 +107,18 @@ describe("generated remote MCP safe-bash commands", () => {
   });
 
   it("captures nested native persistence configuration without touching it during offline generation", async () => {
-    const fixture = remote(), fs = createFsFromVolume(new Volume()).promises;
+    const fixture = remote(), fs = createMemoryFuseFileSystem();
     const authStore = { backend: "file" as const, fileStore: { fs, salt: "generation-persistence", filePath: "/original/session.enc" } };
     const oauth: DefaultOAuthClientProviderOptions = { client: { mode: "static", clientId: "original-app" }, authStore,
       initialGrant: { resource: server.url, tokens: { accessToken: "original-private-grant", tokenType: "Bearer", expiresAt: null } },
       allowInteractive: false, browser: {} };
     const [definition] = await createRemoteMcpCommands([{ ...server, oauth }], { fetch: fixture.fetch });
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
     authStore.fileStore.filePath = "/replacement/session.enc";
     const input = invocation(["search_items", "--query", "005930"]);
     expect(await definition.execute(input.context)).toEqual({ exitCode: 0 });
-    expect((await fs.readdir("/original")).every(name => name.endsWith(".lock"))).toBe(true);
-    await expect(fs.readdir("/replacement")).rejects.toMatchObject({ code: "ENOENT" });
+    expect((await readFuseDirectory(fs, "/original")).every(entry => new TextDecoder().decode(entry.name).endsWith(".lock"))).toBe(true);
+    await expect(readFuseDirectory(fs, "/replacement")).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("prints only the exact selected tool metadata offline and snapshots it before caller mutation", async () => {
@@ -495,15 +496,15 @@ describe("generated remote MCP safe-bash commands", () => {
 
   it("runs generated commands in a real virtual shell with quoting, stdin and redirection", async () => {
     const fixture = remote();
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input.json", new TextEncoder().encode('{"query":"005930"}'));
-    const shell = new Shell({ fs }).use(await remoteMcpCommands([server], { fetch: fixture.fetch }));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.json", new TextEncoder().encode('{"query":"005930"}'));
+    const shell = new Shell({ fs: fs }).use(await remoteMcpCommands([server], { fetch: fixture.fetch }));
     try {
       const result = await shell.exec("catalog search_items --raw - </input.json >/result.json");
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toBe("");
       expect(result.stderr).toBe("");
-      expect(JSON.parse(new TextDecoder().decode(await fs.readFile("/result.json")))).toEqual(success);
+      expect(JSON.parse(new TextDecoder().decode(await readFuseFile(fs, "/result.json")))).toEqual(success);
       const quoted = await shell.exec("catalog search_items --query 'space, quote and 005930'");
       expect(quoted.exitCode).toBe(0);
       expect(fixture.requests.filter(request => request.method === "tools/call").map(request => request.params?.arguments))

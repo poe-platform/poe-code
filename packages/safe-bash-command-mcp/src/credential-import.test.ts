@@ -1,5 +1,6 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { readFuseDirectory, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
 import * as sdk from "./index.js";
 import { createResourceBoundOAuthStores, type StoredOAuthSession } from "mcp-oauth";
 vi.mock("node:crypto", async importOriginal => {
@@ -21,7 +22,7 @@ it.each([undefined, Infinity])("preserves credential metadata deeper than 64 lev
   expect((await f.stores.sessionStore.load(resource))?.client.registration?.provider_metadata).toEqual(metadata);
 });
 function fixture() {
-  const fs = createFsFromVolume(new Volume()).promises;
+  const fs = createMemoryFuseFileSystem();
   const authStore = { backend: "file" as const, fileStore: { fs, filePath: "/home/test/import.enc", salt: "fixture", getMachineIdentity: () => ({ hostname: "host", username: "user" }) } };
   const fetch = vi.fn(async (url: string | URL) => Response.json(String(url).includes("oauth-protected-resource")
     ? { resource, authorization_servers: [issuer] }
@@ -163,7 +164,7 @@ it("captures native import persistence settings before metadata discovery waits"
     resume.resolve();
     expect(await outcome).toEqual({ name: "catalog", url: resource, imported: true });
     expect((await f.stores.sessionStore.load(resource))?.tokens?.accessToken).toBe(payload.tokens.access_token);
-    await expect(f.fs.readdir("/home/replacement")).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readFuseDirectory(f.fs, "/home/replacement")).rejects.toMatchObject({ code: "ENOENT" });
   } finally { resume.resolve(); await outcome; }
 });
 
@@ -213,7 +214,7 @@ it("retains a caller cancellation reason before parsing credentials", async () =
 });
 it("withholds stale environment grants after explicitly imported credentials are cleared", async () => {
   const f = fixture(); await sdk.importRemoteMcpAuthentication(dynamic, payload, { binding: f.binding, fetch: f.fetch });
-  await f.stores.sessionStore.withLock!(resource, () => f.stores.sessionStore.clear(resource), {});
+  await f.stores.sessionStore.withLock!(resource, () => f.stores.sessionStore.clear(resource), { timeoutMs: Infinity });
   if (dynamic.auth?.type !== "oauth") throw new Error("fixture");
   const env = { [dynamic.auth.credentials.clientId.env]: "original", [dynamic.auth.credentials.accessToken.env]: "stale-access" };
   const [bound] = sdk.bindRemoteMcpConfiguration({ version: 1, servers: [dynamic] }, { ...f.binding, env });
@@ -310,7 +311,7 @@ it("captures selected native import persistence paths before the host lifetime c
   f.binding.oauth.now = () => { f.authStore.fileStore.filePath = "/replacement/import.enc"; return 10_000; };
   await sdk.importRemoteMcpAuthentication(dynamic, payload, { binding: f.binding, fetch: f.fetch });
   expect((await f.stores.sessionStore.load(resource))?.tokens?.accessToken).toBe("private-access");
-  await expect(f.fs.stat("/replacement")).rejects.toMatchObject({ code: "ENOENT" });
+  await expect(statFusePath(f.fs, "/replacement")).rejects.toMatchObject({ code: "ENOENT" });
 });
 
 it("settles an import deadline while its selected OAuth discovery cache read waits", async () => {

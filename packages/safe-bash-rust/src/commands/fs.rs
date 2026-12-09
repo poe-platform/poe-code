@@ -1461,7 +1461,7 @@ fn read_copy_source(
         ));
     }
     let limit = fs.max_input_bytes();
-    if opened.size > limit {
+    if opened.size > limit as u64 {
         return Err(fs.limit_error("maxInputBytes", limit));
     }
     let mut bytes = Vec::new();

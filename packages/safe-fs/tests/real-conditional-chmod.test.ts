@@ -1,146 +1,120 @@
-import * as native from "node:fs/promises";
-import { fs, vol } from "memfs";
-import { beforeEach, expect, test, vi } from "vitest";
-import { RealFileSystem } from "../src/fs/real/index.js";
-import { MountFileSystem } from "../src/fs/mount/index.js";
-import { MemoryFileSystem } from "../src/fs/memory/index.js";
-import type { ChmodOptions, FileSystem } from "../src/contracts/filesystem.js";
+import { expect, it, vi } from "vitest";
+import { openRealFuseFileSystem } from "../src/fs/real/index.js";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../src/fs/mount/fuse.js";
+import { fuseCommitGuard } from "../src/fs/fuse-atomic.js";
+import { linkFusePath, mkdirFusePath, renameFusePath } from "../src/fs/fuse-path-mutations.js";
+import { readFuseFile, resolveFusePath, statFusePath, writeFuseFile } from "../src/fs/fuse-runtime.js";
+import type { NativeRealBinding } from "../src/native/loader.js";
+import { loadNativeSeekBinding } from "../src/node/native-seek.js";
+import { nativeRealBinding, nativeRealStat } from "./helpers/native-real-binding.js";
 
-vi.mock("node:fs/promises", async () => (await import("memfs")).fs.promises);
-vi.mock("node:fs", async () => {
-  const actual = await vi.importActual<typeof import("node:fs")>("node:fs");
-  return { ...actual, ...(await import("memfs")).fs };
-});
+vi.mock("../src/node/native-seek.js", () => ({ loadNativeSeekBinding: vi.fn() }));
+const bytes = (text: string) => new TextEncoder().encode(text);
 
-beforeEach(() => {
-  vol.reset();
-  vol.fromJSON({ "/machine/dir/file": "original", "/machine/other": "other" });
-  fs.chmodSync("/machine/dir/file", 0o644);
-});
-
-async function receipt(filesystem: FileSystem, path = "/dir/file"): Promise<ChmodOptions> {
-  const parent = path.slice(0, path.lastIndexOf("/"));
-  let prefix = "";
-  const parents = ["/", ...parent.split("/").filter(Boolean).map(part => prefix += `/${part}`)];
-  const ancestors = await Promise.all(parents.map(async path => ({ path, stat: await filesystem.lstat(path) })));
-  return { parent: ancestors.at(-1)!.stat, expected: await filesystem.lstat(path), ancestors };
-}
-
-test("Real conditional chmod restores mode0000 in a synchronous guarded commit", async () => {
-  const filesystem = new RealFileSystem("/machine");
-  expect(filesystem.capabilities.conditionalChmod).toBe(true);
-  fs.chmodSync("/machine/dir/file", 0);
-  const options = await receipt(filesystem);
-  const asynchronous = vi.spyOn(native, "chmod");
-  let guarded = 0;
+it("changes mode on the retained native inode after unlink and name reuse", async () => {
+  const original = nativeRealStat({ ino: 2n, mode: 0o100000 });
+  const replacement = nativeRealStat({ ino: 3n, mode: 0o100640 });
+  const binding = {
+    ...nativeRealBinding(),
+    realUnlink: vi.fn<NativeRealBinding["realUnlink"]>(async () => ({ errno: 0 })),
+    realSetattr: vi.fn<NativeRealBinding["realSetattr"]>(async () => ({ errno: 0, stat: { ...original, mode: 0o100600 } })),
+  };
+  binding.realLookup.mockResolvedValueOnce({ errno: 0, fd: 11, stat: original })
+    .mockResolvedValueOnce({ errno: 0, fd: 12, stat: replacement });
+  vi.mocked(loadNativeSeekBinding).mockResolvedValue(binding);
+  const fs = await openRealFuseFileSystem("/machine");
   try {
-    await filesystem.chmod("/dir/file", 0o600, { ...options, commitGuard: () => { guarded++; return true; } });
-    expect(guarded).toBe(1);
-    expect(asynchronous).not.toHaveBeenCalled();
-    expect(fs.statSync("/machine/dir/file").mode & 0o777).toBe(0o600);
-    expect(fs.readFileSync("/machine/dir/file", "utf8")).toBe("original");
-  } finally { asynchronous.mockRestore(); }
+    const file = await fs.lookup(fs.root, bytes("file"));
+    await fs.unlink!(fs.root, bytes("file"));
+    expect(binding.realUnlink).toHaveBeenCalledExactlyOnceWith(10, bytes("file"), 0);
+    const current = await fs.lookup(fs.root, bytes("file"));
+    expect(current.ino).not.toBe(file.ino);
+    expect((await fs.setattr!(file.ino, { mode: 0o600 })).mode).toBe(0o100600);
+    expect(binding.realSetattr).toHaveBeenCalledExactlyOnceWith(11, { mode: 0o600 });
+    await fs.forget(file.ino, 1);
+    await fs.forget(current.ino, 1);
+    expect(binding.realClose.mock.calls).toEqual([[11], [12]]);
+  } finally { await fs.destroy(); }
 });
 
-test("Real conditional chmod supports the virtual root directory", async () => {
-  const filesystem = new RealFileSystem("/machine");
-  await filesystem.chmod("/", 0o750, await receipt(filesystem, "/"));
-  expect(fs.statSync("/machine").mode & 0o777).toBe(0o750);
+it("changes the native root mode and refuses guards before calling the binding", async () => {
+  const binding = {
+    ...nativeRealBinding(),
+    realSetattr: vi.fn<NativeRealBinding["realSetattr"]>(async () => ({ errno: 0, stat: nativeRealStat({ mode: 0o040750 }) })),
+  };
+  vi.mocked(loadNativeSeekBinding).mockResolvedValue(binding);
+  const fs = await openRealFuseFileSystem("/machine");
+  try {
+    const root = await fs.getattr(fs.root);
+    await expect(fs.setattr!(fs.root, { mode: 0o700 }, undefined, { expected: root.revision! })).rejects.toMatchObject({ code: "ENOTSUP" });
+    const guard = vi.fn();
+    const controls = { [fuseCommitGuard]: guard, ancestors: [] };
+    await expect(fs.setattr!(fs.root, { mode: 0o700 }, undefined, controls)).rejects.toMatchObject({ code: "ENOTSUP" });
+    expect(guard).not.toHaveBeenCalled();
+    expect(binding.realSetattr).not.toHaveBeenCalled();
+    expect((await fs.setattr!(fs.root, { mode: 0o750 })).mode).toBe(0o040750);
+    expect(binding.realSetattr).toHaveBeenCalledExactlyOnceWith(10, { mode: 0o750 });
+  } finally { await fs.destroy(); }
 });
 
-test("Real conditional chmod rejects replaced targets without touching their modes", async () => {
-  const filesystem = new RealFileSystem("/machine");
-  const options = await receipt(filesystem);
-  fs.renameSync("/machine/dir/file", "/machine/saved");
-  fs.writeFileSync("/machine/dir/file", "replacement", { mode: 0o640 });
-  await expect(filesystem.chmod("/dir/file", 0o700, options)).rejects.toMatchObject({ code: "EAGAIN", path: "/dir/file" });
-  expect(fs.statSync("/machine/dir/file").mode & 0o777).toBe(0o640);
-  expect(fs.statSync("/machine/saved").mode & 0o777).toBe(0o644);
+it.each(["/", "/mounted"])("restores mode 000 with a revision through mount %s", async mount => {
+  const root = createMemoryFuseFileSystem();
+  const backing = createMemoryFuseFileSystem();
+  const fs = createMountFuseFileSystem([
+    ...(mount === "/" ? [] : [{ path: "/", core: root, readOnly: false }]),
+    { path: mount, core: backing, readOnly: false },
+  ]);
+  try {
+    await writeFuseFile(backing, "/file", bytes("original"), { mode: 0o600 });
+    const path = mount === "/" ? "/file" : "/mounted/file";
+    const file = await resolveFusePath(fs, path);
+    try {
+      await fs.setattr!(file.ino, { mode: 0 });
+      const locked = await fs.getattr(file.ino);
+      expect(locked.mode! & 0o777).toBe(0);
+      await fs.setattr!(file.ino, { mode: 0o600 }, undefined, { expected: locked.revision!, ancestors: file.ancestors });
+      expect((await statFusePath(backing, "/file")).mode! & 0o777).toBe(0o600);
+      expect(await readFuseFile(backing, "/file")).toEqual(bytes("original"));
+    } finally { await file.forget(); }
+  } finally { await fs.destroy(); await backing.destroy(); await root.destroy(); }
 });
 
-test("Real conditional chmod rejects stale ancestry even with a current target receipt", async () => {
-  const filesystem = new RealFileSystem("/machine");
-  const options = await receipt(filesystem);
-  fs.renameSync("/machine/dir", "/machine/old");
-  fs.mkdirSync("/machine/dir");
-  fs.linkSync("/machine/old/file", "/machine/dir/file");
-  await expect(filesystem.chmod("/dir/file", 0o700, { ...options, expected: await filesystem.lstat("/dir/file") }))
-    .rejects.toMatchObject({ code: "EAGAIN" });
-  expect(fs.statSync("/machine/dir/file").mode & 0o777).toBe(0o644);
+it.each(["file", "parent"])("rejects a replaced %s with a current retained inode revision", async replaced => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await mkdirFusePath(fs, "/dir");
+    await writeFuseFile(fs, "/dir/file", bytes("original"), { mode: 0o640 });
+    const file = await resolveFusePath(fs, "/dir/file");
+    try {
+      if (replaced === "parent") {
+        await renameFusePath(fs, "/dir", "/original");
+        await mkdirFusePath(fs, "/dir");
+        await linkFusePath(fs, "/original/file", "/dir/file");
+      } else {
+        await renameFusePath(fs, "/dir/file", "/original");
+        await writeFuseFile(fs, "/dir/file", bytes("replacement"), { mode: 0o644 });
+      }
+      const current = await fs.getattr(file.ino);
+      await expect(fs.setattr!(file.ino, { mode: 0o700 }, undefined, {
+        expected: current.revision!, ancestors: file.ancestors,
+      })).rejects.toMatchObject({ code: "EAGAIN" });
+      expect((await fs.getattr(file.ino)).mode! & 0o777).toBe(0o640);
+      expect((await statFusePath(fs, "/dir/file")).mode! & 0o777).toBe(replaced === "parent" ? 0o640 : 0o644);
+    } finally { await file.forget(); }
+  } finally { await fs.destroy(); }
 });
 
-for (const result of [false, undefined, Promise.resolve(true)]) test(`Real conditional chmod refuses non-synchronous guard success ${String(result)}`, async () => {
-  const filesystem = new RealFileSystem("/machine");
-  await expect(filesystem.chmod("/dir/file", 0o700, {
-    ...await receipt(filesystem), commitGuard: (() => result) as unknown as () => true,
-  })).rejects.toMatchObject({ code: "ENOTSUP" });
-  expect(fs.statSync("/machine/dir/file").mode & 0o777).toBe(0o644);
-});
-
-for (const reason of [false, 0, "", null]) test(`Real conditional chmod preserves guard cancellation ${String(reason)}`, async () => {
-  const filesystem = new RealFileSystem("/machine");
-  const controller = new AbortController();
-  await expect(filesystem.chmod("/dir/file", 0o700, {
-    ...await receipt(filesystem), signal: controller.signal,
-    commitGuard: () => { controller.abort(reason); return true; },
-  })).rejects.toBe(reason);
-  expect(fs.statSync("/machine/dir/file").mode & 0o777).toBe(0o644);
-});
-
-test("Real conditional chmod rechecks target identity after its guard", async () => {
-  const filesystem = new RealFileSystem("/machine");
-  await expect(filesystem.chmod("/dir/file", 0o700, {
-    ...await receipt(filesystem), commitGuard: () => {
-      fs.renameSync("/machine/dir/file", "/machine/saved");
-      fs.symlinkSync("../other", "/machine/dir/file");
-      return true;
-    },
-  })).rejects.toMatchObject({ code: "EAGAIN" });
-  expect(fs.statSync("/machine/saved").mode & 0o777).toBe(0o644);
-  expect(fs.statSync("/machine/other").mode & 0o777).not.toBe(0o700);
-});
-
-test("Real directory ancestry guards remain synchronous and reject replaced ancestors", async () => {
-  const filesystem = new RealFileSystem("/machine");
-  expect(filesystem.capabilities.conditionalChmod).toBe(true);
-  expect(filesystem.capabilities.synchronousDirectoryValidation).not.toBe(true);
-  const options = await receipt(filesystem);
-  const guard = await filesystem.prepareDirectoryAncestry(options.ancestors!);
-  expect(guard()).toBe(true);
-  fs.renameSync("/machine/dir", "/machine/old");
-  fs.mkdirSync("/machine/dir");
-  expect(guard).toThrow(expect.objectContaining({ code: "EAGAIN" }));
-});
-
-test("Real directory ancestry guards retain the admitted signal", async () => {
-  const filesystem = new RealFileSystem("/machine");
-  const controller = new AbortController();
-  const controls = { signal: controller.signal };
-  const guard = await filesystem.prepareDirectoryAncestry((await receipt(filesystem)).ancestors!, controls);
-  controls.signal = new AbortController().signal;
-  controller.abort(0);
-  await expect(Promise.resolve().then(guard)).rejects.toBe(0);
-});
-
-for (const mounted of [false, true]) test(`conditional chmod preserves Real ${mounted ? "mounted target" : "root mount"} workflows`, async () => {
-  const real = new RealFileSystem("/machine");
-  const filesystem = mounted
-    ? new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/mounted": real } })
-    : new MountFileSystem({ root: real });
-  const path = mounted ? "/mounted/dir/file" : "/dir/file";
-  expect((await filesystem.capabilitiesFor(path, { conditionalChmod: true })).conditionalChmod).toBe(true);
-  await filesystem.chmod(path, 0o600, await receipt(filesystem, path));
-  expect(fs.statSync("/machine/dir/file").mode & 0o777).toBe(0o600);
-});
-
-test("Real outer ancestry supports conditional chmod without upgrading memory staging", async () => {
-  const memory = new MemoryFileSystem();
-  await memory.mkdir("/work");
-  await memory.writeFile("/work/file", Uint8Array.of(1));
-  const filesystem = new MountFileSystem({ root: new RealFileSystem("/machine"), mounts: { "/memory": memory } });
-  const path = "/memory/work/file";
-  expect((await filesystem.capabilitiesFor(path, { conditionalChmod: true })).conditionalChmod).toBe(true);
-  expect((await filesystem.capabilitiesFor("/memory/work", { stagingAncestry: true })).synchronousDirectoryValidation).toBe(false);
-  await filesystem.chmod(path, 0o600, await receipt(filesystem, path));
-  expect((await memory.stat("/work/file")).mode & 0o777).toBe(0o600);
+it.each([false, 0, "", null])("preserves commit-time cancellation reason %s and mode", async reason => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const root = await fs.getattr(fs.root);
+    const controller = new AbortController();
+    const controls = { expected: root.revision!, signal: controller.signal, [fuseCommitGuard]() {
+      controller.abort(reason);
+      controls.signal = new AbortController().signal;
+    } };
+    await expect(fs.setattr!(fs.root, { mode: 0o700 }, undefined, controls)).rejects.toBe(reason);
+    expect((await fs.getattr(fs.root)).mode).toBe(root.mode);
+  } finally { await fs.destroy(); }
 });

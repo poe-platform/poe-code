@@ -3,6 +3,7 @@
 mod fuse_async;
 pub mod fuse;
 pub mod fuse_runtime;
+pub(crate) mod fuse_wire;
 pub mod memory;
 mod mkdir;
 pub mod mount;

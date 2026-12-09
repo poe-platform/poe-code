@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem, createReadOnlyFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SafeBashE2EHarness, sb, withE2EHarness } from "./harness.js";
@@ -249,7 +250,7 @@ test("workflow 6: multi-format configuration drift detector across YAML, TOML, a
 });
 
 test("workflow 7: deterministic release bundle creation and ReadOnlyFileSystem verification", async () => {
-  const buildFs = new sb.MemoryFileSystem();
+  const buildFs = createMemoryFuseFileSystem();
   const h = await SafeBashE2EHarness.create({
     fs: buildFs,
     files: {
@@ -271,7 +272,7 @@ test("workflow 7: deterministic release bundle creation and ReadOnlyFileSystem v
     ].join("\n");
     await h.expectOk(buildScript);
 
-    const roFs = sb.createReadOnlyFileSystem(buildFs);
+    const roFs = createReadOnlyFuseFileSystem(buildFs);
     const roHarness = await SafeBashE2EHarness.create({ fs: roFs, cwd: "/workspace/verify" });
     try {
       await roHarness.expectOk(

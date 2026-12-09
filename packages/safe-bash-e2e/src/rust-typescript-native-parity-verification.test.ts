@@ -1,4 +1,4 @@
-import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import zlib from "node:zlib";
@@ -37,8 +37,8 @@ describe("Rust <-> TypeScript 100% native parity verification across all 5 repor
     assert.equal(lines[6], "hello-native-compression-parity-12345");
     assert.equal(lines[7], "hello-native-compression-parity-12345");
 
-    const gzBytes = rust.readFile("/workspace/sample.gz");
-    const zstBytes = rust.readFile("/workspace/sample.zst");
+    const gzBytes = await readFuseFile(rust.fs, "/workspace/sample.gz");
+    const zstBytes = await readFuseFile(rust.fs, "/workspace/sample.zst");
     assert.equal(
       zlib.gunzipSync(gzBytes).toString("utf8"),
       "hello-native-compression-parity-12345\n"
@@ -63,7 +63,7 @@ describe("Rust <-> TypeScript 100% native parity verification across all 5 repor
       `);
       assert.equal(r1.exitCode, 0, r1.stderr);
 
-      const dbBytes = rust.readFile("/workspace/rust_created.db");
+      const dbBytes = await readFuseFile(rust.fs, "/workspace/rust_created.db");
       assert.equal(
         new TextDecoder().decode(dbBytes.subarray(0, 16)),
         "SQLite format 3\0"
@@ -83,7 +83,7 @@ describe("Rust <-> TypeScript 100% native parity verification across all 5 repor
       assert.equal(tsQuery.stdout.trim(), "1|alpha|98.5\n2|beta|42.25");
 
       const updatedByTsBytes = await tsHarness.readBytes("/workspace/from_rust.db");
-      rust.writeFile("/workspace/roundtrip.db", updatedByTsBytes);
+      await writeFuseFile(rust.fs, "/workspace/roundtrip.db", updatedByTsBytes);
       const rustQuery = rust.execSync(`
         sqlite3 /workspace/roundtrip.db "SELECT id, name, score FROM items ORDER BY id;"
       `);
@@ -192,7 +192,7 @@ describe("Rust <-> TypeScript 100% native parity verification across all 5 repor
         const result = await h.exec("write-record && cat /workspace/record");
         assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "from plugin", ""]);
         assert.ok(h.shell instanceof RustWasmBash);
-        assert.equal(h.shell.readText("/workspace/record"), "from plugin");
+        assert.equal(await h.readText("/workspace/record"), "from plugin");
         assert.equal(h.shell.forceNative, true);
       });
     } finally {

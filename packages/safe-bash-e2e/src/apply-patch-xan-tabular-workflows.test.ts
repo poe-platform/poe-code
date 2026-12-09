@@ -1,6 +1,7 @@
+import { readFuseFile, readFuseDirectory } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createMemoryFileSystem, createMountFileSystem, createOverlayFileSystem, createReadOnlyFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, createMountFuseFileSystem, createOverlayFuseFileSystem, createReadOnlyFuseFileSystem } from "@poe-code/safe-fs";
 import { seedFilesOnFs, withE2EHarness } from "./harness.js";
 
 describe("safe-bash E2E: apply_patch and xan high-speed tabular workflows", () => {
@@ -602,15 +603,15 @@ SQL
   });
 
   it("18. apply_patch preserves rejected backends and publishes through memory-backed overlays", async () => {
-    const rootFs = createMemoryFileSystem();
-    const pkgFs = createMemoryFileSystem();
+    const rootFs = createMemoryFuseFileSystem();
+    const pkgFs = createMemoryFuseFileSystem();
     await seedFilesOnFs(pkgFs, {
       "/pkg/config.ts": 'export const BASE = "v1";\n'
     });
-    const mounted = createMountFileSystem({
-      root: rootFs,
-      mounts: { "/mnt": pkgFs }
-    });
+    const mounted = createMountFuseFileSystem([
+      { path: "/", core: rootFs, readOnly: false },
+      { path: "/mnt", core: pkgFs, readOnly: false },
+    ]);
 
     await withE2EHarness({ fs: mounted, cwd: "/mnt/pkg" }, async (h) => {
       const rMounted = await h.exec(String.raw`
@@ -625,15 +626,15 @@ PATCH
       `);
       assert.equal(rMounted.exitCode, 0, rMounted.stderr);
       assert.equal(rMounted.stdout, "Success. Updated the following files:\nM config.ts\n");
-      const content = Buffer.from(await pkgFs.readFile("/pkg/config.ts")).toString("utf8");
+      const content = Buffer.from(await readFuseFile(pkgFs, "/pkg/config.ts")).toString("utf8");
       assert.equal(content, 'export const BASE = "v2-mounted";\n');
     });
 
-    const lower = createMemoryFileSystem();
-    const upper = createMemoryFileSystem();
-    const overlay = createOverlayFileSystem({ lower, upper });
+    const lower = createMemoryFuseFileSystem();
+    const upper = createMemoryFuseFileSystem();
+    const overlay = createOverlayFuseFileSystem({ lower, upper });
     await withE2EHarness({ fs: overlay, cwd: "/" }, async (h) => {
-      const upperEntries = (await upper.readdir("/")).map(entry => entry.name);
+      const upperEntries = (await readFuseDirectory(upper, "/")).map(entry => Buffer.from(entry.name).toString("utf8"));
       const rOverlay = await h.exec(String.raw`
         apply_patch <<'PATCH'
 *** Begin Patch
@@ -646,15 +647,15 @@ PATCH
       assert.equal(rOverlay.stdout, "Success. Updated the following files:\nA feature.ts\n");
       assert.equal(rOverlay.stderr, "");
       const expected = new TextEncoder().encode("export const ENABLED = true;\n");
-      assert.deepEqual(await overlay.readFile("/feature.ts"), expected);
-      assert.deepEqual(await upper.readFile("/feature.ts"), expected);
-      assert.deepEqual((await upper.readdir("/")).map(entry => entry.name).sort(), [...upperEntries, "feature.ts"].sort());
-      assert.deepEqual(await lower.readdir("/"), []);
+      assert.deepEqual(await readFuseFile(overlay, "/feature.ts"), expected);
+      assert.deepEqual(await readFuseFile(upper, "/feature.ts"), expected);
+      assert.deepEqual((await readFuseDirectory(upper, "/")).map(entry => Buffer.from(entry.name).toString("utf8")).sort(), [...upperEntries, "feature.ts"].sort());
+      assert.deepEqual(await readFuseDirectory(lower, "/"), []);
     });
 
-    const roInner = createMemoryFileSystem();
+    const roInner = createMemoryFuseFileSystem();
     await seedFilesOnFs(roInner, { "/app.ts": "const x = 1;\n" });
-    const roFs = createReadOnlyFileSystem(roInner);
+    const roFs = createReadOnlyFuseFileSystem(roInner);
     await withE2EHarness({ fs: roFs, cwd: "/" }, async (h) => {
       const rRo = await h.exec(String.raw`
         apply_patch <<'PATCH'
@@ -667,7 +668,7 @@ PATCH
 PATCH
       `);
       assert.notEqual(rRo.exitCode, 0);
-      assert.equal(Buffer.from(await roInner.readFile("/app.ts")).toString("utf8"), "const x = 1;\n");
+      assert.equal(Buffer.from(await readFuseFile(roInner, "/app.ts")).toString("utf8"), "const x = 1;\n");
     });
   });
 

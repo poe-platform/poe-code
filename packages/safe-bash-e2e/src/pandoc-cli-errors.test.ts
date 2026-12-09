@@ -1,7 +1,8 @@
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import test from "node:test";
-import {MemoryFileSystem, Shell} from "@poe-platform/safe-bash";
+import {Shell} from "@poe-platform/safe-bash";
 import {pandocCommands} from "safe-bash-command-pandoc/command";
 import {RustWasmBash} from "@poe-code/safe-bash-rust";
 
@@ -20,11 +21,11 @@ test("Pandoc CLI option errors match native 3.11 and preserve existing output", 
   }
   cases.push([["--columns=0", "--wrap=bad"], columns], [["--wrap=bad", "--columns=0"], wrap], [["--columns", "--wrap"], columns], [["--columns=8", "--columns=0"], columns]);
   if (process.env.PANDOC_BIN) assert.match(spawnSync(process.env.PANDOC_BIN, ["--version"], {encoding: "utf8"}).stdout, /^pandoc 3\.11\n/);
-  const fs = new MemoryFileSystem();
-  const ts = new Shell({fs: fs.fuse!, cwd: "/"}).use(pandocCommands());
+  const fs = createMemoryFuseFileSystem();
+  const ts = new Shell({fs, cwd: "/"}).use(pandocCommands());
   const rust = new RustWasmBash({forceNative: false, cwd: "/", companionFactory: () => {
-    const fs = new MemoryFileSystem();
-    return {fs, shell: new Shell({fs: fs.fuse!, cwd: "/"}).use(pandocCommands())};
+    const fs = createMemoryFuseFileSystem();
+    return {fs, shell: new Shell({fs, cwd: "/"}).use(pandocCommands())};
   }});
   const nativeRust = new RustWasmBash({forceNative: true, cwd: "/"});
   try {
@@ -36,7 +37,7 @@ test("Pandoc CLI option errors match native 3.11 and preserve existing output", 
       }
       for (const [name, shell, files] of [["TypeScript", ts, fs], ["Rust bridge", rust, rust.fs], ["forceNative Rust", nativeRust, nativeRust.fs]] as const) {
         for (const output of [[], ["-o", "/result"]]) {
-          await files.writeFile("/result", new TextEncoder().encode("existing output"));
+          await writeFuseFile(files, "/result", new TextEncoder().encode("existing output"));
           const command = ["pandoc", ...output, ...args].map(arg => `'${arg.replaceAll("'", "'\\''")}'`).join(" ");
           const result = await shell.exec(command, {stdin: "hello"});
           if (shell === nativeRust) {
@@ -48,7 +49,7 @@ test("Pandoc CLI option errors match native 3.11 and preserve existing output", 
           } else {
             assert.deepEqual({exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr}, {exitCode: 6, stdout: "", stderr}, `${name}: ${command}`);
           }
-          assert.equal(new TextDecoder().decode(await files.readFile("/result")), "existing output");
+          assert.equal(new TextDecoder().decode(await readFuseFile(files, "/result")), "existing output");
         }
       }
     }

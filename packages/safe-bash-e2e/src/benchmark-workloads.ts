@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createMemoryFileSystem, createMountFileSystem, createOverlayFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, createOverlayFuseFileSystem } from "@poe-code/safe-fs";
 import { createRustWasmBash } from "@poe-code/safe-bash-rust";
 import {
   BenchmarkRecorder,
@@ -49,15 +49,15 @@ export async function createProfileHarness(
   baseFiles: Record<string, E2EFileInit>,
 ): Promise<SafeBashE2EHarness> {
   if (profile === "overlay-cow-fs") {
-    const lower = createMemoryFileSystem();
+    const lower = createMemoryFuseFileSystem();
     await seedFilesOnFs(lower, baseFiles);
-    const upper = createMemoryFileSystem();
-    const overlay = createOverlayFileSystem({ lower, upper });
+    const upper = createMemoryFuseFileSystem();
+    const overlay = createOverlayFuseFileSystem({ lower, upper });
     return SafeBashE2EHarness.create({
       backend: "typescript",
       fs: overlay,
       cwd: "/workspace",
-    });
+    }, [overlay, upper, lower]);
   }
 
   const opts: E2EHarnessOptions = {

@@ -536,3 +536,50 @@ fn stream_admission_failure_remains_primary_over_concurrent_cancellation() {
         assert_eq!(fs.forgets.load(std::sync::atomic::Ordering::Relaxed), 1);
     }
 }
+
+#[test]
+fn read_helpers_honor_retained_root_and_final_symlink_refusal() {
+    let storage = MemoryVfs::new();
+    storage.mkdir_all("/box").unwrap();
+    storage.write_file("/box/file", b"original").unwrap();
+    storage.symlink("/file", "/box/link").unwrap();
+    let fs = storage.fuse();
+    let mut root = resolve_fuse_path(&fs, b"/box", &Default::default()).unwrap();
+    storage.rename("/box", "/moved", false).unwrap();
+    storage.mkdir_all("/box").unwrap();
+    storage.write_file("/box/file", b"foreign").unwrap();
+    let mut options = FuseReadOptions {
+        resolution: ResolveFusePathOptions {
+            root: Some(root.entry.ino),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    assert_eq!(
+        read_fuse_file(&fs, b"/link", &options).unwrap(),
+        b"original"
+    );
+    let chunks = read_fuse_file_stream(&fs, b"/file", &options)
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(chunks.concat(), b"original");
+    options.resolution.follow_final = false;
+    assert!(
+        read_fuse_file(&fs, b"/link", &options)
+            .unwrap_err()
+            .starts_with("ELOOP:")
+    );
+    assert!(
+        read_fuse_file_stream(&fs, b"/link", &options)
+            .err()
+            .unwrap()
+            .starts_with("ELOOP:")
+    );
+    assert!(
+        read_fuse_file(&fs, b"/../file", &options)
+            .unwrap_err()
+            .starts_with("EACCES:")
+    );
+    root.forget().unwrap();
+}

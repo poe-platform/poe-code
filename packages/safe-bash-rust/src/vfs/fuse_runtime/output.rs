@@ -129,7 +129,10 @@ pub fn open_fuse_output<'a>(
                     file.path.entry.stat = stat;
                     file.creation = FuseCreation::Truncated;
                 }
-                Err(error) => return combine_cleanup(Err(error), file.release()),
+                Err(error) => {
+                    return combine_cleanup(Err(error), file.release())
+                        .map_err(|error| controls.check().err().unwrap_or(error));
+                }
             }
         }
         return Ok(file);
@@ -153,7 +156,10 @@ pub fn open_fuse_output<'a>(
     );
     let created = match creating {
         Ok(created) => created,
-        Err(error) => return combine_cleanup(Err(error), references.forget()),
+        Err(error) => {
+            return combine_cleanup(Err(error), references.forget())
+                .map_err(|error| controls.check().err().unwrap_or(error));
+        }
     };
     references.owned.push(created.entry.ino);
     ancestors.push(FuseAncestorBinding {

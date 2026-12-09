@@ -210,6 +210,7 @@ struct PartialFs {
     syncs: std::sync::atomic::AtomicUsize,
     sync_supported: bool,
     move_parent: bool,
+    cancel_mutation: Option<(&'static str, safe_bash_rust::CancellationToken)>,
 }
 impl PartialFs {
     fn new(storage: &MemoryVfs) -> Self {
@@ -224,6 +225,7 @@ impl PartialFs {
             syncs: 0.into(),
             sync_supported: true,
             move_parent: false,
+            cancel_mutation: None,
         }
     }
 }
@@ -246,7 +248,6 @@ impl FuseFileSystem for PartialFs {
         getattr(ino: FuseInode, fh: Option<FuseFileHandle>, options: &FuseOptions<'_>) -> Result<FuseStat, String>;
         open(ino: FuseInode, open: &FuseOpenOptions, options: &FuseOptions<'_>) -> Result<FuseFileHandle, String>;
         unlink(parent: FuseInode, name: &[u8], options: &FuseRemoveOptions<'_>) -> Result<Option<FuseRemovalReceipt>, String>;
-        setattr(ino: FuseInode, changes: &FuseAttributes, fh: Option<FuseFileHandle>, options: &FuseSetattrOptions<'_>) -> Result<FuseStat, String>;
         file_info(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseFileInfo, String>;
         seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;
         probe_read(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseReadiness, String>;
@@ -262,11 +263,28 @@ impl FuseFileSystem for PartialFs {
         name: &[u8],
         options: &FuseCreateOptions<'_>,
     ) -> Result<FuseCreatedEntry, String> {
+        if let Some(("create", cancel)) = &self.cancel_mutation {
+            cancel.cancel();
+            return Err("EIO: create failed".into());
+        }
         if self.move_parent {
             self.storage.rename("/dir", "/moved", false).unwrap();
             self.storage.mkdir_all("/dir").unwrap();
         }
         self.inner.create(parent, name, options)
+    }
+    fn setattr(
+        &self,
+        ino: FuseInode,
+        changes: &FuseAttributes,
+        fh: Option<FuseFileHandle>,
+        options: &FuseSetattrOptions<'_>,
+    ) -> Result<FuseStat, String> {
+        if let Some(("setattr", cancel)) = &self.cancel_mutation {
+            cancel.cancel();
+            return Err("EIO: truncate failed".into());
+        }
+        self.inner.setattr(ino, changes, fh, options)
     }
     fn write(
         &self,
@@ -660,4 +678,42 @@ fn ordinary_create_follows_retained_parent_through_ancestor_rename() {
     write_fuse_file(&fs, b"/dir/file", b"data", &Default::default()).unwrap();
     assert_eq!(storage.read_file("/moved/file").unwrap(), b"data");
     assert!(!storage.exists("/dir/file"));
+}
+
+#[test]
+fn output_create_and_truncate_failure_yield_to_concurrent_cancellation() {
+    for operation in ["create", "setattr"] {
+        let storage = MemoryVfs::new();
+        if operation == "setattr" {
+            storage.write_file("/file", b"old").unwrap();
+        }
+        let mut fs = PartialFs::new(&storage);
+        let cancel = safe_bash_rust::CancellationToken::new();
+        fs.cancel_mutation = Some((operation, cancel.clone()));
+        let error = write_fuse_file(
+            &fs,
+            b"/file",
+            b"new",
+            &OpenFuseOutputOptions {
+                resolution: ResolveFusePathOptions {
+                    operation: FuseOptions {
+                        cancel: Some(&cancel),
+                    },
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert!(error.starts_with("ECANCELED:"), "{operation}: {error}");
+        assert_eq!(
+            fs.releases.load(std::sync::atomic::Ordering::Relaxed),
+            usize::from(operation == "setattr")
+        );
+        if operation == "setattr" {
+            assert_eq!(storage.read_file("/file").unwrap(), b"old");
+        } else {
+            assert!(!storage.exists("/file"));
+        }
+    }
 }

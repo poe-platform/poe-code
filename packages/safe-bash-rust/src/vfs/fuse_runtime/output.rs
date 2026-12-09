@@ -120,7 +120,13 @@ pub async fn open_fuse_output<'a>(
         {
             let truncating = (async {
                 controls.check()?;
-                fs.setattr(
+                let conditional = match fs.file_info(file.path.entry.ino, file.fh, controls) {
+                    Ok(info) => info.publication == Some(FusePublicationMode::Conditional),
+                    Err(reason) if reason.starts_with("ENOTSUP:") => false,
+                    Err(reason) => return Err(reason),
+                };
+                controls.check()?;
+                let stat = fs.setattr(
                     file.path.entry.ino,
                     &FuseAttributes {
                         size: Some(0),
@@ -135,7 +141,15 @@ pub async fn open_fuse_output<'a>(
                         ..Default::default()
                     },
                 )
-                .await
+                .await?;
+                if conditional {
+                    controls.check()?;
+                    fs.flush(file.path.entry.ino, file.fh, controls)?;
+                    controls.check()?;
+                    fs.getattr(file.path.entry.ino, Some(file.fh), controls)
+                } else {
+                    Ok(stat)
+                }
             })
             .await;
             match truncating {

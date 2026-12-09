@@ -191,6 +191,7 @@ impl IoFs {
         Self {
             inner: storage.fuse(),
             info: FuseFileInfo {
+                publication: None,
                 seekable: false,
                 append_position: false,
                 whole_file,

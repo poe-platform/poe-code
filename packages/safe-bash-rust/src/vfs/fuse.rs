@@ -429,7 +429,16 @@ pub struct FuseEntry {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FusePublicationMode {
+    /// Reads pin an immutable version. Writes remain private until conditional
+    /// publication on flush or release; append selects the private EOF.
+    Conditional,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FuseFileInfo {
+    /// None means the publication behavior is unspecified.
+    pub publication: Option<FusePublicationMode>,
     pub seekable: bool,
     pub append_position: bool,
     /// Collection to EOF is allowed for a whole-object handle even if it is
@@ -726,7 +735,8 @@ pub trait FuseFileSystem: Send + Sync {
     ) -> FuseFuture<'a, FuseStat> {
         Box::pin(async move { Err("ENOTSUP: metadata mutation unavailable".into()) })
     }
-    /// Optional close-time flush. Providers without buffered state need no work.
+    /// Settle buffered publication. Conditional handles must implement this;
+    /// providers without buffered state need no work.
     fn flush(
         &self,
         _ino: FuseInode,

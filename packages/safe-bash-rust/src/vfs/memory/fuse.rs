@@ -788,6 +788,7 @@ impl FuseFileSystem for MemoryFuse {
         options.check()?;
         let regular = matches!(inode.pin, Pin::File(_));
         Ok(FuseFileInfo {
+            publication: None,
             seekable: matches!(inode.pin, Pin::File(_) | Pin::Device { .. }),
             append_position: regular,
             whole_file: regular,

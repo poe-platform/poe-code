@@ -4,6 +4,8 @@ import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "../../safe-fs/src/fs/memory/index.js";
 import { FsError } from "../../safe-fs/src/contracts/errors.js";
 import { writeFuseFile, readFuseFile, openFuseFile } from "../../safe-fs/src/fs/fuse-runtime.js";
+import { createMountFuseFileSystem } from "../../safe-fs/src/fs/mount/fuse.js";
+import { createOverlayFuseFileSystem } from "../../safe-fs/src/fs/overlay/fuse.js";
 const bytes = (value: string) => new TextEncoder().encode(value);
 for (const row of readFileSync(new URL("./fixtures/fuse-output.tsv", import.meta.url), "utf8").trim().split("\n")) test(`shared runtime output: ${row}`, async () => {
   const [initial, flag, data, outcome, expected] = row.split("\t");
@@ -204,5 +206,42 @@ test("output requests payload support before create or truncate", async () => {
       await assert.rejects(writeFuseFile(refusing, "/file", source, { flag }), { code: "ENOTSUP" });
       assert.equal(acquisitions, 0);
     } finally { await fs.destroy(); }
+  }
+});
+
+
+for (const view of ["direct", "mount", "overlay"]) test(`conditional truncation publishes before returning through ${view}`, async () => {
+  for (const fail of [false, true]) {
+    const raw = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+    await writeFuseFile(raw, "/file", bytes("original"));
+    let pending: Parameters<NonNullable<typeof raw.setattr>> | undefined;
+    let flushes = 0, releases = 0;
+    const provider = { ...raw,
+      async fileInfo(...args: Parameters<NonNullable<typeof raw.fileInfo>>) { return { ...await raw.fileInfo!(...args), publication: "conditional" as const }; },
+      async setattr(...args: Parameters<NonNullable<typeof raw.setattr>>) {
+        pending = args;
+        return { ...await raw.getattr(args[0], args[2]), size: args[1].size! };
+      },
+      async flush() {
+        flushes++;
+        if (fail) throw new FsError("EAGAIN");
+        if (pending) { await raw.setattr!(...pending); pending = undefined; }
+      },
+      async release(...args: Parameters<typeof raw.release>) { releases++; await raw.release(...args); },
+    };
+    const fs = view === "mount" ? createMountFuseFileSystem([{ path: "/", core: provider }])
+      : view === "overlay" ? createOverlayFuseFileSystem({ lower, upper: provider }) : provider;
+    try {
+      const opening = openFuseFile(fs, "/file", { flag: "w" });
+      if (fail) { await assert.rejects(opening, { code: "EAGAIN" }); assert.equal(releases, 1); }
+      else {
+        const file = await opening;
+        assert.equal(file.attr.size, 0n);
+        assert.deepEqual(await readFuseFile(raw, "/file"), new Uint8Array());
+        await file.release();
+      }
+      assert.equal(flushes, 1);
+      if (fail) assert.deepEqual(await readFuseFile(raw, "/file"), bytes("original"));
+    } finally { await fs.destroy(); await raw.destroy(); await lower.destroy(); }
   }
 });

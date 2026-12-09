@@ -1,3 +1,5 @@
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
+
 import { readRegistry, updateWorktreeEntry } from "./registry.js";
 import { worktreeNotFoundError } from "./not-found.js";
 import type { Worktree, WorktreeDeps, WorktreeReconciliationSummary } from "./types.js";
@@ -346,7 +348,7 @@ async function worktreeExists(
     }
   }
   try {
-    await deps.fs.lstat(worktree.path);
+    await statFusePath(deps.fs, worktree.path, { followFinal: false });
     return true;
   } catch {
     return false;

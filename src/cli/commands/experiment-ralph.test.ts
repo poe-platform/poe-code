@@ -4511,10 +4511,15 @@ describe("ralph init command", () => {
     expect(promptTextMock).not.toHaveBeenCalled();
   });
 
-  it("previews initialization without rewriting the document", async () => {
+  it.each(["file", "relative", "absolute"])("previews initialization without rewriting the document (%s)", async kind => {
+    const symlink = kind !== "file";
     const original = "# A\n";
     const logs: string[] = [];
     const fs = await createMemFs({ "/repo/docs/loop.md": original });
+    if (symlink) {
+      await renameFusePath(fs, "/repo/docs/loop.md", "/repo/docs/target.md");
+      await symlinkFusePath(fs, kind === "absolute" ? "/repo/docs/target.md" : "target.md", "/repo/docs/loop.md");
+    }
     const container = createCliContainer({
       fs,
       prompts: vi.fn().mockResolvedValue({}),
@@ -4535,6 +4540,7 @@ describe("ralph init command", () => {
     ]);
 
     await expect(readFuseFile(fs, "/repo/docs/loop.md").then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes))).resolves.toBe(original);
+    expect((await statFusePath(fs, "/repo/docs/loop.md", { followFinal: false })).type).toBe(symlink ? "symlink" : "file");
     expect(logs.join("\n")).toContain("Dry run: would save Ralph config.");
   });
 });

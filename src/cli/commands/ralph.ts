@@ -249,18 +249,12 @@ async function readDocHint(container: CliContainer, docPath: string): Promise<st
 async function writeTextFileAtomically(
   fs: FuseFileSystem,
   filePath: string,
-  content: string,
-  options: { atomic: boolean }
+  content: string
 ): Promise<void> {
   const parent = await resolveFuseParent(fs, filePath);
   const target = new BytePath(parent.name);
   let failed = false;
   try {
-    if (!options.atomic) {
-      await writeFuseFile(fs, target, new TextEncoder().encode(content), { root: parent.ino, noFollow: true });
-      return;
-    }
-  
     const temporaryPath = new BytePath(new TextEncoder().encode(`${path.basename(filePath)}.${process.pid}.${randomUUID()}.tmp`));
     let temporaryCreated = false;
     try {
@@ -662,9 +656,7 @@ export function registerRalphCommand(program: Command, container: CliContainer):
           },
           doc.body
         );
-        await writeTextFileAtomically(resources.context.fs, doc.absolutePath, updated, {
-          atomic: !flags.dryRun
-        });
+        await writeTextFileAtomically(resources.context.fs, doc.absolutePath, updated);
 
         resources.logger.resolved(
           "Initialized Ralph config",

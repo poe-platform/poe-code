@@ -1,3 +1,5 @@
+import { mkdirFusePath, writeFuseFile, readFuseFile, removeFusePath, renameFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { dirname } from "@poe-code/safe-fs/contracts";
 import { parse, stringify } from "yaml";
 import { hasOwnErrorCode } from "./error-codes.js";
@@ -5,17 +7,16 @@ import { assertPathHasNoSymbolicLinks, withRegistryLock } from "./registry-lock.
 import type {
   Worktree,
   WorktreeRegistry,
-  WorktreeFileSystem,
   WorktreeStatus
 } from "./types.js";
 
 export async function readRegistry(
   registryFile: string,
-  fs: WorktreeFileSystem
+  fs: FuseFileSystem
 ): Promise<WorktreeRegistry> {
   try {
     await assertPathHasNoSymbolicLinks(registryFile, fs);
-    const content = await fs.readFile(registryFile, "utf8");
+    const content = await readFuseFile(fs, registryFile).then(bytes => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
     const parsed: unknown = parse(content);
     if (!isWorktreeRegistry(parsed)) {
       throw new Error(`Invalid worktree registry: ${registryFile}`);
@@ -32,14 +33,14 @@ export async function readRegistry(
 export async function writeRegistry(
   registryFile: string,
   registry: WorktreeRegistry,
-  fs: WorktreeFileSystem
+  fs: FuseFileSystem
 ): Promise<void> {
   await withRegistryLock(registryFile, fs, () => persistRegistry(registryFile, registry, fs));
 }
 
 export async function withRegistryTransaction<Result>(
   registryFile: string,
-  fs: WorktreeFileSystem,
+  fs: FuseFileSystem,
   operation: (
     registry: WorktreeRegistry,
     write: (registry: WorktreeRegistry) => Promise<void>
@@ -54,23 +55,23 @@ export async function withRegistryTransaction<Result>(
 async function persistRegistry(
   registryFile: string,
   registry: WorktreeRegistry,
-  fs: WorktreeFileSystem
+  fs: FuseFileSystem
 ): Promise<void> {
   await assertPathHasNoSymbolicLinks(registryFile, fs);
-  await fs.mkdir(dirname(registryFile), { recursive: true });
+  await mkdirFusePath(fs, dirname(registryFile), { recursive: true });
   await assertPathHasNoSymbolicLinks(registryFile, fs);
   const yaml = stringify(registry, { lineWidth: 0 });
   const temporaryFile = `${registryFile}.tmp-${globalThis.crypto.randomUUID()}`;
   let temporaryCreated = false;
   try {
     await assertPathHasNoSymbolicLinks(temporaryFile, fs);
-    await fs.writeFile(temporaryFile, yaml, { encoding: "utf8", flag: "wx" });
+    await writeFuseFile(fs, temporaryFile, new TextEncoder().encode(yaml), { flag: "wx" });
     temporaryCreated = true;
     await assertPathHasNoSymbolicLinks(registryFile, fs);
-    await fs.rename(temporaryFile, registryFile);
+    await renameFusePath(fs, temporaryFile, registryFile);
   } catch (error) {
     if (temporaryCreated || !isAlreadyExists(error)) {
-      await fs.unlink(temporaryFile).catch(() => undefined);
+      await removeFusePath(fs, temporaryFile).catch(() => undefined);
     }
     throw error;
   }
@@ -186,7 +187,7 @@ function getOwnEntry(record: object, key: string): unknown {
 export async function addWorktreeEntry(
   registryFile: string,
   entry: Worktree,
-  fs: WorktreeFileSystem
+  fs: FuseFileSystem
 ): Promise<void> {
   await withRegistryTransaction(registryFile, fs, async (registry, write) => {
     registry.worktrees.push(entry);
@@ -197,7 +198,7 @@ export async function addWorktreeEntry(
 export async function removeWorktreeEntry(
   registryFile: string,
   name: string,
-  fs: WorktreeFileSystem
+  fs: FuseFileSystem
 ): Promise<void> {
   await withRegistryTransaction(registryFile, fs, async (registry, write) => {
     registry.worktrees = registry.worktrees.filter((worktree) => worktree.name !== name);
@@ -209,7 +210,7 @@ export async function updateWorktreeStatus(
   registryFile: string,
   name: string,
   status: WorktreeStatus,
-  deps: { fs: WorktreeFileSystem }
+  deps: { fs: FuseFileSystem }
 ): Promise<void> {
   const { fs } = deps;
   await withRegistryTransaction(registryFile, fs, async (registry, write) => {
@@ -226,7 +227,7 @@ export async function updateWorktreeEntry(
   registryFile: string,
   name: string,
   update: (entry: Worktree) => Worktree,
-  deps: { fs: WorktreeFileSystem }
+  deps: { fs: FuseFileSystem }
 ): Promise<Worktree> {
   const { fs } = deps;
   return withRegistryTransaction(registryFile, fs, async (registry, write) => {

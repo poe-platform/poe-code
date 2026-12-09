@@ -1,7 +1,11 @@
+import { createFs } from "../../pipeline/testing/filesystem.js";
+import { entryPath } from "../../task-list/src/backends/test-helpers.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { mkdirFusePath, readFuseFile, writeFuseFile, symlinkFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, vi } from "vitest";
-import { Volume, createFsFromVolume } from "memfs";
+
 import { parse, stringify } from "yaml";
-import type { WorktreeFileSystem, ExecFn, Worktree, WorktreeRegistry } from "./types.js";
+import type { ExecFn, Worktree, WorktreeRegistry } from "./types.js";
 import { createWorktree } from "./create.js";
 import { listWorktrees } from "./list.js";
 import {
@@ -17,19 +21,11 @@ import { reconcileWorktree, type WorktreeReconciliationAgent } from "./reconcile
 const REGISTRY = "/repo/.poe-code/worktrees.yaml";
 const WORKTREE_DIR = "/repo/.poe-code/worktrees";
 
-function createMemFs(files: Record<string, string> = {}): WorktreeFileSystem {
-  const vol = Volume.fromJSON(files, "/");
-  return createFsFromVolume(vol).promises as unknown as WorktreeFileSystem;
-}
 
-type ExtendedWorktreeFileSystem = WorktreeFileSystem & {
-  lstat(path: string): Promise<{ isSymbolicLink(): boolean }>;
-  rename(oldPath: string, newPath: string): Promise<void>;
-  unlink(path: string): Promise<void>;
-  symlink(target: string, path: string): Promise<void>;
-};
 
-function createMockExec(): ExecFn {
+
+
+function createMockExec() {
   return vi.fn<ExecFn>().mockImplementation(async (command) => {
     if (command === "git rev-parse --is-inside-work-tree") {
       return { stdout: "true\n", stderr: "" };
@@ -130,7 +126,7 @@ function makeEntry(overrides: Partial<Worktree> = {}): Worktree {
 
 describe("createWorktree", () => {
   it("records source checkout and base head metadata", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     const exec = vi.fn<ExecFn>().mockImplementation(async (command) => {
       if (command === "git rev-parse --is-inside-work-tree") {
         return { stdout: "true\n", stderr: "" };
@@ -169,7 +165,7 @@ describe("createWorktree", () => {
   });
 
   it("rejects dirty destination checkout before creating a worktree", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     const exec = vi.fn<ExecFn>().mockImplementation(async (command) => {
       if (command === "git rev-parse --is-inside-work-tree") {
         return { stdout: "true\n", stderr: "" };
@@ -196,7 +192,7 @@ describe("createWorktree", () => {
   });
 
   it("rejects destinations outside a git work tree before creating a worktree", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     const exec = vi.fn<ExecFn>().mockResolvedValue({ stdout: "false\n", stderr: "" });
 
     await expect(createWorktree({
@@ -215,7 +211,7 @@ describe("createWorktree", () => {
   });
 
   it("runs git worktree add with correct arguments", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     const exec = createMockExec();
 
     await createWorktree({
@@ -236,7 +232,7 @@ describe("createWorktree", () => {
   });
 
   it("writes entry to registry", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     const exec = createMockExec();
 
     const result = await createWorktree({
@@ -259,7 +255,7 @@ describe("createWorktree", () => {
   });
 
   it("returns worktree entry with correct fields", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     const exec = createMockExec();
 
     const result = await createWorktree({
@@ -292,7 +288,7 @@ describe("createWorktree", () => {
   });
 
   it("cleans up existing worktree and branch before creating", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     const exec = createMockExec();
 
     // First call: create the worktree
@@ -336,7 +332,7 @@ describe("createWorktree", () => {
   });
 
   it("ignores cleanup errors when no previous worktree exists", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     const exec = vi.fn<ExecFn>().mockImplementation(async (command: string) => {
       if (command === "git rev-parse --is-inside-work-tree") {
         return { stdout: "true\n", stderr: "" };
@@ -363,7 +359,7 @@ describe("createWorktree", () => {
   });
 
   it("does not include optional fields when not provided", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     const exec = createMockExec();
 
     const result = await createWorktree({
@@ -386,7 +382,7 @@ describe("createWorktree", () => {
     const invalidNames = ["", ".", "..", "../escape", "nested/name", "/absolute"];
 
     for (const name of invalidNames) {
-      const fs = createMemFs();
+      const fs = await createFs();
       const exec = createMockExec();
 
       await expect(createWorktree({
@@ -406,7 +402,7 @@ describe("createWorktree", () => {
   });
 
   it("quotes untrusted worktree operands in git commands", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     const exec = createMockExec();
 
     await createWorktree({
@@ -430,7 +426,7 @@ describe("createWorktree", () => {
 
   it("retains a failed registry tombstone when replacement checkout creation fails", async () => {
     const oldEntry = makeEntry({ name: "feature" });
-    const fs = createMemFs({ [REGISTRY]: stringify({ worktrees: [oldEntry] }, { lineWidth: 0 }) });
+    const fs = await createFs({ [REGISTRY]: stringify({ worktrees: [oldEntry] }, { lineWidth: 0 }) });
     const exec = vi.fn<ExecFn>().mockImplementation(async (command) => {
       if (command === "git rev-parse --is-inside-work-tree") {
         return { stdout: "true\n", stderr: "" };
@@ -452,16 +448,16 @@ describe("createWorktree", () => {
   });
 
   it("rolls back a created checkout when registry persistence fails", async () => {
-    const base = createMemFs() as ExtendedWorktreeFileSystem;
-    const fs = {
+    const base = await createFs() as FuseFileSystem;
+    const fs: FuseFileSystem = {
       ...base,
-      rename: async (oldPath: string, newPath: string) => {
-        if (newPath === REGISTRY) {
+      rename: async (parent, name, destination, target, options) => {
+        if (await entryPath(base, destination, target) === REGISTRY) {
           throw new Error("disk full");
         }
-        await base.rename(oldPath, newPath);
+        return base.rename!(parent, name, destination, target, options);
       }
-    } as ExtendedWorktreeFileSystem;
+    };
     const exec = createMockExec();
 
     await expect(createWorktree({
@@ -477,7 +473,7 @@ describe("createWorktree", () => {
 
 describe("reconcileWorktree", () => {
   it("reports a not-found name as a user error listing the known worktrees", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     await addWorktreeEntry(REGISTRY, makeEntry({ name: "alpha", sourceCwd: "/repo" }), fs);
     const exec = createReconcileExec();
     const reconciliationAgent = vi.fn<WorktreeReconciliationAgent>();
@@ -498,7 +494,7 @@ describe("reconcileWorktree", () => {
   });
 
   it("rejects dirty destination checkout before invoking the reconciliation agent", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     await addWorktreeEntry(REGISTRY, makeEntry({ name: "wt", sourceCwd: "/repo" }), fs);
     const exec = vi.fn<ExecFn>().mockResolvedValue({ stdout: " M src/file.ts\0", stderr: "" });
     const reconciliationAgent = vi.fn<WorktreeReconciliationAgent>();
@@ -515,7 +511,7 @@ describe("reconcileWorktree", () => {
   });
 
   it("builds a reconciliation prompt with committed and uncommitted worktree state", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     await addWorktreeEntry(REGISTRY, makeEntry({
       name: "wt",
       sourceCwd: "/repo",
@@ -557,7 +553,7 @@ describe("reconcileWorktree", () => {
   });
 
   it("records thread id and marks the registry done on successful reconciliation", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     await addWorktreeEntry(REGISTRY, makeEntry({ name: "wt", sourceCwd: "/repo", baseHead: "base123" }), fs);
     const exec = createReconcileExec({ worktreeList: "" });
     const reconciliationAgent = vi.fn<WorktreeReconciliationAgent>().mockResolvedValue({
@@ -592,7 +588,7 @@ describe("reconcileWorktree", () => {
   });
 
   it("fails reconciliation when the reconciliation agent exits non-zero", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     await addWorktreeEntry(REGISTRY, makeEntry({ name: "wt", sourceCwd: "/repo" }), fs);
     const exec = createReconcileExec();
     const reconciliationAgent = vi.fn<WorktreeReconciliationAgent>().mockResolvedValue({
@@ -626,7 +622,7 @@ describe("reconcileWorktree", () => {
   });
 
   it("marks reconciliation conflicted when post-agent verification finds unmerged paths", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     await addWorktreeEntry(REGISTRY, makeEntry({ name: "wt", sourceCwd: "/repo" }), fs);
     const exec = createReconcileExec({ unmerged: "src/conflict.ts\0" });
     const reconciliationAgent = vi.fn<WorktreeReconciliationAgent>().mockResolvedValue({
@@ -657,7 +653,7 @@ describe("reconcileWorktree", () => {
   });
 
   it("marks reconciliation conflicted when expected worktree changes are missing from source", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     await addWorktreeEntry(REGISTRY, makeEntry({ name: "wt", sourceCwd: "/repo", baseHead: "base123" }), fs);
     const exec = createReconcileExec({
       worktreeHead: "head456",
@@ -693,7 +689,7 @@ describe("reconcileWorktree", () => {
   });
 
   it("resumes the same reconciliation thread when cleanup leaves the worktree behind", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     await addWorktreeEntry(REGISTRY, makeEntry({ name: "wt", sourceCwd: "/repo" }), fs);
     let listCalls = 0;
     const exec = createReconcileExec({
@@ -724,7 +720,7 @@ describe("reconcileWorktree", () => {
   });
 
   it("marks cleanup_failed when the cleanup nudge leaves the worktree behind", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     await addWorktreeEntry(REGISTRY, makeEntry({ name: "wt", sourceCwd: "/repo" }), fs);
     const exec = createReconcileExec({ worktreeList: `worktree ${WORKTREE_DIR}/wt\n` });
     const reconciliationAgent = vi.fn<WorktreeReconciliationAgent>().mockResolvedValue({
@@ -760,7 +756,7 @@ describe("reconcileWorktree", () => {
 
 describe("listWorktrees", () => {
   it("returns empty list when registry is empty", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     const exec = vi.fn<ExecFn>().mockResolvedValue({
       stdout: "worktree /repo\nHEAD abc123\nbranch refs/heads/main\n\n",
       stderr: ""
@@ -771,7 +767,7 @@ describe("listWorktrees", () => {
   });
 
   it("reconciles registry entries with git worktree list", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     await addWorktreeEntry(REGISTRY, {
       name: "exists",
       path: "/repo/.poe-code/worktrees/exists",
@@ -816,7 +812,7 @@ describe("listWorktrees", () => {
   });
 
   it("calls git worktree list --porcelain", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     const exec = vi.fn<ExecFn>().mockResolvedValue({ stdout: "", stderr: "" });
 
     await listWorktrees("/repo", REGISTRY, { fs, exec });
@@ -828,19 +824,19 @@ describe("listWorktrees", () => {
 
 describe("readRegistry", () => {
   it("returns empty registry when file does not exist", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     const registry = await readRegistry(REGISTRY, fs);
     expect(registry).toEqual({ worktrees: [] });
   });
 
   it("does not treat inherited lstat error codes as missing registries", async () => {
-    const baseFs = createMemFs({ [REGISTRY]: "worktrees: []\n" });
-    const fs = {
+    const baseFs = await createFs({ [REGISTRY]: "worktrees: []\n" });
+    const fs: FuseFileSystem = {
       ...baseFs,
-      lstat: vi.fn(async () => {
+      lookup: vi.fn(async () => {
         throw new Error("registry lstat denied");
       })
-    } as WorktreeFileSystem;
+    };
 
     await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
       await expect(readRegistry(REGISTRY, fs)).rejects.toThrow("registry lstat denied");
@@ -848,7 +844,7 @@ describe("readRegistry", () => {
   });
 
   it("rejects inherited top-level registry fields", async () => {
-    const fs = createMemFs({ [REGISTRY]: "{}\n" });
+    const fs = await createFs({ [REGISTRY]: "{}\n" });
 
     await withObjectPrototypeProperties({ worktrees: [makeEntry()] }, async () => {
       await expect(readRegistry(REGISTRY, fs)).rejects.toThrow(/Invalid worktree registry/);
@@ -856,7 +852,7 @@ describe("readRegistry", () => {
   });
 
   it("rejects inherited worktree entry fields", async () => {
-    const fs = createMemFs({ [REGISTRY]: "worktrees:\n  - {}\n" });
+    const fs = await createFs({ [REGISTRY]: "worktrees:\n  - {}\n" });
 
     await withObjectPrototypeProperties(makeEntry() as unknown as Record<string, unknown>, async () => {
       await expect(readRegistry(REGISTRY, fs)).rejects.toThrow(/Invalid worktree registry/);
@@ -864,7 +860,7 @@ describe("readRegistry", () => {
   });
 
   it("parses existing registry YAML", async () => {
-    const fs = createMemFs({
+    const fs = await createFs({
       [REGISTRY]:
         "worktrees:\n  - name: foo\n    path: /repo/.poe-code/worktrees/foo\n    branch: poe-code/foo\n    baseBranch: main\n    createdAt: '2026-01-01T00:00:00.000Z'\n    source: test\n    agent: codex\n    status: active\n"
     });
@@ -874,52 +870,46 @@ describe("readRegistry", () => {
   });
 
   it("returns empty registry for invalid YAML content", async () => {
-    const fs = createMemFs({
+    const fs = await createFs({
       [REGISTRY]: "not-worktrees: true\n"
     });
     await expect(readRegistry(REGISTRY, fs)).rejects.toThrow(/Invalid worktree registry/);
   });
 
   it("rejects valid YAML registries containing invalid worktree entries", async () => {
-    const fs = createMemFs({ [REGISTRY]: "worktrees:\n  - null\n" });
+    const fs = await createFs({ [REGISTRY]: "worktrees:\n  - null\n" });
 
     await expect(readRegistry(REGISTRY, fs)).rejects.toThrow(/Invalid worktree registry/);
     await expect(updateWorktreeStatus(REGISTRY, "missing", "done", { fs })).rejects.toThrow(/Invalid worktree registry/);
   });
 
   it("surfaces transient read failures rather than treating them as empty state", async () => {
-    const base = createMemFs({ [REGISTRY]: "worktrees: []\n" });
-    const fs = {
+    const base = await createFs({ [REGISTRY]: "worktrees: []\n" });
+    const fs: FuseFileSystem = {
       ...base,
-      readFile: async () => {
+      read: async () => {
         throw new Error("disk unavailable");
       }
-    } as WorktreeFileSystem;
+    };
 
     await expect(readRegistry(REGISTRY, fs)).rejects.toThrow("disk unavailable");
   });
 
   it("rejects reads through a symlinked registry file", async () => {
-    const fs = createMemFs() as ExtendedWorktreeFileSystem;
-    await fs.mkdir("/repo/.poe-code", { recursive: true });
-    await fs.writeFile("/outside.yaml", "worktrees: []\n", { encoding: "utf8" });
-    await fs.symlink("/outside.yaml", REGISTRY);
+    const fs = await createFs() as FuseFileSystem;
+    await mkdirFusePath(fs, "/repo/.poe-code", { recursive: true });
+    await writeFuseFile(fs, "/outside.yaml", new TextEncoder().encode("worktrees: []\n"), {  });
+    await symlinkFusePath(fs, "/outside.yaml", REGISTRY);
 
     await expect(readRegistry(REGISTRY, fs)).rejects.toThrow(/symbolic link/);
   });
 
   it("allows registry files below the macOS /var system alias", async () => {
-    const base = createMemFs() as ExtendedWorktreeFileSystem;
+    const base = await createFs() as FuseFileSystem;
     const registryFile = "/var/folders/app/.poe-code/worktrees.yaml";
-    const fs = {
-      ...base,
-      lstat: async (filePath: string) => {
-        if (filePath === "/var") {
-          return { isSymbolicLink: () => true };
-        }
-        return base.lstat(filePath);
-      }
-    } as ExtendedWorktreeFileSystem;
+    await mkdirFusePath(base, "/private/var", { recursive: true });
+    await symlinkFusePath(base, "/private/var", "/var");
+    const fs = base;
 
     await writeRegistry(registryFile, { worktrees: [makeEntry()] }, fs);
 
@@ -931,12 +921,12 @@ describe("readRegistry", () => {
 
 describe("writeRegistry", () => {
   it("creates directory and writes YAML", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     const registry: WorktreeRegistry = {
       worktrees: [makeEntry()]
     };
     await writeRegistry(REGISTRY, registry, fs);
-    const content = await fs.readFile(REGISTRY, "utf8");
+    const content = await readFuseFile(fs, REGISTRY).then(bytes => new TextDecoder().decode(bytes));
     const parsed = parse(content) as WorktreeRegistry;
     expect(parsed.worktrees).toHaveLength(1);
     expect(parsed.worktrees[0]!.name).toBe("test-worktree");
@@ -944,81 +934,73 @@ describe("writeRegistry", () => {
 
   it("preserves the live registry when a staged write fails", async () => {
     const initial = { worktrees: [makeEntry({ name: "existing" })] };
-    const base = createMemFs({ [REGISTRY]: stringify(initial, { lineWidth: 0 }) }) as ExtendedWorktreeFileSystem;
+    const base = await createFs({ [REGISTRY]: stringify(initial, { lineWidth: 0 }) }) as FuseFileSystem;
     let temporaryPath: string | undefined;
-    const fs = {
+    const fs: FuseFileSystem = {
       ...base,
-      writeFile: async (
-        filePath: string,
-        data: string,
-        options?: { encoding?: BufferEncoding; flag?: string }
-      ) => {
-        if (filePath !== REGISTRY) {
-          temporaryPath = filePath;
-          await base.writeFile(filePath, "partial", options);
-          throw new Error("disk full");
-        }
-        await base.writeFile(filePath, data, options);
+      async create(parent, name, options) {
+        temporaryPath = await entryPath(base, parent, name);
+        return base.create!(parent, name, options);
+      },
+      async write(ino, handle, offset, _bytes, options) {
+        await base.write!(ino, handle, offset, new TextEncoder().encode("partial"), options);
+        throw new Error("disk full");
       }
-    } as ExtendedWorktreeFileSystem;
+    };
 
     await expect(writeRegistry(REGISTRY, { worktrees: [makeEntry({ name: "new" })] }, fs)).rejects.toThrow("disk full");
     await expect(readRegistry(REGISTRY, base)).resolves.toEqual(initial);
     expect(temporaryPath?.startsWith(`${REGISTRY}.tmp-`)).toBe(true);
-    await expect(base.readFile(temporaryPath ?? "", "utf8")).rejects.toMatchObject({
+    await expect(readFuseFile(base, temporaryPath ?? "").then(bytes => new TextDecoder().decode(bytes))).rejects.toMatchObject({
       code: "ENOENT"
     });
   });
 
   it("does not follow or remove a colliding temporary registry symlink", async () => {
-    const base = createMemFs({ "/outside/worktrees.tmp": "outside-state\n" }) as ExtendedWorktreeFileSystem;
-    await base.mkdir("/repo/.poe-code", { recursive: true });
+    const base = await createFs({ "/outside/worktrees.tmp": "outside-state\n" }) as FuseFileSystem;
+    await mkdirFusePath(base, "/repo/.poe-code", { recursive: true });
     let temporaryPath: string | undefined;
-    const fs = {
+    const fs: FuseFileSystem = {
       ...base,
-      writeFile: async (
-        filePath: string,
-        data: string,
-        options?: { encoding?: BufferEncoding; flag?: string }
-      ) => {
-        if (filePath.startsWith(`${REGISTRY}.tmp-`)) {
-          temporaryPath = filePath;
-          await base.symlink("/outside/worktrees.tmp", filePath);
+      async create(parent, name, options) {
+        const target = await entryPath(base, parent, name);
+        if (target.startsWith(`${REGISTRY}.tmp-`)) {
+          temporaryPath = target;
+          await base.symlink!(parent, name, new TextEncoder().encode("/outside/worktrees.tmp"));
         }
-
-        await base.writeFile(filePath, data, options);
+        return base.create!(parent, name, options);
       }
-    } as ExtendedWorktreeFileSystem;
+    };
 
     await expect(writeRegistry(REGISTRY, { worktrees: [makeEntry()] }, fs)).rejects.toThrow();
 
     expect(temporaryPath).toBeDefined();
-    await expect(base.readFile("/outside/worktrees.tmp", "utf8")).resolves.toBe("outside-state\n");
-    expect((await base.lstat(temporaryPath as string)).isSymbolicLink()).toBe(true);
-    await expect(base.readFile(REGISTRY, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readFuseFile(base, "/outside/worktrees.tmp").then(bytes => new TextDecoder().decode(bytes))).resolves.toBe("outside-state\n");
+    expect((await statFusePath(base, temporaryPath as string, { followFinal: false })).type === "symlink").toBe(true);
+    await expect(readFuseFile(base, REGISTRY).then(bytes => new TextDecoder().decode(bytes))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("rejects writes through a symlinked registry file", async () => {
-    const fs = createMemFs() as ExtendedWorktreeFileSystem;
-    await fs.mkdir("/repo/.poe-code", { recursive: true });
-    await fs.writeFile("/outside.yaml", "worktrees: []\n", { encoding: "utf8" });
-    await fs.symlink("/outside.yaml", REGISTRY);
+    const fs = await createFs() as FuseFileSystem;
+    await mkdirFusePath(fs, "/repo/.poe-code", { recursive: true });
+    await writeFuseFile(fs, "/outside.yaml", new TextEncoder().encode("worktrees: []\n"), {  });
+    await symlinkFusePath(fs, "/outside.yaml", REGISTRY);
 
     await expect(writeRegistry(REGISTRY, { worktrees: [makeEntry()] }, fs)).rejects.toThrow(/symbolic link/);
-    await expect(fs.readFile("/outside.yaml", "utf8")).resolves.toBe("worktrees: []\n");
+    await expect(readFuseFile(fs, "/outside.yaml").then(bytes => new TextDecoder().decode(bytes))).resolves.toBe("worktrees: []\n");
   });
 });
 
 describe("addWorktreeEntry", () => {
   it("adds entry to empty registry", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     await addWorktreeEntry(REGISTRY, makeEntry(), fs);
     const registry = await readRegistry(REGISTRY, fs);
     expect(registry.worktrees).toHaveLength(1);
   });
 
   it("appends entry to existing registry", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     await addWorktreeEntry(REGISTRY, makeEntry({ name: "first" }), fs);
     await addWorktreeEntry(REGISTRY, makeEntry({ name: "second" }), fs);
     const registry = await readRegistry(REGISTRY, fs);
@@ -1029,7 +1011,7 @@ describe("addWorktreeEntry", () => {
 
 describe("removeWorktreeEntry", () => {
   it("removes entry by name", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     await addWorktreeEntry(REGISTRY, makeEntry({ name: "keep" }), fs);
     await addWorktreeEntry(REGISTRY, makeEntry({ name: "remove" }), fs);
     await removeWorktreeEntry(REGISTRY, "remove", fs);
@@ -1041,7 +1023,7 @@ describe("removeWorktreeEntry", () => {
 
 describe("updateWorktreeStatus", () => {
   it("updates status of existing entry", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     await addWorktreeEntry(REGISTRY, makeEntry({ name: "wt", status: "active" }), fs);
     await updateWorktreeStatus(REGISTRY, "wt", "done", { fs });
     const registry = await readRegistry(REGISTRY, fs);
@@ -1049,7 +1031,7 @@ describe("updateWorktreeStatus", () => {
   });
 
   it("throws when entry not found", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     await expect(
       updateWorktreeStatus(REGISTRY, "missing", "done", { fs })
     ).rejects.toThrow('Worktree "missing" not found in registry');
@@ -1058,7 +1040,7 @@ describe("updateWorktreeStatus", () => {
 
 describe("removeWorktree", () => {
   it("runs git worktree remove", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     const exec = createMockExec();
     await addWorktreeEntry(REGISTRY, {
       name: "wt",
@@ -1080,7 +1062,7 @@ describe("removeWorktree", () => {
   });
 
   it("removes entry from registry", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     const exec = createMockExec();
     await addWorktreeEntry(REGISTRY, {
       name: "wt",
@@ -1100,7 +1082,7 @@ describe("removeWorktree", () => {
   });
 
   it("deletes branch when deleteBranch is true", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     const exec = createMockExec();
     await addWorktreeEntry(REGISTRY, {
       name: "wt",
@@ -1128,7 +1110,7 @@ describe("removeWorktree", () => {
   });
 
   it("does not delete branch when deleteBranch is false", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     const exec = createMockExec();
     await addWorktreeEntry(REGISTRY, {
       name: "wt",
@@ -1147,7 +1129,7 @@ describe("removeWorktree", () => {
   });
 
   it("throws when worktree not found in registry", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     const exec = createMockExec();
 
     await expect(
@@ -1156,7 +1138,7 @@ describe("removeWorktree", () => {
   });
 
   it("reports a not-found name as a user error listing the known worktrees", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     await addWorktreeEntry(REGISTRY, makeEntry({ name: "alpha" }), fs);
     await addWorktreeEntry(REGISTRY, makeEntry({ name: "beta" }), fs);
     const exec = createMockExec();
@@ -1177,7 +1159,7 @@ describe("removeWorktree", () => {
   });
 
   it("reports an empty registry as a user error without a known-worktree list", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     const exec = createMockExec();
 
     const error = await removeWorktree({
@@ -1193,7 +1175,7 @@ describe("removeWorktree", () => {
   });
 
   it("restores registry status when git worktree removal fails", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     const entry = makeEntry({ name: "wt", status: "active" });
     await addWorktreeEntry(REGISTRY, entry, fs);
     const exec = vi.fn<ExecFn>().mockRejectedValue(new Error("git refused to remove worktree"));
@@ -1211,7 +1193,7 @@ describe("removeWorktree", () => {
   });
 
   it("removes registry state even when optional branch deletion fails", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     await addWorktreeEntry(REGISTRY, makeEntry({ name: "wt", branch: "poe-code/wt" }), fs);
     const exec = vi.fn<ExecFn>().mockImplementation(async (command) => {
       if (command === "git branch -D 'poe-code/wt'") {

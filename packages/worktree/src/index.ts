@@ -3,7 +3,6 @@ export type {
   WorktreeStatus,
   WorktreeReconciliationSummary,
   WorktreeRegistry,
-  WorktreeFileSystem,
   ExecFn,
   ExecResult,
   WorktreeDeps

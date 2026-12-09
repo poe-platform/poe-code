@@ -120,6 +120,8 @@ impl FuseFileSystem for CallbackFuse {
         mkdir(parent: FuseInode, name: &'a [u8], mode: u32, options: &'a FuseMkdirOptions<'a>) -> FuseDirectoryCreation, &options.mutation.operation;
     }
     forward! {
+        same_inode(ino: FuseInode, other: FuseInode, options: &FuseOptions<'_>) -> Result<Option<bool>, String>;
+        storage_identity(ino: FuseInode, options: &FuseOptions<'_>) -> Result<Option<FuseStorageIdentity>, String>;
         check_entries(options: &FuseMutationOptions<'_>) -> Result<(), String>;
         check_tree_cleanup(cleanup: &Arc<dyn FuseTreeCleanup>, ino: FuseInode, options: &FuseOptions<'_>) -> Result<(), String>;
         lookup(parent: FuseInode, name: &[u8], options: &FuseOptions<'_>) -> Result<FuseEntry, String>;
@@ -1484,4 +1486,34 @@ fn deferred_file_release_preserves_discard_intent() {
     assert_eq!(discarded.load(Ordering::Relaxed), 1);
     fs.forget(entry.ino, 1).unwrap(); fs.forget(dir.ino, 1).unwrap();
     fuse_async::block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn identity_comparison_pins_both_inputs_across_reentrant_retirement() {
+    for operation in ["same_inode", "storage_identity"] {
+        let (fs, core) = fixture();
+        let dir = fs.lookup(fs.root(), b"dir", &Default::default()).unwrap();
+        let link = fs.lookup(dir.ino, b"link", &Default::default()).unwrap();
+        let weak = Arc::downgrade(&fs);
+        let weak_core = Arc::downgrade(&core);
+        *core.callback.lock().unwrap() = Some(Arc::new(move |name| {
+            if name != operation { return Ok(()); }
+            let fs = weak.upgrade().unwrap();
+            assert!(fs.state.try_lock().is_ok());
+            *weak_core.upgrade().unwrap().callback.lock().unwrap() = None;
+            fs.forget(dir.ino, 1).unwrap();
+            fs.forget(link.ino, 1).unwrap();
+            let mut destruction = fs.destroy();
+            let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+            assert!(destruction.as_mut().poll(&mut cx).is_pending());
+            Ok(())
+        }));
+        if operation == "same_inode" {
+            assert_eq!(fs.same_inode(dir.ino, link.ino, &Default::default()).unwrap(), Some(false));
+        } else {
+            assert!(fs.storage_identity(dir.ino, &Default::default()).unwrap().is_some());
+        }
+        assert!(core.callback.lock().unwrap().is_none());
+        fuse_async::block_on(fs.destroy()).unwrap();
+    }
 }

@@ -613,6 +613,38 @@ impl MountFuse {
 }
 
 impl FuseFileSystem for MountFuse {
+    fn same_inode(&self, ino: FuseInode, other: FuseInode, options: &FuseOptions<'_>) -> Result<Option<bool>, String> {
+        let mut state = self.live()?;
+        options.check()?;
+        let left = self.node(&state, ino)?.clone();
+        let right = self.node(&state, other)?.clone();
+        let _operation = self.operation(&mut state, vec![ino, other], None)?;
+        drop(state);
+        let result = match (left.backing, right.backing) {
+            (Some(a), Some(b)) => compare_fuse_inodes(
+                self.mounts[left.mount].core.as_ref(), a,
+                self.mounts[right.mount].core.as_ref(), b, options,
+            )?,
+            _ => Some(ino == other),
+        };
+        options.check()?;
+        Ok(result)
+    }
+    fn storage_identity(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Option<FuseStorageIdentity>, String> {
+        let mut state = self.live()?;
+        options.check()?;
+        let node = self.node(&state, ino)?.clone();
+        let _operation = self.operation(&mut state, vec![ino], None)?;
+        drop(state);
+        let result = if let Some(backing) = node.backing {
+            self.mounts[node.mount].core.storage_identity(backing, options)?
+        } else {
+            Some(FuseStorageIdentity(StorageIdentity::Synthetic(ino)))
+        };
+        options.check()?;
+        Ok(result)
+    }
+
     fn observe(&self, condition: FuseAtomicCondition<'_>) -> Result<FuseAtomicObservation, String> {
         let mut state = self.live()?;
         let entry;

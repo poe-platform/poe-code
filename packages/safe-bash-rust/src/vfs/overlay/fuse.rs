@@ -801,6 +801,15 @@ impl OverlayFuse {
     }
 }
 impl FuseFileSystem for OverlayFuse {
+    fn storage_identity(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Option<FuseStorageIdentity>, String> {
+        options.check()?;
+        let (node, _operation) = self.admit(ino)?;
+        let (layer, backing) = node.selected();
+        let result = self.shared.layers[layer].storage_identity(backing, options)?;
+        options.check()?;
+        Ok(result)
+    }
+
     fn root(&self) -> FuseInode {
         self.inode(1)
     }

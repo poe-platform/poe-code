@@ -244,7 +244,8 @@ pub struct FusePublicationOptions<'a> {
 
 /// Publication polls one chunk at a time; implementations must never block a
 /// poll. The first poll acquires the producer, after argument validation. Close
-/// retires it once, including after a read failure or cancellation. Drop must
+/// retires it once, including after a read failure or cancellation, and must
+/// tolerate cancellation before the first acquisition. Drop must
 /// release resources synchronously when the owning publication future is dropped
 /// or cancellation interrupts a pending close. Sources may borrow the runtime's thread-local command streams.
 pub trait FuseByteSource {

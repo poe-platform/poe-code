@@ -366,7 +366,7 @@ impl MemoryFuse {
         let now = crate::vfs::now_ms();
         if options.preserve_identity {
             let MemoryNode::File { ino } = storage.nodes[&locations.target] else {
-                unreachable!()
+                return Err("EINVAL: identity preservation requires a regular file".into());
             };
             let data = std::mem::take(&mut storage.files.get_mut(&stage.ino).unwrap().data);
             let old_size = storage.files[&ino].reclaimable_bytes();

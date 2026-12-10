@@ -1,9 +1,10 @@
-use super::{CommandInput, SafeBashFs};
+use super::{CommandInput, FuseFileSystem};
 
 pub(super) fn read(
     stdin: &mut CommandInput,
     path: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &crate::ExecutionBudget,
     input_remaining: &mut usize,
     decoded_remaining: &mut usize,
     consume: &mut dyn FnMut(&[u8]) -> bool,
@@ -11,9 +12,12 @@ pub(super) fn read(
     let mut bytes = Vec::new();
     let mut plain = false;
     let mut input_error = None;
-    stdin.read_operand(path, "/", fs, false, |mut chunk| {
+    stdin.read_operand(path, "/", fs, budget, false, |mut chunk| {
         if chunk.len() > *input_remaining {
-            input_error = Some(fs.limit_error("maxInputBytes", fs.shell_limits().max_input_bytes));
+            input_error = Some(budget.record_exceeded(crate::ShellLimits::limit_error(
+                "maxInputBytes",
+                budget.limits.max_input_bytes,
+            )));
             return false;
         }
         *input_remaining -= chunk.len();
@@ -34,8 +38,10 @@ pub(super) fn read(
                     continue;
                 }
                 if part.len() > *decoded_remaining {
-                    input_error =
-                        Some(fs.limit_error("maxMemoryBytes", fs.shell_limits().max_memory_bytes));
+                    input_error = Some(budget.record_exceeded(crate::ShellLimits::limit_error(
+                        "maxMemoryBytes",
+                        budget.limits.max_memory_bytes,
+                    )));
                     return false;
                 }
                 *decoded_remaining -= part.len();
@@ -59,7 +65,10 @@ pub(super) fn read(
     while !remaining.is_empty() {
         if !remaining.starts_with(&[0x1f, 0x8b]) {
             if remaining.len() > *decoded_remaining {
-                return Err(fs.limit_error("maxMemoryBytes", fs.shell_limits().max_memory_bytes));
+                return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                    "maxMemoryBytes",
+                    budget.limits.max_memory_bytes,
+                )));
             }
             *decoded_remaining -= remaining.len();
             let (prefix, tail) = remaining.split_at(remaining.len().min(2));
@@ -81,7 +90,10 @@ pub(super) fn read(
             })
             .map_err(|error| {
                 if error == "inflated data exceeds input limit" {
-                    fs.limit_error("maxMemoryBytes", fs.shell_limits().max_memory_bytes)
+                    budget.record_exceeded(crate::ShellLimits::limit_error(
+                        "maxMemoryBytes",
+                        budget.limits.max_memory_bytes,
+                    ))
                 } else {
                     error
                 }

@@ -3484,9 +3484,11 @@ test("Rust plugin directories support conditional creation and metadata restorat
       const current = await fs.getattr(dir.ino);
       const changed = await fs.setattr(dir.ino, {atimeNs:-1500000n,mtimeNs:123500000n}, undefined, {expected:current.revision,ancestors:[binding]});
       assert.deepEqual([changed.mode&0o777,changed.atimeNs,changed.mtimeNs],[0o700,-1500000n,123500000n]);
-      await assert.rejects(fs.mkdir(fs.root,name,undefined,{expected:null}),{code:"EAGAIN"});
+      await assert.rejects(fs.mkdir(fs.root,name,undefined,{expected:null}),{code:"EEXIST"});
+      assert.deepEqual(await readFuseFile(fs, "/new/file"), Uint8Array.of(1));
       await removeFusePath(fs, "/new",{recursive:true});await mkdirFusePath(fs, "/new");
       await assert.rejects(fs.mkdir(dir.ino,Buffer.from("child"),undefined,{expected:null,ancestors:[binding]}),{code:"EAGAIN"});
+      await assert.rejects(fs.lookup(dir.ino, Buffer.from("child")), {code:"ENOENT"});
       await assert.rejects(fs.setattr(dir.ino,{mode:0},undefined,{ancestors:[binding]}),{code:"EAGAIN"});
       await fs.forget(dir.ino, 1);
       await assert.rejects(fs.mkdir(fs.root,Buffer.from("invalid"),-1,{expected:null}),{code:"EINVAL"});
@@ -6936,25 +6938,38 @@ test("overlay reads verify each followed link against the layer that owns it", a
 });
 
 
-test("memory overlay directory scopes distinguish siblings and keep symlink aliases together", async () => {
+test("memory overlay retains directory identities across aliases, copy-up and rename", async () => {
   const bash = new RustWasmBash({profile:"overlay-cow-fs", files:{"/src/dir/file":"data"}, symlinks:{"/alias":"/src/dir"}});
   try {
-    const parent = await statFusePath(bash.fs, "/src"), child = await statFusePath(bash.fs, "/src/dir");
-    assert.notEqual(parent.identityDomain, child.identityDomain);
-    assert.equal((await statFusePath(bash.fs, "/alias")).identityDomain, child.identityDomain);
-    assert.notEqual((await statFusePath(bash.fs, "/alias", {followFinal:false})).identityDomain, child.identityDomain);
-    const r = await bash.exec("cp -Rx /src /copy");
-    assert.equal(r.exitCode, 0, r.stderr);
-    assert.deepEqual(await readFuseDirectory(bash.fs, "/copy/dir"), []);
-    await setattrFusePath(bash.fs, "/src", {mode:0o750});
-    await writeFuseFile(bash.fs, "/src/dir/new", Buffer.from("upper"));
-    for (const [path, before] of [["/src", parent], ["/src/dir", child]]) {
-      const after = await statFusePath(bash.fs, path);
-      assert.deepEqual([after.identityDomain, after.dev, after.ino], [before.identityDomain, before.dev, before.ino]);
-    }
-    await renameFusePath(bash.fs, "/src", "/moved");
-    assert.notEqual((await statFusePath(bash.fs, "/moved")).identityDomain, parent.identityDomain);
-
+    const fs = bash.fs, parent = await resolveFusePath(fs, "/src"), child = await resolveFusePath(fs, "/src/dir");
+    try {
+      assert.equal(await compareFuseInodes(fs, parent.ino, fs, child.ino, {}), false);
+      assert.equal(typeof parent.attr.dev, "bigint");
+      assert.equal(parent.attr.dev, child.attr.dev);
+      for (const followFinal of [true, false]) {
+        const alias = await resolveFusePath(fs, "/alias", {followFinal});
+        try { assert.equal(await compareFuseInodes(fs, child.ino, fs, alias.ino, {}), followFinal); }
+        finally { await alias.forget(); }
+      }
+      const r = await bash.exec("cp -Rx /src /copy");
+      assert.equal(r.exitCode, 0, r.stderr);
+      assert.deepEqual(await readFuseFile(fs, "/copy/dir/file"), new TextEncoder().encode("data"));
+      await setattrFusePath(fs, "/src", {mode:0o750});
+      await writeFuseFile(fs, "/src/dir/new", Buffer.from("upper"));
+      for (const [path, before] of [["/src", parent], ["/src/dir", child]]) {
+        const after = await resolveFusePath(fs, path);
+        try { assert.equal(await compareFuseInodes(fs, before.ino, fs, after.ino, {}), true); }
+        finally { await after.forget(); }
+      }
+      await renameFusePath(fs, "/src", "/moved");
+      for (const [path, before] of [["/moved", parent], ["/moved/dir", child]]) {
+        const after = await resolveFusePath(fs, path);
+        try { assert.equal(await compareFuseInodes(fs, before.ino, fs, after.ino, {}), true); }
+        finally { await after.forget(); }
+      }
+      assert.deepEqual(await readFuseFile(fs, "/moved/dir/new"), new TextEncoder().encode("upper"));
+      await assert.rejects(resolveFusePath(fs, "/alias"), {code:"ENOENT"});
+    } finally { await child.forget(); await parent.forget(); }
   } finally { await bash.dispose(); }
 });
 
@@ -7700,17 +7715,20 @@ test("stat distinguishes absent fields, a zero allocation, and a real inode", as
     const {fs} = bash;
     const f = await statFusePath(fs, "/f");
     const nullDevice = await statFusePath(fs, "/dev/null");
-    assert.deepEqual([f.dev, f.uid, f.gid, f.ioBlockSize, f.filesystemType, f.allocatedBytes],
-                     [0n, 0, 0, 65536n, "memory", undefined]);
+    assert.equal(typeof f.dev, "bigint");
+    assert.deepEqual([f.uid, f.gid, f.ioBlockSize, f.filesystemType, f.allocatedBytes],
+                     [0, 0, 65536n, "memory", undefined]);
     assert.equal(nullDevice.allocatedBytes, 0n);
     assert.equal(nullDevice.ino, 1n);
-    assert.notEqual(f.identityDomain, nullDevice.identityDomain);
-    assert.equal(bash.execSync("stat -c '%i:%o' /f").stdout, f.ino + ":65536\n");
+    assert.ok(f.identityDomain !== nullDevice.identityDomain || f.dev !== nullDevice.dev || f.ino !== nullDevice.ino);
+    assert.equal(bash.execSync("stat -c '%d:%i:%o' /f").stdout, f.dev + ":" + f.ino + ":65536\n");
     assert.notEqual(f.ino, (await statFusePath(fs, "/g")).ino);
+    assert.equal(f.dev, (await statFusePath(fs, "/g")).dev);
     assert.equal(bash.execSync("stat -c %b /f").stderr, "stat: ENOTSUP: filesystem does not expose b, stat\n");
     assert.equal(bash.execSync("stat -c %b /dev/null").stdout, "0\n");
     bash.mountDevices();
-    const mounted = await statFusePath(fs, "/dev/null");
+    assert.equal((await statFusePath(fs, "/dev/null")).allocatedBytes, 0n);
+    const mounted = await statFusePath(bash.fs, "/dev/null");
     for (const field of ["uid","gid","nlink","ioBlockSize","filesystemType","allocatedBytes"]) {
       assert.equal(Object.hasOwn(mounted, field), false, field);
     }

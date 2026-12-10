@@ -6,6 +6,7 @@ import { builtinsSource } from './builtins.js';
 import { fileStreamsSource } from './file-streams.js';
 import { stdioSource } from './stdio.js';
 import { fileDescriptorsSource } from './file-descriptors.js';
+import { fileStatsSource } from './file-stats.js';
 import { zlibSource } from './zlib.js';
 import { zlibStreamsSource } from './zlib-streams.js';
 
@@ -169,11 +170,6 @@ const fs = {
     });
   },
   existsSync(path) { try { call('stat', path); return true; } catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return false; throw e; } },
-  statSync(path) {
-    const stat = call('stat', path), types = {file:fs.constants.S_IFREG,directory:fs.constants.S_IFDIR,symlink:fs.constants.S_IFLNK,character:fs.constants.S_IFCHR,fifo:fs.constants.S_IFIFO,socket:fs.constants.S_IFSOCK};
-    if (stat.mode !== undefined) stat.mode |= types[stat.type];
-    return {...stat, isFile: () => stat.type === 'file', isDirectory: () => stat.type === 'directory', isSymbolicLink: () => stat.type === 'symlink'};
-  },
   mkdirSync(path, options = {}) { call('mkdir', path, options.recursive === true); },
 };
 for (const native of [false, true]) {
@@ -189,6 +185,7 @@ fs.promises = {
   async readFile(path, encoding) { return fs.readFileSync(path, encoding); },
   async writeFile(path, data, encoding) { fs.writeFileSync(path, data, encoding); },
 };
+${fileStatsSource}
 const https = {
   get() { throw new Error('Network access is unavailable in embedded Node'); },
   request() { throw new Error('Network access is unavailable in embedded Node'); },

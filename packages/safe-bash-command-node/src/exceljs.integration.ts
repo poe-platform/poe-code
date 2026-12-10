@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { createMemoryFuseFileSystem, toByteSource } from '@poe-code/safe-fs/core';
-import { readFuseFile } from '@poe-code/safe-fs/runtime-core';
+import { readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { readZipArchiveEntries } from '@poe-code/office-package/zip-sync';
 import { createNodeCommand } from './commands/node/index.js';
 
@@ -45,8 +45,9 @@ test('consumer-bundled ExcelJS writes and reloads an XLSX with formatting, formu
 });
 
 
-test('consumer-bundled ExcelJS Node streaming writer preserves every XLSX part and Unicode row', async () => {
+test('consumer-bundled ExcelJS Node streaming writer preserves file-backed images, XLSX parts and Unicode rows', async () => {
   const name = 'exceljs/lib/stream/xlsx/workbook-writer';
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2ioAAAAASUVORK5CYII=', 'base64');
   const { outputFiles } = await build({
     stdin: { contents: `module.exports = require(${JSON.stringify(name)})`, resolveDir: fileURLToPath(new URL('..', import.meta.url)) },
     bundle: true, write: false, format: 'cjs', platform: 'node', target: 'es2022', minify: true,
@@ -55,6 +56,7 @@ test('consumer-bundled ExcelJS Node streaming writer preserves every XLSX part a
   const fs = createMemoryFuseFileSystem();
   let stderr = '';
   try {
+    await writeFuseFile(fs, '/background.png', png);
     const result = await createNodeCommand({
       limits: { operations: 10000 },
       libraries: [{ [name]: async () => ({ source: outputFiles[0]!.text, names: [] }) }],
@@ -65,6 +67,7 @@ test('consumer-bundled ExcelJS Node streaming writer preserves every XLSX part a
         const sheet = book.addWorksheet('Report');
         sheet.columns = [{header:'Name',key:'name',width:20},{header:'Amount',key:'amount',width:12}];
         sheet.getRow(1).font = {bold:true};
+        sheet.addBackgroundImage(book.addImage({filename:'/background.png',extension:'png'}));
         for(let i=0;i<100;i++) sheet.addRow({name:'café 😀 '+i,amount:i+0.5}).commit();
         await book.commit();
       `], fs, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(''),
@@ -74,6 +77,9 @@ test('consumer-bundled ExcelJS Node streaming writer preserves every XLSX part a
     const bytes = await readFuseFile(fs, '/streamed.xlsx');
     const entries = readZipArchiveEntries(bytes);
     for (const [name, content] of entries) assert.ok(content.length > 0, name);
+    const image = [...entries].find(([name]) => name.startsWith('xl/media/'));
+    assert.ok(image, 'missing background image');
+    assert.deepEqual(image[1], new Uint8Array(png));
     const text = (name: string) => new TextDecoder().decode(entries.get(name));
     assert.match(text('xl/worksheets/sheet1.xml'), /<v>99.5<\/v>/);
     assert.match(text('xl/sharedStrings.xml'), /café 😀 99/);

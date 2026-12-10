@@ -614,3 +614,19 @@ support from import-only smoke tests or substitute APIs.
   libraries, ExcelJS writer and PDFKit workflows (5,195,147 compressed bytes
   including test fonts/declarations, five WASM modules). Package CI remains
   pending; no release/publication or deployed-worker claim.
+
+- Directory/TypeScript project support is verified on remote main as 2791ef478e.
+  Adding a virtual-file PNG to the real ExcelJS streaming writer reproduced
+  missing callback lstat and graceful-fs's use of ReadStream.apply. Added virtual
+  stat/lstat sync, callback and promise forms, preserving provider timestamps,
+  symlink semantics and permission errors. Stream constructors now support both
+  function-style and class-style inheritance without replacing the receiver.
+- Metadata regressions cover missing fields, fractional/negative timestamps,
+  invalid options, callback failures and mutation after scheduling. The XLSX
+  integration independently verifies the exact archived PNG bytes, all ZIP parts
+  and native ExcelJS reopening. Verification passes 226 units, 42 integrations,
+  14 public boundary cases, scoped lint/typecheck and maintained workspace build.
+  Workerd passes the standalone baseline, file-backed ExcelJS image, PDFKit and
+  TypeScript project workflows (5,195,689 compressed bytes, five WASM modules).
+  Standalone PR 365 remains open/mergeable with passing checks; poe-code Package
+  CI remains pending. Neither package publication nor deployment is claimed.

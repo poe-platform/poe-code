@@ -351,3 +351,56 @@ test('the invocation deadline remains active while an unclosed output stream flu
     assert.equal(flushed,true);
   }finally{context.mock.restoreAll();await memory.destroy();}
 });
+
+test('function-style filesystem stream subclasses initialize the original receiver', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, '/input', new TextEncoder().encode('file-backed café 😀'));
+    const result = await run(fs, `
+      const fs=require('fs'),{inherits}=require('util'),{pipeline}=require('stream/promises');
+      function Read(path,options){fs.ReadStream.call(this,path,options);this.custom=true;}
+      function Write(path,options){fs.WriteStream.apply(this,[path,options]);this.custom=true;}
+      inherits(Read,fs.ReadStream);inherits(Write,fs.WriteStream);
+      const input=new Read('/input',{highWaterMark:3}),output=new Write('/output',{highWaterMark:2});
+      if(!(input instanceof fs.ReadStream)||!(output instanceof fs.WriteStream)||!input.custom||!output.custom)throw new Error('subclass receiver changed');
+      const events=[];input.on('open',()=>events.push('read'));output.on('open',()=>events.push('write'));
+      await pipeline(input,output);
+      console.log(fs.readFileSync('/output','utf8'),input.bytesRead,output.bytesWritten,events.sort().join(','));
+    `);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, 'file-backed café 😀 22 22 read,write\n');
+  } finally { await fs.destroy(); }
+});
+
+test('filesystem stream constructors are callable and retain normal stream lifecycle', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, '/input', new TextEncoder().encode('callable'));
+    const result = await run(fs, `
+      const fs=require('fs');
+      const input=fs.ReadStream('/input'),output=fs.WriteStream('/output');
+      await require('stream/promises').pipeline(input,output);
+      console.log(input instanceof fs.ReadStream,output instanceof fs.WriteStream,input.closed,output.closed,fs.readFileSync('/output','utf8'));
+    `);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, 'true true true true callable\n');
+  } finally { await fs.destroy(); }
+});
+
+test('file stream constructors preserve class-style inheritance and base static methods', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, '/input', new TextEncoder().encode('class streams'));
+    const result = await run(fs, `
+      const fs=require('fs'),stream=require('stream');
+      if(Object.getPrototypeOf(fs.ReadStream)!==stream.Readable || fs.ReadStream.from!==stream.Readable.from || Object.getPrototypeOf(fs.WriteStream)!==stream.Writable)throw new Error('static inheritance changed');
+      class Read extends fs.ReadStream { _read(size){this.calls=(this.calls||0)+1;super._read(size);} }
+      class Write extends fs.WriteStream { _write(chunk,encoding,callback){this.calls=(this.calls||0)+1;super._write(chunk,encoding,callback);} }
+      const input=new Read('/input',{highWaterMark:3}),output=new Write('/output');
+      await require('stream/promises').pipeline(input,output);
+      console.log(input.calls>1,output.calls>1,input instanceof Read,output instanceof Write,fs.readFileSync('/output','utf8'));
+    `);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, 'true true true true class streams\n');
+  } finally { await fs.destroy(); }
+});

@@ -432,7 +432,16 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               if (typeof values[0] === 'number') throw Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });
               await writeFuseFile(fs, path(values[0]), new Uint8Array(values[1]), { signal }); break;
             }
-            case 'stat': { const stat = await statFusePath(fs, path(values[0]), { signal }); value = { type: stat.type, size: Number(stat.size), mode: stat.mode }; break; }
+            case 'stat':
+            case 'lstat': {
+              const stat = await statFusePath(fs, path(values[0]), { signal, followFinal: op === 'stat' });
+              const result: Record<string, unknown> = { type: stat.type, size: Number(stat.size), mode: stat.mode };
+              for (const field of ['atime','mtime','ctime'] as const) {
+                const timestamp = stat[`${field}Ns`];
+                if (timestamp !== undefined) result[`${field}Ms`] = Number(timestamp / 1000000n) + Number(timestamp % 1000000n) / 1000000;
+              }
+              value = result; break;
+            }
             case 'readdir': {
               const entries: { name: number[]; type: string }[] = [];
               let bytes = 2;

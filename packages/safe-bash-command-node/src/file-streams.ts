@@ -16,15 +16,18 @@ const fileStreamOptions = (path, options, writable) => {
   encoding(options.encoding);
   return {...options,flags,start:options.start,end,mode,highWaterMark:options.highWaterMark ?? 65536};
 };
-class ReadStream extends builtins.stream.Readable {
-  constructor(path, options) {
-    options = fileStreamOptions(path, options, false);
-    super(options);
-    this.path = path; this.flags = options.flags; this.mode = options.mode;
-    this.start = options.start; this.end = options.end; this.pos = this.start;
-    this.fd = null; this.bytesRead = 0;
-  }
-  get pending() { return this.fd === null; }
+function ReadStream(path, options) {
+  if (!(this instanceof ReadStream)) return new ReadStream(path, options);
+  options = fileStreamOptions(path, options, false);
+  builtins.stream.Readable.call(this, options);
+  this.path = path; this.flags = options.flags; this.mode = options.mode;
+  this.start = options.start; this.end = options.end; this.pos = this.start;
+  this.fd = null; this.bytesRead = 0;
+}
+Object.setPrototypeOf(ReadStream.prototype, builtins.stream.Readable.prototype);
+Object.setPrototypeOf(ReadStream, builtins.stream.Readable);
+Object.defineProperty(ReadStream.prototype, 'pending', {configurable:true,get() { return this.fd === null; }});
+Object.assign(ReadStream.prototype, {
   _construct(callback) {
     setImmediate(() => {
       if (this.destroyed) return callback();
@@ -32,7 +35,7 @@ class ReadStream extends builtins.stream.Readable {
       catch (error) { return callback(error); }
       callback(); this.emit('open', this.fd); this.emit('ready');
     });
-  }
+  },
   _read(size) {
     setImmediate(() => {
       if (this.destroyed) return;
@@ -45,24 +48,27 @@ class ReadStream extends builtins.stream.Readable {
       if (data.length) this.push(data);
       if (!data.length || (this.pos ?? this.bytesRead) > this.end) this.push(null);
     });
-  }
+  },
   _destroy(error, callback) {
     setImmediate(() => {
       try { if (this.fd !== null) call('fileClose', this.fd, !!error); }
       catch (failure) { error ??= failure; }
       this.fd = null; callback(error);
     });
-  }
+  },
   close(callback) { this.destroy(null, callback); }
+});
+function WriteStream(path, options) {
+  if (!(this instanceof WriteStream)) return new WriteStream(path, options);
+  options = fileStreamOptions(path, options, true);
+  builtins.stream.Writable.call(this, {...options,defaultEncoding:options.encoding ?? 'utf8'});
+  this.path = path; this.flags = options.flags; this.mode = options.mode;
+  this.start = options.start; this.pos = this.start; this.fd = null; this.bytesWritten = 0;
 }
-class WriteStream extends builtins.stream.Writable {
-  constructor(path, options) {
-    options = fileStreamOptions(path, options, true);
-    super({...options,defaultEncoding:options.encoding ?? 'utf8'});
-    this.path = path; this.flags = options.flags; this.mode = options.mode;
-    this.start = options.start; this.pos = this.start; this.fd = null; this.bytesWritten = 0;
-  }
-  get pending() { return this.fd === null; }
+Object.setPrototypeOf(WriteStream.prototype, builtins.stream.Writable.prototype);
+Object.setPrototypeOf(WriteStream, builtins.stream.Writable);
+Object.defineProperty(WriteStream.prototype, 'pending', {configurable:true,get() { return this.fd === null; }});
+Object.assign(WriteStream.prototype, {
   _construct(callback) {
     setImmediate(() => {
       if (this.destroyed) return callback();
@@ -70,7 +76,7 @@ class WriteStream extends builtins.stream.Writable {
       catch (error) { return callback(error); }
       callback(); this.emit('open', this.fd); this.emit('ready');
     });
-  }
+  },
   _write(chunk, encoding, callback) {
     let offset = 0;
     const write = () => {
@@ -84,7 +90,7 @@ class WriteStream extends builtins.stream.Writable {
       else callback();
     };
     setImmediate(write);
-  }
+  },
   _final(callback) {
     setImmediate(() => {
       if (this.destroyed) return callback();
@@ -92,20 +98,20 @@ class WriteStream extends builtins.stream.Writable {
       catch (error) { return callback(error); }
       callback();
     });
-  }
+  },
   _destroy(error, callback) {
     setImmediate(() => {
       try { if (this.fd !== null) call('fileClose', this.fd, !!error); }
       catch (failure) { error ??= failure; }
       this.fd = null; callback(error);
     });
-  }
+  },
   close(callback) {
     if (callback !== undefined && typeof callback !== 'function') throw new TypeError('Callback must be a function');
     if (callback) builtins.stream.finished(this, callback);
     this.end();
   }
-}
+});
 Object.assign(fs, {ReadStream, WriteStream,
   createReadStream: (path, options) => new ReadStream(path, options),
   createWriteStream: (path, options) => new WriteStream(path, options),

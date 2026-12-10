@@ -102,6 +102,11 @@ test('opt-in local Cloudflare CLI interrupt drains native cleanup', {
         assert.ok(result.nativeContextCloses.every(operation => operation.settledMs >= operation.startedMs));
         assert.equal(result.connectedAfterDispose, false);
         assert.equal(result.shellDispose.status, 'fulfilled');
+        assert.equal(result.beforeShellDispose.connected, true);
+        assert.equal(result.beforeShellDispose.sessionPresent, true);
+        assert.equal(result.beforeShellDispose.releaseStarted, false);
+        assert.ok(result.absence.elapsedMs >= result.shellDispose.startedMs);
+        assert.ok(result.absence.elapsedMs <= result.shellDispose.settledMs);
         assert.equal(result.sessionPresentBeforeDelete, true);
         assert.equal(result.connectedBeforeDelete, false);
         assert.equal(result.absence.observed, true);
@@ -126,8 +131,11 @@ test('opt-in local Cloudflare CLI interrupt drains native cleanup', {
         if (specification.name === 'zero-6MiB') {
           assert.equal(result.routes.filter(route => route.method === 'POST').length, 0);
           assert.equal(click.exitCode, 1);
-          assert.ok(click.stderr.includes('Timeout 3000ms exceeded'));
-          assert.ok(result.absence.elapsedMs <= click.settledMs);
+          assert.ok(click.stdout.includes('### Error\nError: elementHandle.click: Timeout 3000ms exceeded'));
+          assert.equal(click.stderr, '');
+          // A settled native action error retains the session for recovery.
+          // Disposal must still interrupt the blocked upload and await deletion.
+          assert.ok(click.settledMs <= result.shellDispose.startedMs);
         } else {
           assert.equal(click.exitCode, 0);
           assert.equal(result.uploadCompleted, true);

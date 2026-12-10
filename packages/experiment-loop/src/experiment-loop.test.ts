@@ -308,13 +308,13 @@ describe("loadRunConfig", () => {
     const baseFs = await createFs();
     const fs: FuseFileSystem = {
       ...baseFs,
-      async getattr() {
-        throw new Error("config lstat denied");
+      async lookup() {
+        throw new Error("config lookup denied");
       }
     };
     await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
       await expect(loadRunConfig({ cwd: "/repo", homeDir: "/home/test", fs })).rejects.toThrow(
-        "config lstat denied"
+        "config lookup denied"
       );
     });
   });

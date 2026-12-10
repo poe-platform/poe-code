@@ -1,11 +1,11 @@
 import "../../src/shell/sync-extra-evaluators.js";
 import { CommandRegistry, pipeBytes, writeText } from "../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 import type { ShellOptions } from "../../src/shell/index.js";
 
-export function setup(options: Partial<ShellOptions> = {}): { shell: Shell; fs: MemoryFileSystem; commands: CommandRegistry } {
-  const fs = new MemoryFileSystem();
+export function setup(options: Partial<ShellOptions> = {}): { shell: Shell; fs: ReturnType<typeof createMemoryFuseFileSystem>; commands: CommandRegistry } {
+  const fs = createMemoryFuseFileSystem();
   const commands = new CommandRegistry([
     { name: "say", async execute({ args, stdout }) { await writeText(stdout, `${args.join(" ")}\n`); return { exitCode: 0 }; } },
     { name: "args", async execute({ args, stdout }) { await writeText(stdout, JSON.stringify(args)); return { exitCode: 0 }; } },
@@ -16,5 +16,5 @@ export function setup(options: Partial<ShellOptions> = {}): { shell: Shell; fs: 
     { name: "envget", async execute({ args, env, stdout }) { await writeText(stdout, args.map((name) => env[name] ?? "<unset>").join("|")); return { exitCode: 0 }; } },
     { name: "bytes", async execute({ stdout }) { await stdout.write(Uint8Array.from([0, 255, 195])); await stdout.write(Uint8Array.from([169, 128, 10])); return { exitCode: 0 }; } },
   ]);
-  return { fs, commands, shell: new Shell({ fs: fs.fuse!, commands, ...options }) };
+  return { fs, commands, shell: new Shell({ fs: fs, commands, ...options }) };
 }

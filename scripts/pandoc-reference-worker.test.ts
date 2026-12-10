@@ -9,7 +9,7 @@ beforeAll(async () => {
   bundle = await build({stdin: {resolveDir: fileURLToPath(new URL("../", import.meta.url)), contents: `
     export {convertToOutput, createJsonFilterCapability, createLuaFilterCapability} from "./packages/safe-bash-command-pandoc/dist/index.js";
     export {createPandocCommand} from "./packages/safe-bash-command-pandoc/dist/command.js";
-    export {MemoryFileSystem} from "./packages/safe-fs/src/core.ts";
+    export {createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory} from "./packages/safe-fs/src/core.ts";
     export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
   `}, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture", write: false, logLevel: "silent"});
 });
@@ -44,8 +44,8 @@ for (const option of ["portUri", "opaqueHostUri", "asciiHostUri", "encodedHostUr
 it.each(cases)("retains finite $from-to-$to reference budgets through the public $mode in workerd with transforms=$transform metadata=$metadata filter=$filter lua=$lua template=$template crlf=$crlf writerOptions=$writerOptions byteQuota=$byteQuota joined=$joined fileScope=$fileScope imageUri=$imageUri authorityUri=$authorityUri portUri=$portUri opaqueHostUri=$opaqueHostUri asciiHostUri=$asciiHostUri encodedHostUri=$encodedHostUri rejectedHostUri=$rejectedHostUri fileCredentialsUri=$fileCredentialsUri noncharacterHostUri=$noncharacterHostUri", async ({mode, from, to, transform, metadata, filter, lua, template, crlf, writerOptions, byteQuota, joined, fileScope, imageUri, authorityUri, portUri, opaqueHostUri, asciiHostUri, encodedHostUri, rejectedHostUri, fileCredentialsUri, noncharacterHostUri}) => {
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundle, `
     export default {async fetch(request, env) {
-      const namespace = new api.MemoryFileSystem(); await namespace.mkdir('/spill');
-      await namespace.writeFile('/input.json', new Uint8Array());
+      const namespace = api.createMemoryFuseFileSystem(); await api.mkdirFusePath(namespace,'/spill');
+      await api.writeFuseFile(namespace,'/input.json', new Uint8Array());
       const {fs: backing, events} = api.createR2PagedFixture(namespace, env.PAGES);
       const value = 'x'.repeat(${mode === 'command' || lua ? 600000 : 17000});
       const json = JSON.stringify({'pandoc-api-version': [1,23,1,2], meta: {}, blocks: [{t: 'Para', c: [${imageUri} ? {t: 'Image', c: [['', [], []], [], [${noncharacterHostUri} ? 'https://' + value + '%EF%B7%90/' : ${fileCredentialsUri} ? 'file://user@' + 'é'.repeat(value.length) + '/' : ${rejectedHostUri} ? 'https://' + '%ff'.repeat(Math.floor(value.length / 3)) + '/' : ${encodedHostUri} ? 'https://' + '%61'.repeat(Math.floor(value.length / 3)) + '/' : ${asciiHostUri} ? 'https://' + value + '/' : ${portUri} ? 'https://example.test:' + '0'.repeat(value.length) + '80/' : ${opaqueHostUri} ? 'custom://' + value : ${authorityUri} ? 'https://' + value.slice(0,10000) + '@example.test/' + value : 'data:' + value, '']]} : {t: 'Str', c: value}]}]});
@@ -54,8 +54,8 @@ it.each(cases)("retains finite $from-to-$to reference budgets through the public
       if (${fileCredentialsUri || noncharacterHostUri}) {const NativeURL = URL; globalThis.URL = new Proxy(NativeURL, {construct(target, args) {if (String(args[0]).startsWith('file:') || String(args[0]).includes('%EF%B7%90')) nativeHostProbes++; return Reflect.construct(target, args);}});}
       const transform = ${transform}, metadata = ${metadata}, filter = ${filter}, lua = ${lua}, template = ${template}, crlf = ${crlf}, writerOptions = ${writerOptions};
       const templateFiles = {"/template": "$if(show)$$header-includes$$body$$endif$", "/header": "header", "/before": "before", "/after": "after"};
-      if (template) for (const [path, value] of Object.entries(templateFiles)) {await namespace.writeFile(path, new Uint8Array()); await env.PAGES.put(path, value);}
-      if (lua) {await namespace.writeFile("/filter.lua", new Uint8Array()); await env.PAGES.put("/filter.lua", "function Str(el) return el end");}
+      if (template) for (const [path, value] of Object.entries(templateFiles)) {await api.writeFuseFile(namespace,path, new Uint8Array()); await env.PAGES.put(path, value);}
+      if (lua) {await api.writeFuseFile(namespace,"/filter.lua", new Uint8Array()); await env.PAGES.put("/filter.lua", "function Str(el) return el end");}
       const inputJson = transform ? JSON.stringify({'pandoc-api-version': [1,23,1,2], meta: {}, blocks: [{t: 'Header', c: [1, ['', [], []], [{t: 'Str', c: value}]]}, {t: 'RawBlock', c: ['html', '<!--' + value + '-->']}]}) : json;
       const resourcePath = Array.from({length: 64}, (_, index) => '/images-' + index + '/./nested');
       resourcePath.map = () => {throw new Error('Resident resource path copy forbidden');};
@@ -93,7 +93,7 @@ it.each(cases)("retains finite $from-to-$to reference budgets through the public
       if (lua) await env.PAGES.delete('/filter.lua');
       if (template) for (const path of Object.keys(templateFiles)) await env.PAGES.delete(path);
       const matches = ${rejectedHostUri || fileCredentialsUri || noncharacterHostUri} ? rejected && text === '' : template ? text === 'headerbefore<p>' + value + '</p>\\nafter' : to === 'odt' ? text.startsWith('PK') && text.includes(value) : to === 'rtf' ? text.startsWith('{\\\\rtf1') && text.includes(value) : to === 'latex' ? (from === 'json' || from === 'rtf' ? text === value + '\\n' : text.startsWith('\\\\begin{longtable}') && text.includes(value)) : to === 'gfm' ? (from === 'json' || from === 'rtf' ? text === value + '\\n' : text === '| ' + value + ' |\\n| --- |\\n') : to === 'commonmark' ? text === value + '\\n' : to === 'rst' ? (from === 'json' || from === 'rtf' ? text === value + '\\n' : text.startsWith('.. list-table::') && text.includes(value)) : to === 'html5' ? (from === 'json' || from === 'rtf' ? text === '<p>' + value + '</p>\\n' : text.includes('>' + value + '</th>')) : to === 'plain' ? text === value + '\\n' + (${joined} ? '\\n' + value + '\\n' : '') : from === 'json' || from === 'rtf' ? text === (metadata ? JSON.stringify({...JSON.parse(json), meta: {title: {t: 'MetaString', c: value}}}) : json) + (crlf ? '\\r\\n' : '\\n') : JSON.parse(text).blocks[0].c[3][1][0][1][0][4][0].c[0].c === value;
-      return Response.json({matches, nativeHostProbes, largest, closed, events, remaining: (await env.PAGES.list({limit: 1})).objects.length, namespace: await namespace.readdir('/spill')});
+      return Response.json({matches, nativeHostProbes, largest, closed, events, remaining: (await env.PAGES.list({limit: 1})).objects.length, namespace: await api.readFuseDirectory(namespace,'/spill')});
     }};
   `) });
   try {

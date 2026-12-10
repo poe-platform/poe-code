@@ -7,7 +7,7 @@ import { workerdBundle } from "./workerd-bundle.fixture.js";
 it.each([false, true])("indexes shared XML using external Worker backing (cancel=%s)", async cancel => {
   const bundle = await build({ stdin: { resolveDir: fileURLToPath(new URL("../", import.meta.url)), contents: `
     export { openRetainedXmlDocument } from "@poe-code/office-xml";
-    export { MemoryFileSystem } from "@poe-code/safe-fs/core";
+    export { createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/core";
     export { createR2PagedFixture } from "./scripts/pandoc-r2-storage.fixture.mjs";
   ` }, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", outdir: "/memory/office-xml",
     loader: { ".wasm": "copy" }, write: false, metafile: true });
@@ -16,7 +16,7 @@ it.each([false, true])("indexes shared XML using external Worker backing (cancel
   expect(Object.keys(bundle.metafile!.inputs).some(path => path.includes("safe-bash-presentation-engine"))).toBe(false);
   const runtime = new Miniflare({ compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundle, `
     export default {async fetch(request,env){
-      const namespace=new api.MemoryFileSystem();await namespace.mkdir('/spill');
+      const namespace=api.createMemoryFuseFileSystem();await api.mkdirFusePath(namespace,'/spill');
       const {fs,events}=api.createR2PagedFixture(namespace,env.PAGES),controller=new AbortController();
       const Native=Uint8Array;let largestAllocation=0,sourceClosed=0,length=0,hash=2166136261,cancelled=false;
       globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value instanceof ArrayBuffer?(args[2]??value.byteLength-(args[1]??0)):value?.length??0;largestAllocation=Math.max(largestAllocation,length);if(length>65536)throw new Error('Unbounded allocation');return Reflect.construct(target,args);}});
@@ -35,7 +35,7 @@ it.each([false, true])("indexes shared XML using external Worker backing (cancel
       }catch(error){if(error.code!=='cancelled')throw error;cancelled=true;}
       finally{await document?.close();globalThis.Uint8Array=Native;}
       await env.PAGES.delete('input');
-      return Response.json({length,hash,cancelled,sourceClosed,largestAllocation,events,scratch:await namespace.readdir('/spill'),remaining:(await env.PAGES.list({limit:1})).objects.length,hostGlobals:[typeof process,typeof Buffer,typeof require]});
+      return Response.json({length,hash,cancelled,sourceClosed,largestAllocation,events,scratch:await api.readFuseDirectory(namespace,'/spill'),remaining:(await env.PAGES.list({limit:1})).objects.length,hostGlobals:[typeof process,typeof Buffer,typeof require]});
     }};
   `) });
   try {

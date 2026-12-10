@@ -12,7 +12,7 @@ it.each(["odt", "transformed-odt", "csv-odt", "rtf", "transformed-rtf", "csv-rtf
   const bundled = await build({
     stdin: {resolveDir: root, contents: `
       export {convertToOutput, createJsonFilterCapability} from "./packages/safe-bash-command-pandoc/dist/index.js";
-      export {MemoryFileSystem} from "./packages/safe-fs/src/core.ts";
+      export {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory} from "./packages/safe-fs/src/core.ts";
       export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
     `}, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture", write: false, logLevel: "silent",
   });
@@ -21,8 +21,8 @@ it.each(["odt", "transformed-odt", "csv-odt", "rtf", "transformed-rtf", "csv-rtf
     ...workerdBundle(bundled, `
       export default {async fetch(request, env) {
         const mode = new URL(request.url).pathname.slice(1);
-        const namespace = new api.MemoryFileSystem();
-        await namespace.mkdir("/spill");
+        const namespace = api.createMemoryFuseFileSystem();
+        await api.mkdirFusePath(namespace,"/spill");
         const {fs, events} = api.createR2PagedFixture(namespace, env.PAGES);
         const controller = new AbortController(), encoder = new TextEncoder();
         let calls = 0, length = 0, largest = 0, hash = 2166136261, closed = 0, aborted = 0, error;
@@ -54,7 +54,7 @@ it.each(["odt", "transformed-odt", "csv-odt", "rtf", "transformed-rtf", "csv-rtf
           });
         } catch (caught) {error = {code: caught.code, message: caught.message};}
         return Response.json({calls, length, largest, hash, closed, aborted, error, events,
-          remaining: (await env.PAGES.list({limit: 1})).objects.length, namespace: await namespace.readdir("/spill")});
+          remaining: (await env.PAGES.list({limit: 1})).objects.length, namespace: await api.readFuseDirectory(namespace,"/spill")});
       }};
     `) });
   try {

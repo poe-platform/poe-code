@@ -8,14 +8,14 @@ it.each(['success','cancel','publish'])('retains YQ in-place output in external 
  const bundle=await build({stdin:{resolveDir:fileURLToPath(new URL('../',import.meta.url)),contents:`
  export {createMikeYqCommand} from "safe-bash-command-yq/mike";
  export {createCommandArguments} from "safe-bash-contracts/command";
- export {MemoryFileSystem} from "@poe-code/safe-fs/core";
+ export {createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile} from "@poe-code/safe-fs/core";
  export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
  `},bundle:true,platform:'browser',conditions:['workerd'],format:'esm',outdir:'/memory/yq-inplace-worker',loader:{'.wasm':'copy'},write:false,metafile:true,logLevel:'silent'});
  expect(Object.keys(bundle.metafile!.inputs).filter(path=>path.includes('/src/')||path.startsWith('node:'))).toEqual([]);
  const runtime=new Miniflare({compatibilityDate:'2026-07-01',cf:false,r2Buckets:['PAGES'],...workerdBundle(bundle,`
  export default {async fetch(request,env){
-  const mode=new URL(request.url).pathname.slice(1),namespace=new api.MemoryFileSystem();await namespace.mkdir('/spill');
-  await namespace.writeFile('/spill/input.yml',new TextEncoder().encode('a: 1\\n'));
+  const mode=new URL(request.url).pathname.slice(1),namespace=api.createMemoryFuseFileSystem();await api.mkdirFusePath(namespace,'/spill');
+  await api.writeFuseFile(namespace,'/spill/input.yml',new TextEncoder().encode('a: 1\\n'));
   const {fs:backing,events}=api.createR2PagedFixture(namespace,env.PAGES),controller=new AbortController(),reason=new Error('stopped');
   const text='é😀'.repeat(170000);
   let largestAllocation=0,largestWrite=0,total=0,hash=2166136261,closed=0,removed=0,published=false,stopped=false,result,diagnostic='';

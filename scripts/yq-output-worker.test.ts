@@ -8,16 +8,16 @@ it.each(['stdout','split','split-many','stdout-cancel','split-cancel','stdout-fa
  const bundle=await build({stdin:{resolveDir:fileURLToPath(new URL('../',import.meta.url)),contents:`
  export {createMikeYqCommand} from "safe-bash-command-yq/mike";
  export {createCommandArguments} from "safe-bash-contracts/command";
- export {MemoryFileSystem} from "@poe-code/safe-fs/core";
+ export {createMemoryFuseFileSystem} from "@poe-code/safe-fs/core";
  `},bundle:true,platform:'browser',conditions:['workerd'],format:'esm',outdir:'/memory/yq-output-worker',loader:{'.wasm':'copy'},write:false,metafile:true,logLevel:'silent'});
  expect(Object.keys(bundle.metafile!.inputs).filter(path=>path.includes('/src/')||path.startsWith('node:'))).toEqual([]);
  const runtime=new Miniflare({compatibilityDate:'2026-07-01',cf:false,r2Buckets:['PAGES'],...workerdBundle(bundle,`
  export default {async fetch(request,env){
-  const mode=new URL(request.url).pathname.slice(1),split=mode.startsWith('split'),namespace=new api.MemoryFileSystem(),controller=new AbortController(),reason=new Error('stopped');
+  const mode=new URL(request.url).pathname.slice(1),split=mode.startsWith('split'),namespace=api.createMemoryFuseFileSystem(),controller=new AbortController(),reason=new Error('stopped');
   const text='a'.repeat(4095)+'😀é'.repeat(170000);
   let largestAllocation=0,largestWrite=0,total=0,hash=2166136261,opened=0,closed=0,stopped=false,result,diagnostic='',index=0,registrations=0;
   const write=async bytes=>{largestWrite=Math.max(largestWrite,bytes.length);await env.PAGES.put('output/'+index++,bytes);total+=bytes.length;for(const byte of bytes)hash=Math.imul(hash^byte,16777619)>>>0;if(mode.endsWith('cancel'))controller.abort(reason);if(mode.endsWith('failure'))throw reason;};
-  const fs=new Proxy(namespace.fuse,{get(target,key){
+  const fs=new Proxy(namespace,{get(target,key){
    if(key==='open'||key==='create'||key==='createAnonymous')return async(...args)=>{const result=await target[key](...args);opened++;return result;};
    if(key==='write')return async(_ino,_fh,_offset,bytes)=>{await write(bytes);return bytes.length;};
    if(key==='release')return async(...args)=>{closed++;await target.release(...args);};

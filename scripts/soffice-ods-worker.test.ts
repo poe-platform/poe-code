@@ -9,18 +9,18 @@ it.each(['csv-sdk','csv-command','xlsx-sdk','cancel'])('retains ODS worksheets t
   const bundle = await build({ stdin: { resolveDir: fileURLToPath(new URL("../", import.meta.url)), contents: `
     export * as soffice from "safe-bash-command-soffice";
     export { createCommandArguments } from "safe-bash-contracts/command";
-    export { MemoryFileSystem } from "@poe-code/safe-fs/core";
+    export { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory, statFusePath } from "@poe-code/safe-fs/core";
     export { createR2PagedFixture } from "./scripts/pandoc-r2-storage.fixture.mjs";
   ` }, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", outdir: "/memory/soffice", loader: { ".wasm": "copy" }, write: false, metafile: true, logLevel: "silent" });
   expect(Object.keys(bundle.metafile!.inputs).filter(path => path.includes("/src/") || path.startsWith("node:"))).toEqual([]);
   const runtime = new Miniflare({ compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundle, `
     export default {async fetch(request,env){
-      const mode=new URL(request.url).pathname.slice(1),rewrite=mode.startsWith('xlsx'),cancel=mode==='cancel',namespace=new api.MemoryFileSystem();
-      await namespace.mkdir('/spill');await namespace.mkdir('/out');
+      const mode=new URL(request.url).pathname.slice(1),rewrite=mode.startsWith('xlsx'),cancel=mode==='cancel',namespace=api.createMemoryFuseFileSystem();
+      await api.mkdirFusePath(namespace,'/spill');await api.mkdirFusePath(namespace,'/out');
       const {fs:backing,events}=api.createR2PagedFixture(namespace,env.PAGES);
       const controller=new AbortController(),reason=new Error('cancelled');
       let published,created=0,removed=0,closed=0,largestWrite=0,inputClosed=0,largestAllocation=0;
-      const inputPath='/input.ods';await namespace.writeFile(inputPath,new Uint8Array());
+      const inputPath='/input.ods';await api.writeFuseFile(namespace,inputPath,new Uint8Array());
       const input=await backing.lookup(backing.root,new TextEncoder().encode(inputPath.slice(1))),meta=await env.PAGES.head('input');
       const fs=new Proxy(backing,{get(target,key){
         if(key==='fileInfo')return (ino,fh,options)=>ino===input.ino?Promise.resolve({seekable:false}):target.fileInfo(ino,fh,options);
@@ -63,12 +63,12 @@ it.each(['csv-sdk','csv-command','xlsx-sdk','cancel'])('retains ODS worksheets t
         const object=await env.PAGES.get(published.prefix+index),bytes=new Uint8Array(await object.arrayBuffer());
         for(const byte of bytes)hash=Math.imul(hash^byte,16777619)>>>0;length+=bytes.length;if(!rewrite)await env.PAGES.delete(published.prefix+index);
       }
-      const outputs=await namespace.readdir('/out');
-      for(const entry of outputs)if((await namespace.stat('/out/'+entry.name)).size!==0)throw new Error('Resident output payload');
+      const outputs=(await api.readFuseDirectory(namespace,'/out')).map(entry=>({name:new TextDecoder('utf-8',{ignoreBOM:true}).decode(entry.name),type:entry.type}));
+      for(const entry of outputs)if((await api.statFusePath(namespace,'/out/'+entry.name)).size!==0n)throw new Error('Resident output payload');
       await backing.forget(input.ino,1);
       await env.PAGES.delete('input');
       return Response.json({publication:rewrite?published:undefined,result,cancelled,length,hash,created,removed,closed,largestWrite,inputClosed,largestAllocation,events,
-        remaining:(await env.PAGES.list({limit:1})).objects.length,scratch:await namespace.readdir('/spill'),outputs,hostGlobals:[typeof process,typeof Buffer,typeof require]});
+        remaining:(await env.PAGES.list({limit:1})).objects.length,scratch:await api.readFuseDirectory(namespace,'/spill'),outputs,hostGlobals:[typeof process,typeof Buffer,typeof require]});
     }};
   `) });
   try {
@@ -78,7 +78,7 @@ it.each(['csv-sdk','csv-command','xlsx-sdk','cancel'])('retains ODS worksheets t
     const input=createStoredZipArchive({'content.xml':new TextEncoder().encode(xml)});
     expect(input.length).toBeGreaterThan(1000000);
     const bucket=await runtime.getR2Bucket('PAGES');await bucket.put('input',input);
-    const response=await runtime.dispatchFetch('https://soffice.test/'+mode);expect(response.status).toBe(200);
+    const response=await runtime.dispatchFetch('https://soffice.test/'+mode);expect(response.status,response.status===200?undefined:await response.text()).toBe(200);
     const result=await response.json() as {result?:{exitCode:number};cancelled:boolean;length:number;hash:number;created:number;removed:number;closed:number;largestWrite:number;inputClosed:number;largestAllocation:number;events:{opened:number;closed:number;reads:number;writes:number;largestTransfer:number};remaining:number;scratch:unknown[];outputs:{name:string}[];hostGlobals:string[];publication?:{prefix:string;count:number}};
     expect(result.hostGlobals).toEqual(['undefined','undefined','undefined']);expect(result.inputClosed).toBe(1);
     expect(result.largestWrite).toBeLessThanOrEqual(16384);expect(result.largestAllocation).toBeLessThanOrEqual(65536);expect(result.events.largestTransfer).toBeLessThanOrEqual(16384);

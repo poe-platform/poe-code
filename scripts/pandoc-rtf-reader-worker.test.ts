@@ -8,14 +8,14 @@ it.each(["plain", "rtf", "odt"])("reads RTF through external R2 pages into %s", 
   const root = fileURLToPath(new URL("../", import.meta.url));
   const bundled = await build({stdin: {resolveDir: root, contents: `
     export {convertToOutput} from "./packages/safe-bash-command-pandoc/dist/index.js";
-    export {MemoryFileSystem} from "./packages/safe-fs/src/core.ts";
+    export {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory} from "./packages/safe-fs/src/core.ts";
     export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
   `}, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture", write: false, logLevel: "silent"});
   const prefix = String.raw`{\rtf1\ansi `, suffix = String.raw`{\b bold}\par end{\pict\pngblip 89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b550000000d494441547801010200fdff008000820081c36e25e00000000049454e44ae426082}}`;
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundled, `
     export default {async fetch(request, env) {
-      const mode = new URL(request.url).pathname.slice(1), namespace = new api.MemoryFileSystem();
-      await namespace.mkdir("/spill");
+      const mode = new URL(request.url).pathname.slice(1), namespace = api.createMemoryFuseFileSystem();
+      await api.mkdirFusePath(namespace,"/spill");
       const {fs, events} = api.createR2PagedFixture(namespace, env.PAGES), controller = new AbortController();
       let length = 0, hash = 2166136261, closed = 0, aborted = 0, error, largest = 0;
       const encoder = new TextEncoder();
@@ -40,7 +40,7 @@ it.each(["plain", "rtf", "odt"])("reads RTF through external R2 pages into %s", 
           }, async close() {closed++;}, async abort() {aborted++;}}
         });
       } catch (caught) {error = {code: caught.code, message: caught.message};}
-      return Response.json({length, hash, closed, aborted, largest, error, events, remaining: (await env.PAGES.list({limit: 1})).objects.length, namespace: await namespace.readdir("/spill")});
+      return Response.json({length, hash, closed, aborted, largest, error, events, remaining: (await env.PAGES.list({limit: 1})).objects.length, namespace: await api.readFuseDirectory(namespace,"/spill")});
     }};
   `) });
   try {

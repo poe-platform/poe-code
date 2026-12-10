@@ -53,13 +53,13 @@
     }
   },
   "devDependencies": {
-    "@poe-code/compression": "*",
+    "@poe-code/compression": "npm:@poe-platform/compression@0.0.1",
     "pako": "3.0.1",
-    "@poe-code/safe-fs": "*",
-    "@poe-code/json-ast": "*",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+    "@poe-code/json-ast": "npm:@poe-platform/json-ast@0.0.1",
     "bidi-js": "1.1.0",
-    "safe-bash-checksum-engine": "*",
-    "safe-bash-byte-codec-engine": "*"
+    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.1",
+    "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1"
   },
   "sideEffects": false
 }

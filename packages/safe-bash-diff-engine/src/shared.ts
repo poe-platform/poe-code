@@ -165,9 +165,13 @@ export class Budget {
     const handle = await openFuseFile(fs, path, { flag: "r", signal });
     try {
       signal.throwIfAborted();
-      const stat = await fs.getattr(handle.ino, handle.fh, { signal });
+      const stat = await fs.getattr(handle.ino, handle.fh, { ...(expected.attr.revision ? { expected: expected.attr.revision } : {}), signal }).catch(error => {
+        signal.throwIfAborted();
+        if (isFsError(error) && error.code === "EAGAIN") throw new ToolError("diff input changed while opening");
+        throw error;
+      });
       signal.throwIfAborted();
-      if (handle.ino !== expected.ino || stat.size !== expected.attr.size || stat.revision !== expected.attr.revision)
+      if (handle.ino !== expected.ino || stat.size !== expected.attr.size)
         throw new ToolError("diff input changed while opening");
       await verifyAncestors();
       const remaining = Math.min(this.limits.maxInputBytes, this.context.inputBudget?.maxBytes ?? Infinity) - this.inputBytes;
@@ -186,9 +190,13 @@ export class Budget {
         position += BigInt(chunk.length);
         yield new Uint8Array(chunk);
       }
-      const after = await fs.getattr(handle.ino, handle.fh, { signal });
+      const after = await fs.getattr(handle.ino, handle.fh, { ...(expected.attr.revision ? { expected: expected.attr.revision } : {}), signal }).catch(error => {
+        signal.throwIfAborted();
+        if (isFsError(error) && error.code === "EAGAIN") throw new ToolError("diff input changed while reading");
+        throw error;
+      });
       signal.throwIfAborted();
-      if (after.size !== stat.size || after.revision !== stat.revision)
+      if (after.size !== stat.size)
         throw new ToolError("diff input changed while reading");
     } finally { await handle.release(); }
   }

@@ -107,7 +107,11 @@ export async function moveAcrossDevices(original: CommandContext, source: string
     for (const item of plan) if (item.entry.attr.type !== "directory") {
       const group = groups.get(item.entry.ino);
       if (group) {
-        if (group.expected.revision !== item.entry.attr.revision) throw new FsError("EBUSY", { path: item.source });
+        await fs.getattr(item.entry.ino, undefined, { expected: group.expected.revision!, signal: context.signal }).catch(error => {
+          context.signal.throwIfAborted();
+          if (codeOf(error) === "EAGAIN") throw new FsError("EBUSY", { path: item.source });
+          throw error;
+        });
         group.remaining++;
       } else groups.set(item.entry.ino, { expected: item.entry.attr, remaining: 1 });
     }
@@ -150,9 +154,10 @@ export async function moveAcrossDevices(original: CommandContext, source: string
         ...(returnReceipt ? { returnReceipt: true } : {}) });
       if (group) {
         if (returnReceipt) {
-          if (!receipt || !unchanged(expected, receipt.entry, true) || receipt.entry.revision === expected.revision
+          if (!receipt || !unchanged(expected, receipt.entry, true) || receipt.entry.revision === undefined
             || expected.nlink === undefined || receipt.entry.nlink !== expected.nlink - 1n
             || receipt.entry.ctimeNs !== undefined && typeof receipt.entry.ctimeNs !== "bigint") throw new FsError("EIO", { path: item.source, message: "conditional removal omitted a valid inode receipt" });
+          await fs.getattr(item.entry.ino, undefined, { expected: receipt.entry.revision, signal: context.signal });
           group.expected = receipt.entry;
         }
         group.remaining--;

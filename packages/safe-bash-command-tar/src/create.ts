@@ -157,13 +157,19 @@ export async function manifest(context: CommandContext, options: TarOptions, bud
 
 function checkSource(source: SourceEntry, current: FuseEntry): void {
   if (current.ino !== source.ino || current.attr.type !== source.stat.type ||
-    (source.stat.type !== "directory" && (current.attr.revision !== source.stat.revision || current.attr.size !== source.stat.size || current.attr.mtimeNs !== source.stat.mtimeNs || current.attr.ctimeNs !== source.stat.ctimeNs || current.attr.mode !== source.stat.mode))) fail(`source changed while archiving: ${display(source.entry.name)}`);
+    (source.stat.type !== "directory" && (current.attr.size !== source.stat.size || current.attr.mtimeNs !== source.stat.mtimeNs || current.attr.ctimeNs !== source.stat.ctimeNs || current.attr.mode !== source.stat.mode))) fail(`source changed while archiving: ${display(source.entry.name)}`);
 }
 
 async function unchanged(context: CommandContext, source: SourceEntry): Promise<void> {
   const current = await resolveFusePath(context.fs, source.path, { signal: context.signal, followFinal: source.stat.type !== "symlink" });
   try {
-    checkSource(source, current);
+    const attr = source.stat.type === "directory" ? current.attr
+      : await context.fs.getattr(current.ino, undefined, { ...(source.stat.revision ? { expected: source.stat.revision } : {}), signal: context.signal }).catch(error => {
+        context.signal.throwIfAborted();
+        if (isFsError(error) && error.code === "EAGAIN") fail(`source changed while archiving: ${display(source.entry.name)}`);
+        throw error;
+      });
+    checkSource(source, { ino: current.ino, attr });
     if (source.stat.type !== "symlink" && source.canonical !== new TextDecoder("utf-8", { fatal: true }).decode(current.canonicalPath.bytes())) fail(`source changed while archiving: ${display(source.entry.name)}`);
     if (source.stat.type === "symlink" && await readlinkFusePath(context.fs, source.path, { signal: context.signal }) !== source.sourceLink) fail("source symlink changed while archiving");
   } finally { await current.forget(); }
@@ -183,7 +189,11 @@ export async function* createArchive(context: CommandContext, entries: Iterable<
       const { fs, signal } = context;
       const fh = await fs.open(source.ino, { signal });
       try {
-        checkSource(source, { ino: source.ino, attr: await fs.getattr(source.ino, fh, { signal }) });
+        checkSource(source, { ino: source.ino, attr: await fs.getattr(source.ino, fh, { ...(source.stat.revision ? { expected: source.stat.revision } : {}), signal }).catch(error => {
+          signal.throwIfAborted();
+          if (isFsError(error) && error.code === "EAGAIN") fail(`source changed while archiving: ${display(source.entry.name)}`);
+          throw error;
+        }) });
         while (true) {
           const chunk = await fs.read(source.ino, fh, BigInt(bytes), budget.limits.chunkSize, { signal });
           if (!chunk.length) break;
@@ -191,7 +201,11 @@ export async function* createArchive(context: CommandContext, entries: Iterable<
           bytes += chunk.length;
           yield chunk;
         }
-        checkSource(source, { ino: source.ino, attr: await fs.getattr(source.ino, fh, { signal }) });
+        checkSource(source, { ino: source.ino, attr: await fs.getattr(source.ino, fh, { ...(source.stat.revision ? { expected: source.stat.revision } : {}), signal }).catch(error => {
+          signal.throwIfAborted();
+          if (isFsError(error) && error.code === "EAGAIN") fail(`source changed while archiving: ${display(source.entry.name)}`);
+          throw error;
+        }) });
       } finally { await fs.release(source.ino, fh); }
       if (bytes !== source.entry.size) fail(`source shrank while archiving: ${display(source.entry.name)}`);
       await unchanged(context, source);

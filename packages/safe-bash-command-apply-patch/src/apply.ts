@@ -78,7 +78,7 @@ class Invocation {
     return document;
   }
 
-  private async inspect(path: string, cached: boolean): Promise<FuseStat | undefined> {
+  private async inspect(path: string, cached: boolean, expected?: FuseStat["revision"]): Promise<FuseStat | undefined> {
     const parts = path.split("/").filter(Boolean);
     let current = "/";
     let parent: FuseEntry | undefined;
@@ -102,7 +102,11 @@ class Invocation {
       if (index < parts.length - 1 && stat.type !== "directory") throw new PatchError(`not a directory: ${current}`);
       parent = entry;
     }
-    return parent!.attr;
+    return expected ? this.work.fs(path, () => this.fs.getattr(parent!.ino, undefined, { expected, signal: this.context.signal }).catch(error => {
+      this.context.signal.throwIfAborted();
+      if (error instanceof FsError && error.code === "EAGAIN") throw new PatchError(`target changed since preflight: ${path}`);
+      throw error;
+    })) : parent!.attr;
   }
 
   private async writable(path: string): Promise<void> {
@@ -130,12 +134,16 @@ class Invocation {
     const { work, context, fs } = this;
     const maximum = Math.min(work.limits.maxFileBytes, work.remaining("maxReadBytes"), (context.inputBudget?.maxBytes ?? Infinity) - this.inputBytes);
     let handle: FuseFileHandle | undefined;
-    const same = (actual: FuseStat) => actual.type === "file" && actual.revision === expected.revision
+    const same = (actual: FuseStat) => actual.type === "file"
       && actual.size === expected.size && actual.mode === expected.mode
       && actual.mtimeNs === expected.mtimeNs && actual.ctimeNs === expected.ctimeNs;
     try {
       await work.fs(path, async () => { handle = await fs.open(entry.ino, { access: "read", signal: context.signal }); });
-      const stat = await work.fs(path, () => fs.getattr(entry.ino, handle!, { signal: context.signal }));
+      const stat = await work.fs(path, () => fs.getattr(entry.ino, handle!, { expected: expected.revision!, signal: context.signal }).catch(error => {
+        context.signal.throwIfAborted();
+        if (error instanceof FsError && error.code === "EAGAIN") throw new PatchError(`target changed since preflight: ${path}`);
+        throw error;
+      }));
       if (!same(stat)) throw new PatchError(`target changed since preflight: ${path}`);
       if (maximum < 0 || maximum !== Infinity && stat.size > BigInt(Math.floor(maximum))) throw new PatchError("target read byte limit exceeded");
       let position = 0n;
@@ -148,7 +156,11 @@ class Invocation {
         position += BigInt(bytes.length);
         yield await work.copy(bytes);
       }
-      if (!same(await work.fs(path, () => fs.getattr(entry.ino, handle!, { signal: context.signal })))) throw new PatchError(`target changed while reading: ${path}`);
+      if (!same(await work.fs(path, () => fs.getattr(entry.ino, handle!, { expected: expected.revision!, signal: context.signal }).catch(error => {
+        context.signal.throwIfAborted();
+        if (error instanceof FsError && error.code === "EAGAIN") throw new PatchError(`target changed while reading: ${path}`);
+        throw error;
+      })))) throw new PatchError(`target changed while reading: ${path}`);
     } finally { if (handle !== undefined) await fs.release(entry.ino, handle); }
   }
 
@@ -217,10 +229,10 @@ class Invocation {
   }
 
   private async unchanged(snapshot: Snapshot): Promise<void> {
-    const stat = await this.inspect(snapshot.path, false);
+    const stat = await this.inspect(snapshot.path, false, snapshot.stat.revision);
     const before = snapshot.stat;
     if (!stat || stat.type !== "file" || stat.size !== before.size || stat.mode !== before.mode
-      || stat.mtimeNs !== before.mtimeNs || stat.ctimeNs !== before.ctimeNs || stat.revision !== before.revision) {
+      || stat.mtimeNs !== before.mtimeNs || stat.ctimeNs !== before.ctimeNs) {
       throw new PatchError(`target changed since preflight: ${snapshot.path}`);
     }
     let position = 0;

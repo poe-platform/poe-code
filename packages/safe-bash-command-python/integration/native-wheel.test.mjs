@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
@@ -6,7 +7,7 @@ import {pathToFileURL} from 'node:url';
 assert.ok(process.env.SAFE_BASH_PYTHON_RUNTIME_ROOT,'Set SAFE_BASH_PYTHON_RUNTIME_ROOT to pinned Pyodide 314.0.6');
 const runtimeRoot=resolve(process.env.SAFE_BASH_PYTHON_RUNTIME_ROOT);
 const {loadPyodide}=await import(pathToFileURL(resolve(runtimeRoot,'pyodide.mjs')).href);
-const {MemoryFileSystem}=await import('@poe-code/safe-fs/core');
+const {createMemoryFuseFileSystem}=await import('@poe-code/safe-fs/core');
 const {createPythonPackageEnvironment}=await import('../src/provisioning.ts');
 const {pythonNativeWheel}=await import(new URL('../src/native-wheel.ts',import.meta.url).href);
 test('retained native wheels match the pinned buffer installer with bounded short reads', {timeout:30000},async()=>{
@@ -93,7 +94,7 @@ for(const row of rows){
  if(row.error)await assert.rejects(original,error=>error.type===row.error);else await original;
  const baseline=JSON.parse(runtime.runPython("json.dumps(snapshot('/reference'))"));
  const reads=[];
- const storage=new MemoryFileSystem(),signal=new AbortController().signal;
+ const storage=createMemoryFuseFileSystem(),signal=new AbortController().signal;
  const environment=createPythonPackageEnvironment(),context={fs:storage,cwd:'/',signal};
  const start=await environment.prepare(context);
  runtime.globals.set('_safe_native_wheel_index',(operation,...args)=>environment.dispatch('package-index',[start.session,operation,...args],context));
@@ -114,7 +115,7 @@ for(const row of rows){
  assert.ok(runtime.runPython('ObservedWheelBuffer.maximum')<=65558,'interpreter buffer '+runtime.runPython('ObservedWheelBuffer.maximum')+': '+row.layout);
  if(row.layout==='truncated')assert.equal(reads.length,0);else assert.ok(reads.length);
  await environment.finish(start);await environment.dispose();
- assert.deepEqual(await storage.readdir('/'),[],'retire caller index '+row.layout);
+ assert.deepEqual(await readFuseDirectory(storage, '/'),[],'retire caller index '+row.layout);
  if(row.layout.startsWith('large'))assert.equal(runtime.runPython("Path('/native-wheel-data').read_text()"),'hello data');
  assert.ok(reads.every(([,length])=>length<=65536),row.layout);
 }

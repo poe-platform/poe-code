@@ -1,6 +1,6 @@
 import { FsError } from "safe-bash-contracts";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
-import { dirname, resolvePath, resolveFusePath, resolveFusePublicationTarget, type ResolvedFusePath, type FusePublicationTarget, type FuseCreatedEntry, type FuseStat } from "@poe-code/safe-fs/runtime-core";
+import { dirname, resolvePath, resolveFusePath, resolveFusePublicationTarget, isFsError, type ResolvedFusePath, type FusePublicationTarget, type FuseCreatedEntry, type FuseStat } from "@poe-code/safe-fs/runtime-core";
 import { LineEndingError, missing, type ConversionOptions } from "./internal.js";
 import { Lifecycle } from "./io.js";
 
@@ -69,8 +69,16 @@ export class Stage {
     await life.operation(async () => {
       this.target = await resolveFusePublicationTarget(fs, this.path, { signal, followFinal: false });
       const current = this.target.entry;
-      if (current ? !this.expected || current.ino !== this.expected.ino || current.attr.revision !== this.expected.attr.revision : this.expected !== undefined) throw new LineEndingError("destination changed before publication");
-      if (current && !current.attr.revision) throw new FsError("ENOTSUP");
+      if (current) {
+        if (!this.expected) throw new LineEndingError("destination changed before publication");
+        if (!this.expected.attr.revision) throw new FsError("ENOTSUP");
+        try { await fs.getattr(current.ino, undefined, { signal, expected: this.expected.attr.revision }); }
+        catch (error) {
+          signal.throwIfAborted();
+          if (isFsError(error, "EAGAIN")) throw new LineEndingError("destination changed before publication");
+          throw error;
+        }
+      } else if (this.expected) throw new LineEndingError("destination changed before publication");
       const create = fs.createAnonymous!;
       life.assertOpen();
       this.file = await Reflect.apply(create, fs, [this.target.parent, 0o600, { signal }]);

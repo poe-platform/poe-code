@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile, type FuseRevision, type FuseStat } from "@poe-code/safe-fs/core";
 import { createLineEndingExecutor } from "./command.js";
 import type { Direction } from "./internal.js";
 
@@ -21,6 +21,45 @@ async function run(command: Direction, args: string[], input: string | Uint8Arra
 // Expected byte sequences checked against native dos2unix/unix2dos 7.5.1.
 for (const command of ["dos2unix", "unix2dos"] as const) {
   const dos = command === "dos2unix";
+  for (const changed of [false, true]) {
+    test(`${command} validates opaque destination receipts with the provider: changed=${changed}`, async () => {
+      const memory = createMemoryFuseFileSystem(), fs = { ...memory };
+      const receipts = new WeakMap<FuseRevision, FuseRevision>();
+      const fresh = (attr: FuseStat): FuseStat => {
+        if (attr.revision === undefined) return attr;
+        const revision = {} as FuseRevision;
+        receipts.set(revision, attr.revision);
+        return { ...attr, revision };
+      };
+      fs.lookup = async (...args) => {
+        const entry = await memory.lookup(...args);
+        return { ...entry, attr: fresh(entry.attr) };
+      };
+      let guards = 0, publications = 0;
+      fs.getattr = async (ino, fh, options) => {
+        if (options?.expected !== undefined) {
+          guards++;
+          if (changed) await writeFuseFile(memory, "/input", Buffer.from("concurrent edit\n"));
+        }
+        return fresh(await memory.getattr(ino, fh, options?.expected === undefined ? options
+          : { ...options, expected: receipts.get(options.expected) ?? options.expected }));
+      };
+      fs.publish = async (parent, name, source, options) => {
+        publications++;
+        return memory.publish!(parent, name, source, {
+          ...options, expected: options.expected === null ? null : receipts.get(options.expected) ?? options.expected,
+        });
+      };
+      try {
+        await writeFuseFile(memory, "/input", Buffer.from(dos ? "a\r\n" : "a\n"));
+        const result = await run(command, ["input"], "", 1, fs);
+        assert.equal(result.exitCode, changed ? 1 : 0, result.stderr);
+        assert.equal(guards, 1);
+        assert.equal(publications, changed ? 0 : 1);
+        assert.equal(Buffer.from(await readFuseFile(memory, "/input")).toString(), changed ? "concurrent edit\n" : dos ? "a\n" : "a\r\n");
+      } finally { await memory.destroy(); }
+    });
+  }
   for (const chunkSize of [1, 2, 16]) {
     for (const option of ["-c", "--convmode"]) {
       test(`${command} ${option} mac preserves CRLF across ${chunkSize}-byte chunks`, async () => {

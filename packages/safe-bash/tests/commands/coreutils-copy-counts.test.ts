@@ -1,21 +1,26 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { linkFusePath, resolveFusePath, setattrFusePath, statFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { fixture, run } from "./helpers.js";
 
 for (const flag of ["-a", "--archive"]) test(`cp ${flag} preserves metadata and hard links`, async () => {
   const fs = await fixture({ "src/file": "abc" });
-  await fs.chmod("/work/src/file", 0o640);
-  await fs.utimes("/work/src/file", 1000, 2000);
-  await fs.link("/work/src/file", "/work/src/other");
+  await setattrFusePath(fs, "/work/src/file", { mode: 0o640, atimeNs: 1_000_000_000n, mtimeNs: 2_000_000_000n });
+  await linkFusePath(fs, "/work/src/file", "/work/src/other");
   const result = await run("cp", [flag, "src", "dst"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
-  const stat = await fs.stat("/work/dst/file");
-  assert.equal(stat.mode & 0o777, 0o640);
-  assert.equal(stat.uid, (await fs.stat("/work/src/file")).uid);
-  assert.equal(stat.gid, (await fs.stat("/work/src/file")).gid);
-  assert.equal(stat.atimeMs, 1000);
-  assert.equal(stat.mtimeMs, 2000);
-  assert.equal(stat.ino, (await fs.stat("/work/dst/other")).ino);
+  const stat = await statFusePath(fs, "/work/dst/file");
+  assert.equal(stat.mode! & 0o777, 0o640);
+  assert.equal(stat.uid, (await statFusePath(fs, "/work/src/file")).uid);
+  assert.equal(stat.gid, (await statFusePath(fs, "/work/src/file")).gid);
+  assert.equal(stat.atimeNs, 1_000_000_000n);
+  assert.equal(stat.mtimeNs, 2_000_000_000n);
+  const first = await resolveFusePath(fs, "/work/dst/file");
+  try {
+    const other = await resolveFusePath(fs, "/work/dst/other");
+    try { assert.equal(await fs.sameInode!(first.ino, other.ino), true); }
+    finally { await other.forget(); }
+  } finally { await first.forget(); }
 });
 
 for (const [flags, type] of [
@@ -25,20 +30,20 @@ for (const [flags, type] of [
   [["-La"], "symlink"], [["-P", "-S", "-L"], "symlink"],
 ] as const) test(`cp ${flags.join(" ")} applies symlink precedence`, async () => {
   const fs = await fixture({ file: "abc" });
-  await fs.symlink("file", "/work/sym");
+  await symlinkFusePath(fs, "file", "/work/sym");
   const result = await run("cp", [...flags, "sym", "dst"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal((await fs.lstat("/work/dst")).type, type);
+  assert.equal((await statFusePath(fs, "/work/dst", { followFinal: false })).type, type);
 });
 
 test("cp -RH follows operand links but preserves nested links", async () => {
   const fs = await fixture({ "src/file": "abc" });
-  await fs.symlink("file", "/work/src/link");
-  await fs.symlink("src", "/work/operand");
+  await symlinkFusePath(fs, "file", "/work/src/link");
+  await symlinkFusePath(fs, "src", "/work/operand");
   const result = await run("cp", ["-RH", "operand", "dst"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal((await fs.lstat("/work/dst")).type, "directory");
-  assert.equal((await fs.lstat("/work/dst/link")).type, "symlink");
+  assert.equal((await statFusePath(fs, "/work/dst", { followFinal: false })).type, "directory");
+  assert.equal((await statFusePath(fs, "/work/dst/link", { followFinal: false })).type, "symlink");
 });
 
 for (const [command, args, expected] of [

@@ -1337,6 +1337,14 @@ impl FuseFileSystem for MemoryFuse {
         Box::pin(self.publish_file(parent, name, source, options))
     }
 
+    fn publish_batch<'a>(
+        &'a self,
+        files: Vec<FuseBatchFile<'a>>,
+        mutation: &'a FuseMutationOptions<'a>,
+    ) -> FuseFuture<'a, Vec<FuseEntry>> {
+        Box::pin(self.publish_files(files, mutation))
+    }
+
     fn publish_symlink<'a>(
         &'a self,
         parent: FuseInode,

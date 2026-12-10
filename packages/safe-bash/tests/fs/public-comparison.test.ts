@@ -1,37 +1,41 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FsError, MemoryFileSystem, createReadOnlyFileSystem } from "poe-code/safe-fs";
+import { FsError, createMemoryFuseFileSystem, createReadOnlyFuseFileSystem } from "poe-code/safe-fs";
+import { linkFusePath, readFuseFile, registerFuseIdentity, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { compareEntries } from "./public-comparison.js";
 
 test("public readonly comparison preserves aliases, distinct storage and readonly views", async () => {
-  const first = new MemoryFileSystem();
-  const second = new MemoryFileSystem();
-  await first.writeFile("/file", new Uint8Array([1]));
-  await first.link("/file", "/alias");
-  await second.writeFile("/file", new Uint8Array([2]));
-  assert.equal(await compareEntries(first, "/file", createReadOnlyFileSystem(first), "/alias"), "same");
-  assert.equal(await compareEntries(first, "/file", second, "/file"), "distinct");
-  assert.deepEqual(await first.readFile("/file"), new Uint8Array([1]));
-  assert.deepEqual(await second.readFile("/file"), new Uint8Array([2]));
+  const first = createMemoryFuseFileSystem();
+  const second = createMemoryFuseFileSystem();
+  await writeFuseFile(first, "/file", Uint8Array.of(1));
+  await linkFusePath(first, "/file", "/alias");
+  await writeFuseFile(second, "/file", Uint8Array.of(2));
+  const readonly = createReadOnlyFuseFileSystem(first);
+  try {
+    assert.equal(await compareEntries(first, "/file", readonly, "/alias"), "same");
+    assert.equal(await compareEntries(first, "/file", second, "/file"), "distinct");
+    assert.deepEqual(await readFuseFile(first, "/file"), Uint8Array.of(1));
+    assert.deepEqual(await readFuseFile(second, "/file"), Uint8Array.of(2));
+  } finally { await readonly.destroy(); await first.destroy(); await second.destroy(); }
 });
 
 test("public readonly comparison preserves cancellation and errors without callbacks after abort", async () => {
-  let calls = 0;
-  class Authority extends MemoryFileSystem {
-    override async compareEntry(): Promise<never> { calls++; throw reason; }
-    override async lstat(...args: Parameters<MemoryFileSystem["lstat"]>) {
-      const { identityScope: ignoredScope, ...stat } = await super.lstat(...args);
-      return stat;
-    }
-  }
+  const filesystem = createMemoryFuseFileSystem();
+  const peer = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/file", Uint8Array.of(1));
+  await writeFuseFile(peer, "/file", Uint8Array.of(2));
   const reason = new FsError("EACCES");
-  const filesystem = new Authority();
-  const peer = new MemoryFileSystem();
-  await filesystem.writeFile("/file", new Uint8Array([1]));
-  await peer.writeFile("/file", new Uint8Array([2]));
-  const signal = AbortSignal.abort(reason);
-  await assert.rejects(compareEntries(filesystem, "/file", filesystem, "/file", { signal }), error => error === reason);
-  assert.equal(calls, 0);
-  await assert.rejects(compareEntries(filesystem, "/file", peer, "/file"), error => error === reason);
-  assert.equal(calls, 1);
+  let calls = 0;
+  registerFuseIdentity(filesystem, async (ino, options) => {
+    calls++;
+    assert.equal((await filesystem.getattr(ino, undefined, options)).size, 1n);
+    throw reason;
+  });
+  try {
+    const signal = AbortSignal.abort(reason);
+    await assert.rejects(compareEntries(filesystem, "/file", filesystem, "/file", { signal }), error => error === reason);
+    assert.equal(calls, 0);
+    await assert.rejects(compareEntries(filesystem, "/file", peer, "/file"), error => error === reason);
+    assert.equal(calls, 1);
+  } finally { await filesystem.destroy(); await peer.destroy(); }
 });

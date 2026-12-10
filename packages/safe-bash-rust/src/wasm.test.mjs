@@ -5267,8 +5267,8 @@ test("jq reads each module as a program file and only skips missing candidates",
       ["dir", [2, "", "jq: EISDIR: illegal operation on a directory, readStream '/lib/dir.jq'\n"]],
       ["missing", [3, "", "jq: module not found: missing\n"]],
     ]) {
-      await assert.rejects(sh.exec(script(name), { limits: { maxFileSystemOperations: 1 } }), /maxFileSystemOperations/);
-      const r = await sh.exec(script(name), { limits: { maxFileSystemOperations: 2 } });
+      await assert.rejects(sh.exec(script(name), { limits: { maxFileSystemOperations: 0 } }), /maxFileSystemOperations/);
+      const r = await sh.exec(script(name), { limits: { maxFileSystemOperations: 1 } });
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], expected, name);
     }
   } finally { await sh.dispose(); }
@@ -7437,13 +7437,13 @@ test("removal checks device traversal and mounted roots before rejecting a termi
 });
 
 
-test("rmdir charges parent capability retries when device traversal crosses a missing directory", async () => {
-  for (const [symlinks, minimum] of [[{}, 9], [{"/link":"/a"}, 10]]) {
+test("rmdir admits preflight and removal before reporting a missing parent", async () => {
+  for (const symlinks of [{}, {"/link":"/a"}]) {
     const bash = new RustWasmBash({cwd:"/", directories:["/a"], symlinks});
     try {
       const run = n => bash.exec("rmdir -p /bad/../a", {limits:{maxFileSystemOperations:n}});
-      await assert.rejects(run(minimum - 1), {limit:"maxFileSystemOperations"});
-      const result = await run(minimum);
+      await assert.rejects(run(1), {limit:"maxFileSystemOperations"});
+      const result = await run(2);
       assert.equal(result.exitCode, 1);
       assert.match(result.stderr, /ENOENT/);
       assert.equal((await statFusePath(bash.fs, "/a")).type, "directory");
@@ -14154,8 +14154,12 @@ test("awk named getline keeps a byte cursor across separator changes and exposes
       Buffer.from([255,13]),Buffer.from("  b 0\n1 hi\n-1 ENOENT: no such file or directory, readStream '/missing' -1\n"),
     ])]);
     const script = `awk 'BEGIN{getline x < "/f";print length(x)}'`;
-    await assert.rejects(sh.exec(script, {limits:{maxFileSystemOperations:1}}), {limit:"maxFileSystemOperations"});
-    assert.equal((await sh.exec(script, {limits:{maxInputBytes:0, maxFileSystemOperations:2}})).stdout, "2\n");
+    await assert.rejects(sh.exec(script, {limits:{maxFileSystemOperations:0}}), {limit:"maxFileSystemOperations"});
+    assert.equal((await sh.exec(script, {limits:{maxFileSystemOperations:1}})).stdout, "2\n");
+    for (const maxInputBytes of [0,6]) {
+      await assert.rejects(sh.exec(script, {limits:{maxInputBytes, maxFileSystemOperations:1}}), {limit:"maxInputBytes"});
+    }
+    assert.equal((await sh.exec(script, {limits:{maxInputBytes:7, maxFileSystemOperations:1}})).stdout, "2\n");
   } finally { await sh.dispose(); }
 });
 
@@ -14417,26 +14421,27 @@ test("awk charges each streamed memory operand once and flushes before getline o
     for (const [ops, limit] of [[0,"maxFileSystemOperations"],[1,"maxInputBytes"]]) {
       await assert.rejects(sh.exec("awk 'BEGIN{getline;print}' /f",{limits:{maxFileSystemOperations:ops,maxInputBytes:3}}),{limit});
     }
-    for (const [limits,length] of [[{},0],[{maxInputBytes:100},3]]) {
+    for (const limits of [{},{maxInputBytes:100}]) {
       const r = await sh.exec("awk 'BEGIN{print 123;getline;print length($0)}' /o >/o",{limits});
-      assert.equal(r.exitCode,0); assert.equal(Buffer.from(await readFuseFile(sh.fs, "/o")).toString(),"123\n"+length+"\n");
+      assert.equal(r.exitCode,0); assert.equal(Buffer.from(await readFuseFile(sh.fs, "/o")).toString(),"123\n3\n");
     }
-    for (const [limits,output] of [[{}, "x\ny\nx\n"], [{maxInputBytes:100},"x\ny\nx\ny\n"]]) {
+    for (const limits of [{},{maxInputBytes:100}]) {
       const stdin = {async *[Symbol.asyncIterator]() { yield Buffer.from("x\ny"); }};
       const r = await sh.exec("awk 1 - /o >/o",{limits,stdin});
-      assert.equal(r.exitCode,0); assert.equal(Buffer.from(await readFuseFile(sh.fs, "/o")).toString(),output);
+      assert.equal(r.exitCode,0); assert.equal(Buffer.from(await readFuseFile(sh.fs, "/o")).toString(),"x\ny\nx\ny\n");
     }
   } finally { await sh.dispose(); }
 });
 
 
-test("awk admits a direct memory operand before charging the read at the start of record processing", async () => {
+test("awk admits each named read before checking its input bytes", async () => {
   const sh = new RustWasmBash({files:{"/f":"abc\ndef\n"}});
   try {
     await symlinkFusePath(sh.fs, "/f","/link");
     for (const path of ["/f","/link"]) {
       const cmd = "awk 'BEGIN{print 1} {print;exit}' " + path;
-      await assert.rejects(sh.exec(cmd,{limits:{maxFileSystemOperations:0,maxInputBytes:7}}), {limit:"maxInputBytes"});
+      await assert.rejects(sh.exec(cmd,{limits:{maxFileSystemOperations:0,maxInputBytes:7}}), {limit:"maxFileSystemOperations"});
+      await assert.rejects(sh.exec(cmd,{limits:{maxFileSystemOperations:1,maxInputBytes:7}}), {limit:"maxInputBytes"});
       await assert.rejects(sh.exec(cmd,{limits:{maxFileSystemOperations:0,maxInputBytes:8}}), {limit:"maxFileSystemOperations"});
       const r = await sh.exec(cmd,{limits:{maxFileSystemOperations:1,maxInputBytes:8}});
       assert.deepEqual([r.exitCode,r.stdout,r.stderr],[0,"1\nabc\n",""]);
@@ -14501,13 +14506,13 @@ test("awk reads only selected operands and shares the main reader with getline a
 test("a filesystem quota rejects descriptor setup before truncation or the next stdin pull", {skip: !WebAssembly.Suspending}, async () => {
   const sh = new RustWasmBash();
   try {
-    for (const [ops, expected, reads] of [[3, "saved", 0], [4, "", 1], [5, "one\n", 2], [6, "one\ntwo\n", 2]]) {
+    for (const [ops, expected, reads] of [[0, "saved", 0], [1, "", 1], [2, "one\n", 2], [3, "one\ntwo\n", 2]]) {
       await writeFuseFile(sh.fs, "/out", Buffer.from("saved"));
       let pulls = 0;
       const run = sh.exec("cat > /out 2>&1", {limits:{maxFileSystemOperations:ops}, stdin:{async *[Symbol.asyncIterator]() {
         for (const chunk of ["one\n", "two\n"]) { pulls++; yield Buffer.from(chunk); }
       }}});
-      if (ops < 6) await assert.rejects(run, {limit:"maxFileSystemOperations"});
+      if (ops < 3) await assert.rejects(run, {limit:"maxFileSystemOperations"});
       else assert.equal((await run).exitCode, 0);
       assert.deepEqual([Buffer.from(await readFuseFile(sh.fs, "/out")).toString(), pulls], [expected, reads]);
     }
@@ -14525,7 +14530,7 @@ test("redirected output preserves each accepted 64 KiB descriptor write", {skip:
       await writeFuseFile(sh.fs, "/out", Buffer.from("old"));
       let pulls = 0;
       await assert.rejects(sh.exec("cat " + redirect + " 2>&1", {
-        limits:{[limit]:limit === "maxOutputBytes" ? 65536 : 5},
+        limits:{[limit]:limit === "maxOutputBytes" ? 65536 : 2},
         stdin:{async *[Symbol.asyncIterator]() { pulls++; yield Buffer.alloc(65537, 97); pulls++; yield Buffer.of(98); }},
       }), {limit});
       assert.deepEqual([pulls, (await readFuseFile(sh.fs, "/out")).length], [1, expected], redirect);
@@ -14605,18 +14610,18 @@ test("overlay redirections share file contents but keep independent offsets", as
 });
 
 
-test("overlay output redirection charges access before it creates, appends or truncates", async () => {
+test("overlay output redirection admits its pathname before creating, appending or truncating", async () => {
   const sh = new RustWasmBash({profile:"overlay-cow-fs",files:{"/f":"keep","/readonly":{content:"keep",mode:0o400}}});
   try {
     for (const [command,path,after] of [[": >/f","/f",""],[": >>/new","/new",""],["set -C; : >/exclusive","/exclusive",""]]) {
-      await assert.rejects(sh.exec(command,{limits:{maxFileSystemOperations:3}}),{limit:"maxFileSystemOperations"});
+      await assert.rejects(sh.exec(command,{limits:{maxFileSystemOperations:0}}),{limit:"maxFileSystemOperations"});
       if (path === "/f") assert.equal(Buffer.from(await readFuseFile(sh.fs, path)).toString(),"keep");
       else await assert.rejects(statFusePath(sh.fs, path),{code:"ENOENT"});
-      assert.equal((await sh.exec(command,{limits:{maxFileSystemOperations:4}})).exitCode,0);
+      assert.equal((await sh.exec(command,{limits:{maxFileSystemOperations:1}})).exitCode,0);
       assert.equal(Buffer.from(await readFuseFile(sh.fs, path)).toString(),after);
     }
-    await assert.rejects(sh.exec(": >/readonly",{limits:{maxFileSystemOperations:2}}),{limit:"maxFileSystemOperations"});
-    assert.match((await sh.exec(": >/readonly",{limits:{maxFileSystemOperations:3}})).stderr,/Permission denied/);
+    await assert.rejects(sh.exec(": >/readonly",{limits:{maxFileSystemOperations:0}}),{limit:"maxFileSystemOperations"});
+    assert.match((await sh.exec(": >/readonly",{limits:{maxFileSystemOperations:1}})).stderr,/Permission denied/);
   } finally { await sh.dispose(); }
 });
 
@@ -14651,11 +14656,11 @@ test("rg stops at a denied operand on mounted and overlay filesystems", async ()
 });
 
 
-test("rg charges metadata and read capability lookups on mounted and overlay filesystems", async () => {
+test("rg charges metadata and named reads on mounted and overlay filesystems", async () => {
   for (const profile of ["strict-budgets-mount-dev","overlay-cow-fs"]) {
     const sh = new RustWasmBash({profile,files:{"/f":"a\nb\n"}});
     try {
-      for (const [args,operations] of [["--files",2],["-c a",4],["-U 'a\\nb'",4]]) {
+      for (const [args,operations] of [["--files",1],["-c a",2],["-U 'a\\nb'",2]]) {
         await assert.rejects(sh.exec("rg "+args+" /f", {limits:{maxFileSystemOperations:operations-1}}), {limit:"maxFileSystemOperations"});
         assert.equal((await sh.exec("rg "+args+" /f", {limits:{maxFileSystemOperations:operations}})).exitCode,0);
       }
@@ -14677,8 +14682,10 @@ test("rg admits explicit memory files once and charges the complete input in cou
     await assert.rejects(sh.exec("rg -U 'a\\nb' /f >/out 2>&1",{limits:{maxInputBytes:5}}),{limit:"maxInputBytes"});
     assert.equal(await read(),"");
     await symlinkFusePath(sh.fs, "/f","/link");
-    await assert.rejects(sh.exec("rg -c a /link >/out 2>&1",{limits:{maxFileSystemOperations:6}}),{limit:"maxFileSystemOperations"});
+    await assert.rejects(sh.exec("rg -c a /link >/out 2>&1",{limits:{maxFileSystemOperations:3}}),{limit:"maxFileSystemOperations"});
     assert.equal(await read(),"");
+    assert.equal((await sh.exec("rg -c a /link >/out 2>&1",{limits:{maxFileSystemOperations:4}})).exitCode,0);
+    assert.equal(await read(),"2\n");
   } finally { await sh.dispose(); }
 });
 
@@ -14832,7 +14839,7 @@ test("grep publishes literal matches before the next stdin pull and stops on wri
 });
 
 
-test("grep charges one direct memory file read before checking its input bytes", async () => {
+test("grep admits a named read and rejects oversized input before reading bytes", async () => {
   const sh = new RustWasmBash({files: {"/f":"abc\na\n"}});
   try {
     await symlinkFusePath(sh.fs, "/f", "/link");
@@ -14842,7 +14849,7 @@ test("grep charges one direct memory file read before checking its input bytes",
       await assert.rejects(sh.exec(cmd, {limits: {maxFileSystemOperations:0, maxInputBytes:5}}), {limit:"maxFileSystemOperations"});
       assert.equal((await statFusePath(sh.fs, "/f")).atimeNs, 1000000n);
       await assert.rejects(sh.exec(cmd, {limits: {maxFileSystemOperations:1, maxInputBytes:5}}), {limit:"maxInputBytes"});
-      assert.notEqual((await statFusePath(sh.fs, "/f")).atimeNs, 1000000n);
+      assert.equal((await statFusePath(sh.fs, "/f")).atimeNs, 1000000n);
       const r = await sh.exec(cmd, {limits: {maxFileSystemOperations:1, maxInputBytes:6}});
       assert.deepEqual([r.exitCode,r.stdout,r.stderr], [0,"abc\na\n",""]);
     }
@@ -18002,23 +18009,22 @@ test("jq replaces malformed UTF-8 at raw file boundaries and JSON string escape 
 });
 
 
-test("jq charges one read for a direct memory JSON operand and admits its bytes before that charge", async () => {
+test("jq admits each named JSON read before checking its input bytes", async () => {
   for (const profile of ["warm-memory-fastpath", "overlay-cow-fs", "strict-budgets-mount-dev"]) {
     const sh = new RustWasmBash({files: {"/f": "12\n"}, profile});
     try {
-      const cost = profile === "warm-memory-fastpath" ? 1 : 2;
       for (const path of ["/f", "/absent"]) {
         const cmd = `jq -c . ${path}`;
-        await assert.rejects(sh.exec(cmd, {limits: {maxFileSystemOperations: cost - 1}}), /maxFileSystemOperations/);
-        const r = await sh.exec(cmd, {limits: {maxFileSystemOperations: cost}});
+        await assert.rejects(sh.exec(cmd, {limits: {maxFileSystemOperations: 0}}), /maxFileSystemOperations/);
+        const r = await sh.exec(cmd, {limits: {maxFileSystemOperations: 1}});
         assert.deepEqual([r.exitCode, r.stdout, r.stderr], path === "/f" ? [0, "12\n", ""] :
-          [2, "", "jq: ENOENT: no such file or directory, readStream '/absent'\n"]);
+          [2, "", "jq: ENOENT: no such file or directory, "+(profile === "overlay-cow-fs" ? "overlay" : "readStream")+" '/absent'\n"]);
       }
-      if (cost === 1) {
-        await setattrFusePath(sh.fs, "/f", {atimeNs:1000000n, mtimeNs:1000000n});
-        await assert.rejects(sh.exec("jq -n 'first(inputs)' /f", {limits: {maxFileSystemOperations: 0, maxInputBytes: 2}}), /maxInputBytes/);
-        assert.notEqual((await statFusePath(sh.fs, "/f")).atimeNs, 1000000n);
-      }
+      await setattrFusePath(sh.fs, "/f", {atimeNs:1000000n, mtimeNs:1000000n});
+      await assert.rejects(sh.exec("jq -n 'first(inputs)' /f", {limits: {maxFileSystemOperations: 0, maxInputBytes: 2}}), /maxFileSystemOperations/);
+      assert.equal((await statFusePath(sh.fs, "/f")).atimeNs, 1000000n);
+      await assert.rejects(sh.exec("jq -n 'first(inputs)' /f", {limits: {maxFileSystemOperations: 1, maxInputBytes: 2}}), /maxInputBytes/);
+      assert.notEqual((await statFusePath(sh.fs, "/f")).atimeNs, 1000000n);
     } finally { await sh.dispose(); }
   }
 });
@@ -18053,21 +18059,22 @@ test("jq reports the line reached when a filter stops reading JSON inputs", asyn
 });
 
 
-test("jq admits a single memory file when its JSON input is first requested", async () => {
+test("jq checks each requested file's input limit across filesystem profiles", async () => {
   const files = {"/f": "12\n34\n"};
   for (const profile of ["warm-memory-fastpath", "overlay-cow-fs", "strict-budgets-mount-dev"]) {
     const sh = new RustWasmBash({files, profile});
     try {
       const limits = {maxInputBytes: 5};
       for (const script of ["jq -c . /f", "jq -n 'first(inputs)' /f", "jq --stream -c length /f"]) {
-        if (profile === "warm-memory-fastpath") await assert.rejects(sh.exec(script, {limits}), /maxInputBytes/, script);
-        else assert.equal((await sh.exec(script, {limits})).exitCode, 0, script);
+        await assert.rejects(sh.exec(script, {limits}), /maxInputBytes/, script);
       }
+      assert.equal((await sh.exec("jq -n 1 /f", {limits})).stdout, "1\n");
       for (const [script, expected] of [
-        ["jq -n 1 /f", "1\n"], ["jq -Rr . /f", files["/f"]], ["jq -c . /f /f", files["/f"].repeat(2)],
+        ["jq -Rr . /f", files["/f"]], ["jq -c . /f /f", files["/f"].repeat(2)],
         ["jq --slurpfile v /f -nc '$v'", "[12,34]\n"],
       ]) {
-        const r = await sh.exec(script, {limits});
+        await assert.rejects(sh.exec(script, {limits}), /maxInputBytes/, script);
+        const r = await sh.exec(script, {limits:{maxInputBytes:6}});
         assert.deepEqual([r.exitCode, r.stdout, r.stderr], [0, expected, ""], script);
       }
       assert.equal((await sh.exec("jq -c . /f", {limits: {maxInputBytes: 6}})).stdout, files["/f"]);
@@ -18122,14 +18129,14 @@ test("an exclusive exec descriptor closes normally after another writer", async 
 
 
 test("cat charges named reads in operand order for each filesystem profile", async () => {
-  for (const [profile,minimum] of [["wasm-only",2],["overlay-cow-fs",8],["strict-budgets-mount-dev",8]]) {
+  for (const profile of ["wasm-only","overlay-cow-fs","strict-budgets-mount-dev"]) {
     const sh = new RustWasmBash({profile,files:{"/f":"a"}});
     try {
-      await assert.rejects(sh.exec("cat /f /f",{limits:{maxFileSystemOperations:minimum-1}}),{limit:"maxFileSystemOperations"});
-      const r = await sh.exec("cat /f /f",{limits:{maxFileSystemOperations:minimum}});
+      await assert.rejects(sh.exec("cat /f /f",{limits:{maxFileSystemOperations:1}}),{limit:"maxFileSystemOperations"});
+      const r = await sh.exec("cat /f /f",{limits:{maxFileSystemOperations:2}});
       assert.deepEqual([r.exitCode,r.stdout,r.stderr],[0,"aa",""],profile);
       if (profile === "overlay-cow-fs") {
-        for (const [limit,visible] of [[11,""],[12,"a"]]) {
+        for (const [limit,visible] of [[2,""],[3,"a"]]) {
           await assert.rejects(sh.exec("cat /f /missing /f >/out",{limits:{maxFileSystemOperations:limit}}),{limit:"maxFileSystemOperations"});
           assert.equal(Buffer.from(await readFuseFile(sh.fs, "/out")).toString(),visible);
         }
@@ -18164,11 +18171,11 @@ test("rg inherits ignore rules by directory, source priority and repository boun
 
 
 test("recursive rg uses directory entry types and charges ignore lookups before reads", async () => {
-  for (const [profile,ops] of [["warm-memory-fastpath",3],["strict-budgets-mount-dev",16],["overlay-cow-fs",16]]) {
+  for (const profile of ["warm-memory-fastpath","strict-budgets-mount-dev","overlay-cow-fs"]) {
     const sh = new RustWasmBash({profile,files:{"/d/a":"h\n","/d/n/b":"h\n","/d/.hidden":"h\n","/d/.ignore":"ignored\n","/d/ignored":"h\n","/d/.gitignore":"gitfile\n","/d/gitfile":"h\n"}});
     try {
-      await assert.rejects(sh.exec("rg --files /d",{limits:{maxFileSystemOperations:ops-1}}),{limit:"maxFileSystemOperations"});
-      const r = await sh.exec("rg --files /d",{limits:{maxFileSystemOperations:ops}});
+      await assert.rejects(sh.exec("rg --files /d",{limits:{maxFileSystemOperations:6}}),{limit:"maxFileSystemOperations"});
+      const r = await sh.exec("rg --files /d",{limits:{maxFileSystemOperations:7}});
       assert.deepEqual([r.exitCode,r.stdout,r.stderr],[0,"/d/a\n/d/gitfile\n/d/n/b\n",""],profile);
     } finally { await sh.dispose(); }
   }
@@ -18227,15 +18234,18 @@ test("rm on direct memory removes one file per admitted operation", async () => 
 });
 
 
-test("rm checks all operands before deleting, then charges each guarded removal", async () => {
-  for (const profile of ["strict-budgets-mount-dev","overlay-cow-fs","warm-memory-fastpath"]) {
+test("rm admits and removes each operand in order", async () => {
+  for (const [profile, denial] of [
+    ["strict-budgets-mount-dev","EACCES: permission denied"],
+    ["overlay-cow-fs","ENOTSUP: lower removal requires revisions"],
+    ["warm-memory-fastpath","ENOTSUP: device namespace mutation unavailable"],
+  ]) {
     const sh = new RustWasmBash({profile, files:{"/w/a":"a","/w/b":"b"}});
     try {
-      if (profile === "warm-memory-fastpath") await sh.exec("ln -s /w/a /link");
-      for (const [limit, first, second] of [[9,true,true],[10,false,true],[15,false,true],[16,false,false]]) {
+      for (const [limit, first, second] of [[0,true,true],[1,false,true],[2,false,false]]) {
         await sh.exec("echo a >/w/a; echo b >/w/b");
         const run = sh.exec("rm /w/a /w/b",{limits:{maxFileSystemOperations:limit}});
-        if (limit < 16) await assert.rejects(run,/maxFileSystemOperations/);
+        if (limit < 2) await assert.rejects(run,/maxFileSystemOperations/);
         else assert.equal((await run).exitCode,0);
         for (const [file,present] of [["/w/a",first],["/w/b",second]]) {
           assert.equal((await sh.exec("test -e "+file)).exitCode,present ? 0 : 1, profile+" "+limit+" "+file);
@@ -18243,8 +18253,8 @@ test("rm checks all operands before deleting, then charges each guarded removal"
       }
       await sh.exec("echo keep >/w/a");
       const denied = await sh.exec("rm /w/a /dev/null");
-      assert.deepEqual([denied.exitCode,denied.stdout,denied.stderr],[1,"","rm: ENOTSUP: operation not supported, rm '/dev/null'\n"]);
-      assert.equal((await sh.exec("cat /w/a")).stdout,"keep\n");
+      assert.deepEqual([denied.exitCode,denied.stdout,denied.stderr],[1,"","rm: "+denial+", rm '/dev/null'\n"]);
+      await assert.rejects(statFusePath(sh.fs, "/w/a"), {code:"ENOENT"});
     } finally { await sh.dispose(); }
   }
 });
@@ -18291,11 +18301,11 @@ test("mv checks the destination's no-replace capability on a supplied filesystem
 
 test("mv admits all routed operands before either rename", async () => {
   for (const profile of ["strict-budgets-mount-dev", "overlay-cow-fs"]) {
-    for (const [limit, moved] of [[3,0],[5,0],[6,1],[7,2]]) {
+    for (const [limit, moved] of [[3,0],[6,0],[7,1],[8,1],[9,2]]) {
       const sh = new RustWasmBash({profile,files:{"/w/a":"A","/w/b":"B","/w/d/keep":"K"}});
       try {
         const run = sh.exec("mv a b d",{cwd:"/w",limits:{maxFileSystemOperations:limit}});
-        if (limit < 7) await assert.rejects(run,/maxFileSystemOperations/);
+        if (limit < 9) await assert.rejects(run,/maxFileSystemOperations/);
         else assert.equal((await run).exitCode,0);
         for (const [i,f] of ["a","b"].entries()) {
           const dest = i < moved;
@@ -18336,70 +18346,63 @@ test("mv retries destination lstat before reporting a non-directory ancestor", a
 });
 
 
-test("mv removes a regular source only after a mounted device consumes it", async () => {
+test("mv refuses unguarded device destinations before consuming a regular source", async () => {
   const sh = new RustWasmBash({profile:"strict-budgets-mount-dev",files:{"/w/a":""}});
   try {
-    for (const [size,limit] of [[0,22],[1,23],[65537,24]]) {
+    for (const size of [0,1,65537]) {
       const data = new Uint8Array(size).fill(65);
       await writeFuseFile(sh.fs, "/w/a",data);
-      const move = n => sh.exec("mv /w/a /dev/null",{limits:{maxFileSystemOperations:n,maxOutputBytes:1}});
-      await assert.rejects(move(limit-1),/maxFileSystemOperations/);
-      assert.deepEqual(new Uint8Array(await readFuseFile(sh.fs, "/w/a")),data);
-      assert.equal((await move(limit)).exitCode,0);
-      await assert.rejects(statFusePath(sh.fs, "/w/a", {followFinal:false}),{code:"ENOENT"});
+      for (const target of ["/dev/null","/dev/urandom"]) {
+        const move = n => sh.exec("mv /w/a "+target,{limits:{maxFileSystemOperations:n,maxInputBytes:0}});
+        await assert.rejects(move(4),/maxFileSystemOperations/);
+        assert.deepEqual(new Uint8Array(await readFuseFile(sh.fs, "/w/a")),data);
+        const result = await move(5);
+        assert.deepEqual([result.exitCode,result.stdout,result.stderr],[1,"",
+          "mv: ENOTSUP: cross-device move requires conditional publication and removal '/w/a' -> '"+target+"'\n"]);
+        assert.deepEqual(new Uint8Array(await readFuseFile(sh.fs, "/w/a")),data);
+      }
     }
-    await writeFuseFile(sh.fs, "/w/a",new Uint8Array(4));
-    await assert.rejects(sh.exec("mv /w/a /dev/null",{limits:{maxInputBytes:3}}),/maxInputBytes/);
-    assert.equal((await statFusePath(sh.fs, "/w/a", {followFinal:false})).size,4n);
-    await writeFuseFile(sh.fs, "/w/a",new Uint8Array());
-    assert.equal((await sh.exec("mv /w/a /dev/urandom")).exitCode,0);
-    await assert.rejects(statFusePath(sh.fs, "/w/a", {followFinal:false}),{code:"ENOENT"});
   } finally { await sh.dispose(); }
 });
 
-
-test("mv checks the entry type before rejecting unsupported device operations", async () => {
+test("mv rejects unguarded device moves before inspecting entry types", async () => {
   const sh = new RustWasmBash({profile:"strict-budgets-mount-dev",files:{"/w/dir/file":"keep"}});
   try {
     await symlinkFusePath(sh.fs, "dir/file","/w/l");
-    for (const [command,ops,error] of [
-      ["mv l /dev/null",11,"ENOTSUP: operation not supported, mv '/dev/null'"],
-      ["mv /dev/null out",9,"ENOTSUP: operation not supported, removeEntryConditional '/dev/null'"],
-      ["mv -T /dev/null dir",5,"EISDIR: illegal operation on a directory '/w/dir'"],
+    for (const [command,ops,source,destination] of [
+      ["mv l /dev/null",5,"/w/l","/dev/null"],
+      ["mv /dev/null out",4,"/dev/null","/w/out"],
+      ["mv -T /dev/null dir",3,"/dev/null","/w/dir"],
     ]) {
       const run = n => sh.exec(command,{cwd:"/w",limits:{maxFileSystemOperations:n}});
       await assert.rejects(run(ops-1),/maxFileSystemOperations/);
       const result = await run(ops);
-      assert.equal(result.exitCode,1);
-      assert.equal(result.stderr,"mv: "+error+"\n");
+      assert.deepEqual([result.exitCode,result.stdout,result.stderr],[1,"",
+        "mv: ENOTSUP: cross-device move requires conditional publication and removal '"+source+"' -> '"+destination+"'\n"]);
     }
     assert.equal(await readlinkFusePath(sh.fs, "/w/l"),"dir/file");
     assert.equal(Buffer.from(await readFuseFile(sh.fs, "/w/dir/file")).toString(),"keep");
+    await assert.rejects(statFusePath(sh.fs, "/w/out"),{code:"ENOENT"});
   } finally { await sh.dispose(); }
 });
 
-
-test("mv plans directory descendants before refusing publication on a device mount", async () => {
+test("mv refuses unguarded device publication before traversing directory descendants", async () => {
   const sh = new RustWasmBash({profile:"strict-budgets-mount-dev",files:{"/w/src/child":"keep"}});
   try {
-    for (const [mode,target,n,error] of [
-      [0o755,"/dev/null",13,"ENOTDIR: not a directory '/dev/null'"],
-      [0o755,"/dev/absent",21,"ENOTSUP: operation not supported, mv '/dev/absent'"],
-      [0,"/dev/absent",15,"EACCES: permission denied, readdir '/w/src'"],
-      [0o444,"/dev/absent",16,"EACCES: permission denied, lstat '/w/src/child'"],
+    for (const [mode,target] of [
+      [0o755,"/dev/null"],[0o755,"/dev/absent"],[0,"/dev/absent"],[0o444,"/dev/absent"],
     ]) {
-      await setattrFusePath(sh.fs, "/w/src",{mode:mode});
+      await setattrFusePath(sh.fs, "/w/src",{mode});
       const run = limit => sh.exec("mv src "+target,{cwd:"/w",limits:{maxFileSystemOperations:limit}});
-      await assert.rejects(run(n-1),/maxFileSystemOperations/);
-      const result = await run(n);
-      assert.equal(result.stderr,"mv: "+error+"\n");
-      assert.equal(result.exitCode,1);
+      await assert.rejects(run(4),/maxFileSystemOperations/);
+      const result = await run(5);
+      assert.deepEqual([result.exitCode,result.stdout,result.stderr],[1,"",
+        "mv: ENOTSUP: cross-device move requires conditional publication and removal '/w/src' -> '"+target+"'\n"]);
     }
     await setattrFusePath(sh.fs, "/w/src",{mode:0o755});
     assert.equal(Buffer.from(await readFuseFile(sh.fs, "/w/src/child")).toString(),"keep");
   } finally { await sh.dispose(); }
 });
-
 
 test("overlay rename resolves dot components and requires directories at trailing slashes", async () => {
   const sh = new RustWasmBash({profile:"overlay-cow-fs",files:{"/w/tree/sub/file":"keep"}});

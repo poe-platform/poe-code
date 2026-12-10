@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, shellValueFromBytes, toByteSource, type ShellValue } from "safe-bash-contracts";
 import { createJoinCommand } from "./index.js";
 
@@ -9,7 +10,7 @@ test("join help works through the standalone portable factory", async () => {
  let output = "";
  const result = await createJoinCommand().execute({
   command: "join", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(""),
+  fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -19,8 +20,8 @@ test("join help works through the standalone portable factory", async () => {
 });
 
 async function run(args: ShellValue[], files: Record<string, string | Uint8Array>, env: Record<string, string> = {}) {
- const fs = createMemoryFileSystem();
- for (const [path, content] of Object.entries(files)) await fs.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+ const fs = createMemoryFuseFileSystem();
+ for (const [path, content] of Object.entries(files)) await writeFuseFile(fs, path, typeof content === "string" ? new TextEncoder().encode(content) : content);
  const values = createCommandArguments(args);
  let stdout = "", stderr = "", combined = "";
  const stdoutBytes: number[] = [];

@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { TextStore } from "safe-bash-command-html-to-markdown/stored-text";
 import { DocumentStore } from "./document-store.js";
@@ -21,8 +22,8 @@ for (const [source, raw, foreign] of [
   ['<!--<script>x</script>-->\0', 'script', false],
 ] as const) {
   test(`stored lexical decoding matches compatibility tokenizer: ${source.slice(0, 30)}`, async () => {
-    const fs = createMemoryFileSystem();
-  const core = fs.fuse!; await fs.mkdir('/scratch');
+    const fs = createMemoryFuseFileSystem();
+  const core = fs; await mkdirFusePath(fs, '/scratch');
     const options = { signal: new AbortController().signal };
     const storage = new PagedStorage({ fs: core, cwd: '/scratch', env: {}, ...options }, 2);
     const text = new TextStore(storage), tree = new DocumentStore(storage);
@@ -45,8 +46,8 @@ for (const [source, raw, foreign] of [
 
 test("command tree parsing never hands complete large lexical values to text storage", async () => {
   const { parseStoredHtml } = await import("./stored-parser.js");
-  const fs = createMemoryFileSystem();
-  const core = fs.fuse!; await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem();
+  const core = fs; await mkdirFusePath(fs, "/scratch");
   const options = { signal: new AbortController().signal };
   let writes = 0, peakWrite = 0;
   const guarded = { ...core,
@@ -71,12 +72,12 @@ async write(...args: Parameters<NonNullable<typeof core.write>>) {
     await parseStoredHtml(source(), tree, text, storage, options);
     assert.ok(writes > 0); assert.ok(peakWrite <= 16384); assert.ok(tree.residentNodes <= 512);
   } finally { await storage.close(); }
-  assert.deepEqual(await fs.readdir("/scratch"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });
 
 test("stored token recovery matches the oracle across generated malformed frames", async () => {
-  const fs = createMemoryFileSystem();
-  const core = fs.fuse!; await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem();
+  const core = fs; await mkdirFusePath(fs, "/scratch");
   const options = { signal: new AbortController().signal };
   const storage = new PagedStorage({ fs: core, cwd: "/scratch", env: {}, ...options }, 2);
   const text = new TextStore(storage), tree = new DocumentStore(storage);

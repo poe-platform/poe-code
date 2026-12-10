@@ -1,15 +1,16 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { createCurlCommand, createCurlCommands, curlCommands } from "./index.js";
 
-async function run(command: CommandDefinition, args: string[], input = "", fs = createMemoryFileSystem()) {
+async function run(command: CommandDefinition, args: string[], input = "", fs = createMemoryFuseFileSystem()) {
   const values = createCommandArguments(args);
   let stdout = "", stderr = "";
   const result = await command.execute({
     command: command.name, args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs: fs.fuse, stdin: toByteSource(input),
+    fs, stdin: toByteSource(input),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,
@@ -27,9 +28,9 @@ test("standalone curl works with only portable filesystem and command contracts"
 });
 
 test("curl config nesting is unlimited by default and honors an explicit depth", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   for (let depth = 0; depth < 20; depth++) {
-    await fs.writeFile(`/config${depth}`, new TextEncoder().encode(depth === 19 ? "url https://example.test/data" : `config /config${depth + 1}`));
+    await writeFuseFile(fs, `/config${depth}`, new TextEncoder().encode(depth === 19 ? "url https://example.test/data" : `config /config${depth + 1}`));
   }
   for (const maxConfigDepth of [Infinity, 16]) {
     let calls = 0;
@@ -79,14 +80,14 @@ for (const exact of [false, true]) test(`curl selects ${exact ? "exact connectio
 });
 
 test("curl creates output parents and supplies cookie data", async () => {
- const fs = createMemoryFileSystem();
+ const fs = createMemoryFuseFileSystem();
  const command = createCurlCommand({ authorize: () => true, transport: async request => {
   assert.ok(request.headers.some(([name, value]) => name.toLowerCase() === "cookie" && value === "session=abc"));
   return { status: 200, statusText: "OK", headers: [], body: toByteSource("download"), dispose: async () => {} };
  } });
  const result = await run(command, ["--create-dirs", "--output-dir", "/nested", "-o", "file", "-b", "session=abc", "https://example.test/"], "", fs);
  assert.equal(result.exitCode, 0, result.stderr);
- assert.equal(new TextDecoder().decode(await fs.readFile("/nested/file")), "download");
+ assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/nested/file")), "download");
 });
 
 for (const flag of ["--retry-all-errors", "--retry-connrefused"]) test(`curl ${flag} retries connection refusal`, async () => {
@@ -125,8 +126,8 @@ test("curl forwards insecure only to an explicitly capable transport", async () 
 });
 
 test("curl reads domain, path, secure and expiry scoped cookie files", async () => {
- const fs = createMemoryFileSystem();
- await fs.writeFile("/cookies", new TextEncoder().encode([
+ const fs = createMemoryFuseFileSystem();
+ await writeFuseFile(fs, "/cookies", new TextEncoder().encode([
   "# Netscape HTTP Cookie File", "example.test\tFALSE\t/\tTRUE\t0\tsession\tabc",
   "other.test\tFALSE\t/\tFALSE\t0\twrong\tx", "example.test\tFALSE\t/\tFALSE\t1\texpired\tx",
   "example.test\tFALSE\t/private\tFALSE\t0\tprivate\tx",
@@ -175,7 +176,7 @@ for (const failure of ["http", "body"]) test(`retry-all-errors recovers from ${f
 });
 
 test("retry time exhaustion preserves the last response file", async () => {
- const fs = createMemoryFileSystem();
+ const fs = createMemoryFuseFileSystem();
  let calls = 0;
  const command = createCurlCommand({ authorize: () => true, transport: async () => {
   calls++;
@@ -184,11 +185,11 @@ test("retry time exhaustion preserves the last response file", async () => {
  const result = await run(command, ["--retry", "1", "--retry-delay", "2", "--retry-max-time", "1", "-o", "/response", "https://example.test/"], "", fs);
  assert.equal(result.exitCode, 0, result.stderr);
  assert.equal(calls, 1);
- assert.equal(new TextDecoder().decode(await fs.readFile("/response")), "unavailable");
+ assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/response")), "unavailable");
 });
 
 for (const denyRedirect of [false, true]) test(`stdin replay preserves redirect authorization and cleanup (deny=${denyRedirect})`, async () => {
- const fs = createMemoryFileSystem();
+ const fs = createMemoryFuseFileSystem();
  const authorized: string[] = [];
  const uploads: string[] = [];
  const payload = "bytes\u0000\r\n".repeat(4096);
@@ -205,25 +206,25 @@ for (const denyRedirect of [false, true]) test(`stdin replay preserves redirect 
  assert.equal(result.exitCode, denyRedirect ? 7 : 0, result.stderr);
  assert.deepEqual(authorized, ["https://example.test/start", "https://redirect.test/next"]);
  assert.deepEqual(uploads, denyRedirect ? [payload] : [payload, payload]);
- assert.deepEqual(await fs.readdir("/"), []);
+ assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 test("changed replay storage reports curl failure without replacing it with cleanup errors", async () => {
- const fs = createMemoryFileSystem();
- const createAnonymous = fs.fuse.createAnonymous!;
+ const fs = createMemoryFuseFileSystem();
+ const createAnonymous = fs.createAnonymous!;
  let retained: Awaited<ReturnType<typeof createAnonymous>> | undefined;
- fs.fuse.createAnonymous = async (...args) => retained = await createAnonymous(...args);
+ fs.createAnonymous = async (...args) => retained = await createAnonymous(...args);
  let calls = 0;
  const command = createCurlCommand({ authorize: () => true, transport: async request => {
   calls++;
   for await (const bytes of request.body!) void bytes;
-  await fs.fuse.write!(retained!.ino, retained!.fh, 0n, new TextEncoder().encode("other"));
+  await fs.write!(retained!.ino, retained!.fh, 0n, new TextEncoder().encode("other"));
   return { status: 307, statusText: "", headers: [["Location", "https://example.test/next"]], body: toByteSource(""), async dispose() {} };
  } });
  const result = await run(command, ["-L", "-T", "-", "https://example.test/start"], "first", fs);
  assert.equal(result.exitCode, 65, result.stderr);
  assert.match(result.stderr, /Failed reading stdin replay storage/);
  assert.equal(calls, 2);
- assert.deepEqual(await fs.readdir("/"), []);
- await assert.rejects(fs.fuse.getattr(retained!.ino, retained!.fh), { code: "EBADF" });
+ assert.deepEqual(await readFuseDirectory(fs, "/"), []);
+ await assert.rejects(fs.getattr(retained!.ino, retained!.fh), { code: "EBADF" });
 });

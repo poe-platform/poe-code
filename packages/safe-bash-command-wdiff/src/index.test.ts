@@ -1,18 +1,19 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, test } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, type ByteSource } from "safe-bash-contracts";
 import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
 import { createWdiffCommand, type WdiffCommandsOptions } from "./index.js";
 
 async function compare(old: string | Uint8Array, next: string | Uint8Array, options: WdiffCommandsOptions = {}, args = ["old", "new"], stdin: ByteSource = (async function* () {})(), signal = new AbortController().signal) {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/old", typeof old === "string" ? new TextEncoder().encode(old) : old);
-  await fs.writeFile("/new", typeof next === "string" ? new TextEncoder().encode(next) : next);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/old", typeof old === "string" ? new TextEncoder().encode(old) : old);
+  await writeFuseFile(fs, "/new", typeof next === "string" ? new TextEncoder().encode(next) : next);
   const bytes: number[] = [];
   let stderr = "";
   const result = await createWdiffCommand(options).execute({
     command: "wdiff", args: createCommandArguments(args).args,
-    cwd: "/", env: {}, fs: fs.fuse!, signal, stdin,
+    cwd: "/", env: {}, fs, signal, stdin,
     stdout: { async write(chunk) { bytes.push(...chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
   });
@@ -75,13 +76,13 @@ test("allows cancellation while scanning a single large word", async () => {
 });
 
 test("marks changed words and preserves unchanged prose", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/old", new TextEncoder().encode("The old contract ends today.\n"));
-  await fs.writeFile("/new", new TextEncoder().encode("The new contract ends tomorrow.\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/old", new TextEncoder().encode("The old contract ends today.\n"));
+  await writeFuseFile(fs, "/new", new TextEncoder().encode("The new contract ends tomorrow.\n"));
   let stdout = "";
   const result = await createWdiffCommand().execute({
     command: "wdiff", args: createCommandArguments(["old", "new"]).args,
-    cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs, signal: new AbortController().signal,
     stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write() {} },

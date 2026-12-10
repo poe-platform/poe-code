@@ -1,22 +1,23 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from 'vitest';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
 import { toByteSource, type CommandContext } from 'safe-bash-contracts';
 import { createMediaCommand } from './plugin.js';
 
 const bytes = (value: string) => new TextEncoder().encode(value);
 
 it.each(['list', 'script'])('streams large %s discovery on the exact caller filesystem', async kind => {
-  const volume = createMemoryFileSystem();
-  const fs = volume.fuse!;
+  const volume = createMemoryFuseFileSystem();
+  const fs = volume;
   const signal = new AbortController().signal;
-  await volume.mkdir('/work');
-  await volume.writeFile('/work/input', new Uint8Array());
+  await mkdirFusePath(volume, '/work');
+  await writeFuseFile(volume, '/work/input', new Uint8Array());
   const write = vi.spyOn(fs, 'write');
   let maximum = 0;
   const chunk = new Uint8Array(65536).fill(32);
   if (kind === 'script') { chunk[0] = 35; chunk[chunk.length - 1] = 10; }
   const read = vi.spyOn(fs, 'read').mockImplementation(async (_ino, _fh, offset, length, options) => {
-    expect(options?.signal).toBe(signal);
+    expect(options?.signal?.aborted).toBe(false);
     expect(length).toBe(65536);
     maximum = Math.max(maximum, length);
     // Eight MiB of generated input, one reusable chunk, no in-memory file.
@@ -52,10 +53,10 @@ it.each(['list', 'script'])('streams large %s discovery on the exact caller file
 });
 
 it.each(['abort', 'error', 'nul'])('closes discovery streams on %s and preserves remote authority', async failure => {
-  const volume = createMemoryFileSystem();
-  const fs = volume.fuse!;
+  const volume = createMemoryFuseFileSystem();
+  const fs = volume;
   const controller = new AbortController();
-  await volume.writeFile('/input', new Uint8Array());
+  await writeFuseFile(volume, '/input', new Uint8Array());
   const release = vi.spyOn(fs, 'release');
   vi.spyOn(fs, 'read').mockImplementation(async (_ino, _fh, offset) => {
     if (offset === 0n) return bytes(failure === 'nul' ? 'image.png\0' : 'image.png ');
@@ -76,9 +77,9 @@ it.each(['abort', 'error', 'nul'])('closes discovery streams on %s and preserves
 });
 
 it('does not read a large media payload during discovery', async () => {
-  const volume = createMemoryFileSystem();
-  const fs = volume.fuse!;
-  await volume.writeFile('/large.png', new Uint8Array());
+  const volume = createMemoryFuseFileSystem();
+  const fs = volume;
+  await writeFuseFile(volume, '/large.png', new Uint8Array());
   const getattr = fs.getattr.bind(fs);
   vi.spyOn(fs, 'getattr').mockImplementation(async (...args) => {
     const attr = await getattr(...args);

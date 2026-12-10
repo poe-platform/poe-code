@@ -1,9 +1,10 @@
+import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { setImmediate as nextTurn } from "node:timers/promises";
-import { MemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { type ByteSource, type CommandContext, toByteSource } from "safe-bash-contracts";
 import { createSortCommand } from "./index.js";
 import { SortRecord, SortStorage, defaultSortLimits } from "./records.js";
@@ -11,12 +12,12 @@ import { SortWork } from "./work.js";
 import { SortRuns } from "./runs.js";
 import { mergeRecords } from "./merge.js";
 
-async function context(args: readonly string[] = []): Promise<CommandContext & { output: Uint8Array[]; errors: Uint8Array[]; backing: MemoryFileSystem }> {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
+async function context(args: readonly string[] = []): Promise<CommandContext & { output: Uint8Array[]; errors: Uint8Array[]; backing: FuseFileSystem }> {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
   const output: Uint8Array[] = [], errors: Uint8Array[] = [];
   return {
-    command: "sort", args, fs: fs.fuse!, backing: fs, cwd: "/work", env: { LC_ALL: "C" }, signal: new AbortController().signal,
+    command: "sort", args, fs, backing: fs, cwd: "/work", env: { LC_ALL: "C" }, signal: new AbortController().signal,
     stdin: toByteSource(""), output, errors,
     stdout: { async write(bytes) { output.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { errors.push(new Uint8Array(bytes)); } },
@@ -57,8 +58,8 @@ test("spilled runs use caller handles with bounded I/O and a slow sink", async t
   t.mock.method(SortRecord.prototype, "materialize", () => { throw new Error("payload materialization forbidden"); });
   const createAnonymous = fs.createAnonymous!, release = fs.release, write = fs.write!, readFile = fs.read;
   let opened = 0, closed = 0, written = 0, read = 0, outstanding = 0, peak = 0;
-  t.mock.method(fs, "createAnonymous", async (...args: Parameters<typeof createAnonymous>) => { opened++; return createAnonymous(...args); });
-  t.mock.method(fs, "write", async (...args: Parameters<typeof write>) => {
+  fs.createAnonymous = t.mock.fn(async (...args: Parameters<typeof createAnonymous>) => { opened++; return createAnonymous(...args); });
+  fs.write = t.mock.fn(async (...args: Parameters<typeof write>) => {
     const bytes = args[3]; assert.ok(bytes.length <= 16 * 1024);
     outstanding += bytes.length; peak = Math.max(peak, outstanding);
     try { written += bytes.length; return await write(...args); }
@@ -91,7 +92,7 @@ test("spilled runs use caller handles with bounded I/O and a slow sink", async t
   assert.ok(opened > 0 && written > 1024 * 1024 && read > 0, "external backing must actually be exercised");
   assert.equal(closed, opened);
   assert.equal(outstanding, 0); assert.ok(peak <= 16 * 1024);
-  assert.deepEqual(await ctx.backing.readdir("/work"), []);
+  assert.deepEqual(await readFuseDirectory(ctx.backing, "/work"), []);
   // This is an instrumented mock backing store, not a Worker heap measurement.
 });
 
@@ -112,16 +113,16 @@ test("individual byte-ordered records may exceed the working-memory budget", asy
   const result = await createSortCommand().execute({ ...ctx, stdin, stdout: { async write(bytes) { actual.update(bytes); } } });
   assert.equal(result.exitCode, 0, Buffer.concat(ctx.errors).toString());
   assert.equal(actual.digest("hex"), expected.digest("hex"));
-  assert.deepEqual(await ctx.backing.readdir("/work"), []);
+  assert.deepEqual(await readFuseDirectory(ctx.backing, "/work"), []);
 });
 
 test("merge fan-in spills intermediate groups and preserves native stable key order", async () => {
   const ctx = await context(["-m", "-s", "-k1,1n", "--batch-size=2", "a", "b", "c", "d", "e"]);
-  for (const name of ["a", "b", "c", "d", "e"]) await ctx.backing.writeFile(`/work/${name}`, new TextEncoder().encode(`1 ${name}\n2 ${name}\n`));
+  for (const name of ["a", "b", "c", "d", "e"]) await writeFuseFile(ctx.backing, `/work/${name}`, new TextEncoder().encode(`1 ${name}\n2 ${name}\n`));
   const result = await createSortCommand().execute(ctx);
   assert.equal(result.exitCode, 0, Buffer.concat(ctx.errors).toString());
   assert.equal(Buffer.concat(ctx.output).toString(), "1 a\n1 b\n1 c\n1 d\n1 e\n2 a\n2 b\n2 c\n2 d\n2 e\n");
-  assert.deepEqual((await ctx.backing.readdir("/work")).map(entry => entry.name), ["a", "b", "c", "d", "e"]);
+  assert.deepEqual((await readFuseDirectory(ctx.backing, "/work")).map(entry => new TextDecoder().decode(entry.name)), ["a", "b", "c", "d", "e"]);
 });
 
 test("sort modes match the native utility after the storage refactor", async () => {
@@ -216,7 +217,7 @@ test("registered cleanup cancels pending spill I/O and drains its handle", async
   let started!: () => void;
   const writing = new Promise<void>(resolve => { started = resolve; });
   const cleanups: (() => void | Promise<void>)[] = [];
-  t.mock.method(fs, "write", (_ino, _fh, _position, _bytes, options) => {
+  fs.write = t.mock.fn<NonNullable<typeof fs.write>>((_ino, _fh, _position, _bytes, options) => {
     writes++; started();
     return new Promise<number>((_resolve, reject) => {
       const signal = options!.signal!;
@@ -233,7 +234,7 @@ test("registered cleanup cancels pending spill I/O and drains its handle", async
   const result = await pending;
   assert.equal(result.exitCode, 2);
   assert.equal(writes, 1); assert.equal(closed, 1);
-  assert.deepEqual(await ctx.backing.readdir("/work"), []);
+  assert.deepEqual(await readFuseDirectory(ctx.backing, "/work"), []);
   assert.equal(ctx.output.length, 0);
 });
 
@@ -258,16 +259,16 @@ test("general numeric whitespace semantics do not change at the spill threshold"
 test("output retains the destination inode when it aliases a merged input", async () => {
   const ctx = await context(["-m", "-o", "alias", "a", "b"]);
   const fs = ctx.backing;
-  await fs.writeFile("/work/a", Buffer.from("1\n3\n"));
-  await fs.writeFile("/work/b", Buffer.from("2\n4\n"));
-  await fs.link("/work/a", "/work/alias");
-  const initial = await fs.stat("/work/a");
+  await writeFuseFile(fs, "/work/a", Buffer.from("1\n3\n"));
+  await writeFuseFile(fs, "/work/b", Buffer.from("2\n4\n"));
+  await linkFusePath(fs, "/work/a", "/work/alias");
+  const initial = await statFusePath(fs, "/work/a");
   const result = await createSortCommand().execute(ctx);
   assert.equal(result.exitCode, 0, Buffer.concat(ctx.errors).toString());
-  assert.equal(Buffer.from(await fs.readFile("/work/a")).toString(), "1\n2\n3\n4\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/a")).toString(), "1\n2\n3\n4\n");
   assert.notEqual(initial.ino, undefined);
-  assert.equal((await fs.stat("/work/a")).ino, initial.ino);
-  assert.equal((await fs.stat("/work/alias")).ino, initial.ino);
+  assert.equal((await statFusePath(fs, "/work/a")).ino, initial.ino);
+  assert.equal((await statFusePath(fs, "/work/alias")).ino, initial.ino);
 });
 
 test("registered cleanup retires a cooperative pending input before settling", async () => {
@@ -413,7 +414,7 @@ test("random keys preserve stable groups and unique keys across spilled runs", a
       const matching = lines.filter(line => line[0] === key);
       return unique ? matching.slice(0, 1) : matching;
     }));
-    assert.deepEqual(await ctx.backing.readdir("/work"), []);
+    assert.deepEqual(await readFuseDirectory(ctx.backing, "/work"), []);
   }
 });
 

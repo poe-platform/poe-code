@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { collectBytes, toByteSource, type CommandContext } from "safe-bash-contracts";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createBody } from "safe-bash-network-engine/body";
 import { parseArguments } from "./args.js";
 import { defaultNetworkLimits } from "safe-bash-network-engine/types";
@@ -12,14 +13,14 @@ for (const flag of ["-F", "--form", "--form-string"]) {
   for (const attached of [false, true]) {
     for (const value of ["changed", "", "@input.dat", "<input.dat"]) {
       test(`curl ${flag} accepts nameless '${value}' (${attached ? "attached" : "separate"})`, async () => {
-        const fs = new MemoryFileSystem();
-        await fs.mkdir("/work");
-        await fs.writeFile("/work/input.dat", payload);
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/work");
+        await writeFuseFile(fs, "/work/input.dat", payload);
         const args = attached ? [`${flag}${flag.startsWith("--") ? "=" : ""}=${value}`] : [flag, `=${value}`];
         args.push("http://127.0.0.1/upload");
         const signal = new AbortController().signal;
         const context: CommandContext = {
-          command: "curl", args, fs: fs.fuse, cwd: "/work", env: {}, signal,
+          command: "curl", args, fs, cwd: "/work", env: {}, signal,
           stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
         };
         const request = createBody(context, parseArguments(args, defaultNetworkLimits), defaultNetworkLimits)!;
@@ -33,7 +34,7 @@ for (const flag of ["-F", "--form", "--form-string"]) {
           ? 'Content-Disposition: form-data; filename="input.dat"\r\nContent-Type: application/octet-stream'
           : "Content-Disposition: form-data");
         assert.deepEqual(body.subarray(headerEnd + 4, body.lastIndexOf("\r\n--")), file ? payload : Buffer.from(value));
-        assert.deepEqual(Buffer.from(await fs.readFile("/work/input.dat")), payload);
+        assert.deepEqual(Buffer.from(await readFuseFile(fs, "/work/input.dat")), payload);
       });
     }
   }

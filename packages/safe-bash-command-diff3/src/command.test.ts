@@ -1,4 +1,5 @@
-import {MemoryFileSystem} from '@poe-code/safe-fs';
+import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
@@ -13,10 +14,10 @@ async function fixture(args = ['-m', 'ours', 'base', 'theirs']) {
   const stdout: number[] = [], stderr: number[] = [], cleanups: (() => void | Promise<void>)[] = [];
   const controller = new AbortController(), carrier = createCommandArguments(args);
   let reads = 0, returns = 0;
-  const memory=new MemoryFileSystem();await memory.mkdir('/vfs/directory',{recursive:true});
-  for(const [path,bytes] of Object.entries(files))await memory.writeFile(path,bytes);
-  await memory.symlink('/vfs/ours','/vfs/alias');
-  const core=memory.fuse!,open=core.open,read=core.read,release=core.release;
+  const memory=createMemoryFuseFileSystem();await mkdirFusePath(memory, '/vfs/directory',{recursive:true});
+  for(const [path,bytes] of Object.entries(files))await writeFuseFile(memory, path,bytes);
+  await symlinkFusePath(memory, '/vfs/ours','/vfs/alias');
+  const core={...memory},open=core.open,read=core.read,release=core.release;
   core.open=async(...args)=>{assert.ok(cleanups.length);reads++;return open(...args);};
   core.read=(ino,fh,offset,size,options)=>read(ino,fh,offset,Math.min(size,1),options);
   core.release=async(...args)=>{returns++;await release(...args);};
@@ -99,7 +100,7 @@ test('cancellation during read returns iterator and releases owned spool', async
 });
 test('SDK snapshots operands before yielding and cross-realm bytes remain bytes', async () => {
   const f = await fixture(); const files = ['ours', 'base', 'theirs'];
-  await f.memory.writeFile('/vfs/ours',Uint8Array.of(255,10));
+  await writeFuseFile(f.memory, '/vfs/ours',Uint8Array.of(255,10));
   const read=f.context.fs.read;f.context.fs.read=async(...args)=>runInNewContext('Uint8Array.from(bytes)',{bytes:await read(...args)}) as Uint8Array;
   const pending = diff3(f.context, { files, merge: true }); files[0] = 'missing';
   assert.equal((await pending).exitCode, 1); assert.ok(f.stdout.includes(255));
@@ -152,7 +153,7 @@ test('cleanup registration can close admission synchronously before the task beg
 });
 test('empty stream chunks consume work without retaining spool fragments', async () => {
   const f = await fixture(['ours', 'base', 'theirs']);
-  await f.memory.writeFile('/vfs/base',new Uint8Array());await f.memory.writeFile('/vfs/theirs',new Uint8Array());
+  await writeFuseFile(f.memory, '/vfs/base',new Uint8Array());await writeFuseFile(f.memory, '/vfs/theirs',new Uint8Array());
   const context={...f.context,stdin:(async function*(){for(let i=0;i<300;i++)yield new Uint8Array();})()};
   const result = await diff3(context, { files: ['-', 'base', 'theirs'], limits: { graphCells: 40, work: 10000, retainedBytes: 2000 } });
   assert.equal(result.exitCode, 0); assert.equal(result.accounting.inputBytes, 0); assert.equal(result.accounting.retainedBytes, 0); assert.ok(result.accounting.work >= 300);

@@ -1,14 +1,15 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
 import { diff3 } from './command.js';
 import { compareDiff3 } from './behavior.js';
 import type { CommandContext } from 'safe-bash-contracts/command';
 
 test('streamed payloads and output pages share the invocation retention quota', async () => {
-  const fs = createMemoryFileSystem();
-  for (const path of ['/ours', '/base', '/theirs']) await fs.writeFile(path, new Uint8Array(1100000).fill(120));
-  const context: CommandContext = { command: 'diff3', args: [], cwd: '/', env: {}, fs: fs.fuse!,
+  const fs = createMemoryFuseFileSystem();
+  for (const path of ['/ours', '/base', '/theirs']) await writeFuseFile(fs, path, new Uint8Array(1100000).fill(120));
+  const context: CommandContext = { command: 'diff3', args: [], cwd: '/', env: {}, fs,
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() { assert.fail('quota failure must not publish stdout'); } }, stderr: { async write() {} },
   };
@@ -20,12 +21,12 @@ test('streamed payloads and output pages share the invocation retention quota', 
 });
 
 test('diff3 rejects retained-source revision changes before output', async () => {
-  const fs = createMemoryFileSystem();
-  for (const path of ['/ours', '/base', '/theirs']) await fs.writeFile(path, new TextEncoder().encode('old\n'));
+  const fs = createMemoryFuseFileSystem();
+  for (const path of ['/ours', '/base', '/theirs']) await writeFuseFile(fs, path, new TextEncoder().encode('old\n'));
   let closed = 0;
-  const core=fs.fuse!;
+  const core=fs;
   const view = new Proxy(core,{get(target,key){
-    if(key==='read')return async(...args:Parameters<typeof target.read>)=>{const bytes=await target.read(...args);await fs.writeFile('/ours',new TextEncoder().encode('external\n'));return bytes;};
+    if(key==='read')return async(...args:Parameters<typeof target.read>)=>{const bytes=await target.read(...args);await writeFuseFile(fs, '/ours',new TextEncoder().encode('external\n'));return bytes;};
     if(key==='release')return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);};
     const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
   }});
@@ -35,19 +36,19 @@ test('diff3 rejects retained-source revision changes before output', async () =>
   }, { files: ['ours', 'base', 'theirs'], merge: true });
   assert.equal(result.exitCode, 2); assert.equal(result.error?.code, 'STATE');
   assert.equal(closed, 1);
-  assert.deepEqual((await fs.readdir('/')).map(entry => entry.name).sort(), ['base', 'ours', 'theirs']);
+  assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => new TextDecoder().decode(entry.name)).sort(), ['base', 'ours', 'theirs']);
 });
 
 for (const merge of [false, true]) test(`diff3 uses caller storage and bounded output: merge=${merge}`, async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const block = new Uint8Array(16384).fill(120);
-  for (const path of ['/ours', '/base', '/theirs']) await fs.writeStream(path, { async *[Symbol.asyncIterator]() {
+  for (const path of ['/ours', '/base', '/theirs']) await writeFuseFile(fs, path, { async *[Symbol.asyncIterator]() {
     for (let i = 0; i < 24; i++) yield block;
     yield new TextEncoder().encode(path === '/theirs' ? '\nnew\n' : '\nold\n');
   } });
   let storage = 0, pending = 0, maximum = 0;
   const output: Uint8Array[] = [];
-  const core=fs.fuse!;
+  const core=fs;
   const view = new Proxy(core,{get(target,key){
     if(key==='createAnonymous')return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{storage++;return target.createAnonymous!(...args);};
     const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
@@ -62,21 +63,21 @@ for (const merge of [false, true]) test(`diff3 uses caller storage and bounded o
   assert.equal(result.exitCode, 0);
   assert.ok(storage > 0, 'document payloads must spill through injected storage');
   assert.ok(maximum <= 16384); assert.equal(pending, 0);
-  const expected = compareDiff3(await Promise.all(['/ours', '/base', '/theirs'].map(path => fs.readFile(path))), { files: ['ours', 'base', 'theirs'], merge });
+  const expected = compareDiff3(await Promise.all(['/ours', '/base', '/theirs'].map(path => readFuseFile(fs, path))), { files: ['ours', 'base', 'theirs'], merge });
   assert.deepEqual(Buffer.concat(output), Buffer.from(expected.stdout));
-  assert.deepEqual((await fs.readdir('/')).map(entry => entry.name).sort(), ['base', 'ours', 'theirs']);
+  assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => new TextDecoder().decode(entry.name)).sort(), ['base', 'ours', 'theirs']);
 });
 
 for (const failure of ['none', 'spill', 'read', 'write', 'cancel'] as const) test(`diff3 retires caller resources after ${failure}`, async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const block = new Uint8Array(16384).fill(120);
-  for (const path of ['/ours', '/base', '/theirs']) await fs.writeStream(path, { async *[Symbol.asyncIterator]() {
+  for (const path of ['/ours', '/base', '/theirs']) await writeFuseFile(fs, path, { async *[Symbol.asyncIterator]() {
     for (let i = 0; i < 8; i++) yield block;
     yield new Uint8Array([10]);
   } });
   const controller = new AbortController(), reason = new Error('injected diff3 failure');
   let opened = 0, closed = 0, writes = 0, outstanding = 0;
-  const core=fs.fuse!,scratch=new Set<unknown>();
+  const core=fs,scratch=new Set<unknown>();
   const view = new Proxy(core,{get(target,key){
     if(key==='createAnonymous')return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{const file=await target.createAnonymous!(...args);scratch.add(file.fh);opened++;return file;};
     if(key==='open')return async(...args:Parameters<typeof target.open>)=>{const fh=await target.open(...args);opened++;return fh;};
@@ -101,5 +102,5 @@ for (const failure of ['none', 'spill', 'read', 'write', 'cancel'] as const) tes
   if (failure === 'none') assert.equal((await operation).exitCode, 0);
   else await assert.rejects(operation, error => error === reason);
   assert.equal(opened, closed); assert.equal(outstanding, 0);
-  assert.deepEqual((await fs.readdir('/')).map(entry => entry.name).sort(), ['base', 'ours', 'theirs']);
+  assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => new TextDecoder().decode(entry.name)).sort(), ['base', 'ours', 'theirs']);
 });

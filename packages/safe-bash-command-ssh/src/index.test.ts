@@ -1,15 +1,16 @@
+import { readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {createHash, createHmac, createPrivateKey, createPublicKey, verify} from "node:crypto";
 import {RustHash} from "safe-bash-checksum-engine/hash";
 import {readFileSync} from "node:fs";
-import { createMemoryFileSystem, type FileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs";
 import type { CommandContext, CommandDefinition } from "safe-bash-contracts";
 import { createSshCommand, createSshKeygenCommand, settings } from "./index.js";
 
 async function runCmd(
   cmd: CommandDefinition,
-  fs: FileSystem,
+  fs: FuseFileSystem,
   args: string[],
   stdinText = "",
   signal = new AbortController().signal,
@@ -21,7 +22,7 @@ async function runCmd(
     args,
     cwd: "/",
     env: {},
-    fs: fs.fuse!,
+    fs,
     signal,
     stdin: (async function* () {
       if (stdinBytes.byteLength > 0) yield stdinBytes;
@@ -64,12 +65,12 @@ test("ssh and ssh-keygen export standard contract and settings", () => {
 
 test("ssh-keygen rejects unsupported and incomplete options without creating keys", async () => {
   for (const args of [["--help"], ["--unknown"], ["-f"], ["-f", "/key", "--unknown"]]) {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const result = await runCmd(createSshKeygenCommand(), fs, args);
     assert.equal(result.exitCode, 1, args.join(" "));
     assert.equal(result.stdout, "");
     assert.ok(result.stderr.includes("unsupported option"));
-    assert.deepEqual(await fs.readdir("/"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   }
 });
 
@@ -77,7 +78,7 @@ test("ssh-keygen generates Rust Ed25519 keys compatible with public keys, finger
   for (const method of ["generateKey", "exportKey"] as const) {
     t.mock.method(crypto.subtle, method, () => { throw new Error("WebCrypto key generation unavailable"); });
   }
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const keygen = createSshKeygenCommand();
 
   const gen = await runCmd(keygen, fs, [
@@ -95,7 +96,7 @@ test("ssh-keygen generates Rust Ed25519 keys compatible with public keys, finger
 
   const derived = await runCmd(keygen, fs, ["-y", "-f", "/home/user/.ssh/id_ed25519"]);
   assert.equal(derived.exitCode, 0);
-  const pubOnDisk = new TextDecoder().decode(await fs.readFile("/home/user/.ssh/id_ed25519.pub"));
+  const pubOnDisk = new TextDecoder().decode(await readFuseFile(fs, "/home/user/.ssh/id_ed25519.pub"));
   assert.equal(derived.stdout.trim(), pubOnDisk.trim());
 
   const fpRes = await runCmd(keygen, fs, ["-l", "-f", "/home/user/.ssh/id_ed25519.pub"]);
@@ -103,8 +104,8 @@ test("ssh-keygen generates Rust Ed25519 keys compatible with public keys, finger
   assert.match(fpRes.stdout, /^256 SHA256:/);
 
   // Sign and verify payload with SSHSIG (-Y sign / -Y verify)
-  await fs.writeFile("/commit.txt", new TextEncoder().encode("tree 12345\nauthor Alice\n\nsigned commit\n"));
-  await fs.writeFile(
+  await writeFuseFile(fs, "/commit.txt", new TextEncoder().encode("tree 12345\nauthor Alice\n\nsigned commit\n"));
+  await writeFuseFile(fs,
     "/allowed_signers",
     new TextEncoder().encode(`alice@example.com ${pubOnDisk.trim()}\n`),
   );
@@ -154,23 +155,23 @@ test("ssh-keygen generates Rust Ed25519 keys compatible with public keys, finger
 
 
 test("SSHSIG authorization checks identity, namespace, key and comment lines", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const cmd = createSshKeygenCommand();
   assert.equal((await runCmd(cmd, fs, ["-f", "/key"])).exitCode, 0);
   assert.equal((await runCmd(cmd, fs, ["-f", "/other"])).exitCode, 0);
-  await fs.writeFile("/message", new TextEncoder().encode("message"));
+  await writeFuseFile(fs, "/message", new TextEncoder().encode("message"));
   assert.equal((await runCmd(cmd, fs, ["-Y", "sign", "-f", "/key", "-n", "git", "/message"])).exitCode, 0);
-  const pub = new TextDecoder().decode(await fs.readFile("/key.pub")).trim();
-  const other = new TextDecoder().decode(await fs.readFile("/other.pub")).trim();
+  const pub = new TextDecoder().decode(await readFuseFile(fs, "/key.pub")).trim();
+  const other = new TextDecoder().decode(await readFuseFile(fs, "/other.pub")).trim();
   const verify = ["-Y", "verify", "-f", "/allowed", "-I", "alice@example.com", "-n", "git", "-s", "/message.sig"];
   for (const line of ["", `# alice@example.com ${pub}`, `bob@example.com ${pub}`, `alice@example.com ${other}`, `alice@example.com namespaces="file" ${pub}`, `alice@example.com cert-authority ${pub}`, `alice@example.com unknown-option ${pub}`, `*,!alice@example.com ${pub}`]) {
-    await fs.writeFile("/allowed", new TextEncoder().encode(line));
+    await writeFuseFile(fs, "/allowed", new TextEncoder().encode(line));
     const result = await runCmd(cmd, fs, verify, "message");
     assert.notEqual(result.exitCode, 0, line);
     assert.equal(result.stdout, "");
   }
   for (const line of [`alice@example.com ${pub}`, `bob,?lice@*.com namespaces="file,git" ${pub}`]) {
-    await fs.writeFile("/allowed", new TextEncoder().encode(line));
+    await writeFuseFile(fs, "/allowed", new TextEncoder().encode(line));
     assert.equal((await runCmd(cmd, fs, verify, "message")).exitCode, 0, line);
   }
   const wrongNamespace = [...verify];
@@ -181,45 +182,45 @@ test("SSHSIG authorization checks identity, namespace, key and comment lines", a
     args.splice(args.indexOf(missing), 2);
     assert.notEqual((await runCmd(cmd, fs, args, "message")).exitCode, 0, missing);
   }
-  await fs.writeFile("/allowed", new TextEncoder().encode(`  # alice@example.com ${pub}`));
+  await writeFuseFile(fs, "/allowed", new TextEncoder().encode(`  # alice@example.com ${pub}`));
   assert.notEqual((await runCmd(cmd, fs, ["-Y", "find-principals", "-f", "/allowed", "-s", "/message.sig"])).exitCode, 0);
 });
 
 test("ssh-keygen preserves a prior backup when the filesystem refuses a hard link", async t => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const original = new TextEncoder().encode("host ssh-ed25519 key\n");
   const prior = new TextEncoder().encode("previous backup");
-  await fs.writeFile("/hosts", original);
-  await fs.writeFile("/hosts.old", prior);
-  t.mock.method(fs.fuse!, "link", async () => { throw new Error("hard links unavailable"); });
+  await writeFuseFile(fs, "/hosts", original);
+  await writeFuseFile(fs, "/hosts.old", prior);
+  fs.link = t.mock.fn(async () => { throw new Error("hard links unavailable"); });
   const result = await runCmd(createSshKeygenCommand(), fs, ["-R", "host", "-f", "hosts"]);
   assert.notEqual(result.exitCode, 0);
   assert.equal(result.stdout, "");
-  assert.deepEqual(await fs.readFile("/hosts"), original);
-  assert.deepEqual(await fs.readFile("/hosts.old"), prior);
-  assert.deepEqual((await fs.readdir("/")).map(e => e.name).sort(), ["hosts", "hosts.old"]);
+  assert.deepEqual(await readFuseFile(fs, "/hosts"), original);
+  assert.deepEqual(await readFuseFile(fs, "/hosts.old"), prior);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(e => new TextDecoder().decode(e.name)).sort(), ["hosts", "hosts.old"]);
 });
 
 test("ssh-keygen bounds every file input without modifying oversized known_hosts", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const large = new Uint8Array(65).fill(65);
-  await fs.writeFile("/large", large);
+  await writeFuseFile(fs, "/large", large);
   const cmd = createSshKeygenCommand({ limits: { maxBufferedBytes: 64 } });
   for (const args of [["-y", "-f", "/large"], ["-l", "-f", "/large"], ["-F", "host", "-f", "/large"], ["-R", "host", "-f", "/large"], ["-Y", "sign", "-f", "/large"], ["-Y", "verify", "-s", "/large"], ["-Y", "find-principals", "-s", "/large"]]) {
     const result = await runCmd(cmd, fs, args);
     assert.notEqual(result.exitCode, 0);
     assert.ok(result.stderr.includes("maximum buffered size of 64 bytes"), result.stderr);
   }
-  assert.deepEqual(await fs.readFile("/large"), large);
+  assert.deepEqual(await readFuseFile(fs, "/large"), large);
 });
 
 
 test("ssh-keygen bounds signing payloads and allowed signer files", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const cmd = createSshKeygenCommand();
   assert.equal((await runCmd(cmd, fs, ["-f", "/key"])).exitCode, 0);
-  await fs.writeFile("/large", new Uint8Array(513));
-  await fs.writeFile("/message", new TextEncoder().encode("message"));
+  await writeFuseFile(fs, "/large", new Uint8Array(513));
+  await writeFuseFile(fs, "/message", new TextEncoder().encode("message"));
   assert.equal((await runCmd(cmd, fs, ["-Y", "sign", "-f", "/key", "-n", "git", "/message"])).exitCode, 0);
   const bounded = createSshKeygenCommand({ maxBufferedBytes: 512 });
   for (const args of [["-Y", "sign", "-f", "/key", "-n", "git", "/large"], ["-Y", "verify", "-f", "/large", "-I", "alice", "-n", "git", "-s", "/message.sig"], ["-Y", "find-principals", "-f", "/large", "-s", "/message.sig"]]) {
@@ -227,7 +228,7 @@ test("ssh-keygen bounds signing payloads and allowed signer files", async () => 
     assert.notEqual(result.exitCode, 0);
     assert.ok(result.stderr.includes("maximum buffered size of 512 bytes"), result.stderr);
   }
-  await assert.rejects(fs.readFile("/large.sig"));
+  await assert.rejects(readFuseFile(fs, "/large.sig"));
 });
 
 const signatures: {payload: string; publicKey: string; vectors: {algorithm: string; valid: boolean; armor: string}[]} = JSON.parse(readFileSync(new URL("../tests/fixtures/sshsig.json", import.meta.url), "utf8"));
@@ -236,9 +237,9 @@ for (const vector of signatures.vectors) {
     for (const method of ["verify", "importKey"] as const) {
       t.mock.method(crypto.subtle, method, () => { throw new Error("WebCrypto verification unavailable"); });
     }
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/signature", new TextEncoder().encode(vector.armor));
-    await fs.writeFile("/allowed", new TextEncoder().encode(`alice ${signatures.publicKey}\n`));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/signature", new TextEncoder().encode(vector.armor));
+    await writeFuseFile(fs, "/allowed", new TextEncoder().encode(`alice ${signatures.publicKey}\n`));
     for (const mode of ["verify", "check-novalidate"]) {
       const args = ["-Y", mode, "-n", "file", "-s", "/signature"];
       if (mode === "verify") args.push("-I", "alice", "-f", "/allowed");
@@ -258,31 +259,31 @@ test("SSH fingerprints, SSHSIG digests and hashed hosts use shared Rust hashing"
     if (args[0] === "raw") throw new Error("WebCrypto HMAC unavailable");
     return importKey(...args);
   });
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const cmd = createSshKeygenCommand();
   const generated = await runCmd(cmd, fs, ["-f", "/key"]);
   assert.equal(generated.exitCode, 0, generated.stderr);
-  const pub = new TextDecoder().decode(await fs.readFile("/key.pub")).trim();
+  const pub = new TextDecoder().decode(await readFuseFile(fs, "/key.pub")).trim();
   const blob = Buffer.from(pub.split(" ")[1]!, "base64");
   const fingerprint = createHash("sha256").update(blob).digest("base64").replace(/=+$/u, "");
   assert.ok((await runCmd(cmd, fs, ["-l", "-f", "/key.pub"])).stdout.includes(`SHA256:${fingerprint}`));
   const signed = await runCmd(cmd, fs, ["-Y", "sign", "-f", "/key", "-n", "file"], signatures.payload);
   assert.equal(signed.exitCode, 0, signed.stderr);
-  await fs.writeFile("/signature", new TextEncoder().encode(signed.stdout));
+  await writeFuseFile(fs, "/signature", new TextEncoder().encode(signed.stdout));
   assert.equal((await runCmd(cmd, fs, ["-Y", "check-novalidate", "-n", "file", "-s", "/signature"], signatures.payload)).exitCode, 0);
   for (const vector of signatures.vectors.filter(v => v.valid)) {
-    await fs.writeFile("/signature", new TextEncoder().encode(vector.armor));
+    await writeFuseFile(fs, "/signature", new TextEncoder().encode(vector.armor));
     assert.equal((await runCmd(cmd, fs, ["-Y", "check-novalidate", "-n", "file", "-s", "/signature"], signatures.payload)).exitCode, 0);
   }
   const salt = Buffer.alloc(20, 41);
   const hashed = `|1|${salt.toString("base64")}|${createHmac("sha1", salt).update("example.com").digest("base64")}`;
   const record = `${hashed} ${pub}\n`;
-  await fs.writeFile("/hosts", new TextEncoder().encode(record));
+  await writeFuseFile(fs, "/hosts", new TextEncoder().encode(record));
   assert.equal((await runCmd(cmd, fs, ["-F", "example.com", "-f", "/hosts", "-q"])).stdout, record);
   assert.equal((await runCmd(cmd, fs, ["-F", "other.example", "-f", "/hosts", "-q"])).stdout, "");
   assert.equal((await runCmd(cmd, fs, ["-R", "example.com", "-f", "/hosts"])).exitCode, 0);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/hosts")), "");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/hosts.old")), record);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/hosts")), "");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/hosts.old")), record);
 });
 
 test("hashed-host scans remain cancellable while Rust processes nonmatching records", async t => {
@@ -299,8 +300,8 @@ test("hashed-host scans remain cancellable while Rust processes nonmatching reco
   });
   const salt = Buffer.alloc(20, 7);
   const record = `|1|${salt.toString("base64")}|${createHmac("sha1", salt).update("other.example").digest("base64")} ${signatures.publicKey}\n`;
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/hosts", new TextEncoder().encode(record.repeat(1024)));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/hosts", new TextEncoder().encode(record.repeat(1024)));
   await assert.rejects(runCmd(createSshKeygenCommand(), fs, ["-F", "example.com", "-f", "/hosts", "-q"], "", controller.signal), error => error === reason);
 });
 
@@ -312,38 +313,38 @@ for (const failWrite of [false, true]) test(`Rust SSH keys clear host seed bytes
     if (array instanceof Uint8Array) seed = array;
     return array;
   });
-  const fs = createMemoryFileSystem();
-  if (failWrite) t.mock.method(fs.fuse!, "create", async () => { throw new Error("write failed"); });
+  const fs = createMemoryFuseFileSystem();
+  if (failWrite) fs.create = t.mock.fn(async () => { throw new Error("write failed"); });
   const result = await runCmd(createSshKeygenCommand(), fs, ["-f", "/key"]);
   assert.equal(result.exitCode, failWrite ? 1 : 0, result.stderr);
   assert.ok(seed && seed.length === 32 && seed.every(byte => byte === 0));
   if (failWrite) {
     assert.match(result.stderr, /write failed/);
-    await assert.rejects(fs.readFile("/key"));
+    await assert.rejects(readFuseFile(fs, "/key"));
   } else {
     const key = createPrivateKey({key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), Buffer.alloc(32, 19)]), type: "pkcs8", format: "der"});
     const publicKey = createPublicKey(key).export({type: "spki", format: "der"}).subarray(-32);
-    const line = new TextDecoder().decode(await fs.readFile("/key.pub"));
+    const line = new TextDecoder().decode(await readFuseFile(fs, "/key.pub"));
     assert.deepEqual(Buffer.from(line.split(" ")[1]!, "base64").subarray(-32), publicKey);
-    assert.equal((await fs.stat("/key")).mode! & 0o777, 0o600);
+    assert.equal((await statFusePath(fs, "/key")).mode! & 0o777, 0o600);
   }
 });
 
 test("SSH key generation fails without host entropy before writing a key", async t => {
   t.mock.method(crypto, "getRandomValues", () => { throw new Error("entropy unavailable"); });
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const result = await runCmd(createSshKeygenCommand(), fs, ["-f", "/key"]);
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /entropy unavailable/);
-  await assert.rejects(fs.readFile("/key"));
-  await assert.rejects(fs.readFile("/key.pub"));
+  await assert.rejects(readFuseFile(fs, "/key"));
+  await assert.rejects(readFuseFile(fs, "/key.pub"));
 });
 
 test("Rust SSHSIG signing and verification preserve namespaces larger than the transfer buffer", async t => {
   for (const method of ["sign", "verify", "importKey"] as const) {
     t.mock.method(crypto.subtle, method, () => { throw new Error("WebCrypto signatures unavailable"); });
   }
-  const fs = createMemoryFileSystem(), command = createSshKeygenCommand();
+  const fs = createMemoryFuseFileSystem(), command = createSshKeygenCommand();
   const namespace = "file:" + "λ".repeat(35000);
   assert.equal((await runCmd(command, fs, ["-f", "/key"])).exitCode, 0);
   const signature = await runCmd(command, fs, ["-Y", "sign", "-f", "/key", "-n", namespace], "signed data");
@@ -361,7 +362,7 @@ test("Rust SSHSIG signing and verification preserve namespaces larger than the t
   length.writeUInt32BE(digest.length);
   const signedBytes = Buffer.concat([raw.subarray(0, 6), raw.subarray(fieldsStart, offset), length, digest]);
   assert.equal(verify(null, signedBytes, key, sigBlob.subarray(8 + sigBlob.readUInt32BE(0))), true);
-  await fs.writeFile("/signature", new TextEncoder().encode(signature.stdout));
+  await writeFuseFile(fs, "/signature", new TextEncoder().encode(signature.stdout));
   const args = ["-Y", "check-novalidate", "-n", namespace, "-s", "/signature"];
   const result = await runCmd(command, fs, args, "signed data");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -372,9 +373,9 @@ test("Rust SSHSIG signing and verification preserve namespaces larger than the t
 });
 
 test("SSHSIG signing rejects a private key with a mismatched public key", async () => {
-  const fs = createMemoryFileSystem(), command = createSshKeygenCommand();
+  const fs = createMemoryFuseFileSystem(), command = createSshKeygenCommand();
   assert.equal((await runCmd(command, fs, ["-f", "/key"])).exitCode, 0);
-  const pem = new TextDecoder().decode(await fs.readFile("/key"));
+  const pem = new TextDecoder().decode(await readFuseFile(fs, "/key"));
   const raw = Buffer.from(pem.split("\n").filter(line => !line.startsWith("-----")).join(""), "base64");
   let offset = 15;
   for (let i = 0; i < 3; i++) offset += 4 + raw.readUInt32BE(offset);
@@ -383,12 +384,12 @@ test("SSHSIG signing rejects a private key with a mismatched public key", async 
   offset += 4 + 8; // private blob length and check integers
   offset += 4 + raw.readUInt32BE(offset); // key type
   raw[offset + 4]! ^= 1; // public key inside the private section
-  await fs.writeFile("/key", new TextEncoder().encode(`-----BEGIN OPENSSH PRIVATE KEY-----\n${raw.toString("base64")}\n-----END OPENSSH PRIVATE KEY-----\n`));
-  await fs.writeFile("/message", new TextEncoder().encode("message"));
+  await writeFuseFile(fs, "/key", new TextEncoder().encode(`-----BEGIN OPENSSH PRIVATE KEY-----\n${raw.toString("base64")}\n-----END OPENSSH PRIVATE KEY-----\n`));
+  await writeFuseFile(fs, "/message", new TextEncoder().encode("message"));
   const result = await runCmd(command, fs, ["-Y", "sign", "-f", "/key", "-n", "file", "/message"]);
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");
-  await assert.rejects(fs.readFile("/message.sig"));
+  await assert.rejects(readFuseFile(fs, "/message.sig"));
 });
 
 for (const corruption of ["future version", "public key algorithm", "signature algorithm"]) {
@@ -397,8 +398,8 @@ for (const corruption of ["future version", "public key algorithm", "signature a
     const raw = Buffer.from(vector.armor.split("\n").filter(line => !line.startsWith("-----")).join(""), "base64");
     if (corruption === "future version") raw.writeUInt32BE(2, 6);
     else raw.write("ssh-invalid", corruption === "public key algorithm" ? raw.indexOf("ssh-ed25519") : raw.lastIndexOf("ssh-ed25519"));
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/signature", new TextEncoder().encode(`-----BEGIN SSH SIGNATURE-----\n${raw.toString("base64")}\n-----END SSH SIGNATURE-----\n`));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/signature", new TextEncoder().encode(`-----BEGIN SSH SIGNATURE-----\n${raw.toString("base64")}\n-----END SSH SIGNATURE-----\n`));
     const result = await runCmd(createSshKeygenCommand(), fs, ["-Y", "check-novalidate", "-n", "file", "-s", "/signature"], signatures.payload);
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "");

@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createGitCommand } from "safe-bash-command-git";
 import { createYqQuerySession } from "safe-bash-query-engine";
 import type { CommandContext } from "safe-bash-contracts";
@@ -34,7 +35,7 @@ test("synchronous issue comments retain matching creation and update timestamps"
 });
 
 function createTestHarness(options: Parameters<typeof createGhCommand>[0] = {}, sharedCommand?: ReturnType<typeof createGhCommand>) {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const backend = options.backend ?? createGitHubBackend({ defaultUser: "octocat" });
   const gitCmd = createGitCommand();
   const ghCmd = sharedCommand ?? createGhCommand({
@@ -64,7 +65,7 @@ function createTestHarness(options: Parameters<typeof createGhCommand>[0] = {}, 
       args,
       cwd: opts.cwd ?? "/work",
       env: { HOME: "/home/octocat", ...(opts.env ?? {}) },
-      fs: fs.fuse!,
+      fs,
       signal: opts.signal ?? new AbortController().signal,
       stdin: opts.chunks ?? (async function* () {
         opts.stdinRead?.();
@@ -108,7 +109,7 @@ test("plugin and command factories follow safe-bash command contract", async () 
 
 test("end-to-end PR workflow: clone -> branch -> commit -> pr create --fill -> view -> diff -> checks -> review -> merge --squash --delete-branch -> revert", async () => {
   const { fs, backend, run } = createTestHarness();
-  await fs.mkdir("/work", { recursive: true });
+  await mkdirFusePath(fs, "/work", { recursive: true });
 
   // 1. Clone octocat/Hello-World into /work/Hello-World
   const cloneRes = await run("gh", ["repo", "clone", "octocat/Hello-World"]);
@@ -118,16 +119,17 @@ test("end-to-end PR workflow: clone -> branch -> commit -> pr create --fill -> v
   // Verify real Git repository state in VFS
   const branchRes = await run("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: repoDir });
   assert.equal(branchRes.stdout.trim(), "main");
-  const readmeText = new TextDecoder().decode(await fs.readFile(`${repoDir}/README.md`));
+  const readmeText = new TextDecoder().decode(await readFuseFile(fs, `${repoDir}/README.md`));
   assert.match(readmeText, /Welcome to Hello-World/u);
 
   // 2. Create feature branch and commit changes using real git
   await run("git", ["checkout", "-b", "feat/add-calculator"], { cwd: repoDir });
-  await fs.writeFile(
+  await mkdirFusePath(fs, `${repoDir}/src`, { recursive: true });
+  await writeFuseFile(fs,
     `${repoDir}/src/calc.ts`,
     new TextEncoder().encode("export const add = (a: number, b: number) => a + b;\n")
   );
-  await fs.writeFile(
+  await writeFuseFile(fs,
     `${repoDir}/src/index.ts`,
     new TextEncoder().encode('export const greeting = "Hello, Calculator!";\n')
   );
@@ -290,7 +292,7 @@ test("end-to-end PR workflow: clone -> branch -> commit -> pr create --fill -> v
   assert.match(viewWithComments.stdout, /Edited comment/u);
 
   // 10. PR checkout in another directory
-  await fs.mkdir("/work/reviewer-clone", { recursive: true });
+  await mkdirFusePath(fs, "/work/reviewer-clone", { recursive: true });
   await run("gh", ["repo", "clone", "octocat/Hello-World", "/work/reviewer-clone"]);
   await run("gh", ["pr", "checkout", "1", "-b", "pr-1-local"], {
     cwd: "/work/reviewer-clone",
@@ -300,7 +302,7 @@ test("end-to-end PR workflow: clone -> branch -> commit -> pr create --fill -> v
   });
   assert.equal(revBranch.stdout.trim(), "pr-1-local");
   const checkedOutCalc = new TextDecoder().decode(
-    await fs.readFile("/work/reviewer-clone/src/calc.ts")
+    await readFuseFile(fs, "/work/reviewer-clone/src/calc.ts")
   );
   assert.match(checkedOutCalc, /export const add/u);
 
@@ -315,7 +317,7 @@ test("end-to-end PR workflow: clone -> branch -> commit -> pr create --fill -> v
     cwd: repoDir,
   });
   assert.equal(branchAfterMerge.stdout.trim(), "main");
-  const mainCalc = new TextDecoder().decode(await fs.readFile(`${repoDir}/src/calc.ts`));
+  const mainCalc = new TextDecoder().decode(await readFuseFile(fs, `${repoDir}/src/calc.ts`));
   assert.match(mainCalc, /export const add/u);
 
   // 12. Revert the merged PR
@@ -327,7 +329,7 @@ test("end-to-end PR workflow: clone -> branch -> commit -> pr create --fill -> v
 
 test("gh repo create, fork, sync, set-default, edit, and deploy-key workflows", async () => {
   const { fs, run } = createTestHarness();
-  await fs.mkdir("/work", { recursive: true });
+  await mkdirFusePath(fs, "/work", { recursive: true });
 
   // Create repo with --clone, --add-readme, --gitignore, --license
   const createRes = await run("gh", [
@@ -393,7 +395,7 @@ test("gh repo create, fork, sync, set-default, edit, and deploy-key workflows", 
   assert.equal(parsedRepo.repositoryTopics.length, 2);
 
   // Deploy keys
-  await fs.writeFile(
+  await writeFuseFile(fs,
     "/work/deploy.pub",
     new TextEncoder().encode("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIWidgetDeployKey deploy@ci\n")
   );
@@ -442,14 +444,14 @@ test("injectable OpenSSH and OpenSSL providers are invoked and customizable", as
     },
   });
 
-  await fs.mkdir("/work", { recursive: true });
+  await mkdirFusePath(fs, "/work", { recursive: true });
 
   // 1. Clone via SSH URL -> triggers ssh.connect
   await run("gh", ["repo", "clone", "git@github.com:octocat/Hello-World.git", "/work/ssh-clone"]);
   assert.ok(sshCalls.some((c) => c.startsWith("connect:git@github.com:")));
 
   // 2. Add SSH key -> triggers ssh.fingerprint
-  await fs.writeFile(
+  await writeFuseFile(fs,
     "/work/id_ed25519.pub",
     new TextEncoder().encode("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey octocat@laptop\n")
   );
@@ -464,7 +466,7 @@ test("injectable OpenSSH and OpenSSL providers are invoked and customizable", as
   assert.match(secretList.stdout, /API_TOKEN/u);
 
   // 4. Verify attestation & release asset -> triggers openssl.verifyAttestationSignature
-  await fs.writeFile("/work/artifact.tar.gz", new TextEncoder().encode("binary-payload-bytes"));
+  await writeFuseFile(fs, "/work/artifact.tar.gz", new TextEncoder().encode("binary-payload-bytes"));
   const attestRes = await run("gh", [
     "attestation",
     "verify",
@@ -478,7 +480,7 @@ test("injectable OpenSSH and OpenSSL providers are invoked and customizable", as
 
 test("gh api supports REST & GraphQL, :owner/:repo placeholders, typed fields, and --jq/--template", async () => {
   const { fs, run } = createTestHarness();
-  await fs.mkdir("/work", { recursive: true });
+  await mkdirFusePath(fs, "/work", { recursive: true });
   await run("gh", ["repo", "clone", "octocat/Hello-World", "/work/Hello-World"]);
   const repoDir = "/work/Hello-World";
 
@@ -525,7 +527,7 @@ test("gh api supports REST & GraphQL, :owner/:repo placeholders, typed fields, a
 
 test("gh issue, release, workflow, run, gist, search, auth, alias, and resource limits", async () => {
   const { fs, run } = createTestHarness();
-  await fs.mkdir("/work", { recursive: true });
+  await mkdirFusePath(fs, "/work", { recursive: true });
 
   // Issue creation + develop --checkout
   await run("gh", ["repo", "clone", "octocat/Hello-World", "/work/Hello-World"]);
@@ -545,7 +547,7 @@ test("gh issue, release, workflow, run, gist, search, auth, alias, and resource 
   );
 
   // Release create + download
-  await fs.writeFile("/work/bundle.zip", new TextEncoder().encode("PK-ZIP-CONTENT"));
+  await writeFuseFile(fs, "/work/bundle.zip", new TextEncoder().encode("PK-ZIP-CONTENT"));
   const relCreate = await run(
     "gh",
     ["release", "create", "v1.2.0", "/work/bundle.zip#Release Bundle", "--generate-notes"],
@@ -555,7 +557,7 @@ test("gh issue, release, workflow, run, gist, search, auth, alias, and resource 
 
   await run("gh", ["release", "download", "v1.2.0", "-D", "/work/downloaded"], { cwd: repoDir });
   assert.equal(
-    new TextDecoder().decode(await fs.readFile("/work/downloaded/bundle.zip")),
+    new TextDecoder().decode(await readFuseFile(fs, "/work/downloaded/bundle.zip")),
     "PK-ZIP-CONTENT"
   );
 
@@ -573,7 +575,7 @@ test("gh issue, release, workflow, run, gist, search, auth, alias, and resource 
   const gistId = gistCreate.stdout.trim().split("/").pop()!;
   await run("gh", ["gist", "clone", gistId, "/work/my-gist"]);
   assert.equal(
-    new TextDecoder().decode(await fs.readFile("/work/my-gist/hello.ts")),
+    new TextDecoder().decode(await readFuseFile(fs, "/work/my-gist/hello.ts")),
     'console.log("hi");\n'
   );
 
@@ -595,20 +597,20 @@ test("gh issue, release, workflow, run, gist, search, auth, alias, and resource 
 
 test("advanced PR flags (--fill-first, --fill-verbose, --template, --auto, --disable-auto, --match-head-commit, edit, close, reopen, lock, unlock, update-branch, status)", async () => {
   const { fs, backend, run } = createTestHarness();
-  await fs.mkdir("/work", { recursive: true });
+  await mkdirFusePath(fs, "/work", { recursive: true });
   await run("gh", ["repo", "clone", "octocat/Hello-World", "/work/Hello-World"]);
   const repoDir = "/work/Hello-World";
 
   // Create PR template in .github/pull_request_template.md
-  await fs.mkdir(`${repoDir}/.github`, { recursive: true });
-  await fs.writeFile(
+  await mkdirFusePath(fs, `${repoDir}/.github`, { recursive: true });
+  await writeFuseFile(fs,
     `${repoDir}/.github/pull_request_template.md`,
     new TextEncoder().encode("## Summary\nTemplate body content\n")
   );
 
   // Branch 1: test PR template auto-discovery
   await run("git", ["checkout", "-b", "feat/tmpl-branch"], { cwd: repoDir });
-  await fs.writeFile(`${repoDir}/a.txt`, new TextEncoder().encode("a\n"));
+  await writeFuseFile(fs, `${repoDir}/a.txt`, new TextEncoder().encode("a\n"));
   await run("git", ["add", "."], { cwd: repoDir });
   await run("git", ["commit", "-m", "Commit A"], { cwd: repoDir });
   await run("gh", ["pr", "create", "-t", "PR with template"], { cwd: repoDir });
@@ -725,8 +727,8 @@ test("gh and git plugins work seamlessly inside @poe-platform/safe-bash Shell sc
   const { Shell, standardCommands, gitCommands, ghCommands } = await import(
     safeBashSource
   );
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/workspace", { recursive: true });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/workspace", { recursive: true });
 
   const script = [
     "set -e",
@@ -744,10 +746,10 @@ test("gh and git plugins work seamlessly inside @poe-platform/safe-bash Shell sc
     "printf 'MERGED:%s:%s\\n' \"$PR_NUM\" \"$(git rev-parse --abbrev-ref HEAD)\"",
   ].join("\n");
 
-  await fs.writeFile("/workspace/workflow.sh", new TextEncoder().encode(script));
+  await writeFuseFile(fs, "/workspace/workflow.sh", new TextEncoder().encode(script));
 
   const shell = new Shell({
-    fs: fs.fuse!,
+    fs,
     cwd: "/workspace",
   })
     .use(standardCommands())
@@ -758,7 +760,7 @@ test("gh and git plugins work seamlessly inside @poe-platform/safe-bash Shell sc
   assert.equal(result.exitCode, 0, result.stderr);
   assert.match(result.stdout, /MERGED:1:main/u);
   assert.equal(
-    new TextDecoder().decode(await fs.readFile("/workspace/Hello-World/src/version.ts")),
+    new TextDecoder().decode(await readFuseFile(fs, "/workspace/Hello-World/src/version.ts")),
     "export const version = 2;\n"
   );
 });
@@ -817,9 +819,9 @@ test("gh project, ruleset, org, extension, codespace, repo autolink, and built-i
 
 test("release edits apply notes, target, latest, and renamed URLs", async () => {
   const { fs, run } = createTestHarness();
-  await fs.mkdir("/work", { recursive: true });
-  await fs.writeFile("/work/asset.bin", new TextEncoder().encode("asset"));
-  await fs.writeFile("/work/notes.md", new TextEncoder().encode("file notes\n"));
+  await mkdirFusePath(fs, "/work", { recursive: true });
+  await writeFuseFile(fs, "/work/asset.bin", new TextEncoder().encode("asset"));
+  await writeFuseFile(fs, "/work/notes.md", new TextEncoder().encode("file notes\n"));
   const repo = ["-R", "octocat/Hello-World"];
   await run("gh", ["release", "create", "stable", ...repo]);
   await run("gh", ["release", "create", "old", "/work/asset.bin", "--prerelease", ...repo]);
@@ -840,22 +842,22 @@ test("release edits apply notes, target, latest, and renamed URLs", async () => 
 
 test("release downloads protect existing assets and archives unless clobbered", async () => {
   const { fs, run } = createTestHarness();
-  await fs.mkdir("/work", { recursive: true });
-  await fs.writeFile("/work/asset.bin", new TextEncoder().encode("asset"));
+  await mkdirFusePath(fs, "/work", { recursive: true });
+  await writeFuseFile(fs, "/work/asset.bin", new TextEncoder().encode("asset"));
   const repo = ["-R", "octocat/Hello-World"];
   await run("gh", ["release", "create", "v1", "/work/asset.bin", ...repo]);
   for (const flags of [[], ["-O", "custom.bin"], ["--archive", "zip"], ["--archive", "zip", "-O", "custom.zip"]]) {
     const dest = flags.includes("custom.bin") ? "/work/custom.bin" : flags.includes("custom.zip") ? "/work/custom.zip" : flags.includes("zip") ? "/work/Hello-World-v1.zip" : "/work/asset.bin";
-    await fs.writeFile(dest, new TextEncoder().encode("keep"));
+    await writeFuseFile(fs, dest, new TextEncoder().encode("keep"));
     const args = ["release", "download", "v1", ...flags, ...repo];
     const failed = await run("gh", args, { allowFailure: true });
     assert.equal(failed.exitCode, 1);
     assert.ok(failed.stderr.includes("already exists"));
-    assert.equal(new TextDecoder().decode(await fs.readFile(dest)), "keep");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, dest)), "keep");
     await run("gh", [...args, "--skip-existing"]);
-    assert.equal(new TextDecoder().decode(await fs.readFile(dest)), "keep");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, dest)), "keep");
     await run("gh", [...args, "--clobber"]);
-    assert.notEqual(new TextDecoder().decode(await fs.readFile(dest)), "keep");
+    assert.notEqual(new TextDecoder().decode(await readFuseFile(fs, dest)), "keep");
   }
 });
 
@@ -889,8 +891,8 @@ test("issue edit applies assignees, body files, milestones, projects and timesta
   const repo = backend.getOrCreateRepo("alice", "proj");
   const issue = backend.createIssue(repo, { title: "Issue", assignees: ["old"], project: "Old" });
   issue.updatedAt = "2000-01-01T00:00:00Z";
-  await fs.mkdir("/work", { recursive: true });
-  await fs.writeFile("/work/body.md", new TextEncoder().encode("File body"));
+  await mkdirFusePath(fs, "/work", { recursive: true });
+  await writeFuseFile(fs, "/work/body.md", new TextEncoder().encode("File body"));
   await run("gh", ["issue", "edit", String(issue.number), "-R", "alice/proj", "--add-assignee", "bob,BOB,@me", "--remove-assignee", "OLD", "-F", "body.md", "-m", "Release", "--add-project", "New,New", "--remove-project", "Old"]);
   assert.deepEqual(issue.assignees.map(a => a.login), ["bob", "octocat"]);
   assert.equal(issue.body, "File body");
@@ -973,8 +975,8 @@ test("issue comment flags do not mutate state through the synchronous fast path"
 test("issue URL edits and comment changes work through shell command substitutions", async () => {
   const { Shell, standardCommands } = await import(safeBashSource);
   const backend = createGitHubBackend({ defaultUser: "octocat" });
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(ghCommands({ backend }));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(standardCommands()).use(ghCommands({ backend }));
   const result = await shell.exec([
     "set -e",
     "url=$(gh issue create -R alice/proj -t Issue -b Original)",
@@ -1046,7 +1048,7 @@ test("cloning follows edits to the persisted global protocol", async () => {
   await run("gh", ["config", "set", "git_protocol", "ssh"], { env });
   await run("gh", ["repo", "clone", "octocat/Hello-World", "first"], { env });
   assert.match((await run("git", ["remote", "-v"], { cwd: "/work/first" })).stdout, /git@github.com:/u);
-  await fs.writeFile("/work/gh/config.yml", new TextEncoder().encode("git_protocol: https\n"));
+  await writeFuseFile(fs, "/work/gh/config.yml", new TextEncoder().encode("git_protocol: https\n"));
   await run("gh", ["repo", "clone", "octocat/Hello-World", "second"], { env });
   assert.match((await run("git", ["remote", "-v"], { cwd: "/work/second" })).stdout, /https:\/\/github.com/u);
 });
@@ -1055,9 +1057,9 @@ test("config and hosts YAML share the input budget before a host value can be em
   const home = "/work/config";
   for (const limits of [{ maxInputBytes: 36 }, { maxFiles: 1 }]) {
     const { fs, run } = createTestHarness({ limits });
-    await fs.mkdir(home, { recursive: true });
-    await fs.writeFile(home + "/config.yml", new TextEncoder().encode("editor: global\n"));
-    await fs.writeFile(home + "/hosts.yml", new TextEncoder().encode("one.invalid: {editor: local}\n"));
+    await mkdirFusePath(fs, home, { recursive: true });
+    await writeFuseFile(fs, home + "/config.yml", new TextEncoder().encode("editor: global\n"));
+    await writeFuseFile(fs, home + "/hosts.yml", new TextEncoder().encode("one.invalid: {editor: local}\n"));
     const result = await run("gh", ["config", "get", "editor", "-h", "one.invalid"], { env: { GH_CONFIG_DIR: home }, allowFailure: true });
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "");
@@ -1068,16 +1070,16 @@ test("config and hosts YAML share the input budget before a host value can be em
 test("file and stdin inputs share invocation byte and file budgets", async () => {
   for (const limits of [{ maxInputBytes: 3 }, { maxFiles: 1 }]) {
     const { fs, run } = createTestHarness({ limits });
-    await fs.mkdir("/work", { recursive: true });
-    await fs.writeFile("/work/a", new TextEncoder().encode("ab"));
-    await fs.writeFile("/work/b", new TextEncoder().encode("cd"));
+    await mkdirFusePath(fs, "/work", { recursive: true });
+    await writeFuseFile(fs, "/work/a", new TextEncoder().encode("ab"));
+    await writeFuseFile(fs, "/work/b", new TextEncoder().encode("cd"));
     const result = await run("gh", ["api", "/test", "-F", "a=@a", "-F", "b=@b"], { allowFailure: true });
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /limit exceeded/u);
   }
   const { fs, run } = createTestHarness({ limits: { maxInputBytes: 3 } });
-  await fs.mkdir("/work", { recursive: true });
-  await fs.writeFile("/work/a", new TextEncoder().encode("ab"));
+  await mkdirFusePath(fs, "/work", { recursive: true });
+  await writeFuseFile(fs, "/work/a", new TextEncoder().encode("ab"));
   const result = await run("gh", ["api", "/test", "-F", "a=@a", "-F", "b=@-"], { stdin: "cd", allowFailure: true });
   assert.equal(result.exitCode, 1);
 });
@@ -1085,8 +1087,8 @@ test("file and stdin inputs share invocation byte and file budgets", async () =>
 test("shared plugin isolates shell state and gh does not drain while-read pipelines", async () => {
   const { Shell, standardCommands } = await import(safeBashSource);
   const plugin = ghCommands();
-  const first = new Shell({ fs: new MemoryFileSystem().fuse! }).use(standardCommands()).use(plugin);
-  const second = new Shell({ fs: new MemoryFileSystem().fuse! }).use(standardCommands()).use(plugin);
+  const first = new Shell({ fs: createMemoryFuseFileSystem() }).use(standardCommands()).use(plugin);
+  const second = new Shell({ fs: createMemoryFuseFileSystem() }).use(standardCommands()).use(plugin);
   assert.equal((await first.exec('gh auth login --with-token <<< "private-shell-token"')).exitCode, 0);
   assert.equal((await first.exec("gh auth token")).stdout.trim(), "private-shell-token");
   assert.notEqual((await second.exec("gh auth token")).stdout.trim(), "private-shell-token");
@@ -1100,7 +1102,7 @@ test("shared plugin isolates shell state and gh does not drain while-read pipeli
 
 test("native GH state survives substitutions and shared shells without trusting copied roots or metadata", async () => {
   const { Shell, standardCommands } = await import(safeBashSource);
-  const plugin = ghCommands(), core = new MemoryFileSystem().fuse!, other = new MemoryFileSystem().fuse!;
+  const plugin = ghCommands(), core = createMemoryFuseFileSystem(), other = createMemoryFuseFileSystem();
   const attrs = await core.getattr(core.root);
   other.getattr = async () => attrs;
   const first = new Shell({ fs: core }).use(standardCommands()).use(plugin);
@@ -1141,8 +1143,8 @@ test("all file-consuming command families reject oversized inputs", async () => 
   ];
   for (const args of commands) {
     const { fs, run } = createTestHarness({ limits: { maxInputBytes: 1 } });
-    await fs.mkdir("/work", { recursive: true });
-    await fs.writeFile("/work/large", new TextEncoder().encode("oversized"));
+    await mkdirFusePath(fs, "/work", { recursive: true });
+    await writeFuseFile(fs, "/work/large", new TextEncoder().encode("oversized"));
     const result = await run("gh", args, { allowFailure: true });
     assert.equal(result.exitCode, 1, args.join(" "));
     assert.match(result.stderr, /input byte limit exceeded/u, args.join(" "));
@@ -1159,8 +1161,8 @@ test("sync evaluation defers filesystem state and reads to budgeted execution", 
 
 test("stdin aliases read once and named input files leave stdin untouched", async () => {
   const { fs, run } = createTestHarness({ limits: { maxInputBytes: 2 } });
-  await fs.mkdir("/work", { recursive: true });
-  await fs.writeFile("/work/input", new TextEncoder().encode("ab"));
+  await mkdirFusePath(fs, "/work", { recursive: true });
+  await writeFuseFile(fs, "/work/input", new TextEncoder().encode("ab"));
   await run("gh", ["alias", "set", "send", "api /test -F a=@- -F b=@-"]);
   let reads = 0;
   await run("gh", ["send"], { stdin: "ab", stdinRead: () => { reads++; } });
@@ -1234,7 +1236,7 @@ test("gh stdin yields to timer cancellation under frozen clocks", async () => {
 test("agent command composition includes gh with default and custom families", async () => {
   const { Shell, agentCommands } = await import(safeBashSource);
   for (const options of [{}, { gh: { limits: { maxOutputBytes: 1 } }, bytes: {} }]) {
-    const shell = new Shell({ fs: new MemoryFileSystem().fuse! }).use(agentCommands(options));
+    const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands(options));
     const result = await shell.exec("gh version");
     if ("gh" in options) {
       assert.equal(result.exitCode, 1);

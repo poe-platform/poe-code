@@ -1,4 +1,5 @@
-import {MemoryFileSystem} from '@poe-code/safe-fs';
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCommandArguments, type CommandContext, type CommandResult } from 'safe-bash-contracts/command';
@@ -31,9 +32,9 @@ for (const [sample, control] of generatedControls.entries()) {
         let opened = 0, closed = 0;
         const signal = new AbortController().signal;
         const carrier = createCommandArguments([...args, ...paths]);
-        const memory=new MemoryFileSystem();await memory.mkdir('/vfs');
-        for(let index=0;index<paths.length;index++)await memory.writeFile('/vfs/'+paths[index],files[index]!);
-        const core=memory.fuse!,open=core.open,read=core.read,release=core.release,scratch=new Uint8Array(1);
+        const memory=createMemoryFuseFileSystem();await mkdirFusePath(memory, '/vfs');
+        for(let index=0;index<paths.length;index++)await writeFuseFile(memory, '/vfs/'+paths[index],files[index]!);
+        const core=memory,open=core.open,read=core.read,release=core.release,scratch=new Uint8Array(1);
         core.open=async(...args)=>{assert.ok(cleanups.length,'cleanup precedes acquisition');assert.ok(args[1]?.signal instanceof AbortSignal);opened++;return open(...args);};
         core.read=async(ino,fh,offset,size,options)=>{const bytes=await read(ino,fh,offset,Math.min(size,1),options);if(!bytes.length)return bytes;scratch[0]=bytes[0]!;return scratch;};
         core.release=async(...args)=>{scratch.fill(0);closed++;await release(...args);};

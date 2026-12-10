@@ -1,12 +1,13 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {createCipheriv, createDecipheriv, createHash, createPrivateKey, createPublicKey, pbkdf2Sync, sign} from "node:crypto";
-import { createMemoryFileSystem, type FileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs";
 import type { CommandContext } from "safe-bash-contracts";
 import { createGpgCommand, settings } from "./index.js";
 
 async function runGpg(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   args: string[],
   stdinText = "",
   maxBufferedBytes = Infinity,
@@ -19,7 +20,7 @@ async function runGpg(
     args,
     cwd: "/",
     env: {},
-    fs: fs.fuse!,
+    fs,
     signal: new AbortController().signal,
     stdin: (async function* () {
       if (stdinBytes.byteLength > 0) yield stdinBytes;
@@ -61,7 +62,7 @@ test("gpg command exports standard contract and settings", () => {
 });
 
 test("gpg rejects unknown options instead of reporting success", async () => {
-  const result = await runGpg(createMemoryFileSystem(), ["--unknown-nonexistent-flag"]);
+  const result = await runGpg(createMemoryFuseFileSystem(), ["--unknown-nonexistent-flag"]);
   assert.equal(result.exitCode, 2);
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "gpg: unknown option: --unknown-nonexistent-flag\n");
@@ -74,32 +75,32 @@ for (const args of [
   ["--quick-generate-key", "--unknown-nonexistent-flag", "Alice"],
   ["--detach-sign", "--output", "/output", "--unknown-nonexistent-flag", "/payload"],
 ]) test(`gpg rejects unknown options before effects: ${args.join(" ")}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/payload", new TextEncoder().encode("message"));
-  const before = await fs.readdir("/");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/payload", new TextEncoder().encode("message"));
+  const before = await readFuseDirectory(fs, "/");
   let reads = 0;
-  const readFile = fs.fuse!.read;
-  fs.fuse!.read = (...parameters) => { reads++; return readFile(...parameters); };
+  const readFile = fs.read;
+  fs.read = (...parameters) => { reads++; return readFile(...parameters); };
   const result = await runGpg(fs, args);
   assert.deepEqual(result, { exitCode: 2, stdout: "", stderr: "gpg: unknown option: --unknown-nonexistent-flag\n" });
   assert.equal(reads, 0);
-  assert.deepEqual(await fs.readdir("/"), before);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), before);
 });
 
 test("gpg preserves noninteractive armor options and literal option-like filenames", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/-payload", new TextEncoder().encode("message"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/-payload", new TextEncoder().encode("message"));
   assert.equal((await runGpg(fs, ["--quick-generate-key", "Signer"])).exitCode, 0);
   const result = await runGpg(fs, ["--batch", "--yes", "--no-tty", "--armor", "--detach-sign", "-o", "-", "--", "-payload"]);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.match(result.stdout, /-----BEGIN PGP SIGNATURE-----/);
-  await fs.writeFile("/signature", new TextEncoder().encode(result.stdout));
+  await writeFuseFile(fs, "/signature", new TextEncoder().encode(result.stdout));
   const verified = await runGpg(fs, ["--verify", "/signature", "/-payload"]);
   assert.equal(verified.exitCode, 0, verified.stderr);
 });
 
 test("gpg generates Ed25519 keys, lists keys, signs detached PGP signatures, and verifies them", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
 
   const gen = await runGpg(fs, ["--quick-generate-key", "Alice <alice@example.com>", "ed25519", "sign", "never"]);
   assert.equal(gen.exitCode, 0);
@@ -109,7 +110,7 @@ test("gpg generates Ed25519 keys, lists keys, signs detached PGP signatures, and
   assert.equal(list.exitCode, 0);
   assert.match(list.stdout, /Alice <alice@example\.com>/);
 
-  await fs.writeFile("/payload.txt", new TextEncoder().encode("tree abcdef\nauthor Alice\n\nsigned commit\n"));
+  await writeFuseFile(fs, "/payload.txt", new TextEncoder().encode("tree abcdef\nauthor Alice\n\nsigned commit\n"));
   const sign = await runGpg(fs, [
     "--detach-sign",
     "--armor",
@@ -120,7 +121,7 @@ test("gpg generates Ed25519 keys, lists keys, signs detached PGP signatures, and
     "/payload.txt",
   ]);
   assert.equal(sign.exitCode, 0);
-  const sigText = new TextDecoder().decode(await fs.readFile("/payload.txt.asc"));
+  const sigText = new TextDecoder().decode(await readFuseFile(fs, "/payload.txt.asc"));
   assert.match(sigText, /-----BEGIN PGP SIGNATURE-----/);
 
   const verify = await runGpg(fs, ["--status-fd=1", "--verify", "/payload.txt.asc", "/payload.txt"]);
@@ -131,12 +132,12 @@ test("gpg generates Ed25519 keys, lists keys, signs detached PGP signatures, and
 
 
 test("gpg requires the signing public key in the verification keyring", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   assert.equal((await runGpg(fs, ["--quick-generate-key", "Alice"])).exitCode, 0);
   const sign = await runGpg(fs, ["--armor", "--detach-sign", "-u", "Alice"], "message");
   assert.equal(sign.exitCode, 0);
-  const clean = createMemoryFileSystem();
-  await clean.writeFile("/signature", new TextEncoder().encode(sign.stdout));
+  const clean = createMemoryFuseFileSystem();
+  await writeFuseFile(clean, "/signature", new TextEncoder().encode(sign.stdout));
   const missing = await runGpg(clean, ["--status-fd=1", "--verify", "/signature", "-"], "message");
   assert.notEqual(missing.exitCode, 0);
   assert.equal(missing.stdout, "");
@@ -146,10 +147,10 @@ test("gpg requires the signing public key in the verification keyring", async ()
 });
 
 test("gpg rejects a cryptographically valid signature with a forged hashed key ID", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   assert.equal((await runGpg(fs, ["--quick-generate-key", "Attacker"])).exitCode, 0);
   const sign = await runGpg(fs, ["--armor", "--detach-sign", "-u", "Attacker"], "message");
-  const keys = JSON.parse(new TextDecoder().decode(await fs.readFile("/home/user/.gnupg/keyring.json"))) as { seedHex: string; pubHex: string; keyIdHex: string }[];
+  const keys = JSON.parse(new TextDecoder().decode(await readFuseFile(fs, "/home/user/.gnupg/keyring.json"))) as { seedHex: string; pubHex: string; keyIdHex: string }[];
   const key = keys[0]!;
   const packet = Buffer.from(sign.stdout.split("\n").filter(l => l && !l.startsWith("-") && !l.startsWith("=")).join(""), "base64");
   const body = packet.subarray(packet[1] === 255 ? 6 : 2);
@@ -173,15 +174,15 @@ test("gpg rejects a cryptographically valid signature with a forged hashed key I
   const forged = Buffer.concat([body.subarray(0, unhashedEnd), new Uint8Array(digest).subarray(0, 2),
     mpi(signature.subarray(0, 32)), mpi(signature.subarray(32))]);
   const encoded = Buffer.concat([Buffer.from([0xc2, forged.length]), forged]);
-  await fs.writeFile("/forged", new TextEncoder().encode(`-----BEGIN PGP SIGNATURE-----\n${encoded.toString("base64")}\n-----END PGP SIGNATURE-----\n`));
+  await writeFuseFile(fs, "/forged", new TextEncoder().encode(`-----BEGIN PGP SIGNATURE-----\n${encoded.toString("base64")}\n-----END PGP SIGNATURE-----\n`));
   const result = await runGpg(fs, ["--status-fd=1", "--verify", "/forged", "-"], "message");
   assert.notEqual(result.exitCode, 0);
   assert.equal(result.stdout, "");
 });
 
 test("gpg bounds import, signing, signature and payload file inputs", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/large", new Uint8Array(65));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/large", new Uint8Array(65));
   for (const args of [["--import", "/large"], ["--detach-sign", "/large"], ["--verify", "/large"]]) {
     const result = await runGpg(fs, args, "", 64);
     assert.notEqual(result.exitCode, 0);
@@ -191,12 +192,12 @@ test("gpg bounds import, signing, signature and payload file inputs", async () =
 
 
 test("gpg bounds verification payload files after reading a valid signature", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   assert.equal((await runGpg(fs, ["--quick-generate-key", "Signer"])).exitCode, 0);
   const sign = await runGpg(fs, ["--armor", "--detach-sign"], "message");
   assert.equal(sign.exitCode, 0);
-  await fs.writeFile("/signature", new TextEncoder().encode(sign.stdout));
-  await fs.writeFile("/large", new Uint8Array(513));
+  await writeFuseFile(fs, "/signature", new TextEncoder().encode(sign.stdout));
+  await writeFuseFile(fs, "/large", new Uint8Array(513));
   const result = await runGpg(fs, ["--verify", "/signature", "/large"], "", 512);
   assert.notEqual(result.exitCode, 0);
   assert.ok(result.stderr.includes("maximum buffered size of 512 bytes"), result.stderr);
@@ -204,8 +205,8 @@ test("gpg bounds verification payload files after reading a valid signature", as
 });
 
 test("gpg supports symmetric encryption (-c) and decryption (-d) with --passphrase and rejects wrong passphrases", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/sales.csv", new TextEncoder().encode("region,q1,q2\nNA,120,150\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/sales.csv", new TextEncoder().encode("region,q1,q2\nNA,120,150\n"));
 
   const enc = await runGpg(fs, ["--batch", "--passphrase", "secret123", "-c", "--output", "/sales.csv.gpg", "/sales.csv"]);
   assert.equal(enc.exitCode, 0);
@@ -220,7 +221,7 @@ test("gpg supports symmetric encryption (-c) and decryption (-d) with --passphra
 
   const armorEnc = await runGpg(fs, ["--batch", "--passphrase=secret123", "--armor", "--symmetric", "/sales.csv"]);
   assert.equal(armorEnc.exitCode, 0);
-  const ascBytes = await fs.readFile("/sales.csv.asc");
+  const ascBytes = await readFuseFile(fs, "/sales.csv.asc");
   assert.match(new TextDecoder().decode(ascBytes), /-----BEGIN PGP MESSAGE-----/);
   const armorDec = await runGpg(fs, ["--batch", "--passphrase=secret123", "--decrypt", "/sales.csv.asc"]);
   assert.equal(armorDec.exitCode, 0);
@@ -232,13 +233,13 @@ for (const length of [0, 17, 65521]) test(`gpg symmetric encryption interoperate
   for (const method of ["deriveKey", "encrypt", "decrypt"] as const) {
     t.mock.method(globalThis.crypto.subtle, method, () => { throw new Error("WebCrypto symmetric path unavailable"); });
   }
-  const fs = createMemoryFileSystem(), passphrase = "sëcret🔑";
+  const fs = createMemoryFuseFileSystem(), passphrase = "sëcret🔑";
   const plaintext = Uint8Array.from({length}, (_, i) => i * 197 + 11);
-  await fs.writeFile("/plain", plaintext);
+  await writeFuseFile(fs, "/plain", plaintext);
   for (const armor of [false, true]) {
     const result = await runGpg(fs, ["--passphrase", passphrase, "-c", ...(armor ? ["--armor"] : []), "-o", "/cipher", "/plain"]);
     assert.equal(result.exitCode, 0, result.stderr);
-    const bytes = await fs.readFile("/cipher");
+    const bytes = await readFuseFile(fs, "/cipher");
     const envelope = armor ? Buffer.from(new TextDecoder().decode(bytes).split("\n").filter(line => line && !line.startsWith("-----")).join(""), "base64") : bytes;
     assert.equal(Buffer.from(envelope.subarray(0, 8)).toString(), "PGPSYM1\0");
     const key = pbkdf2Sync(passphrase, envelope.subarray(8, 24), 10000, 32, "sha256");
@@ -247,25 +248,25 @@ for (const length of [0, 17, 65521]) test(`gpg symmetric encryption interoperate
     assert.deepEqual(new Uint8Array(Buffer.concat([decipher.update(envelope.subarray(36, -16)), decipher.final()])), plaintext);
     const decrypted = await runGpg(fs, ["--passphrase", passphrase, "-d", "-o", "/result", "/cipher"]);
     assert.equal(decrypted.exitCode, 0, decrypted.stderr);
-    assert.deepEqual(await fs.readFile("/result"), plaintext);
+    assert.deepEqual(await readFuseFile(fs, "/result"), plaintext);
   }
   const salt = new Uint8Array(16).fill(3), nonce = new Uint8Array(12).fill(7);
   const cipher = createCipheriv("aes-256-gcm", pbkdf2Sync(passphrase, salt, 10000, 32, "sha256"), nonce);
   const envelope = Buffer.concat([Buffer.from("PGPSYM1\0"), salt, nonce, cipher.update(plaintext), cipher.final(), cipher.getAuthTag()]);
-  await fs.writeFile("/node", envelope);
+  await writeFuseFile(fs, "/node", envelope);
   const decrypted = await runGpg(fs, ["--passphrase", passphrase, "-d", "-o", "/result", "/node"]);
   assert.equal(decrypted.exitCode, 0, decrypted.stderr);
-  assert.deepEqual(await fs.readFile("/result"), plaintext);
+  assert.deepEqual(await readFuseFile(fs, "/result"), plaintext);
   envelope[envelope.length - 1]! ^= 1;
-  await fs.writeFile("/node", envelope);
+  await writeFuseFile(fs, "/node", envelope);
   const rejected = await runGpg(fs, ["--passphrase", passphrase, "-d", "-o", "/result", "/node"]);
   assert.equal(rejected.exitCode, 2);
   assert.match(rejected.stderr, /Bad session key/);
-  assert.deepEqual(await fs.readFile("/result"), plaintext);
+  assert.deepEqual(await readFuseFile(fs, "/result"), plaintext);
 });
 
 test("gpg verifies public certificates and detached signatures without WebCrypto verification or hashing", async t => {
-  const source = createMemoryFileSystem();
+  const source = createMemoryFuseFileSystem();
   assert.equal((await runGpg(source, ["--quick-generate-key", "Alice"])).exitCode, 0);
   const signature = await runGpg(source, ["--armor", "--detach-sign"], "signed data");
   assert.equal(signature.exitCode, 0);
@@ -274,10 +275,10 @@ test("gpg verifies public certificates and detached signatures without WebCrypto
   for (const method of ["verify", "importKey", "digest"] as const) {
     t.mock.method(globalThis.crypto.subtle, method, () => { throw new Error("WebCrypto verification unavailable"); });
   }
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const imported = await runGpg(fs, ["--import"], exported.stdout);
   assert.equal(imported.exitCode, 0, imported.stderr);
-  await fs.writeFile("/signature", new TextEncoder().encode(signature.stdout));
+  await writeFuseFile(fs, "/signature", new TextEncoder().encode(signature.stdout));
   const verified = await runGpg(fs, ["--status-fd=1", "--verify", "/signature", "-"], "signed data");
   assert.equal(verified.exitCode, 0, verified.stderr);
   assert.match(verified.stdout, /GOODSIG/);
@@ -299,16 +300,16 @@ test("legacy public-only keyrings verify independent Ed25519 signatures through 
   for (const method of ["verify", "importKey", "digest"] as const) {
     t.mock.method(globalThis.crypto.subtle, method, () => { throw new Error("WebCrypto verification unavailable"); });
   }
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/home/user/.gnupg", {recursive: true});
-  await fs.writeFile("/home/user/.gnupg/keyring.json", new TextEncoder().encode(JSON.stringify([{uid: "Legacy Alice", keyIdHex: keyId.toString("hex").toUpperCase(), pubHex: publicKey.toString("hex") }])));
-  await fs.writeFile("/signature", packet);
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/home/user/.gnupg", {recursive: true});
+  await writeFuseFile(fs, "/home/user/.gnupg/keyring.json", new TextEncoder().encode(JSON.stringify([{uid: "Legacy Alice", keyIdHex: keyId.toString("hex").toUpperCase(), pubHex: publicKey.toString("hex") }])));
+  await writeFuseFile(fs, "/signature", packet);
   const result = await runGpg(fs, ["--status-fd=1", "--verify", "/signature", "-"], "legacy message");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.match(result.stdout, /GOODSIG/);
   assert.match(result.stderr, /Legacy Alice/);
   packet[packet.length - 1]! ^= 1;
-  await fs.writeFile("/signature", packet);
+  await writeFuseFile(fs, "/signature", packet);
   const rejected = await runGpg(fs, ["--status-fd=1", "--verify", "/signature", "-"], "legacy message");
   assert.notEqual(rejected.exitCode, 0);
   assert.doesNotMatch(rejected.stdout, /GOODSIG/);
@@ -318,31 +319,31 @@ test("gpg generates and signs OpenPGP keys without WebCrypto signing or hashing"
   for (const method of ["generateKey", "exportKey", "importKey", "sign", "verify", "digest"] as const) {
     t.mock.method(globalThis.crypto.subtle, method, () => { throw new Error("WebCrypto Ed25519 unavailable"); });
   }
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const generated = await runGpg(fs, ["--quick-generate-key", "Rust Alice"]);
   assert.equal(generated.exitCode, 0, generated.stderr);
   const signed = await runGpg(fs, ["--armor", "--detach-sign"], "signed data");
   assert.equal(signed.exitCode, 0, signed.stderr);
   const exported = await runGpg(fs, ["--armor", "--export"]);
-  const recipient = createMemoryFileSystem();
+  const recipient = createMemoryFuseFileSystem();
   assert.equal((await runGpg(recipient, ["--import"], exported.stdout)).exitCode, 0);
-  await recipient.writeFile("/signature", new TextEncoder().encode(signed.stdout));
+  await writeFuseFile(recipient, "/signature", new TextEncoder().encode(signed.stdout));
   const verified = await runGpg(recipient, ["--verify", "/signature", "-"], "signed data");
   assert.equal(verified.exitCode, 0, verified.stderr);
   assert.match(verified.stderr, /Rust Alice/);
 });
 
 test("gpg rejects mismatched stored secret keys before replacing signatures", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   assert.equal((await runGpg(fs, ["--quick-generate-key", "Alice"])).exitCode, 0);
   const path = "/home/user/.gnupg/keyring.json";
-  const keys = JSON.parse(new TextDecoder().decode(await fs.readFile(path))) as {seedHex: string}[];
+  const keys = JSON.parse(new TextDecoder().decode(await readFuseFile(fs, path))) as {seedHex: string}[];
   keys[0]!.seedHex = "42".repeat(32);
-  await fs.writeFile(path, new TextEncoder().encode(JSON.stringify(keys)));
-  await fs.writeFile("/signature", new TextEncoder().encode("preserve"));
+  await writeFuseFile(fs, path, new TextEncoder().encode(JSON.stringify(keys)));
+  await writeFuseFile(fs, "/signature", new TextEncoder().encode("preserve"));
   const result = await runGpg(fs, ["--yes", "--detach-sign", "-o", "/signature"], "signed data");
   assert.notEqual(result.exitCode, 0);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/signature")), "preserve");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/signature")), "preserve");
 });
 
 test("gpg erases generated seed bytes after saving the matching Rust-derived public key", async t => {
@@ -353,11 +354,11 @@ test("gpg erases generated seed bytes after saving the matching Rust-derived pub
     array.fill(19);
     return array;
   });
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const result = await runGpg(fs, ["--quick-generate-key", "Alice"]);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.ok(entropy && entropy.length === 32 && entropy.every(byte => byte === 0));
-  const keys = JSON.parse(new TextDecoder().decode(await fs.readFile("/home/user/.gnupg/keyring.json"))) as {seedHex: string; pubHex: string}[];
+  const keys = JSON.parse(new TextDecoder().decode(await readFuseFile(fs, "/home/user/.gnupg/keyring.json"))) as {seedHex: string; pubHex: string}[];
   const seed = Buffer.alloc(32, 19);
   const key = createPrivateKey({key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), seed]), type: "pkcs8", format: "der"});
   assert.equal(keys[0]!.seedHex, seed.toString("hex"));
@@ -366,9 +367,9 @@ test("gpg erases generated seed bytes after saving the matching Rust-derived pub
 
 test("gpg refuses key generation when host entropy fails", async t => {
   t.mock.method(crypto, "getRandomValues", () => { throw new Error("entropy unavailable"); });
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const result = await runGpg(fs, ["--quick-generate-key", "Alice"]);
   assert.notEqual(result.exitCode, 0);
   assert.match(result.stderr, /entropy unavailable/);
-  await assert.rejects(fs.readFile("/home/user/.gnupg/keyring.json"));
+  await assert.rejects(readFuseFile(fs, "/home/user/.gnupg/keyring.json"));
 });

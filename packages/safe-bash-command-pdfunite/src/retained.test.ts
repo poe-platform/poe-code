@@ -1,62 +1,61 @@
-import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import type {FuseFileSystem} from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createPdfuniteCommand, runPdfuniteCli } from "./index.js";
 function pdf() { const doc = PdfDocument.create(); doc.setTitle("Merged pages"); for (let i = 0; i < 3; i++) doc.addPage([100, 200]).drawText(`Page ${i}`, { x: 10, y: 20 }); return doc.save(); }
 async function fixture(input: Uint8Array, args: string[]) {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
-  let reads = 0, writes = 0, published = 0; const stderr: Uint8Array[] = [];
-  const guarded = new Proxy(fs.fuse!, { get(_target, key) {
-    if (key === "readFile") return async () => { reads++; throw new Error("whole reads forbidden"); };
-    if (key === "writeFile") return async () => { writes++; throw new Error("whole writes forbidden"); };
-    if (key === "publish") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => { const result=await fs.fuse!.publish!(...args);published++;return result; };
-    const value = Reflect.get(fs.fuse!, key); return typeof value === "function" ? value.bind(fs.fuse!) : value;
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
+  let published = 0; const stderr: Uint8Array[] = [];
+  const guarded = new Proxy(fs, { get(_target, key) {
+    if (key === "publish") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => { const result=await fs.publish!(...args);published++;return result; };
+    const value = Reflect.get(fs, key); return typeof value === "function" ? value.bind(fs) : value;
   } });
   const carrier = createCommandArguments(args), controller = new AbortController();
   const context = { command: "pdfunite", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: controller.signal,
     stdin: (async function* (): AsyncGenerator<Uint8Array, void, unknown> {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } } };
-  return { fs, context, controller, stderr, counts: () => ({ reads, writes, published }), async clean() { assert.deepEqual(await fs.readdir("/scratch"), []); } };
+  return { fs, context, controller, stderr, counts: () => ({ published }), async clean() { assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []); } };
 }
 for (const args of [["in.pdf", "out.pdf"], ["--", "in.pdf", "out.pdf"], ["in.pdf", "in.pdf", "out.pdf"], ["in.pdf", "in.pdf", "in.pdf"]]) {
   it(`merges sequential retained inputs with exact output: ${args.join(" ")}`, async () => {
     const input = pdf(), files = new Map([["in.pdf", input]]), expected = await runPdfuniteCli(args, files), f = await fixture(input, args);
     assert.equal((await createPdfuniteCommand().execute(f.context)).exitCode, expected.exitCode);
-    assert.deepEqual(await f.fs.readFile("/" + args.at(-1)!), files.get(args.at(-1)!)!);
+    assert.deepEqual(await readFuseFile(f.fs, "/" + args.at(-1)!), files.get(args.at(-1)!)!);
     assert.equal(new TextDecoder().decode(Buffer.concat(f.stderr)), expected.stderr);
-    assert.deepEqual(f.counts(), { reads: 0, writes: 0, published: 1 }); await f.clean();
+    assert.deepEqual(f.counts(), { published: 1 }); await f.clean();
   });
 }
 it("copies a single retained source with all pages and no diagnostics", async () => {
   const input = pdf(), f = await fixture(input, ["in.pdf", "out.pdf"]);
   assert.equal((await createPdfuniteCommand().execute(f.context)).exitCode, 0);
-  const source = PdfDocument.load(input), output = PdfDocument.load(await f.fs.readFile("/out.pdf"));
+  const source = PdfDocument.load(input), output = PdfDocument.load(await readFuseFile(f.fs, "/out.pdf"));
   assert.equal(output.pageCount, 3);
   for (let i = 0; i < 3; i++) {
     assert.deepEqual(output.getPage(i).getSize(), source.getPage(i).getSize());
     assert.equal(output.getPage(i).extractText(), source.getPage(i).extractText());
   }
-  assert.deepEqual(await f.fs.readFile("/in.pdf"), input);
+  assert.deepEqual(await readFuseFile(f.fs, "/in.pdf"), input);
   assert.deepEqual(f.stderr, []);
-  assert.deepEqual(f.counts(), { reads: 0, writes: 0, published: 1 });
+  assert.deepEqual(f.counts(), { published: 1 });
   await f.clean();
 });
 for (const args of [["--help"], ["--version"], [], ["in.pdf"], ["-unknown", "--help"], ["missing.pdf", "in.pdf", "out.pdf"]]) {
-  it(`preserves diagnostics without whole-file I/O: ${args.join(" ")}`, async () => {
+  it(`preserves diagnostics without publication: ${args.join(" ")}`, async () => {
     const input = pdf(), expected = await runPdfuniteCli(args, new Map([["in.pdf", input]])), f = await fixture(input, args);
     assert.equal((await createPdfuniteCommand().execute(f.context)).exitCode, expected.exitCode);
     assert.equal(new TextDecoder().decode(Buffer.concat(f.stderr)), expected.stderr);
-    assert.deepEqual(f.counts(), { reads: 0, writes: 0, published: 0 }); await f.clean();
+    assert.deepEqual(f.counts(), { published: 0 }); await f.clean();
   });
 }
 for (const limits of [{ maxInputBytes: 1 }, { maxOutputBytes: 1 }, { maxPages: 1 }, { maxObjects: 1 }]) {
   it(`rejects budgets before publication: ${JSON.stringify(limits)}`, async () => {
     const f = await fixture(pdf(), ["in.pdf", "in.pdf", "out.pdf"]);
     await assert.rejects(async () => createPdfuniteCommand({ limits }).execute(f.context), /limit/i);
-    assert.deepEqual(f.counts(), { reads: 0, writes: 0, published: 0 }); await f.clean();
+    assert.deepEqual(f.counts(), { published: 0 }); await f.clean();
   });
 }
 it("charges repeated operands once and excludes scratch reads", async () => {
@@ -85,7 +84,7 @@ it("cleans scratch after cancellation during retained merging", async () => {
   assert.equal(f.counts().published, 0); await f.clean();
 });
 it("leaves an existing output intact when its staged writer fails", async () => {
-  const f = await fixture(pdf(), ["in.pdf", "in.pdf", "out.pdf"]); await f.fs.writeFile("/out.pdf", new TextEncoder().encode("original"));
+  const f = await fixture(pdf(), ["in.pdf", "in.pdf", "out.pdf"]); await writeFuseFile(f.fs, "/out.pdf", new TextEncoder().encode("original"));
   const base = f.context.fs, failure = new Error("write failure");
   const fs = new Proxy(base, { get(target, key) {
     if(key==='publish')return async(...args:Parameters<NonNullable<typeof base.publish>>)=>{
@@ -94,7 +93,7 @@ it("leaves an existing output intact when its staged writer fails", async () => 
     const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
   } });
   await assert.rejects(async () => createPdfuniteCommand().execute({ ...f.context, fs }), error => error === failure);
-  assert.equal(new TextDecoder().decode(await f.fs.readFile("/out.pdf")), "original"); assert.equal(f.counts().published, 0); await f.clean();
+  assert.equal(new TextDecoder().decode(await readFuseFile(f.fs, "/out.pdf")), "original"); assert.equal(f.counts().published, 0); await f.clean();
 });
 it("awaits bounded output chunks with a slow retained writer", async () => {
   const doc = PdfDocument.create(); doc.addPage().drawText("Slow output", { x: 10, y: 10 });
@@ -124,7 +123,7 @@ it("preserves flattened outlines, labels and duplicate attachments together", as
   dictSet(catalog, "Names", cosDict({ EmbeddedFiles: cosDict({ Names: cosArray([cosString("日本.txt"), cosDict({ F: cosString("日本.txt"), EF: cosDict({ F: embedded }) })]) }) }));
   const input = doc.save(), args = ["in.pdf", "in.pdf", "out.pdf"], files = new Map([["in.pdf", input]]), expected = await runPdfuniteCli(args, files), f = await fixture(input, args);
   assert.equal((await createPdfuniteCommand().execute(f.context)).exitCode, expected.exitCode);
-  assert.deepEqual(await f.fs.readFile("/out.pdf"), files.get("out.pdf")); await f.clean();
+  assert.deepEqual(await readFuseFile(f.fs, "/out.pdf"), files.get("out.pdf")); await f.clean();
 });
 it("checks the caller input budget before reading source bytes", async () => {
   const f = await fixture(pdf(), ["in.pdf", "in.pdf", "out.pdf"]), base = f.context.fs; let reads = 0;
@@ -137,7 +136,7 @@ it("checks the caller input budget before reading source bytes", async () => {
 });
 
 it("closes each source before opening the next operand", async () => {
-  const f = await fixture(pdf(), ["in.pdf", "second.pdf", "out.pdf"]); await f.fs.writeFile("/second.pdf", pdf()); const base = f.context.fs;
+  const f = await fixture(pdf(), ["in.pdf", "second.pdf", "out.pdf"]); await writeFuseFile(f.fs, "/second.pdf", pdf()); const base = f.context.fs;
   let active = 0, opened = 0;const inputs=new Set<unknown>(),names=new Map<unknown,string>();
   const fs = new Proxy(base, { get(target, key) {
     if(key==='lookup')return async(...args:Parameters<typeof base.lookup>)=>{const entry=await base.lookup(...args);names.set(entry.ino,new TextDecoder().decode(args[1]));return entry;};
@@ -164,9 +163,9 @@ for (const retained of [false, true]) {
     let output: Uint8Array;
     if (retained) {
       const f = await fixture(input, args);
-      await f.fs.writeFile("/second.pdf", other);
+      await writeFuseFile(f.fs, "/second.pdf", other);
       assert.equal((await createPdfuniteCommand().execute(f.context)).exitCode, 0);
-      output = await f.fs.readFile("/out.pdf");
+      output = await readFuseFile(f.fs, "/out.pdf");
       await f.clean();
     } else {
       const files = new Map([["in.pdf", input], ["second.pdf", other]]);

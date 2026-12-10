@@ -1,4 +1,5 @@
-import { createMemoryFileSystem } from '@poe-code/safe-fs/fs/memory';
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/fs/memory';
 import type { FuseInode } from '@poe-code/safe-fs/runtime-core';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -8,13 +9,13 @@ import { createUnrtfCommand, unrtf } from './index.js';
 async function fixture(args:string[], files:Record<string,string> = {}) {
   const carrier = createCommandArguments(args), stdout:number[] = [], stderr:number[] = [];
   const opened:string[] = [], cleanups:(() => void | Promise<void>)[] = [];
-  const memory = createMemoryFileSystem();
-  await memory.mkdir('/vfs');
+  const memory = createMemoryFuseFileSystem();
+  await mkdirFusePath(memory, '/vfs');
   for (const [path, value] of Object.entries(files)) {
-    await memory.mkdir(path.slice(0, path.lastIndexOf('/')) || '/', { recursive: true });
-    await memory.writeFile(path, new TextEncoder().encode(value));
+    await mkdirFusePath(memory, path.slice(0, path.lastIndexOf('/')) || '/', { recursive: true });
+    await writeFuseFile(memory, path, new TextEncoder().encode(value));
   }
-  const core = memory.fuse!, paths = new Map<FuseInode, string>([[memory.fuse!.root, '']]);
+  const core = memory, paths = new Map<FuseInode, string>([[memory.root, '']]);
   const lookup = core.lookup.bind(core);
   core.lookup = async (...args) => {
     const path = paths.get(args[0])! + '/' + new TextDecoder().decode(args[1]);

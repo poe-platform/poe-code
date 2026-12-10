@@ -1,16 +1,17 @@
+import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { FsError, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createJoinCommand } from "./index.js";
 
 async function run(args: string[], env: Record<string, string> = { LC_ALL: "C" }, code?: FsError["code"]) {
- const fs = createMemoryFileSystem();
- await fs.mkdir("/work");
- await fs.writeFile("/work/left", new TextEncoder().encode("a 1\n"));
- await fs.writeFile("/work/two words", new TextEncoder().encode("a 2\n"));
- await fs.symlink("loop", "/work/loop");
- if (code) fs.stat = async () => { throw new FsError(code, { syscall: "stat", path: "/private/backend/path" }); };
+ const fs = createMemoryFuseFileSystem();
+ await mkdirFusePath(fs, "/work");
+ await writeFuseFile(fs, "/work/left", new TextEncoder().encode("a 1\n"));
+ await writeFuseFile(fs, "/work/two words", new TextEncoder().encode("a 2\n"));
+ await symlinkFusePath(fs, "loop", "/work/loop");
+ if (code) fs.lookup = async () => { throw new FsError(code, { syscall: "stat", path: "/private/backend/path" }); };
  let stdout = "", stderr = "";
  const context: CommandContext = {
   command: "join", args, cwd: "/work", env, fs,

@@ -3,7 +3,7 @@ import type { FuseFileSystem, FuseStat, ResolvedFusePath } from "../contracts/fu
 import { finishCleanup } from "../contracts/cleanup.js";
 import { composeAbortSignals } from "../contracts/abort.js";
 import { FsError, toFsError } from "../contracts/errors.js";
-import { iterateFuseDirectory, readFuseFile, writeFuseFile, statFusePath, accessFusePath, realpathFusePath, resolveFusePath, resolveFusePublicationTarget, openFuseFile } from "../fs/fuse-runtime.js";
+import { readFuseDirectory, readFuseFile, writeFuseFile, statFusePath, accessFusePath, realpathFusePath, resolveFusePath, resolveFusePublicationTarget, openFuseFile } from "../fs/fuse-runtime.js";
 import { resolveFuseParent, mkdirFusePath, removeFusePath, rmdirFusePath, renameFusePath, linkFusePath, symlinkFusePath, setattrFusePath } from "../fs/fuse-path-mutations.js";
 import { BytePath } from "../contracts/object.js";
 import { compareFuseInodes } from "../fs/fuse-identity.js";
@@ -291,11 +291,7 @@ export class FileSystemBridge<Binary extends Uint8Array> {
     while (pending.length > 0) {
       const directory = pending.shift();
       if (directory === undefined) break;
-      const children = await this.#call([directory], async (signal, resolved, fs) => {
-        const found = [];
-        for await (const entry of iterateFuseDirectory(fs, resolved[0]!, signal)) found.push(entry);
-        return found;
-      });
+      const children = await this.#call([directory], (signal, resolved, fs) => readFuseDirectory(fs, resolved[0]!, signal));
       const prefix = this.#primitives.paths.relative(root, directory);
       const prefixBytes = this.#textBytes(prefix === "" ? "" : prefix + "/");
       for (const entry of children) {

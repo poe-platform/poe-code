@@ -914,6 +914,37 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         }, node, held);
       });
     },
+    statChild(parent, input, options = {}) {
+      options = { ...options };
+      return invoke(async () => {
+        options.signal?.throwIfAborted();
+        const node = inode(parent), name = component(input);
+        if (node.type !== "directory") fail("ENOTDIR");
+        return invoke(async () => {
+          if (node.route?.children.has(key(name)) || node.backing === undefined || !node.mount.core.statChild) fail("ENOTSUP");
+          return mountStat(node.mount, undefined, await dispatch(node.mount, node.mount.core.statChild!, options, node.backing, name, options));
+        }, node);
+      });
+    },
+    readdirChild(parent, input, maxEntries, options = {}) {
+      options = { ...options };
+      return invoke(async () => {
+        options.signal?.throwIfAborted();
+        const node = inode(parent), name = input === undefined ? undefined : component(input);
+        if (node.type !== "directory") fail("ENOTDIR");
+        return invoke(async () => {
+          const route = name === undefined ? node.route : node.route?.children.get(key(name));
+          if (route?.children.size) fail("ENOTSUP");
+          if (name !== undefined && route?.mount) {
+            if (!route.mount.core.readdirChild) fail("ENOTSUP");
+            if (node.backing !== undefined) await dispatch(node.mount, node.mount.core.access!, options, node.backing, 1, options);
+            return dispatch(route.mount, route.mount.core.readdirChild!, options, route.mount.core.root, undefined, maxEntries, options);
+          }
+          if (name !== undefined && route || node.backing === undefined || !node.mount.core.readdirChild) fail("ENOTSUP");
+          return dispatch(node.mount, node.mount.core.readdirChild!, options, node.backing, name, maxEntries, options);
+        }, node);
+      });
+    },
     writeChild(parent, input, bytes, options = {}) {
       options = { ...options };
       return invoke(async () => {
@@ -1268,6 +1299,8 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
     });
   }
   if (!mounts.some(mount => mount.core.readAll)) delete core.readAll;
+  if (!mounts.some(mount => mount.core.statChild)) delete core.statChild;
+  if (!mounts.some(mount => mount.core.readdirChild)) delete core.readdirChild;
   if (!mounts.some(mount => mount.core.readChild)) delete core.readChild;
   if (!mounts.some(mount => mount.core.writeChild)) delete core.writeChild;
   registerFuseIdentity(core, (ino, options) => invoke(async () => {

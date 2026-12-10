@@ -22,6 +22,9 @@ export function createReadOnlyFuseFileSystem(backing: FuseFileSystem): FuseFileS
       destroy() { closed = true; return owned.destroy(); },
       async lookup(parent,name,options) { const entry=await owned.lookup(parent,name,options);return {...entry,attr:{...copyFuseStat(entry.attr),conditionalRemoval:false,treeRemoval:false,recursiveRemoval:false,snapshotRmdir:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}}; },
       async getattr(ino,fh,options) { return {...copyFuseStat(await owned.getattr(ino,fh,options)),conditionalRemoval:false,treeRemoval:false,recursiveRemoval:false,snapshotRmdir:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}; },
+      ...(owned.statChild ? { async statChild(...args: Parameters<NonNullable<FuseFileSystem["statChild"]>>) {
+        return {...copyFuseStat(await owned.statChild!(...args)),conditionalRemoval:false,treeRemoval:false,recursiveRemoval:false,snapshotRmdir:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false};
+      } } : {}),
       create: refuseMutation, createAnonymous: refuseMutation, mkdir: refuseMutation, unlink: refuseMutation, rmdir: refuseMutation, removeTree: refuseMutation, removeRecursive: refuseMutation,
       rename: refuseMutation, checkLink: refuseMutation, link: refuseMutation, symlink: refuseMutation, publish: refuseMutation, publishBatch: refuseMutation, publishSymlink: refuseMutation,
       trashPut: refuseMutation, trashRestore: refuseMutation,

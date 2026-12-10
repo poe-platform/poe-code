@@ -752,6 +752,24 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
         throw error;
       } finally { node.pending.delete(opening); retire(node); }
     },
+    async statChild(parent, input, options = {}) {
+      options = { ...options };
+      options.signal?.throwIfAborted();
+      if (!(input instanceof Uint8Array) || !input.length || input.includes(0) || input.includes(47)
+        || named(input, ".") || named(input, "..")) fail("EINVAL");
+      const name = new Uint8Array(input), node = inode(parent);
+      if (node.backing === undefined || shadowed(node, name) || !backing!.statChild) fail("ENOTSUP");
+      return dispatch(backing!.statChild!, options, node.backing, name, options);
+    },
+    async readdirChild(parent, input, maxEntries, options = {}) {
+      options = { ...options };
+      options.signal?.throwIfAborted();
+      if (input !== undefined && (!(input instanceof Uint8Array) || !input.length || input.includes(0) || input.includes(47)
+        || named(input, ".") || named(input, ".."))) fail("EINVAL");
+      const name = input === undefined ? undefined : new Uint8Array(input), node = inode(parent);
+      if (node.backing === undefined || (name === undefined ? syntheticNames(node).length > 0 : shadowed(node, name)) || !backing!.readdirChild) fail("ENOTSUP");
+      return dispatch(backing!.readdirChild!, options, node.backing, name, maxEntries, options);
+    },
     async writeChild(parent, input, bytes, options = {}) {
       options = { ...options };
       options.signal?.throwIfAborted();
@@ -1102,6 +1120,8 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     access: (ino, mask, options) => invoke(() => operations.access(ino, mask, options), ino),
     openReadRange: (ino, start, endExclusive, options) => invoke(() => operations.openReadRange!(ino, start, endExclusive, options), ino),
     readAll: (ino, maxBytes, options) => invoke(() => operations.readAll!(ino, maxBytes, options), ino),
+    statChild: (parent, name, options) => invoke(() => operations.statChild!(parent, name, options), parent),
+    readdirChild: (parent, name, maxEntries, options) => invoke(() => operations.readdirChild!(parent, name, maxEntries, options), parent),
     readChild: (parent, name, maxBytes, options) => invoke(() => operations.readChild!(parent, name, maxBytes, options), parent),
     writeChild: (parent, name, bytes, options) => invoke(() => operations.writeChild!(parent, name, bytes, options), parent),
     openSnapshot: (ino, options) => invoke(() => operations.openSnapshot!(ino, options), ino),
@@ -1209,7 +1229,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       return destruction;
     },
   };
-  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "readAll", "readChild", "writeChild", "setattr", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "checkLink", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
+  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "statChild", "readdirChild", "readAll", "readChild", "writeChild", "setattr", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "checkLink", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
     if (!backing?.[method] && (backing || method !== "getpath")) delete core[method];
   }
   registerFuseIdentity(core, (ino, options) => invoke(async () => {

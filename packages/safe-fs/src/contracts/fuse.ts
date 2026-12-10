@@ -353,6 +353,16 @@ export interface FuseFileSystem {
    * inode ownership are checked for this operation. Unsupported inodes or bounds
    * reject ENOTSUP before reading. Ordinary handles and streams remain live. */
   readAll?(ino: FuseInode, maxBytes: number, options?: FsOptions): Promise<Uint8Array>;
+  /** Observe child metadata without retaining its inode. Require parent search,
+   * not child read permission. Symlinks return their own metadata. */
+  statChild?(parent: FuseInode, name: Uint8Array, options?: FsOptions): Promise<FuseStat>;
+  /** Return one complete directory of at most 128 entries without a handle.
+   * Undefined name lists the retained parent itself, requiring read but no extra
+   * search permission. Named children require parent search and directory read;
+   * symlinks reject ENOTSUP before enumeration. maxEntries is the caller's
+   * nonnegative safe integer or Infinity cap: overflow rejects EFBIG. The
+   * independent 128-entry optimization bound rejects ENOTSUP before entries. */
+  readdirChild?(parent: FuseInode, name: Uint8Array | undefined, maxEntries: number, options?: FsOptions): Promise<readonly FuseDirectoryEntry[]>;
   /** Read one complete regular-file child of a retained directory without
    * acquiring a leaf inode or handle. Enforce parent search and child read
    * authority and the readAll byte bounds before fetching content. Never follow symlinks;

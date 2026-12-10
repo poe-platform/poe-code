@@ -73,11 +73,11 @@ impl OverlayFuse {
             };
             match (file.expected.as_ref(), &existing) {
                 (None, Some(_)) => return Err("EEXIST: publication requires absence".into()),
-                (Some(revision), current)
-                    if current.as_ref().and_then(|(_, e)| e.stat.revision.as_ref())
-                        != Some(revision) =>
-                {
-                    return Err("EAGAIN: overlay publication target changed".into());
+                (Some(expected), current) => {
+                    let entry = &current.as_ref().ok_or("EAGAIN: overlay publication target changed")?.1;
+                    self.getattr(entry.ino, None, &FuseGetattrOptions {
+                        operation: controls.clone(), expected: Some(expected.clone()),
+                    })?;
                 }
                 _ => (),
             }

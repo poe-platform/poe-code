@@ -40,7 +40,12 @@ impl OverlayFuse {
             };
             match &options.expected {
                 FuseExpected::Absent if existing.is_some() => return Err("EEXIST: entry must be absent".into()),
-                FuseExpected::Revision(expected) if existing.as_ref().and_then(|(_, entry)| entry.stat.revision.as_ref()) != Some(expected) => return Err("EAGAIN: overlay entry changed".into()),
+                FuseExpected::Revision(expected) => {
+                    let entry = &existing.as_ref().ok_or("EAGAIN: overlay entry changed")?.1;
+                    self.getattr(entry.ino, None, &FuseGetattrOptions {
+                        operation: controls.clone(), expected: Some(expected.clone()),
+                    })?;
+                }
                 _ => (),
             }
             let exclusive = matches!(options.flag, FuseCreateFlag::WriteExclusive | FuseCreateFlag::AppendExclusive);
@@ -72,7 +77,10 @@ impl OverlayFuse {
             let mut observations = guards.observations.to_vec();
             if original_upper.is_none() && self.lower_visible(parent.id, name) {
                 if let Some(lower) = parent_node.lower {
-                    let expected = existing.as_ref().map(|(_, entry)| entry.stat.revision.clone().ok_or("ENOTSUP: overlay source revisions unavailable")).transpose()?;
+                    let expected = match &options.expected {
+                        FuseExpected::Revision(expected) => Some(expected.clone()),
+                        _ => existing.as_ref().map(|(_, entry)| entry.stat.revision.clone().ok_or("ENOTSUP: overlay source revisions unavailable")).transpose()?,
+                    };
                     observations.push(self.shared.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding {
                         parent: lower, name: name.to_vec(), expected,
                     }))?);

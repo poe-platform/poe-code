@@ -113,15 +113,20 @@ impl OverlayFuse {
             let _lookup = Lookup { fs: self, ino: entry.ino };
             if directory && entry.stat.metadata.kind != VfsEntryKind::Directory { return Err("ENOTDIR: rmdir requires a directory".into()); }
             if !directory && entry.stat.metadata.kind == VfsEntryKind::Directory { return Err("EISDIR: unlink cannot remove a directory".into()); }
-            if options.expected.as_ref().is_some_and(|expected| entry.stat.revision.as_ref() != Some(expected)) { return Err("EAGAIN: overlay removal target changed".into()); }
+            if let Some(expected) = &options.expected {
+                self.getattr(entry.ino, None, &FuseGetattrOptions {
+                    operation: controls.clone(), expected: Some(expected.clone()),
+                })?;
+            }
             let (owner, target) = {
                 let state = self.shared.state.lock().unwrap(); (state.nodes[&parent.id].clone(), state.nodes[&entry.ino.id].clone())
             };
             if !directory { self.check_access(parent.id, &owner, 3, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })?; }
             let mut observed = guards.observations.to_vec();
+            let revision = options.expected.as_ref().or(entry.stat.revision.as_ref());
             let selected_revision = if directory {
-                entry.stat.revision.as_ref().and_then(|revision| revision.backing.as_deref()).cloned()
-            } else { entry.stat.revision.clone() };
+                revision.and_then(|revision| revision.backing.as_deref()).cloned()
+            } else { revision.cloned() };
             if directory {
                 if target.upper.is_some()
                     && let Some(upper) = owner.upper
@@ -129,16 +134,24 @@ impl OverlayFuse {
                 {
                     return Err("ENOTSUP: upper directory cannot enforce empty-only removal".into());
                 }
-                let lower_before = target.lower.map(|lower| self.shared.layers[1].getattr(lower, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None }).map(|stat| (lower, stat))).transpose()?;
+                let lower_before = target.lower.map(|lower| {
+                    let expected = if options.expected.is_some() {
+                        if target.upper.is_some() { target.directory_layers[1].clone() }
+                        else { selected_revision.clone() }
+                    } else { None };
+                    self.shared.layers[1].getattr(lower, None, &FuseGetattrOptions {
+                        operation: controls.clone(), expected: expected.clone(),
+                    }).map(|stat| (lower, expected.or(stat.revision)))
+                }).transpose()?;
                 let dh = self.opendir(entry.ino, &controls)?;
                 let page = self.readdir(entry.ino, dh, 0, 1, &controls);
                 let cleanup = self.releasedir(entry.ino, dh);
                 let page = match page { Ok(page) => { cleanup?; page }, Err(reason) => { self.record(cleanup); return Err(reason); } };
                 if !page.entries.is_empty() { return Err("ENOTEMPTY: overlay directory is not empty".into()); }
                 self.check_access(parent.id, &owner, 3, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })?;
-                if let Some((lower, stat)) = lower_before {
+                if let Some((lower, revision)) = lower_before {
                     observed.push(self.shared.layers[1].observe(FuseAtomicCondition::Revision {
-                        ino: lower, expected: stat.revision.as_ref().ok_or("ENOTSUP: merged directory removal requires lower revisions")?,
+                        ino: lower, expected: revision.as_ref().ok_or("ENOTSUP: merged directory removal requires lower revisions")?,
                     })?);
                 }
             }

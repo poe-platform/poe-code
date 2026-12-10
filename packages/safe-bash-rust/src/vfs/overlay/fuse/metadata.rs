@@ -46,20 +46,21 @@ impl OverlayFuse {
             };
             let _mutation = self.mutation(&controls).await?;
             let node = self.shared.state.lock().unwrap().nodes[&ino.id].clone();
-            let (layer, backing) = node.selected();
+            let (layer, backing) = file.map_or_else(|| node.selected(), |file| (file.layer, file.ino));
             let mut observations = options.mutation.observations.to_vec();
             let expected_backing = if let Some(expected) = &options.expected {
-                let before = self.shared.layers[layer].getattr(backing, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?;
-                if self.qualify(ino.id, layer, before.clone())?.revision.as_ref() != Some(expected) {
-                    return Err("EAGAIN: overlay metadata changed".into());
-                }
+                self.getattr(ino, fh, &FuseGetattrOptions {
+                    operation: controls.clone(), expected: Some(expected.clone()),
+                })?;
+                let expected = if expected.scope == self.shared.scope {
+                    expected.backing.as_deref().ok_or("EAGAIN: invalid overlay directory revision")?
+                } else { expected };
                 if layer == 1 {
                     observations.push(self.shared.layers[1].observe(FuseAtomicCondition::Revision {
-                        ino: backing,
-                        expected: before.revision.as_ref().ok_or("ENOTSUP: overlay source revisions unavailable")?,
+                        ino: backing, expected,
                     })?);
                 }
-                before.revision
+                Some(expected.clone())
             } else { None };
             let guards = FuseMutationOptions {
                 operation: controls.clone(),

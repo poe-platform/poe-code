@@ -1624,7 +1624,10 @@ function assertSource7Discovery(files) {
   assert.ok(files.includes("tests/commands/python/environment.test.ts"));
   assert.ok(files.includes("tests/commands/python/environment-review.test.ts"));
   assert.ok(files.includes("tests/commands/python/tree-cleanup-review.test.ts"));
-  assert.ok(files.includes("tests/commands/python/object-publication-review.test.ts"));
+  assert.ok(!files.includes("tests/commands/python/object-publication-review.test.ts"));
+  for (const name of ["object-publication-lifecycle", "object-publication-policy", "fuse-object-publication"]) {
+    assert.ok(fs.existsSync(new URL(`../../safe-fs/tests/${name}.test.ts`, import.meta.url)), `native publication suite missing: ${name}`);
+  }
   assert.ok(files.includes("tests/commands/python/admission.test.ts"));
   assert.ok(files.includes("tests/commands/python/invocation.test.ts"));
   assert.ok(files.includes("tests/commands/python/installation.test.ts"));

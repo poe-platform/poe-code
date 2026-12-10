@@ -1680,9 +1680,6 @@
     "tests/commands/python/jspi.test.ts": {
       "tests/commands/python/jspi.test.ts": "4ee79626a51e6d674377e1876177f1519749378bb9145b06cd0c80c81e6b6063"
     },
-    "tests/commands/python/object-publication-review.test.ts": {
-      "tests/commands/python/object-publication-review.test.ts": "35555f9f9f6c27db9eb93336ddd389450846ade81606a28029544b197c180b7e"
-    },
     "tests/commands/python/optional-limits.test.ts": {
       "tests/commands/python/optional-limits.test.ts": "35d79b989c79779402fd8118c2a630fe0b1fd87eea7e10a1e08f675af90a1250"
     },
